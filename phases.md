@@ -15,7 +15,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Project Rules & Workflow definition
 
 ## Phase 1 — Foundation (Estimated: 2-3 weeks)
-- [ ] Initialize monorepo (server + client)
+- [x] Initialize monorepo (server + client)
 - [ ] PostgreSQL schema + migrations (core)
 - [ ] Redis connection + configuration
 - [ ] Express app scaffolding + middleware

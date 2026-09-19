@@ -1,0 +1,90 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Module 1: Organization & Branch
+model Organization {
+  id                String   @id @default(uuid()) @db.Uuid
+  name              String   @db.VarChar(255)
+  name_ar           String?  @db.VarChar(255)
+  logo              String?
+  email             String?
+  phone             String?
+  website           String?
+  tax_id            String?
+  license_number    String?
+  currency          String   @default("SAR")
+  timezone          String   @default("Asia/Riyadh")
+  locale            String   @default("ar")
+  status            String   @default("active") // active / suspended
+  subscription_plan String?
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  branches Branch[]
+  users    User[]
+  roles    Role[]
+}
+
+model Branch {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  name            String   @db.VarChar(255)
+  name_ar         String?  @db.VarChar(255)
+  code            String   // Unique per org, but handled via composite unique in DB if needed
+  address         String?  @db.Text
+  city            String?
+  state           String?
+  country         String   @default("SA")
+  phone           String?
+  email           String?
+  is_main         Boolean  @default(false)
+  status          String   @default("active") // active / inactive
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  users        User[]
+  // Will add other relations later as we build them out
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  organization_id String    @db.Uuid
+  branch_id       String    @db.Uuid
+  email           String    @unique
+  password_hash   String
+  first_name      String
+  last_name       String
+  first_name_ar   String?
+  last_name_ar    String?
+  phone           String?
+  avatar          String?
+  is_provider     Boolean   @default(false)
+  specialty       String?
+  license_number  String?
+  status          String    @default("active") // active / inactive / suspended
+  last_login_at   DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  branch       Branch       @relation(fields: [branch_id], references: [id])
+}
+
+model Role {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  name            String
+  slug            String
+  description     String?  @db.Text
+  is_system       Boolean  @default(false)
+  created_at      DateTime @default(now())
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+}
