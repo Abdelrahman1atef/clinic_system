@@ -1,0 +1,2266 @@
+# Clinic Management System — MVP Specification v1
+
+> **Document Version:** 1.0
+> **Date:** 2026-09-19
+> **Status:** Draft — Awaiting Review & Approval
+
+---
+
+## Table of Contents
+
+1. [Product Vision & MVP Definition](#1-product-vision--mvp-definition)
+2. [Tech Stack](#2-tech-stack)
+3. [High-Level Architecture](#3-high-level-architecture)
+4. [Domain Model Overview](#4-domain-model-overview)
+5. [Module 1 — Organization & Branch](#5-module-1--organization--branch)
+6. [Module 2 — Users, Roles & Permissions](#6-module-2--users-roles--permissions)
+7. [Module 3 — Patient Management](#7-module-3--patient-management)
+8. [Module 4 — Appointment Management](#8-module-4--appointment-management)
+9. [Module 5 — Visit / Encounter Management](#9-module-5--visit--encounter-management)
+10. [Module 6 — Dental Module (Specialty)](#10-module-6--dental-module-specialty)
+11. [Module 7 — Treatment Plans](#11-module-7--treatment-plans)
+12. [Module 8 — Billing & Payments](#12-module-8--billing--payments)
+13. [Module 9 — Communication Center](#13-module-9--communication-center)
+14. [Module 10 — Patient Segmentation & Marketing Consent](#14-module-10--patient-segmentation--marketing-consent)
+15. [Module 11 — Reporting Dashboard](#15-module-11--reporting-dashboard)
+16. [Module 12 — Documents](#16-module-12--documents)
+17. [Module 13 — Audit Log](#17-module-13--audit-log)
+18. [Core Workflows & State Machines](#18-core-workflows--state-machines)
+19. [Database Design Overview](#19-database-design-overview)
+20. [Permission Matrix](#20-permission-matrix)
+21. [Edge Cases & Business Rules](#21-edge-cases--business-rules)
+22. [Acceptance Criteria (MVP)](#22-acceptance-criteria-mvp)
+23. [Out of Scope (Post-MVP)](#23-out-of-scope-post-mvp)
+24. [Phased Execution Plan](#24-phased-execution-plan)
+
+---
+
+## 1. Product Vision & MVP Definition
+
+### Vision
+
+Build a **Clinic Management System** that starts as a complete operational platform for a **single-branch Dental Clinic**, but whose core architecture is designed from day one to scale to **Multi-Specialty Clinics**, then **Hospitals**, and ultimately a **Healthcare Network**.
+
+### MVP Definition
+
+> **MVP = The version that enables a small clinic to manage its entire workday from within the system, without needing any other software for the core workflow.**
+
+The core workflow that must work end-to-end:
+
+```
+Patient → Registration → Appointment → Visit → Diagnosis / Treatment →
+Treatment Plan → Invoice → Payment → Follow-up → Notification
+```
+
+### Success Criteria
+
+The MVP is successful when a small Dental Clinic can run its full day through:
+
+| Role         | Workflow                                                  |
+| ------------ | --------------------------------------------------------- |
+| Reception    | Register → Book → Confirm → Check-in                     |
+| Doctor       | Open Patient → Examine → Diagnose → Treatment Plan → Procedure |
+| Finance      | Invoice → Payment → Outstanding Balance                   |
+| Clinic Staff | Follow-up → Reminder → Patient Communication             |
+| Owner        | Dashboard → Revenue → Patients → Appointments            |
+
+---
+
+## 2. Tech Stack
+
+| Layer             | Technology                | Purpose                                      |
+| ----------------- | ------------------------- | -------------------------------------------- |
+| **Backend**       | Node.js + Express.js      | REST API server                              |
+| **Frontend**      | React                     | Single Page Application (SPA)                |
+| **Database**      | PostgreSQL                | Primary relational data store                |
+| **Cache**         | Redis                     | Session management, caching, rate limiting   |
+| **ORM**           | Prisma *or* Knex.js       | Database migrations, queries, type safety    |
+| **Auth**          | JWT + bcrypt              | Authentication & token management            |
+| **Validation**    | Joi *or* Zod              | Request/input validation                     |
+| **API Docs**      | Swagger / OpenAPI 3.0     | Auto-generated API documentation             |
+| **File Storage**  | Local FS → S3 compatible  | Document & image uploads                     |
+| **Queue**         | Bull (Redis-backed)       | Background jobs (notifications, reminders)   |
+| **Testing**       | Jest + Supertest          | Unit & integration tests                     |
+| **Logging**       | Winston                   | Structured application logging               |
+
+### Key Architecture Decisions
+
+- **Monorepo** structure with clear separation: `/server` (Express API) and `/client` (React App).
+- **REST API** with versioning (`/api/v1/...`).
+- **Redis** used for:
+  - Session caching
+  - Frequently accessed data (today's appointments, active patients)
+  - Rate limiting on public endpoints
+  - Background job queue (Bull)
+- **PostgreSQL** with proper indexing, constraints, and migrations managed through the chosen ORM.
+- **Modular backend** — each domain module is a self-contained directory with its own routes, controllers, services, repositories, and validators.
+
+---
+
+## 3. High-Level Architecture
+
+```
+                    ┌──────────────────────────┐
+                    │     React Frontend       │
+                    │   (SPA — Client Side)    │
+                    └────────────┬─────────────┘
+                                 │  HTTP / REST
+                    ┌────────────▼─────────────┐
+                    │   Express.js API Server   │
+                    │      (Node.js)            │
+                    └────────────┬─────────────┘
+                                 │
+          ┌──────────────────────┼──────────────────────┐
+          │                      │                      │
+   ┌──────▼──────┐       ┌──────▼──────┐        ┌──────▼──────┐
+   │ PostgreSQL  │       │    Redis    │        │  File Store │
+   │  (Primary)  │       │  (Cache /   │        │  (Uploads)  │
+   │             │       │   Queue)    │        │             │
+   └─────────────┘       └─────────────┘        └─────────────┘
+```
+
+### Backend Module Structure
+
+```
+server/
+├── src/
+│   ├── app.js                    # Express app setup
+│   ├── server.js                 # Server entry point
+│   ├── config/                   # Configuration (env, db, redis, etc.)
+│   ├── middleware/               # Auth, error handling, validation, audit
+│   ├── shared/                   # Shared utilities, helpers, constants
+│   │
+│   ├── modules/
+│   │   ├── auth/                 # Authentication & authorization
+│   │   ├── organization/         # Organization & Branch
+│   │   ├── user/                 # Users & Roles
+│   │   ├── patient/              # Patient Management
+│   │   ├── appointment/          # Appointment & Scheduling
+│   │   ├── encounter/            # Visit / Encounter
+│   │   ├── clinical/             # Core Clinical Engine (Diagnosis, Procedures)
+│   │   ├── dental/               # Dental Specialty Module
+│   │   ├── treatment-plan/       # Treatment Plans
+│   │   ├── billing/              # Services, Invoices, Payments
+│   │   ├── communication/        # Messaging, Notifications, Templates
+│   │   ├── marketing/            # Segmentation, Consent
+│   │   ├── document/             # File/Document Management
+│   │   ├── report/               # Reporting & Dashboard
+│   │   └── audit/                # Audit Log
+│   │
+│   └── jobs/                     # Background job processors (Bull)
+│
+├── prisma/                       # (or knex/) — Migrations & schema
+├── tests/
+└── package.json
+```
+
+Each module follows:
+
+```
+modules/<module-name>/
+├── <module>.routes.js          # Express router
+├── <module>.controller.js      # Request handling
+├── <module>.service.js         # Business logic
+├── <module>.repository.js      # Database queries
+├── <module>.validator.js       # Input validation schemas
+├── <module>.constants.js       # Module-specific constants / enums
+└── <module>.types.js           # JSDoc / type definitions
+```
+
+### Frontend Structure
+
+```
+client/
+├── public/
+├── src/
+│   ├── App.jsx
+│   ├── main.jsx
+│   ├── api/                     # API client & endpoint definitions
+│   ├── assets/                  # Static assets (images, fonts)
+│   ├── components/              # Shared/reusable UI components
+│   ├── hooks/                   # Custom React hooks
+│   ├── layouts/                 # Page layouts (Dashboard, Auth)
+│   ├── pages/                   # Route-level page components
+│   │   ├── auth/
+│   │   ├── dashboard/
+│   │   ├── patients/
+│   │   ├── appointments/
+│   │   ├── encounters/
+│   │   ├── dental/
+│   │   ├── treatment-plans/
+│   │   ├── billing/
+│   │   ├── communication/
+│   │   ├── reports/
+│   │   ├── settings/
+│   │   └── admin/
+│   ├── store/                   # State management (Context / Zustand)
+│   ├── utils/                   # Utility functions
+│   └── styles/                  # Global styles & design tokens
+├── package.json
+└── vite.config.js
+```
+
+---
+
+## 4. Domain Model Overview
+
+### Core Entities & Relationships
+
+```
+Organization ──1:N──▶ Branch
+Branch ──1:N──▶ User
+Branch ──1:N──▶ Room
+Branch ──1:N──▶ Service
+Branch ──1:N──▶ WorkingHours
+Branch ──1:N──▶ Holiday
+
+User ──N:N──▶ Role
+Role ──N:N──▶ Permission
+
+User (Provider) ──1:N──▶ ProviderSchedule
+
+Patient ──N:1──▶ Branch (registered at)
+Patient ──1:N──▶ Appointment
+Patient ──1:N──▶ Encounter
+Patient ──1:N──▶ TreatmentPlan
+Patient ──1:N──▶ Invoice
+Patient ──1:N──▶ Document
+Patient ──1:N──▶ Message
+Patient ──1:1──▶ MarketingConsent
+
+Appointment ──N:1──▶ Patient
+Appointment ──N:1──▶ Provider (User)
+Appointment ──N:1──▶ Room
+Appointment ──N:1──▶ Branch
+
+Encounter ──N:1──▶ Appointment
+Encounter ──N:1──▶ Patient
+Encounter ──N:1──▶ Provider
+Encounter ──1:N──▶ Diagnosis
+Encounter ──1:N──▶ Procedure
+Encounter ──1:N──▶ Attachment
+
+TreatmentPlan ──N:1──▶ Patient
+TreatmentPlan ──N:1──▶ Provider
+TreatmentPlan ──1:N──▶ TreatmentPhase
+TreatmentPhase ──1:N──▶ PlannedProcedure
+
+DentalChart ──1:1──▶ Patient
+DentalChart ──1:N──▶ ToothRecord
+ToothRecord ──1:N──▶ ToothCondition
+ToothRecord ──1:N──▶ ToothProcedure
+
+Invoice ──N:1──▶ Patient
+Invoice ──N:1──▶ TreatmentPlan (optional)
+Invoice ──1:N──▶ InvoiceItem
+Invoice ──1:N──▶ Payment
+
+Message ──N:1──▶ Patient
+Message ──N:1──▶ User (sender)
+
+AuditLog ──N:1──▶ User
+```
+
+### Entity Relationship Diagram (Simplified)
+
+```mermaid
+erDiagram
+    Organization ||--o{ Branch : has
+    Branch ||--o{ User : employs
+    Branch ||--o{ Room : contains
+    Branch ||--o{ Service : offers
+    Branch ||--o{ Patient : registers
+
+    User }o--o{ Role : has
+    Role }o--o{ Permission : grants
+
+    Patient ||--o{ Appointment : books
+    Patient ||--o{ Encounter : visits
+    Patient ||--o{ TreatmentPlan : has
+    Patient ||--o{ Invoice : billed
+    Patient ||--o{ Document : owns
+    Patient ||--|| DentalChart : has
+
+    Appointment }o--|| User : "provider"
+    Appointment }o--|| Room : "at"
+    Appointment |o--|| Encounter : triggers
+
+    Encounter ||--o{ Diagnosis : records
+    Encounter ||--o{ Procedure : performs
+
+    TreatmentPlan ||--o{ TreatmentPhase : contains
+    TreatmentPhase ||--o{ PlannedProcedure : includes
+
+    DentalChart ||--o{ ToothRecord : maps
+    ToothRecord ||--o{ ToothCondition : has
+    ToothRecord ||--o{ ToothProcedure : tracks
+
+    Invoice ||--o{ InvoiceItem : contains
+    Invoice ||--o{ Payment : receives
+```
+
+---
+
+## 5. Module 1 — Organization & Branch
+
+### Entities
+
+#### Organization
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   | Unique identifier                  |
+| name               | String    | Required, max 255    | Organization legal name            |
+| name_ar            | String    | Optional, max 255    | Arabic name                        |
+| logo               | String    | Optional             | Logo file URL                      |
+| email              | String    | Optional, email      | Primary contact email              |
+| phone              | String    | Optional             | Primary phone number               |
+| website            | String    | Optional             | Website URL                        |
+| tax_id             | String    | Optional             | Tax registration number            |
+| license_number     | String    | Optional             | Medical license number             |
+| currency           | String    | Default: "SAR"       | Default currency code (ISO 4217)   |
+| timezone           | String    | Default: "Asia/Riyadh" | Default timezone                |
+| locale             | String    | Default: "ar"        | Default language                   |
+| status             | Enum      | active / suspended   | Organization status                |
+| subscription_plan  | String    | Optional             | For future SaaS use                |
+| created_at         | Timestamp | Auto                 | Creation timestamp                 |
+| updated_at         | Timestamp | Auto                 | Last update timestamp              |
+
+#### Branch
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   | Unique identifier                  |
+| organization_id    | UUID      | FK → Organization    | Parent organization                |
+| name               | String    | Required, max 255    | Branch name                        |
+| name_ar            | String    | Optional, max 255    | Arabic name                        |
+| code               | String    | Unique per org       | Short code (e.g., "MAIN")          |
+| address            | Text      | Optional             | Full address                       |
+| city               | String    | Optional             | City                               |
+| state              | String    | Optional             | State/province                     |
+| country            | String    | Default: "SA"        | Country code (ISO 3166)            |
+| phone              | String    | Optional             | Branch phone                       |
+| email              | String    | Optional             | Branch email                       |
+| is_main            | Boolean   | Default: false       | Is this the main/primary branch?   |
+| status             | Enum      | active / inactive    | Branch status                      |
+| created_at         | Timestamp | Auto                 | Creation timestamp                 |
+| updated_at         | Timestamp | Auto                 | Last update timestamp              |
+
+#### Room
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   | Unique identifier                  |
+| branch_id          | UUID      | FK → Branch          | Parent branch                      |
+| name               | String    | Required             | Room name (e.g., "Room 1")         |
+| code               | String    | Optional             | Short code                         |
+| type               | Enum      | exam / procedure / general | Room type                    |
+| capacity           | Integer   | Default: 1           | Number of chairs/stations          |
+| status             | Enum      | active / inactive / maintenance | Room status            |
+| notes              | Text      | Optional             | Additional notes                   |
+| created_at         | Timestamp | Auto                 |                                    |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+#### WorkingHours
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          | Parent branch                      |
+| day_of_week        | Integer   | 0-6 (Sun-Sat)        | Day of week                        |
+| start_time         | Time      | Required             | Opening time                       |
+| end_time           | Time      | Required             | Closing time                       |
+| is_open            | Boolean   | Default: true        | Is the branch open this day?       |
+| break_start        | Time      | Optional             | Break start time                   |
+| break_end          | Time      | Optional             | Break end time                     |
+
+#### Holiday
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          | Parent branch                      |
+| name               | String    | Required             | Holiday name                       |
+| date               | Date      | Required             | Holiday date                       |
+| is_recurring       | Boolean   | Default: false       | Repeats yearly?                    |
+| notes              | Text      | Optional             |                                    |
+
+### Business Rules
+
+1. An Organization must have at least one Branch.
+2. One Branch must be marked as `is_main = true`.
+3. Deleting a Branch is a soft-delete (status → inactive). Active patients/appointments prevent deletion.
+4. Working hours cannot have overlapping time ranges for the same day.
+5. `break_start` and `break_end` must fall within `start_time` and `end_time`.
+6. Holidays override working hours for that date — no appointments can be booked on holidays.
+7. Room capacity determines how many concurrent appointments can use that room.
+
+### API Endpoints
+
+```
+POST   /api/v1/organizations                     # Create organization (super admin)
+GET    /api/v1/organizations/:id                  # Get organization
+PUT    /api/v1/organizations/:id                  # Update organization
+
+POST   /api/v1/branches                           # Create branch
+GET    /api/v1/branches                            # List branches
+GET    /api/v1/branches/:id                        # Get branch details
+PUT    /api/v1/branches/:id                        # Update branch
+DELETE /api/v1/branches/:id                        # Soft-delete branch
+
+POST   /api/v1/branches/:id/rooms                 # Create room
+GET    /api/v1/branches/:id/rooms                  # List rooms
+PUT    /api/v1/rooms/:id                           # Update room
+DELETE /api/v1/rooms/:id                           # Soft-delete room
+
+POST   /api/v1/branches/:id/working-hours          # Set working hours
+GET    /api/v1/branches/:id/working-hours           # Get working hours
+PUT    /api/v1/working-hours/:id                    # Update working hours
+
+POST   /api/v1/branches/:id/holidays               # Add holiday
+GET    /api/v1/branches/:id/holidays                # List holidays
+DELETE /api/v1/holidays/:id                         # Remove holiday
+```
+
+---
+
+## 6. Module 2 — Users, Roles & Permissions
+
+### Entities
+
+#### User
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| organization_id    | UUID      | FK → Organization    |                                    |
+| branch_id          | UUID      | FK → Branch          | Primary branch                     |
+| email              | String    | Required, unique     | Login email                        |
+| password_hash      | String    | Required             | Bcrypt hashed password             |
+| first_name         | String    | Required             |                                    |
+| last_name          | String    | Required             |                                    |
+| first_name_ar      | String    | Optional             | Arabic first name                  |
+| last_name_ar       | String    | Optional             | Arabic last name                   |
+| phone              | String    | Optional             |                                    |
+| avatar             | String    | Optional             | Profile picture URL                |
+| is_provider        | Boolean   | Default: false       | Is this user a clinical provider?  |
+| specialty          | String    | Optional             | Medical specialty (if provider)    |
+| license_number     | String    | Optional             | Professional license               |
+| status             | Enum      | active / inactive / suspended |                           |
+| last_login_at      | Timestamp | Optional             |                                    |
+| created_at         | Timestamp | Auto                 |                                    |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+#### Role
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| organization_id    | UUID      | FK → Organization    |                                    |
+| name               | String    | Required             | e.g., "Owner", "Doctor"            |
+| slug               | String    | Required, unique/org | URL-safe identifier                |
+| description        | Text      | Optional             |                                    |
+| is_system          | Boolean   | Default: false       | System role (cannot be deleted)    |
+| created_at         | Timestamp | Auto                 |                                    |
+
+#### Permission
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| resource           | String    | Required             | e.g., "patients", "appointments"   |
+| action             | String    | Required             | e.g., "create", "read", "update", "delete" |
+| description        | Text      | Optional             |                                    |
+
+#### UserRole (Join Table)
+
+| Field    | Type | Constraints  |
+| -------- | ---- | ------------ |
+| user_id  | UUID | FK → User    |
+| role_id  | UUID | FK → Role    |
+
+#### RolePermission (Join Table)
+
+| Field          | Type | Constraints      |
+| -------------- | ---- | ---------------- |
+| role_id        | UUID | FK → Role        |
+| permission_id  | UUID | FK → Permission  |
+
+#### ProviderSchedule
+
+| Field          | Type    | Constraints       | Description                     |
+| -------------- | ------- | ----------------- | ------------------------------- |
+| id             | UUID    | PK                |                                 |
+| user_id        | UUID    | FK → User         | Provider                        |
+| branch_id      | UUID    | FK → Branch       |                                 |
+| day_of_week    | Integer | 0-6               |                                 |
+| start_time     | Time    | Required          |                                 |
+| end_time       | Time    | Required          |                                 |
+| slot_duration  | Integer | Default: 30       | Minutes per appointment slot    |
+| is_available   | Boolean | Default: true     |                                 |
+
+### Default Roles & Permissions
+
+```
+Owner         → Full access to everything
+Admin         → Full access except organization-level settings
+Doctor        → Patients (read), Clinical (full), Treatment Plans (full),
+                Billing (read), own schedule
+Assistant     → Patients (read), Clinical (read/assist), limited write
+Receptionist  → Patients (CRUD), Appointments (CRUD), Clinical (none),
+                Billing (read/create invoices)
+Accountant    → Billing (full), Reports (financial), Patients (read)
+```
+
+### Business Rules
+
+1. Every organization has default system roles created on setup (Owner, Admin, Doctor, Assistant, Receptionist, Accountant).
+2. System roles (`is_system = true`) cannot be deleted but their permissions can be customized.
+3. A user must have at least one role.
+4. A user belongs to one primary branch but can be granted access to other branches (future).
+5. Provider-specific fields (`specialty`, `license_number`, `ProviderSchedule`) only apply when `is_provider = true`.
+6. Provider schedules must fall within the branch's working hours.
+7. Passwords must meet minimum complexity requirements (min 8 chars, mixed case, number).
+8. Failed login attempts are tracked; account locks after 5 consecutive failures for 15 minutes.
+
+### Authentication Flow
+
+```
+Login Request (email + password)
+        ↓
+Validate credentials
+        ↓
+Generate JWT Access Token (15 min) + Refresh Token (7 days)
+        ↓
+Store refresh token in Redis
+        ↓
+Return tokens to client
+```
+
+### API Endpoints
+
+```
+POST   /api/v1/auth/login                         # Login
+POST   /api/v1/auth/refresh                        # Refresh token
+POST   /api/v1/auth/logout                         # Logout (invalidate token)
+POST   /api/v1/auth/forgot-password                # Send reset email
+POST   /api/v1/auth/reset-password                 # Reset password
+
+GET    /api/v1/users                               # List users
+POST   /api/v1/users                               # Create user
+GET    /api/v1/users/:id                            # Get user
+PUT    /api/v1/users/:id                            # Update user
+DELETE /api/v1/users/:id                            # Deactivate user
+PUT    /api/v1/users/:id/roles                      # Assign roles
+
+GET    /api/v1/roles                               # List roles
+POST   /api/v1/roles                               # Create custom role
+PUT    /api/v1/roles/:id                            # Update role
+PUT    /api/v1/roles/:id/permissions                # Assign permissions
+GET    /api/v1/permissions                          # List all permissions
+
+GET    /api/v1/providers                            # List providers
+GET    /api/v1/providers/:id/schedule               # Get provider schedule
+PUT    /api/v1/providers/:id/schedule               # Set provider schedule
+```
+
+---
+
+## 7. Module 3 — Patient Management
+
+### Entities
+
+#### Patient
+
+| Field                  | Type      | Constraints          | Description                        |
+| ---------------------- | --------- | -------------------- | ---------------------------------- |
+| id                     | UUID      | PK                   |                                    |
+| branch_id              | UUID      | FK → Branch          | Registered at branch               |
+| patient_number         | String    | Unique, auto-gen     | Human-readable ID (e.g., "P-00001")|
+| first_name             | String    | Required             |                                    |
+| last_name              | String    | Required             |                                    |
+| first_name_ar          | String    | Optional             |                                    |
+| last_name_ar           | String    | Optional             |                                    |
+| date_of_birth          | Date      | Optional             |                                    |
+| gender                 | Enum      | male/female/other    |                                    |
+| national_id            | String    | Optional             | National/Iqama ID                  |
+| phone                  | String    | Required             | Primary phone                      |
+| phone_secondary        | String    | Optional             |                                    |
+| whatsapp_number        | String    | Optional             |                                    |
+| email                  | String    | Optional             |                                    |
+| address                | Text      | Optional             |                                    |
+| city                   | String    | Optional             |                                    |
+| country                | String    | Optional             |                                    |
+| blood_type             | Enum      | A+/A-/B+/B-/AB+/AB-/O+/O- | Optional                  |
+| emergency_contact_name | String    | Optional             |                                    |
+| emergency_contact_phone| String    | Optional             |                                    |
+| emergency_contact_relation | String | Optional           |                                    |
+| preferred_language     | String    | Default: "ar"        |                                    |
+| occupation             | String    | Optional             |                                    |
+| referral_source        | Enum      | walk_in/social_media/referral/insurance/advertising/other | How they found the clinic |
+| referred_by_patient_id | UUID      | FK → Patient (self)  | If referred by another patient     |
+| medical_notes          | Text      | Optional             | General medical notes              |
+| allergies              | Text[]    | Optional             | List of allergies                  |
+| chronic_conditions     | Text[]    | Optional             | List of chronic conditions         |
+| current_medications    | Text[]    | Optional             | List of current medications        |
+| tags                   | String[]  | Optional             | Patient tags for segmentation      |
+| status                 | Enum      | active/inactive/deceased | Patient status                 |
+| registration_date      | Date      | Auto (today)         |                                    |
+| last_visit_date        | Date      | Optional             | Updated on each visit              |
+| created_at             | Timestamp | Auto                 |                                    |
+| updated_at             | Timestamp | Auto                 |                                    |
+| created_by             | UUID      | FK → User            | Who registered this patient        |
+
+### Unified Patient Timeline
+
+The Patient Profile page aggregates data from multiple modules into a single chronological view:
+
+```
+Patient Profile
+├── Summary Card (demographics, alerts, balance)
+├── Timeline (chronological)
+│   ├── Appointments
+│   ├── Visits / Encounters
+│   ├── Diagnoses
+│   ├── Treatment Plans
+│   ├── Procedures Performed
+│   ├── Prescriptions
+│   ├── Documents Uploaded
+│   ├── Payments Made
+│   ├── Communications Sent
+│   └── Audit Trail
+├── Dental Chart (if dental patient)
+├── Treatment Plans (active)
+├── Financial Summary
+│   ├── Total Billed
+│   ├── Total Paid
+│   └── Outstanding Balance
+└── Quick Actions
+    ├── Book Appointment
+    ├── Create Encounter
+    ├── Send Message
+    └── Create Invoice
+```
+
+### Business Rules
+
+1. `patient_number` is auto-generated per organization with configurable prefix (default: "P-").
+2. Phone number is required and should be validated (format).
+3. Duplicate detection on (phone + first_name + last_name) — warn, don't block.
+4. Deleting a patient is always a soft-delete (status → inactive). Patients with encounters can never be hard-deleted.
+5. `last_visit_date` is automatically updated when an encounter is completed.
+6. Tags are free-form strings useful for segmentation (e.g., "VIP", "needs-followup", "orthodontics").
+7. Allergies and chronic conditions should display as prominent alerts on the patient profile.
+
+### API Endpoints
+
+```
+GET    /api/v1/patients                            # List patients (search, filter, paginate)
+POST   /api/v1/patients                            # Register new patient
+GET    /api/v1/patients/:id                         # Get full patient profile
+PUT    /api/v1/patients/:id                         # Update patient info
+DELETE /api/v1/patients/:id                         # Soft-delete patient
+
+GET    /api/v1/patients/:id/timeline                # Get unified timeline
+GET    /api/v1/patients/:id/appointments             # Patient's appointments
+GET    /api/v1/patients/:id/encounters               # Patient's encounters
+GET    /api/v1/patients/:id/treatment-plans          # Patient's treatment plans
+GET    /api/v1/patients/:id/invoices                 # Patient's invoices
+GET    /api/v1/patients/:id/documents                # Patient's documents
+GET    /api/v1/patients/:id/messages                 # Patient's communication history
+GET    /api/v1/patients/:id/balance                  # Financial summary
+
+POST   /api/v1/patients/search                      # Advanced search
+GET    /api/v1/patients/duplicates                   # Check for duplicates
+```
+
+### Redis Caching Strategy
+
+- Cache recently accessed patient profiles (TTL: 5 min).
+- Cache patient search results for common queries (TTL: 2 min).
+- Invalidate cache on any patient update.
+
+---
+
+## 8. Module 4 — Appointment Management
+
+### Entities
+
+#### Appointment
+
+| Field              | Type      | Constraints          | Description                         |
+| ------------------ | --------- | -------------------- | ----------------------------------- |
+| id                 | UUID      | PK                   |                                     |
+| branch_id          | UUID      | FK → Branch          |                                     |
+| patient_id         | UUID      | FK → Patient         |                                     |
+| provider_id        | UUID      | FK → User (provider) | Assigned doctor                     |
+| room_id            | UUID      | FK → Room (optional) | Assigned room/chair                 |
+| service_id         | UUID      | FK → Service (opt.)  | Primary service for this visit      |
+| appointment_number | String    | Unique, auto-gen     | Human-readable (e.g., "APT-00001") |
+| date               | Date      | Required             | Appointment date                    |
+| start_time         | Time      | Required             | Start time                          |
+| end_time           | Time      | Required             | End time                            |
+| duration           | Integer   | Computed             | Duration in minutes                 |
+| type               | Enum      | new/follow_up/emergency/consultation | Appointment type  |
+| status             | Enum      | See state machine    | Current status                      |
+| priority           | Enum      | normal/urgent        | Priority level                      |
+| chief_complaint    | Text      | Optional             | Reason for visit (brief)            |
+| notes              | Text      | Optional             | Internal notes                      |
+| check_in_time      | Timestamp | Optional             | When patient checked in             |
+| check_out_time     | Timestamp | Optional             | When patient left                   |
+| cancellation_reason| Text      | Optional             | If cancelled, why                   |
+| cancelled_by       | UUID      | FK → User (opt.)     | Who cancelled                       |
+| no_show_marked_by  | UUID      | FK → User (opt.)     | Who marked no-show                  |
+| source             | Enum      | walk_in/phone/online/referral | How was it booked        |
+| created_by         | UUID      | FK → User            |                                     |
+| created_at         | Timestamp | Auto                 |                                     |
+| updated_at         | Timestamp | Auto                 |                                     |
+
+#### Waitlist (Basic)
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          |                                    |
+| patient_id         | UUID      | FK → Patient         |                                    |
+| provider_id        | UUID      | FK → User (optional) | Preferred provider                 |
+| preferred_date     | Date      | Optional             |                                    |
+| preferred_time     | Enum      | morning/afternoon/evening/any |                           |
+| service_id         | UUID      | FK → Service (opt.)  |                                    |
+| notes              | Text      | Optional             |                                    |
+| status             | Enum      | waiting/contacted/booked/expired |                       |
+| priority           | Integer   | Default: 0           | Queue priority                     |
+| created_at         | Timestamp | Auto                 |                                    |
+
+### Appointment Status State Machine
+
+```
+                              ┌─────────────┐
+                     ┌───────►│  Cancelled  │
+                     │        └─────────────┘
+                     │
+┌───────────┐   ┌────┴──────┐   ┌─────────────┐   ┌─────────────┐
+│ Scheduled ├──►│ Confirmed ├──►│  Checked-in ├──►│ In-progress │
+└─────┬─────┘   └────┬──────┘   └──────┬──────┘   └──────┬──────┘
+      │              │                 │                  │
+      │              │                 │           ┌──────▼──────┐
+      │              │                 │           │  Completed  │
+      │              │                 │           └─────────────┘
+      │              │                 │
+      ▼              ▼                 ▼
+┌─────────────┐ ┌───────────┐  ┌─────────────┐
+│  Cancelled  │ │ Cancelled │  │   No-show   │
+└─────────────┘ └───────────┘  └─────────────┘
+```
+
+**Valid Transitions:**
+
+| From        | To                                        |
+| ----------- | ----------------------------------------- |
+| Scheduled   | Confirmed, Cancelled, No-show             |
+| Confirmed   | Checked-in, Cancelled, No-show            |
+| Checked-in  | In-progress, No-show (rare)               |
+| In-progress | Completed                                 |
+| Completed   | — (terminal state)                        |
+| Cancelled   | Scheduled (re-book)                       |
+| No-show     | Scheduled (re-book)                       |
+
+### Business Rules
+
+1. Appointments cannot be booked:
+   - Outside branch working hours.
+   - On holidays.
+   - Outside provider's schedule.
+   - When the provider already has an appointment at that time.
+   - When the room is already occupied at that time (if room assigned).
+2. Default appointment duration comes from the Service's `duration` field, or provider's `slot_duration`.
+3. Double-booking the same provider is blocked by default (can be overridden by Admin).
+4. When an appointment is moved to "Checked-in", `check_in_time` is auto-set.
+5. When status becomes "Completed", `check_out_time` is auto-set.
+6. Cancellation requires a `cancellation_reason`.
+7. No-show appointments should trigger a log entry and optionally increment a patient's no-show counter.
+8. Rescheduling = cancel old + create new (linked via `rescheduled_from` reference).
+9. Waitlist entries are auto-expired after their `preferred_date` passes.
+
+### Calendar Views
+
+- **Daily View**: All appointments for a specific date, grouped by provider or room.
+- **Weekly View**: 7-day view per provider.
+- **Provider View**: One provider's full schedule.
+- **Room View**: One room's booking schedule.
+
+### API Endpoints
+
+```
+GET    /api/v1/appointments                        # List (filterable by date, provider, status)
+POST   /api/v1/appointments                        # Book appointment
+GET    /api/v1/appointments/:id                     # Get appointment details
+PUT    /api/v1/appointments/:id                     # Update appointment
+DELETE /api/v1/appointments/:id                     # Cancel appointment
+
+POST   /api/v1/appointments/:id/check-in            # Check in patient
+POST   /api/v1/appointments/:id/start               # Start encounter
+POST   /api/v1/appointments/:id/complete             # Complete appointment
+POST   /api/v1/appointments/:id/no-show              # Mark as no-show
+POST   /api/v1/appointments/:id/reschedule           # Reschedule
+
+GET    /api/v1/appointments/calendar                 # Calendar view data
+GET    /api/v1/appointments/slots                    # Available slots for a provider+date
+
+POST   /api/v1/waitlist                             # Add to waitlist
+GET    /api/v1/waitlist                              # List waitlist
+PUT    /api/v1/waitlist/:id                          # Update waitlist entry
+DELETE /api/v1/waitlist/:id                          # Remove from waitlist
+```
+
+### Redis Caching Strategy
+
+- Cache today's appointment list per branch (TTL: 1 min, invalidate on change).
+- Cache provider available slots (TTL: 1 min).
+- Cache appointment counts for dashboard (TTL: 5 min).
+
+---
+
+## 9. Module 5 — Visit / Encounter Management
+
+### Entities
+
+#### Encounter
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          |                                    |
+| appointment_id     | UUID      | FK → Appointment (opt.) | Linked appointment              |
+| patient_id         | UUID      | FK → Patient         |                                    |
+| provider_id        | UUID      | FK → User (provider) |                                    |
+| encounter_number   | String    | Unique, auto-gen     | e.g., "ENC-00001"                  |
+| encounter_date     | Date      | Required             |                                    |
+| start_time         | Timestamp | Auto                 |                                    |
+| end_time           | Timestamp | Optional             |                                    |
+| chief_complaint    | Text      | Optional             | Primary reason for visit           |
+| clinical_notes     | Text      | Optional             | Free-text clinical notes           |
+| examination_notes  | Text      | Optional             | Physical examination findings      |
+| follow_up_needed   | Boolean   | Default: false       |                                    |
+| follow_up_date     | Date      | Optional             | Suggested follow-up date           |
+| follow_up_notes    | Text      | Optional             |                                    |
+| status             | Enum      | in_progress/completed/cancelled |                         |
+| created_at         | Timestamp | Auto                 |                                    |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+#### Diagnosis
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| encounter_id       | UUID      | FK → Encounter       |                                    |
+| patient_id         | UUID      | FK → Patient         | Denormalized for easier querying   |
+| code               | String    | Optional             | ICD-10 code (future)               |
+| name               | String    | Required             | Diagnosis name                     |
+| description        | Text      | Optional             | Additional details                 |
+| type               | Enum      | primary/secondary    | Primary or secondary diagnosis     |
+| severity           | Enum      | mild/moderate/severe | Optional severity                  |
+| notes              | Text      | Optional             |                                    |
+| created_at         | Timestamp | Auto                 |                                    |
+
+#### Procedure
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| encounter_id       | UUID      | FK → Encounter       |                                    |
+| patient_id         | UUID      | FK → Patient         | Denormalized                       |
+| service_id         | UUID      | FK → Service         | Which service was performed        |
+| provider_id        | UUID      | FK → User            | Who performed it                   |
+| treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | If part of a treatment plan   |
+| planned_procedure_id | UUID   | FK → PlannedProcedure (opt.) | Links to planned procedure |
+| name               | String    | Required             | Procedure name                     |
+| description        | Text      | Optional             | Additional details                 |
+| tooth_number       | Integer   | Optional             | For dental procedures              |
+| tooth_surface      | String[]  | Optional             | For dental (e.g., ["M","O","D"])   |
+| quantity           | Integer   | Default: 1           |                                    |
+| unit_price         | Decimal   | Required             | Price at time of procedure         |
+| discount           | Decimal   | Default: 0           | Discount amount                    |
+| total_price        | Decimal   | Computed             | (unit_price * quantity) - discount  |
+| status             | Enum      | completed/cancelled  |                                    |
+| notes              | Text      | Optional             |                                    |
+| performed_at       | Timestamp | Auto                 |                                    |
+| created_at         | Timestamp | Auto                 |                                    |
+
+### Encounter Flow
+
+```
+Appointment (Checked-in)
+        ↓
+Create Encounter (status: in_progress)
+        ↓
+Record Chief Complaint
+        ↓
+Add Clinical / Examination Notes
+        ↓
+Record Diagnoses
+        ↓
+Perform Procedures (updates Dental Chart if dental)
+        ↓
+Update Treatment Plan (if applicable)
+        ↓
+Attach Documents (X-rays, photos)
+        ↓
+Set Follow-up (if needed)
+        ↓
+Complete Encounter (status: completed)
+        ↓
+Appointment → Completed
+```
+
+### Business Rules
+
+1. An encounter can exist without an appointment (walk-in scenario).
+2. When an encounter is created from an appointment, the appointment status must be "Checked-in" or "In-progress".
+3. Creating an encounter auto-transitions the appointment to "In-progress".
+4. Completing an encounter auto-transitions the appointment to "Completed".
+5. Diagnoses and procedures belong to an encounter, but also have a `patient_id` for timeline queries.
+6. Procedure `unit_price` is captured at the time of the procedure (snapshot), not a live reference to the service price.
+7. Procedures linked to a Treatment Plan should update the `PlannedProcedure` status to "completed".
+8. Only providers (users with `is_provider = true`) can create/complete encounters.
+9. A completed encounter cannot be edited unless by an Admin (with audit trail).
+
+### API Endpoints
+
+```
+POST   /api/v1/encounters                          # Create encounter
+GET    /api/v1/encounters                           # List encounters
+GET    /api/v1/encounters/:id                        # Get encounter details
+PUT    /api/v1/encounters/:id                        # Update encounter
+POST   /api/v1/encounters/:id/complete               # Complete encounter
+
+POST   /api/v1/encounters/:id/diagnoses              # Add diagnosis
+GET    /api/v1/encounters/:id/diagnoses               # List diagnoses
+PUT    /api/v1/diagnoses/:id                          # Update diagnosis
+DELETE /api/v1/diagnoses/:id                          # Remove diagnosis
+
+POST   /api/v1/encounters/:id/procedures              # Add procedure
+GET    /api/v1/encounters/:id/procedures               # List procedures
+PUT    /api/v1/procedures/:id                          # Update procedure
+```
+
+---
+
+## 10. Module 6 — Dental Module (Specialty)
+
+### Design Principle
+
+> The Dental Module is a **plugin** on top of the Core Clinical Engine. The core system (Encounter, Diagnosis, Procedure) is specialty-agnostic. The Dental Module adds dental-specific data structures (Teeth, Surfaces, Odontogram) that augment the core entities.
+
+### Entities
+
+#### DentalChart
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| patient_id         | UUID      | FK → Patient, unique | One chart per patient              |
+| chart_type         | Enum      | adult/child          | Permanent or deciduous             |
+| notes              | Text      | Optional             | General dental notes               |
+| last_updated_at    | Timestamp | Auto                 |                                    |
+| created_at         | Timestamp | Auto                 |                                    |
+
+#### ToothRecord
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| dental_chart_id    | UUID      | FK → DentalChart     |                                    |
+| tooth_number       | Integer   | Required (1-32 adult, 51-85 child) | Universal tooth numbering |
+| status             | Enum      | present/missing/implant/impacted/unerupted | Tooth status |
+| notes              | Text      | Optional             |                                    |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+#### ToothCondition
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| tooth_record_id    | UUID      | FK → ToothRecord     |                                    |
+| encounter_id       | UUID      | FK → Encounter (opt.)| When this was diagnosed            |
+| condition          | Enum      | caries/fracture/abscess/periodontitis/erosion/other | Condition type |
+| surfaces           | String[]  | Optional             | Affected surfaces (M,O,D,B,L,I)   |
+| severity           | Enum      | mild/moderate/severe |                                    |
+| description        | Text      | Optional             |                                    |
+| diagnosed_at       | Timestamp | Auto                 |                                    |
+| resolved_at        | Timestamp | Optional             | When condition was treated         |
+| status             | Enum      | active/treated/monitoring |                              |
+
+#### ToothProcedure
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| tooth_record_id    | UUID      | FK → ToothRecord     |                                    |
+| procedure_id       | UUID      | FK → Procedure       | Links to core procedure            |
+| surfaces           | String[]  | Optional             | Surfaces treated                   |
+| material           | String    | Optional             | Material used (e.g., "composite")  |
+| shade              | String    | Optional             | Shade code                         |
+| notes              | Text      | Optional             |                                    |
+| performed_at       | Timestamp | Auto                 |                                    |
+
+### Dental-Specific Constants
+
+#### Tooth Numbering (Universal / FDI)
+
+```
+Adult (Permanent):  1-32  (Universal) / 11-48 (FDI)
+Child (Deciduous):  A-T  (Universal) / 51-85 (FDI)
+```
+
+MVP uses Universal numbering with optional FDI mapping.
+
+#### Tooth Surfaces
+
+```
+M  = Mesial
+O  = Occlusal
+D  = Distal
+B  = Buccal (Facial)
+L  = Lingual (Palatal)
+I  = Incisal
+```
+
+### Business Rules
+
+1. A `DentalChart` is auto-created when a patient's first dental encounter occurs.
+2. `chart_type` defaults to "adult" for patients aged >= 12.
+3. Each tooth (1-32 for adult) gets a `ToothRecord` created automatically with default status "present".
+4. When a dental procedure is performed (via Encounter -> Procedure), a `ToothProcedure` record is created linking it to the relevant tooth.
+5. Conditions can be marked as "treated" when a corresponding procedure is completed.
+6. The Dental Chart is a **living document** — it accumulates all historical conditions and treatments.
+7. The Odontogram UI renders the visual tooth chart using the `ToothRecord`, `ToothCondition`, and `ToothProcedure` data.
+
+### API Endpoints
+
+```
+GET    /api/v1/patients/:id/dental-chart             # Get dental chart
+POST   /api/v1/patients/:id/dental-chart             # Initialize dental chart
+PUT    /api/v1/dental-charts/:id                      # Update dental chart metadata
+
+GET    /api/v1/dental-charts/:id/teeth                # Get all teeth records
+PUT    /api/v1/teeth/:id                              # Update tooth status
+POST   /api/v1/teeth/:id/conditions                   # Add tooth condition
+PUT    /api/v1/tooth-conditions/:id                    # Update tooth condition
+
+GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure history
+```
+
+---
+
+## 11. Module 7 — Treatment Plans
+
+### Entities
+
+#### TreatmentPlan
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          |                                    |
+| patient_id         | UUID      | FK → Patient         |                                    |
+| provider_id        | UUID      | FK → User (provider) | Created by                         |
+| encounter_id       | UUID      | FK → Encounter (opt.)| Originated from encounter          |
+| plan_number        | String    | Unique, auto-gen     | e.g., "TP-00001"                   |
+| title              | String    | Required             | Plan title                         |
+| description        | Text      | Optional             | Plan description                   |
+| status             | Enum      | draft/presented/accepted/in_progress/completed/cancelled |  |
+| total_estimated    | Decimal   | Computed             | Sum of all planned procedure costs |
+| total_discount     | Decimal   | Default: 0           | Plan-level discount                |
+| total_final        | Decimal   | Computed             | total_estimated - total_discount   |
+| notes              | Text      | Optional             |                                    |
+| presented_at       | Timestamp | Optional             | When presented to patient          |
+| accepted_at        | Timestamp | Optional             | When patient accepted              |
+| completed_at       | Timestamp | Optional             | When all procedures done           |
+| created_at         | Timestamp | Auto                 |                                    |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+#### TreatmentPhase
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| treatment_plan_id  | UUID      | FK → TreatmentPlan   |                                    |
+| phase_number       | Integer   | Required             | Order (1, 2, 3...)                 |
+| name               | String    | Required             | e.g., "Phase 1 — Initial"         |
+| description        | Text      | Optional             |                                    |
+| status             | Enum      | pending/in_progress/completed |                           |
+| sort_order         | Integer   | Required             | Display order                      |
+
+#### PlannedProcedure
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| treatment_phase_id | UUID      | FK → TreatmentPhase  |                                    |
+| service_id         | UUID      | FK → Service         |                                    |
+| provider_id        | UUID      | FK → User (opt.)     | Assigned provider                  |
+| tooth_number       | Integer   | Optional             | For dental                         |
+| tooth_surfaces     | String[]  | Optional             |                                    |
+| name               | String    | Required             | Procedure name                     |
+| estimated_price    | Decimal   | Required             |                                    |
+| discount           | Decimal   | Default: 0           |                                    |
+| final_price        | Decimal   | Computed             |                                    |
+| status             | Enum      | planned/scheduled/completed/cancelled |                   |
+| scheduled_date     | Date      | Optional             | When it's scheduled                |
+| completed_date     | Date      | Optional             | When it was completed              |
+| procedure_id       | UUID      | FK → Procedure (opt.)| Link to actual procedure record    |
+| notes              | Text      | Optional             |                                    |
+| sort_order         | Integer   | Required             | Display order within phase         |
+| created_at         | Timestamp | Auto                 |                                    |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+### Treatment Plan Status State Machine
+
+```
+┌─────────┐    ┌────────────┐    ┌──────────┐    ┌─────────────┐    ┌───────────┐
+│  Draft  ├───►│ Presented  ├───►│ Accepted ├───►│ In Progress ├───►│ Completed │
+└────┬────┘    └─────┬──────┘    └────┬─────┘    └──────┬──────┘    └───────────┘
+     │               │               │                  │
+     ▼               ▼               ▼                  ▼
+┌───────────┐  ┌───────────┐  ┌───────────┐     ┌───────────┐
+│ Cancelled │  │ Cancelled │  │ Cancelled │     │ Cancelled │
+└───────────┘  └───────────┘  └───────────┘     └───────────┘
+```
+
+### Business Rules
+
+1. A Treatment Plan starts as "Draft".
+2. Moving to "Presented" records the `presented_at` timestamp.
+3. Moving to "Accepted" records the `accepted_at` timestamp and requires patient acknowledgment (verbal or signed).
+4. A plan moves to "In Progress" when the first planned procedure is scheduled or completed.
+5. A plan moves to "Completed" when all non-cancelled planned procedures are completed.
+6. `total_estimated` is always the sum of all `PlannedProcedure.final_price`.
+7. When a PlannedProcedure is completed (via a Procedure in an Encounter), its `procedure_id` is set and status updated.
+8. Only Draft plans can have procedures added/removed freely. Accepted plans require Admin approval for modifications.
+9. Financial data from the treatment plan feeds into Invoice generation.
+10. A patient can have multiple active treatment plans.
+
+### API Endpoints
+
+```
+POST   /api/v1/treatment-plans                     # Create treatment plan
+GET    /api/v1/treatment-plans                      # List treatment plans
+GET    /api/v1/treatment-plans/:id                   # Get treatment plan details
+PUT    /api/v1/treatment-plans/:id                   # Update treatment plan
+POST   /api/v1/treatment-plans/:id/present           # Present to patient
+POST   /api/v1/treatment-plans/:id/accept            # Patient accepts
+POST   /api/v1/treatment-plans/:id/cancel            # Cancel plan
+
+POST   /api/v1/treatment-plans/:id/phases            # Add phase
+PUT    /api/v1/treatment-phases/:id                   # Update phase
+DELETE /api/v1/treatment-phases/:id                   # Remove phase
+
+POST   /api/v1/treatment-phases/:id/procedures        # Add planned procedure
+PUT    /api/v1/planned-procedures/:id                  # Update planned procedure
+DELETE /api/v1/planned-procedures/:id                  # Remove planned procedure
+POST   /api/v1/planned-procedures/:id/complete         # Mark as completed
+```
+
+---
+
+## 12. Module 8 — Billing & Payments
+
+### Entities
+
+#### Service (Service Catalog)
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          |                                    |
+| category_id        | UUID      | FK → ServiceCategory |                                    |
+| code               | String    | Optional, unique/org | Service code                       |
+| name               | String    | Required             |                                    |
+| name_ar            | String    | Optional             |                                    |
+| description        | Text      | Optional             |                                    |
+| specialty          | String    | Optional             | e.g., "dental", "general"          |
+| default_price      | Decimal   | Required             |                                    |
+| duration           | Integer   | Optional             | Default duration in minutes        |
+| is_active          | Boolean   | Default: true        |                                    |
+| created_at         | Timestamp | Auto                 |                                    |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+#### ServiceCategory
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| organization_id    | UUID      | FK → Organization    |                                    |
+| name               | String    | Required             | e.g., "Preventive", "Restorative" |
+| name_ar            | String    | Optional             |                                    |
+| sort_order         | Integer   | Default: 0           |                                    |
+
+#### Invoice
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          |                                    |
+| patient_id         | UUID      | FK → Patient         |                                    |
+| treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | If from a treatment plan      |
+| encounter_id       | UUID      | FK → Encounter (opt.)| If from an encounter               |
+| invoice_number     | String    | Unique, auto-gen     | e.g., "INV-2026-00001"            |
+| invoice_date       | Date      | Default: today       |                                    |
+| due_date           | Date      | Optional             |                                    |
+| subtotal           | Decimal   | Computed             | Sum of items before discount       |
+| discount_amount    | Decimal   | Default: 0           | Invoice-level discount             |
+| discount_type      | Enum      | fixed/percentage     |                                    |
+| tax_amount         | Decimal   | Default: 0           | Tax (VAT)                          |
+| total              | Decimal   | Computed             | subtotal - discount + tax          |
+| paid_amount        | Decimal   | Computed             | Sum of payments                    |
+| balance            | Decimal   | Computed             | total - paid_amount                |
+| status             | Enum      | draft/issued/partially_paid/paid/overdue/cancelled/refunded |  |
+| notes              | Text      | Optional             |                                    |
+| created_by         | UUID      | FK → User            |                                    |
+| created_at         | Timestamp | Auto                 |                                    |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+#### InvoiceItem
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| invoice_id         | UUID      | FK → Invoice         |                                    |
+| service_id         | UUID      | FK → Service (opt.)  |                                    |
+| procedure_id       | UUID      | FK → Procedure (opt.)| If from a performed procedure      |
+| description        | String    | Required             | Item description                   |
+| quantity           | Integer   | Default: 1           |                                    |
+| unit_price         | Decimal   | Required             |                                    |
+| discount           | Decimal   | Default: 0           | Item-level discount                |
+| total              | Decimal   | Computed             | (unit_price * quantity) - discount  |
+| tooth_number       | Integer   | Optional             | For dental line items              |
+
+#### Payment
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| invoice_id         | UUID      | FK → Invoice         |                                    |
+| patient_id         | UUID      | FK → Patient         | Denormalized                       |
+| payment_number     | String    | Unique, auto-gen     | e.g., "PAY-00001"                  |
+| amount             | Decimal   | Required, > 0        |                                    |
+| payment_method     | Enum      | cash/card/bank_transfer/insurance/other |                  |
+| payment_date       | Date      | Default: today       |                                    |
+| reference_number   | String    | Optional             | Card transaction ref, etc.         |
+| notes              | Text      | Optional             |                                    |
+| status             | Enum      | completed/refunded   |                                    |
+| refund_reason      | Text      | Optional             | If refunded                        |
+| received_by        | UUID      | FK → User            | Who received the payment           |
+| created_at         | Timestamp | Auto                 |                                    |
+
+### Invoice Status State Machine
+
+```
+┌─────────┐    ┌────────┐    ┌──────────────────┐    ┌──────┐
+│  Draft  ├───►│ Issued ├───►│ Partially Paid   ├───►│ Paid │
+└────┬────┘    └───┬────┘    └──────────────────┘    └──────┘
+     │             │
+     ▼             ▼
+┌───────────┐ ┌─────────┐
+│ Cancelled │ │ Overdue │ (auto, if past due_date with balance > 0)
+└───────────┘ └─────────┘
+```
+
+### Business Rules
+
+1. Invoice `subtotal` = sum of all `InvoiceItem.total`.
+2. Invoice `total` = subtotal - discount_amount + tax_amount.
+3. Invoice `paid_amount` = sum of all `Payment.amount` where status = "completed".
+4. Invoice `balance` = total - paid_amount.
+5. When a payment is added:
+   - If `balance` == 0 -> status = "paid"
+   - If `balance` > 0 && `paid_amount` > 0 -> status = "partially_paid"
+6. Partial payments are allowed — the patient pays what they can.
+7. Refunds create a new Payment record with negative amount and status "refunded" (or a dedicated Refund entity).
+8. A cancelled invoice cannot receive new payments.
+9. Invoice numbers are sequential per year per organization (e.g., "INV-2026-00001").
+10. Tax rate is configurable per organization (default: 15% VAT for Saudi Arabia).
+11. Service prices at time of invoice are snapshots — changing the service price doesn't affect existing invoices.
+
+### API Endpoints
+
+```
+GET    /api/v1/services                            # List services
+POST   /api/v1/services                            # Create service
+PUT    /api/v1/services/:id                         # Update service
+DELETE /api/v1/services/:id                         # Deactivate service
+
+GET    /api/v1/service-categories                   # List categories
+POST   /api/v1/service-categories                   # Create category
+
+POST   /api/v1/invoices                            # Create invoice
+GET    /api/v1/invoices                             # List invoices
+GET    /api/v1/invoices/:id                          # Get invoice details
+PUT    /api/v1/invoices/:id                          # Update invoice (draft only)
+POST   /api/v1/invoices/:id/issue                    # Issue invoice
+POST   /api/v1/invoices/:id/cancel                   # Cancel invoice
+
+POST   /api/v1/invoices/:id/items                    # Add invoice item
+PUT    /api/v1/invoice-items/:id                     # Update item
+DELETE /api/v1/invoice-items/:id                     # Remove item
+
+POST   /api/v1/invoices/:id/payments                 # Record payment
+GET    /api/v1/payments                              # List payments
+POST   /api/v1/payments/:id/refund                   # Refund payment
+
+GET    /api/v1/patients/:id/balance                   # Patient financial summary
+GET    /api/v1/patients/:id/outstanding                # Outstanding invoices
+```
+
+---
+
+## 13. Module 9 — Communication Center
+
+### Entities
+
+#### MessageTemplate
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| organization_id    | UUID      | FK → Organization    |                                    |
+| name               | String    | Required             | Template name                      |
+| type               | Enum      | appointment_reminder/appointment_confirmation/follow_up/payment_reminder/general/report |  |
+| channel            | Enum      | whatsapp/sms/email   | Target channel                     |
+| subject            | String    | Optional             | For email                          |
+| body               | Text      | Required             | Message body with placeholders     |
+| variables          | String[]  | Optional             | e.g., ["patient_name","appointment_date"] |
+| language           | String    | Default: "ar"        |                                    |
+| is_active          | Boolean   | Default: true        |                                    |
+| created_at         | Timestamp | Auto                 |                                    |
+
+#### Message
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          |                                    |
+| patient_id         | UUID      | FK → Patient         |                                    |
+| template_id        | UUID      | FK → MessageTemplate (opt.) |                              |
+| sent_by            | UUID      | FK → User            |                                    |
+| channel            | Enum      | whatsapp/sms/email   |                                    |
+| recipient          | String    | Required             | Phone number or email              |
+| subject            | String    | Optional             |                                    |
+| body               | Text      | Required             | Rendered message content           |
+| status             | Enum      | queued/sent/delivered/failed/read |                        |
+| sent_at            | Timestamp | Optional             |                                    |
+| delivered_at       | Timestamp | Optional             |                                    |
+| read_at            | Timestamp | Optional             |                                    |
+| error_message      | Text      | Optional             | If failed, why                     |
+| related_entity_type| String    | Optional             | e.g., "appointment", "invoice"     |
+| related_entity_id  | UUID      | Optional             | ID of the related entity           |
+| created_at         | Timestamp | Auto                 |                                    |
+
+#### Notification (Internal/System)
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| user_id            | UUID      | FK → User            | Recipient user                     |
+| title              | String    | Required             |                                    |
+| body               | Text      | Required             |                                    |
+| type               | Enum      | appointment/payment/system/alert |                         |
+| is_read            | Boolean   | Default: false       |                                    |
+| action_url         | String    | Optional             | Deep link to related page          |
+| created_at         | Timestamp | Auto                 |                                    |
+
+### Message Template Placeholders
+
+```
+{{patient_name}}
+{{patient_first_name}}
+{{appointment_date}}
+{{appointment_time}}
+{{doctor_name}}
+{{clinic_name}}
+{{branch_name}}
+{{branch_phone}}
+{{invoice_amount}}
+{{outstanding_balance}}
+{{follow_up_date}}
+{{custom_message}}
+```
+
+### Automated Triggers (Background Jobs)
+
+| Trigger                        | Channel           | Template Type              |
+| ------------------------------ | ----------------- | -------------------------- |
+| Appointment created            | WhatsApp/SMS      | appointment_confirmation   |
+| 24h before appointment         | WhatsApp/SMS      | appointment_reminder       |
+| 2h before appointment          | WhatsApp/SMS      | appointment_reminder       |
+| Invoice issued                 | WhatsApp/Email    | payment_reminder           |
+| Invoice overdue (configurable) | WhatsApp/SMS      | payment_reminder           |
+| Follow-up date reached         | WhatsApp/SMS      | follow_up                  |
+
+### Business Rules
+
+1. All automated messages check `MarketingConsent` before sending.
+2. Appointment reminders only sent for status = "Scheduled" or "Confirmed".
+3. Message templates support Arabic and English.
+4. Failed messages are retried up to 3 times with exponential backoff.
+5. Users can send manual messages from the Patient Profile directly.
+6. All messages are logged in the patient's communication history.
+7. WhatsApp integration uses the WhatsApp Business API (external service — configured via environment variables).
+8. SMS integration uses a configurable SMS gateway.
+9. Email uses SMTP or a transactional email service (e.g., SendGrid).
+
+### API Endpoints
+
+```
+GET    /api/v1/message-templates                    # List templates
+POST   /api/v1/message-templates                    # Create template
+PUT    /api/v1/message-templates/:id                 # Update template
+
+POST   /api/v1/messages/send                        # Send message to patient
+GET    /api/v1/patients/:id/messages                 # Patient's message history
+GET    /api/v1/messages                              # All messages (filterable)
+
+GET    /api/v1/notifications                         # Current user's notifications
+PUT    /api/v1/notifications/:id/read                # Mark as read
+PUT    /api/v1/notifications/read-all                # Mark all as read
+```
+
+### Redis Usage
+
+- Message queue (Bull) for async message sending.
+- Rate limiting on message sending (prevent spam).
+- Cache notification count per user (TTL: 1 min).
+
+---
+
+## 14. Module 10 — Patient Segmentation & Marketing Consent
+
+### Entities
+
+#### MarketingConsent
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| patient_id         | UUID      | FK → Patient, unique | One consent record per patient     |
+| whatsapp_opt_in    | Boolean   | Default: true        |                                    |
+| sms_opt_in         | Boolean   | Default: true        |                                    |
+| email_opt_in       | Boolean   | Default: true        |                                    |
+| marketing_opt_in   | Boolean   | Default: false       | Explicit marketing consent         |
+| consent_date       | Timestamp | Auto                 | When consent was recorded          |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+#### SavedSegment
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| organization_id    | UUID      | FK → Organization    |                                    |
+| name               | String    | Required             | Segment name                       |
+| description        | Text      | Optional             |                                    |
+| filters            | JSONB     | Required             | Filter criteria (stored as JSON)   |
+| patient_count      | Integer   | Computed             | Last calculated count              |
+| created_by         | UUID      | FK → User            |                                    |
+| created_at         | Timestamp | Auto                 |                                    |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+### Segmentation Filter Schema
+
+```json
+{
+  "conditions": [
+    { "field": "gender", "operator": "eq", "value": "female" },
+    { "field": "age", "operator": "gt", "value": 30 },
+    { "field": "last_visit_date", "operator": "lt", "value": "2026-03-01" },
+    { "field": "tags", "operator": "contains", "value": "orthodontics" },
+    { "field": "city", "operator": "eq", "value": "Riyadh" }
+  ],
+  "logic": "AND"
+}
+```
+
+### Supported Filter Fields
+
+| Field               | Operators                    |
+| ------------------- | ---------------------------- |
+| gender              | eq                           |
+| age (computed)      | eq, gt, lt, gte, lte         |
+| city                | eq, in                       |
+| country             | eq, in                       |
+| tags                | contains, not_contains       |
+| referral_source     | eq, in                       |
+| registration_date   | gt, lt, between              |
+| last_visit_date     | gt, lt, between, is_null     |
+| total_visits        | eq, gt, lt                   |
+| outstanding_balance | eq, gt, lt                   |
+| marketing_opt_in    | eq                           |
+
+### Business Rules
+
+1. `marketing_opt_in` defaults to `false` — must be explicitly set.
+2. Service communications (appointment reminders, payment reminders) use `whatsapp_opt_in`, `sms_opt_in`, `email_opt_in` — these default to `true`.
+3. Marketing campaigns can only target patients with `marketing_opt_in = true`.
+4. Saved segments are re-evaluated on demand (not materialized).
+5. Segment results can be exported to CSV.
+6. Segment results can be used as an audience for bulk messaging.
+
+### API Endpoints
+
+```
+GET    /api/v1/patients/:id/consent                  # Get consent status
+PUT    /api/v1/patients/:id/consent                  # Update consent
+
+POST   /api/v1/segments/preview                      # Preview segment (run filters, return count + sample)
+POST   /api/v1/segments                              # Save segment
+GET    /api/v1/segments                               # List saved segments
+GET    /api/v1/segments/:id                            # Get segment details + patients
+PUT    /api/v1/segments/:id                            # Update segment
+DELETE /api/v1/segments/:id                            # Delete segment
+
+POST   /api/v1/segments/:id/export                    # Export to CSV
+POST   /api/v1/segments/:id/send-message              # Bulk send to segment
+```
+
+---
+
+## 15. Module 11 — Reporting Dashboard
+
+### Daily Dashboard (Home Screen)
+
+| Metric                   | Source                         |
+| ------------------------ | ------------------------------ |
+| Today's Appointments     | Appointments (today, all statuses) |
+| Upcoming (next hour)     | Appointments (next 60 min)     |
+| Checked-in / Waiting     | Appointments (status: checked_in) |
+| Completed Today          | Appointments (status: completed, today) |
+| Cancelled Today          | Appointments (status: cancelled, today) |
+| No-shows Today           | Appointments (status: no_show, today) |
+| New Patients Today       | Patients (registration_date = today) |
+| Today's Revenue          | Payments (today, sum)          |
+| Outstanding Payments     | Invoices (balance > 0, sum)    |
+
+### Business Reports
+
+#### Revenue Reports
+
+| Report                 | Filters                        | Output                          |
+| ---------------------- | ------------------------------ | ------------------------------- |
+| Revenue by Date Range  | date_from, date_to             | Daily/weekly/monthly totals     |
+| Revenue by Doctor      | date_from, date_to, provider_id | Revenue per provider           |
+| Revenue by Service     | date_from, date_to             | Revenue per service/category    |
+| Revenue by Payment Method | date_from, date_to          | Revenue per payment method      |
+
+#### Appointment Reports
+
+| Report                     | Filters                    | Output                          |
+| -------------------------- | -------------------------- | ------------------------------- |
+| Appointments by Status     | date_from, date_to         | Count per status                |
+| Appointments by Doctor     | date_from, date_to         | Count per provider              |
+| No-show Rate               | date_from, date_to         | No-shows / total                |
+| Cancellation Rate          | date_from, date_to         | Cancellations / total           |
+
+#### Patient Reports
+
+| Report                     | Filters                    | Output                          |
+| -------------------------- | -------------------------- | ------------------------------- |
+| New vs Returning           | date_from, date_to         | Count of new vs returning       |
+| Patient Acquisition        | date_from, date_to         | By referral source              |
+| Patients with Balance      | min_balance                | List with outstanding amounts   |
+
+### API Endpoints
+
+```
+GET    /api/v1/reports/dashboard                     # Daily dashboard metrics
+GET    /api/v1/reports/revenue                       # Revenue report
+GET    /api/v1/reports/revenue/by-doctor             # Revenue by doctor
+GET    /api/v1/reports/revenue/by-service            # Revenue by service
+GET    /api/v1/reports/appointments                  # Appointment stats
+GET    /api/v1/reports/patients                      # Patient stats
+GET    /api/v1/reports/no-shows                      # No-show report
+GET    /api/v1/reports/outstanding                   # Outstanding balances
+```
+
+### Redis Caching Strategy
+
+- Dashboard metrics cached (TTL: 5 min, invalidated on relevant changes).
+- Report results cached per unique filter combination (TTL: 10 min).
+
+---
+
+## 16. Module 12 — Documents
+
+### Entity
+
+#### Document
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          |                                    |
+| patient_id         | UUID      | FK → Patient         |                                    |
+| encounter_id       | UUID      | FK → Encounter (opt.)| Linked to encounter                |
+| uploaded_by        | UUID      | FK → User            |                                    |
+| file_name          | String    | Required             | Original file name                 |
+| file_path          | String    | Required             | Storage path / URL                 |
+| file_size          | Integer   | Required             | File size in bytes                 |
+| mime_type          | String    | Required             | e.g., "image/jpeg", "application/pdf" |
+| category           | Enum      | xray/lab_report/prescription/consent_form/photo/scan/other |  |
+| title              | String    | Optional             | Document title                     |
+| description        | Text      | Optional             |                                    |
+| tooth_number       | Integer   | Optional             | For dental X-rays                  |
+| is_private         | Boolean   | Default: false       | Only visible to providers          |
+| created_at         | Timestamp | Auto                 |                                    |
+
+### Business Rules
+
+1. Supported file types: JPEG, PNG, PDF, DICOM (basic), TIFF.
+2. Maximum file size: 20MB per file.
+3. Files are stored on the local filesystem initially, with a path structure: `uploads/{org_id}/{patient_id}/{year}/{filename}`.
+4. Architecture must allow easy migration to S3-compatible storage.
+5. Documents are displayed in the patient timeline.
+6. X-rays can be tagged with a tooth number for dental chart association.
+7. Documents cannot be deleted, only marked as archived (for compliance).
+8. Private documents (`is_private = true`) are only visible to providers and admins.
+
+### API Endpoints
+
+```
+POST   /api/v1/documents/upload                     # Upload document
+GET    /api/v1/patients/:id/documents                # List patient documents
+GET    /api/v1/documents/:id                          # Get document metadata
+GET    /api/v1/documents/:id/download                 # Download file
+PUT    /api/v1/documents/:id                          # Update metadata
+DELETE /api/v1/documents/:id                          # Archive document
+```
+
+---
+
+## 17. Module 13 — Audit Log
+
+### Entity
+
+#### AuditLog
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| organization_id    | UUID      | FK → Organization    |                                    |
+| branch_id          | UUID      | FK → Branch (opt.)   |                                    |
+| user_id            | UUID      | FK → User            | Who performed the action           |
+| action             | Enum      | create/read/update/delete/login/logout/export/print |      |
+| entity_type        | String    | Required             | e.g., "patient", "appointment"     |
+| entity_id          | UUID      | Required             | ID of affected entity              |
+| description        | String    | Required             | Human-readable action description  |
+| changes            | JSONB     | Optional             | Before/after values for updates    |
+| ip_address         | String    | Optional             | Client IP                          |
+| user_agent         | String    | Optional             | Client user agent                  |
+| created_at         | Timestamp | Auto                 | When the action occurred           |
+
+### Changes JSON Structure
+
+```json
+{
+  "field_name": {
+    "before": "old_value",
+    "after": "new_value"
+  },
+  "another_field": {
+    "before": "old",
+    "after": "new"
+  }
+}
+```
+
+### Implementation
+
+- Audit logging is implemented as **Express middleware** that automatically captures:
+  - All write operations (POST, PUT, PATCH, DELETE).
+  - Login/logout events.
+  - Sensitive read operations (patient records, financial data).
+- The audit service compares before/after states for updates and stores the diff.
+- Audit logs are **write-only** — they cannot be updated or deleted.
+- Audit log writes are non-blocking (queued via Redis/Bull) to avoid impacting request latency.
+
+### API Endpoints
+
+```
+GET    /api/v1/audit-logs                            # List audit logs (admin only)
+GET    /api/v1/audit-logs/entity/:type/:id            # Logs for a specific entity
+GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
+```
+
+### Business Rules
+
+1. Audit logs are immutable — no update or delete allowed.
+2. Audit log storage should be considered for archival after 2 years (future).
+3. Only Admin and Owner roles can view audit logs.
+4. Audit logs include the IP address and user agent for security tracing.
+5. Password fields are never logged in the `changes` field.
+
+---
+
+## 18. Core Workflows & State Machines
+
+### Primary Workflow (End-to-End)
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                     PATIENT JOURNEY (MVP)                          │
+├─────────────────────────────────────────────────────────────────────┤
+│                                                                     │
+│  ┌──────────┐    ┌──────────────┐    ┌───────────────┐              │
+│  │ Register │───►│ Book Appt.   │───►│ Confirm (auto)│              │
+│  │ Patient  │    │              │    │ via WhatsApp  │              │
+│  └──────────┘    └──────────────┘    └───────┬───────┘              │
+│                                              │                      │
+│                                    ┌─────────▼─────────┐            │
+│                                    │ Reminder (24h/2h) │            │
+│                                    │ via WhatsApp      │            │
+│                                    └─────────┬─────────┘            │
+│                                              │                      │
+│  ┌──────────────┐    ┌───────────────────────▼──────┐               │
+│  │ Patient      │───►│ Check-in at Reception       │               │
+│  │ Arrives      │    │ Appt -> Checked-in           │               │
+│  └──────────────┘    └──────────────┬───────────────┘               │
+│                                     │                               │
+│                      ┌──────────────▼───────────────┐               │
+│                      │ Doctor Opens Encounter       │               │
+│                      │ Appt -> In-progress           │               │
+│                      └──────────────┬───────────────┘               │
+│                                     │                               │
+│                      ┌──────────────▼───────────────┐               │
+│                      │ Clinical Workflow:            │               │
+│                      │  - Chief Complaint            │               │
+│                      │  - Examination                │               │
+│                      │  - Diagnosis                  │               │
+│                      │  - Dental Chart Update        │               │
+│                      │  - Procedures                 │               │
+│                      │  - Treatment Plan Update      │               │
+│                      │  - Documents / X-rays         │               │
+│                      │  - Follow-up Decision         │               │
+│                      └──────────────┬───────────────┘               │
+│                                     │                               │
+│                      ┌──────────────▼───────────────┐               │
+│                      │ Complete Encounter            │               │
+│                      │ Appt -> Completed              │               │
+│                      └──────────────┬───────────────┘               │
+│                                     │                               │
+│          ┌──────────────────────────┼──────────────────┐            │
+│          │                          │                  │            │
+│  ┌───────▼───────┐     ┌───────────▼──────┐   ┌──────▼──────┐     │
+│  │ Generate      │     │ Book Follow-up   │   │ Send Report │     │
+│  │ Invoice       │     │ Appointment      │   │ via WhatsApp│     │
+│  └───────┬───────┘     └──────────────────┘   └─────────────┘     │
+│          │                                                         │
+│  ┌───────▼───────┐                                                 │
+│  │ Record        │                                                 │
+│  │ Payment       │                                                 │
+│  └───────┬───────┘                                                 │
+│          │                                                         │
+│  ┌───────▼────────────┐                                            │
+│  │ Payment Reminder   │ (if balance > 0, periodic)                 │
+│  │ via WhatsApp       │                                            │
+│  └────────────────────┘                                            │
+│                                                                     │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### State Machines Summary
+
+| Entity         | States                                                        |
+| -------------- | ------------------------------------------------------------- |
+| Appointment    | Scheduled -> Confirmed -> Checked-in -> In-progress -> Completed |
+|                | Any (pre-complete) -> Cancelled / No-show                     |
+| Encounter      | In-progress -> Completed -> (Cancelled)                        |
+| Treatment Plan | Draft -> Presented -> Accepted -> In Progress -> Completed    |
+|                | Any -> Cancelled                                               |
+| Planned Proc.  | Planned -> Scheduled -> Completed -> (Cancelled)              |
+| Invoice        | Draft -> Issued -> Partially Paid -> Paid                    |
+|                | Draft/Issued -> Cancelled; Issued -> Overdue                  |
+| Message        | Queued -> Sent -> Delivered -> Read; Queued -> Failed          |
+| Waitlist       | Waiting -> Contacted -> Booked -> (Expired)                   |
+
+---
+
+## 19. Database Design Overview
+
+### Schema Strategy
+
+- **PostgreSQL** with UUID primary keys.
+- **Soft deletes** via `deleted_at` timestamp (nullable) on core entities.
+- **Multi-tenancy** via `organization_id` on root entities, `branch_id` on operational entities.
+- **Timestamps** (`created_at`, `updated_at`) on all tables.
+- **JSONB** for flexible data: `changes` in audit logs, `filters` in segments, `metadata` for extensibility.
+- **Enums** stored as PostgreSQL ENUMs or string columns with application-level validation.
+
+### Indexing Strategy
+
+| Table           | Index                                          | Type       |
+| --------------- | ---------------------------------------------- | ---------- |
+| patients        | (branch_id, status)                            | B-Tree     |
+| patients        | (phone)                                        | B-Tree     |
+| patients        | (first_name, last_name)                        | GIN (trgm) |
+| patients        | (patient_number)                               | Unique     |
+| appointments    | (branch_id, date, status)                      | B-Tree     |
+| appointments    | (provider_id, date)                            | B-Tree     |
+| appointments    | (patient_id)                                   | B-Tree     |
+| encounters      | (patient_id, encounter_date)                   | B-Tree     |
+| invoices        | (patient_id, status)                           | B-Tree     |
+| invoices        | (branch_id, invoice_date)                      | B-Tree     |
+| payments        | (invoice_id)                                   | B-Tree     |
+| audit_logs      | (entity_type, entity_id)                       | B-Tree     |
+| audit_logs      | (user_id, created_at)                          | B-Tree     |
+| messages        | (patient_id, created_at)                       | B-Tree     |
+| tooth_records   | (dental_chart_id, tooth_number)                | Unique     |
+
+### Migrations
+
+All schema changes are managed through versioned migration files:
+
+```
+migrations/
+├── 001_create_organizations.sql
+├── 002_create_branches.sql
+├── 003_create_users_roles.sql
+├── 004_create_patients.sql
+├── 005_create_appointments.sql
+├── 006_create_encounters.sql
+├── 007_create_dental.sql
+├── 008_create_treatment_plans.sql
+├── 009_create_billing.sql
+├── 010_create_communication.sql
+├── 011_create_documents.sql
+├── 012_create_audit_logs.sql
+├── 013_create_segmentation.sql
+└── 014_seed_default_data.sql
+```
+
+---
+
+## 20. Permission Matrix
+
+### Resource x Action x Role
+
+| Resource          | Action | Owner | Admin | Doctor | Assistant | Receptionist | Accountant |
+| ----------------- | ------ | ----- | ----- | ------ | --------- | ------------ | ---------- |
+| Organization      | Read   | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Organization      | Write  | ✅     | ❌     | ❌      | ❌         | ❌            | ❌          |
+| Branch            | Read   | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
+| Branch            | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Users             | Read   | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Users             | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Roles             | Read   | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Roles             | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Patients          | Read   | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
+| Patients          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ❌          |
+| Patients          | Update | ✅     | ✅     | ❌      | ❌         | ✅            | ❌          |
+| Patients          | Delete | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Appointments      | Read   | ✅     | ✅     | ✅ (a)  | ✅ (a)     | ✅            | ❌          |
+| Appointments      | Create | ✅     | ✅     | ✅      | ❌         | ✅            | ❌          |
+| Appointments      | Update | ✅     | ✅     | ✅ (a)  | ❌         | ✅            | ❌          |
+| Appointments      | Delete | ✅     | ✅     | ❌      | ❌         | ✅            | ❌          |
+| Encounters        | Read   | ✅     | ✅     | ✅ (a)  | ✅ (a)     | ❌            | ❌          |
+| Encounters        | Create | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
+| Encounters        | Update | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ❌          |
+| Dental Chart      | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
+| Dental Chart      | Write  | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
+| Treatment Plans   | Read   | ✅     | ✅     | ✅      | ✅         | ✅ (b)        | ✅          |
+| Treatment Plans   | Write  | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
+| Services          | Read   | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
+| Services          | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Invoices          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ✅          |
+| Invoices          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
+| Invoices          | Update | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
+| Payments          | Read   | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
+| Payments          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
+| Payments          | Refund | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
+| Documents         | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
+| Documents         | Upload | ✅     | ✅     | ✅      | ✅         | ✅            | ❌          |
+| Messages          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ❌          |
+| Messages          | Send   | ✅     | ✅     | ✅      | ❌         | ✅            | ❌          |
+| Segmentation      | Read   | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Segmentation      | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Reports           | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ❌            | ✅ (c)      |
+| Audit Logs        | Read   | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+
+**Notes:**
+- (a) = Own records only (their own appointments/encounters)
+- (b) = Limited view (summary only, not detailed financial data)
+- (c) = Financial reports only
+
+---
+
+## 21. Edge Cases & Business Rules
+
+### Patient
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Duplicate patient registration | Warn on matching (phone + name), allow override |
+| 2 | Patient with outstanding balance tries to book | Allow booking, show warning |
+| 3 | Patient has allergies/chronic conditions | Display prominent alert on all clinical screens |
+| 4 | Patient requests data deletion | Soft-delete only; medical records retained for legal compliance |
+| 5 | Minor patient (< 18) | Emergency contact is mandatory |
+
+### Appointment
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Double-booking same provider | Block by default, Admin can override |
+| 2 | Booking on a holiday | Block — holidays override working hours |
+| 3 | Booking outside working hours | Block |
+| 4 | Patient no-shows 3+ times | Flag patient, show warning to receptionist |
+| 5 | Provider calls in sick (day-of) | Bulk reschedule option for all their appointments |
+| 6 | Walk-in patient (no appointment) | Allow creating encounter without appointment |
+| 7 | Appointment in the past | Prevent new bookings in the past |
+| 8 | Concurrent edit conflict | Optimistic locking via `updated_at` versioning |
+
+### Encounter
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Encounter without appointment | Allowed (walk-in) |
+| 2 | Edit completed encounter | Only Admin can reopen; all changes audited |
+| 3 | Multiple encounters same day | Allowed (e.g., morning visit + emergency afternoon) |
+| 4 | Provider leaves mid-encounter | Allow reassigning provider on an open encounter |
+
+### Treatment Plan
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Price change after plan accepted | Accepted plan prices are locked; new plan for new prices |
+| 2 | Patient wants to modify accepted plan | Create amended version, link to original |
+| 3 | Procedure completed outside of plan | Allow standalone procedures |
+| 4 | Plan partially completed, patient stops | Plan stays "In Progress"; can be cancelled |
+
+### Billing
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Overpayment | System should not allow payment > balance |
+| 2 | Refund exceeds paid amount | Block |
+| 3 | Invoice with zero total | Allowed (free consultation / follow-up) |
+| 4 | Discount > item price | Block (discount cannot exceed item total) |
+| 5 | Invoice issued, then procedure cancelled | Create credit note or adjust invoice (if draft) |
+| 6 | Multiple invoices for same treatment plan | Allowed (e.g., per-phase invoicing) |
+
+### Communication
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Patient opted out of WhatsApp | Skip WhatsApp, fall back to SMS or skip |
+| 2 | Invalid phone number | Mark message as failed, log error |
+| 3 | WhatsApp API rate limit | Queue with exponential backoff |
+| 4 | Duplicate reminder (edge in scheduler) | Deduplicate by (patient_id + template_type + date) |
+
+---
+
+## 22. Acceptance Criteria (MVP)
+
+### Critical Path Test Scenario
+
+The following end-to-end workflow must work without errors:
+
+```
+1. Admin creates Organization + Branch + Rooms + Working Hours
+2. Admin creates Users (Doctor, Receptionist)
+3. Admin sets up Service Catalog (dental services)
+4. Receptionist registers a new Patient
+5. Receptionist books an Appointment for the Patient
+6. System sends WhatsApp confirmation (or logs it)
+7. System sends WhatsApp reminder 24h before
+8. Patient arrives -> Receptionist checks them in
+9. Doctor opens the encounter
+10. Doctor records chief complaint, examination notes
+11. Doctor adds diagnosis
+12. Doctor views/updates dental chart
+13. Doctor creates/updates treatment plan
+14. Doctor performs procedures (linked to treatment plan)
+15. Doctor attaches X-ray document
+16. Doctor completes encounter
+17. Doctor sets follow-up appointment
+18. Receptionist creates invoice from encounter/treatment plan
+19. Patient makes partial payment
+20. System shows outstanding balance on patient profile
+21. System sends payment reminder
+22. Owner views daily dashboard with accurate metrics
+23. Admin views audit log showing all actions
+```
+
+### Module-Level Acceptance Criteria
+
+| Module             | Criteria                                              |
+| ------------------ | ----------------------------------------------------- |
+| Organization       | Can create org + branch + rooms + hours + holidays     |
+| Users & Auth       | Can login, logout, RBAC enforced, password reset       |
+| Patients           | CRUD, search, timeline view, duplicate detection       |
+| Appointments       | Book, confirm, check-in, complete, cancel, no-show, calendar views |
+| Encounters         | Create, add notes/diagnoses/procedures, complete       |
+| Dental             | View/update dental chart, tooth conditions, procedures |
+| Treatment Plans    | Create phases, plan procedures, track completion       |
+| Billing            | Create invoices, record payments, track balances       |
+| Communication      | Send messages, automated reminders (at least queued)   |
+| Segmentation       | Filter patients, save segments, export                 |
+| Reports            | Daily dashboard, revenue/appointment/patient reports   |
+| Documents          | Upload, view, download, categorize                     |
+| Audit              | All write operations logged, viewable by admin         |
+
+---
+
+## 23. Out of Scope (Post-MVP)
+
+### Explicitly Excluded
+
+| Category                | Features                                           |
+| ----------------------- | -------------------------------------------------- |
+| Hospital Management     | Beds, admission, discharge, OR, ICU, nursing       |
+| External Integrations   | Pharmacy, laboratory, radiology, insurance, national health |
+| Advanced Business       | Advanced accounting, procurement, HR, payroll, ERP |
+| Advanced Marketing      | Automation engine, funnels, omnichannel, AI marketing, loyalty, referrals |
+| Advanced Technology     | Patient mobile app, doctor mobile app, AI diagnosis, telemedicine, voice docs, BI |
+| Complex Inventory       | Full inventory/procurement management              |
+
+### Architecture Must Not Block
+
+Even though these are excluded from MVP, the architecture must support future addition of:
+
+- Multi-branch operations (data is already branch-scoped)
+- Additional specialty modules (clinical engine is specialty-agnostic)
+- External integrations (Integration Layer is planned)
+- Mobile applications (API is already RESTful and mobile-ready)
+- Advanced reporting/BI (data model is comprehensive)
+- Multi-tenancy / SaaS (organization_id scoping is already in place)
+
+---
+
+## 24. Phased Execution Plan
+
+### Phase 0 — Product & Domain Design (Current Phase)
+
+| Deliverable                    | Status       |
+| ------------------------------ | ------------ |
+| MVP Specification (this doc)   | Complete     |
+| Domain Model & Entities        | Complete     |
+| Entity Relationships           | Complete     |
+| Permission Model               | Complete     |
+| Workflows & State Machines     | Complete     |
+| Business Rules & Edge Cases    | Complete     |
+| Acceptance Criteria            | Complete     |
+| Database Schema Design (DDL)   | Next Step    |
+| API Contract (OpenAPI Spec)    | Next Step    |
+
+---
+
+### Phase 1 — Foundation (Estimated: 2-3 weeks)
+
+**Goal:** Project setup, authentication, organization management.
+
+| Task                                    | Priority |
+| --------------------------------------- | -------- |
+| Initialize monorepo (server + client)   | P0       |
+| PostgreSQL schema + migrations (core)   | P0       |
+| Redis connection + configuration        | P0       |
+| Express app scaffolding + middleware     | P0       |
+| Authentication (JWT + refresh tokens)   | P0       |
+| Organization & Branch CRUD              | P0       |
+| Users & Roles CRUD                      | P0       |
+| Permission middleware (RBAC)            | P0       |
+| Audit log middleware                    | P0       |
+| Error handling & validation framework   | P0       |
+| React app scaffolding                   | P0       |
+| Login / Auth pages                      | P0       |
+| Admin — Organization settings           | P1       |
+| Admin — User management UI              | P1       |
+| Admin — Rooms, Working Hours, Holidays  | P1       |
+
+---
+
+### Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)
+
+**Goal:** Patient management and appointment booking.
+
+| Task                                    | Priority |
+| --------------------------------------- | -------- |
+| Patient CRUD + Search                   | P0       |
+| Patient registration page               | P0       |
+| Patient profile page + timeline         | P0       |
+| Appointment CRUD                        | P0       |
+| Appointment state machine               | P0       |
+| Calendar views (daily/weekly)           | P0       |
+| Available slots calculation             | P0       |
+| Conflict detection (provider + room)    | P0       |
+| Check-in flow                           | P0       |
+| Waitlist (basic)                        | P1       |
+| Duplicate patient detection             | P1       |
+
+---
+
+### Phase 3 — Clinical (Estimated: 3-4 weeks)
+
+**Goal:** Encounter management, dental chart, treatment plans.
+
+| Task                                    | Priority |
+| --------------------------------------- | -------- |
+| Encounter CRUD                          | P0       |
+| Diagnosis management                    | P0       |
+| Procedure management                    | P0       |
+| Dental Chart backend                    | P0       |
+| Dental Chart UI (Odontogram)            | P0       |
+| Tooth conditions & procedures           | P0       |
+| Treatment Plan CRUD                     | P0       |
+| Treatment phases & planned procedures   | P0       |
+| Treatment plan state machine            | P0       |
+| Link procedures to planned procedures   | P0       |
+| Document upload                         | P0       |
+| Clinical encounter UI                   | P0       |
+| Follow-up scheduling                    | P1       |
+
+---
+
+### Phase 4 — Finance (Estimated: 2 weeks)
+
+**Goal:** Complete billing and payment flow.
+
+| Task                                    | Priority |
+| --------------------------------------- | -------- |
+| Service catalog CRUD                    | P0       |
+| Service categories                      | P0       |
+| Invoice generation                      | P0       |
+| Invoice items management                | P0       |
+| Invoice state machine                   | P0       |
+| Payment recording                       | P0       |
+| Partial payments                        | P0       |
+| Patient balance tracking                | P0       |
+| Refund processing                       | P0       |
+| Invoice to Treatment Plan linking       | P0       |
+| Billing UI pages                        | P0       |
+| Patient financial summary               | P1       |
+
+---
+
+### Phase 5 — Communication & Reports (Estimated: 2-3 weeks)
+
+**Goal:** Messaging, notifications, reporting dashboard.
+
+| Task                                    | Priority |
+| --------------------------------------- | -------- |
+| Message templates CRUD                  | P0       |
+| Message sending (manual)               | P0       |
+| Patient communication history           | P0       |
+| WhatsApp integration (basic)            | P0       |
+| Background job processor (Bull)         | P0       |
+| Automated appointment reminders         | P0       |
+| System notifications                    | P0       |
+| Marketing consent management            | P0       |
+| Patient segmentation engine             | P1       |
+| Daily dashboard                         | P0       |
+| Revenue reports                         | P0       |
+| Appointment reports                     | P0       |
+| Patient reports                         | P1       |
+
+---
+
+### Phase 6 — Polish & Pilot (Estimated: 2 weeks)
+
+**Goal:** End-to-end testing, bug fixes, real-world readiness.
+
+| Task                                    | Priority |
+| --------------------------------------- | -------- |
+| End-to-end workflow testing             | P0       |
+| Performance optimization                | P0       |
+| Redis caching implementation            | P0       |
+| Security audit (auth, RBAC, injection)  | P0       |
+| UI/UX polish                            | P0       |
+| Error handling & edge cases             | P0       |
+| Data seeding for demo                   | P1       |
+| User documentation / guide              | P1       |
+| Deployment configuration               | P1       |
+| Real clinic pilot test                  | P0       |
+
+---
+
+### Total Estimated Timeline
+
+| Phase   | Description              | Duration   |
+| ------- | ------------------------ | ---------- |
+| Phase 0 | Product & Domain Design  | 1 week     |
+| Phase 1 | Foundation               | 2-3 weeks  |
+| Phase 2 | Patient & Scheduling     | 2-3 weeks  |
+| Phase 3 | Clinical                 | 3-4 weeks  |
+| Phase 4 | Finance                  | 2 weeks    |
+| Phase 5 | Communication & Reports  | 2-3 weeks  |
+| Phase 6 | Polish & Pilot           | 2 weeks    |
+| **Total** |                        | **14-18 weeks** |
+
+---
+
+## Appendix A — Naming Conventions
+
+| Element           | Convention                   | Example                    |
+| ----------------- | ---------------------------- | -------------------------- |
+| Database tables   | snake_case, plural           | `patients`, `audit_logs`   |
+| Database columns  | snake_case                   | `first_name`, `created_at` |
+| API endpoints     | kebab-case, plural nouns     | `/treatment-plans`         |
+| JS variables      | camelCase                    | `firstName`, `createdAt`   |
+| JS files          | kebab-case                   | `patient.service.js`       |
+| React components  | PascalCase                   | `PatientProfile.jsx`       |
+| Constants/Enums   | UPPER_SNAKE_CASE             | `APPOINTMENT_STATUS`       |
+| Environment vars  | UPPER_SNAKE_CASE, prefixed   | `DB_HOST`, `REDIS_URL`     |
+
+## Appendix B — Environment Variables
+
+```env
+# Server
+NODE_ENV=development
+PORT=5000
+API_VERSION=v1
+
+# Database
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=clinic_system
+DB_USER=postgres
+DB_PASSWORD=
+
+# Redis
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=
+
+# JWT
+JWT_SECRET=
+JWT_EXPIRES_IN=15m
+JWT_REFRESH_EXPIRES_IN=7d
+
+# File Upload
+UPLOAD_DIR=./uploads
+MAX_FILE_SIZE=20971520
+
+# WhatsApp Business API
+WHATSAPP_API_URL=
+WHATSAPP_API_TOKEN=
+WHATSAPP_PHONE_NUMBER_ID=
+
+# SMS Gateway
+SMS_API_URL=
+SMS_API_KEY=
+
+# Email (SMTP)
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+EMAIL_FROM=
+
+# Logging
+LOG_LEVEL=info
+```
+
+---
+
+> **Next Steps:**
+> 1. Review and approve this specification.
+> 2. Create the detailed Database Schema (DDL / Prisma schema).
+> 3. Create the OpenAPI specification for the API contract.
+> 4. Begin Phase 1 implementation.
