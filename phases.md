@@ -17,7 +17,7 @@ This document tracks the progress of the Clinic Management System project based 
 ## Phase 1 — Foundation (Estimated: 2-3 weeks)
 - [x] Initialize monorepo (server + client)
 - [x] PostgreSQL schema + migrations (core)
-- [ ] Redis connection + configuration
+- [x] Redis connection + configuration
 - [x] Express app scaffolding + middleware
 - [x] Organization & Branch CRUD
 - [x] Users & Roles CRUD
