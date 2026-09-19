@@ -16,16 +16,16 @@ This document tracks the progress of the Clinic Management System project based 
 
 ## Phase 1 — Foundation (Estimated: 2-3 weeks)
 - [x] Initialize monorepo (server + client)
-- [ ] PostgreSQL schema + migrations (core)
+- [x] PostgreSQL schema + migrations (core)
 - [ ] Redis connection + configuration
-- [ ] Express app scaffolding + middleware
-- [ ] Authentication (JWT + refresh tokens)
-- [ ] Organization & Branch CRUD
-- [ ] Users & Roles CRUD
-- [ ] Permission middleware (RBAC)
-- [ ] Audit log middleware
-- [ ] Error handling & validation framework
-- [ ] React app scaffolding
+- [x] Express app scaffolding + middleware
+- [x] Organization & Branch CRUD
+- [x] Users & Roles CRUD
+- [x] Authentication logic (JWT)
+- [x] Permission middleware (RBAC)
+- [x] Audit log middleware
+- [x] Error handling & validation framework
+- [x] React app scaffolding
 - [ ] Login / Auth pages
 - [ ] Admin — Organization settings
 - [ ] Admin — User management UI

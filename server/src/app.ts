@@ -6,25 +6,35 @@ dotenv.config();
 
 const app = express();
 
+import { auditLog } from './middleware/audit.middleware';
+
 // Middleware
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(auditLog);
 
 // Basic Health Check Route
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'OK', timestamp: new Date() });
 });
 
-// TODO: Import and use module routes here
+import authRoutes from './modules/auth/auth.routes';
+import orgRoutes from './modules/organization/organization.routes';
+import branchRoutes from './modules/branch/branch.routes';
+import userRoutes from './modules/user/user.routes';
+import roleRoutes from './modules/role/role.routes';
+
+// Module routes
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/organizations', orgRoutes);
+app.use('/api/v1/branches', branchRoutes);
+app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/roles', roleRoutes);
+
+import { errorHandler } from './middleware/error.middleware';
 
 // Global Error Handler
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  console.error(err.stack);
-  res.status(err.status || 500).json({
-    message: err.message || 'Internal Server Error',
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
-  });
-});
+app.use(errorHandler);
 
 export default app;
