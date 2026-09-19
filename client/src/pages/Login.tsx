@@ -12,8 +12,14 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   
-  const { login } = useAuth();
+  const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+
+  React.useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/dashboard');
+    }
+  }, [isAuthenticated, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,7 +29,7 @@ export default function Login() {
     try {
       const response = await axios.post(`${API_URL}/auth/login`, { email, password });
       login(response.data.token, response.data.user);
-      navigate('/dashboard');
+      // Navigation is handled by useEffect
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to login');
     } finally {
