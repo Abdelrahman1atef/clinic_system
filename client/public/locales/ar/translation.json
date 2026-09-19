@@ -1,0 +1,44 @@
+{
+  "common": {
+    "dashboard": "لوحة القيادة",
+    "patients": "المرضى",
+    "appointments": "المواعيد",
+    "settings": "الإعدادات",
+    "logout": "تسجيل خروج",
+    "cancel": "إلغاء",
+    "save": "حفظ",
+    "search": "بحث",
+    "add": "إضافة"
+  },
+  "patients": {
+    "title": "المرضى",
+    "add_patient": "إضافة مريض",
+    "search_placeholder": "البحث بالاسم، الهاتف، أو الهوية...",
+    "no_patients": "لم يتم العثور على مرضى",
+    "patient_id": "رقم المريض",
+    "name": "الاسم",
+    "contact": "التواصل",
+    "last_visit": "آخر زيارة",
+    "action": "إجراء",
+    "view_profile": "عرض الملف"
+  },
+  "patient_profile": {
+    "timeline": "الجدول الزمني للمريض",
+    "recent_appointments": "المواعيد الأخيرة",
+    "no_appointments": "لا توجد مواعيد بعد.",
+    "tags": "إشارات",
+    "no_tags": "لا توجد إشارات"
+  },
+  "add_patient": {
+    "title": "تسجيل مريض جديد",
+    "first_name": "الاسم الأول *",
+    "last_name": "اسم العائلة *",
+    "phone": "رقم الهاتف *",
+    "email": "البريد الإلكتروني",
+    "dob": "تاريخ الميلاد",
+    "gender": "الجنس",
+    "male": "ذكر",
+    "female": "أنثى",
+    "submit": "تسجيل المريض"
+  }
+}

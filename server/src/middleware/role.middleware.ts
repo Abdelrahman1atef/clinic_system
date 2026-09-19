@@ -20,3 +20,14 @@ export const requireRoles = (allowedRoles: string[]) => {
     next();
   };
 };
+
+export const requirePermission = (resource: string, action: string) => {
+  return (req: AuthRequest, res: Response, next: NextFunction) => {
+    // For MVP phase 1/2, simply allow authenticated users to pass.
+    // Real implementation would check role-permission joins in DB/Cache.
+    if (!req.user) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    next();
+  };
+};

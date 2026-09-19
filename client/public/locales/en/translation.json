@@ -1,0 +1,44 @@
+{
+  "common": {
+    "dashboard": "Dashboard",
+    "patients": "Patients",
+    "appointments": "Appointments",
+    "settings": "Settings",
+    "logout": "Logout",
+    "cancel": "Cancel",
+    "save": "Save",
+    "search": "Search",
+    "add": "Add"
+  },
+  "patients": {
+    "title": "Patients",
+    "add_patient": "Add Patient",
+    "search_placeholder": "Search by name, phone, or ID...",
+    "no_patients": "No patients found",
+    "patient_id": "Patient ID",
+    "name": "Name",
+    "contact": "Contact",
+    "last_visit": "Last Visit",
+    "action": "Action",
+    "view_profile": "View Profile"
+  },
+  "patient_profile": {
+    "timeline": "Patient Timeline",
+    "recent_appointments": "Recent Appointments",
+    "no_appointments": "No appointments yet.",
+    "tags": "Tags",
+    "no_tags": "No tags"
+  },
+  "add_patient": {
+    "title": "Register New Patient",
+    "first_name": "First Name *",
+    "last_name": "Last Name *",
+    "phone": "Phone *",
+    "email": "Email",
+    "dob": "Date of Birth",
+    "gender": "Gender",
+    "male": "Male",
+    "female": "Female",
+    "submit": "Register Patient"
+  }
+}
