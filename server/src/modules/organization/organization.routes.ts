@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { createOrganization, getOrganization, updateOrganization } from './organization.controller';
-import { authenticate, requireRoles } from '../../middleware/auth.middleware'; // Update if needed
-// import { requireRoles } from '../../middleware/role.middleware';
+import { authenticate } from '../../middleware/auth.middleware';
+import { requireRoles } from '../../middleware/role.middleware';
 
 const router = Router();
 

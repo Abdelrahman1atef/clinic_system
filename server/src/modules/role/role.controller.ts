@@ -22,7 +22,7 @@ export const getRoles = async (req: Request, res: Response, next: NextFunction) 
 
 export const updateRole = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const data = req.body;
     const role = await prisma.role.update({ where: { id }, data });
     res.status(200).json(role);
@@ -33,7 +33,7 @@ export const updateRole = async (req: Request, res: Response, next: NextFunction
 
 export const deleteRole = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     // Real system might check for dependencies or soft delete
     const role = await prisma.role.delete({ where: { id } });
     res.status(200).json({ message: 'Role deleted', role });

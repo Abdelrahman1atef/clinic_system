@@ -15,7 +15,7 @@ export const createOrganization = async (req: Request, res: Response, next: Next
 
 export const getOrganization = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const org = await prisma.organization.findUnique({ where: { id } });
     if (!org) {
       return res.status(404).json({ message: 'Organization not found' });
@@ -28,7 +28,7 @@ export const getOrganization = async (req: Request, res: Response, next: NextFun
 
 export const updateOrganization = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const updates = req.body;
     const org = await prisma.organization.update({
       where: { id },

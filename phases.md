@@ -26,10 +26,11 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Audit log middleware
 - [x] Error handling & validation framework
 - [x] React app scaffolding
-- [ ] Login / Auth pages
-- [ ] Admin — Organization settings
-- [ ] Admin — User management UI
-- [ ] Admin — Rooms, Working Hours, Holidays
+- [x] UI layout & routing skeleton
+- [x] Login / Auth pages
+- [x] Admin — Organization settings
+- [x] Admin — User management UI
+- [x] Admin — Rooms, Working Hours, Holidays
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)
 - [ ] Patient CRUD + Search

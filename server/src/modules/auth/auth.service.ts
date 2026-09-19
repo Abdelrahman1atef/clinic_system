@@ -29,7 +29,7 @@ export const loginUser = async (email: string, password: string) => {
   const token = jwt.sign(
     { id: user.id, email: user.email, branch_id: user.branch_id, organization_id: user.organization_id },
     JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN }
+    { expiresIn: JWT_EXPIRES_IN as any }
   );
 
   return { user, token };

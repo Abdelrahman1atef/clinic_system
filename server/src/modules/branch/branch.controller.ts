@@ -23,7 +23,7 @@ export const getBranches = async (req: Request, res: Response, next: NextFunctio
 
 export const getBranch = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const branch = await prisma.branch.findUnique({ where: { id } });
     if (!branch) {
       return res.status(404).json({ message: 'Branch not found' });
@@ -36,7 +36,7 @@ export const getBranch = async (req: Request, res: Response, next: NextFunction)
 
 export const updateBranch = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const data = req.body;
     const branch = await prisma.branch.update({ where: { id }, data });
     res.status(200).json(branch);
@@ -47,7 +47,7 @@ export const updateBranch = async (req: Request, res: Response, next: NextFuncti
 
 export const deleteBranch = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     // Soft delete per spec
     const branch = await prisma.branch.update({
       where: { id },
