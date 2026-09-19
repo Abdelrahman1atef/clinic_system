@@ -26,6 +26,10 @@ export default function MainLayout() {
               <LayoutDashboard className="mr-3 h-5 w-5" />
               Dashboard
             </Link>
+            <Link to="/patients" className="flex items-center px-2 py-2 text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-md">
+              <Users className="mr-3 h-5 w-5" />
+              Patients
+            </Link>
             <Link to="/admin/users" className="flex items-center px-2 py-2 text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-md">
               <Users className="mr-3 h-5 w-5" />
               User Management

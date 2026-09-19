@@ -49,8 +49,13 @@ model Branch {
   updated_at      DateTime @updatedAt
 
   organization Organization @relation(fields: [organization_id], references: [id])
-  users        User[]
-  // Will add other relations later as we build them out
+  users         User[]
+  rooms         Room[]
+  working_hours WorkingHours[]
+  holidays      Holiday[]
+  patients      Patient[]
+  appointments  Appointment[]
+  services      Service[]
 }
 
 model User {
@@ -75,6 +80,7 @@ model User {
 
   organization Organization @relation(fields: [organization_id], references: [id])
   branch       Branch       @relation(fields: [branch_id], references: [id])
+  appointments Appointment[]
 }
 
 model Role {
@@ -87,4 +93,133 @@ model Role {
   created_at      DateTime @default(now())
 
   organization Organization @relation(fields: [organization_id], references: [id])
+}
+
+model Room {
+  id              String   @id @default(uuid()) @db.Uuid
+  branch_id       String   @db.Uuid
+  name            String
+  code            String?
+  type            String   @default("general") // exam / procedure / general
+  capacity        Int      @default(1)
+  status          String   @default("active") // active / inactive / maintenance
+  notes           String?  @db.Text
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  branch          Branch   @relation(fields: [branch_id], references: [id])
+  appointments    Appointment[]
+}
+
+model WorkingHours {
+  id              String   @id @default(uuid()) @db.Uuid
+  branch_id       String   @db.Uuid
+  day_of_week     Int      // 0-6
+  start_time      String   // "09:00"
+  end_time        String   // "17:00"
+  is_open         Boolean  @default(true)
+  break_start     String?
+  break_end       String?
+
+  branch          Branch   @relation(fields: [branch_id], references: [id])
+}
+
+model Holiday {
+  id              String   @id @default(uuid()) @db.Uuid
+  branch_id       String   @db.Uuid
+  name            String
+  date            DateTime @db.Date
+  is_recurring    Boolean  @default(false)
+  notes           String?  @db.Text
+
+  branch          Branch   @relation(fields: [branch_id], references: [id])
+}
+
+model Service {
+  id              String   @id @default(uuid()) @db.Uuid
+  branch_id       String   @db.Uuid
+  name            String
+  duration        Int      @default(30) // minutes
+  price           Decimal  @default(0.00) @db.Decimal(10, 2)
+  status          String   @default("active")
+  created_at      DateTime @default(now())
+
+  branch          Branch   @relation(fields: [branch_id], references: [id])
+  appointments    Appointment[]
+}
+
+model Patient {
+  id                      String    @id @default(uuid()) @db.Uuid
+  branch_id               String    @db.Uuid
+  patient_number          String    @unique
+  first_name              String
+  last_name               String
+  first_name_ar           String?
+  last_name_ar            String?
+  date_of_birth           DateTime? @db.Date
+  gender                  String?
+  national_id             String?
+  phone                   String
+  phone_secondary         String?
+  whatsapp_number         String?
+  email                   String?
+  address                 String?   @db.Text
+  city                    String?
+  country                 String?
+  blood_type              String?
+  emergency_contact_name  String?
+  emergency_contact_phone String?
+  emergency_contact_relation String?
+  preferred_language      String    @default("ar")
+  occupation              String?
+  referral_source         String?
+  referred_by_patient_id  String?   @db.Uuid
+  medical_notes           String?   @db.Text
+  allergies               String[]
+  chronic_conditions      String[]
+  current_medications     String[]
+  tags                    String[]
+  status                  String    @default("active") // active / inactive / deceased
+  registration_date       DateTime  @default(now())
+  last_visit_date         DateTime?
+  created_at              DateTime  @default(now())
+  updated_at              DateTime  @updatedAt
+  created_by              String?   @db.Uuid
+
+  branch                  Branch    @relation(fields: [branch_id], references: [id])
+  appointments            Appointment[]
+}
+
+model Appointment {
+  id                  String    @id @default(uuid()) @db.Uuid
+  branch_id           String    @db.Uuid
+  patient_id          String    @db.Uuid
+  provider_id         String    @db.Uuid
+  room_id             String?   @db.Uuid
+  service_id          String?   @db.Uuid
+  appointment_number  String    @unique
+  date                DateTime  @db.Date
+  start_time          String    // "09:00"
+  end_time            String    // "09:30"
+  duration            Int       // minutes
+  type                String    // new / follow_up / emergency / consultation
+  status              String    @default("scheduled") // scheduled / confirmed / checked_in / in_progress / completed / cancelled / no_show
+  priority            String    @default("normal") // normal / urgent
+  chief_complaint     String?   @db.Text
+  notes               String?   @db.Text
+  check_in_time       DateTime?
+  check_out_time      DateTime?
+  cancellation_reason String?   @db.Text
+  cancelled_by        String?   @db.Uuid
+  no_show_marked_by   String?   @db.Uuid
+  source              String    @default("walk_in") // walk_in / phone / online / referral
+  created_by          String    @db.Uuid
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+
+  branch              Branch    @relation(fields: [branch_id], references: [id])
+  patient             Patient   @relation(fields: [patient_id], references: [id])
+  provider            User      @relation(fields: [provider_id], references: [id])
+  room                Room?     @relation(fields: [room_id], references: [id])
+  service             Service?  @relation(fields: [service_id], references: [id])
 }

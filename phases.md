@@ -33,9 +33,9 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Admin — Rooms, Working Hours, Holidays
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)
-- [ ] Patient CRUD + Search
-- [ ] Patient registration page
-- [ ] Patient profile page + timeline
+- [x] Patient CRUD + Search
+- [x] Patient registration page
+- [x] Patient profile page + timeline
 - [ ] Appointment CRUD
 - [ ] Appointment state machine
 - [ ] Calendar views (daily/weekly)

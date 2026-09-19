@@ -24,6 +24,7 @@ import orgRoutes from './modules/organization/organization.routes';
 import branchRoutes from './modules/branch/branch.routes';
 import userRoutes from './modules/user/user.routes';
 import roleRoutes from './modules/role/role.routes';
+import patientRoutes from './modules/patient/patient.routes';
 
 // Module routes
 app.use('/api/v1/auth', authRoutes);
@@ -31,6 +32,7 @@ app.use('/api/v1/organizations', orgRoutes);
 app.use('/api/v1/branches', branchRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/roles', roleRoutes);
+app.use('/api/v1/patients', patientRoutes);
 
 import { errorHandler } from './middleware/error.middleware';
 
