@@ -19,16 +19,16 @@
 
 **Purpose**: Dependencies, scripts, environment files and tool configuration every story relies on.
 
-- [ ] T001 Update `server/package.json`: move `express`, `cors`, `dotenv`, `bcryptjs`, `jsonwebtoken` from `devDependencies` to `dependencies`; remove `ts-node-dev`; add devDeps `jest`, `ts-jest`, `@types/jest`, `supertest`, `@types/supertest`, `oxlint`; replace scripts with `dev`, `build`, `start`, `lint` (`oxlint src`), `test` (`jest --runInBand`), `test:watch`, `prisma:generate`, `prisma:migrate` (`prisma migrate dev`), `prisma:deploy` (`prisma migrate deploy`), `prisma:baseline` (`prisma migrate resolve --applied 0_init`), `seed` (`tsx scripts/seed.ts`); **delete** `prisma:push`; add `"prisma": { "seed": "tsx scripts/seed.ts" }`; run `npm install` (R13, FR-014)
-- [ ] T002 [P] Update `client/package.json`: add devDeps `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`, `@vitest/coverage-v8`; add scripts `test` (`vitest run`), `test:watch` (`vitest`); run `npm install` (R9, R13)
-- [ ] T003 [P] Create `server/.env.example` listing every Appendix B key with empty values plus `DATABASE_URL=` and a comment that `JWT_SECRET` is mandatory (R7)
-- [ ] T004 [P] Create `server/.env.test` with `NODE_ENV=test`, `PORT=5001`, `DATABASE_URL=postgresql://postgres:mysecretpassword@localhost:5432/clinic_system_test`, `JWT_SECRET=test-secret-not-for-production`, `JWT_EXPIRES_IN=15m`, `REDIS_HOST=localhost`, `REDIS_PORT=6379` (R8)
-- [ ] T005 [P] Create `client/.env.example` with `VITE_API_URL=http://localhost:5000/api/v1` (R10)
-- [ ] T006 [P] Create `server/tsconfig.test.json` extending `./tsconfig.json` with `rootDir: "."`, `include: ["src/**/*", "tests/**/*"]`, `types: ["jest", "node"]` (R8)
-- [ ] T007 [P] Create `server/jest.config.ts`: `preset: 'ts-jest'`, `testEnvironment: 'node'`, `roots: ['<rootDir>/tests']`, `setupFiles: ['<rootDir>/tests/setup/env.ts']`, `globalSetup: '<rootDir>/tests/setup/global-setup.ts'`, `transform` using `tsconfig.test.json`, `testTimeout: 20000` (R8)
-- [ ] T008 [P] Create `client/vitest.config.ts` merging `vite.config.ts` with `test: { environment: 'jsdom', globals: true, setupFiles: ['src/test/setup.ts'], css: false }` (R9)
-- [ ] T009 [P] Create `server/.oxlintrc.json` (plugins `typescript`; rule `no-unused-vars: warn`) so `npm run lint` passes on the current tree (R13)
-- [ ] T010 Add `server/.env.example`, `client/.env.example`, `server/.env.test` to git (the root `.gitignore` rule `.env` matches that exact name only, so no change is needed)
+- [X] T001 Update `server/package.json`: move `express`, `cors`, `dotenv`, `bcryptjs`, `jsonwebtoken` from `devDependencies` to `dependencies`; remove `ts-node-dev`; add devDeps `jest`, `ts-jest`, `@types/jest`, `supertest`, `@types/supertest`, `oxlint`; replace scripts with `dev`, `build`, `start`, `lint` (`oxlint src`), `test` (`jest --runInBand`), `test:watch`, `prisma:generate`, `prisma:migrate` (`prisma migrate dev`), `prisma:deploy` (`prisma migrate deploy`), `prisma:baseline` (`prisma migrate resolve --applied 0_init`), `seed` (`tsx scripts/seed.ts`); **delete** `prisma:push`; add `"prisma": { "seed": "tsx scripts/seed.ts" }`; run `npm install` (R13, FR-014)
+- [X] T002 [P] Update `client/package.json`: add devDeps `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`, `@vitest/coverage-v8`; add scripts `test` (`vitest run`), `test:watch` (`vitest`); run `npm install` (R9, R13)
+- [X] T003 [P] Create `server/.env.example` listing every Appendix B key with empty values plus `DATABASE_URL=` and a comment that `JWT_SECRET` is mandatory (R7)
+- [X] T004 [P] Create `server/.env.test` with `NODE_ENV=test`, `PORT=5001`, `DATABASE_URL=postgresql://postgres:mysecretpassword@localhost:5432/clinic_system_test`, `JWT_SECRET=test-secret-not-for-production`, `JWT_EXPIRES_IN=15m`, `REDIS_HOST=localhost`, `REDIS_PORT=6379` (R8)
+- [X] T005 [P] Create `client/.env.example` with `VITE_API_URL=http://localhost:5000/api/v1` (R10)
+- [X] T006 [P] Create `server/tsconfig.test.json` extending `./tsconfig.json` with `rootDir: "."`, `include: ["src/**/*", "tests/**/*"]`, `types: ["jest", "node"]` (R8)
+- [X] T007 [P] Create `server/jest.config.ts`: `preset: 'ts-jest'`, `testEnvironment: 'node'`, `roots: ['<rootDir>/tests']`, `setupFiles: ['<rootDir>/tests/setup/env.ts']`, `globalSetup: '<rootDir>/tests/setup/global-setup.ts'`, `transform` using `tsconfig.test.json`, `testTimeout: 20000` (R8)
+- [X] T008 [P] Create `client/vitest.config.ts` merging `vite.config.ts` with `test: { environment: 'jsdom', globals: true, setupFiles: ['src/test/setup.ts'], css: false }` (R9)
+- [X] T009 [P] Create `server/.oxlintrc.json` (plugins `typescript`; rule `no-unused-vars: warn`) so `npm run lint` passes on the current tree (R13)
+- [X] T010 Add `server/.env.example`, `client/.env.example`, `server/.env.test` to git (the root `.gitignore` rule `.env` matches that exact name only, so no change is needed)
 
 ---
 
