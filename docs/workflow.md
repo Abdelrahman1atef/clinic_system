@@ -1,26 +1,33 @@
 # Development Workflow
 
 ## 1. Setup Phase
-- Initialize Git repository.
-- Setup monorepo structure using a tool like Nx or npm workspaces, or simply separate `server` and `client` folders.
-- Create initial configuration (ESLint, Prettier).
-- Setup the private GitHub repository and push initial skeleton.
+- Initialize Git repository. ✅
+- Monorepo with separate `server` and `client` folders. ✅
+- Linting: `oxlint` on the client (`npm run lint`); server linting to be added by the foundation-hardening feature.
+- Spec-Driven Development tooling: GitHub Spec Kit (`specify` CLI v1.x) with the Claude Code integration and the `git` + `agent-context` extensions. ✅
+  - Install the CLI once per machine: `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@v1.0.8`
+  - Project files: `.specify/` (constitution, templates, scripts, extensions), `.claude/skills/speckit-*/`, `specs/`.
+- Setup the private GitHub repository and push initial skeleton. ✅
 
-## 2. Iteration Cycle
-For each task in `phases.md`:
-1. **Analyze:** Understand the task requirements from `mvp-specification-v1.md`.
-2. **Implement:** Write the code (backend, then frontend).
-3. **Test:** Write basic unit tests or perform manual verification.
-4. **Commit:** Commit the changes using conventional commit messages.
-5. **Update Phases:** Check off the completed item in `phases.md`.
-6. **Push:** Push the changes to the remote repository.
+## 2. Iteration Cycle (Spec-Driven)
+For each feature listed in `specs/README.md` (mapped from `phases.md`):
 
-## 3. Step-by-Step Execution Plan (Current Action Items)
-- Step 1: Initialize Git and basic folder structure.
-- Step 2: Push to GitHub private repository.
-- Step 3: Start Phase 1 - Scaffolding Node.js backend.
-- Step 4: Database setup (Prisma initialization).
-- Step 5: Start implementing Modules sequentially as per Phase 1.
+1. **Specify** — `/speckit-specify <description> — implements Spec §N …`
+   The `git` extension creates branch `NNN-short-name`; the spec is written to `specs/NNN-short-name/spec.md`.
+   The description MUST cite the relevant section(s) of `docs/mvp-specification-v1.md` and the `phases.md` items covered.
+2. **Clarify** (optional) — `/speckit-clarify` to resolve `[NEEDS CLARIFICATION]` markers before planning.
+3. **Plan** — `/speckit-plan` → `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`.
+   The plan's *Constitution Check* MUST evaluate every gate in `.specify/memory/constitution.md`.
+4. **Tasks** — `/speckit-tasks` → `tasks.md`.
+5. **Analyze** — `/speckit-analyze`; MUST pass before implementation.
+6. **Implement** — `/speckit-implement` (backend, then frontend; tests green).
+7. **Update Phases** — tick the completed items in `phases.md` honestly (⚠ notes for partial work).
+8. **Commit** — Conventional Commits; small commits.
+9. **Push** — open a PR to `master`.
+
+## 3. Current Action Items
+- Run feature `001-foundation-hardening` first (baseline Prisma migrations, repository layer, test harness, dependency clean-up) — see `specs/README.md`.
+- Then continue in `specs/README.md` order: RBAC → audit log → auth refresh tokens → rooms/hours/holidays → appointments → …
 
 ## 4. Continuous Integration (Future)
 - Automated linting and testing on PRs.

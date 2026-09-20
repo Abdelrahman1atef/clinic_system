@@ -1,0 +1,225 @@
+# Clinic Management System Constitution
+
+The non-negotiable principles that govern every feature of the Clinic Management System —
+a bilingual (Arabic/English) clinic platform that starts as a single-branch dental clinic and
+is architected to scale to multi-specialty clinics, hospitals and healthcare networks.
+
+Three documents sit under this constitution and are referenced throughout:
+
+| Document | Role |
+|---|---|
+| `docs/mvp-specification-v1.md` | **Authoritative product specification** (modules §5–§17, workflows §18, data §19, permissions §20, edge cases §21, acceptance §22, roadmap §24) |
+| `docs/rules.md` | Detailed coding standards and conventions |
+| `phases.md` | Roadmap checklist — the single record of what is done and what is next |
+
+## Core Principles
+
+### I. The MVP Specification Is the Source of Truth
+
+`docs/mvp-specification-v1.md` governs **what** the system does: entities and fields, API
+endpoints, state machines, business rules, edge cases and the permission matrix.
+
+- Every feature spec (`specs/NNN-*/spec.md`) MUST name the spec section(s) it implements
+  (e.g. "Implements Spec §8 Module 4 — Appointment Management; state machine §18; edge cases §21")
+  and MUST NOT contradict them.
+- Entity names, field names, enum values, endpoint paths and status transitions MUST match the
+  spec unless the spec is amended first.
+- Any deviation MUST be made by amending the MVP spec (bump its *Document Version* and note the
+  change) **before** the feature plan is written. Amendments are documentation commits, reviewed
+  like code.
+- Where the spec is silent, features MUST follow the spec's Naming Conventions (Appendix A) and
+  its architectural intent (§2 Key Architecture Decisions, §23 "Architecture Must Not Block").
+
+*Rationale: the spec was written to keep a 14–18 week MVP coherent across 13 modules; silent
+drift between spec and code is the fastest way to lose that coherence.*
+
+### II. Roadmap Discipline
+
+`phases.md` is the only progress record.
+
+- Before starting a feature, its `phases.md` items MUST be identified and the feature spec MUST
+  list them.
+- After finishing, those items MUST be ticked — honestly. Partial work keeps an unticked box with
+  a ⚠ note describing what is missing (the existing convention in the file).
+- No phase MAY be started without updating `phases.md` (`docs/rules.md` §1).
+
+### III. Bilingual by Default (i18n)
+
+The product is Arabic-first with full English support (`docs/rules.md` §2).
+
+- Every user-visible string in the client MUST go through `t()` from `react-i18next`; no
+  hardcoded text in any component.
+- Every message returned by the API (errors, success, validation) MUST be a translation key
+  resolved through `req.t()` according to the `Accept-Language` header.
+- Every key added to `client/public/locales/en/translation.json` or
+  `server/src/config/locales/en/translation.json` MUST be added to the matching `ar` file in the
+  same commit.
+- Entities that carry human-readable names MUST have `_ar` counterparts as defined in the spec
+  (`name_ar`, `first_name_ar`, …).
+- Layout MUST respect `dir="rtl"` when the active language is Arabic.
+
+### IV. Design System Only
+
+UI consistency is enforced through shared primitives (`docs/rules.md` §3).
+
+- Form inputs MUST use `<Input>` and buttons MUST use `<Button>` from
+  `client/src/components/ui/`. Raw `<input>`, `<select>`, `<textarea>` or `<button>` tags are
+  forbidden in page and layout components.
+- A missing primitive (Modal, Select, Table, Badge, Card, DatePicker, …) MUST be added to
+  `client/src/components/ui/` first, then consumed — never inlined in a page.
+- Styling MUST use Tailwind CSS utility classes; no ad-hoc CSS files per page.
+
+### V. One API Envelope
+
+Every HTTP response uses the standard wrapper (`docs/rules.md` §4).
+
+- Controllers and middleware MUST respond only via `successResponse`, `createdResponse` and
+  `errorResponse` from `server/src/utils/response.ts`. Raw `res.json()` / `res.send()` is
+  forbidden, including in validators, auth/RBAC middleware and error handlers.
+- The envelope shape `{ status, message, data | error }` is a contract with the client's Axios
+  interceptor; changing it requires updating both sides in the same feature.
+- REST conventions from the spec apply: `/api/v1/...`, kebab-case plural resources, correct
+  HTTP status codes.
+
+### VI. Layered Backend
+
+The server follows a strict Controller → Service → Repository layering (`docs/rules.md` §5).
+
+- **Routes** wire middleware and delegate to controllers. **Controllers** parse the request and
+  shape the response — no business logic. **Services** hold business rules and workflows.
+  **Repositories** are the only layer that calls Prisma.
+- Every module lives in `server/src/modules/<module>/` as
+  `<module>.routes.ts`, `.controller.ts`, `.service.ts`, `.repository.ts`, `.validator.ts`
+  (plus `.constants.ts` / `.types.ts` when the module defines enums or shared types).
+- Every write endpoint MUST have a validator that runs before the controller.
+- Cross-module code MUST live in `server/src/shared/`; duplication across modules is a defect.
+- Schema changes MUST ship as versioned Prisma migrations created with `prisma migrate dev`.
+  `prisma db push` is forbidden outside a throw-away local experiment.
+- Enumerations from the spec MUST be modelled as Prisma `enum`s (or module constants validated at
+  the boundary) — never as free-text strings with a comment.
+
+### VII. Secure by Default
+
+Patient data is sensitive; security is not a later phase (`docs/rules.md` §8; spec §6, §17, §20).
+
+- Every route except `POST /api/v1/auth/login`, `/auth/refresh`, `/auth/forgot-password`,
+  `/auth/reset-password` and `GET /health` MUST require a valid JWT.
+- Authorisation MUST be enforced by RBAC middleware implementing the spec §20 permission matrix,
+  including the "(a) own records only" and "(b) limited view" qualifiers.
+- Every write operation (POST/PUT/PATCH/DELETE), login/logout and sensitive reads MUST produce an
+  audit log entry per spec §17; password fields MUST never appear in audit `changes`.
+- Secrets MUST come from environment variables; no fallback secrets in code.
+- Passwords MUST be hashed with bcrypt; tokens follow the spec's 15-minute access / 7-day refresh
+  model with refresh tokens stored in Redis.
+
+### VIII. Multi-Tenant-Ready Data Model
+
+Every table is built for the network-scale future described in spec §1 and §19.
+
+- UUID primary keys; `created_at` / `updated_at` on every table; soft deletes via status or
+  `deleted_at` — medical records are never hard-deleted.
+- Root entities carry `organization_id`; operational entities carry `branch_id`. Queries MUST be
+  scoped to the caller's organisation/branch.
+- Prices and other snapshot values (procedure `unit_price`, invoice items) MUST be copied at the
+  time of the event, never joined live from the catalogue.
+- Indexes listed in spec §19 MUST be created in the migration that introduces the table.
+
+### IX. Test What the Spec Promises
+
+- Each feature MUST map its acceptance criteria (spec §22 and the feature's own success criteria)
+  to automated tests; a feature without tests is not done.
+- Every state machine (appointment, encounter, treatment plan, invoice, message, waitlist — spec
+  §18) MUST have unit tests covering every valid transition and rejecting every invalid one.
+- Server tests use Jest + Supertest against a test database; client tests use Vitest + React
+  Testing Library. The first feature that needs a harness MUST set it up for the whole workspace.
+- Business rules in spec §21 (edge cases) MUST each have at least one test.
+
+## Technology Constraints
+
+The stack is fixed by spec §2 as realised in this repository (TypeScript, not the spec's
+illustrative `.js` file names):
+
+| Layer | Standing choice | Notes |
+|---|---|---|
+| Server | Node.js, Express 5, TypeScript 5.9 (`commonjs`, `tsc` → `dist/`) | Entry `server/src/server.ts`, app `server/src/app.ts` |
+| Database | PostgreSQL 15 via Prisma 5 | `server/prisma/schema.prisma`; migrations in `server/prisma/migrations/` |
+| Cache / queue | Redis 7 via `ioredis`; Bull for background jobs | Bull is introduced by the first feature that needs a queue (audit log or communication) |
+| Validation | `express-validator` | Project decision; spec §2 lists Joi/Zod as alternatives — switching requires a spec amendment |
+| Auth | `jsonwebtoken` + `bcryptjs` | |
+| i18n | `i18next` + `i18next-fs-backend` + `i18next-http-middleware` (server); `react-i18next` + `i18next-http-backend` (client) | Locales: `server/src/config/locales/`, `client/public/locales/` |
+| Client | React 19, React Router 7, Vite 8, Tailwind CSS 4, TypeScript 6, `axios`, `lucide-react` | Lint with `oxlint` |
+| Logging | Winston (to be introduced with the audit-log feature) | Until then `console.*` is tolerated only in existing code |
+| API docs | OpenAPI 3.0 via Swagger | Introduced by the first feature that adds a new public module |
+| Testing | Jest + Supertest (server), Vitest + RTL (client) | Not yet installed — see feature backlog `specs/README.md` |
+| Local infra | `docker-compose.yml` (postgres:15-alpine, redis:7-alpine) | |
+
+Adding a runtime dependency MUST be justified in the feature plan's *Complexity Tracking* table.
+Runtime dependencies belong in `dependencies`, tooling in `devDependencies`.
+
+### Known drift (recorded 2026-09-20 — each is a backlog item, not a licence)
+
+The codebase currently violates Principles V–VII in these places. New features MUST comply
+fully and MUST NOT extend any of these violations; the `001-foundation-hardening` feature
+retires them.
+
+- Schema applied with `prisma db push`; no `prisma/migrations/`.
+- No repository layer; `branch`, `organization`, `role`, `user` controllers call Prisma directly.
+- `requirePermission` is a pass-through stub; JWT payload carries no roles; no permission tables.
+- Audit middleware only `console.log`s; access-token-only auth (refresh/logout/reset are stubs).
+- Raw `res.json` in `validateRequest`, `auth.validator.ts`, auth/role middleware, `errorHandler`.
+- Raw `<input>`/`<select>`/`<button>` in `PatientsList`, `AdminUsers`, `AddPatient`, `MainLayout`,
+  `ErrorBoundary`; hardcoded English in `ErrorBoundary` and express-validator messages.
+- `ar` locale lacks the `appointments`, `users`, `roles`, `settings` namespaces present in `en`.
+- Runtime packages (`express`, `cors`, `dotenv`, `bcryptjs`, `jsonwebtoken`) sit in server
+  `devDependencies`; client pages hardcode `API_URL` instead of a shared `src/api/` client.
+- `POST /api/v1/organizations` is unauthenticated.
+
+## Development Workflow
+
+Spec-Driven Development with GitHub Spec Kit (v1.x, Claude Code skills):
+
+1. `/speckit-specify <description> — implements Spec §N …` — the `git` extension creates branch
+   `NNN-short-name`; the spec is written to `specs/NNN-short-name/spec.md`. The description MUST
+   cite the spec section(s) and the `phases.md` items covered.
+2. `/speckit-clarify` — resolve ambiguities (optional but recommended for clinical modules).
+3. `/speckit-plan` — produces `plan.md`, `research.md`, `data-model.md`, `contracts/`,
+   `quickstart.md`. The plan's **Constitution Check** MUST evaluate the gates below.
+4. `/speckit-tasks` — produces `tasks.md`.
+5. `/speckit-analyze` — cross-artifact consistency; MUST pass before implementation.
+6. `/speckit-implement` — executes tasks; tests run green before completion.
+7. Tick `phases.md`, commit with Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`,
+   `refactor:`, `test:`), push, open a PR to `master`.
+
+**Constitution Check gates** (copy into every plan):
+
+- [ ] Spec §§ cited; entities/endpoints/transitions match the MVP spec (I)
+- [ ] `phases.md` items identified (II)
+- [ ] All new strings keyed in `en` **and** `ar`; API messages via `req.t()` (III)
+- [ ] No raw form/button tags; new primitives added to `components/ui/` (IV)
+- [ ] All responses through `utils/response.ts` (V)
+- [ ] Routes → controller → service → repository; validator on every write; Prisma migration
+      committed; enums typed (VI)
+- [ ] JWT + RBAC per §20 on every new route; audit entries for writes (VII)
+- [ ] UUIDs, timestamps, soft delete, org/branch scoping, §19 indexes (VIII)
+- [ ] Tests for acceptance criteria, state transitions and §21 edge cases (IX)
+- [ ] New runtime dependencies justified in Complexity Tracking
+
+Branch naming: spec-driven features `NNN-short-name`; hotfixes `bugfix/<slug>`. Small, frequent
+commits. Backend and frontend changes for one behaviour ship in the same feature.
+
+## Governance
+
+- This constitution supersedes `docs/rules.md` and `docs/workflow.md` where they conflict; those
+  documents hold the detailed conventions and MUST be kept consistent with it.
+- Amendments are made through `/speckit-constitution` (or a direct edit of this file) in a PR
+  that explains the change. Versioning is semantic: **MAJOR** for removing or redefining a
+  principle, **MINOR** for adding a principle or materially expanding guidance, **PATCH** for
+  clarifications and wording.
+- Every `/speckit-plan` MUST include a filled Constitution Check; every violation MUST be
+  justified in the plan's Complexity Tracking table or the plan is rejected.
+- Code review verifies compliance with Principles III–VII on every PR; reviewers MAY block a
+  merge that leaves a `phases.md` item incorrectly ticked.
+- The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
+  file receives a PATCH bump.
+
+**Version**: 1.0.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-20

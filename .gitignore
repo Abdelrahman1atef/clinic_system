@@ -4,3 +4,7 @@ dist/
 build/
 uploads/
 .DS_Store
+
+# Claude Code / Spec Kit machine-local state
+.claude/settings.local.json
+.specify/extensions/.cache/
