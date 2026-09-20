@@ -1,0 +1,126 @@
+import { body, param, query, ValidationChain } from 'express-validator';
+
+/**
+ * Message payload attached to every validation rule. The validate middleware
+ * resolves `key` through i18next and interpolates the localised field label.
+ */
+export interface ValidationMessage {
+  key: string;
+  field: string;
+  params?: Record<string, string | number>;
+}
+
+export const msg = (key: string, field: string, params?: Record<string, string | number>): ValidationMessage => ({
+  key,
+  field,
+  params,
+});
+
+const PHONE_PATTERN = /^\+?[0-9]{8,15}$/;
+const PASSWORD_LOWER = /[a-z]/;
+const PASSWORD_UPPER = /[A-Z]/;
+const PASSWORD_DIGIT = /[0-9]/;
+
+export const uuidParam = (name = 'id'): ValidationChain =>
+  param(name).isUUID().withMessage(msg('validation.invalid_uuid', name));
+
+export const uuidBody = (field: string, optional = false): ValidationChain => {
+  const chain = body(field);
+  return (optional ? chain.optional({ values: 'null' }) : chain)
+    .isUUID()
+    .withMessage(msg('validation.invalid_uuid', field));
+};
+
+export const requiredString = (field: string, max = 255): ValidationChain =>
+  body(field)
+    .trim()
+    .notEmpty()
+    .withMessage(msg('validation.required', field))
+    .bail()
+    .isLength({ max })
+    .withMessage(msg('validation.max_length', field, { max }));
+
+export const optionalString = (field: string, max = 255): ValidationChain =>
+  body(field)
+    .optional({ values: 'null' })
+    .trim()
+    .isLength({ max })
+    .withMessage(msg('validation.max_length', field, { max }));
+
+export const optionalEmail = (field = 'email'): ValidationChain =>
+  body(field)
+    .optional({ values: 'null' })
+    .trim()
+    .isEmail()
+    .withMessage(msg('validation.invalid_email', field));
+
+export const requiredEmail = (field = 'email'): ValidationChain =>
+  body(field)
+    .trim()
+    .notEmpty()
+    .withMessage(msg('validation.required', field))
+    .bail()
+    .isEmail()
+    .withMessage(msg('validation.invalid_email', field));
+
+export const enumIn = (field: string, values: readonly string[], optional = true): ValidationChain => {
+  const chain = body(field);
+  return (optional ? chain.optional({ values: 'null' }) : chain)
+    .isIn(values as string[])
+    .withMessage(msg('validation.invalid_value', field, { values: values.join(', ') }));
+};
+
+export const optionalBoolean = (field: string): ValidationChain =>
+  body(field).optional({ values: 'null' }).isBoolean().withMessage(msg('validation.invalid_value', field));
+
+export const phone = (field: string, optional = false): ValidationChain => {
+  const chain = body(field);
+  const base = optional ? chain.optional({ values: 'null' }) : chain.notEmpty().withMessage(msg('validation.required', field)).bail();
+  return base.trim().matches(PHONE_PATTERN).withMessage(msg('validation.phone_format', field));
+};
+
+export const strongPassword = (field: string, optional = false): ValidationChain => {
+  const chain = body(field);
+  const base = optional ? chain.optional({ values: 'null' }) : chain.notEmpty().withMessage(msg('validation.required', field)).bail();
+  return base
+    .isLength({ min: 8 })
+    .withMessage(msg('validation.min_length', field, { min: 8 }))
+    .bail()
+    .custom((value: string) => PASSWORD_LOWER.test(value) && PASSWORD_UPPER.test(value) && PASSWORD_DIGIT.test(value))
+    .withMessage(msg('validation.password_weak', field));
+};
+
+export const optionalPastDate = (field: string): ValidationChain =>
+  body(field)
+    .optional({ values: 'null' })
+    .isISO8601()
+    .withMessage(msg('validation.invalid_date', field))
+    .bail()
+    .custom((value: string) => new Date(value).getTime() <= Date.now())
+    .withMessage(msg('validation.future_date', field))
+    .toDate();
+
+export const optionalStringArray = (field: string): ValidationChain =>
+  body(field)
+    .optional({ values: 'null' })
+    .isArray()
+    .withMessage(msg('validation.invalid_value', field))
+    .bail()
+    .custom((arr: unknown[]) => arr.every((v) => typeof v === 'string'))
+    .withMessage(msg('validation.invalid_value', field));
+
+export const pagination = (): ValidationChain[] => [
+  query('skip').optional().isInt({ min: 0 }).withMessage(msg('validation.invalid_value', 'skip')).toInt(),
+  query('take').optional().isInt({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
+];
+
+/** Keeps only allow-listed keys from a request body (prevents mass assignment). */
+export const pick = <T extends Record<string, unknown>>(source: T, allowed: readonly string[]): Partial<T> => {
+  const out: Partial<T> = {};
+  for (const key of allowed) {
+    if (key in source && source[key] !== undefined) {
+      (out as Record<string, unknown>)[key] = source[key];
+    }
+  }
+  return out;
+};

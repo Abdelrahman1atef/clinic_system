@@ -1,0 +1,55 @@
+import { execSync } from 'child_process';
+import path from 'path';
+import { PrismaClient } from '@prisma/client';
+import { TEST_DATABASE_URL } from './env';
+
+/**
+ * Jest globalSetup: make sure the test database exists and is migrated to the
+ * current recorded history, then leave every table empty.
+ */
+export default async function globalSetup() {
+  const url = new URL(TEST_DATABASE_URL);
+  const dbName = url.pathname.replace(/^\//, '');
+
+  // 1. Create the database if it is missing (connect to the maintenance DB).
+  const adminUrl = new URL(TEST_DATABASE_URL);
+  adminUrl.pathname = '/postgres';
+  const admin = new PrismaClient({ datasources: { db: { url: adminUrl.toString() } } });
+  try {
+    const rows = await admin.$queryRawUnsafe<{ exists: boolean }[]>(
+      `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = $1) AS "exists"`,
+      dbName
+    );
+    if (!rows[0]?.exists) {
+      await admin.$executeRawUnsafe(`CREATE DATABASE "${dbName}"`);
+    }
+  } catch (err) {
+    throw new Error(
+      `Cannot reach PostgreSQL at ${adminUrl.host} to prepare the test database. ` +
+        `Is docker compose up? (${(err as Error).message})`
+    );
+  } finally {
+    await admin.$disconnect();
+  }
+
+  // 2. Apply the recorded migration history.
+  execSync('npx prisma migrate deploy', {
+    cwd: path.resolve(__dirname, '../..'),
+    stdio: 'inherit',
+    env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL },
+  });
+
+  // 3. Start from a clean slate.
+  const prisma = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
+  try {
+    const tables = await prisma.$queryRawUnsafe<{ tablename: string }[]>(
+      `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`
+    );
+    if (tables.length > 0) {
+      const list = tables.map((t) => `"${t.tablename}"`).join(', ');
+      await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+}

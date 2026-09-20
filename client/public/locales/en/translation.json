@@ -20,7 +20,10 @@
     "staff": "Staff",
     "is_provider_label": "Is Provider (Doctor/Nurse)",
     "password": "Password",
-    "required_field": "Please fill out this field."
+    "required_field": "Please fill out this field.",
+    "app_name": "Clinic System",
+    "refresh_page": "Refresh Page",
+    "language": "Language"
   },
   "dashboard": {
     "welcome": "Welcome back",
@@ -104,6 +107,13 @@
     "gender": "Gender",
     "male": "Male",
     "female": "Female",
-    "submit": "Register Patient"
+    "submit": "Register Patient",
+    "other": "Other"
+  },
+  "errors": {
+    "something_went_wrong": "Something went wrong",
+    "unexpected": "An unexpected error occurred.",
+    "network": "Cannot reach the server. Check your connection.",
+    "validation_failed": "Please correct the highlighted fields."
   }
 }

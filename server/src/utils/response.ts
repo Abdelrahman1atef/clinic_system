@@ -1,34 +1,51 @@
-import { Response, Request } from 'express';
+import { Request, Response } from 'express';
 
-export const successResponse = (res: Response, data: any, messageKey?: string) => {
-  const req = res.req as any;
-  const message = messageKey && req.t ? req.t(messageKey) : undefined;
-  
-  return res.status(200).json({
-    status: 'success',
-    message,
-    data
-  });
+/**
+ * The single response envelope used by every endpoint and middleware.
+ * Contract: specs/001-foundation-hardening/contracts/api-envelope.md
+ */
+export interface SuccessEnvelope<T> {
+  status: 'success';
+  message?: string;
+  data: T;
+}
+
+export interface ErrorEnvelope<E = unknown> {
+  status: 'error';
+  message: string;
+  error?: E;
+}
+
+export type ApiEnvelope<T, E = unknown> = SuccessEnvelope<T> | ErrorEnvelope<E>;
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+const translator = (res: Response): Translate | undefined => {
+  const req = res.req as Request & { t?: Translate };
+  return req?.t;
 };
 
-export const createdResponse = (res: Response, data: any, messageKey?: string) => {
-  const req = res.req as any;
-  const message = messageKey && req.t ? req.t(messageKey) : undefined;
-  
-  return res.status(201).json({
-    status: 'success',
-    message,
-    data
-  });
+const translate = (res: Response, key: string | undefined): string | undefined => {
+  if (!key) return undefined;
+  const t = translator(res);
+  return t ? t(key, { defaultValue: key }) : key;
 };
 
-export const errorResponse = (res: Response, status: number, messageKey: string, errorDetails?: any) => {
-  const req = res.req as any;
-  const message = req.t ? req.t(messageKey, { defaultValue: messageKey }) : messageKey;
-  
-  return res.status(status).json({
+export const successResponse = <T>(res: Response, data: T, messageKey?: string) => {
+  const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey), data };
+  return res.status(200).json(body);
+};
+
+export const createdResponse = <T>(res: Response, data: T, messageKey?: string) => {
+  const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey), data };
+  return res.status(201).json(body);
+};
+
+export const errorResponse = <E = unknown>(res: Response, status: number, messageKey: string, errorDetails?: E) => {
+  const body: ErrorEnvelope<E> = {
     status: 'error',
-    message,
-    error: errorDetails
-  });
+    message: translate(res, messageKey) ?? messageKey,
+    error: errorDetails,
+  };
+  return res.status(status).json(body);
 };

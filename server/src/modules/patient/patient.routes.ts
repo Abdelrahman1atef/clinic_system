@@ -3,7 +3,7 @@ import * as patientController from './patient.controller';
 import { validateCreatePatient, validateUpdatePatient, validateSearchPatient } from './patient.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
-import { validateRequest } from '../../middleware/error.middleware';
+import { validateRequest } from '../../middleware/validate.middleware';
 
 const router = Router();
 

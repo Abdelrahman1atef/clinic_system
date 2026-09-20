@@ -20,7 +20,10 @@
     "staff": "موظف",
     "is_provider_label": "هل هو مقدم خدمة (طبيب/ممرض)؟",
     "password": "كلمة المرور",
-    "required_field": "يرجى ملء هذا الحقل."
+    "required_field": "يرجى ملء هذا الحقل.",
+    "app_name": "نظام العيادة",
+    "refresh_page": "تحديث الصفحة",
+    "language": "اللغة"
   },
   "dashboard": {
     "welcome": "مرحباً بعودتك",
@@ -74,6 +77,13 @@
     "gender": "الجنس",
     "male": "ذكر",
     "female": "أنثى",
-    "submit": "تسجيل المريض"
+    "submit": "تسجيل المريض",
+    "other": "أخرى"
+  },
+  "errors": {
+    "something_went_wrong": "حدث خطأ ما",
+    "unexpected": "حدث خطأ غير متوقع.",
+    "network": "لا يمكن الوصول إلى الخادم. تحقق من اتصالك.",
+    "validation_failed": "يرجى تصحيح الحقول المحددة."
   }
 }
