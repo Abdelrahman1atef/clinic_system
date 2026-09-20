@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node dist/server.js",
-    "dev": "tsx watch src/server.ts",
+    "dev": "nodemon src/server.ts",
     "build": "tsc",
     "prisma:generate": "npx prisma generate",
     "prisma:push": "npx prisma db push",
@@ -37,6 +37,9 @@
   "dependencies": {
     "@prisma/client": "^5.22.0",
     "express-validator": "^7.3.2",
+    "i18next": "^26.4.2",
+    "i18next-fs-backend": "^2.6.8",
+    "i18next-http-middleware": "^3.9.9",
     "ioredis": "^6.0.0"
   }
 }

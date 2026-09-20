@@ -6,12 +6,14 @@ dotenv.config();
 
 const app = express();
 
+import i18next, { i18nMiddleware } from './config/i18n';
 import { auditLog } from './middleware/audit.middleware';
 
 // Middleware
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(i18nMiddleware.handle(i18next));
 app.use(auditLog);
 
 // Basic Health Check Route

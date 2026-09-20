@@ -2,13 +2,45 @@
   "common": {
     "dashboard": "Dashboard",
     "patients": "Patients",
-    "appointments": "Appointments",
+    "users_management": "Users",
+    "roles": "Roles",
     "settings": "Settings",
+    "organization": "Organization",
     "logout": "Logout",
     "cancel": "Cancel",
-    "save": "Save",
+    "save": "Save Changes",
     "search": "Search",
-    "add": "Add"
+    "add": "Add",
+    "loading": "Loading...",
+    "status": "Status",
+    "role": "Role",
+    "active": "Active",
+    "inactive": "Inactive",
+    "provider": "Provider",
+    "staff": "Staff",
+    "is_provider_label": "Is Provider (Doctor/Nurse)",
+    "password": "Password",
+    "required_field": "Please fill out this field."
+  },
+  "dashboard": {
+    "welcome": "Welcome back",
+    "welcome_nav": "Welcome",
+    "today_appointments": "Today's Appointments",
+    "new_patients": "New Patients"
+  },
+  "organization": {
+    "title": "Organization Settings",
+    "name": "Organization Name",
+    "email": "Email Address",
+    "phone": "Phone",
+    "saved": "Settings saved successfully"
+  },
+  "login": {
+    "title": "Sign in to your clinic",
+    "email": "Email address",
+    "password": "Password",
+    "sign_in": "Sign in",
+    "signing_in": "Signing in..."
   },
   "patients": {
     "title": "Patients",
@@ -20,14 +52,47 @@
     "contact": "Contact",
     "last_visit": "Last Visit",
     "action": "Action",
-    "view_profile": "View Profile"
+    "view_profile": "View Profile",
+    "never": "Never"
   },
   "patient_profile": {
     "timeline": "Patient Timeline",
     "recent_appointments": "Recent Appointments",
     "no_appointments": "No appointments yet.",
     "tags": "Tags",
-    "no_tags": "No tags"
+    "no_tags": "No tags",
+    "not_found": "Patient not found",
+    "na": "N/A"
+  },
+  "appointments": {
+    "title": "Appointments",
+    "add_appointment": "Add Appointment",
+    "date": "Date",
+    "time": "Time",
+    "provider": "Provider",
+    "status": "Status",
+    "reason": "Reason",
+    "notes": "Notes",
+    "no_appointments": "No appointments found"
+  },
+  "users": {
+    "title": "Users Management",
+    "add_user": "Add User",
+    "name": "Name",
+    "email": "Email",
+    "role": "Role",
+    "status": "Status"
+  },
+  "roles": {
+    "title": "Roles & Permissions",
+    "add_role": "Add Role",
+    "role_name": "Role Name",
+    "permissions": "Permissions"
+  },
+  "settings": {
+    "title": "Settings",
+    "general": "General Settings",
+    "saved": "Settings saved successfully"
   },
   "add_patient": {
     "title": "Register New Patient",

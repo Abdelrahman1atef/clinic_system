@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import prisma from '../../config/db';
 import bcrypt from 'bcryptjs';
+import { successResponse, createdResponse, errorResponse } from '../../utils/response';
 
 export const createUser = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -9,9 +10,8 @@ export const createUser = async (req: Request, res: Response, next: NextFunction
     const user = await prisma.user.create({
       data: { ...data, password_hash }
     });
-    // Remove password hash from response
     const { password_hash: _, ...userResponse } = user;
-    res.status(201).json(userResponse);
+    return createdResponse(res, userResponse, 'messages.user_created');
   } catch (error) {
     next(error);
   }
@@ -25,7 +25,7 @@ export const getUsers = async (req: Request, res: Response, next: NextFunction) 
         is_provider: true, specialty: true, status: true, created_at: true
       }
     });
-    res.status(200).json(users);
+    return successResponse(res, users);
   } catch (error) {
     next(error);
   }
@@ -42,9 +42,9 @@ export const getUser = async (req: Request, res: Response, next: NextFunction) =
       }
     });
     if (!user) {
-      return res.status(404).json({ message: 'User not found' });
+      return errorResponse(res, 404, 'errors.user_not_found');
     }
-    res.status(200).json(user);
+    return successResponse(res, user);
   } catch (error) {
     next(error);
   }
@@ -67,7 +67,7 @@ export const updateUser = async (req: Request, res: Response, next: NextFunction
         id: true, email: true, first_name: true, last_name: true, status: true
       }
     });
-    res.status(200).json(user);
+    return successResponse(res, user);
   } catch (error) {
     next(error);
   }
@@ -76,13 +76,12 @@ export const updateUser = async (req: Request, res: Response, next: NextFunction
 export const deleteUser = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = req.params.id as string;
-    // Soft delete
     const user = await prisma.user.update({
       where: { id },
       data: { status: 'inactive' },
       select: { id: true, status: true }
     });
-    res.status(200).json(user);
+    return successResponse(res, user, 'messages.user_deleted');
   } catch (error) {
     next(error);
   }

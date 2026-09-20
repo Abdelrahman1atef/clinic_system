@@ -16,7 +16,7 @@ export interface AuthRequest extends Request {
 export const authenticate = (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ message: 'Authentication required' });
+    return res.status(401).json({ status: 'error', message: (req as any).t ? (req as any).t('errors.unauthorized') : 'Authentication required' });
   }
 
   const token = authHeader.split(' ')[1];
@@ -26,6 +26,6 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
     req.user = decoded;
     next();
   } catch (error) {
-    return res.status(401).json({ message: 'Invalid or expired token' });
+    return res.status(401).json({ status: 'error', message: (req as any).t ? (req as any).t('errors.unauthorized') : 'Invalid or expired token' });
   }
 };

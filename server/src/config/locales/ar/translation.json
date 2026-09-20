@@ -1,0 +1,33 @@
+{
+  "errors": {
+    "patient_not_found": "المريض غير موجود",
+    "user_not_found": "المستخدم غير موجود",
+    "organization_not_found": "المؤسسة غير موجودة",
+    "branch_not_found": "الفرع غير موجود",
+    "unauthorized": "مطلوب تسجيل الدخول",
+    "forbidden": "صلاحيات غير كافية",
+    "internal_server_error": "خطأ داخلي في الخادم",
+    "validation_error": "فشل التحقق من البيانات",
+    "invalid_credentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
+    "account_inactive": "حساب المستخدم غير نشط"
+  },
+  "messages": {
+    "login_success": "تم تسجيل الدخول بنجاح",
+    "refresh_endpoint": "تم تحديث الرمز",
+    "logout_endpoint": "تم تسجيل الخروج بنجاح",
+    "forgot_password_endpoint": "تم إرسال بريد إعادة تعيين كلمة المرور",
+    "reset_password_endpoint": "تم إعادة تعيين كلمة المرور بنجاح",
+    "patient_created": "تم تسجيل المريض بنجاح",
+    "patient_deleted": "تم حذف المريض بنجاح",
+    "user_created": "تم إنشاء المستخدم بنجاح",
+    "user_deleted": "تم تعطيل المستخدم بنجاح",
+    "organization_created": "تم إنشاء المؤسسة بنجاح",
+    "organization_updated": "تم تحديث المؤسسة بنجاح",
+    "branch_created": "تم إنشاء الفرع بنجاح",
+    "branch_updated": "تم تحديث الفرع بنجاح",
+    "branch_deleted": "تم تعطيل الفرع بنجاح",
+    "role_created": "تم إنشاء الدور بنجاح",
+    "role_updated": "تم تحديث الدور بنجاح",
+    "role_deleted": "تم حذف الدور بنجاح"
+  }
+}

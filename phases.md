@@ -10,32 +10,36 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Workflows & State Machines
 - [x] Business Rules & Edge Cases
 - [x] Acceptance Criteria
-- [ ] Database Schema Design (DDL/Prisma)
+- [ ] Database Schema Design (DDL/Prisma) — partial: core models only, many entities missing
 - [ ] API Contract (OpenAPI Spec)
 - [x] Project Rules & Workflow definition
 
 ## Phase 1 — Foundation (Estimated: 2-3 weeks)
 - [x] Initialize monorepo (server + client)
-- [x] PostgreSQL schema + migrations (core)
-- [x] Redis connection + configuration
+- [x] PostgreSQL schema + migrations (core) — ⚠️ using `db push`, no versioned migrations
+- [x] Redis connection — ⚠️ connection only, not used for sessions/cache/queue yet
 - [x] Express app scaffolding + middleware
 - [x] Organization & Branch CRUD
-- [x] Users & Roles CRUD
-- [x] Authentication logic (JWT)
-- [x] Permission middleware (RBAC)
-- [x] Audit log middleware
-- [x] Error handling & validation framework
+- [x] Users & Roles CRUD — ⚠️ User-Role relation not in DB schema yet
+- [x] Authentication logic (JWT) — ⚠️ access token only, no refresh token / Redis storage
+- [ ] Permission middleware (RBAC) — stub only, not enforcing roles
+- [ ] Audit log middleware — stub only, console.log, no persistence
+- [x] Error handling & validation framework — ⚠️ only auth & patient have validators
 - [x] React app scaffolding
 - [x] UI layout & routing skeleton
 - [x] Login / Auth pages
 - [x] Admin — Organization settings
 - [x] Admin — User management UI
-- [x] Admin — Rooms, Working Hours, Holidays
+- [ ] Admin — Rooms, Working Hours, Holidays — NOT IMPLEMENTED
+- [x] Localization infrastructure (i18n) — frontend & backend
+- [x] Design system components (Input, Button)
+- [x] Standardized API response wrapper
+- [x] Error Boundary + global error guards
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)
 - [x] Patient CRUD + Search
 - [x] Patient registration page
-- [x] Patient profile page + timeline
+- [x] Patient profile page — ⚠️ skeleton only, no real timeline
 - [ ] Appointment CRUD
 - [ ] Appointment state machine
 - [ ] Calendar views (daily/weekly)

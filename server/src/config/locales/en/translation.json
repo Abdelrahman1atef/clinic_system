@@ -1,0 +1,33 @@
+{
+  "errors": {
+    "patient_not_found": "Patient not found",
+    "user_not_found": "User not found",
+    "organization_not_found": "Organization not found",
+    "branch_not_found": "Branch not found",
+    "unauthorized": "Authentication required",
+    "forbidden": "Insufficient permissions",
+    "internal_server_error": "Internal Server Error",
+    "validation_error": "Validation failed",
+    "invalid_credentials": "Invalid email or password",
+    "account_inactive": "User account is not active"
+  },
+  "messages": {
+    "login_success": "Logged in successfully",
+    "refresh_endpoint": "Token refreshed",
+    "logout_endpoint": "Logged out successfully",
+    "forgot_password_endpoint": "Password reset email sent",
+    "reset_password_endpoint": "Password reset successfully",
+    "patient_created": "Patient registered successfully",
+    "patient_deleted": "Patient deleted successfully",
+    "user_created": "User created successfully",
+    "user_deleted": "User deactivated successfully",
+    "organization_created": "Organization created successfully",
+    "organization_updated": "Organization updated successfully",
+    "branch_created": "Branch created successfully",
+    "branch_updated": "Branch updated successfully",
+    "branch_deleted": "Branch deactivated successfully",
+    "role_created": "Role created successfully",
+    "role_updated": "Role updated successfully",
+    "role_deleted": "Role deleted successfully"
+  }
+}

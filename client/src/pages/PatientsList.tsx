@@ -3,11 +3,15 @@ import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { Search, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
+import { Input } from '../components/ui/Input';
+import { Button } from '../components/ui/Button';
 
 const API_URL = 'http://localhost:5000/api/v1';
 
 export default function PatientsList() {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const [patients, setPatients] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
@@ -37,48 +41,48 @@ export default function PatientsList() {
   return (
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Patients</h1>
+        <h1 className="text-2xl font-bold">{t('patients.title')}</h1>
         <Link to="/patients/new" className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center">
-          <UserPlus size={18} className="mr-2" />
-          Add Patient
+          <UserPlus size={18} className="me-2" />
+          {t('patients.add_patient')}
         </Link>
       </div>
 
       <div className="bg-white rounded-lg shadow mb-6 p-4">
         <form onSubmit={handleSearch} className="flex gap-4">
           <div className="flex-1 relative">
-            <Search className="absolute left-3 top-2.5 text-gray-400" size={20} />
+            <Search className="absolute start-3 top-2.5 text-gray-400" size={20} />
             <input 
               type="text" 
-              placeholder="Search by name, phone, or ID..." 
+              placeholder={t('patients.search_placeholder')} 
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full ps-10 pe-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-          <button type="submit" className="bg-gray-100 text-gray-700 px-6 py-2 rounded-md hover:bg-gray-200">
-            Search
-          </button>
+          <Button variant="secondary" type="submit">
+            {t('common.search')}
+          </Button>
         </form>
       </div>
 
       <div className="bg-white rounded-lg shadow overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-gray-500">Loading...</div>
+          <div className="p-8 text-center text-gray-500">{t('common.loading')}</div>
         ) : (
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Patient ID</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Contact</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Last Visit</th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th>
+                <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">{t('patients.patient_id')}</th>
+                <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">{t('patients.name')}</th>
+                <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">{t('patients.contact')}</th>
+                <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">{t('patients.last_visit')}</th>
+                <th className="px-6 py-3 text-end text-xs font-medium text-gray-500 uppercase tracking-wider">{t('patients.action')}</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {patients.length === 0 ? (
-                <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">No patients found</td></tr>
+                <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">{t('patients.no_patients')}</td></tr>
               ) : (
                 patients.map(patient => (
                   <tr key={patient.id} className="hover:bg-gray-50">
@@ -93,10 +97,10 @@ export default function PatientsList() {
                       <div className="text-xs text-gray-400">{patient.email}</div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      {patient.last_visit_date ? new Date(patient.last_visit_date).toLocaleDateString() : 'Never'}
+                      {patient.last_visit_date ? new Date(patient.last_visit_date).toLocaleDateString() : t('patients.never')}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                      <Link to={`/patients/${patient.id}`} className="text-blue-600 hover:text-blue-900">View Profile</Link>
+                    <td className="px-6 py-4 whitespace-nowrap text-end text-sm font-medium">
+                      <Link to={`/patients/${patient.id}`} className="text-blue-600 hover:text-blue-900">{t('patients.view_profile')}</Link>
                     </td>
                   </tr>
                 ))

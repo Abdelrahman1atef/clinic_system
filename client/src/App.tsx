@@ -9,6 +9,8 @@ import AdminOrg from './pages/AdminOrg';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
 import PatientProfile from './pages/PatientProfile';
+import axios from 'axios';
+import { useTranslation } from 'react-i18next';
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated } = useAuth();
@@ -35,6 +37,34 @@ function AppRoutes() {
 }
 
 function App() {
+  const { i18n } = useTranslation();
+
+  React.useEffect(() => {
+    // Globally set the Accept-Language header for all axios requests
+    axios.defaults.headers.common['Accept-Language'] = i18n.language;
+  }, [i18n.language]);
+
+  React.useEffect(() => {
+    // Auto-unwrap standardized response envelope { status, message, data }
+    // so all frontend code can keep reading res.data directly
+    const responseInterceptor = axios.interceptors.response.use(
+      (response) => {
+        if (response.data && typeof response.data === 'object' && 'status' in response.data && 'data' in response.data) {
+          response.data = response.data.data;
+        }
+        return response;
+      },
+      (error) => {
+        // Normalize error messages from the envelope
+        if (error.response?.data?.message) {
+          error.message = error.response.data.message;
+        }
+        return Promise.reject(error);
+      }
+    );
+    return () => axios.interceptors.response.eject(responseInterceptor);
+  }, []);
+
   return (
     <AuthProvider>
       <BrowserRouter>

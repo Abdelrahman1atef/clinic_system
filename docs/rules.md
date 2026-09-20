@@ -1,32 +1,93 @@
-# Project Rules & Coding Standards
+# Clinic Management System — Project Rules & Standards
 
-## 1. General Principles
-- **Modularity:** Follow the module structure defined in the MVP spec. Each module must encapsulate its own logic.
-- **Single Source of Truth:** Do not duplicate business logic. Shared logic belongs in `src/shared/`.
-- **Error Handling:** Use standardized error classes and centralized error handling middleware.
-- **Type Safety:** Use JSDoc or TypeScript (if adopted later) to define types and interfaces. Currently using Joi/Zod for runtime validation.
+> **Single source of truth** for all agent behavior, coding standards, and workflow rules.
 
-## 2. Backend Rules (Node.js + Express)
-- **Controller-Service-Repository Pattern:**
-  - **Controllers** handle HTTP requests, responses, and invoke services. No business logic here.
-  - **Services** contain core business logic and workflows.
-  - **Repositories** handle database queries.
-- **Validation:** All incoming requests must be validated before reaching the controller.
-- **Database:** Use Prisma/Knex for database interactions. Avoid raw SQL strings unless necessary for complex performance reasons.
-- **RESTful API:** Follow REST principles. Return correct HTTP status codes.
+---
 
-## 3. Frontend Rules (React)
-- **Component Structure:** Keep components small and focused.
-- **State Management:** Use Context API or Zustand for global state. Use local state for component-specific data.
-- **Hooks:** Extract reusable logic into custom hooks.
-- **Styling:** Use Tailwind CSS or modular CSS. Keep styles consistent.
+## 1. Agent Workflow Rules
 
-## 4. Git & Commits
-- **Conventional Commits:** Use `feat:`, `fix:`, `chore:`, `docs:`, `refactor:` prefixes.
-- **Small Commits:** Commit often with descriptive messages.
-- **Branching:** Use feature branches (`feature/xxx`), bugfix branches (`bugfix/xxx`). No direct commits to `main` unless it's initial setup.
+1. **Never start a phase** without updating `phases.md`.
+2. **Check off tasks** in `phases.md` as they are completed — honestly, not optimistically.
+3. Keep the backend and frontend **in sync** (e.g., if an API response shape changes, update the frontend).
+4. Always **refer back to `phases.md`** before starting a new task.
+5. When generating schemas, refer to the **Database Design Overview** in `docs/mvp-specification-v1.md`.
 
-## 5. Agent Constraints
-- Always refer back to `phases.md` before starting a new task.
-- Check off items in `phases.md` upon completion.
-- When generating schemas, refer to the Database Design Overview in the MVP spec.
+---
+
+## 2. Localization (i18n) — MANDATORY
+
+1. **ALL** data shown in the frontend MUST be localized (English & Arabic).
+2. **ALL** strings retrieved from the API (error messages, success messages, validation errors) MUST be localized based on the `Accept-Language` header.
+3. The frontend MUST send the current language in the `Accept-Language` header for every API request.
+4. Database entities that require translation (e.g., Organization names, Patient names) should have corresponding `_ar` fields where applicable (e.g., `name_ar`, `first_name_ar`).
+5. **No hardcoded text** in any React component — use `t()` from `react-i18next`.
+6. **No hardcoded messages** in any Express controller — use `req.t()` via the response wrapper.
+7. Every new translation key added to `en/translation.json` MUST also be added to `ar/translation.json`.
+
+---
+
+## 3. Design System — MANDATORY
+
+1. **ALL** form inputs MUST use `<Input>` from `components/ui/Input`.
+2. **ALL** buttons MUST use `<Button>` from `components/ui/Button`.
+3. New reusable UI components (Modal, Select, Card, Badge, etc.) should be added to `components/ui/` as needed.
+4. **No raw HTML `<input>` or `<button>` tags** in page components.
+
+---
+
+## 4. API Response Format — MANDATORY
+
+1. **ALL** API responses MUST use the standardized wrapper from `utils/response.ts`:
+   - `successResponse(res, data, messageKey?)` for 200 OK
+   - `createdResponse(res, data, messageKey?)` for 201 Created
+   - `errorResponse(res, status, messageKey, errorDetails?)` for errors
+2. The frontend Axios interceptor auto-unwraps the `{ status, data }` envelope.
+3. **No raw `res.json()`** in controllers.
+
+---
+
+## 5. Backend Architecture (Node.js + Express)
+
+1. **Controller-Service-Repository Pattern:**
+   - **Controllers** handle HTTP requests, responses, and invoke services. No business logic.
+   - **Services** contain core business logic and workflows.
+   - **Repositories** handle database queries (Prisma calls).
+2. **Validation:** All incoming requests must be validated before reaching the controller.
+3. **Database:** Use Prisma for database interactions. Use `prisma migrate dev` for schema changes (not `db push`).
+4. **RESTful API:** Follow REST principles. Return correct HTTP status codes.
+5. **Modularity:** Follow the module structure from the MVP spec. Each module is self-contained.
+6. **Single Source of Truth:** Shared logic belongs in `src/shared/`. No duplication.
+
+---
+
+## 6. Frontend Architecture (React)
+
+1. **Component Structure:** Keep components small and focused.
+2. **State Management:** Use Context API or Zustand for global state. Use local state for component-specific data.
+3. **Hooks:** Extract reusable logic into custom hooks.
+4. **Styling:** Use Tailwind CSS. Keep styles consistent.
+
+---
+
+## 7. Error Handling — MANDATORY
+
+1. Use centralized error handling middleware in the backend (`error.middleware.ts`).
+2. Do NOT leak stack traces in production.
+3. The frontend wraps the app with `<ErrorBoundary>` to catch React errors.
+4. The global Axios interceptor handles network errors.
+5. **No unhandled promise rejections** — `server.ts` catches them with `process.on('unhandledRejection')`.
+
+---
+
+## 8. Security
+
+1. All endpoints (except login/register) MUST be protected by JWT authentication.
+2. Apply Role-Based Access Control (RBAC) via middleware.
+
+---
+
+## 9. Git & Commits
+
+1. **Conventional Commits:** Use `feat:`, `fix:`, `chore:`, `docs:`, `refactor:` prefixes.
+2. **Small Commits:** Commit often with descriptive messages.
+3. **Branching:** Use feature branches (`feature/xxx`), bugfix branches (`bugfix/xxx`).

@@ -1,8 +1,19 @@
 import app from './app';
-import redisClient from './config/redis';
 import prisma from './config/db';
+import redisClient from './config/redis';
 
 const PORT = process.env.PORT || 5000;
+
+process.on('uncaughtException', (err) => {
+  console.error('UNCAUGHT EXCEPTION! 💥 Shutting down gracefully...');
+  console.error(err.name, err.message);
+  // Ideally log to a file or monitoring service here
+});
+
+process.on('unhandledRejection', (err: any) => {
+  console.error('UNHANDLED REJECTION! 💥');
+  console.error(err.name, err.message);
+});
 
 const startServer = async () => {
   try {

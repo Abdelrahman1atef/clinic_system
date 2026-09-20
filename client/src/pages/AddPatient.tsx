@@ -2,12 +2,16 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
+import { Input } from '../components/ui/Input';
+import { Button } from '../components/ui/Button';
 
 const API_URL = 'http://localhost:5000/api/v1';
 
 export default function AddPatient() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [formData, setFormData] = useState({
     first_name: '',
     last_name: '',
@@ -27,10 +31,12 @@ export default function AddPatient() {
     try {
       const response = await axios.post(`${API_URL}/patients`, {
         ...formData,
-        branch_id: user?.branch_id, // Default to user's branch
+        branch_id: user?.branch_id,
         date_of_birth: formData.date_of_birth ? new Date(formData.date_of_birth).toISOString() : undefined
       });
-      navigate(`/patients/${response.data.id}`);
+      // Handle standardized response object wrapper
+      const newPatientId = response.data.data?.id || response.data.id;
+      navigate(`/patients/${newPatientId}`);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to create patient');
     } finally {
@@ -45,8 +51,8 @@ export default function AddPatient() {
   return (
     <div className="p-6 max-w-3xl mx-auto">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Register New Patient</h1>
-        <button onClick={() => navigate(-1)} className="text-gray-500 hover:text-gray-700">Cancel</button>
+        <h1 className="text-2xl font-bold">{t('add_patient.title')}</h1>
+        <Button variant="secondary" onClick={() => navigate(-1)}>{t('common.cancel')}</Button>
       </div>
 
       <div className="bg-white rounded-lg shadow p-6">
@@ -54,39 +60,25 @@ export default function AddPatient() {
         
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700">First Name *</label>
-              <input required type="text" name="first_name" value={formData.first_name} onChange={handleChange} className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:ring-blue-500 focus:border-blue-500" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Last Name *</label>
-              <input required type="text" name="last_name" value={formData.last_name} onChange={handleChange} className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:ring-blue-500 focus:border-blue-500" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Phone *</label>
-              <input required type="tel" name="phone" value={formData.phone} onChange={handleChange} className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:ring-blue-500 focus:border-blue-500" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Email</label>
-              <input type="email" name="email" value={formData.email} onChange={handleChange} className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:ring-blue-500 focus:border-blue-500" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Date of Birth</label>
-              <input type="date" name="date_of_birth" value={formData.date_of_birth} onChange={handleChange} className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:ring-blue-500 focus:border-blue-500" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Gender</label>
+            <Input required label={t('add_patient.first_name')} name="first_name" value={formData.first_name} onChange={handleChange} />
+            <Input required label={t('add_patient.last_name')} name="last_name" value={formData.last_name} onChange={handleChange} />
+            <Input required type="tel" label={t('add_patient.phone')} name="phone" value={formData.phone} onChange={handleChange} />
+            <Input type="email" label={t('add_patient.email')} name="email" value={formData.email} onChange={handleChange} />
+            <Input type="date" label={t('add_patient.dob')} name="date_of_birth" value={formData.date_of_birth} onChange={handleChange} />
+            
+            <div className="w-full">
+              <label className="block text-sm font-medium text-gray-700 mb-1">{t('add_patient.gender')}</label>
               <select name="gender" value={formData.gender} onChange={handleChange} className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:ring-blue-500 focus:border-blue-500">
-                <option value="male">Male</option>
-                <option value="female">Female</option>
+                <option value="male">{t('add_patient.male')}</option>
+                <option value="female">{t('add_patient.female')}</option>
               </select>
             </div>
           </div>
           
-          <div className="flex justify-end pt-4 border-t">
-            <button type="submit" disabled={loading} className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50">
-              {loading ? 'Saving...' : 'Register Patient'}
-            </button>
+          <div className="flex justify-end pt-4">
+            <Button type="submit" isLoading={loading}>
+              {t('add_patient.submit')}
+            </Button>
           </div>
         </form>
       </div>

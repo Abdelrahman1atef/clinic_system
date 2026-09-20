@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Outlet, Link, useNavigate } from 'react-router-dom';
+import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { LayoutDashboard, Users, Settings, LogOut, Stethoscope, Globe } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 export default function MainLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { t, i18n } = useTranslation();
 
   useEffect(() => {
@@ -23,6 +24,15 @@ export default function MainLayout() {
     i18n.changeLanguage(i18n.language === 'en' ? 'ar' : 'en');
   };
 
+  const getLinkClass = (path: string) => {
+    const isActive = location.pathname.startsWith(path);
+    return `flex items-center px-2 py-2 rounded-md ${
+      isActive 
+        ? 'bg-blue-100 text-blue-700 font-medium' 
+        : 'text-gray-700 hover:bg-blue-50 hover:text-blue-600'
+    }`;
+  };
+
   return (
     <div className="flex h-screen bg-gray-50">
       {/* Sidebar */}
@@ -33,19 +43,19 @@ export default function MainLayout() {
         </div>
         <div className="flex-1 overflow-y-auto py-4">
           <nav className="px-4 space-y-1">
-            <Link to="/dashboard" className="flex items-center px-2 py-2 text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-md">
+            <Link to="/dashboard" className={getLinkClass('/dashboard')}>
               <LayoutDashboard className="me-3 h-5 w-5" />
               {t('common.dashboard')}
             </Link>
-            <Link to="/patients" className="flex items-center px-2 py-2 text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-md">
+            <Link to="/patients" className={getLinkClass('/patients')}>
               <Users className="me-3 h-5 w-5" />
               {t('common.patients')}
             </Link>
-            <Link to="/admin/users" className="flex items-center px-2 py-2 text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-md">
+            <Link to="/admin/users" className={getLinkClass('/admin/users')}>
               <Users className="me-3 h-5 w-5" />
-              Users & Roles
+              {t('common.users_management')}
             </Link>
-            <Link to="/admin/org" className="flex items-center px-2 py-2 text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-md">
+            <Link to="/admin/org" className={getLinkClass('/admin/org')}>
               <Settings className="me-3 h-5 w-5" />
               {t('common.settings')}
             </Link>
@@ -73,7 +83,7 @@ export default function MainLayout() {
                <Globe className="w-4 h-4 me-2" />
                {i18n.language === 'en' ? 'العربية' : 'English'}
              </button>
-             <span className="text-sm text-gray-500 mx-4">Welcome, {user?.first_name}</span>
+             <span className="text-sm text-gray-500 mx-4">{t('dashboard.welcome_nav')}, {user?.first_name}</span>
            </div>
         </header>
         <main className="flex-1 overflow-y-auto">

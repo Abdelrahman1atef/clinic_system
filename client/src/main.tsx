@@ -1,13 +1,16 @@
-import React, { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import './i18n'
-import App from './App.tsx'
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import './index.css';
+import './i18n';
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <React.Suspense fallback={<div>Loading...</div>}>
-      <App />
-    </React.Suspense>
-  </StrictMode>,
-)
+  <React.StrictMode>
+    <ErrorBoundary>
+      <React.Suspense fallback={<div className="flex h-screen items-center justify-center">Loading...</div>}>
+        <App />
+      </React.Suspense>
+    </ErrorBoundary>
+  </React.StrictMode>,
+);

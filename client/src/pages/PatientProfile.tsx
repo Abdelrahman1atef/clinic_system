@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { useParams, Link } from 'react-router-dom';
-import { Phone, Mail, Calendar, User, Clock, FileText } from 'lucide-react';
+import { useParams } from 'react-router-dom';
+import { Phone, Mail, Calendar, User, Clock } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 const API_URL = 'http://localhost:5000/api/v1';
 
 export default function PatientProfile() {
   const { id } = useParams();
+  const { t } = useTranslation();
   const [patient, setPatient] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -17,8 +19,8 @@ export default function PatientProfile() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  if (loading) return <div className="p-6">Loading...</div>;
-  if (!patient) return <div className="p-6">Patient not found</div>;
+  if (loading) return <div className="p-6">{t('common.loading')}</div>;
+  if (!patient) return <div className="p-6">{t('patient_profile.not_found')}</div>;
 
   return (
     <div className="p-6 max-w-6xl mx-auto flex flex-col md:flex-row gap-6">
@@ -40,21 +42,21 @@ export default function PatientProfile() {
             </div>
             <div className="flex items-center text-gray-600">
               <Mail size={18} className="mr-3" />
-              {patient.email || 'N/A'}
+              {patient.email || t('patient_profile.na')}
             </div>
             <div className="flex items-center text-gray-600">
               <Calendar size={18} className="mr-3" />
-              {patient.date_of_birth ? new Date(patient.date_of_birth).toLocaleDateString() : 'N/A'}
+              {patient.date_of_birth ? new Date(patient.date_of_birth).toLocaleDateString() : t('patient_profile.na')}
             </div>
             
             <hr />
             
             <div>
-              <h3 className="text-sm font-medium text-gray-500 uppercase">Tags</h3>
+              <h3 className="text-sm font-medium text-gray-500 uppercase">{t('patient_profile.tags')}</h3>
               <div className="flex flex-wrap gap-2 mt-2">
                 {patient.tags?.length ? patient.tags.map((tag: string) => (
                   <span key={tag} className="bg-gray-100 text-gray-600 text-xs px-2 py-1 rounded">{tag}</span>
-                )) : <span className="text-xs text-gray-400">No tags</span>}
+                )) : <span className="text-xs text-gray-400">{t('patient_profile.no_tags')}</span>}
               </div>
             </div>
           </div>
@@ -64,12 +66,12 @@ export default function PatientProfile() {
       {/* Main Content: Timeline */}
       <div className="w-full md:w-2/3">
         <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-bold mb-6">Patient Timeline</h2>
+          <h2 className="text-xl font-bold mb-6">{t('patient_profile.timeline')}</h2>
           
           <div className="space-y-6">
-            <h3 className="font-semibold border-b pb-2">Recent Appointments</h3>
+            <h3 className="font-semibold border-b pb-2">{t('patient_profile.recent_appointments')}</h3>
             {patient.appointments?.length === 0 ? (
-              <p className="text-gray-500 text-sm">No appointments yet.</p>
+              <p className="text-gray-500 text-sm">{t('patient_profile.no_appointments')}</p>
             ) : (
               <div className="space-y-4">
                 {patient.appointments?.map((apt: any) => (

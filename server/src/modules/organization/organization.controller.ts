@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import prisma from '../../config/db';
+import { successResponse, createdResponse, errorResponse } from '../../utils/response';
 
 export const createOrganization = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -7,7 +8,7 @@ export const createOrganization = async (req: Request, res: Response, next: Next
     const org = await prisma.organization.create({
       data: { name, name_ar, email, phone }
     });
-    res.status(201).json(org);
+    return createdResponse(res, org, 'messages.organization_created');
   } catch (error) {
     next(error);
   }
@@ -18,9 +19,9 @@ export const getOrganization = async (req: Request, res: Response, next: NextFun
     const id = req.params.id as string;
     const org = await prisma.organization.findUnique({ where: { id } });
     if (!org) {
-      return res.status(404).json({ message: 'Organization not found' });
+      return errorResponse(res, 404, 'errors.organization_not_found');
     }
-    res.status(200).json(org);
+    return successResponse(res, org);
   } catch (error) {
     next(error);
   }
@@ -34,7 +35,7 @@ export const updateOrganization = async (req: Request, res: Response, next: Next
       where: { id },
       data: updates
     });
-    res.status(200).json(org);
+    return successResponse(res, org, 'messages.organization_updated');
   } catch (error) {
     next(error);
   }

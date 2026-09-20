@@ -7,6 +7,7 @@ interface User {
   first_name: string;
   last_name: string;
   organization_id: string;
+  branch_id: string;
 }
 
 interface AuthContextType {
