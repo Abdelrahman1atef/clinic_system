@@ -6,6 +6,54 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+// Typed value sets (Spec §5, §6, §7). Room / Service / Appointment enums are added by features 005/006/012.
+enum OrganizationStatus {
+  active
+  suspended
+}
+
+enum BranchStatus {
+  active
+  inactive
+}
+
+enum UserStatus {
+  active
+  inactive
+  suspended
+}
+
+enum PatientStatus {
+  active
+  inactive
+  deceased
+}
+
+enum Gender {
+  male
+  female
+  other
+}
+
+enum BloodType {
+  A_POS  @map("A+")
+  A_NEG  @map("A-")
+  B_POS  @map("B+")
+  B_NEG  @map("B-")
+  AB_POS @map("AB+")
+  AB_NEG @map("AB-")
+  O_POS  @map("O+")
+  O_NEG  @map("O-")
+}
+
+enum ReferralSource {
+  walk_in
+  social_media
+  referral
+  insurance
+  advertising
+  other
+}
 
 // Module 1: Organization & Branch
 model Organization {
@@ -21,7 +69,7 @@ model Organization {
   currency          String   @default("SAR")
   timezone          String   @default("Asia/Riyadh")
   locale            String   @default("ar")
-  status            String   @default("active") // active / suspended
+  status            OrganizationStatus @default(active)
   subscription_plan String?
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
@@ -44,7 +92,7 @@ model Branch {
   phone           String?
   email           String?
   is_main         Boolean  @default(false)
-  status          String   @default("active") // active / inactive
+  status          BranchStatus @default(active)
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
@@ -73,7 +121,7 @@ model User {
   is_provider     Boolean   @default(false)
   specialty       String?
   license_number  String?
-  status          String    @default("active") // active / inactive / suspended
+  status          UserStatus @default(active)
   last_login_at   DateTime?
   created_at      DateTime  @default(now())
   updated_at      DateTime  @updatedAt
@@ -157,7 +205,7 @@ model Patient {
   first_name_ar           String?
   last_name_ar            String?
   date_of_birth           DateTime? @db.Date
-  gender                  String?
+  gender                  Gender?
   national_id             String?
   phone                   String
   phone_secondary         String?
@@ -166,20 +214,20 @@ model Patient {
   address                 String?   @db.Text
   city                    String?
   country                 String?
-  blood_type              String?
+  blood_type              BloodType?
   emergency_contact_name  String?
   emergency_contact_phone String?
   emergency_contact_relation String?
   preferred_language      String    @default("ar")
   occupation              String?
-  referral_source         String?
+  referral_source         ReferralSource?
   referred_by_patient_id  String?   @db.Uuid
   medical_notes           String?   @db.Text
   allergies               String[]
   chronic_conditions      String[]
   current_medications     String[]
   tags                    String[]
-  status                  String    @default("active") // active / inactive / deceased
+  status                  PatientStatus @default(active)
   registration_date       DateTime  @default(now())
   last_visit_date         DateTime?
   created_at              DateTime  @default(now())

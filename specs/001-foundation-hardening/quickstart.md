@@ -39,9 +39,12 @@ On a scratch DB before applying `*_typed_enums`:
 ```sql
 UPDATE "Patient" SET gender = 'Male' WHERE id = (SELECT id FROM "Patient" LIMIT 1);
 ```
-`npx prisma migrate deploy` → fails, message lists the offending row; no column converted.
-Fix the value (`'male'`), rerun → succeeds. Afterwards
-`INSERT … gender = 'unknown'` → rejected by the database.
+`npx prisma migrate deploy` → fails with `P3018` / `P0001` and the message
+`Invalid Patient.gender values (allowed: male, female, other): <id>='Male'`; the column is still `text`.
+Fix the value (`'male'`), then tell Prisma the failed attempt is rolled back and redeploy:
+`npx prisma migrate resolve --rolled-back 20260920100000_typed_enums; npx prisma migrate deploy` → succeeds,
+rows keep their values. Afterwards `INSERT … gender = 'unknown'` → rejected by the database.
+(Verified 2026-09-20 on a scratch database.)
 
 > This guard is a **manual gate** (one-off migration); the automated suite (`tests/modules/enums.test.ts`)
 > covers only post-migration rejection. Branch `code` uniqueness per organisation is likewise enforced

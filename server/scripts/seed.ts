@@ -1,62 +1,71 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import dotenv from 'dotenv';
 
+dotenv.config();
+
+/**
+ * Bootstrap seed — safe to run repeatedly (every step is an upsert).
+ * This is the only supported way to create the first organisation while
+ * POST /api/v1/organizations stays disabled (feature 001, clarification Q2).
+ */
 const prisma = new PrismaClient();
 
+const ORG_NAME = 'Main Clinic HQ';
+const BRANCH_CODE = 'RUH-01';
+const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? 'admin@clinic.com';
+const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'password123';
+
 async function main() {
-  console.log('--- Seeding Database ---');
-  
-  // 1. Create Organization
-  const org = await prisma.organization.create({
-    data: {
-      name: 'Main Clinic HQ',
-      email: 'admin@clinic.com',
-      phone: '+966500000000',
-    }
-  });
-  console.log(`✅ Organization created: ${org.id}`);
+  const existingOrg = await prisma.organization.findFirst({ where: { name: ORG_NAME } });
+  const org = existingOrg
+    ? await prisma.organization.update({
+        where: { id: existingOrg.id },
+        data: { email: 'admin@clinic.com', phone: '+966500000000' },
+      })
+    : await prisma.organization.create({
+        data: { name: ORG_NAME, email: 'admin@clinic.com', phone: '+966500000000' },
+      });
 
-  // 2. Create Branch
-  const branch = await prisma.branch.create({
-    data: {
-      organization_id: org.id,
-      name: 'Riyadh Branch',
-      code: 'RUH-01',
-      is_main: true,
-      country: 'SA'
-    }
-  });
-  console.log(`✅ Branch created: ${branch.id}`);
+  const existingBranch = await prisma.branch.findFirst({ where: { organization_id: org.id, code: BRANCH_CODE } });
+  const branch = existingBranch
+    ? existingBranch
+    : await prisma.branch.create({
+        data: { organization_id: org.id, name: 'Riyadh Branch', code: BRANCH_CODE, is_main: true, country: 'SA' },
+      });
 
-  // 3. Create Admin Role
-  const role = await prisma.role.create({
-    data: {
-      organization_id: org.id,
-      name: 'Super Admin',
-      slug: 'super_admin',
-      is_system: true,
-    }
-  });
-  console.log(`✅ Role created: ${role.id}`);
+  const existingRole = await prisma.role.findFirst({ where: { organization_id: org.id, slug: 'super_admin' } });
+  const role = existingRole
+    ? existingRole
+    : await prisma.role.create({
+        data: { organization_id: org.id, name: 'Super Admin', slug: 'super_admin', is_system: true },
+      });
 
-  // 4. Create User
-  const password_hash = await bcrypt.hash('password123', 10);
-  const user = await prisma.user.create({
-    data: {
+  const password_hash = await bcrypt.hash(ADMIN_PASSWORD, 10);
+  const user = await prisma.user.upsert({
+    where: { email: ADMIN_EMAIL },
+    update: { status: 'active' },
+    create: {
       organization_id: org.id,
       branch_id: branch.id,
       first_name: 'Admin',
       last_name: 'User',
-      email: 'admin@clinic.com',
+      email: ADMIN_EMAIL,
       password_hash,
-    }
+    },
   });
-  console.log(`✅ Admin User created: ${user.email} (password: password123)`);
 
+  console.log(
+    `Seed complete: org=${org.name} (${existingOrg ? 'existing' : 'created'}), branch=${branch.code}, ` +
+      `role=${role.slug}, admin=${user.email}${existingOrg ? '' : ` (password: ${ADMIN_PASSWORD})`}`
+  );
 }
 
 main()
-  .catch(e => console.error(e))
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
   .finally(async () => {
     await prisma.$disconnect();
   });
