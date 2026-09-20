@@ -109,4 +109,7 @@ The constitution's *Known drift* list records where current code violates the ru
 misplaced dependencies). Do not extend these; feature `001-foundation-hardening` retires them.
 
 <!-- SPECKIT START -->
+For additional context about technologies to be used, project structure,
+shell commands, and other important information, read the current plan
+at specs/001-foundation-hardening/plan.md
 <!-- SPECKIT END -->
