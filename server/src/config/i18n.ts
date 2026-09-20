@@ -10,9 +10,19 @@ i18next
     fallbackLng: 'en',
     supportedLngs: ['en', 'ar'],
     preload: ['en', 'ar'],
+    // Load catalogues synchronously at startup so the very first requests are
+    // already translated (the fs backend is async by default, which returned raw
+    // keys until loading finished).
+    initAsync: false,
+    detection: {
+      order: ['header', 'querystring'],
+      lookupHeader: 'accept-language',
+      lookupQuerystring: 'lng',
+      caches: false,
+    },
     backend: {
-      loadPath: path.join(__dirname, 'locales/{{lng}}/{{ns}}.json')
-    }
+      loadPath: path.join(__dirname, 'locales/{{lng}}/{{ns}}.json'),
+    },
   });
 
 export default i18next;

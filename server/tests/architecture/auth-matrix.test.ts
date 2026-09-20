@@ -1,0 +1,99 @@
+import fs from 'fs';
+import path from 'path';
+import request from 'supertest';
+import app from '../../src/app';
+import { msg } from '../setup/i18n';
+
+/**
+ * SC-002 / SC-003: every registered route except the documented public ones
+ * must refuse anonymous requests with the 401 envelope.
+ */
+type Route = { method: string; path: string };
+
+const PUBLIC: Route[] = [
+  { method: 'post', path: '/api/v1/auth/login' },
+  { method: 'post', path: '/api/v1/auth/refresh' },
+  { method: 'post', path: '/api/v1/auth/forgot-password' },
+  { method: 'post', path: '/api/v1/auth/reset-password' },
+  { method: 'get', path: '/health' },
+];
+
+/** Routes promised by contracts/endpoints.md — the walk must find every one of them. */
+const CONTRACT: Route[] = [
+  ...PUBLIC,
+  { method: 'post', path: '/api/v1/auth/logout' },
+  { method: 'post', path: '/api/v1/organizations' },
+  { method: 'get', path: '/api/v1/organizations/:id' },
+  { method: 'put', path: '/api/v1/organizations/:id' },
+  { method: 'post', path: '/api/v1/branches' },
+  { method: 'get', path: '/api/v1/branches' },
+  { method: 'get', path: '/api/v1/branches/:id' },
+  { method: 'put', path: '/api/v1/branches/:id' },
+  { method: 'delete', path: '/api/v1/branches/:id' },
+  { method: 'post', path: '/api/v1/users' },
+  { method: 'get', path: '/api/v1/users' },
+  { method: 'get', path: '/api/v1/users/:id' },
+  { method: 'put', path: '/api/v1/users/:id' },
+  { method: 'delete', path: '/api/v1/users/:id' },
+  { method: 'post', path: '/api/v1/roles' },
+  { method: 'get', path: '/api/v1/roles' },
+  { method: 'put', path: '/api/v1/roles/:id' },
+  { method: 'delete', path: '/api/v1/roles/:id' },
+  { method: 'get', path: '/api/v1/patients/search' },
+  { method: 'post', path: '/api/v1/patients' },
+  { method: 'get', path: '/api/v1/patients' },
+  { method: 'get', path: '/api/v1/patients/:id' },
+  { method: 'put', path: '/api/v1/patients/:id' },
+  { method: 'delete', path: '/api/v1/patients/:id' },
+];
+
+// Express 5 keeps mount paths inside matcher closures, so recover the prefixes
+// from app.ts itself and let each layer confirm which one it owns via match().
+const appSource = fs.readFileSync(path.resolve(__dirname, '../../src/app.ts'), 'utf8');
+const MOUNTS = [...appSource.matchAll(/app\.use\(\s*'([^']+)'/g)].map((m) => m[1]);
+
+const mountPathOf = (layer: any): string => {
+  for (const prefix of MOUNTS) {
+    if (typeof layer.match === 'function' && layer.match(prefix)) return prefix;
+  }
+  return '';
+};
+
+const walk = (stack: any[], prefix = ''): Route[] =>
+  stack.flatMap((layer) => {
+    if (layer.route) {
+      const methods = Object.keys(layer.route.methods ?? {}).filter((m) => layer.route.methods[m]);
+      const paths: string[] = Array.isArray(layer.route.path) ? layer.route.path : [layer.route.path];
+      return methods.flatMap((method) => paths.map((p) => ({ method, path: `${prefix}${p}`.replace(/\/+/g, '/').replace(/(.)\/$/, '$1') })));
+    }
+    if (layer.handle?.stack) {
+      return walk(layer.handle.stack, `${prefix}${mountPathOf(layer)}`);
+    }
+    return [];
+  });
+const key = (r: Route) => `${r.method.toUpperCase()} ${r.path}`;
+const concrete = (path: string) => path.replace(/:\w+/g, '00000000-0000-4000-8000-000000000000');
+
+describe('authentication matrix (SC-002, SC-003)', () => {
+  const router = (app as any).router ?? (app as any)._router;
+  const discovered = walk(router.stack);
+  const discoveredKeys = new Set(discovered.map(key));
+
+  it('discovers every route promised by the contract', () => {
+    const missing = CONTRACT.map(key).filter((k) => !discoveredKeys.has(k));
+    expect({ missing, discovered: [...discoveredKeys].sort() }).toEqual({ missing: [], discovered: [...discoveredKeys].sort() });
+  });
+
+  const publicKeys = new Set(PUBLIC.map(key));
+  const protectedRoutes = discovered.filter((r) => !publicKeys.has(key(r)));
+
+  it('has protected routes to check', () => {
+    expect(protectedRoutes.length).toBeGreaterThanOrEqual(CONTRACT.length - PUBLIC.length);
+  });
+
+  it.each(protectedRoutes.map((r) => [key(r), r] as const))('%s refuses anonymous callers with 401', async (_label, route) => {
+    const res = await (request(app) as any)[route.method](concrete(route.path)).send({});
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ status: 'error', message: msg('errors.unauthorized') });
+  });
+});

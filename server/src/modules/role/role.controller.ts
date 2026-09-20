@@ -1,43 +1,24 @@
-import { Request, Response, NextFunction } from 'express';
-import prisma from '../../config/db';
-import { successResponse, createdResponse, errorResponse } from '../../utils/response';
+import { Request, Response } from 'express';
+import * as roleService from './role.service';
+import { successResponse, createdResponse } from '../../utils/response';
+import { currentUser } from '../../middleware/auth.middleware';
 
-export const createRole = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const data = req.body;
-    const role = await prisma.role.create({ data });
-    return createdResponse(res, role, 'messages.role_created');
-  } catch (error) {
-    next(error);
-  }
+export const createRole = async (req: Request, res: Response) => {
+  const role = await roleService.createRole(req.body);
+  return createdResponse(res, role, 'messages.role_created');
 };
 
-export const getRoles = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const roles = await prisma.role.findMany();
-    return successResponse(res, roles);
-  } catch (error) {
-    next(error);
-  }
+export const getRoles = async (req: Request, res: Response) => {
+  const roles = await roleService.listRoles(currentUser(req).organization_id);
+  return successResponse(res, roles);
 };
 
-export const updateRole = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const id = req.params.id as string;
-    const data = req.body;
-    const role = await prisma.role.update({ where: { id }, data });
-    return successResponse(res, role, 'messages.role_updated');
-  } catch (error) {
-    next(error);
-  }
+export const updateRole = async (req: Request, res: Response) => {
+  const role = await roleService.updateRole(req.params.id as string, req.body);
+  return successResponse(res, role, 'messages.role_updated');
 };
 
-export const deleteRole = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const id = req.params.id as string;
-    const role = await prisma.role.delete({ where: { id } });
-    return successResponse(res, role, 'messages.role_deleted');
-  } catch (error) {
-    next(error);
-  }
+export const deleteRole = async (req: Request, res: Response) => {
+  const role = await roleService.deleteRole(req.params.id as string);
+  return successResponse(res, role, 'messages.role_deleted');
 };

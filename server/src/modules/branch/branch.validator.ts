@@ -1,0 +1,44 @@
+import { body } from 'express-validator';
+import {
+  enumIn, msg, optionalBoolean, optionalEmail, optionalString, requiredString, uuidBody, uuidParam,
+} from '../../shared/validation';
+import { BRANCH_STATUSES } from './branch.constants';
+
+const country = body('country')
+  .optional({ values: 'null' })
+  .trim()
+  .isLength({ min: 2, max: 2 })
+  .isAlpha()
+  .withMessage(msg('validation.invalid_value', 'country'));
+
+export const validateBranchId = [uuidParam('id')];
+
+export const validateCreateBranch = [
+  uuidBody('organization_id'),
+  requiredString('name', 255),
+  optionalString('name_ar', 255),
+  requiredString('code', 20),
+  optionalString('address', 1000),
+  optionalString('city', 100),
+  optionalString('state', 100),
+  country,
+  optionalString('phone', 30),
+  optionalEmail('email'),
+  optionalBoolean('is_main'),
+  enumIn('status', BRANCH_STATUSES),
+];
+
+export const validateUpdateBranch = [
+  uuidParam('id'),
+  body('name').optional().trim().isLength({ min: 1, max: 255 }).withMessage(msg('validation.max_length', 'name', { max: 255 })),
+  optionalString('name_ar', 255),
+  body('code').optional().trim().isLength({ min: 1, max: 20 }).withMessage(msg('validation.max_length', 'code', { max: 20 })),
+  optionalString('address', 1000),
+  optionalString('city', 100),
+  optionalString('state', 100),
+  country,
+  optionalString('phone', 30),
+  optionalEmail('email'),
+  optionalBoolean('is_main'),
+  enumIn('status', BRANCH_STATUSES),
+];

@@ -1,15 +1,52 @@
 import { Request, Response, NextFunction } from 'express';
+import { Prisma } from '@prisma/client';
+import { errorResponse } from '../utils/response';
+import { isAppError } from '../shared/errors';
+import { isDevelopment } from '../config/env';
 
-export const errorHandler = (err: any, req: Request, res: Response, next: NextFunction) => {
-  console.error(err.stack);
-  
-  const status = err.status || 500;
-  // Use translation if req.t is available (added by i18next-http-middleware)
-  const message = (req as any).t ? (req as any).t(err.message, { defaultValue: err.message || 'Internal Server Error' }) : (err.message || 'Internal Server Error');
+interface HttpishError extends Error {
+  status?: number;
+  statusCode?: number;
+  type?: string;
+}
 
-  res.status(status).json({
-    status: 'error',
-    message,
-    error: process.env.NODE_ENV === 'development' ? err.stack : undefined
-  });
+/** 404 envelope for any URL that no router claimed. */
+export const notFoundHandler = (_req: Request, res: Response) => {
+  return errorResponse(res, 404, 'errors.route_not_found');
+};
+
+/**
+ * Global error handler — the only place unexpected errors become responses.
+ * Maps AppError, Prisma known errors and body-parser failures onto the
+ * standard envelope; everything else is a 500 that never leaks internals
+ * outside development (FR-009).
+ */
+export const errorHandler = (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (isAppError(err)) {
+    return errorResponse(res, err.status, err.messageKey, err.details);
+  }
+
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    switch (err.code) {
+      case 'P2002':
+        return errorResponse(res, 409, 'errors.conflict');
+      case 'P2025':
+        return errorResponse(res, 404, 'errors.not_found');
+      case 'P2003':
+        return errorResponse(res, 400, 'errors.invalid_reference');
+      default:
+        break;
+    }
+  }
+
+  const httpish = err as HttpishError;
+  if (httpish?.type === 'entity.parse.failed') {
+    return errorResponse(res, 400, 'errors.invalid_json');
+  }
+  if (httpish?.type === 'entity.too.large') {
+    return errorResponse(res, 413, 'errors.validation_error');
+  }
+
+  console.error(httpish?.stack ?? err);
+  return errorResponse(res, 500, 'errors.internal_server_error', isDevelopment ? httpish?.stack : undefined);
 };

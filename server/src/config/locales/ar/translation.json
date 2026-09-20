@@ -42,16 +42,16 @@
     "role_deleted": "تم حذف الدور بنجاح"
   },
   "validation": {
-    "required": "{{field}} مطلوب",
-    "invalid_email": "{{field}} يجب أن يكون بريدًا إلكترونيًا صالحًا",
-    "invalid_uuid": "{{field}} يجب أن يكون معرّفًا صالحًا",
-    "invalid_date": "{{field}} يجب أن يكون تاريخًا صالحًا",
+    "required": "يجب إدخال {{field}}",
+    "invalid_email": "يجب أن يحتوي حقل {{field}} على بريد إلكتروني صالح",
+    "invalid_uuid": "قيمة {{field}} ليست معرّفًا صالحًا",
+    "invalid_date": "قيمة {{field}} ليست تاريخًا صالحًا",
     "future_date": "{{field}} لا يمكن أن يكون في المستقبل",
     "min_length": "{{field}} يجب أن يكون {{min}} أحرف على الأقل",
     "max_length": "{{field}} يجب ألا يتجاوز {{max}} حرفًا",
-    "invalid_value": "{{field}} يحتوي على قيمة غير صالحة",
+    "invalid_value": "قيمة {{field}} غير صالحة",
     "password_weak": "{{field}} يجب أن تحتوي على أحرف كبيرة وصغيرة ورقم",
-    "phone_format": "{{field}} يجب أن يكون رقم هاتف صالحًا"
+    "phone_format": "قيمة {{field}} ليست رقم هاتف صالحًا"
   },
   "fields": {
     "id": "المعرّف",

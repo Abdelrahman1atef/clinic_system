@@ -1,44 +1,39 @@
-import prisma from '../../config/db';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'supersecretjwtkey_please_change';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '15m';
+import { env } from '../../config/env';
+import { AppError } from '../../shared/errors';
+import * as authRepository from './auth.repository';
+import { AuthUser } from '../../middleware/auth.middleware';
 
 export const loginUser = async (email: string, password: string) => {
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await authRepository.findUserByEmail(email);
   if (!user) {
-    throw new Error('Invalid email or password');
+    throw new AppError(401, 'errors.invalid_credentials');
   }
-
   if (user.status !== 'active') {
-    throw new Error('User account is not active');
+    throw new AppError(403, 'errors.account_inactive');
   }
 
-  const isMatch = await bcrypt.compare(password, user.password_hash);
-  if (!isMatch) {
-    throw new Error('Invalid email or password');
+  const matches = await bcrypt.compare(password, user.password_hash);
+  if (!matches) {
+    throw new AppError(401, 'errors.invalid_credentials');
   }
 
-  // Update last login
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { last_login_at: new Date() },
-  });
+  await authRepository.updateLastLogin(user.id);
 
-  const token = jwt.sign(
-    { id: user.id, email: user.email, branch_id: user.branch_id, organization_id: user.organization_id },
-    JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN as any }
-  );
+  const payload: AuthUser = {
+    id: user.id,
+    email: user.email,
+    branch_id: user.branch_id,
+    organization_id: user.organization_id,
+  };
+  const token = jwt.sign(payload, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
 
-  return { user, token };
+  const { password_hash: _omitted, ...safeUser } = user;
+  return { user: safeUser, token };
 };
 
 export const resetUserPassword = async (email: string, newPassword: string) => {
-  const hashedPassword = await bcrypt.hash(newPassword, 10);
-  await prisma.user.update({
-    where: { email },
-    data: { password_hash: hashedPassword }
-  });
+  const password_hash = await bcrypt.hash(newPassword, 10);
+  await authRepository.updatePasswordByEmail(email, password_hash);
 };
