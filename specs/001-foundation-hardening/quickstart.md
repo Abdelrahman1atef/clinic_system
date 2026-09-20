@@ -43,6 +43,10 @@ UPDATE "Patient" SET gender = 'Male' WHERE id = (SELECT id FROM "Patient" LIMIT 
 Fix the value (`'male'`), rerun → succeeds. Afterwards
 `INSERT … gender = 'unknown'` → rejected by the database.
 
+> This guard is a **manual gate** (one-off migration); the automated suite (`tests/modules/enums.test.ts`)
+> covers only post-migration rejection. Branch `code` uniqueness per organisation is likewise enforced
+> in the service (409) but not yet by a DB constraint — feature 005 adds `@@unique([organization_id, code])`.
+
 ## 3. Uniform envelope & access control (SC-002, SC-003, User Story 2)
 
 Start the API: `cd server; npm run dev`. Then (PowerShell `curl` = `Invoke-WebRequest`; use `curl.exe`):

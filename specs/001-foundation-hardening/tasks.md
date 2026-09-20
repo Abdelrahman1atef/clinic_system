@@ -28,7 +28,7 @@
 - [ ] T007 [P] Create `server/jest.config.ts`: `preset: 'ts-jest'`, `testEnvironment: 'node'`, `roots: ['<rootDir>/tests']`, `setupFiles: ['<rootDir>/tests/setup/env.ts']`, `globalSetup: '<rootDir>/tests/setup/global-setup.ts'`, `transform` using `tsconfig.test.json`, `testTimeout: 20000` (R8)
 - [ ] T008 [P] Create `client/vitest.config.ts` merging `vite.config.ts` with `test: { environment: 'jsdom', globals: true, setupFiles: ['src/test/setup.ts'], css: false }` (R9)
 - [ ] T009 [P] Create `server/.oxlintrc.json` (plugins `typescript`; rule `no-unused-vars: warn`) so `npm run lint` passes on the current tree (R13)
-- [ ] T010 Add `server/.env.example`, `client/.env.example`, `server/.env.test` to git (verify `.gitignore` `.env` rule does not exclude `.env.test`/`.env.example`; adjust root `.gitignore` to `.env` + `!.env.example` + `!.env.test` if needed)
+- [ ] T010 Add `server/.env.example`, `client/.env.example`, `server/.env.test` to git (the root `.gitignore` rule `.env` matches that exact name only, so no change is needed)
 
 ---
 
@@ -51,7 +51,7 @@
 - [ ] T021 [P] Create `client/src/test/setup.ts`: `import '@testing-library/jest-dom/vitest'`; init a test i18next instance (`initReactI18next`, resources imported from `../../public/locales/{en,ar}/translation.json`, `lng: 'en'`, `fallbackLng: 'en'`); export `switchLanguage(lng)` helper (R9)
 - [ ] T022 Add client locale keys to `client/public/locales/en/translation.json` **and** `ar/translation.json`: `common.{app_name,refresh_page,language}`, `errors.{something_went_wrong,unexpected,network,validation_failed}` (R12)
 
-**Checkpoint**: `npm run build` passes in both workspaces; `npm test` in server runs global setup against `clinic_system_test` (0 suites yet); `npm test` in client boots jsdom (0 suites yet).
+**Checkpoint**: `npm run build` passes in both workspaces; `npx tsc -p tsconfig.test.json --noEmit` compiles the server test bootstrap; `npm test` in client boots jsdom (0 suites yet). **Note**: the server global setup runs `prisma migrate deploy`, so `npm test` on the server is first meaningful after T027 (US1) creates the migrations — do not treat a failing `migrate deploy` before T027 as a defect.
 
 ---
 
@@ -73,7 +73,7 @@
 - [ ] T027 [US1] Baseline the local dev DB (`npm run prisma:baseline`), then `npx prisma migrate dev --create-only --name typed_enums`; hand-edit `server/prisma/migrations/<ts>_typed_enums/migration.sql` so each of the 7 columns follows data-model §3 steps 1–4 (guard `DO $$ … RAISE EXCEPTION 'Invalid <Table>.<col> values: %' … $$`, `DROP DEFAULT`, `ALTER COLUMN … TYPE … USING (…::text::"<Enum>")`, `SET DEFAULT`); apply with `npx prisma migrate dev`; run `npm run prisma:generate` (R2, FR-005a)
 - [ ] T028 [P] [US1] Create `server/src/modules/organization/organization.constants.ts` (`ORGANIZATION_STATUSES = Object.values($Enums.OrganizationStatus)`), `branch/branch.constants.ts` (`BRANCH_STATUSES`), `user/user.constants.ts` (`USER_STATUSES`), `patient/patient.constants.ts` (`PATIENT_STATUSES`, `GENDERS`, `BLOOD_TYPES` as the mapped literals `A+ … O-`, `REFERRAL_SOURCES`) (R2)
 - [ ] T029 [P] [US1] Rewrite `server/scripts/seed.ts` to be idempotent: `upsert` organization by `name` (`findFirst` + create/update), branch by `{organization_id, code}`, role by `{organization_id, slug}`, admin user by `email`; password from `process.env.SEED_ADMIN_PASSWORD ?? 'password123'`; print a one-line summary (R14)
-- [ ] T030 [US1] Update `server/scripts/test-api.ts` to read `data.data.token`/`data.data.user` (current envelope) so the smoke script works again, or delete it if superseded by tests (decide: delete — Jest covers it) 
+- [ ] T030 [US1] Delete `server/scripts/test-api.ts` (stale smoke script superseded by the Jest suites) and remove its mention from `CLAUDE.md` Project structure
 
 **Checkpoint**: quickstart §1 (fresh + existing DB) and §2 pass; T023/T024 green.
 
@@ -92,9 +92,10 @@
 - [ ] T033 [P] [US2] Create `server/tests/modules/organization.test.ts`: anonymous `POST` → 401; authenticated `POST` → 403 `errors.forbidden` (Q2); `GET /:id` ok; `GET /:id` invalid UUID → 400 field `id`; unknown id → 404; `PUT` with `status: 'bogus'` → 400 field `status`; `PUT` valid → 200
 - [ ] T034 [P] [US2] Create `server/tests/modules/branch.test.ts`: `POST` missing `code` → 400; duplicate `{organization_id, code}` → 409 `errors.conflict`; list/get/update; `DELETE` → `status = inactive`
 - [ ] T035 [P] [US2] Create `server/tests/modules/user.test.ts`: weak password → 400 `validation.password_weak`; duplicate email → 409; response never contains `password_hash`; `DELETE` → inactive
-- [ ] T036 [P] [US2] Create `server/tests/modules/role.test.ts`: bad `slug` → 400; `DELETE` on `is_system` role → 409; CRUD happy path
+- [ ] T036 [P] [US2] Create `server/tests/modules/role.test.ts`: bad `slug` → 400; `DELETE` on `is_system` role → 409; `PUT` changing `slug` of an `is_system` role → 409 `errors.system_role_locked` (same role with unchanged slug → 200); CRUD happy path
 - [ ] T037 [P] [US2] Create `server/tests/modules/patient.test.ts`: create ok (P-00001 number); missing `phone` → 400 field `phone` with `ar` message when requested; `gender: 'Male'` → 400 field `gender`; `date_of_birth` in future → 400; search/get/update; `DELETE` → inactive; `GET /api/v1/nope` → 404 `errors.route_not_found`; `GET /health` → success envelope
 - [ ] T038 [P] [US2] Create `server/tests/middleware/error.test.ts`: mount a throwaway route that throws `new Error('boom')` on a test app; with `NODE_ENV=production` the 500 body has no `error` key; with `development` it has a stack; malformed JSON body → 400 `errors.invalid_json`
+- [ ] T038a [P] [US2] Create `server/tests/architecture/auth-matrix.test.ts`: enumerate every registered route by walking `app.router.stack` (Express 5) into `[method, path]` pairs; for each pair **not** in the public allow-list (`POST /api/v1/auth/{login,refresh,forgot-password,reset-password}`, `GET /health`) send the request without a token and assert `401` with `status: "error"` and `message` equal to the `en` catalogue value of `errors.unauthorized`; also assert the enumerated set contains every route listed in `contracts/endpoints.md` (SC-002, SC-003)
 
 ### Implementation for User Story 2 — shared
 
@@ -108,7 +109,7 @@
 - [ ] T043 [P] [US2] `organization`: create `organization.repository.ts` (`findById`, `update`), `organization.service.ts` (`getOrganization` → `notFound('errors.organization_not_found')`, `updateOrganization` with allow-list of data-model §4 fields), `organization.validator.ts` (`validateUpdateOrganization`, `uuidParam`), refactor `organization.controller.ts` to call the service; `organization.routes.ts`: `POST / → authenticate, denyAll`; `GET/PUT /:id → authenticate, uuidParam, validateRequest, …` (R6)
 - [ ] T044 [P] [US2] `branch`: create `branch.repository.ts` (`create`, `findMany(organization_id)`, `findById`, `update`, `softDelete`, `findByOrgAndCode`), `branch.service.ts` (`createBranch` → `conflict('errors.branch_code_taken')` on duplicate code; `getBranch` → `notFound('errors.branch_not_found')`), `branch.validator.ts` per data-model §4 (`enumIn('status', BRANCH_STATUSES)`), refactor controller, wire routes with validators + `validateRequest`
 - [ ] T045 [P] [US2] `user`: create `user.repository.ts` (`create`, `findMany`, `findById`, `update`, `softDelete`, `findByEmail`) with a shared `USER_PUBLIC_SELECT` (no `password_hash`), `user.service.ts` (hashing via bcryptjs, `conflict('errors.email_taken')`, `notFound('errors.user_not_found')`), `user.validator.ts` (`strongPassword('password')`, `enumIn('status', USER_STATUSES)`, allow-list), refactor controller, wire routes
-- [ ] T046 [P] [US2] `role`: create `role.repository.ts` (`create`, `findMany(organization_id)`, `findById`, `update`, `delete`), `role.service.ts` (`deleteRole` → `conflict('errors.system_role_locked')` when `is_system`; `notFound('errors.role_not_found')`), `role.validator.ts` (`slug` matches `^[a-z0-9_]+$`, `name` 1–100), refactor controller, wire routes
+- [ ] T046 [P] [US2] `role`: create `role.repository.ts` (`create`, `findMany(organization_id)`, `findById`, `update`, `delete`), `role.service.ts` (`deleteRole` → `conflict('errors.system_role_locked')` when `is_system`; `updateRole` → same conflict when `is_system` and the request changes `slug`; `notFound('errors.role_not_found')`), `role.validator.ts` (`slug` matches `^[a-z0-9_]+$`, `name` 1–100), refactor controller, wire routes
 - [ ] T047 [P] [US2] `patient`: create `patient.repository.ts` (`countByBranch`, `create`, `findMany(branch_id, skip, take)`, `findById`, `update`, `softDelete`, `search(branch_id, q)`), refactor `patient.service.ts` to use it and throw `notFound('errors.patient_not_found')`; rewrite `patient.validator.ts` per data-model §4 (`phone()`, `enumIn` for `gender`/`blood_type`/`referral_source`, `date_of_birth` ISO & not future → `validation.future_date`, `preferred_language` in `en|ar`, array fields `isArray` of strings, `pagination()`, `q` 1–100) with an allow-list; controller uses `AuthRequest`; routes wire `validateRequest` (already partially present)
 - [ ] T048 [US2] Add the new message keys used above to both server catalogues: `errors.{branch_code_taken,email_taken,system_role_locked,role_not_found}` and confirm every key referenced in `src/**` exists in `en` and `ar` (grep `t\('|'errors\.|'messages\.|'validation\.`)
 
@@ -124,10 +125,11 @@
 
 ### Tests for User Story 3
 
-- [ ] T049 [P] [US3] Create `server/tests/config/env.test.ts`: spawning `node -e "require('./dist/config/env')"`-style check is heavy — instead `jest.isolateModules` importing `src/config/env` with `JWT_SECRET` deleted from `process.env` throws `JWT_SECRET is required` (R7)
+- [ ] T049 [P] [US3] Create `server/tests/config/env.test.ts`: inside `jest.isolateModules`, delete `process.env.JWT_SECRET` and `require('../../src/config/env')` → expect it to throw `JWT_SECRET is required`; restore the variable afterwards (R7)
 - [ ] T050 [P] [US3] Create `server/tests/setup/isolation.test.ts`: importing `tests/setup/env` with `DATABASE_URL` set to `…/clinic_system` (no `_test`) throws (FR-024)
 - [ ] T051 [P] [US3] Create `client/src/test/pages/Login.test.tsx`: renders with `en` and `ar`; submitting calls mocked `api/auth.login`; an `ApiError` with `message` shows the `Alert` text; success calls `AuthContext.login` and navigates (FR-023, FR-025)
 - [ ] T052 [P] [US3] Create `client/src/test/api/client.test.ts`: request interceptor sets `Accept-Language` and `Authorization`; envelope `{status:'success',data}` is unwrapped; a 400 validation envelope becomes `ApiError` with `fieldErrors.phone` (FR-016)
+- [ ] T052a [P] [US3] Create `client/src/test/pages/PatientsList.test.tsx` (mocked `api/patients.list`/`search` → rows render; empty → `patients.no_patients`; search `Input` triggers `search`) and `client/src/test/pages/PatientProfile.test.tsx` (mocked `api/patients.get` → demographics, tags and recent appointments render; 404 `ApiError` → `patient_profile.not_found`) as regression smoke tests for the existing flows (FR-025, SC-009)
 
 ### Implementation for User Story 3
 

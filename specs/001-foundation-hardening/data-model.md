@@ -117,9 +117,11 @@ control's `error` prop and `message` to the summary `Alert`.
 ## 8. Translation catalogues (shape only)
 
 Server `en`/`ar`: existing `errors.*`, `messages.*` + new `errors.{not_found,conflict,invalid_json,
-invalid_reference,feature_disabled}`, `validation.{required,invalid_email,invalid_uuid,invalid_date,
-min_length,invalid_value,password_weak,phone_format,future_date}`, `fields.<snake_case_field>` for
-every validated field above.
+invalid_reference,route_not_found,branch_code_taken,email_taken,system_role_locked,role_not_found}`,
+`validation.{required,invalid_email,invalid_uuid,invalid_date,min_length,invalid_value,password_weak,
+phone_format,future_date}`, `fields.<snake_case_field>` for every validated field above. (The disabled
+organisation-create endpoint reuses `errors.forbidden` — no dedicated key.)
 
 Client `en`/`ar`: existing groups + `ar` twins for `appointments`, `users`, `roles`, `settings`; new
-`common.{app_name,refresh_page}`, `errors.{something_went_wrong,unexpected}`. Parity enforced by tests.
+`common.{app_name,refresh_page,language}`, `errors.{something_went_wrong,unexpected,network,
+validation_failed}`, `add_patient.other`. Parity enforced by tests.

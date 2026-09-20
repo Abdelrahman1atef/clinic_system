@@ -119,11 +119,12 @@ server/
 │       ├── role/          role.{routes,controller,service,repository,validator}.ts
 │       └── patient/       patient.{routes,controller,service,repository,validator,constants}.ts
 └── tests/                             # NEW
-    ├── setup/{env.ts,global-setup.ts,db.ts,auth.ts}
-    ├── architecture/{layering,envelope}.test.ts
+    ├── setup/{env.ts,global-setup.ts,db.ts,auth.ts,isolation.test.ts}
+    ├── architecture/{layering,envelope,migrations,auth-matrix}.test.ts
+    ├── middleware/error.test.ts
     ├── locales/parity.test.ts
     ├── config/env.test.ts
-    └── modules/{auth,organization,branch,user,role,patient}.test.ts
+    └── modules/{auth,organization,branch,user,role,patient,enums}.test.ts
 
 client/
 ├── .env.example                       # NEW — VITE_API_URL
@@ -137,14 +138,19 @@ client/
     ├── components/
     │   ├── ErrorBoundary.tsx          # localised; Alert + Button
     │   └── ui/{Input,Button,Select,Alert}.tsx
+    ├── hooks/useFieldErrors.ts        # NEW — maps ApiError.fieldErrors to controls + banner
     ├── layout/MainLayout.tsx          # Button for toggles; common.app_name
     ├── pages/{Login,AddPatient,AdminUsers,AdminOrg,PatientsList,PatientProfile,Dashboard}.tsx
     │                                  # api/* helpers; Input/Select/Alert; fieldErrors mapping
     └── test/                          # NEW
         ├── setup.ts                   # i18n with static catalogues; jest-dom
+        ├── mocks/api.ts
         ├── ui/{Input,Select,Button}.test.tsx
-        ├── pages/{Login,AddPatient}.test.tsx
+        ├── components/ErrorBoundary.test.tsx
+        ├── pages/{Login,AddPatient,PatientsList,PatientProfile}.test.tsx
+        ├── api/client.test.ts
         ├── locales.test.ts
+        ├── architecture.test.ts
         └── design-system.test.ts
 ```
 
