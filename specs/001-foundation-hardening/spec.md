@@ -15,6 +15,14 @@
 
 **Covers `phases.md`**: Phase 0 "Database Schema Design (DDL/Prisma)" (baseline only — missing entities are added by later features); Phase 1 ⚠ items on "PostgreSQL schema + migrations", "Organization & Branch CRUD", "Error handling & validation framework", "Localization infrastructure", "Design system components", "Standardized API response wrapper", and the new "Test harness" item.
 
+## Clarifications
+
+### Session 2026-09-20
+
+- Q: Should this feature convert the free-text status/type columns into typed database enums? → A: Only the seven columns owned by the six existing modules (`Organization.status`, `Branch.status`, `User.status`, `Patient.status`, `Patient.gender`, `Patient.blood_type`, `Patient.referral_source`), as a second recorded change after the exact baseline; `Room`, `Service` and `Appointment` columns are left to features 005/006/012.
+- Q: Until role-based permissions arrive (feature 002), who may create an organisation through the API? → A: Nobody. The endpoint requires sign-in and then refuses every caller with the standard "forbidden" answer; organisations are created only by the seed/bootstrap step. Feature 002 re-enables it for Owner/super-admin.
+- Q: How should the web app show a rejection with several invalid fields? → A: Inline — each invalid field shows its localised message directly under the control (the shared text field and drop-down controls expose an error slot) — plus a short summary banner at the top of the form.
+
 ## User Scenarios & Testing *(mandatory)*
 
 The "users" of this feature are the people who build, operate and use the clinic system today:
@@ -79,6 +87,9 @@ signing in and verify it is refused with the standard "not authenticated" answer
    message and the "unauthorised" status.
 3. **Given** an anonymous caller, **When** they try to create an organisation, **Then** the
    request is refused exactly as in scenario 2.
+3a. **Given** a signed-in caller of any kind, **When** they try to create an organisation,
+   **Then** the request is refused with the standard envelope, a localised "forbidden" message
+   and the "forbidden" status (creation is disabled until role-based permissions exist).
 4. **Given** an unexpected server failure, **When** it occurs in production mode, **Then** the
    response uses the standard envelope with a generic localised message and never exposes
    internal details (stack traces, file paths).
@@ -135,6 +146,9 @@ confirm no English text appears. Run the automated locale parity check and confi
 
 1. **Given** the interface is in Arabic, **When** a form is submitted with invalid data, **Then**
    every field message shown is in Arabic.
+1a. **Given** a form submitted with two or more invalid fields, **When** the server rejects it,
+   **Then** each invalid field shows its own message directly beneath the control and a short
+   summary banner appears at the top of the form; valid fields show no message.
 2. **Given** the interface is in Arabic, **When** an unexpected error occurs in the app, **Then**
    the recovery screen text and its button are in Arabic.
 3. **Given** the two translation catalogues, **When** the parity check is run, **Then** every key
@@ -206,6 +220,9 @@ designated layer.
 - **Drifted databases**: if an existing database differs from the recorded baseline (e.g. a
   column added by hand), the setup must stop and report the difference rather than silently
   proceed.
+- **Unexpected status values**: if any existing row holds a status/gender/blood-type/referral
+  value outside the spec's allowed set (e.g. `"Male"` instead of `"male"`), the typed-value
+  conversion must stop and list the offending rows instead of discarding or guessing them.
 - **Bootstrapping the first organisation**: with organisation creation now requiring sign-in,
   first-run setup must still be possible through the documented seeding step, which does not go
   through the public interface.
@@ -237,6 +254,13 @@ designated layer.
   commands, and the documented setup MUST use the history-based workflow.
 - **FR-005**: The baseline MUST reflect the current structure exactly; it MUST NOT add, rename or
   remove business entities (those changes belong to later features).
+- **FR-005a**: A second recorded change, applied after the baseline, MUST convert the seven
+  free-text status/type columns owned by the six existing modules — `Organization.status`,
+  `Branch.status`, `User.status`, `Patient.status`, `Patient.gender`, `Patient.blood_type`,
+  `Patient.referral_source` — into typed value sets whose allowed values are exactly those listed
+  in the MVP spec (§5, §6, §7). Existing rows MUST be carried over unchanged; the change MUST stop
+  and report any row whose current value is outside the allowed set. Columns of `Room`, `Service`
+  and `Appointment` MUST NOT be converted in this feature.
 
 **Uniform API responses and access control**
 
@@ -249,9 +273,11 @@ designated layer.
   appropriate status.
 - **FR-009**: Unexpected failures MUST never expose internal diagnostic details when the system
   runs in production mode.
-- **FR-010**: Creating an organisation MUST require an authenticated caller; the only endpoints
-  reachable without credentials are sign-in, token refresh, forgot-password, reset-password and
-  the health check.
+- **FR-010**: Creating an organisation MUST require an authenticated caller and, until
+  role-based permissions exist (feature 002), MUST then refuse every caller with the standard
+  "forbidden" answer; organisations are created only through the seed/bootstrap step. The only
+  endpoints reachable without credentials are sign-in, token refresh, forgot-password,
+  reset-password and the health check.
 - **FR-011**: Every endpoint that creates or modifies data MUST validate its input before any
   business rule executes, in all six existing modules.
 
@@ -273,6 +299,10 @@ designated layer.
   applies the language header, the credentials header and the standard envelope handling.
 - **FR-017**: All text fields, drop-downs and buttons in page and layout components MUST be the
   shared design-system controls; a drop-down control MUST be added to the design system.
+- **FR-017a**: The shared text-field and drop-down controls MUST be able to display a
+  field-specific error message beneath the control. When the server rejects a form, the web app
+  MUST map each reported field to its control's message and MUST show a short summary banner at
+  the top of the form; fields without errors MUST show no message.
 - **FR-018**: The application's error-recovery screen MUST be localised and use the shared
   button control.
 
@@ -319,6 +349,9 @@ designated layer.
   attempt.
 - **SC-009**: 100% of existing user flows behave as before — every regression check passes and
   a manual smoke of sign-in, patient registration/search/edit and admin screens finds no change.
+- **SC-010**: The seven converted status/type columns reject every value outside their allowed
+  set — verified by an automated check per column — and 100% of pre-existing rows retain their
+  original value after conversion.
 
 ## Assumptions
 
@@ -339,8 +372,11 @@ designated layer.
   primitives (modal, table, badge, date picker) are added by the features that first need them.
 - **Scope boundaries — explicitly out of scope** (handled by later backlog features):
   role–permission tables and real authorisation checks (002); persisted audit log (003); refresh
-  tokens, lockout, password reset flows (004); rooms/working hours/holidays (005); patient
-  timeline, duplicate detection and sequence-safe patient numbering (007); any new business
-  entity or endpoint.
-- **No user-visible behaviour changes** beyond: localised validation/error messages, the
-  redesigned drop-down control, and organisation creation now requiring sign-in.
+  tokens, lockout, password reset flows (004); rooms/working hours/holidays and the typed values
+  of `Room.type`/`Room.status` (005); appointment typed values (006); service typed values (012);
+  patient timeline, duplicate detection and sequence-safe patient numbering (007); any new
+  business entity or endpoint.
+- **No user-visible behaviour changes** beyond: localised validation/error messages shown inline
+  per field with a summary banner, the redesigned drop-down control, and organisation creation
+  being disabled through the API until
+  feature 002 (the admin organisation screen edits the existing organisation only).
