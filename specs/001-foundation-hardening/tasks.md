@@ -135,7 +135,7 @@
 
 - [X] T053 [US3] Make each module suite (T032–T037) call `resetDb()` + `seedOrgBranchAdmin()` in `beforeEach`/`beforeAll` consistently; ensure `jest --runInBand` completes < 2 min locally; add `server/tests/README.md` describing the test DB, `resetDb`, and how to run a single suite (R8, SC-004)
 - [X] T054 [P] [US3] Create `client/src/test/mocks/api.ts` with `vi.mock` helpers for `../api/auth`, `../api/patients`, `../api/users`, `../api/organizations` returning envelope-shaped promises, plus `makeApiError(status, message, fieldErrors)` (R9)
-- [ ] T055 [US3] Add the `test` step to `docs/workflow.md` §2 step 6 ("tests green: `npm test` in server and client") and to `CLAUDE.md` Commands block (`npm test` for both workspaces; `npm run prisma:baseline`; `npm run seed`); remove `npm run prisma:push` mention
+- [X] T055 [US3] Add the `test` step to `docs/workflow.md` §2 step 6 ("tests green: `npm test` in server and client") and to `CLAUDE.md` Commands block (`npm test` for both workspaces; `npm run prisma:baseline`; `npm run seed`); remove `npm run prisma:push` mention
 
 **Checkpoint**: quickstart §4 passes including both negatives.
 
