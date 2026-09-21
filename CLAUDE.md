@@ -113,8 +113,8 @@ client/public/locales/{en,ar}/translation.json
 
 ## Known drift
 
-The constitution's *Known drift* list records the remaining deviations (RBAC stub → 002, audit/auth
-stubs → 003/004, PascalCase table names → 002, free-text enums on Room/Service/Appointment → 005/006/012).
+The constitution's *Known drift* list records the remaining deviations (RBAC stub → 003, audit/auth
+stubs → 004/005, PascalCase table names → 003, free-text enums on Room/Service/Appointment → 006/007/013).
 Feature `001-foundation-hardening` retired the rest; architecture tests in both workspaces now fail
 on raw `res.json`, Prisma outside repositories, raw form tags, axios outside `api/client.ts`, and
 `en`/`ar` catalogue divergence.

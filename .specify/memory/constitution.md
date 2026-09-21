@@ -148,7 +148,7 @@ illustrative `.js` file names):
 | Auth | `jsonwebtoken` + `bcryptjs` | |
 | i18n | `i18next` + `i18next-fs-backend` + `i18next-http-middleware` (server); `react-i18next` + `i18next-http-backend` (client) | Locales: `server/src/config/locales/`, `client/public/locales/` |
 | Client | React 19, React Router 7, Vite 8, Tailwind CSS 4, TypeScript 6, `axios`, `lucide-react` | Lint with `oxlint` |
-| Logging | Winston (to be introduced with the audit-log feature, 003) | Until then `console.*` is tolerated |
+| Logging | Winston (to be introduced with the audit-log feature, 004) | Until then `console.*` is tolerated |
 | API docs | OpenAPI 3.0 via Swagger | Introduced by the first feature that adds a new public module |
 | Testing | Jest 30 + ts-jest + Supertest (server, `clinic_system_test` DB), Vitest + RTL + jsdom (client) | Installed by 001; `npm test` in each workspace |
 | Local infra | `docker-compose.yml` (postgres:15-alpine, redis:7-alpine) | |
@@ -164,15 +164,15 @@ raw form/button tags, hardcoded English, `ar` locale gaps, misplaced dependencie
 client API URL, unauthenticated organisation creation — all now enforced by automated tests.
 
 - `requirePermission` is an authenticated pass-through; the JWT carries no roles and there are no
-  permission tables (spec §20 unenforced) → feature 002. `POST /api/v1/organizations` is closed
+  permission tables (spec §20 unenforced) → feature 003 (rbac-permissions). `POST /api/v1/organizations` is closed
   for everyone until then.
 - Audit middleware only `console.log`s; access-token-only auth (refresh/logout/reset are stubs)
-  → features 003 and 004.
+  → features 004 (audit-log) and 005 (auth-refresh-tokens).
 - Tables are PascalCase singular (`"Patient"`) while spec Appendix A mandates `snake_case` plural;
-  the §19 indexes are absent → rename alongside the first new tables in 002, indexes in 006/007.
-- `Room`, `Service`, `Appointment` status/type columns are still free text → 005/006/012.
-- `patient_number` is derived from a row count (not sequence-safe) → 007.
-- `Branch.code` uniqueness per organisation is enforced in the service, not by a DB constraint → 005.
+  the §19 indexes are absent → rename alongside the first new tables in 003, indexes in 007/008.
+- `Room`, `Service`, `Appointment` status/type columns are still free text → 006/007/013.
+- `patient_number` is derived from a row count (not sequence-safe) → 008.
+- `Branch.code` uniqueness per organisation is enforced in the service, not by a DB constraint → 006.
 
 ## Development Workflow
 
