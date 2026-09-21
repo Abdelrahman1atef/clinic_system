@@ -1,0 +1,63 @@
+import { Prisma } from '@prisma/client';
+import prisma from '../../config/db';
+import type { AuditedResource } from './audit.registry';
+
+const ACTOR_SELECT = { id: true, first_name: true, last_name: true, email: true } as const;
+
+export interface AuditFilters {
+  organization_id: string;
+  entity_type?: string;
+  entity_id?: string;
+  action?: Prisma.AuditLogWhereInput['action'];
+  user_id?: string;
+  from?: Date;
+  to?: Date;
+}
+
+const whereOf = (f: AuditFilters): Prisma.AuditLogWhereInput => ({
+  organization_id: f.organization_id,
+  ...(f.entity_type ? { entity_type: f.entity_type } : {}),
+  ...(f.entity_id ? { entity_id: f.entity_id } : {}),
+  ...(f.action ? { action: f.action } : {}),
+  ...(f.user_id ? { user_id: f.user_id } : {}),
+  ...(f.from || f.to ? { created_at: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
+});
+
+export interface NewAuditLog {
+  organization_id: string;
+  branch_id?: string | null;
+  user_id: string;
+  action: Prisma.AuditLogUncheckedCreateInput['action'];
+  entity_type: string;
+  entity_id: string;
+  description: string;
+  changes?: Record<string, unknown> | null;
+  ip_address?: string | null;
+  user_agent?: string | null;
+}
+
+/** Append-only write (the table has an immutability trigger — no update/delete exists here on purpose). */
+export const create = ({ changes, ...data }: NewAuditLog) =>
+  prisma.auditLog.create({ data: { ...data, changes: changes == null ? Prisma.JsonNull : (changes as Prisma.InputJsonValue) } });
+
+export const findMany = (filters: AuditFilters, skip: number, take: number) =>
+  prisma.auditLog.findMany({
+    where: whereOf(filters),
+    include: { user: { select: ACTOR_SELECT } },
+    orderBy: { created_at: 'desc' },
+    skip,
+    take,
+  });
+
+export const count = (filters: AuditFilters) => prisma.auditLog.count({ where: whereOf(filters) });
+
+/**
+ * Current state of the record an update/delete is about to touch (research R3). The delegate is
+ * chosen by the registry, so this is the one place that needs a dynamic Prisma call.
+ */
+export const snapshot = async (resource: AuditedResource, id: string): Promise<Record<string, unknown> | null> => {
+  const delegate = prisma[resource.model] as unknown as {
+    findUnique: (args: { where: { id: string }; include?: Record<string, unknown> }) => Promise<Record<string, unknown> | null>;
+  };
+  return delegate.findUnique({ where: { id }, ...(resource.include ? { include: resource.include } : {}) });
+};

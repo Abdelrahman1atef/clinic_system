@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { LayoutDashboard, Settings, ShieldCheck, UserCog, Users } from 'lucide-react';
+import { History, LayoutDashboard, Settings, ShieldCheck, UserCog, Users } from 'lucide-react';
 
 export interface NavItem {
   to: string;
@@ -30,6 +30,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/users', labelKey: 'common.users_management', icon: UserCog, permissions: ['users:read'] },
       { to: '/admin/roles', labelKey: 'common.roles_management', icon: ShieldCheck, permissions: ['roles:read'] },
       { to: '/admin/org', labelKey: 'common.settings', icon: Settings, permissions: ['organization:read'] },
+      { to: '/admin/audit-logs', labelKey: 'common.audit_log', icon: History, permissions: ['audit_logs:read'] },
     ],
   },
 ];

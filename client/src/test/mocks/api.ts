@@ -15,7 +15,7 @@ export const adminUser = {
   roles: ['owner'],
   permissions: [
     'organization:read', 'organization:write', 'branches:read', 'branches:write', 'users:read', 'users:write', 'roles:read', 'roles:write',
-    'patients:read', 'patients:create', 'patients:update', 'patients:delete',
+    'patients:read', 'patients:create', 'patients:update', 'patients:delete', 'audit_logs:read',
   ],
 };
 

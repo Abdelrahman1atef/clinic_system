@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { errorResponse } from '../utils/response';
 import { isAppError, isFieldFailureList } from '../shared/errors';
 import { isDevelopment } from '../config/env';
+import { logger } from '../config/logger';
 
 interface HttpishError extends Error {
   status?: number;
@@ -58,6 +59,6 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
     return errorResponse(res, 413, 'errors.validation_error');
   }
 
-  console.error(httpish?.stack ?? err);
+  logger.error('Unhandled request error', { error: httpish?.message ?? String(err), stack: httpish?.stack });
   return errorResponse(res, 500, 'errors.internal_server_error', isDevelopment ? httpish?.stack : undefined);
 };

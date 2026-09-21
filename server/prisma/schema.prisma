@@ -64,6 +64,18 @@ enum PermissionScope {
   financial
 }
 
+/// Spec §17 AuditLog.action
+enum AuditAction {
+  create
+  read
+  update
+  delete
+  login
+  logout
+  export
+  print
+}
+
 // Module 1: Organization & Branch
 model Organization {
   id                String             @id @default(uuid()) @db.Uuid
@@ -83,9 +95,10 @@ model Organization {
   created_at        DateTime           @default(now())
   updated_at        DateTime           @updatedAt
 
-  branches Branch[]
-  users    User[]
-  roles    Role[]
+  branches   Branch[]
+  users      User[]
+  roles      Role[]
+  audit_logs AuditLog[]
 
   @@map("organizations")
 }
@@ -115,6 +128,7 @@ model Branch {
   patients      Patient[]
   appointments  Appointment[]
   services      Service[]
+  audit_logs    AuditLog[]
 
   @@map("branches")
 }
@@ -143,6 +157,7 @@ model User {
   branch       Branch        @relation(fields: [branch_id], references: [id])
   appointments Appointment[]
   user_roles   UserRole[]
+  audit_logs   AuditLog[]
 
   @@map("users")
 }
@@ -346,4 +361,29 @@ model Appointment {
   service  Service? @relation(fields: [service_id], references: [id])
 
   @@map("appointments")
+}
+
+/// Spec §17 Module 13 — immutable (DB trigger refuses UPDATE/DELETE, see migration 20260921150000_audit_logs).
+model AuditLog {
+  id              String      @id @default(uuid()) @db.Uuid
+  organization_id String      @db.Uuid
+  branch_id       String?     @db.Uuid
+  user_id         String      @db.Uuid
+  action          AuditAction
+  entity_type     String
+  entity_id       String      @db.Uuid
+  description     String
+  changes         Json?
+  ip_address      String?
+  user_agent      String?
+  created_at      DateTime    @default(now())
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  branch       Branch?      @relation(fields: [branch_id], references: [id])
+  user         User         @relation(fields: [user_id], references: [id])
+
+  @@index([entity_type, entity_id])
+  @@index([user_id, created_at])
+  @@index([organization_id, created_at])
+  @@map("audit_logs")
 }

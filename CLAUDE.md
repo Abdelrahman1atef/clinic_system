@@ -54,7 +54,7 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 ## Commands
 
 ```powershell
-docker compose up -d                 # postgres:15 (5432) + redis:7 (6379)
+docker compose up -d                 # postgres:15 (5432) + redis:7 (6379) — Redis is required at runtime (audit queue)
 
 cd server
 npm run dev                          # nodemon src/server.ts → http://localhost:5000
@@ -80,22 +80,23 @@ Health check: `GET http://localhost:5000/health`. API base: `http://localhost:50
 ```
 server/src/
   app.ts, server.ts                  # Express app / entry (Prisma connect, Redis ping)
-  config/{db,redis,i18n,env}.ts      # Prisma client, ioredis, i18next (sync-loaded locales), validated env
+  config/{db,redis,i18n,env,logger}.ts   # Prisma client, ioredis, i18next (sync-loaded locales), validated env, winston
   config/permissions.ts              # SPEC §20 IN CODE: catalogue + default grants per system role (synced to DB at boot)
-  middleware/{auth,role,audit,error,validate}.middleware.ts   # role.middleware: requirePermission(resource, action) — DB-resolved per request
+  middleware/{auth,role,audit,error,validate}.middleware.ts   # role: requirePermission(resource, action) DB-resolved per request;
+                                     # audit: spec §17 capture (snapshot → response → diff → queue) driven by modules/audit/audit.registry.ts
   modules/<m>/<m>.{routes,controller,service,repository,validator,constants}.ts
-                                     # existing: auth, organization, branch, role, user, patient, permission
-  shared/{errors,guards,validation}.ts   # AppError factories, denyAll, reusable validator chains
+                                     # existing: auth, organization, branch, role, user, patient, permission, audit (+ audit.queue.ts, audit.registry.ts)
+  shared/{errors,guards,validation,queue}.ts   # AppError factories, denyAll, reusable validator chains, BullMQ connection/queue naming
   utils/response.ts                  # successResponse / createdResponse / errorResponse (the only res.json)
-server/prisma/schema.prisma          # 13 models (snake_case plural via @@map) + 8 enums; migrations/ (0_init, typed_enums, rbac_permissions)
+server/prisma/schema.prisma          # 14 models (snake_case plural via @@map) + 9 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs)
 server/scripts/{seed.ts,copy-locales.cjs}
-server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay), locales/, config/, setup/
+server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay), audit/ (needs Redis), locales/, config/, setup/
 
 client/src/
   main.tsx, App.tsx, i18n.ts         # ErrorBoundary → ToastProvider → Router; i18n skips the HTTP backend under Vitest
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError
-  api/{auth,patients,users,organizations,roles,permissions}.ts   # endpoint helpers — pages never import axios
+  api/{auth,patients,users,organizations,roles,permissions,audit-logs}.ts   # endpoint helpers — pages never import axios
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
                                      # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton
@@ -104,7 +105,7 @@ client/src/
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20)
   context/AuthContext.tsx            # token/user in localStorage (client reads the token from there)
   layout/{AppShell,Sidebar,TopHeader,AuthLayout}.tsx, navigation.ts   # 264px sidebar + 64px header shell; auth ticket card
-  pages/*.tsx, pages/dev/Gallery.tsx # 8 screens (incl. AdminRoles matrix) + developer gallery (/dev/gallery) in en/ar
+  pages/*.tsx, pages/dev/Gallery.tsx # 9 screens (incl. AdminRoles matrix, AdminAuditLog) + developer gallery (/dev/gallery) in en/ar
   test/                              # Vitest: ui/, pages/, layout/, components/, api/, locales, design-system, tokens, gallery, fonts
 client/public/fonts/cairo/           # Cairo 400/500/600/700 (OFL)
 client/public/locales/{en,ar}/translation.json
@@ -125,14 +126,14 @@ client/public/locales/{en,ar}/translation.json
 
 ## Known drift
 
-The constitution's *Known drift* list records the remaining deviations (audit/auth stubs → 004/005,
-§19 indexes → 007/008, free-text enums on Room/Service/Appointment → 006/007/013). Features 001 and
-003 retired the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
+The constitution's *Known drift* list records the remaining deviations (auth stubs → 005,
+§19 indexes → 007/008, free-text enums on Room/Service/Appointment → 006/007/013). Features 001, 003
+and 004 retired the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
 repositories, raw form tags, axios outside `api/client.ts`, `en`/`ar` divergence, non-snake_case
 tables, and any route whose behaviour deviates from the §20 matrix.
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/003-rbac-permissions/plan.md
+at specs/004-audit-log/plan.md
 <!-- SPECKIT END -->

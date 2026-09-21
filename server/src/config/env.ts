@@ -30,6 +30,9 @@ export const env = {
   REDIS_HOST: optional('REDIS_HOST', 'localhost'),
   REDIS_PORT: parseInt(optional('REDIS_PORT', '6379'), 10),
   REDIS_PASSWORD: process.env.REDIS_PASSWORD || undefined,
+  LOG_LEVEL: optional('LOG_LEVEL', 'info'),
+  /** Parallel jobs the in-process audit worker handles (spec §17: non-blocking queued writes). */
+  AUDIT_QUEUE_CONCURRENCY: parseInt(optional('AUDIT_QUEUE_CONCURRENCY', '5'), 10),
 } as const;
 
 export const isDevelopment = env.NODE_ENV === 'development';

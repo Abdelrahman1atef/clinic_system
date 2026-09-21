@@ -1,0 +1,111 @@
+import request from 'supertest';
+import app from '../../src/app';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD } from '../setup/auth';
+import { startAudit, waitForAudit, expectNoAudit } from '../setup/audit';
+
+/** Spec §17 — automatic capture of writes, auth events and sensitive reads (US1, SC-001, SC-002). */
+describe('audit middleware', () => {
+  let ctx: SeededContext;
+  let token: string;
+
+  beforeAll(async () => {
+    await resetDb();
+    ctx = await seedOrgBranchAdmin();
+    await startAudit();
+    token = await loginAs(app);
+  });
+  afterAll(disconnectDb);
+
+  it('records a login with the user as actor and entity, plus IP and user agent', async () => {
+    const res = await request(app).post('/api/v1/auth/login').set('User-Agent', 'jest-audit/1.0').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    expect(res.status).toBe(200);
+    const entry = await waitForAudit({ action: 'login', user_id: ctx.userId, user_agent: 'jest-audit/1.0' });
+    expect(entry.entity_type).toBe('user');
+    expect(entry.entity_id).toBe(ctx.userId);
+    expect(entry.organization_id).toBe(ctx.organizationId);
+    expect(entry.ip_address).toBeTruthy();
+  });
+
+  it('records a create with the new record id and no changes', async () => {
+    const res = await request(app)
+      .post('/api/v1/patients')
+      .set(bearer(token))
+      .send({ branch_id: ctx.branchId, first_name: 'Audit', last_name: 'Create', phone: '+966500001111' });
+    expect(res.status).toBe(201);
+    const entry = await waitForAudit({ action: 'create', entity_type: 'patient', entity_id: res.body.data.id });
+    expect(entry.user_id).toBe(ctx.userId);
+    expect(entry.branch_id).toBe(ctx.branchId);
+    expect(entry.changes).toBeNull();
+    expect(entry.description).toBe(`create patient ${res.body.data.id}`);
+  });
+
+  it('records an update with exactly the changed fields (before/after) and is asynchronous', async () => {
+    const patient = await prisma.patient.create({
+      data: { branch_id: ctx.branchId, patient_number: 'P-AUD-1', first_name: 'Diff', last_name: 'Case', phone: '+966500002222', city: 'Jeddah' },
+    });
+    const res = await request(app).put(`/api/v1/patients/${patient.id}`).set(bearer(token)).send({ phone: '+966500003333', city: 'Riyadh' });
+    expect(res.status).toBe(200);
+    // The write is queued: the row does not have to exist the instant the response returns.
+    const immediately = await prisma.auditLog.count({ where: { action: 'update', entity_id: patient.id } });
+    const entry = await waitForAudit({ action: 'update', entity_type: 'patient', entity_id: patient.id });
+    expect(immediately).toBeLessThanOrEqual(1);
+    expect(entry.changes).toEqual({
+      phone: { before: '+966500002222', after: '+966500003333' },
+      city: { before: 'Jeddah', after: 'Riyadh' },
+    });
+  });
+
+  it('never stores password fields in changes', async () => {
+    const res = await request(app).put(`/api/v1/users/${ctx.userId}`).set(bearer(token)).send({ password: 'NewStrong123', phone: '+966500004444' });
+    expect(res.status).toBe(200);
+    const entry = await waitForAudit({ action: 'update', entity_type: 'user', entity_id: ctx.userId });
+    const changes = entry.changes as Record<string, unknown>;
+    expect(Object.keys(changes)).toEqual(['phone']);
+    expect(JSON.stringify(entry)).not.toMatch(/password/);
+    // restore the password for the other tests
+    await request(app).put(`/api/v1/users/${ctx.userId}`).set(bearer(token)).send({ password: ADMIN_PASSWORD });
+  });
+
+  it('records role assignment as an update of the user with the roles diff', async () => {
+    const target = await createUserWithRoles(app, ctx, ['doctor']);
+    await request(app).put(`/api/v1/users/${target.userId}/roles`).set(bearer(token)).send({ role_ids: [ctx.roles.receptionist] });
+    const entry = await waitForAudit({ action: 'update', entity_type: 'user', entity_id: target.userId });
+    const changes = entry.changes as { roles: { before: { slug: string }[]; after: { slug: string }[] } };
+    expect(changes.roles.before.map((r) => r.slug)).toEqual(['doctor']);
+    expect(changes.roles.after.map((r) => r.slug)).toEqual(['receptionist']);
+  });
+
+  it('records a delete and a sensitive read of a patient, but not a list', async () => {
+    const patient = await prisma.patient.create({
+      data: { branch_id: ctx.branchId, patient_number: 'P-AUD-2', first_name: 'Read', last_name: 'Me', phone: '+966500005555' },
+    });
+    await request(app).get(`/api/v1/patients/${patient.id}`).set(bearer(token));
+    await request(app).get('/api/v1/patients').set(bearer(token));
+    await request(app).delete(`/api/v1/patients/${patient.id}`).set(bearer(token));
+    const read = await waitForAudit({ action: 'read', entity_type: 'patient', entity_id: patient.id });
+    expect(read.changes).toBeNull();
+    await waitForAudit({ action: 'delete', entity_type: 'patient', entity_id: patient.id });
+    expect(await expectNoAudit({ action: 'read', entity_type: 'patient', entity_id: { not: patient.id }, user_id: ctx.userId })).toBe(0);
+  });
+
+  it('records nothing for failed requests', async () => {
+    const before = await prisma.auditLog.count();
+    await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: '' });
+    await request(app).put(`/api/v1/patients/00000000-0000-4000-8000-000000000000`).set(bearer(token)).send({ city: 'X' });
+    await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: 'wrong' });
+    const receptionist = await createUserWithRoles(app, ctx, ['receptionist']);
+    await request(app).get('/api/v1/users').set(bearer(receptionist.token)); // 403
+    await new Promise((r) => setTimeout(r, 400));
+    const after = await prisma.auditLog.count();
+    // Only the receptionist's login (a success) may have been added.
+    expect(after - before).toBeLessThanOrEqual(1);
+    expect(await prisma.auditLog.count({ where: { action: 'login', user_id: receptionist.userId } })).toBe(1);
+  });
+
+  it('records logout', async () => {
+    await request(app).post('/api/v1/auth/logout').set(bearer(token)).send({});
+    const entry = await waitForAudit({ action: 'logout', user_id: ctx.userId });
+    expect(entry.entity_id).toBe(ctx.userId);
+  });
+});

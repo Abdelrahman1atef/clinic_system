@@ -120,6 +120,11 @@
     "permissions": "Permissions",
     "resource": "Resource",
     "action": "Action",
-    "scope": "Scope"
+    "scope": "Scope",
+    "entity_type": "Entity type",
+    "user_id": "User",
+    "from": "From date",
+    "to": "To date",
+    "type": "Entity type"
   }
 }

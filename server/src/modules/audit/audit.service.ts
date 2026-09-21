@@ -1,0 +1,112 @@
+import { logger } from '../../config/logger';
+import { AUDIT_ACTIONS, DEFAULT_PAGE_SIZE, EXCLUDED_FIELDS, type AuditAction } from './audit.constants';
+import { ENTITY_TYPES, type AuditedResource } from './audit.registry';
+import * as auditRepository from './audit.repository';
+import { auditQueue } from './audit.queue';
+
+/** One queued audit entry (mirrors the AuditLog columns; the worker persists it as-is). */
+export interface AuditEntry {
+  organization_id: string;
+  branch_id?: string | null;
+  user_id: string;
+  action: AuditAction;
+  entity_type: string;
+  entity_id: string;
+  description: string;
+  changes?: Record<string, { before: unknown; after: unknown }> | null;
+  ip_address?: string | null;
+  user_agent?: string | null;
+}
+
+export const snapshot = (resource: AuditedResource, id: string) => auditRepository.snapshot(resource, id);
+
+const normalise = (value: unknown): unknown => {
+  if (value instanceof Date) return value.toISOString();
+  if (value && typeof value === 'object' && 'toFixed' in (value as object) && typeof (value as { toString: () => string }).toString === 'function') {
+    return (value as { toString: () => string }).toString(); // Prisma Decimal
+  }
+  return value;
+};
+
+const same = (a: unknown, b: unknown) => JSON.stringify(normalise(a)) === JSON.stringify(normalise(b));
+
+/**
+ * Spec §17 "Changes JSON Structure": top-level fields whose value differs between the record before
+ * the request and the record the API returned. Password fields never appear (rule 5).
+ */
+export const diff = (before: Record<string, unknown> | null, after: Record<string, unknown> | null) => {
+  if (!before || !after) return null;
+  const changes: Record<string, { before: unknown; after: unknown }> = {};
+  for (const key of Object.keys(after)) {
+    if (EXCLUDED_FIELDS.has(key) || !(key in before)) continue;
+    if (!same(before[key], after[key])) changes[key] = { before: normalise(before[key]), after: normalise(after[key]) };
+  }
+  return Object.keys(changes).length ? changes : null;
+};
+
+/** Removes anything a snapshot may carry that must never be persisted or compared (rule 5). */
+export const sanitize = (record: Record<string, unknown> | null) => {
+  if (!record) return null;
+  const copy: Record<string, unknown> = { ...record };
+  for (const field of EXCLUDED_FIELDS) delete copy[field];
+  // Snapshots of users/roles carry join rows; the API payload flattens them — mirror that so diffs line up.
+  if (Array.isArray(copy.user_roles)) {
+    copy.roles = (copy.user_roles as { role: unknown }[]).map((ur) => ur.role);
+    delete copy.user_roles;
+  }
+  if (Array.isArray(copy.role_permissions)) {
+    copy.permissions = (copy.role_permissions as { scope: unknown; permission: { resource: string; action: string } }[]).map((rp) => ({
+      resource: rp.permission.resource,
+      action: rp.permission.action,
+      scope: rp.scope,
+    }));
+    delete copy.role_permissions;
+  }
+  return copy;
+};
+
+export const describe = (action: AuditAction, entityType: string, entityId: string) => `${action} ${entityType} ${entityId}`;
+
+/**
+ * Non-blocking persistence: enqueue for the worker; if Redis refuses, write directly so nothing is
+ * lost (research R5). Callers never await this.
+ */
+export const record = async (entry: AuditEntry) => {
+  try {
+    await auditQueue().add('audit', entry);
+  } catch (err) {
+    logger.warn('Audit queue unavailable — writing entry directly', { error: (err as Error).message });
+    try {
+      await auditRepository.create(entry);
+    } catch (writeErr) {
+      logger.error('Audit entry lost', { error: (writeErr as Error).message, entry: { ...entry, changes: undefined } });
+    }
+  }
+};
+
+export interface ListQuery {
+  entity_type?: string;
+  action?: AuditAction;
+  user_id?: string;
+  from?: Date;
+  to?: Date;
+  skip?: number;
+  take?: number;
+}
+
+const page = async (filters: auditRepository.AuditFilters, skip = 0, take = DEFAULT_PAGE_SIZE) => {
+  const [items, total] = await Promise.all([auditRepository.findMany(filters, skip, take), auditRepository.count(filters)]);
+  return { items, total, skip, take };
+};
+
+export const meta = () => ({ entity_types: ENTITY_TYPES, actions: AUDIT_ACTIONS });
+
+export const list = async (organization_id: string, q: ListQuery) => ({
+  ...(await page({ organization_id, entity_type: q.entity_type, action: q.action, user_id: q.user_id, from: q.from, to: q.to }, q.skip, q.take)),
+  meta: meta(),
+});
+
+export const listForEntity = (organization_id: string, entity_type: string, entity_id: string, q: ListQuery) =>
+  page({ organization_id, entity_type, entity_id }, q.skip, q.take);
+
+export const listForUser = (organization_id: string, user_id: string, q: ListQuery) => page({ organization_id, user_id }, q.skip, q.take);

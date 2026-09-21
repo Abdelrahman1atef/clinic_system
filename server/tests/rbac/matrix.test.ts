@@ -29,6 +29,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => '/api/v1/roles', permission: 'roles:read' },
   { method: 'get', path: () => '/api/v1/permissions', permission: 'roles:read' },
   { method: 'put', path: (c) => `/api/v1/roles/${c.customRoleId}`, permission: 'roles:write', body: () => ({ description: 'probe' }) },
+  { method: 'get', path: () => '/api/v1/audit-logs', permission: 'audit_logs:read' },
+  { method: 'get', path: (c) => `/api/v1/audit-logs/user/${c.userId}`, permission: 'audit_logs:read' },
   { method: 'get', path: () => '/api/v1/patients', permission: 'patients:read' },
   { method: 'get', path: () => '/api/v1/patients/search?q=Pro', permission: 'patients:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:read' },

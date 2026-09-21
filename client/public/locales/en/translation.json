@@ -41,7 +41,10 @@
     "open_menu": "Open menu",
     "no_results": "No results",
     "access_denied": "You do not have access to this page",
-    "roles_management": "Roles"
+    "roles_management": "Roles",
+    "apply": "Apply",
+    "reset": "Reset",
+    "audit_log": "Audit log"
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
@@ -220,5 +223,69 @@
     "refund": "Refund",
     "upload": "Upload",
     "send": "Send"
+  },
+  "audit": {
+    "title": "Audit log",
+    "entity_type": "Entity type",
+    "action": "Action",
+    "user": "User",
+    "from": "From",
+    "to": "To",
+    "all": "All",
+    "time": "Time",
+    "actor": "User",
+    "entity": "Entity",
+    "source": "IP address",
+    "details": "Details",
+    "hide_details": "Hide details",
+    "before": "Before",
+    "after": "After",
+    "no_entries": "No audit entries match these filters",
+    "total": "{{count}} entries",
+    "actions": {
+      "create": "Created",
+      "read": "Viewed",
+      "update": "Updated",
+      "delete": "Deleted",
+      "login": "Signed in",
+      "logout": "Signed out",
+      "export": "Exported",
+      "print": "Printed"
+    },
+    "entities": {
+      "organization": "Organization",
+      "branch": "Branch",
+      "user": "User",
+      "role": "Role",
+      "patient": "Patient"
+    }
+  },
+  "fields": {
+    "phone": "Phone",
+    "city": "City",
+    "email": "Email",
+    "first_name": "First name",
+    "last_name": "Last name",
+    "status": "Status",
+    "roles": "Roles",
+    "permissions": "Permissions",
+    "name": "Name",
+    "description": "Description",
+    "address": "Address",
+    "date_of_birth": "Date of birth",
+    "gender": "Gender",
+    "is_provider": "Provider",
+    "specialty": "Specialty",
+    "tags": "Tags",
+    "allergies": "Allergies",
+    "chronic_conditions": "Chronic conditions",
+    "medical_notes": "Medical notes",
+    "currency": "Currency",
+    "timezone": "Timezone",
+    "locale": "Language",
+    "code": "Code",
+    "branch_id": "Branch",
+    "national_id": "National ID",
+    "blood_type": "Blood type"
   }
 }

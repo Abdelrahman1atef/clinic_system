@@ -36,3 +36,9 @@ npx jest -t "refuses anonymous"                 # by test name
 
 Message assertions use `tests/setup/i18n.ts` (`msg('errors.unauthorized', 'ar')`) so tests compare
 against the real catalogue strings instead of hard-coding them.
+
+## Redis
+
+`tests/audit/*` (and the shared `resetDb`/`disconnectDb` helpers) use the BullMQ audit queue on the Redis from
+`docker compose` (`REDIS_HOST`/`REDIS_PORT` in `.env.test`). The queue is named `audit-test`, drained on every
+`resetDb()` and closed in `disconnectDb()`, so suites never leak connections or jobs into development.

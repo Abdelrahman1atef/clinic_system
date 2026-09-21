@@ -167,8 +167,10 @@ is now enforced per request and replayed by `tests/rbac/matrix.test.ts`), the cl
 endpoint, and PascalCase table names (all tables are snake_case plural, checked by
 `tests/architecture/naming.test.ts`).
 
-- Audit middleware only `console.log`s; access-token-only auth (refresh/logout/reset are stubs)
-  → features 004 (audit-log) and 005 (auth-refresh-tokens).
+Items retired by `004-audit-log` on 2026-09-21: the console-only audit middleware (spec §17 is now an
+immutable, queued audit trail — `tests/audit/*`).
+
+- Access-token-only auth (refresh/logout/reset are stubs, no lockout) → feature 005 (auth-refresh-tokens).
 - The §19 indexes on patients/appointments/… are absent → added by the features that own those
   tables (007/008).
 - `Room`, `Service`, `Appointment` status/type columns are still free text → 006/007/013.
@@ -223,4 +225,4 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.0.2 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-21
+**Version**: 1.0.3 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-21

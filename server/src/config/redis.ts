@@ -1,25 +1,22 @@
 import Redis from 'ioredis';
-
-const redisHost = process.env.REDIS_HOST || 'localhost';
-const redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
-const redisPassword = process.env.REDIS_PASSWORD || undefined;
+import { env } from './env';
+import { logger } from './logger';
 
 const redisClient = new Redis({
-  host: redisHost,
-  port: redisPort,
-  password: redisPassword,
+  host: env.REDIS_HOST,
+  port: env.REDIS_PORT,
+  password: env.REDIS_PASSWORD,
   retryStrategy(times) {
-    const delay = Math.min(times * 50, 2000);
-    return delay;
+    return Math.min(times * 50, 2000);
   },
 });
 
 redisClient.on('connect', () => {
-  console.log('Redis client connected');
+  logger.info('Redis client connected');
 });
 
 redisClient.on('error', (err) => {
-  console.error('Redis client error:', err);
+  logger.error('Redis client error', { error: err.message });
 });
 
 export default redisClient;
