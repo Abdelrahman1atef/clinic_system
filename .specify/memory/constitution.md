@@ -162,14 +162,15 @@ New features MUST comply fully and MUST NOT extend any of these deviations. Item
 `001-foundation-hardening` on 2026-09-21: `db push`, missing repository layer, raw `res.json`,
 raw form/button tags, hardcoded English, `ar` locale gaps, misplaced dependencies, hard-coded
 client API URL, unauthenticated organisation creation — all now enforced by automated tests.
+Items retired by `003-rbac-permissions` on 2026-09-21: the `requirePermission` pass-through (spec §20
+is now enforced per request and replayed by `tests/rbac/matrix.test.ts`), the closed organisation
+endpoint, and PascalCase table names (all tables are snake_case plural, checked by
+`tests/architecture/naming.test.ts`).
 
-- `requirePermission` is an authenticated pass-through; the JWT carries no roles and there are no
-  permission tables (spec §20 unenforced) → feature 003 (rbac-permissions). `POST /api/v1/organizations` is closed
-  for everyone until then.
 - Audit middleware only `console.log`s; access-token-only auth (refresh/logout/reset are stubs)
   → features 004 (audit-log) and 005 (auth-refresh-tokens).
-- Tables are PascalCase singular (`"Patient"`) while spec Appendix A mandates `snake_case` plural;
-  the §19 indexes are absent → rename alongside the first new tables in 003, indexes in 007/008.
+- The §19 indexes on patients/appointments/… are absent → added by the features that own those
+  tables (007/008).
 - `Room`, `Service`, `Appointment` status/type columns are still free text → 006/007/013.
 - `patient_number` is derived from a row count (not sequence-safe) → 008.
 - `Branch.code` uniqueness per organisation is enforced in the service, not by a DB constraint → 006.
@@ -222,4 +223,4 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.0.1 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-21
+**Version**: 1.0.2 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-21

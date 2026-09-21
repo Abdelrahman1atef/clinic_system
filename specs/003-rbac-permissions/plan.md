@@ -32,7 +32,7 @@ editable matrix. The migration also renames the ten existing tables to snake_cas
 
 **Constraints**: constitution VI (layers, `prisma migrate`, hand-written data-preserving SQL), VII (every route guarded), III (en/ar), IV (kit only); existing 001/002 tests keep passing (updated only where table names or the new `role_ids` requirement force it)
 
-**Scale/Scope**: 17 resources × ~2.6 actions ≈ 45 catalogue pairs; 6 system roles; 5 new endpoints; 1 new page, 1 modal, 1 hook; ~40 new locale keys per language
+**Scale/Scope**: 17 resources, 39 catalogue pairs; 6 system roles; 5 new endpoints; 1 new page, 1 modal, 1 hook; ~40 new locale keys per language
 
 ## Constitution Check
 

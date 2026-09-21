@@ -23,28 +23,31 @@ cd client; npm install; npm run dev                                          # h
 
 | Phase | Status | Done | Remaining |
 |---|---|---|---|
-| **0 Product & Domain Design** | 🟡 8/10 | Spec, domain model, permissions, workflows, rules, acceptance criteria; DB baseline migration + typed enums for existing modules | DB schema for the remaining entities (arrives with each module); OpenAPI contract |
-| **1 Foundation** | 🟡 18/22 | Monorepo, versioned migrations, Redis connection, Express + middleware, Org/Branch/User/Role CRUD (layered + validated), JWT login, error/validation framework, uniform API envelope, React scaffold, app shell, login page, admin org/users pages, i18n with en/ar parity, full design-system kit, error boundary, test harness, Spec Kit | RBAC (003) · Audit log (004) · Auth refresh/logout/reset/lockout (005) · Rooms / Working hours / Holidays (006) · user↔role assignment (003) |
+| **0 Product & Domain Design** | 🟡 8/10 | Spec, domain model, permissions, workflows, rules, acceptance criteria; DB migrations for 13 tables (snake_case plural, typed enums) | DB schema for the remaining entities (arrives with each module); OpenAPI contract |
+| **1 Foundation** | 🟡 19/22 | Monorepo, versioned migrations, Redis connection, Express + middleware, Org/Branch/User/Role CRUD (layered + validated), **RBAC per §20 with six system roles, role assignment and a Roles page (003)**, JWT login, error/validation framework, uniform API envelope, React scaffold, app shell, login page, admin org/users pages, i18n with en/ar parity, full design-system kit, error boundary, test harness, Spec Kit | Audit log (004) · Auth refresh/logout/reset/lockout (005) · Rooms / Working hours / Holidays (006) |
 | **2 Patient & Scheduling** | 🔴 3/11 | Patient CRUD + search, registration page, profile page (basic) | Appointments (007); patient timeline, duplicates, sequence-safe numbering (008) |
 | **3 Clinical** | ⚪ 0/13 | — | Encounters, dental chart, treatment plans, documents (009–012) |
 | **4 Finance** | ⚪ 0/12 | — | Services, invoices, payments (013) |
 | **5 Communication & Reports** | ⚪ 0/13 | — | Messaging, Bull jobs, consent, segmentation, dashboard/reports (014–016) |
 | **6 Polish & Pilot** | ⚪ 0/10 | — | E2E, caching, security audit, deployment, pilot (017) |
 
-Features shipped: **001 foundation-hardening** (89 tasks), **002 design-system-adoption** (67 tasks).
+Features shipped: **001 foundation-hardening** (89 tasks), **002 design-system-adoption** (67 tasks), **003 rbac-permissions** (32 tasks).
 The backlog with ready-to-paste prompts is `specs/README.md`.
 
 ## 3. Verified by the agent (automated, all green on 2026-09-21)
 
 | Area | How | Result |
 |---|---|---|
-| Server — auth, organization, branch, user, role, patient modules | Jest + Supertest against a real isolated `clinic_system_test` database (auto-created & migrated) | 15 suites / 97 tests |
+| Server — auth, organization, branch, user, role, patient, permission modules | Jest + Supertest against a real isolated `clinic_system_test` database (auto-created & migrated) | 20 suites / 232 tests |
+| **Spec §20 matrix**: all six system roles × every guarded route answer exactly as the table says (108 cases); deactivated user → 401 on the next request; role/grant changes apply without re-login; owner rails (last owner, owner grants immutable, only owners grant owner); cross-tenant ids → 404 | `tests/rbac/*` | ✅ |
+| Ten tables renamed to snake_case plural in place — dev DB row counts identical before/after (`1/1/1/1/0/0`), `prisma migrate diff` = no drift, seed provisioned 39 permissions × 6 roles, live boot + login returns `roles: [owner]` + 39 permissions | migration rehearsal on the dev DB + live probe on port 5055 | ✅ |
 | Envelope on every response; 401 on every registered route without a token; localised validation errors (en + ar); 404 / JSON-parse / 500 handling; no stack leak in production | module suites + `auth-matrix`, `envelope`, `error` tests | ✅ |
 | Layering (Prisma only in repositories), migration history present, `db push` removed, en/ar parity, `JWT_SECRET` mandatory, test-DB isolation guard | architecture / config tests | ✅ |
 | Typed enums reject bad values at the DB; the conversion migration aborts on bad data and preserves rows | `enums.test` + full scratch-database rehearsal | ✅ |
 | Baseline adopted on the dev DB with zero drift and zero data change | `prisma migrate diff` = "No difference detected"; row counts before/after | ✅ |
 | Built server boots from a runtime-only install (`npm ci --omit=dev`) and answers `/health` + Arabic 401 | live probe of `dist/server.js` | ✅ |
-| Client — kit, pages, shell, API client, locales | Vitest + React Testing Library (jsdom) | 24 files / 95 tests |
+| Client — kit, pages, shell, API client, locales | Vitest + React Testing Library (jsdom) | 26 files / 110 tests |
+| Role picker + *Edit roles* dialog on Users, Roles page matrix (owner read-only, qualifier selects, save full grant list, create/delete custom role, Arabic), permission-aware sidebar, `RequirePermission` redirect, *Add patient* hidden for doctors | page/hook tests | ✅ |
 | The four original page tests (Login, AddPatient, PatientsList, PatientProfile) unchanged by the redesign | `git diff` vs feature 001 = identical | ✅ |
 | Token-only styling; gallery lists every component and renders in en + ar; no raw `<input>/<button>` outside the kit; no hard-coded English in pages | guard tests | ✅ |
 | Modal (Escape, backdrop, focus), Toast (max 5, auto-dismiss), Pagination, Toggle, AdminUsers modal flow, AppShell active route + RTL flip | component / page tests | ✅ |
@@ -66,13 +69,16 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | M7 | Keyboard: Tab through a page — blue focus ring on every control | any screen |
 | M8 | OS "reduce motion" on → reload: no ticket-print animation | Login |
 | M9 | DevTools → Network, filter "font": exactly 4 files from localhost, none external; go offline → app still renders in the fallback font | Login |
+| M10 | **RBAC (003)** — follow `specs/003-rbac-permissions/quickstart.md` §3: create a receptionist, edit roles to doctor, sign in as them (no Administration, no *Add patient*); untick *Patients → Create* on Receptionist and confirm a receptionist gets 403; owner matrix read-only; new/delete custom role; last-owner refusal; all of it in Arabic | Admin → Users / Roles |
 
 ## 5. Known limitations / follow-ups
 
 - Cairo ships as TTF; converting to WOFF2 (needs `fonttools`) would cut ~60 % of the font payload.
 - `patient_number` is generated from a row count (not sequence-safe) until feature 008.
-- Table names are PascalCase singular (spec App. A wants snake_case plural) — rename scheduled with 003.
 - Redis is connected but unused until 004/005/007.
+- Grants are resolved from the database on every request (one indexed query); Redis caching of grants is deferred to Phase 6.
+- The §20 qualifiers (own / summary / financial) are stored and exposed to controllers as `req.permission.scope`; the modules that own appointments, encounters, invoices, messages and reports (007+) apply them.
+- Existing users created before 003 (other than the seeded admin) hold no role until an owner assigns one; `npm run seed` gives `admin@clinic.com` the owner role.
 
 ## 6. Feature log
 
@@ -80,3 +86,4 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 |---|---|---|---|
 | 2026-09-21 | 001 foundation-hardening | yes | server 15 suites / client 12 files |
 | 2026-09-21 | 002 design-system-adoption | yes | client +12 files (24 total) |
+| 2026-09-21 | 003 rbac-permissions | yes | server +5 suites (20 / 232 tests), client +2 files (26 / 110 tests) |

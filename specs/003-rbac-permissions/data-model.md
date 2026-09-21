@@ -66,7 +66,7 @@ PK (`user_id`, `role_id`). Index (`role_id`).
 | reports | read | read: summary, financial |
 | audit_logs | read | — |
 
-45 pairs.
+39 pairs (17 resources).
 
 ## 4. Default grants (§20 rows → roles)
 
