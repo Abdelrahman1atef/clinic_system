@@ -12,7 +12,9 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
    gates every plan must pass.
 3. `docs/rules.md` — detailed coding standards (i18n, design system, API envelope, layering, git).
 4. `phases.md` — what is done / what is next. Update it before and after every feature.
-5. `specs/README.md` — the feature backlog mapping remaining work to `/speckit-specify` prompts.
+5. `docs/status-report.md` — session hand-off: what is built, what the agent verified, what the owner
+   must test manually. Update it at the end of every feature.
+6. `specs/README.md` — the feature backlog mapping remaining work to `/speckit-specify` prompts.
 
 ### MVP spec index (`docs/mvp-specification-v1.md`)
 

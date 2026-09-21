@@ -35,7 +35,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Design system components — full kit on Tailwind 4 `@theme` tokens (project blue, Cairo): Button, Input, Select, Textarea, Toggle, FormField, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar, Modal, Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton; gallery at `/dev/gallery`; guards: no raw tags, token-only styling, gallery coverage (feature 002)
 - [x] Standardized API response wrapper — enforced by an architecture test; shared axios client on the frontend (feature 001)
 - [x] Error Boundary + global error guards
-- [x] Test harness (Jest + Supertest / Vitest + RTL) — 15 server suites / 97 tests, 12 client files / 40 tests; isolated `clinic_system_test` DB (feature 001)
+- [x] Test harness (Jest + Supertest / Vitest + RTL) — 15 server suites / 97 tests, 24 client files / 95 tests; isolated `clinic_system_test` DB (feature 001)
 - [x] Spec-Driven Development tooling (GitHub Spec Kit) — installed 2026-09-20 (constitution v1.0.0, `specs/README.md` backlog)
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)
