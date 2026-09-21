@@ -31,6 +31,14 @@ describe('design-system compliance (SC-006)', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('provably covers the application shell and the developer gallery (FR-012)', () => {
+    const scanned = new Set(walk(srcDir).map(rel));
+    const mustCover = ['pages/dev/Gallery.tsx', 'layout/AppShell.tsx', 'layout/Sidebar.tsx', 'layout/TopHeader.tsx', 'layout/AuthLayout.tsx']
+      .filter((f) => fs.existsSync(path.join(srcDir, f))); // only files that exist yet
+    expect(mustCover.length).toBeGreaterThan(0);
+    expect(mustCover.filter((f) => !scanned.has(f))).toEqual([]);
+  });
+
   it('has no hard-coded English UI strings in JSX text nodes of pages and layout', () => {
     const scanned = walk(srcDir).filter((f) => /^(pages|layout)\//.test(rel(f)));
     const offenders: string[] = [];

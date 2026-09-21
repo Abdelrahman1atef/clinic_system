@@ -1,0 +1,349 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Bell, CalendarDays, Inbox, Search, Stethoscope, UserPlus, Users, Wallet } from 'lucide-react';
+import {
+  Alert,
+  Avatar,
+  AvatarCell,
+  Badge,
+  Button,
+  Card,
+  DetailCard,
+  DetailRow,
+  EmptyState,
+  FilterBar,
+  FilterBarItem,
+  FormField,
+  IconWrapper,
+  Input,
+  Modal,
+  PageHeader,
+  Pagination,
+  Select,
+  Skeleton,
+  StatCard,
+  StatsGrid,
+  Table,
+  TableActions,
+  TableBody,
+  TableCard,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  Textarea,
+  Timeline,
+  TimelineItem,
+  Toggle,
+  useToast,
+  type BadgeVariant,
+  type IconWrapperVariant,
+  type ToastVariant,
+} from '../../components/ui';
+
+/**
+ * Developer gallery (route /dev/gallery, behind authentication, not linked from
+ * navigation). Every kit primitive in every variant, so visual review happens
+ * here in both languages. Headings and captions are identifiers, not prose —
+ * the design-system guard forbids hard-coded English sentences in pages.
+ */
+
+// One entry per component file in components/ui (gallery.test asserts coverage).
+export const COMPONENTS = [
+  'Button', 'Input', 'Select', 'Textarea', 'Toggle', 'FormField', 'Alert', 'Badge', 'IconWrapper', 'Card',
+  'StatCard', 'StatsGrid', 'PageHeader', 'Table', 'TableHead', 'TableBody', 'TableRow', 'TableHeaderCell', 'TableCell',
+  'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
+  'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
+] as const;
+
+const BADGES: BadgeVariant[] = ['success', 'warning', 'info', 'danger', 'primary', 'secondary', 'neutral'];
+const ICONS: IconWrapperVariant[] = ['primary', 'blue', 'amber', 'green', 'neutral'];
+const TOASTS: ToastVariant[] = ['success', 'error', 'info', 'warning'];
+
+const Section = ({ name, children }: { name: string; children: ReactNode }) => (
+  <Card className="mb-ds-5" id={name.toLowerCase()}>
+    <h2 className="mb-ds-4 text-h3">
+      <code>{name}</code>
+    </h2>
+    <div className="flex flex-col gap-ds-4">{children}</div>
+  </Card>
+);
+
+const Row = ({ caption, children }: { caption: string; children: ReactNode }) => (
+  <div className="flex flex-wrap items-center gap-ds-3">
+    <code className="min-w-[110px] text-[12px] text-text-faint">{caption}</code>
+    {children}
+  </div>
+);
+
+export default function Gallery() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [page, setPage] = useState(3);
+  const [toggled, setToggled] = useState(false);
+  const firstField = useRef<HTMLInputElement>(null);
+
+  return (
+    <div>
+      <PageHeader title={t('gallery.title')} subtitle={t('gallery.subtitle')} icon={<Stethoscope />} />
+
+      <Section name="Button">
+        <Row caption="variant">
+          <Button>primary</Button>
+          <Button variant="secondary">secondary</Button>
+          <Button variant="danger">danger</Button>
+          <Button variant="ghost">ghost</Button>
+        </Row>
+        <Row caption="size / state">
+          <Button size="sm">sm</Button>
+          <Button isLoading>isLoading</Button>
+          <Button disabled>disabled</Button>
+          <Button iconOnly aria-label="iconOnly" variant="secondary">
+            <Bell className="h-4 w-4" />
+          </Button>
+          <Button iconOnly size="sm" aria-label="iconOnly sm" variant="ghost">
+            <Search className="h-4 w-4" />
+          </Button>
+        </Row>
+      </Section>
+
+      <Section name="Input">
+        <Row caption="default">
+          <Input name="g-input" label={t('login.email')} placeholder="name@clinic.com" ref={firstField} />
+        </Row>
+        <Row caption="required / hint">
+          <Input name="g-input-hint" label={t('add_patient.phone')} required hint="+966…" />
+        </Row>
+        <Row caption="error">
+          <Input name="g-input-error" label={t('add_patient.phone')} error={t('errors.validation_failed')} defaultValue="abc" />
+        </Row>
+      </Section>
+
+      <Section name="Select">
+        <Row caption="default">
+          <Select
+            name="g-select"
+            label={t('add_patient.gender')}
+            options={[
+              { value: 'male', label: t('add_patient.male') },
+              { value: 'female', label: t('add_patient.female') },
+            ]}
+            defaultValue="male"
+          />
+        </Row>
+        <Row caption="placeholder / error">
+          <Select name="g-select-error" placeholder="—" options={[{ value: 'a', label: 'A' }]} defaultValue="" error={t('errors.validation_failed')} />
+        </Row>
+      </Section>
+
+      <Section name="Textarea">
+        <Textarea name="g-textarea" label={t('appointments.notes')} hint="…" />
+      </Section>
+
+      <Section name="Toggle">
+        <Row caption="checked">
+          <Toggle checked={toggled} onChange={setToggled} label={t('common.is_provider_label')} />
+        </Row>
+        <Row caption="disabled">
+          <Toggle checked disabled onChange={() => {}} label={t('common.active')} />
+        </Row>
+      </Section>
+
+      <Section name="FormField">
+        <FormField label={t('common.status')} hint="hint" error={t('errors.validation_failed')} htmlFor="g-custom">
+          <Badge variant="info">custom control</Badge>
+        </FormField>
+      </Section>
+
+      <Section name="Alert">
+        <Alert variant="error">error</Alert>
+        <Alert variant="success">success</Alert>
+        <Alert variant="info">info</Alert>
+        <Alert variant="warning" onDismiss={() => {}}>
+          warning + onDismiss
+        </Alert>
+      </Section>
+
+      <Section name="Badge">
+        <Row caption="variant">
+          {BADGES.map((v) => (
+            <Badge key={v} variant={v}>
+              {v}
+            </Badge>
+          ))}
+        </Row>
+        <Row caption="lg">
+          <Badge variant="primary" size="lg">
+            lg
+          </Badge>
+        </Row>
+      </Section>
+
+      <Section name="IconWrapper">
+        <Row caption="variant">
+          {ICONS.map((v) => (
+            <IconWrapper key={v} variant={v} label={v}>
+              <Users />
+            </IconWrapper>
+          ))}
+        </Row>
+        <Row caption="sm">
+          <IconWrapper size="sm" label="sm">
+            <Users />
+          </IconWrapper>
+        </Row>
+      </Section>
+
+      <Section name="Card">
+        <Card title={t('common.settings')} actions={<Button size="sm" variant="secondary">{t('common.edit')}</Button>}>
+          <p className="text-md text-text-secondary">…</p>
+        </Card>
+      </Section>
+
+      <Section name="StatCard">
+        <StatsGrid>
+          <StatCard label={t('dashboard.today_appointments')} value={12} icon={<CalendarDays />} />
+          <StatCard label={t('dashboard.new_patients')} value={3} icon={<UserPlus />} iconVariant="green" hint={t('dashboard.placeholder_hint')} />
+          <StatCard label={t('dashboard.checked_in')} value={5} icon={<Users />} iconVariant="amber" />
+          <StatCard label={t('dashboard.today_revenue')} value="1,250" icon={<Wallet />} iconVariant="blue" />
+        </StatsGrid>
+      </Section>
+
+      <Section name="PageHeader">
+        <PageHeader title={t('patients.title')} subtitle="subtitle" icon={<Users />} actions={<Button>{t('patients.add_patient')}</Button>} className="mb-0" />
+      </Section>
+
+      <Section name="Table">
+        <TableCard title={t('patients.title')} actions={<Badge variant="secondary">3</Badge>} footer={<Pagination page={page} pageCount={12} onChange={setPage} />}>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>{t('patients.name')}</TableHeaderCell>
+                <TableHeaderCell>{t('common.status')}</TableHeaderCell>
+                <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              <TableRow>
+                <TableCell>
+                  <AvatarCell name="Sara Ali" sub="+966 50 000 0001" />
+                </TableCell>
+                <TableCell>
+                  <Badge variant="success">{t('common.active')}</Badge>
+                </TableCell>
+                <TableCell align="end">
+                  <TableActions>
+                    <Button variant="ghost" size="sm">
+                      {t('common.view')}
+                    </Button>
+                  </TableActions>
+                </TableCell>
+              </TableRow>
+              <TableEmpty message={t('common.no_results')} colSpan={3} icon={<Inbox />} />
+            </TableBody>
+          </Table>
+        </TableCard>
+      </Section>
+
+      <Section name="FilterBar">
+        <FilterBar>
+          <FilterBarItem grow>
+            <Input name="g-filter" type="search" placeholder={t('patients.search_placeholder')} aria-label={t('common.search')} />
+          </FilterBarItem>
+          <FilterBarItem>
+            <Select name="g-filter-status" options={[{ value: 'active', label: t('common.active') }]} defaultValue="active" aria-label={t('common.status')} />
+          </FilterBarItem>
+          <Button variant="secondary">{t('common.search')}</Button>
+        </FilterBar>
+      </Section>
+
+      <Section name="Modal">
+        <Row caption="open">
+          <Button variant="secondary" onClick={() => setModalOpen(true)}>
+            {t('users.add_user')}
+          </Button>
+        </Row>
+        <Modal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          title={t('users.add_user_title')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setModalOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button onClick={() => setModalOpen(false)}>{t('common.save')}</Button>
+            </>
+          }
+        >
+          <Input name="g-modal-input" label={t('users.first_name')} />
+        </Modal>
+      </Section>
+
+      <Section name="Pagination">
+        <Pagination page={page} pageCount={12} onChange={setPage} />
+      </Section>
+
+      <Section name="Avatar">
+        <Row caption="size">
+          <Avatar name="Sara Ali" size="sm" />
+          <Avatar name="Sara Ali" size="md" />
+          <Avatar name="Sara Ali" size="lg" />
+          <Avatar name="Sara Ali" size="xl" shape="rounded" />
+        </Row>
+      </Section>
+
+      <Section name="Timeline">
+        <Timeline>
+          <TimelineItem marker="success" date="2026-09-20" title="completed">
+            09:00 – 09:30
+          </TimelineItem>
+          <TimelineItem marker="info" date="2026-09-21" title="scheduled" />
+          <TimelineItem marker="warning" date="2026-09-22" title="checked_in" />
+          <TimelineItem marker="danger" date="2026-09-23" title="cancelled" />
+        </Timeline>
+      </Section>
+
+      <Section name="DetailCard">
+        <DetailCard title={t('patient_profile.timeline')} actions={<Badge variant="primary">P-00001</Badge>}>
+          <DetailRow label={t('add_patient.phone')} value="+966 50 000 0001" />
+          <DetailRow label={t('add_patient.email')} value="sara@example.com" />
+          <DetailRow label={t('patient_profile.tags')} value={<Badge>VIP</Badge>} full />
+        </DetailCard>
+      </Section>
+
+      <Section name="Toast">
+        <Row caption="variant">
+          {TOASTS.map((v) => (
+            <Button key={v} variant="secondary" size="sm" onClick={() => toast.show({ variant: v, message: `${v}` })}>
+              {v}
+            </Button>
+          ))}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              for (let i = 1; i <= 7; i++) toast.show({ variant: 'info', message: `#${i}` });
+            }}
+          >
+            ×7
+          </Button>
+        </Row>
+      </Section>
+
+      <Section name="EmptyState">
+        <EmptyState icon={<Inbox />} title={t('patients.no_patients')} description={t('dashboard.placeholder_hint')} action={<Button>{t('patients.add_patient')}</Button>} />
+      </Section>
+
+      <Section name="Skeleton">
+        <Row caption="variant">
+          <Skeleton variant="circle" />
+          <Skeleton variant="text" className="w-48" />
+          <Skeleton variant="block" className="w-64" />
+        </Row>
+      </Section>
+    </div>
+  );
+}

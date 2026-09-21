@@ -1,0 +1,125 @@
+import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
+import { cn } from './cn';
+import { Avatar } from './Avatar';
+
+// Table primitives (reference: .custom-table, .table-user, .table-actions, .table-empty).
+
+export const Table = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableElement>) => (
+  <table className={cn('w-full border-collapse text-start', className)} {...props}>
+    {children}
+  </table>
+);
+
+export const TableHead = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableSectionElement>) => (
+  <thead className={cn('bg-transparent', className)} {...props}>
+    {children}
+  </thead>
+);
+
+export const TableBody = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableSectionElement>) => (
+  <tbody className={className} {...props}>
+    {children}
+  </tbody>
+);
+
+export const TableRow = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableRowElement>) => (
+  <tr className={cn('transition-colors duration-fast hover:bg-surface-subtle', className)} {...props}>
+    {children}
+  </tr>
+);
+
+export interface TableHeaderCellProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'align'> {
+  align?: 'start' | 'end';
+}
+
+export const TableHeaderCell = ({ align = 'start', className = '', children, ...props }: TableHeaderCellProps) => (
+  <th
+    scope="col"
+    className={cn(
+      'whitespace-nowrap border-b border-border px-ds-5 py-ds-3 text-[12px] font-semibold tracking-[0.2px] text-text-secondary',
+      align === 'end' ? 'text-end' : 'text-start',
+      className
+    )}
+    {...props}
+  >
+    {children}
+  </th>
+);
+
+export interface TableCellProps extends Omit<TdHTMLAttributes<HTMLTableCellElement>, 'align'> {
+  align?: 'start' | 'end';
+}
+
+export const TableCell = ({ align = 'start', className = '', children, ...props }: TableCellProps) => (
+  <td
+    className={cn('h-[46px] border-b border-table-header px-ds-5 py-ds-2 text-md text-text', align === 'end' ? 'text-end' : 'text-start', className)}
+    {...props}
+  >
+    {children}
+  </td>
+);
+
+export interface AvatarCellProps {
+  name: string;
+  sub?: string;
+  src?: string;
+}
+
+export const AvatarCell = ({ name, sub, src }: AvatarCellProps) => (
+  <div className="flex min-w-0 items-center gap-ds-2">
+    <Avatar size="sm" name={name} src={src} />
+    <div className="min-w-0">
+      <div className="truncate text-md font-medium text-text" title={name}>
+        {name}
+      </div>
+      {sub && (
+        <div className="truncate text-[12px] text-text-secondary" title={sub}>
+          {sub}
+        </div>
+      )}
+    </div>
+  </div>
+);
+
+export const TableActions = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
+  <div className={cn('flex items-center justify-end gap-1 whitespace-nowrap', className)}>{children}</div>
+);
+
+export interface TableEmptyProps {
+  message: string;
+  colSpan: number;
+  icon?: ReactNode;
+}
+
+export const TableEmpty = ({ message, colSpan, icon }: TableEmptyProps) => (
+  <tr>
+    <td colSpan={colSpan} className="py-ds-8 text-center text-md text-text-secondary">
+      <div className="flex flex-col items-center gap-ds-2">
+        {icon && <span className="text-text-faint [&>svg]:h-6 [&>svg]:w-6" aria-hidden="true">{icon}</span>}
+        <span>{message}</span>
+      </div>
+    </td>
+  </tr>
+);
+
+export interface TableCardProps {
+  title?: string;
+  actions?: ReactNode;
+  footer?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}
+
+// Card wrapper with a header bar and horizontal scroll (reference: .table-card, .table-card-header).
+export const TableCard = ({ title, actions, footer, className = '', children }: TableCardProps) => (
+  <section className={cn('overflow-hidden rounded-lg border border-border bg-surface shadow-xs', className)}>
+    {(title || actions) && (
+      <header className="flex h-[44px] items-center gap-ds-2 border-b border-border bg-table-header px-ds-5">
+        {title && <h2 className="m-0 text-sm font-bold text-text">{title}</h2>}
+        {actions && <div className="ms-auto flex items-center gap-ds-2">{actions}</div>}
+      </header>
+    )}
+    <div className="overflow-x-auto">{children}</div>
+    {footer && <footer className="border-t border-border px-ds-5 py-ds-3">{footer}</footer>}
+  </section>
+);

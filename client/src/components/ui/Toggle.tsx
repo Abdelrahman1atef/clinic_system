@@ -1,0 +1,36 @@
+import { cn } from './cn';
+
+export interface ToggleProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label?: string;
+  name?: string;
+  disabled?: boolean;
+  className?: string;
+}
+
+// Switch built on a native checkbox (reference: .form-toggle). Space toggles; the thumb slides logically.
+export const Toggle = ({ checked, onChange, label, name, disabled, className = '' }: ToggleProps) => (
+  <label className={cn('inline-flex select-none items-center gap-ds-2', disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer', className)}>
+    <input
+      type="checkbox"
+      name={name}
+      className="peer sr-only"
+      checked={checked}
+      disabled={disabled}
+      onChange={(e) => {
+        if (!disabled) onChange(e.target.checked);
+      }}
+    />
+    <span
+      aria-hidden="true"
+      className={cn(
+        'relative h-[22px] w-10 shrink-0 rounded-pill bg-border transition-colors duration-base ease-ds',
+        'peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2',
+        'after:absolute after:top-[3px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform after:duration-base after:ease-ds',
+        'after:start-[3px] peer-checked:after:translate-x-[18px] rtl:peer-checked:after:-translate-x-[18px]'
+      )}
+    />
+    {label && <span className="text-md text-text">{label}</span>}
+  </label>
+);
