@@ -8,3 +8,6 @@ uploads/
 # Claude Code / Spec Kit machine-local state
 .claude/settings.local.json
 .specify/extensions/.cache/
+# Design reference material (not project source) - see specs/002-design-system-adoption when created
+ClinicHub-Front/
+Fonts/
