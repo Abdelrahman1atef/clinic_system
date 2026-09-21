@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../../config/env';
 import { AppError } from '../../shared/errors';
 import * as authRepository from './auth.repository';
+import * as permissionService from '../permission/permission.service';
 import { AuthUser } from '../../middleware/auth.middleware';
 
 export const loginUser = async (email: string, password: string) => {
@@ -21,16 +22,22 @@ export const loginUser = async (email: string, password: string) => {
 
   await authRepository.updateLastLogin(user.id);
 
+  // Spec §6: role slugs travel in the token; the effective permissions let the client shape its UI
+  // without a second request (the API re-resolves grants on every call — research R1).
+  const roles = await permissionService.rolesOfUser(user.id);
+  const permissions = permissionService.permissionKeys((await permissionService.effectivePermissions(user.id)) ?? []);
+
   const payload: AuthUser = {
     id: user.id,
     email: user.email,
     branch_id: user.branch_id,
     organization_id: user.organization_id,
+    roles,
   };
   const token = jwt.sign(payload, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
 
   const { password_hash: _omitted, ...safeUser } = user;
-  return { user: safeUser, token };
+  return { user: { ...safeUser, roles, permissions }, token };
 };
 
 export const resetUserPassword = async (email: string, newPassword: string) => {

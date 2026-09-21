@@ -19,7 +19,7 @@ describe('role module (FR-011, spec §6 rule 2)', () => {
     const res = await request(app)
       .post('/api/v1/roles')
       .set(bearer(token))
-      .send({ organization_id: ctx.organizationId, name: 'Front Desk', slug: 'Front-Desk' });
+      .send({ name: 'Front Desk', slug: 'Front-Desk' });
     expect(res.status).toBe(400);
     expect((res.body.error as { field: string }[]).map((e) => e.field)).toEqual(['slug']);
   });
@@ -28,13 +28,15 @@ describe('role module (FR-011, spec §6 rule 2)', () => {
     const created = await request(app)
       .post('/api/v1/roles')
       .set(bearer(token))
-      .send({ organization_id: ctx.organizationId, name: 'Front Desk', slug: 'front_desk', description: 'Reception' });
+      .send({ name: 'Front Desk', slug: 'front_desk', description: 'Reception' });
     expect(created.status).toBe(201);
     expect(created.body.message).toBe(msg('messages.role_created'));
     const id = created.body.data.id as string;
 
     const list = await request(app).get('/api/v1/roles').set(bearer(token));
-    expect((list.body.data as { slug: string }[]).map((r) => r.slug).sort()).toEqual(['front_desk', 'super_admin']);
+    expect((list.body.data as { slug: string }[]).map((r) => r.slug).sort()).toEqual(
+      ['accountant', 'admin', 'assistant', 'doctor', 'front_desk', 'owner', 'receptionist']
+    );
 
     const updated = await request(app).put(`/api/v1/roles/${id}`).set(bearer(token)).send({ name: 'Reception Desk' });
     expect(updated.status).toBe(200);
@@ -52,14 +54,14 @@ describe('role module (FR-011, spec §6 rule 2)', () => {
   });
 
   it('refuses to change the slug of a system role but allows other edits', async () => {
-    const renamed = await request(app).put(`/api/v1/roles/${ctx.roleId}`).set(bearer(token)).send({ slug: 'owner' });
+    const renamed = await request(app).put(`/api/v1/roles/${ctx.roleId}`).set(bearer(token)).send({ slug: 'boss' });
     expect(renamed.status).toBe(409);
     expect(renamed.body.message).toBe(msg('errors.system_role_locked'));
 
     const same = await request(app)
       .put(`/api/v1/roles/${ctx.roleId}`)
       .set(bearer(token))
-      .send({ slug: 'super_admin', description: 'Full access' });
+      .send({ slug: 'owner', description: 'Full access' });
     expect(same.status).toBe(200);
     expect(same.body.data.description).toBe('Full access');
   });

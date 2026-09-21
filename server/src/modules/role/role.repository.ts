@@ -1,13 +1,54 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 
-export const create = (data: Prisma.RoleUncheckedCreateInput) => prisma.role.create({ data });
+const ROLE_SELECT = {
+  id: true, organization_id: true, name: true, slug: true, description: true, is_system: true, created_at: true, updated_at: true,
+  role_permissions: { select: { scope: true, permission: { select: { resource: true, action: true } } } },
+  _count: { select: { user_roles: true } },
+} as const;
 
-export const findMany = (organization_id?: string) =>
-  prisma.role.findMany({ where: organization_id ? { organization_id } : undefined, orderBy: { created_at: 'asc' } });
+type RoleRow = Prisma.RoleGetPayload<{ select: typeof ROLE_SELECT }>;
 
-export const findById = (id: string) => prisma.role.findUnique({ where: { id } });
+/** Role payload of contracts/endpoints.md: flat `permissions` grants and `user_count`. */
+export const toPublic = ({ role_permissions, _count, ...role }: RoleRow) => ({
+  ...role,
+  permissions: role_permissions.map((rp) => ({ resource: rp.permission.resource, action: rp.permission.action, scope: rp.scope })),
+  user_count: _count.user_roles,
+});
 
-export const update = (id: string, data: Prisma.RoleUncheckedUpdateInput) => prisma.role.update({ where: { id }, data });
+export const create = async (data: Prisma.RoleUncheckedCreateInput) => toPublic(await prisma.role.create({ data, select: ROLE_SELECT }));
+
+export const findMany = async (organization_id: string) =>
+  (await prisma.role.findMany({ where: { organization_id }, select: ROLE_SELECT, orderBy: { created_at: 'asc' } })).map(toPublic);
+
+export const findById = async (id: string, organization_id?: string) => {
+  const role = await prisma.role.findFirst({ where: { id, ...(organization_id ? { organization_id } : {}) }, select: ROLE_SELECT });
+  return role ? toPublic(role) : null;
+};
+
+export const findBySlug = (organization_id: string, slug: string) =>
+  prisma.role.findUnique({ where: { organization_id_slug: { organization_id, slug } }, select: { id: true } });
+
+export const update = async (id: string, data: Prisma.RoleUncheckedUpdateInput) =>
+  toPublic(await prisma.role.update({ where: { id }, data, select: ROLE_SELECT }));
 
 export const remove = (id: string) => prisma.role.delete({ where: { id } });
+
+/** Replaces every grant of the role in one transaction. */
+export const replacePermissions = async (
+  id: string,
+  grants: ReadonlyArray<{ resource: string; action: string; scope: 'all' | 'own' | 'summary' | 'financial' }>
+) => {
+  const permissions = await prisma.permission.findMany({ select: { id: true, resource: true, action: true } });
+  const idOf = new Map(permissions.map((p) => [`${p.resource}:${p.action}`, p.id]));
+  const rows = grants
+    .filter((g) => idOf.has(`${g.resource}:${g.action}`))
+    .map((g) => ({ permission_id: idOf.get(`${g.resource}:${g.action}`)!, scope: g.scope }));
+  return toPublic(
+    await prisma.role.update({
+      where: { id },
+      data: { role_permissions: { deleteMany: {}, create: rows } },
+      select: ROLE_SELECT,
+    })
+  );
+};

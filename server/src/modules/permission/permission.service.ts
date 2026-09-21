@@ -1,0 +1,66 @@
+import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SCOPE_RANK, SYSTEM_ROLES, permissionKey } from './permission.constants';
+import type { PermissionScope } from './permission.constants';
+import * as permissionRepository from './permission.repository';
+
+export interface EffectivePermission {
+  resource: string;
+  action: string;
+  scope: PermissionScope;
+}
+
+/** Upserts every catalogue pair (idempotent). Run at boot and by the seed. */
+export const syncCatalogue = () => permissionRepository.upsertCatalogue(PERMISSION_CATALOGUE);
+
+/** Catalogue grouped by resource with database ids and allowed qualifiers (GET /permissions). */
+export const listCatalogue = async () => {
+  const rows = await permissionRepository.findAll();
+  const idOf = new Map(rows.map((r) => [permissionKey(r.resource, r.action), r.id]));
+  const groups = new Map<string, { resource: string; actions: { id: string | null; action: string; qualifiers: string[] }[] }>();
+  for (const entry of PERMISSION_CATALOGUE) {
+    const group = groups.get(entry.resource) ?? { resource: entry.resource, actions: [] };
+    group.actions.push({
+      id: idOf.get(permissionKey(entry.resource, entry.action)) ?? null,
+      action: entry.action,
+      qualifiers: entry.qualifiers,
+    });
+    groups.set(entry.resource, group);
+  }
+  return [...groups.values()];
+};
+
+/**
+ * Collapses the grants of all roles the user holds to one entry per pair with the most permissive
+ * scope. Returns null when the user no longer exists or is not active (the middleware answers 401).
+ */
+export const effectivePermissions = async (userId: string): Promise<EffectivePermission[] | null> => {
+  const grants = await permissionRepository.findEffectiveGrants(userId);
+  if (!grants) return null;
+  const best = new Map<string, EffectivePermission>();
+  for (const g of grants) {
+    const key = permissionKey(g.resource, g.action);
+    const current = best.get(key);
+    if (!current || SCOPE_RANK[g.scope] > SCOPE_RANK[current.scope]) best.set(key, g);
+  }
+  return [...best.values()];
+};
+
+export const permissionKeys = (permissions: EffectivePermission[]) =>
+  permissions.map((p) => permissionKey(p.resource, p.action)).sort();
+
+export const rolesOfUser = (userId: string) => permissionRepository.findRoleSlugsOfUser(userId);
+
+/** Spec §6 rule 1: every organisation owns the six system roles with their §20 grants (idempotent). */
+export const provisionDefaultRoles = async (organization_id: string) => {
+  for (const role of SYSTEM_ROLES) {
+    await permissionRepository.createSystemRole(organization_id, role, DEFAULT_ROLE_GRANTS[role.slug]);
+  }
+  await permissionRepository.syncOwnerGrants(organization_id);
+};
+
+/** Boot-time provisioning for organisations created before this feature or before a catalogue change. */
+export const provisionAllOrganizations = async () => {
+  await syncCatalogue();
+  for (const id of await permissionRepository.findOrganizationIds()) {
+    await provisionDefaultRoles(id);
+  }
+};

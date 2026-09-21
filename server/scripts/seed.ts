@@ -1,16 +1,17 @@
-import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
+// Imported after dotenv so the shared Prisma client and env validation see the .env values.
+import prisma from '../src/config/db';
+import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
+
 /**
  * Bootstrap seed — safe to run repeatedly (every step is an upsert).
- * This is the only supported way to create the first organisation while
- * POST /api/v1/organizations stays disabled (feature 001, clarification Q2).
+ * Creates the first organisation, its main branch, the permission catalogue, the six system roles
+ * (spec §6 rule 1 / §20) and one owner account.
  */
-const prisma = new PrismaClient();
-
 const ORG_NAME = 'Main Clinic HQ';
 const BRANCH_CODE = 'RUH-01';
 const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? 'admin@clinic.com';
@@ -34,12 +35,9 @@ async function main() {
         data: { organization_id: org.id, name: 'Riyadh Branch', code: BRANCH_CODE, is_main: true, country: 'SA' },
       });
 
-  const existingRole = await prisma.role.findFirst({ where: { organization_id: org.id, slug: 'super_admin' } });
-  const role = existingRole
-    ? existingRole
-    : await prisma.role.create({
-        data: { organization_id: org.id, name: 'Super Admin', slug: 'super_admin', is_system: true },
-      });
+  await syncCatalogue();
+  await provisionDefaultRoles(org.id);
+  const owner = await prisma.role.findUniqueOrThrow({ where: { organization_id_slug: { organization_id: org.id, slug: 'owner' } } });
 
   const password_hash = await bcrypt.hash(ADMIN_PASSWORD, 10);
   const user = await prisma.user.upsert({
@@ -54,10 +52,17 @@ async function main() {
       password_hash,
     },
   });
+  await prisma.userRole.upsert({
+    where: { user_id_role_id: { user_id: user.id, role_id: owner.id } },
+    update: {},
+    create: { user_id: user.id, role_id: owner.id },
+  });
 
+  const roles = await prisma.role.count({ where: { organization_id: org.id, is_system: true } });
+  const permissions = await prisma.permission.count();
   console.log(
     `Seed complete: org=${org.name} (${existingOrg ? 'existing' : 'created'}), branch=${branch.code}, ` +
-      `role=${role.slug}, admin=${user.email}${existingOrg ? '' : ` (password: ${ADMIN_PASSWORD})`}`
+      `permissions=${permissions}, system roles=${roles}, owner=${user.email}${existingOrg ? '' : ` (password: ${ADMIN_PASSWORD})`}`
   );
 }
 

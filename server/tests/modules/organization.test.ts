@@ -1,6 +1,6 @@
 import request from 'supertest';
 import app from '../../src/app';
-import { resetDb, disconnectDb } from '../setup/db';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { msg, msgWith, field } from '../setup/i18n';
 
@@ -21,10 +21,25 @@ describe('organization module (FR-010, FR-011, contracts/endpoints.md)', () => {
     expect(res.body).toEqual({ status: 'error', message: msg('errors.unauthorized') });
   });
 
-  it('refuses authenticated organisation creation with 403 until RBAC exists (Q2)', async () => {
-    const res = await request(app).post('/api/v1/organizations').set(bearer(token)).send({ name: 'X' });
-    expect(res.status).toBe(403);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.forbidden') });
+  it('lets an owner create an organisation, born with the six system roles (spec §6 rule 1)', async () => {
+    const res = await request(app).post('/api/v1/organizations').set(bearer(token)).send({ name: 'Second Clinic' });
+    expect(res.status).toBe(201);
+    expect(res.body.message).toBe(msg('messages.organization_created'));
+    const roles = await prisma.role.findMany({ where: { organization_id: res.body.data.id }, select: { slug: true, is_system: true } });
+    expect(roles.map((r) => r.slug).sort()).toEqual(['accountant', 'admin', 'assistant', 'doctor', 'owner', 'receptionist']);
+    expect(roles.every((r) => r.is_system)).toBe(true);
+  });
+
+  it('validates organisation creation', async () => {
+    const res = await request(app).post('/api/v1/organizations').set(bearer(token)).send({ name: '' });
+    expect(res.status).toBe(400);
+    expect((res.body.error as { field: string }[]).map((e) => e.field)).toEqual(['name']);
+  });
+
+  it('hides other organisations (tenant isolation)', async () => {
+    const other = await prisma.organization.create({ data: { name: 'Other' } });
+    const res = await request(app).get(`/api/v1/organizations/${other.id}`).set(bearer(token));
+    expect(res.status).toBe(404);
   });
 
   it('returns the organisation', async () => {

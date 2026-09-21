@@ -13,6 +13,7 @@ describe('user module (FR-011, FR-006)', () => {
     branch_id: ctx.branchId,
     first_name: 'Dina',
     last_name: 'Ahmed',
+    role_ids: [ctx.roles.doctor],
   });
 
   beforeAll(async () => {
@@ -40,6 +41,7 @@ describe('user module (FR-011, FR-006)', () => {
     expect(res.body.message).toBe(msg('messages.user_created'));
     expect(res.body.data.email).toBe('dina@test.clinic');
     expect(res.body.data.is_provider).toBe(true);
+    expect(res.body.data.roles).toEqual([{ id: ctx.roles.doctor, name: 'Doctor', slug: 'doctor' }]);
     expect(res.body.data.password_hash).toBeUndefined();
     expect(JSON.stringify(res.body)).not.toContain('password_hash');
   });

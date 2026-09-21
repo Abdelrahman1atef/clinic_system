@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { Prisma } from '@prisma/client';
 import { errorResponse } from '../utils/response';
-import { isAppError } from '../shared/errors';
+import { isAppError, isFieldFailureList } from '../shared/errors';
 import { isDevelopment } from '../config/env';
 
 interface HttpishError extends Error {
@@ -21,8 +21,19 @@ export const notFoundHandler = (_req: Request, res: Response) => {
  * standard envelope; everything else is a 500 that never leaks internals
  * outside development (FR-009).
  */
-export const errorHandler = (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+export const errorHandler = (err: unknown, req: Request, res: Response, _next: NextFunction) => {
   if (isAppError(err)) {
+    if (isFieldFailureList(err.details)) {
+      // Same shape the validate middleware produces: [{ field, message }] with localised messages.
+      const t = (req as Request & { t?: Translate }).t;
+      const fields = err.details.map((d) => ({
+        field: d.field,
+        message: t ? t(d.key, { field: t(`fields.${d.field}`, { defaultValue: d.field }), ...(d.params ?? {}), defaultValue: d.key }) : d.key,
+      }));
+      return errorResponse(res, err.status, err.messageKey, fields);
+    }
     return errorResponse(res, err.status, err.messageKey, err.details);
   }
 

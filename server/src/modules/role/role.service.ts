@@ -2,24 +2,29 @@ import type { Prisma } from '@prisma/client';
 import { conflict, notFound } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import * as roleRepository from './role.repository';
+import type { Grant } from '../permission/permission.constants';
 
-const CREATE_FIELDS = ['organization_id', 'name', 'slug', 'description'] as const;
+const CREATE_FIELDS = ['name', 'slug', 'description'] as const;
 const UPDATE_FIELDS = ['name', 'slug', 'description'] as const;
 
-export const createRole = (body: Record<string, unknown>) =>
-  roleRepository.create(pick(body, CREATE_FIELDS) as Prisma.RoleUncheckedCreateInput);
+/** Custom roles are always created inside the caller's organisation (tenant isolation). */
+export const createRole = async (body: Record<string, unknown>, organization_id: string) => {
+  const data = pick(body, CREATE_FIELDS) as Prisma.RoleUncheckedCreateInput;
+  if (await roleRepository.findBySlug(organization_id, data.slug)) throw conflict('errors.conflict');
+  return roleRepository.create({ ...data, organization_id });
+};
 
-export const listRoles = (organization_id?: string) => roleRepository.findMany(organization_id);
+export const listRoles = (organization_id: string) => roleRepository.findMany(organization_id);
 
-export const getRole = async (id: string) => {
-  const role = await roleRepository.findById(id);
+export const getRole = async (id: string, organization_id?: string) => {
+  const role = await roleRepository.findById(id, organization_id);
   if (!role) throw notFound('errors.role_not_found');
   return role;
 };
 
 /** Spec §6 rule 2: system roles keep their identity; only their description/name may change. */
-export const updateRole = async (id: string, body: Record<string, unknown>) => {
-  const existing = await getRole(id);
+export const updateRole = async (id: string, body: Record<string, unknown>, organization_id?: string) => {
+  const existing = await getRole(id, organization_id);
   const data = pick(body, UPDATE_FIELDS) as Prisma.RoleUncheckedUpdateInput;
   if (existing.is_system && typeof data.slug === 'string' && data.slug !== existing.slug) {
     throw conflict('errors.system_role_locked');
@@ -27,8 +32,22 @@ export const updateRole = async (id: string, body: Record<string, unknown>) => {
   return roleRepository.update(id, data);
 };
 
-export const deleteRole = async (id: string) => {
-  const existing = await getRole(id);
+/** Spec §6 rule 2 + FR-014: never delete a system role or a role somebody still holds. */
+export const deleteRole = async (id: string, organization_id?: string) => {
+  const existing = await getRole(id, organization_id);
   if (existing.is_system) throw conflict('errors.system_role_locked');
+  if (existing.user_count > 0) throw conflict('errors.role_in_use');
   return roleRepository.remove(id);
+};
+
+/** PUT /roles/:id/permissions — replaces the grant set; the owner role is immutable (research R7). */
+export const setPermissions = async (id: string, grants: Array<Partial<Grant>>, organization_id?: string) => {
+  const existing = await getRole(id, organization_id);
+  if (existing.slug === 'owner') throw conflict('errors.owner_role_locked');
+  const unique = new Map<string, Grant>();
+  for (const g of grants) {
+    const grant: Grant = { resource: g.resource as string, action: g.action as string, scope: g.scope ?? 'all' };
+    unique.set(`${grant.resource}:${grant.action}`, grant);
+  }
+  return roleRepository.replacePermissions(id, [...unique.values()]);
 };

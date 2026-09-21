@@ -1,14 +1,16 @@
 import { body } from 'express-validator';
 import {
   enumIn, msg, optionalBoolean, optionalEmail, optionalString, requiredEmail, requiredString, strongPassword, uuidBody, uuidParam,
+  uuidArray,
 } from '../../shared/validation';
 import { USER_STATUSES } from './user.constants';
 
 export const validateUserId = [uuidParam('id')];
 
 export const validateCreateUser = [
-  uuidBody('organization_id'),
+  uuidBody('organization_id', true), // ignored: the actor's organisation is used (tenant isolation)
   uuidBody('branch_id'),
+  uuidArray('role_ids', 1), // spec §6 rule 3: at least one role
   requiredEmail('email'),
   strongPassword('password'),
   requiredString('first_name', 100),
@@ -39,3 +41,5 @@ export const validateUpdateUser = [
   optionalString('license_number', 50),
   enumIn('status', USER_STATUSES),
 ];
+
+export const validateAssignRoles = [uuidParam('id'), uuidArray('role_ids', 1)];

@@ -8,7 +8,8 @@ export interface AuthUser {
   email: string;
   branch_id: string;
   organization_id: string;
-  roles?: string[];
+  /** Role slugs at sign-in time (spec §6). Informational: grants are resolved per request by `requirePermission`. */
+  roles: string[];
 }
 
 export interface AuthRequest extends Request {

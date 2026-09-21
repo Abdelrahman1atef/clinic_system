@@ -23,4 +23,16 @@ export const forbidden = (messageKey = 'errors.forbidden') => new AppError(403, 
 export const notFound = (messageKey = 'errors.not_found') => new AppError(404, messageKey);
 export const conflict = (messageKey = 'errors.conflict') => new AppError(409, messageKey);
 
+/** A field-level failure detected in a service (after express-validator ran); localised by the error handler. */
+export interface FieldFailure {
+  field: string;
+  key: string;
+  params?: Record<string, string | number>;
+}
+
+export const validationError = (fields: FieldFailure[]) => new AppError(400, 'errors.validation_error', fields);
+
+export const isFieldFailureList = (details: unknown): details is FieldFailure[] =>
+  Array.isArray(details) && details.every((d) => d && typeof d === 'object' && 'field' in d && 'key' in d);
+
 export const isAppError = (err: unknown): err is AppError => err instanceof AppError;

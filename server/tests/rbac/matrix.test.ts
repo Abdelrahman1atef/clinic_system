@@ -1,0 +1,94 @@
+import request from 'supertest';
+import app from '../../src/app';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { seedOrgBranchAdmin, createUserWithRoles, bearer, SeededContext } from '../setup/auth';
+import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SYSTEM_ROLE_SLUGS } from '../../src/config/permissions';
+import type { SystemRoleSlug } from '../../src/config/permissions';
+
+/**
+ * SC-001 / SC-004: every system role is driven against every guarded route and must match the
+ * spec §20 matrix cell for cell — ✅ never answers 403, ❌ always answers 403.
+ */
+interface GuardedRoute {
+  method: 'get' | 'post' | 'put' | 'delete';
+  path: (ctx: SeededContext & { patientId: string; customRoleId: string }) => string;
+  permission: `${string}:${string}`;
+  body?: (ctx: SeededContext) => Record<string, unknown>;
+}
+
+const ROUTES: GuardedRoute[] = [
+  { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:read' },
+  { method: 'put', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:write', body: () => ({ phone: '+966500000009' }) },
+  { method: 'post', path: () => '/api/v1/organizations', permission: 'organization:write', body: () => ({ name: 'Probe Org' }) },
+  { method: 'get', path: () => '/api/v1/branches', permission: 'branches:read' },
+  { method: 'get', path: (c) => `/api/v1/branches/${c.branchId}`, permission: 'branches:read' },
+  { method: 'put', path: (c) => `/api/v1/branches/${c.branchId}`, permission: 'branches:write', body: () => ({ phone: '+966500000010' }) },
+  { method: 'get', path: () => '/api/v1/users', permission: 'users:read' },
+  { method: 'get', path: (c) => `/api/v1/users/${c.userId}`, permission: 'users:read' },
+  { method: 'put', path: (c) => `/api/v1/users/${c.userId}`, permission: 'users:write', body: () => ({ phone: '+966500000011' }) },
+  { method: 'get', path: () => '/api/v1/roles', permission: 'roles:read' },
+  { method: 'get', path: () => '/api/v1/permissions', permission: 'roles:read' },
+  { method: 'put', path: (c) => `/api/v1/roles/${c.customRoleId}`, permission: 'roles:write', body: () => ({ description: 'probe' }) },
+  { method: 'get', path: () => '/api/v1/patients', permission: 'patients:read' },
+  { method: 'get', path: () => '/api/v1/patients/search?q=Pro', permission: 'patients:read' },
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:read' },
+  { method: 'post', path: () => '/api/v1/patients', permission: 'patients:create', body: (c) => ({ branch_id: c.branchId, first_name: 'Probe', last_name: 'P', phone: `+9665${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}` }) },
+  { method: 'put', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:update', body: () => ({ city: 'Riyadh' }) },
+  { method: 'delete', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:delete' },
+];
+
+const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
+
+describe('spec §20 permission matrix', () => {
+  let ctx: SeededContext & { patientId: string; customRoleId: string };
+  const tokens = {} as Record<SystemRoleSlug, string>;
+
+  beforeAll(async () => {
+    await resetDb();
+    const seeded = await seedOrgBranchAdmin();
+    const patient = await prisma.patient.create({
+      data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
+    });
+    const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id };
+    for (const slug of SYSTEM_ROLE_SLUGS) {
+      tokens[slug] = (await createUserWithRoles(app, ctx, [slug])).token;
+    }
+  });
+  afterAll(disconnectDb);
+
+  it('transcribes §20 faithfully (spot checks on every column)', () => {
+    expect(grants('owner').size).toBe(PERMISSION_CATALOGUE.length);
+    expect(grants('admin').has('organization:write')).toBe(false);
+    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 1);
+    expect(grants('doctor').has('patients:create')).toBe(false);
+    expect(grants('doctor').has('encounters:create')).toBe(true);
+    expect(grants('assistant').has('dental_chart:write')).toBe(false);
+    expect(grants('receptionist').has('patients:delete')).toBe(false);
+    expect(grants('receptionist').has('appointments:delete')).toBe(true);
+    expect(grants('accountant').has('payments:refund')).toBe(true);
+    expect(grants('accountant').has('appointments:read')).toBe(false);
+    // Qualifiers (a)/(b)/(c)
+    expect(DEFAULT_ROLE_GRANTS.doctor.find((g) => g.resource === 'appointments' && g.action === 'read')?.scope).toBe('own');
+    expect(DEFAULT_ROLE_GRANTS.receptionist.find((g) => g.resource === 'treatment_plans' && g.action === 'read')?.scope).toBe('summary');
+    expect(DEFAULT_ROLE_GRANTS.accountant.find((g) => g.resource === 'reports')?.scope).toBe('financial');
+  });
+
+  // The DELETE probe soft-deletes the patient; run it last so the read/update probes see an active record.
+  const ordered = [...ROUTES.filter((r) => r.method !== 'delete'), ...ROUTES.filter((r) => r.method === 'delete')];
+
+  describe.each(SYSTEM_ROLE_SLUGS)('as %s', (slug) => {
+    it.each(ordered.map((r) => [r.method.toUpperCase(), r.permission, r] as const))('%s needing %s', async (_m, permission, route) => {
+      const allowed = grants(slug).has(permission);
+      const req = request(app)[route.method](route.path(ctx)).set(bearer(tokens[slug]));
+      const res = route.body ? await req.send(route.body(ctx)) : await req;
+      if (allowed) {
+        expect(res.status).not.toBe(403);
+        expect(res.status).toBeLessThan(500);
+      } else {
+        expect(res.status).toBe(403);
+        expect(res.body.status).toBe('error');
+      }
+    });
+  });
+});

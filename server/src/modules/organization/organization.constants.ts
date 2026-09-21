@@ -8,3 +8,6 @@ export const ORGANIZATION_UPDATABLE_FIELDS = [
   'name', 'name_ar', 'logo', 'email', 'phone', 'website', 'tax_id', 'license_number',
   'currency', 'timezone', 'locale', 'status', 'subscription_plan',
 ] as const;
+
+/** Fields accepted on creation (spec §5 Organization). */
+export const ORGANIZATION_CREATE_FIELDS = ORGANIZATION_UPDATABLE_FIELDS;
