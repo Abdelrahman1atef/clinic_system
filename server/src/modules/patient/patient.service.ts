@@ -1,4 +1,4 @@
-import { $Enums, Prisma } from '@prisma/client';
+import type { $Enums, Prisma } from '@prisma/client';
 import { notFound } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import * as patientRepository from './patient.repository';

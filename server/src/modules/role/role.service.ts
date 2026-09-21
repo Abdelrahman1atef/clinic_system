@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { conflict, notFound } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import * as roleRepository from './role.repository';

@@ -125,15 +125,15 @@
 
 ### Tests for User Story 3
 
-- [ ] T049 [P] [US3] Create `server/tests/config/env.test.ts`: inside `jest.isolateModules`, delete `process.env.JWT_SECRET` and `require('../../src/config/env')` → expect it to throw `JWT_SECRET is required`; restore the variable afterwards (R7)
-- [ ] T050 [P] [US3] Create `server/tests/setup/isolation.test.ts`: importing `tests/setup/env` with `DATABASE_URL` set to `…/clinic_system` (no `_test`) throws (FR-024)
+- [X] T049 [P] [US3] Create `server/tests/config/env.test.ts`: inside `jest.isolateModules`, delete `process.env.JWT_SECRET` and `require('../../src/config/env')` → expect it to throw `JWT_SECRET is required`; restore the variable afterwards (R7)
+- [X] T050 [P] [US3] Create `server/tests/setup/isolation.test.ts`: importing `tests/setup/env` with `DATABASE_URL` set to `…/clinic_system` (no `_test`) throws (FR-024)
 - [ ] T051 [P] [US3] Create `client/src/test/pages/Login.test.tsx`: renders with `en` and `ar`; submitting calls mocked `api/auth.login`; an `ApiError` with `message` shows the `Alert` text; success calls `AuthContext.login` and navigates (FR-023, FR-025)
 - [ ] T052 [P] [US3] Create `client/src/test/api/client.test.ts`: request interceptor sets `Accept-Language` and `Authorization`; envelope `{status:'success',data}` is unwrapped; a 400 validation envelope becomes `ApiError` with `fieldErrors.phone` (FR-016)
 - [ ] T052a [P] [US3] Create `client/src/test/pages/PatientsList.test.tsx` (mocked `api/patients.list`/`search` → rows render; empty → `patients.no_patients`; search `Input` triggers `search`) and `client/src/test/pages/PatientProfile.test.tsx` (mocked `api/patients.get` → demographics, tags and recent appointments render; 404 `ApiError` → `patient_profile.not_found`) as regression smoke tests for the existing flows (FR-025, SC-009)
 
 ### Implementation for User Story 3
 
-- [ ] T053 [US3] Make each module suite (T032–T037) call `resetDb()` + `seedOrgBranchAdmin()` in `beforeEach`/`beforeAll` consistently; ensure `jest --runInBand` completes < 2 min locally; add `server/tests/README.md` describing the test DB, `resetDb`, and how to run a single suite (R8, SC-004)
+- [X] T053 [US3] Make each module suite (T032–T037) call `resetDb()` + `seedOrgBranchAdmin()` in `beforeEach`/`beforeAll` consistently; ensure `jest --runInBand` completes < 2 min locally; add `server/tests/README.md` describing the test DB, `resetDb`, and how to run a single suite (R8, SC-004)
 - [ ] T054 [P] [US3] Create `client/src/test/mocks/api.ts` with `vi.mock` helpers for `../api/auth`, `../api/patients`, `../api/users`, `../api/organizations` returning envelope-shaped promises, plus `makeApiError(status, message, fieldErrors)` (R9)
 - [ ] T055 [US3] Add the `test` step to `docs/workflow.md` §2 step 6 ("tests green: `npm test` in server and client") and to `CLAUDE.md` Commands block (`npm test` for both workspaces; `npm run prisma:baseline`; `npm run seed`); remove `npm run prisma:push` mention
 
@@ -149,7 +149,7 @@
 
 ### Tests for User Story 4
 
-- [ ] T056 [P] [US4] Create `server/tests/locales/parity.test.ts`: flatten `src/config/locales/en/translation.json` and `ar/translation.json`; assert identical key sets both ways; on failure print the missing keys (FR-019, FR-021)
+- [X] T056 [P] [US4] Create `server/tests/locales/parity.test.ts`: flatten `src/config/locales/en/translation.json` and `ar/translation.json`; assert identical key sets both ways; on failure print the missing keys (FR-019, FR-021)
 - [ ] T057 [P] [US4] Create `client/src/test/locales.test.ts`: same parity assertion for `public/locales/{en,ar}/translation.json`; plus assert every `t('…')` literal key found by regex in `src/**/*.tsx` exists in `en` (FR-019, FR-021)
 - [ ] T058 [P] [US4] Create `client/src/test/components/ErrorBoundary.test.tsx`: a child that throws renders the boundary with `ar` texts when language is `ar` and a `Button` (FR-018)
 
@@ -158,7 +158,7 @@
 - [ ] T059 [P] [US4] Translate the `appointments`, `users`, `roles`, `settings` groups into `client/public/locales/ar/translation.json` (mirror every key of `en`) (spec Assumption; FR-019)
 - [ ] T060 [P] [US4] Localise `client/src/components/ErrorBoundary.tsx`: split into class `ErrorBoundaryInner` (props `t`) wrapped by a function component using `useTranslation`; texts `errors.something_went_wrong`, `errors.unexpected`, `common.refresh_page`; use `Alert` + `Button` (depends on T063/T064 for the primitives — coordinate with US5) (FR-018)
 - [ ] T061 [P] [US4] Replace hardcoded `"Clinic System"` in `client/src/layout/MainLayout.tsx` with `t('common.app_name')`; replace fallback English strings in `Login.tsx` (`'Failed…'`) and `AddPatient.tsx` (`'Failed to create patient'`) with `t('errors.unexpected')`
-- [ ] T062 [US4] Verify server-side: every `.withMessage` in `src/modules/**/*.validator.ts` and `src/shared/validation.ts` uses `{ key, field }` (no English literals) — add an assertion to `server/tests/architecture/envelope.test.ts` scanning validators for `withMessage('` (FR-020)
+- [X] T062 [US4] Verify server-side: every `.withMessage` in `src/modules/**/*.validator.ts` and `src/shared/validation.ts` uses `{ key, field }` (no English literals) — add an assertion to `server/tests/architecture/envelope.test.ts` scanning validators for `withMessage('` (FR-020)
 
 **Checkpoint**: quickstart §5 passes; both parity tests green.
 
@@ -200,7 +200,7 @@
 
 ### Tests for User Story 6
 
-- [ ] T075 [P] [US6] Create `server/tests/architecture/layering.test.ts`: scan `src/**/*.ts`; fail if `config/db` or `@prisma/client` is imported outside `src/config/db.ts`, `src/modules/**/*.repository.ts`, `src/middleware/error.middleware.ts` (Prisma error types only); fail if any `src/modules/<m>/` lacks `routes`, `controller`, `service`, `repository`, `validator` files (FR-012, FR-013)
+- [X] T075 [P] [US6] Create `server/tests/architecture/layering.test.ts`: scan `src/**/*.ts`; fail if `config/db` or `@prisma/client` is imported outside `src/config/db.ts`, `src/modules/**/*.repository.ts`, `src/middleware/error.middleware.ts` (Prisma error types only); fail if any `src/modules/<m>/` lacks `routes`, `controller`, `service`, `repository`, `validator` files (FR-012, FR-013)
 - [ ] T076 [P] [US6] Create `client/src/test/architecture.test.ts`: fail on `from 'axios'` or `localhost:5000` in `src/**` outside `src/api/client.ts`; fail on `axios.defaults` anywhere (FR-015)
 
 ### Implementation for User Story 6

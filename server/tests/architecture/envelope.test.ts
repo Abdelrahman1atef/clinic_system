@@ -27,3 +27,11 @@ describe('every response goes through utils/response.ts (FR-006, constitution V)
     expect(offenders).toEqual([]);
   });
 });
+
+describe('validators carry translation keys, not English text (FR-020)', () => {
+  it('has no .withMessage(<string literal>) in validators or shared validation', () => {
+    const files = walk(srcDir).filter((f) => /\.validator\.ts$|shared\/validation\.ts$/.test(f));
+    const offenders = files.filter((f) => /withMessage\(\s*['"`]/.test(fs.readFileSync(f, 'utf8'))).map(rel);
+    expect(offenders).toEqual([]);
+  });
+});

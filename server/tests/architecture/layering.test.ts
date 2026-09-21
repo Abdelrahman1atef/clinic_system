@@ -1,0 +1,57 @@
+import fs from 'fs';
+import path from 'path';
+
+const srcDir = path.resolve(__dirname, '../../src');
+const modulesDir = path.join(srcDir, 'modules');
+
+const walk = (dir: string): string[] =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    return entry.isDirectory() ? walk(full) : full.endsWith('.ts') ? [full] : [];
+  });
+
+const rel = (file: string) => path.relative(srcDir, file).replace(/\\/g, '/');
+
+/** Files allowed to touch Prisma directly (constitution VI, FR-012/FR-013). */
+const PRISMA_ALLOWED = [
+  /^config\/db\.ts$/,
+  /^server\.ts$/, // bootstrap: $connect()
+  /^modules\/[^/]+\/[^/]+\.repository\.ts$/,
+  /^modules\/[^/]+\/[^/]+\.constants\.ts$/, // enum value arrays
+  /^middleware\/error\.middleware\.ts$/, // Prisma error classes
+];
+
+describe('layering (constitution VI)', () => {
+  it('imports Prisma (values) only from db config, bootstrap, repositories, constants and the error mapper', () => {
+    const offenders: string[] = [];
+    for (const file of walk(srcDir)) {
+      const relative = rel(file);
+      if (PRISMA_ALLOWED.some((re) => re.test(relative))) continue;
+      // `import type … from '@prisma/client'` is erased at compile time — no runtime access.
+      const valueImports = fs.readFileSync(file, 'utf8').replace(/import type [^;]+;/g, '');
+      if (/from ['"](\.\.\/)+config\/db['"]/.test(valueImports) || /from ['"]@prisma\/client['"]/.test(valueImports)) {
+        offenders.push(relative);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('gives every module the five mandated layers', () => {
+    const missing: string[] = [];
+    for (const module of fs.readdirSync(modulesDir)) {
+      for (const layer of ['routes', 'controller', 'service', 'repository', 'validator']) {
+        if (!fs.existsSync(path.join(modulesDir, module, `${module}.${layer}.ts`))) missing.push(`${module}.${layer}.ts`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('keeps business logic out of controllers (no Prisma, no bcrypt, no jwt)', () => {
+    const offenders: string[] = [];
+    for (const file of walk(modulesDir).filter((f) => f.endsWith('.controller.ts'))) {
+      const content = fs.readFileSync(file, 'utf8');
+      if (/bcrypt|jsonwebtoken|prisma\./.test(content)) offenders.push(rel(file));
+    }
+    expect(offenders).toEqual([]);
+  });
+});

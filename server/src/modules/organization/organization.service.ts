@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { notFound } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import * as organizationRepository from './organization.repository';
