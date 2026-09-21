@@ -8,6 +8,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   DetailCard,
   DetailRow,
   EmptyState,
@@ -51,7 +52,7 @@ import {
 
 // One entry per component file in components/ui (gallery.test asserts coverage).
 export const COMPONENTS = [
-  'Button', 'Input', 'Select', 'Textarea', 'Toggle', 'FormField', 'Alert', 'Badge', 'IconWrapper', 'Card',
+  'Button', 'Input', 'Select', 'Textarea', 'Toggle', 'Checkbox', 'FormField', 'Alert', 'Badge', 'IconWrapper', 'Card',
   'StatCard', 'StatsGrid', 'PageHeader', 'Table', 'TableHead', 'TableBody', 'TableRow', 'TableHeaderCell', 'TableCell',
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
@@ -148,6 +149,13 @@ export default function Gallery() {
         </Row>
         <Row caption="disabled">
           <Toggle checked disabled onChange={() => {}} label={t('common.active')} />
+        </Row>
+      </Section>
+
+      <Section name="Checkbox">
+        <Row caption="state">
+          <Checkbox label={t('common.yes')} checked={toggled} onChange={(e) => setToggled(e.target.checked)} />
+          <Checkbox label={t('common.no')} hint={t('gallery.subtitle')} defaultChecked disabled />
         </Row>
       </Section>
 

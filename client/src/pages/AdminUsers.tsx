@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Inbox, UserCog, UserPlus } from 'lucide-react';
+import { Inbox, ShieldCheck, UserCog, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
+import { usePermissions, roleDisplayName } from '../hooks/usePermissions';
 import * as usersApi from '../api/users';
+import * as rolesApi from '../api/roles';
 import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import {
@@ -10,12 +12,15 @@ import {
   AvatarCell,
   Badge,
   Button,
+  Checkbox,
+  FormField,
   Input,
   Modal,
   PageHeader,
   Select,
   Skeleton,
   Table,
+  TableActions,
   TableBody,
   TableCard,
   TableCell,
@@ -27,31 +32,73 @@ import {
 } from '../components/ui';
 
 const emptyForm = { first_name: '', last_name: '', email: '', password: '', is_provider: 'false' };
-const COLUMNS = 4;
+const COLUMNS = 5;
+
+/** Checkbox list of the organisation's roles (spec §6 rule 3: at least one). */
+function RolePicker({
+  roles, selected, onChange, error, disabledSlugs = [],
+}: { roles: rolesApi.Role[]; selected: string[]; onChange: (ids: string[]) => void; error?: string; disabledSlugs?: string[] }) {
+  const { t } = useTranslation();
+  const toggle = (id: string, checked: boolean) => onChange(checked ? [...selected, id] : selected.filter((r) => r !== id));
+  return (
+    <FormField label={t('users.roles')} required error={error}>
+      <div className="grid grid-cols-1 gap-ds-2 md:grid-cols-2" role="group" aria-label={t('users.roles')}>
+        {roles.map((role) => (
+          <Checkbox
+            key={role.id}
+            name="role_ids"
+            value={role.id}
+            label={roleDisplayName(role.slug, t)}
+            hint={role.description ?? undefined}
+            checked={selected.includes(role.id)}
+            disabled={disabledSlugs.includes(role.slug)}
+            onChange={(e) => toggle(role.id, e.target.checked)}
+          />
+        ))}
+      </div>
+    </FormField>
+  );
+}
 
 export default function AdminUsers() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const { can, roles: myRoles } = usePermissions();
   const toast = useToast();
   const [users, setUsers] = useState<usersApi.User[]>([]);
+  const [roles, setRoles] = useState<rolesApi.Role[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState(emptyForm);
+  const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+  const [rolesError, setRolesError] = useState<string | undefined>();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const firstField = useRef<HTMLInputElement>(null);
 
+  // Edit-roles dialog
+  const [editing, setEditing] = useState<usersApi.User | null>(null);
+  const [editRoles, setEditRoles] = useState<string[]>([]);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+
+  const canWrite = can('users', 'write');
+  // Only owners may hand out or take away the owner role (spec §6 / research R7).
+  const lockedSlugs = myRoles.includes('owner') ? [] : ['owner'];
+
   const fetchUsers = useCallback(async () => {
     try {
-      setUsers(await usersApi.list());
+      const [list, roleList] = await Promise.all([usersApi.list(), can('roles', 'read') ? rolesApi.list() : Promise.resolve([] as rolesApi.Role[])]);
+      setUsers(list);
+      setRoles(roleList);
       setListError(null);
     } catch (err) {
       setListError(isApiError(err) ? err.message : t('errors.unexpected'));
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, can]);
 
   useEffect(() => {
     void fetchUsers();
@@ -59,7 +106,9 @@ export default function AdminUsers() {
 
   const openModal = () => {
     reset();
+    setRolesError(undefined);
     setFormData(emptyForm);
+    setSelectedRoles([]);
     setOpen(true);
   };
 
@@ -77,6 +126,11 @@ export default function AdminUsers() {
   const handleAddUser = async (e: FormEvent) => {
     e.preventDefault();
     reset();
+    if (selectedRoles.length === 0) {
+      setRolesError(t('users.roles_required'));
+      return;
+    }
+    setRolesError(undefined);
     setSaving(true);
     try {
       await usersApi.create({
@@ -85,8 +139,8 @@ export default function AdminUsers() {
         email: formData.email,
         password: formData.password,
         is_provider: formData.is_provider === 'true',
-        organization_id: user?.organization_id ?? '',
         branch_id: user?.branch_id ?? '',
+        role_ids: selectedRoles,
       });
       setOpen(false);
       setFormData(emptyForm);
@@ -94,8 +148,36 @@ export default function AdminUsers() {
       await fetchUsers();
     } catch (err) {
       setFromError(err);
+      if (isApiError(err) && err.fieldErrors.role_ids) setRolesError(err.fieldErrors.role_ids);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openEditRoles = (u: usersApi.User) => {
+    setEditError(null);
+    setEditRoles(u.roles.map((r) => r.id));
+    setEditing(u);
+  };
+
+  const handleSaveRoles = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    if (editRoles.length === 0) {
+      setEditError(t('users.roles_required'));
+      return;
+    }
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      await usersApi.setRoles(editing.id, editRoles);
+      setEditing(null);
+      toast.show({ variant: 'success', message: t('users.roles_saved') });
+      await fetchUsers();
+    } catch (err) {
+      setEditError(isApiError(err) ? err.fieldErrors.role_ids ?? err.message : t('errors.unexpected'));
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -108,10 +190,12 @@ export default function AdminUsers() {
         title={t('users.title')}
         icon={<UserCog />}
         actions={
-          <Button onClick={openModal}>
-            <UserPlus className="h-4 w-4" aria-hidden="true" />
-            {t('users.add_user')}
-          </Button>
+          canWrite && (
+            <Button onClick={openModal}>
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              {t('users.add_user')}
+            </Button>
+          )
         }
       />
 
@@ -127,8 +211,9 @@ export default function AdminUsers() {
             <TableRow>
               <TableHeaderCell>{t('users.name')}</TableHeaderCell>
               <TableHeaderCell>{t('users.email')}</TableHeaderCell>
+              <TableHeaderCell>{t('users.roles')}</TableHeaderCell>
               <TableHeaderCell>{t('users.status')}</TableHeaderCell>
-              <TableHeaderCell>{t('users.role')}</TableHeaderCell>
+              <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -148,15 +233,37 @@ export default function AdminUsers() {
               users.map((u) => (
                 <TableRow key={u.id}>
                   <TableCell>
-                    <AvatarCell name={`${u.first_name} ${u.last_name}`} />
+                    <AvatarCell name={`${u.first_name} ${u.last_name}`} sub={u.is_provider ? t('common.provider') : t('common.staff')} />
                   </TableCell>
                   <TableCell className="text-text-secondary" dir="ltr">
                     {u.email}
                   </TableCell>
                   <TableCell>
+                    {u.roles?.length ? (
+                      <div className="flex flex-wrap gap-ds-1">
+                        {u.roles.map((r) => (
+                          <Badge key={r.id} variant={r.slug === 'owner' ? 'primary' : 'neutral'}>
+                            {roleDisplayName(r.slug, t)}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-text-faint">{t('users.no_roles')}</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
                     <Badge variant={statusVariant(u.status)}>{statusLabel(u.status)}</Badge>
                   </TableCell>
-                  <TableCell className="text-text-secondary">{u.is_provider ? t('common.provider') : t('common.staff')}</TableCell>
+                  <TableCell align="end">
+                    {canWrite && (
+                      <TableActions>
+                        <Button variant="ghost" size="sm" onClick={() => openEditRoles(u)} aria-label={`${t('users.edit_roles')}: ${u.first_name} ${u.last_name}`}>
+                          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                          {t('users.edit_roles')}
+                        </Button>
+                      </TableActions>
+                    )}
+                  </TableCell>
                 </TableRow>
               ))
             )}
@@ -199,6 +306,28 @@ export default function AdminUsers() {
               ]}
             />
           </div>
+          <RolePicker roles={roles} selected={selectedRoles} onChange={setSelectedRoles} error={rolesError} disabledSlugs={lockedSlugs} />
+        </form>
+      </Modal>
+
+      <Modal
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title={t('users.edit_roles_title', { name: editing ? `${editing.first_name} ${editing.last_name}` : '' })}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEditing(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" form="edit-roles-form" isLoading={editSaving}>
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <form id="edit-roles-form" onSubmit={handleSaveRoles} className="space-y-ds-4" noValidate>
+          {editError && <Alert variant="error">{editError}</Alert>}
+          <RolePicker roles={roles} selected={editRoles} onChange={setEditRoles} disabledSlugs={lockedSlugs} />
         </form>
       </Modal>
     </div>

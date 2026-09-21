@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import PatientsList from '../../pages/PatientsList';
 import * as patientsApi from '../../api/patients';
 import { renderPage } from '../render';
+import { doctorUser } from '../mocks/api';
 
 vi.mock('../../api/patients');
 
@@ -37,5 +38,18 @@ describe('<PatientsList>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(patientsApi.search).toHaveBeenCalledWith('sara', 'br1'));
     expect(await screen.findByText('Sara Ali')).toBeInTheDocument();
+  });
+
+  it('offers "Add patient" only with patients:create', async () => {
+    vi.mocked(patientsApi.list).mockResolvedValue([sara]);
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    expect(await screen.findByRole('link', { name: /Add Patient/i })).toBeInTheDocument();
+  });
+
+  it('hides "Add patient" for a doctor', async () => {
+    vi.mocked(patientsApi.list).mockResolvedValue([sara]);
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients', user: doctorUser });
+    await screen.findByText('P-00001');
+    expect(screen.queryByRole('link', { name: /Add Patient/i })).toBeNull();
   });
 });

@@ -7,14 +7,17 @@ export interface ToggleProps {
   name?: string;
   disabled?: boolean;
   className?: string;
+  /** Accessible name when no visible label is rendered (e.g. matrix cells). */
+  'aria-label'?: string;
 }
 
 // Switch built on a native checkbox (reference: .form-toggle). Space toggles; the thumb slides logically.
-export const Toggle = ({ checked, onChange, label, name, disabled, className = '' }: ToggleProps) => (
+export const Toggle = ({ checked, onChange, label, name, disabled, className = '', 'aria-label': ariaLabel }: ToggleProps) => (
   <label className={cn('inline-flex select-none items-center gap-ds-2', disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer', className)}>
     <input
       type="checkbox"
       name={name}
+      aria-label={ariaLabel}
       className="peer sr-only"
       checked={checked}
       disabled={disabled}

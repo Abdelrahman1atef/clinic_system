@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Inbox, Search, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
+import { usePermissions } from '../hooks/usePermissions';
 import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import {
@@ -30,6 +31,7 @@ const COLUMNS = 5;
 
 export default function PatientsList() {
   const { user } = useAuth();
+  const { can } = usePermissions();
   const { t } = useTranslation();
   const [patients, setPatients] = useState<patientsApi.Patient[]>([]);
   const [search, setSearch] = useState('');
@@ -69,10 +71,12 @@ export default function PatientsList() {
         title={t('patients.title')}
         icon={<Users />}
         actions={
-          <Link to="/patients/new" className={buttonClassName()}>
-            <UserPlus className="h-4 w-4" aria-hidden="true" />
-            {t('patients.add_patient')}
-          </Link>
+          can('patients', 'create') && (
+            <Link to="/patients/new" className={buttonClassName()}>
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              {t('patients.add_patient')}
+            </Link>
+          )
         }
       />
 

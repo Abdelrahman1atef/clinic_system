@@ -5,7 +5,7 @@ import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../components/ui';
 import AppShell from '../../layout/AppShell';
 import { NAV_SECTIONS } from '../../layout/navigation';
-import { adminUser } from '../mocks/api';
+import { adminUser, doctorUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
 
 const renderShell = (route = '/patients', user = adminUser) => {
@@ -46,15 +46,29 @@ describe('<AppShell>', () => {
   it('shows the signed-in user and role in the profile block and offers logout', () => {
     renderShell('/dashboard');
     expect(screen.getByText('Admin User')).toBeInTheDocument();
-    expect(screen.getByText('Staff')).toBeInTheDocument();
+    expect(screen.getByText('Owner')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Logout' }));
     expect(screen.getByText('login page')).toBeInTheDocument();
     expect(localStorage.getItem('token')).toBeNull();
   });
 
-  it('labels a provider by role', () => {
-    renderShell('/dashboard', { ...adminUser, is_provider: true });
+  it('labels the user by role and lists several roles', () => {
+    renderShell('/dashboard', { ...adminUser, roles: ['doctor', 'admin'] });
+    expect(screen.getByText('Doctor, Admin')).toBeInTheDocument();
+  });
+
+  it('falls back to provider/staff when the user has no roles yet', () => {
+    renderShell('/dashboard', { ...adminUser, roles: [], is_provider: true });
     expect(screen.getByText('Provider')).toBeInTheDocument();
+  });
+
+  it('hides navigation the user has no permission for (spec §20)', () => {
+    renderShell('/dashboard', doctorUser);
+    expect(screen.queryByText('Administration')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Users/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Roles/ })).toBeNull();
+    expect(screen.getByRole('link', { name: /Patients/ })).toBeInTheDocument();
+    expect(screen.getByText('Doctor')).toBeInTheDocument();
   });
 
   it('uses the layout tokens for sidebar width and header height', () => {

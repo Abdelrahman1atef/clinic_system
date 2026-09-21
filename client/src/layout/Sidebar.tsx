@@ -3,13 +3,16 @@ import { LogOut, Stethoscope } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { Avatar, Button, cn } from '../components/ui';
-import { NAV_SECTIONS } from './navigation';
+import { visibleSections } from './navigation';
+import { usePermissions } from '../hooks/usePermissions';
 
 /** 264px sidebar: brand, grouped navigation with inset-bar active state, profile block (reference: .sidebar*). */
 export default function Sidebar() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
+  const { canAny, roleLabel } = usePermissions();
   const navigate = useNavigate();
+  const sections = visibleSections(canAny);
 
   const handleLogout = () => {
     logout();
@@ -17,7 +20,6 @@ export default function Sidebar() {
   };
 
   const fullName = [user?.first_name, user?.last_name].filter(Boolean).join(' ');
-  const roleLabel = user?.is_provider ? t('common.provider') : t('common.staff');
 
   return (
     <aside className="flex h-full w-sidebar shrink-0 flex-col border-e border-border bg-surface" aria-label={t('common.open_menu')}>
@@ -27,7 +29,7 @@ export default function Sidebar() {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-[14px] py-ds-4">
-        {NAV_SECTIONS.map((section) => (
+        {sections.map((section) => (
           <div key={section.labelKey}>
             <div className="mb-[10px] mt-ds-5 px-[14px] text-[11px] font-bold uppercase tracking-[0.8px] text-text-faint first:mt-0">
               {t(section.labelKey)}
@@ -64,7 +66,7 @@ export default function Sidebar() {
           <p className="truncate text-md font-medium text-text" title={fullName}>
             {fullName}
           </p>
-          <p className="truncate text-[12px] text-text-secondary">{roleLabel}</p>
+          <p className="truncate text-[12px] text-text-secondary">{roleLabel || (user?.is_provider ? t('common.provider') : t('common.staff'))}</p>
         </div>
         <Button
           variant="ghost"

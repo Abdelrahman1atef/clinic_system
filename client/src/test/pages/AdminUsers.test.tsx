@@ -3,15 +3,23 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AdminUsers from '../../pages/AdminUsers';
 import * as usersApi from '../../api/users';
+import * as rolesApi from '../../api/roles';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { makeApiError } from '../mocks/api';
 
 vi.mock('../../api/users');
+vi.mock('../../api/roles');
+
+const roleRows: rolesApi.Role[] = [
+  { id: 'r-owner', organization_id: 'org1', name: 'Owner', slug: 'owner', description: null, is_system: true, permissions: [], user_count: 1, created_at: '', updated_at: '' },
+  { id: 'r-doctor', organization_id: 'org1', name: 'Doctor', slug: 'doctor', description: 'Clinical work', is_system: true, permissions: [], user_count: 1, created_at: '', updated_at: '' },
+  { id: 'r-reception', organization_id: 'org1', name: 'Receptionist', slug: 'receptionist', description: null, is_system: true, permissions: [], user_count: 0, created_at: '', updated_at: '' },
+];
 
 const users: usersApi.User[] = [
-  { id: 'u1', email: 'admin@clinic.com', first_name: 'Admin', last_name: 'User', is_provider: false, status: 'active', created_at: '2026-09-01' },
-  { id: 'u2', email: 'dina@clinic.com', first_name: 'Dina', last_name: 'Ahmed', is_provider: true, status: 'inactive', created_at: '2026-09-02' },
+  { id: 'u1', email: 'admin@clinic.com', first_name: 'Admin', last_name: 'User', is_provider: false, status: 'active', created_at: '2026-09-01', roles: [{ id: 'r-owner', name: 'Owner', slug: 'owner' }] },
+  { id: 'u2', email: 'dina@clinic.com', first_name: 'Dina', last_name: 'Ahmed', is_provider: true, status: 'inactive', created_at: '2026-09-02', roles: [{ id: 'r-doctor', name: 'Doctor', slug: 'doctor' }] },
 ];
 
 const renderUsers = () => renderPage(<ToastProvider><AdminUsers /></ToastProvider>, { route: '/admin/users', path: '/admin/users' });
@@ -20,16 +28,31 @@ describe('<AdminUsers>', () => {
   beforeEach(() => {
     vi.mocked(usersApi.list).mockReset();
     vi.mocked(usersApi.create).mockReset();
+    vi.mocked(usersApi.setRoles).mockReset();
+    vi.mocked(rolesApi.list).mockReset();
     vi.mocked(usersApi.list).mockResolvedValue(users);
+    vi.mocked(rolesApi.list).mockResolvedValue(roleRows);
   });
 
-  it('lists users with status badges and role labels', async () => {
+  it('lists users with status badges, provider labels and role badges', async () => {
     renderUsers();
     expect(await screen.findByText('Admin User')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
     expect(screen.getByText('Inactive')).toBeInTheDocument();
     expect(screen.getByText('Provider')).toBeInTheDocument();
     expect(screen.getByText('Staff')).toBeInTheDocument();
+    expect(screen.getByText('Owner')).toBeInTheDocument();
+    expect(screen.getByText('Doctor')).toBeInTheDocument();
+  });
+
+  it('requires at least one role before submitting the add-user form', async () => {
+    renderUsers();
+    await screen.findByText('Admin User');
+    await userEvent.click(screen.getByRole('button', { name: 'Add User' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    expect(await within(dialog).findByText('At least one role is required')).toBeInTheDocument();
+    expect(usersApi.create).not.toHaveBeenCalled();
   });
 
   it('opens the add-user form in a modal and shows validation errors inside it', async () => {
@@ -39,6 +62,7 @@ describe('<AdminUsers>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add User' }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveAccessibleName('Add a new user');
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Receptionist/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     expect(await within(dialog).findByText('Validation failed')).toBeInTheDocument();
     expect(within(dialog).getByText(/upper and lower case/)).toBeInTheDocument();
@@ -55,10 +79,28 @@ describe('<AdminUsers>', () => {
     await userEvent.type(within(dialog).getByLabelText(/Last Name/), 'Person');
     await userEvent.type(within(dialog).getByLabelText(/Email/), 'new@clinic.com');
     await userEvent.type(within(dialog).getByLabelText(/^Password/), 'Strong123');
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Receptionist/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(usersApi.create).toHaveBeenCalledWith(expect.objectContaining({ email: 'new@clinic.com', organization_id: 'org1', branch_id: 'br1' })));
+    await waitFor(() =>
+      expect(usersApi.create).toHaveBeenCalledWith(expect.objectContaining({ email: 'new@clinic.com', branch_id: 'br1', role_ids: ['r-reception'] }))
+    );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText('User created successfully')).toBeInTheDocument();
     expect(usersApi.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('edits the roles of an existing user', async () => {
+    vi.mocked(usersApi.setRoles).mockResolvedValue({ ...users[1], roles: [{ id: 'r-reception', name: 'Receptionist', slug: 'receptionist' }] });
+    renderUsers();
+    await screen.findByText('Dina Ahmed');
+    await userEvent.click(screen.getByRole('button', { name: /Edit roles: Dina Ahmed/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAccessibleName('Edit roles for Dina Ahmed');
+    expect(within(dialog).getByRole('checkbox', { name: /Doctor/ })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Doctor/ }));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Receptionist/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(usersApi.setRoles).toHaveBeenCalledWith('u2', ['r-reception']));
+    expect(await screen.findByText('Roles updated')).toBeInTheDocument();
   });
 });

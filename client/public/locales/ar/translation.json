@@ -39,7 +39,9 @@
     "delete": "حذف",
     "confirm": "تأكيد",
     "open_menu": "افتح القائمة",
-    "no_results": "لا توجد نتائج"
+    "no_results": "لا توجد نتائج",
+    "access_denied": "لا تملك صلاحية الوصول إلى هذه الصفحة",
+    "roles_management": "الأدوار"
   },
   "errors": {
     "something_went_wrong": "حدث خطأ ما",
@@ -117,13 +119,49 @@
     "status_inactive": "غير نشط",
     "status_suspended": "موقوف",
     "add_user_title": "إضافة مستخدم جديد",
-    "cancel": "إلغاء"
+    "cancel": "إلغاء",
+    "roles": "الأدوار",
+    "edit_roles": "تعديل الأدوار",
+    "edit_roles_title": "تعديل أدوار {{name}}",
+    "roles_required": "يجب اختيار دور واحد على الأقل",
+    "roles_saved": "تم تحديث الأدوار",
+    "no_roles": "بدون أدوار"
   },
   "roles": {
     "title": "الأدوار والصلاحيات",
-    "add_role": "إضافة دور",
+    "add_role": "دور جديد",
     "role_name": "اسم الدور",
-    "permissions": "الصلاحيات"
+    "permissions": "الصلاحيات",
+    "new_role_title": "إنشاء دور مخصص",
+    "slug": "المعرّف",
+    "slug_hint": "أحرف صغيرة وأرقام وشرطات سفلية",
+    "description": "الوصف",
+    "select_role": "الدور",
+    "system": {
+      "owner": "المالك",
+      "admin": "مدير النظام",
+      "doctor": "طبيب",
+      "assistant": "مساعد",
+      "receptionist": "موظف استقبال",
+      "accountant": "محاسب"
+    },
+    "users_count": "{{count}} مستخدم",
+    "owner_locked": "دور المالك يمتلك كل الصلاحيات دائمًا ولا يمكن تعديله.",
+    "saved": "تم حفظ الصلاحيات",
+    "created": "تم إنشاء الدور",
+    "deleted": "تم حذف الدور",
+    "delete_role": "حذف الدور",
+    "delete_confirm": "هل تريد حذف الدور «{{name}}»؟ لا يمكن التراجع عن هذا الإجراء.",
+    "resource": "المورد",
+    "scope": "النطاق",
+    "scope_all": "كل السجلات",
+    "scope_own": "السجلات الخاصة فقط",
+    "scope_summary": "ملخص فقط",
+    "scope_financial": "المالية فقط",
+    "not_applicable": "—",
+    "granted_count": "{{granted}} من {{total}} صلاحية ممنوحة",
+    "system_role": "دور نظامي",
+    "custom_role": "دور مخصص"
   },
   "settings": {
     "title": "الإعدادات",
@@ -153,5 +191,34 @@
   },
   "messages": {
     "user_created": "تم إنشاء المستخدم بنجاح"
+  },
+  "resources": {
+    "organization": "المنشأة",
+    "branches": "الفروع",
+    "users": "المستخدمون",
+    "roles": "الأدوار",
+    "patients": "المرضى",
+    "appointments": "المواعيد",
+    "encounters": "الزيارات",
+    "dental_chart": "مخطط الأسنان",
+    "treatment_plans": "خطط العلاج",
+    "services": "الخدمات",
+    "invoices": "الفواتير",
+    "payments": "المدفوعات",
+    "documents": "المستندات",
+    "messages": "الرسائل",
+    "segmentation": "التقسيم",
+    "reports": "التقارير",
+    "audit_logs": "سجل التدقيق"
+  },
+  "actions": {
+    "read": "قراءة",
+    "write": "كتابة",
+    "create": "إنشاء",
+    "update": "تعديل",
+    "delete": "حذف",
+    "refund": "استرداد",
+    "upload": "رفع",
+    "send": "إرسال"
   }
 }

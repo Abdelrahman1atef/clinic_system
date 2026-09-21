@@ -30,9 +30,12 @@ describe('client locale catalogues (FR-019, FR-021)', () => {
   });
 
   it('has no empty strings', () => {
+    const valueAt = (obj: unknown, dotted: string) =>
+      dotted.split('.').reduce<unknown>((acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined), obj);
     const empty = [...flatten(en), ...flatten(ar)].filter((k) => {
-      const [g, n] = k.split('.');
-      return !(en as any)[g]?.[n]?.trim() || !(ar as any)[g]?.[n]?.trim();
+      const e = valueAt(en, k);
+      const a = valueAt(ar, k);
+      return typeof e !== 'string' || !e.trim() || typeof a !== 'string' || !a.trim();
     });
     expect(empty).toEqual([]);
   });

@@ -1,11 +1,13 @@
 import type { LucideIcon } from 'lucide-react';
-import { LayoutDashboard, Settings, UserCog, Users } from 'lucide-react';
+import { LayoutDashboard, Settings, ShieldCheck, UserCog, Users } from 'lucide-react';
 
 export interface NavItem {
   to: string;
   labelKey: string;
   icon: LucideIcon;
   end?: boolean;
+  /** Any of these `resource:action` grants shows the item; omitted = always visible (spec §20). */
+  permissions?: string[];
 }
 
 export interface NavSection {
@@ -13,20 +15,27 @@ export interface NavSection {
   items: NavItem[];
 }
 
-/** Sidebar navigation. Later modules append items here; the Sidebar renders whatever it finds. */
+/** Sidebar navigation. Later modules append items here; the Sidebar renders what the user may use. */
 export const NAV_SECTIONS: NavSection[] = [
   {
     labelKey: 'nav.main',
     items: [
       { to: '/dashboard', labelKey: 'common.dashboard', icon: LayoutDashboard, end: true },
-      { to: '/patients', labelKey: 'common.patients', icon: Users },
+      { to: '/patients', labelKey: 'common.patients', icon: Users, permissions: ['patients:read'] },
     ],
   },
   {
     labelKey: 'nav.administration',
     items: [
-      { to: '/admin/users', labelKey: 'common.users_management', icon: UserCog },
-      { to: '/admin/org', labelKey: 'common.settings', icon: Settings },
+      { to: '/admin/users', labelKey: 'common.users_management', icon: UserCog, permissions: ['users:read'] },
+      { to: '/admin/roles', labelKey: 'common.roles_management', icon: ShieldCheck, permissions: ['roles:read'] },
+      { to: '/admin/org', labelKey: 'common.settings', icon: Settings, permissions: ['organization:read'] },
     ],
   },
 ];
+
+/** Sections and items the given grants allow (sections with no visible item disappear). */
+export const visibleSections = (canAny: (pairs: string[]) => boolean): NavSection[] =>
+  NAV_SECTIONS.map((section) => ({ ...section, items: section.items.filter((item) => !item.permissions || canAny(item.permissions)) })).filter(
+    (section) => section.items.length > 0
+  );

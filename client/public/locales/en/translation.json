@@ -39,7 +39,9 @@
     "delete": "Delete",
     "confirm": "Confirm",
     "open_menu": "Open menu",
-    "no_results": "No results"
+    "no_results": "No results",
+    "access_denied": "You do not have access to this page",
+    "roles_management": "Roles"
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
@@ -117,13 +119,49 @@
     "status_inactive": "Inactive",
     "status_suspended": "Suspended",
     "add_user_title": "Add a new user",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "roles": "Roles",
+    "edit_roles": "Edit roles",
+    "edit_roles_title": "Edit roles for {{name}}",
+    "roles_required": "At least one role is required",
+    "roles_saved": "Roles updated",
+    "no_roles": "No roles"
   },
   "roles": {
-    "title": "Roles & Permissions",
-    "add_role": "Add Role",
-    "role_name": "Role Name",
-    "permissions": "Permissions"
+    "title": "Roles & permissions",
+    "add_role": "New role",
+    "role_name": "Role name",
+    "permissions": "Permissions",
+    "new_role_title": "Create a custom role",
+    "slug": "Slug",
+    "slug_hint": "Lowercase letters, numbers and underscores",
+    "description": "Description",
+    "select_role": "Role",
+    "system": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "doctor": "Doctor",
+      "assistant": "Assistant",
+      "receptionist": "Receptionist",
+      "accountant": "Accountant"
+    },
+    "users_count": "{{count}} users",
+    "owner_locked": "The owner role always has every permission and cannot be edited.",
+    "saved": "Permissions saved",
+    "created": "Role created",
+    "deleted": "Role deleted",
+    "delete_role": "Delete role",
+    "delete_confirm": "Delete the role \"{{name}}\"? This cannot be undone.",
+    "resource": "Resource",
+    "scope": "Scope",
+    "scope_all": "All records",
+    "scope_own": "Own records only",
+    "scope_summary": "Summary only",
+    "scope_financial": "Financial only",
+    "not_applicable": "n/a",
+    "granted_count": "{{granted}} of {{total}} permissions granted",
+    "system_role": "System role",
+    "custom_role": "Custom role"
   },
   "settings": {
     "title": "Settings",
@@ -153,5 +191,34 @@
   },
   "messages": {
     "user_created": "User created successfully"
+  },
+  "resources": {
+    "organization": "Organization",
+    "branches": "Branches",
+    "users": "Users",
+    "roles": "Roles",
+    "patients": "Patients",
+    "appointments": "Appointments",
+    "encounters": "Encounters",
+    "dental_chart": "Dental chart",
+    "treatment_plans": "Treatment plans",
+    "services": "Services",
+    "invoices": "Invoices",
+    "payments": "Payments",
+    "documents": "Documents",
+    "messages": "Messages",
+    "segmentation": "Segmentation",
+    "reports": "Reports",
+    "audit_logs": "Audit logs"
+  },
+  "actions": {
+    "read": "Read",
+    "write": "Write",
+    "create": "Create",
+    "update": "Update",
+    "delete": "Delete",
+    "refund": "Refund",
+    "upload": "Upload",
+    "send": "Send"
   }
 }
