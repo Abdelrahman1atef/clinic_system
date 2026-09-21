@@ -1,5 +1,5 @@
 export { cn } from './cn';
-export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from './Button';
+export { Button, buttonClassName, type ButtonProps, type ButtonVariant, type ButtonSize } from './Button';
 export { Input, type InputProps, controlClasses } from './Input';
 export { Select, type SelectProps, type SelectOption } from './Select';
 export { Textarea, type TextareaProps } from './Textarea';

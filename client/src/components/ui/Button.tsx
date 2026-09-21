@@ -38,6 +38,10 @@ const iconSizes: Record<Size, string> = {
   sm: 'w-8 h-8 p-0',
 };
 
+/** Class recipe for elements that must look like a button (e.g. router links) without nesting interactives. */
+export const buttonClassName = ({ variant = 'primary', size = 'md', iconOnly = false, className = '' }: { variant?: Variant; size?: Size; iconOnly?: boolean; className?: string } = {}) =>
+  cn(base, variants[variant], iconOnly ? iconSizes[size] : sizes[size], className);
+
 export const Button = ({
   children,
   variant = 'primary',

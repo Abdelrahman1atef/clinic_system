@@ -1,13 +1,11 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import * as patientsApi from '../api/patients';
 import { useFieldErrors } from '../hooks/useFieldErrors';
-import { Input } from '../components/ui/Input';
-import { Select } from '../components/ui/Select';
-import { Button } from '../components/ui/Button';
-import { Alert } from '../components/ui/Alert';
+import { Alert, Button, Card, Input, PageHeader, Select } from '../components/ui';
 
 type Gender = 'male' | 'female' | 'other';
 
@@ -55,21 +53,26 @@ export default function AddPatient() {
   };
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">{t('add_patient.title')}</h1>
-        <Button variant="secondary" onClick={() => navigate(-1)}>{t('common.cancel')}</Button>
-      </div>
+    <div className="mx-auto max-w-3xl">
+      <PageHeader
+        title={t('add_patient.title')}
+        icon={<UserPlus />}
+        actions={
+          <Button variant="secondary" onClick={() => navigate(-1)}>
+            {t('common.cancel')}
+          </Button>
+        }
+      />
 
-      <div className="bg-white rounded-lg shadow p-6">
-        <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+      <Card>
+        <form onSubmit={handleSubmit} className="space-y-ds-6" noValidate>
           {banner && <Alert variant="error">{banner}</Alert>}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-2">
             <Input required label={t('add_patient.first_name')} name="first_name" value={formData.first_name} error={fieldErrors.first_name} onChange={handleChange} />
             <Input required label={t('add_patient.last_name')} name="last_name" value={formData.last_name} error={fieldErrors.last_name} onChange={handleChange} />
-            <Input required type="tel" label={t('add_patient.phone')} name="phone" value={formData.phone} error={fieldErrors.phone} onChange={handleChange} />
-            <Input type="email" label={t('add_patient.email')} name="email" value={formData.email} error={fieldErrors.email} onChange={handleChange} />
+            <Input required type="tel" dir="ltr" label={t('add_patient.phone')} name="phone" value={formData.phone} error={fieldErrors.phone} onChange={handleChange} />
+            <Input type="email" dir="ltr" label={t('add_patient.email')} name="email" value={formData.email} error={fieldErrors.email} onChange={handleChange} />
             <Input type="date" label={t('add_patient.dob')} name="date_of_birth" value={formData.date_of_birth} error={fieldErrors.date_of_birth} onChange={handleChange} />
             <Select
               label={t('add_patient.gender')}
@@ -85,11 +88,13 @@ export default function AddPatient() {
             />
           </div>
 
-          <div className="flex justify-end pt-4">
-            <Button type="submit" isLoading={loading}>{t('add_patient.submit')}</Button>
+          <div className="flex justify-end border-t border-border pt-ds-5">
+            <Button type="submit" isLoading={loading}>
+              {t('add_patient.submit')}
+            </Button>
           </div>
         </form>
-      </div>
+      </Card>
     </div>
   );
 }

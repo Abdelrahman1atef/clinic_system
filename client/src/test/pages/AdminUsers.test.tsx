@@ -1,0 +1,64 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import AdminUsers from '../../pages/AdminUsers';
+import * as usersApi from '../../api/users';
+import { ToastProvider } from '../../components/ui/Toast';
+import { renderPage } from '../render';
+import { makeApiError } from '../mocks/api';
+
+vi.mock('../../api/users');
+
+const users: usersApi.User[] = [
+  { id: 'u1', email: 'admin@clinic.com', first_name: 'Admin', last_name: 'User', is_provider: false, status: 'active', created_at: '2026-09-01' },
+  { id: 'u2', email: 'dina@clinic.com', first_name: 'Dina', last_name: 'Ahmed', is_provider: true, status: 'inactive', created_at: '2026-09-02' },
+];
+
+const renderUsers = () => renderPage(<ToastProvider><AdminUsers /></ToastProvider>, { route: '/admin/users', path: '/admin/users' });
+
+describe('<AdminUsers>', () => {
+  beforeEach(() => {
+    vi.mocked(usersApi.list).mockReset();
+    vi.mocked(usersApi.create).mockReset();
+    vi.mocked(usersApi.list).mockResolvedValue(users);
+  });
+
+  it('lists users with status badges and role labels', async () => {
+    renderUsers();
+    expect(await screen.findByText('Admin User')).toBeInTheDocument();
+    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.getByText('Inactive')).toBeInTheDocument();
+    expect(screen.getByText('Provider')).toBeInTheDocument();
+    expect(screen.getByText('Staff')).toBeInTheDocument();
+  });
+
+  it('opens the add-user form in a modal and shows validation errors inside it', async () => {
+    vi.mocked(usersApi.create).mockRejectedValue(makeApiError(400, 'Validation failed', { password: 'Password must contain upper and lower case letters and a number' }));
+    renderUsers();
+    await screen.findByText('Admin User');
+    await userEvent.click(screen.getByRole('button', { name: 'Add User' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAccessibleName('Add a new user');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    expect(await within(dialog).findByText('Validation failed')).toBeInTheDocument();
+    expect(within(dialog).getByText(/upper and lower case/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Password/)).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('closes the modal, shows a toast and refreshes the list on success', async () => {
+    vi.mocked(usersApi.create).mockResolvedValue({ ...users[0], id: 'u3', email: 'new@clinic.com', first_name: 'New', last_name: 'Person' });
+    renderUsers();
+    await screen.findByText('Admin User');
+    await userEvent.click(screen.getByRole('button', { name: 'Add User' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText(/First Name/), 'New');
+    await userEvent.type(within(dialog).getByLabelText(/Last Name/), 'Person');
+    await userEvent.type(within(dialog).getByLabelText(/Email/), 'new@clinic.com');
+    await userEvent.type(within(dialog).getByLabelText(/^Password/), 'Strong123');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(usersApi.create).toHaveBeenCalledWith(expect.objectContaining({ email: 'new@clinic.com', organization_id: 'org1', branch_id: 'br1' })));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('User created successfully')).toBeInTheDocument();
+    expect(usersApi.list).toHaveBeenCalledTimes(2);
+  });
+});

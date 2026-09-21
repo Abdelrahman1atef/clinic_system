@@ -8,7 +8,7 @@ import path from 'node:path';
  * forbidden outside src/styles/. Pages join the scan once they are migrated.
  */
 const SCAN_LAYOUT = true; // the shell (layout/) is built on tokens
-const SCAN_PAGES = false; // flipped once the screens are recomposed (US4, T059)
+const SCAN_PAGES = true; // screens are recomposed on the kit (US4)
 
 const srcDir = path.resolve(__dirname, '..');
 const roots = ['components/ui', ...(SCAN_LAYOUT ? ['layout'] : []), ...(SCAN_PAGES ? ['pages'] : [])];

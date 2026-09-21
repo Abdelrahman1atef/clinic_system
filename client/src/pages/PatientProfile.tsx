@@ -1,10 +1,37 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Phone, Mail, Calendar, User, Clock } from 'lucide-react';
+import { Calendar, CalendarX2, Mail, Phone, Tag, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
-import { Alert } from '../components/ui/Alert';
+import {
+  Alert,
+  Avatar,
+  Badge,
+  DetailCard,
+  DetailRow,
+  EmptyState,
+  PageHeader,
+  Skeleton,
+  Timeline,
+  TimelineItem,
+  type TimelineMarker,
+} from '../components/ui';
+
+const markerFor = (status: string): TimelineMarker => {
+  switch (status) {
+    case 'completed':
+      return 'success';
+    case 'scheduled':
+    case 'confirmed':
+      return 'info';
+    case 'cancelled':
+    case 'no_show':
+      return 'danger';
+    default:
+      return 'warning';
+  }
+};
 
 export default function PatientProfile() {
   const { id } = useParams();
@@ -23,76 +50,82 @@ export default function PatientProfile() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  if (loading) return <div className="p-6">{t('common.loading')}</div>;
-  if (error) return <div className="p-6"><Alert variant="error">{error}</Alert></div>;
-  if (!patient) return <div className="p-6">{t('patient_profile.not_found')}</div>;
+  if (loading) {
+    return (
+      <div className="space-y-ds-4">
+        <span className="sr-only">{t('common.loading')}</span>
+        <Skeleton variant="block" />
+        <Skeleton variant="block" />
+      </div>
+    );
+  }
+  if (error) return <Alert variant="error">{error}</Alert>;
+  if (!patient) return <EmptyState icon={<User />} title={t('patient_profile.not_found')} />;
+
+  const fullName = `${patient.first_name} ${patient.last_name}`;
 
   return (
-    <div className="p-6 max-w-6xl mx-auto flex flex-col md:flex-row gap-6">
-      {/* Sidebar: Summary Card */}
-      <div className="w-full md:w-1/3">
-        <div className="bg-white rounded-lg shadow overflow-hidden">
-          <div className="bg-blue-600 p-6 text-white text-center">
-            <div className="w-24 h-24 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4">
-              <User size={40} />
-            </div>
-            <h2 className="text-xl font-bold">{patient.first_name} {patient.last_name}</h2>
-            <p className="text-blue-100">{patient.patient_number}</p>
-          </div>
-          <div className="p-6 space-y-4">
-            <div className="flex items-center text-gray-600"><Phone size={18} className="me-3" />{patient.phone}</div>
-            <div className="flex items-center text-gray-600"><Mail size={18} className="me-3" />{patient.email || t('patient_profile.na')}</div>
-            <div className="flex items-center text-gray-600">
-              <Calendar size={18} className="me-3" />
-              {patient.date_of_birth ? new Date(patient.date_of_birth).toLocaleDateString() : t('patient_profile.na')}
-            </div>
-            <hr />
-            <div>
-              <h3 className="text-sm font-medium text-gray-500 uppercase">{t('patient_profile.tags')}</h3>
-              <div className="flex flex-wrap gap-2 mt-2">
-                {patient.tags?.length ? (
-                  patient.tags.map((tag) => (
-                    <span key={tag} className="bg-gray-100 text-gray-600 text-xs px-2 py-1 rounded">{tag}</span>
-                  ))
-                ) : (
-                  <span className="text-xs text-gray-400">{t('patient_profile.no_tags')}</span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+    <div>
+      <PageHeader title={fullName} icon={<User />} actions={<Badge variant="primary" size="lg">{patient.patient_number}</Badge>} />
 
-      {/* Main Content: Timeline */}
-      <div className="w-full md:w-2/3">
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-bold mb-6">{t('patient_profile.timeline')}</h2>
-          <div className="space-y-6">
-            <h3 className="font-semibold border-b pb-2">{t('patient_profile.recent_appointments')}</h3>
-            {!patient.appointments?.length ? (
-              <p className="text-gray-500 text-sm">{t('patient_profile.no_appointments')}</p>
-            ) : (
-              <div className="space-y-4">
-                {patient.appointments.map((apt) => (
-                  <div key={apt.id} className="flex gap-4 border-s-2 border-blue-500 ps-4">
-                    <div className="bg-blue-50 text-blue-700 p-2 rounded flex flex-col items-center justify-center min-w-[80px]">
-                      <span className="text-xs font-bold">{new Date(apt.date).toLocaleDateString(undefined, { month: 'short' })}</span>
-                      <span className="text-xl font-bold">{new Date(apt.date).getDate()}</span>
-                    </div>
-                    <div>
-                      <h4 className="font-medium">{apt.type.replace('_', ' ').toUpperCase()}</h4>
-                      <p className="text-sm text-gray-500 flex items-center mt-1">
-                        <Clock size={14} className="me-1" /> {apt.start_time} - {apt.end_time}
-                      </p>
-                      <p className="text-sm mt-1">
-                        <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">{apt.status}</span>
-                      </p>
-                    </div>
+      <div className="grid gap-ds-6 md:grid-cols-3">
+        <div className="md:col-span-1">
+          <DetailCard>
+            <div className="flex flex-col items-center gap-ds-3 text-center md:col-span-2">
+              <Avatar name={fullName} size="lg" />
+              <p className="text-md text-text-secondary tabular-nums" dir="ltr">
+                {patient.patient_number}
+              </p>
+            </div>
+            <DetailRow label={t('add_patient.phone')} icon={<Phone />} value={<span dir="ltr">{patient.phone}</span>} full />
+            <DetailRow label={t('add_patient.email')} icon={<Mail />} value={patient.email || t('patient_profile.na')} full />
+            <DetailRow
+              label={t('add_patient.dob')}
+              icon={<Calendar />}
+              value={patient.date_of_birth ? new Date(patient.date_of_birth).toLocaleDateString() : t('patient_profile.na')}
+              full
+            />
+            <DetailRow
+              label={t('patient_profile.tags')}
+              icon={<Tag />}
+              full
+              value={
+                patient.tags?.length ? (
+                  <div className="flex flex-wrap gap-ds-1">
+                    {patient.tags.map((tag) => (
+                      <Badge key={tag}>{tag}</Badge>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                ) : (
+                  <span className="text-text-faint">{t('patient_profile.no_tags')}</span>
+                )
+              }
+            />
+          </DetailCard>
+        </div>
+
+        <div className="md:col-span-2">
+          <DetailCard title={t('patient_profile.timeline')}>
+            <div className="md:col-span-2">
+              <h3 className="mb-ds-4 border-b border-border pb-ds-2 text-md font-semibold text-text">{t('patient_profile.recent_appointments')}</h3>
+              {!patient.appointments?.length ? (
+                <EmptyState icon={<CalendarX2 />} title={t('patient_profile.no_appointments')} className="py-ds-6" />
+              ) : (
+                <Timeline>
+                  {patient.appointments.map((apt) => (
+                    <TimelineItem key={apt.id} marker={markerFor(apt.status)} date={new Date(apt.date).toLocaleDateString()} title={apt.type.replace('_', ' ').toUpperCase()}>
+                      <span dir="ltr">
+                        {apt.start_time} - {apt.end_time}
+                      </span>
+                      <Badge className="ms-ds-2" variant={markerFor(apt.status) === 'danger' ? 'danger' : markerFor(apt.status) === 'success' ? 'success' : 'info'}>
+                        {apt.status}
+                      </Badge>
+                    </TimelineItem>
+                  ))}
+                </Timeline>
+              )}
+            </div>
+          </DetailCard>
         </div>
       </div>
     </div>

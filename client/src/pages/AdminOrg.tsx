@@ -1,12 +1,11 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Building2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import * as organizationsApi from '../api/organizations';
 import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
-import { Input } from '../components/ui/Input';
-import { Button } from '../components/ui/Button';
-import { Alert } from '../components/ui/Alert';
+import { Alert, Button, Card, Input, PageHeader, Skeleton } from '../components/ui';
 
 export default function AdminOrg() {
   const { user } = useAuth();
@@ -39,7 +38,11 @@ export default function AdminOrg() {
     setSuccess(null);
     setSaving(true);
     try {
-      const updated = await organizationsApi.update(user.organization_id, { name: org.name, email: org.email ?? undefined, phone: org.phone ?? undefined });
+      const updated = await organizationsApi.update(user.organization_id, {
+        name: org.name,
+        email: org.email ?? undefined,
+        phone: org.phone ?? undefined,
+      });
       setOrg(updated);
       setSuccess(t('organization.saved'));
     } catch (err) {
@@ -49,24 +52,39 @@ export default function AdminOrg() {
     }
   };
 
-  if (loadError && !org) return <div className="p-6"><Alert variant="error">{loadError}</Alert></div>;
-  if (!org) return <div className="p-6">{t('common.loading')}</div>;
-
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold mb-6">{t('organization.title')}</h1>
+    <div className="mx-auto max-w-2xl">
+      <PageHeader title={t('organization.title')} icon={<Building2 />} />
 
-      <div className="bg-white rounded-lg shadow p-6 max-w-2xl">
-        <form onSubmit={handleSave} className="space-y-6" noValidate>
-          {banner && <Alert variant="error">{banner}</Alert>}
-          {success && <Alert variant="success">{success}</Alert>}
+      {loadError && !org && <Alert variant="error">{loadError}</Alert>}
+      {!org && !loadError && (
+        <Card>
+          <span className="sr-only">{t('common.loading')}</span>
+          <div className="space-y-ds-4" aria-hidden="true">
+            <Skeleton />
+            <Skeleton />
+            <Skeleton />
+          </div>
+        </Card>
+      )}
 
-          <Input required name="name" label={t('organization.name')} value={org.name || ''} error={fieldErrors.name} onChange={handleChange} />
-          <Input type="email" name="email" label={t('organization.email')} value={org.email || ''} error={fieldErrors.email} onChange={handleChange} />
-          <Input name="phone" label={t('organization.phone')} value={org.phone || ''} error={fieldErrors.phone} onChange={handleChange} />
-          <Button type="submit" isLoading={saving}>{t('common.save')}</Button>
-        </form>
-      </div>
+      {org && (
+        <Card>
+          <form onSubmit={handleSave} className="space-y-ds-5" noValidate>
+            {banner && <Alert variant="error">{banner}</Alert>}
+            {success && <Alert variant="success">{success}</Alert>}
+
+            <Input required name="name" label={t('organization.name')} value={org.name || ''} error={fieldErrors.name} onChange={handleChange} />
+            <Input type="email" dir="ltr" name="email" label={t('organization.email')} value={org.email || ''} error={fieldErrors.email} onChange={handleChange} />
+            <Input dir="ltr" name="phone" label={t('organization.phone')} value={org.phone || ''} error={fieldErrors.phone} onChange={handleChange} />
+            <div className="flex justify-end border-t border-border pt-ds-5">
+              <Button type="submit" isLoading={saving}>
+                {t('common.save')}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
     </div>
   );
 }
