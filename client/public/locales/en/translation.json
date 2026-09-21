@@ -25,7 +25,21 @@
     "required_field": "Please fill out this field.",
     "refresh_page": "Refresh Page",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "close": "Close",
+    "dismiss": "Dismiss",
+    "previous": "Previous",
+    "next": "Next",
+    "first_page": "First page",
+    "last_page": "Last page",
+    "page_of": "Page {{page}} of {{pageCount}}",
+    "actions": "Actions",
+    "view": "View",
+    "edit": "Edit",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "open_menu": "Open menu",
+    "no_results": "No results"
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
@@ -37,7 +51,10 @@
     "welcome": "Welcome back",
     "welcome_nav": "Welcome",
     "today_appointments": "Today's Appointments",
-    "new_patients": "New Patients"
+    "new_patients": "New Patients",
+    "checked_in": "Checked-in",
+    "today_revenue": "Today's Revenue",
+    "placeholder_hint": "Available once the module ships"
   },
   "organization": {
     "title": "Organization Settings",
@@ -98,7 +115,9 @@
     "last_name": "Last Name",
     "status_active": "Active",
     "status_inactive": "Inactive",
-    "status_suspended": "Suspended"
+    "status_suspended": "Suspended",
+    "add_user_title": "Add a new user",
+    "cancel": "Cancel"
   },
   "roles": {
     "title": "Roles & Permissions",
@@ -123,5 +142,16 @@
     "female": "Female",
     "other": "Other",
     "submit": "Register Patient"
+  },
+  "nav": {
+    "main": "Main",
+    "administration": "Administration"
+  },
+  "gallery": {
+    "title": "Component gallery",
+    "subtitle": "Every design-system primitive in every variant — developer reference"
+  },
+  "messages": {
+    "user_created": "User created successfully"
   }
 }

@@ -1,23 +1,40 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { X } from 'lucide-react';
+import { cn } from './cn';
+import { Button } from './Button';
+
+export type AlertVariant = 'error' | 'success' | 'info' | 'warning';
 
 export interface AlertProps {
-  variant: 'error' | 'success' | 'info';
+  variant: AlertVariant;
   children: ReactNode;
   className?: string;
+  /** When provided, renders a dismiss button at the logical end. */
+  onDismiss?: () => void;
 }
 
-const styles: Record<AlertProps['variant'], string> = {
-  error: 'bg-red-50 text-red-700 border-red-200',
-  success: 'bg-green-50 text-green-700 border-green-200',
-  info: 'bg-blue-50 text-blue-700 border-blue-200',
+const styles: Record<AlertVariant, string> = {
+  error: 'bg-danger-bg text-danger-text border-danger-bg',
+  success: 'bg-success-bg text-success-text border-success-bg',
+  info: 'bg-info-bg text-info-text border-info-bg',
+  warning: 'bg-warning-bg text-warning-text border-warning-bg',
 };
 
-/** Inline banner used for form summaries, page-level errors and success notices. */
-export const Alert = ({ variant, children, className = '' }: AlertProps) => (
-  <div
-    role={variant === 'error' ? 'alert' : 'status'}
-    className={`border rounded-md p-3 text-sm ${styles[variant]} ${className}`}
-  >
-    {children}
-  </div>
-);
+/** Inline banner for form summaries, page-level errors and success notices (reference: .auth-alert). */
+export const Alert = ({ variant, children, className = '', onDismiss }: AlertProps) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      role={variant === 'error' ? 'alert' : 'status'}
+      className={cn('flex items-start gap-ds-2 rounded-sm border p-ds-3 text-md', styles[variant], className)}
+    >
+      <div className="min-w-0 flex-1">{children}</div>
+      {onDismiss && (
+        <Button variant="ghost" size="sm" iconOnly aria-label={t('common.dismiss')} onClick={onDismiss} className="-me-1 -mt-1 text-current">
+          <X className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      )}
+    </div>
+  );
+};

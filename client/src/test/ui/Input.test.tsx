@@ -21,6 +21,15 @@ describe('<Input>', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('links hint and error to the control through aria-describedby', () => {
+    render(<Input label="Phone" name="phone" hint="Include the country code" error="Phone is required" />);
+    const input = screen.getByRole('textbox');
+    const described = input.getAttribute('aria-describedby') ?? '';
+    expect(described).toContain('phone-hint');
+    expect(described).toContain('phone-error');
+    expect(screen.getByText('Include the country code')).toBeInTheDocument();
+  });
+
   it('localises the label passed in Arabic and the required message', async () => {
     await switchLanguage('ar');
     render(<Input label={t('add_patient.phone')} name="phone" required />);

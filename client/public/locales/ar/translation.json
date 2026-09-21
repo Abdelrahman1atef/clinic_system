@@ -25,7 +25,21 @@
     "required_field": "يرجى ملء هذا الحقل.",
     "refresh_page": "تحديث الصفحة",
     "yes": "نعم",
-    "no": "لا"
+    "no": "لا",
+    "close": "إغلاق",
+    "dismiss": "تجاهل",
+    "previous": "السابق",
+    "next": "التالي",
+    "first_page": "الصفحة الأولى",
+    "last_page": "الصفحة الأخيرة",
+    "page_of": "صفحة {{page}} من {{pageCount}}",
+    "actions": "إجراءات",
+    "view": "عرض",
+    "edit": "تعديل",
+    "delete": "حذف",
+    "confirm": "تأكيد",
+    "open_menu": "افتح القائمة",
+    "no_results": "لا توجد نتائج"
   },
   "errors": {
     "something_went_wrong": "حدث خطأ ما",
@@ -37,7 +51,10 @@
     "welcome": "مرحباً بعودتك",
     "welcome_nav": "مرحباً",
     "today_appointments": "مواعيد اليوم",
-    "new_patients": "المرضى الجدد"
+    "new_patients": "المرضى الجدد",
+    "checked_in": "تم تسجيل الوصول",
+    "today_revenue": "إيرادات اليوم",
+    "placeholder_hint": "يتوفر عند إطلاق الوحدة"
   },
   "organization": {
     "title": "إعدادات المؤسسة",
@@ -98,7 +115,9 @@
     "last_name": "اسم العائلة",
     "status_active": "نشط",
     "status_inactive": "غير نشط",
-    "status_suspended": "موقوف"
+    "status_suspended": "موقوف",
+    "add_user_title": "إضافة مستخدم جديد",
+    "cancel": "إلغاء"
   },
   "roles": {
     "title": "الأدوار والصلاحيات",
@@ -123,5 +142,16 @@
     "female": "أنثى",
     "other": "أخرى",
     "submit": "تسجيل المريض"
+  },
+  "nav": {
+    "main": "الرئيسية",
+    "administration": "الإدارة"
+  },
+  "gallery": {
+    "title": "معرض المكونات",
+    "subtitle": "كل عناصر نظام التصميم بجميع أشكالها — مرجع للمطورين"
+  },
+  "messages": {
+    "user_created": "تم إنشاء المستخدم بنجاح"
   }
 }

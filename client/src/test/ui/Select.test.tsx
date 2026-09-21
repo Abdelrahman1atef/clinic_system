@@ -37,6 +37,16 @@ describe('<Select>', () => {
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('female');
   });
 
+  it('renders a chevron at the logical end and links hint/error via aria-describedby', () => {
+    const { container } = render(<Select name="g" label="Gender" options={options} hint="Pick one" error="Gender has an invalid value" defaultValue="male" />);
+    const chevron = container.querySelector('svg');
+    expect(chevron).not.toBeNull();
+    expect(chevron!.getAttribute('class') ?? '').toMatch(/\bend-3\b/); // logical position: flips in RTL without a rotate
+    const described = screen.getByRole('combobox').getAttribute('aria-describedby') ?? '';
+    expect(described).toContain('g-hint');
+    expect(described).toContain('g-error');
+  });
+
   it('uses the Arabic required-field message under ar', async () => {
     await switchLanguage('ar');
     render(<Select name="g" options={options} required defaultValue="" />);

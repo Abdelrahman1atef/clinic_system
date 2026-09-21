@@ -1,0 +1,67 @@
+/*
+  Design-system effects that Tailwind utilities cannot express as classes.
+  Token-driven; shared by the kit and layouts (not per-page CSS).
+*/
+@layer components {
+  /* Ticket perforation along the top edge (auth card). */
+  .perforated-top::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    height: 8px;
+    background-image: radial-gradient(circle at center, var(--color-bg) 3px, transparent 3.5px);
+    background-size: 8px 8px;
+    background-repeat: repeat-x;
+    background-position: center;
+    border-bottom: 1px dashed var(--color-border);
+    pointer-events: none;
+  }
+
+  /* Soft radial tint behind the auth card. */
+  .auth-backdrop {
+    background: radial-gradient(circle at 50% 30%, var(--color-primary-light) 0%, var(--color-bg) 100%);
+  }
+
+  /* The card "prints" on load. */
+  .ticket-print {
+    animation: ticket-print 0.7s var(--ease-ds) both;
+  }
+
+  /* Active sidebar item: 3px bar on the logical start edge (flips in RTL). */
+  .inset-bar-start {
+    box-shadow: inset 3px 0 0 var(--color-primary);
+  }
+
+  [dir='rtl'] .inset-bar-start {
+    box-shadow: inset -3px 0 0 var(--color-primary);
+  }
+}
+
+@keyframes ticket-print {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-print {
+    animation: none;
+  }
+}

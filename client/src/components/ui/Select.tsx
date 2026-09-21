@@ -1,5 +1,9 @@
 import React, { type SelectHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronDown } from 'lucide-react';
+import { cn } from './cn';
+import { FormField, describedBy } from './FormField';
+import { controlClasses } from './Input';
 
 export interface SelectOption {
   value: string;
@@ -9,6 +13,7 @@ export interface SelectOption {
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
+  hint?: string;
   error?: string;
   /** Rendered as a disabled first option when provided. */
   placeholder?: string;
@@ -16,11 +21,11 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 /**
- * Design-system drop-down. Native <select> so RTL, keyboard navigation and
- * accessibility behave like the platform; styled to match <Input>.
+ * Design-system drop-down: native <select> (RTL, keyboard and a11y for free)
+ * with a custom chevron that mirrors in RTL (reference: .form-select).
  */
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, error, placeholder, options, className = '', required, id, name, onInput, ...props }, ref) => {
+  ({ label, hint, error, placeholder, options, className = '', required, id, name, onInput, ...props }, ref) => {
     const { t } = useTranslation();
     const selectId = id ?? name;
 
@@ -34,38 +39,37 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     };
 
     return (
-      <div className="w-full">
-        {label && (
-          <label htmlFor={selectId} className="block text-sm font-medium text-gray-700 mb-1">
-            {label} {required && <span className="text-red-500" aria-hidden="true">*</span>}
-          </label>
-        )}
-        <select
-          ref={ref}
-          id={selectId}
-          name={name}
-          required={required}
-          aria-invalid={error ? true : undefined}
-          onInvalid={handleInvalid}
-          onInput={handleInput}
-          className={`mt-1 block w-full border ${
-            error ? 'border-red-500' : 'border-gray-300'
-          } rounded-md shadow-sm py-2 px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm ${className}`}
-          {...props}
-        >
-          {placeholder && (
-            <option value="" disabled>
-              {placeholder}
-            </option>
-          )}
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        {error && <p className="mt-1 text-sm text-red-500" role="alert">{error}</p>}
-      </div>
+      <FormField htmlFor={selectId} label={label} hint={hint} error={error} required={required}>
+        <div className="relative">
+          <select
+            ref={ref}
+            id={selectId}
+            name={name}
+            required={required}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy(selectId, hint, error)}
+            onInvalid={handleInvalid}
+            onInput={handleInput}
+            className={cn(controlClasses, 'appearance-none pe-9', className)}
+            {...props}
+          >
+            {placeholder && (
+              <option value="" disabled>
+                {placeholder}
+              </option>
+            )}
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary"
+            aria-hidden="true"
+          />
+        </div>
+      </FormField>
     );
   }
 );

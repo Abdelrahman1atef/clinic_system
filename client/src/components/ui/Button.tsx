@@ -1,55 +1,80 @@
-import React, { type ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes } from 'react';
+import { cn } from './cn';
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type Size = 'md' | 'sm';
+
+interface BaseProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: Variant;
+  size?: Size;
   isLoading?: boolean;
 }
 
-export const Button: React.FC<ButtonProps> = ({
+/** Icon-only buttons have no visible text, so an accessible name is mandatory. */
+type IconOnlyProps = BaseProps & { iconOnly: true; 'aria-label': string };
+type TextProps = BaseProps & { iconOnly?: false };
+
+export type ButtonProps = IconOnlyProps | TextProps;
+
+const base =
+  'inline-flex items-center justify-center gap-ds-2 rounded-sm font-semibold leading-[1.35] transition duration-base ease-ds ' +
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ' +
+  'disabled:opacity-50 disabled:cursor-not-allowed';
+
+const variants: Record<Variant, string> = {
+  primary: 'bg-primary text-white shadow-primary hover:bg-primary-hover',
+  secondary: 'bg-surface text-text border border-border hover:bg-table-header',
+  danger: 'bg-transparent text-danger border border-transparent hover:bg-danger-bg hover:text-danger-text',
+  ghost: 'bg-transparent text-text-secondary hover:bg-table-header hover:text-text',
+};
+
+const sizes: Record<Size, string> = {
+  md: 'px-ds-5 py-[10px] text-md',
+  sm: 'px-ds-3 py-[6px] text-sm',
+};
+
+const iconSizes: Record<Size, string> = {
+  md: 'w-10 h-10 p-0',
+  sm: 'w-8 h-8 p-0',
+};
+
+export const Button = ({
   children,
   variant = 'primary',
+  size = 'md',
+  iconOnly = false,
   isLoading,
   className = '',
   disabled,
   type = 'button',
   ...props
-}) => {
-  const baseClasses =
-    'px-4 py-2 rounded-md font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 transition-colors disabled:opacity-50 inline-flex items-center justify-center';
+}: ButtonProps) => (
+  <button
+    type={type}
+    className={cn(base, variants[variant], iconOnly ? iconSizes[size] : sizes[size], className)}
+    disabled={disabled || isLoading}
+    aria-busy={isLoading || undefined}
+    {...props}
+  >
+    {isLoading && (
+      <svg
+        className={cn('h-4 w-4 animate-spin text-current motion-reduce:animate-none', !iconOnly && '-ms-1')}
+        xmlns="http://www.w3.org/2000/svg"
+        fill="none"
+        viewBox="0 0 24 24"
+        role="status"
+        aria-hidden="true"
+      >
+        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+        <path
+          className="opacity-75"
+          fill="currentColor"
+          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+        ></path>
+      </svg>
+    )}
+    {children}
+  </button>
+);
 
-  const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
-    primary: 'bg-blue-600 text-white hover:bg-blue-700',
-    secondary: 'bg-gray-100 text-gray-700 hover:bg-gray-200',
-    danger: 'bg-red-600 text-white hover:bg-red-700',
-    ghost: 'bg-transparent text-gray-500 hover:text-blue-600 hover:bg-gray-100 px-2',
-  };
-
-  return (
-    <button
-      type={type}
-      className={`${baseClasses} ${variants[variant]} ${className}`}
-      disabled={disabled || isLoading}
-      aria-busy={isLoading || undefined}
-      {...props}
-    >
-      {isLoading && (
-        <svg
-          className="animate-spin -ms-1 me-2 h-4 w-4 text-current"
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          role="status"
-          aria-hidden="true"
-        >
-          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-          <path
-            className="opacity-75"
-            fill="currentColor"
-            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-          ></path>
-        </svg>
-      )}
-      {children}
-    </button>
-  );
-};
+export type { Variant as ButtonVariant, Size as ButtonSize };

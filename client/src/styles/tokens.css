@@ -1,0 +1,109 @@
+/*
+  Design tokens — the single source of colour, type, spacing, radius, shadow and motion values.
+  Consumed as Tailwind 4 utilities (bg-primary, text-md, p-ds-5, rounded-md, shadow-sm …) and as
+  CSS variables (var(--color-primary)). Nothing outside src/styles/ may use raw values
+  (enforced by src/test/tokens.test.ts).
+
+  Palette: project blue as primary, neutral cool greys, status colours from the reference kit.
+  Scales (type, spacing, radii, shadows, layout) mirror the reference design system.
+*/
+@theme {
+  /* === Colour — brand === */
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-strong: #1e40af;
+  --color-primary-light: rgba(37, 99, 235, 0.08);
+  --color-primary-soft: #dbeafe;
+  --color-primary-deep: #172554;
+  --color-accent: #64748b;
+  --color-accent-soft: #f1f5f9;
+  --color-ring: #2563eb;
+
+  /* === Colour — surfaces & text === */
+  --color-bg: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #fafbfc;
+  --color-border: #e2e8f0;
+  --color-text: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-faint: #94a3b8;
+  --color-table-header: #f1f5f9;
+  --color-sidebar-hover: #f1f5f9;
+
+  /* === Colour — status === */
+  --color-success: #1e8a5a;
+  --color-success-bg: #e4f4eb;
+  --color-success-text: #116b44;
+  --color-warning: #d08a1e;
+  --color-warning-bg: #faf0df;
+  --color-warning-text: #8a5a10;
+  --color-info: #2f6fb2;
+  --color-info-bg: #e7f0f9;
+  --color-info-text: #1f5285;
+  --color-danger: #b13b32;
+  --color-danger-bg: #f9e9e7;
+  --color-danger-text: #922b24;
+
+  /* === Typography === */
+  --font-sans: 'Cairo', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
+  --font-display: 'Cairo', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
+  --font-data: 'Cairo', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
+
+  --text-h1: 32px;
+  --text-h1--line-height: 42px;
+  --text-h1--font-weight: 700;
+  --text-h2: 24px;
+  --text-h2--line-height: 32px;
+  --text-h2--font-weight: 700;
+  --text-h3: 18px;
+  --text-h3--line-height: 26px;
+  --text-h3--font-weight: 600;
+  --text-lg: 16px;
+  --text-lg--line-height: 26px;
+  --text-lg--font-weight: 400;
+  --text-md: 14px;
+  --text-md--line-height: 22px;
+  --text-md--font-weight: 400;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-sm--font-weight: 400;
+
+  /* === Spacing (design-system scale, keeps Tailwind's numeric scale intact) === */
+  --spacing-ds-1: 5px;
+  --spacing-ds-2: 10px;
+  --spacing-ds-3: 12px;
+  --spacing-ds-4: 15px;
+  --spacing-ds-5: 20px;
+  --spacing-ds-6: 24px;
+  --spacing-ds-7: 30px;
+  --spacing-ds-8: 40px;
+  --spacing-ds-9: 48px;
+  --spacing-ds-10: 56px;
+
+  /* === Layout === */
+  --spacing-sidebar: 264px;
+  --spacing-header: 64px;
+  --container-content: 1560px;
+  --container-filter: 160px;
+
+  /* === Radii === */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+  --radius-full: 50%;
+
+  /* === Shadows (layered, neutral-tinted) === */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.06), 0 2px 4px rgba(15, 23, 42, 0.03);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.08), 0 4px 10px rgba(15, 23, 42, 0.04);
+  --shadow-xl: 0 20px 48px rgba(15, 23, 42, 0.12), 0 8px 16px rgba(15, 23, 42, 0.05);
+  --shadow-primary: 0 4px 14px rgba(37, 99, 235, 0.22);
+
+  /* === Motion === */
+  --ease-ds: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+}

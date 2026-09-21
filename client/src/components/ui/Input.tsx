@@ -1,14 +1,24 @@
 import React, { type InputHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
+import { cn } from './cn';
+import { FormField, describedBy } from './FormField';
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
+  hint?: string;
   /** Field-level message rendered under the control (e.g. from ApiError.fieldErrors). */
   error?: string;
 }
 
+/** Shared control styling (reference: .form-input / .form-select / .form-textarea). */
+export const controlClasses =
+  'block w-full rounded-sm border bg-surface px-[14px] py-[10px] text-md text-text placeholder:text-text-faint ' +
+  'transition duration-base ease-ds focus:outline-none focus:ring-4 ' +
+  'border-border focus:border-primary focus:ring-primary-light ' +
+  'aria-invalid:border-danger aria-invalid:focus:ring-danger-bg disabled:opacity-60 disabled:bg-surface-subtle';
+
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, className = '', required, id, name, onInput, ...props }, ref) => {
+  ({ label, hint, error, className = '', required, id, name, onInput, ...props }, ref) => {
     const { t } = useTranslation();
     const inputId = id ?? name;
 
@@ -22,27 +32,20 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     };
 
     return (
-      <div className="w-full">
-        {label && (
-          <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 mb-1">
-            {label} {required && <span className="text-red-500" aria-hidden="true">*</span>}
-          </label>
-        )}
+      <FormField htmlFor={inputId} label={label} hint={hint} error={error} required={required}>
         <input
           ref={ref}
           id={inputId}
           name={name}
           required={required}
           aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(inputId, hint, error)}
           onInvalid={handleInvalid}
           onInput={handleInput}
-          className={`mt-1 block w-full border ${
-            error ? 'border-red-500' : 'border-gray-300'
-          } rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm ${className}`}
+          className={cn(controlClasses, className)}
           {...props}
         />
-        {error && <p className="mt-1 text-sm text-red-500" role="alert">{error}</p>}
-      </div>
+      </FormField>
     );
   }
 );
