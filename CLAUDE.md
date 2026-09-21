@@ -57,13 +57,17 @@ docker compose up -d                 # postgres:15 (5432) + redis:7 (6379)
 cd server
 npm run dev                          # nodemon src/server.ts → http://localhost:5000
 npm run build && npm start           # tsc → dist/server.js
-npm run prisma:generate              # regenerate Prisma client
-npx prisma migrate dev --name <slug> # schema change (never `db push` — see constitution VI)
-npx tsx scripts/seed.ts              # seed org/branch/super_admin (admin@clinic.com)
+npm test                             # Jest + Supertest against clinic_system_test (auto-created/migrated)
+npm run lint                         # oxlint
+npm run prisma:migrate -- --name <slug>   # schema change (never `db push` — constitution VI)
+npm run prisma:deploy                # apply recorded migrations (fresh env / CI / production)
+npm run prisma:baseline              # adopt a pre-existing db-push database (marks 0_init applied)
+npm run seed                         # idempotent: org/branch/super_admin (admin@clinic.com)
 
 cd client
 npm run dev                          # Vite dev server
 npm run build                        # tsc -b && vite build
+npm test                             # Vitest + RTL (jsdom)
 npm run lint                         # oxlint
 ```
 
@@ -74,21 +78,26 @@ Health check: `GET http://localhost:5000/health`. API base: `http://localhost:50
 ```
 server/src/
   app.ts, server.ts                  # Express app / entry (Prisma connect, Redis ping)
-  config/{db,redis,i18n}.ts          # Prisma client, ioredis, i18next (locales in config/locales/{en,ar})
-  middleware/{auth,role,audit,error}.middleware.ts
-  modules/<m>/<m>.{routes,controller,service,repository,validator}.ts
+  config/{db,redis,i18n,env}.ts      # Prisma client, ioredis, i18next (sync-loaded locales), validated env
+  middleware/{auth,role,audit,error,validate}.middleware.ts
+  modules/<m>/<m>.{routes,controller,service,repository,validator,constants}.ts
                                      # existing: auth, organization, branch, role, user, patient
-  shared/                            # cross-module helpers (currently empty — use it)
-  utils/response.ts                  # successResponse / createdResponse / errorResponse
-server/prisma/schema.prisma          # 10 models today; migrations/ to be introduced (feature 001)
-server/scripts/{seed,test-api}.ts
+  shared/{errors,guards,validation}.ts   # AppError factories, denyAll, reusable validator chains
+  utils/response.ts                  # successResponse / createdResponse / errorResponse (the only res.json)
+server/prisma/schema.prisma          # 10 models + 7 enums; migrations/ (0_init baseline, typed_enums)
+server/scripts/{seed.ts,copy-locales.cjs}
+server/tests/                        # Jest: architecture/, middleware/, modules/, locales/, config/, setup/
 
 client/src/
-  main.tsx, App.tsx, i18n.ts         # ErrorBoundary → Router; axios Accept-Language + envelope unwrap
-  components/ui/{Button,Input}.tsx   # the design system — extend here, never inline
-  context/AuthContext.tsx            # token/user in localStorage, axios Authorization header
+  main.tsx, App.tsx, i18n.ts         # ErrorBoundary → Router; i18n skips the HTTP backend under Vitest
+  api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError
+  api/{auth,patients,users,organizations}.ts   # endpoint helpers — pages never import axios
+  components/ui/{Button,Input,Select,Alert}.tsx  # the design system — extend here, never inline
+  hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
+  context/AuthContext.tsx            # token/user in localStorage (client reads the token from there)
   layout/MainLayout.tsx              # sidebar/header, sets dir=rtl for Arabic
   pages/*.tsx                        # Login, Dashboard, PatientsList, AddPatient, PatientProfile, AdminUsers, AdminOrg
+  test/                              # Vitest: ui/, pages/, components/, api/, locales, design-system, architecture
 client/public/locales/{en,ar}/translation.json
 ```
 
@@ -104,9 +113,11 @@ client/public/locales/{en,ar}/translation.json
 
 ## Known drift
 
-The constitution's *Known drift* list records where current code violates the rules above
-(`db push`, missing repository layer, RBAC/audit stubs, raw `res.json`, raw `<input>`, locale gaps,
-misplaced dependencies). Do not extend these; feature `001-foundation-hardening` retires them.
+The constitution's *Known drift* list records the remaining deviations (RBAC stub → 002, audit/auth
+stubs → 003/004, PascalCase table names → 002, free-text enums on Room/Service/Appointment → 005/006/012).
+Feature `001-foundation-hardening` retired the rest; architecture tests in both workspaces now fail
+on raw `res.json`, Prisma outside repositories, raw form tags, axios outside `api/client.ts`, and
+`en`/`ar` catalogue divergence.
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,

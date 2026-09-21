@@ -3,7 +3,7 @@
 ## 1. Setup Phase
 - Initialize Git repository. ✅
 - Monorepo with separate `server` and `client` folders. ✅
-- Linting: `oxlint` on the client (`npm run lint`); server linting to be added by the foundation-hardening feature.
+- Linting: `oxlint` in both workspaces (`npm run lint`).
 - Spec-Driven Development tooling: GitHub Spec Kit (`specify` CLI v1.x) with the Claude Code integration and the `git` + `agent-context` extensions. ✅
   - Install the CLI once per machine: `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@v1.0.8`
   - Project files: `.specify/` (constitution, templates, scripts, extensions), `.claude/skills/speckit-*/`, `specs/`.
@@ -20,7 +20,7 @@ For each feature listed in `specs/README.md` (mapped from `phases.md`):
    The plan's *Constitution Check* MUST evaluate every gate in `.specify/memory/constitution.md`.
 4. **Tasks** — `/speckit-tasks` → `tasks.md`.
 5. **Analyze** — `/speckit-analyze`; MUST pass before implementation.
-6. **Implement** — `/speckit-implement` (backend, then frontend; tests green).
+6. **Implement** — `/speckit-implement` (backend, then frontend). **Done means `npm test` is green in `server/` and `client/`** (server tests need `docker compose up -d`; they use the isolated `clinic_system_test` database).
 7. **Update Phases** — tick the completed items in `phases.md` honestly (⚠ notes for partial work).
 8. **Commit** — Conventional Commits; small commits.
 9. **Push** — open a PR to `master`.

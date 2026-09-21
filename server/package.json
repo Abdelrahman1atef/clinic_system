@@ -14,10 +14,12 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:baseline": "prisma migrate resolve --applied 0_init",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "postinstall": "prisma generate"
   },
   "prisma": {
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "postinstall": "prisma generate"
   },
   "keywords": [],
   "author": "",
@@ -34,7 +36,8 @@
     "i18next-fs-backend": "^2.6.8",
     "i18next-http-middleware": "^3.9.9",
     "ioredis": "^6.0.0",
-    "jsonwebtoken": "^9.0.3"
+    "jsonwebtoken": "^9.0.3",
+    "prisma": "^5.22.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -47,7 +50,6 @@
     "jest": "^30.0.0",
     "nodemon": "^3.1.14",
     "oxlint": "^1.81.0",
-    "prisma": "^5.22.0",
     "supertest": "^7.1.0",
     "ts-jest": "^29.4.0",
     "ts-node": "^10.9.2",

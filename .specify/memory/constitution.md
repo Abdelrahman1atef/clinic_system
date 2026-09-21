@@ -142,37 +142,37 @@ illustrative `.js` file names):
 | Layer | Standing choice | Notes |
 |---|---|---|
 | Server | Node.js, Express 5, TypeScript 5.9 (`commonjs`, `tsc` → `dist/`) | Entry `server/src/server.ts`, app `server/src/app.ts` |
-| Database | PostgreSQL 15 via Prisma 5 | `server/prisma/schema.prisma`; migrations in `server/prisma/migrations/` |
+| Database | PostgreSQL 15 via Prisma 5 (`prisma` CLI is a runtime dependency: production runs `migrate deploy` and `postinstall` generates the client) | `server/prisma/schema.prisma`; migrations in `server/prisma/migrations/` |
 | Cache / queue | Redis 7 via `ioredis`; Bull for background jobs | Bull is introduced by the first feature that needs a queue (audit log or communication) |
 | Validation | `express-validator` | Project decision; spec §2 lists Joi/Zod as alternatives — switching requires a spec amendment |
 | Auth | `jsonwebtoken` + `bcryptjs` | |
 | i18n | `i18next` + `i18next-fs-backend` + `i18next-http-middleware` (server); `react-i18next` + `i18next-http-backend` (client) | Locales: `server/src/config/locales/`, `client/public/locales/` |
 | Client | React 19, React Router 7, Vite 8, Tailwind CSS 4, TypeScript 6, `axios`, `lucide-react` | Lint with `oxlint` |
-| Logging | Winston (to be introduced with the audit-log feature) | Until then `console.*` is tolerated only in existing code |
+| Logging | Winston (to be introduced with the audit-log feature, 003) | Until then `console.*` is tolerated |
 | API docs | OpenAPI 3.0 via Swagger | Introduced by the first feature that adds a new public module |
-| Testing | Jest + Supertest (server), Vitest + RTL (client) | Not yet installed — see feature backlog `specs/README.md` |
+| Testing | Jest 30 + ts-jest + Supertest (server, `clinic_system_test` DB), Vitest + RTL + jsdom (client) | Installed by 001; `npm test` in each workspace |
 | Local infra | `docker-compose.yml` (postgres:15-alpine, redis:7-alpine) | |
 
 Adding a runtime dependency MUST be justified in the feature plan's *Complexity Tracking* table.
 Runtime dependencies belong in `dependencies`, tooling in `devDependencies`.
 
-### Known drift (recorded 2026-09-20 — each is a backlog item, not a licence)
+### Known drift (last reviewed 2026-09-21 — each is a backlog item, not a licence)
 
-The codebase currently violates Principles V–VII in these places. New features MUST comply
-fully and MUST NOT extend any of these violations; the `001-foundation-hardening` feature
-retires them.
+New features MUST comply fully and MUST NOT extend any of these deviations. Items retired by
+`001-foundation-hardening` on 2026-09-21: `db push`, missing repository layer, raw `res.json`,
+raw form/button tags, hardcoded English, `ar` locale gaps, misplaced dependencies, hard-coded
+client API URL, unauthenticated organisation creation — all now enforced by automated tests.
 
-- Schema applied with `prisma db push`; no `prisma/migrations/`.
-- No repository layer; `branch`, `organization`, `role`, `user` controllers call Prisma directly.
-- `requirePermission` is a pass-through stub; JWT payload carries no roles; no permission tables.
-- Audit middleware only `console.log`s; access-token-only auth (refresh/logout/reset are stubs).
-- Raw `res.json` in `validateRequest`, `auth.validator.ts`, auth/role middleware, `errorHandler`.
-- Raw `<input>`/`<select>`/`<button>` in `PatientsList`, `AdminUsers`, `AddPatient`, `MainLayout`,
-  `ErrorBoundary`; hardcoded English in `ErrorBoundary` and express-validator messages.
-- `ar` locale lacks the `appointments`, `users`, `roles`, `settings` namespaces present in `en`.
-- Runtime packages (`express`, `cors`, `dotenv`, `bcryptjs`, `jsonwebtoken`) sit in server
-  `devDependencies`; client pages hardcode `API_URL` instead of a shared `src/api/` client.
-- `POST /api/v1/organizations` is unauthenticated.
+- `requirePermission` is an authenticated pass-through; the JWT carries no roles and there are no
+  permission tables (spec §20 unenforced) → feature 002. `POST /api/v1/organizations` is closed
+  for everyone until then.
+- Audit middleware only `console.log`s; access-token-only auth (refresh/logout/reset are stubs)
+  → features 003 and 004.
+- Tables are PascalCase singular (`"Patient"`) while spec Appendix A mandates `snake_case` plural;
+  the §19 indexes are absent → rename alongside the first new tables in 002, indexes in 006/007.
+- `Room`, `Service`, `Appointment` status/type columns are still free text → 005/006/012.
+- `patient_number` is derived from a row count (not sequence-safe) → 007.
+- `Branch.code` uniqueness per organisation is enforced in the service, not by a DB constraint → 005.
 
 ## Development Workflow
 
@@ -222,4 +222,4 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.0.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-20
+**Version**: 1.0.1 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-21

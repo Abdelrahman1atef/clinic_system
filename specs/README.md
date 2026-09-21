@@ -11,7 +11,7 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 
 | # | Feature | Spec §§ | phases.md items covered |
 |---|---|---|---|
-| 001 | foundation-hardening | §2, §3, §19, App. A; rules §5 | Phase 0 "Database Schema Design" (baseline), Phase 1 ⚠ items (migrations, validators), Phase 6 "Redis caching" groundwork |
+| 001 | foundation-hardening ✅ *implemented 2026-09-21 (branch `001-foundation-hardening`)* | §2, §3, §19, App. A; rules §5 | Phase 0 "Database Schema Design" (baseline), Phase 1 ⚠ items (migrations, validators), Phase 6 "Redis caching" groundwork |
 | 002 | rbac-permissions | §6, §20 | Phase 1: Permission middleware (RBAC); Users & Roles ⚠ (User–Role relation) |
 | 003 | audit-log | §17, §19 | Phase 1: Audit log middleware |
 | 004 | auth-refresh-tokens | §6 (Authentication Flow, rules 7–8) | Phase 1: Authentication ⚠ (refresh token / Redis / lockout / reset) |

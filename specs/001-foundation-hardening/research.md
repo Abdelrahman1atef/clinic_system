@@ -241,3 +241,18 @@ env with the current default for local dev.
   "exact baseline" rule. Defer to 007 (patients) and 006 (appointments).
 - **`patient_number` via row count**: race-prone; defer to 007 (spec assumption).
 - **Rooms/WorkingHours/Holiday/Service/Appointment enums**: 005/006/012 (Q1).
+
+## R16 — Addendum (found during implementation)
+
+- **`prisma` CLI is a runtime dependency**: with `npm ci --omit=dev` the client is never generated
+  and the server crashes on boot. Production must run `prisma migrate deploy` anyway, so `prisma`
+  moved to `dependencies` and `postinstall: prisma generate` was added (SC-008 verified: 106 runtime
+  packages, boots in ~2 s).
+- **i18next fs backend is async**: the first requests after boot returned raw keys → `initAsync: false`.
+- **Middleware order**: `express.json()` must run after the i18n middleware or parse errors are untranslated.
+- **`tsc` does not emit JSON**: the build copies `src/config/locales` into `dist/` (`scripts/copy-locales.cjs`).
+- **Express 5 router introspection**: mounted routers no longer expose their path; the auth-matrix test
+  recovers prefixes from `app.ts` and confirms them with `layer.match()`.
+- **`prisma migrate dev` is interactive-only**; the `typed_enums` migration was generated with
+  `migrate diff --from-schema-datasource … --script`, hand-edited, and applied with `migrate deploy`.
+- **`initImmediate` was renamed `initAsync`** in i18next 24+.

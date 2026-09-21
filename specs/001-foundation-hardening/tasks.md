@@ -209,7 +209,7 @@
 - [X] T078 [US6] Refactor `client/src/context/AuthContext.tsx`: remove `axios` import and `axios.defaults` mutations; call `setTokenGetter(() => tokenRef.current)` from `api/client`; keep localStorage behaviour
 - [X] T079 [US6] Refactor `client/src/App.tsx`: remove both axios `useEffect`s (interceptors now live in `api/client.ts`); keep routes
 - [X] T080 [P] [US6] Replace `axios` + `API_URL` usage with the `api/*` helpers in `Login.tsx`, `PatientsList.tsx`, `AddPatient.tsx`, `PatientProfile.tsx`, `AdminUsers.tsx`, `AdminOrg.tsx` (coordinate with US5 edits of the same files — do US5 first or in the same commit)
-- [ ] T081 [US6] Verify production start: from `server/`, `Remove-Item -Recurse node_modules; npm ci --omit=dev; npm run build; npm start` answers `GET /health`; then `npm ci` to restore (SC-008); record result in PR description
+- [X] T081 [US6] Verify production start: from `server/`, `Remove-Item -Recurse node_modules; npm ci --omit=dev; npm run build; npm start` answers `GET /health`; then `npm ci` to restore (SC-008); record result in PR description
 
 **Checkpoint**: quickstart §7 passes; T075/T076 green.
 
@@ -217,11 +217,11 @@
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T082 Run the full quickstart §1–§8 walkthrough on a clean checkout; fix anything that deviates from contracts/*.md
-- [ ] T083 [P] Run `npm run lint` in `server/` (`.oxlintrc.json`) and `client/` (`.oxlintrc.json`) and resolve warnings introduced by this feature
-- [ ] T084 [P] Update `phases.md`: tick "Test harness", remove/adjust the ⚠ notes on "PostgreSQL schema + migrations", "Organization & Branch CRUD", "Error handling & validation framework", "Localization infrastructure", "Design system components", "Standardized API response wrapper"; add a ⚠ line "Table names PascalCase — rename deferred to 002" (constitution II)
-- [ ] T085 [P] Amend `.specify/memory/constitution.md` Known drift: remove retired items, add "tables PascalCase singular (Appendix A wants snake_case plural) — rename in 002", bump version to 1.0.1 (PATCH) and Last Amended date
-- [ ] T086 [P] Update `CLAUDE.md` Project structure/Commands to reflect `repository.ts` files, `shared/`, `tests/`, `api/`, `hooks/`, and the migration commands; update `specs/README.md` row 001 status
+- [X] T082 Run the full quickstart §1–§8 walkthrough on a clean checkout; fix anything that deviates from contracts/*.md
+- [X] T083 [P] Run `npm run lint` in `server/` (`.oxlintrc.json`) and `client/` (`.oxlintrc.json`) and resolve warnings introduced by this feature
+- [X] T084 [P] Update `phases.md`: tick "Test harness", remove/adjust the ⚠ notes on "PostgreSQL schema + migrations", "Organization & Branch CRUD", "Error handling & validation framework", "Localization infrastructure", "Design system components", "Standardized API response wrapper"; add a ⚠ line "Table names PascalCase — rename deferred to 002" (constitution II)
+- [X] T085 [P] Amend `.specify/memory/constitution.md` Known drift: remove retired items, add "tables PascalCase singular (Appendix A wants snake_case plural) — rename in 002", bump version to 1.0.1 (PATCH) and Last Amended date
+- [X] T086 [P] Update `CLAUDE.md` Project structure/Commands to reflect `repository.ts` files, `shared/`, `tests/`, `api/`, `hooks/`, and the migration commands; update `specs/README.md` row 001 status
 - [ ] T087 Final review: `git log` shows conventional commits per task group; open PR `001-foundation-hardening → master` whose description contains the `specs/001-foundation-hardening/quickstart.md` results table
 
 ---
