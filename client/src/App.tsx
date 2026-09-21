@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import MainLayout from './layout/MainLayout';
+import { ToastProvider } from './components/ui';
+import AppShell from './layout/AppShell';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import AdminUsers from './pages/AdminUsers';
@@ -9,6 +10,7 @@ import AdminOrg from './pages/AdminOrg';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
 import PatientProfile from './pages/PatientProfile';
+import Gallery from './pages/dev/Gallery';
 
 const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   const { isAuthenticated } = useAuth();
@@ -25,7 +27,7 @@ export function AppRoutes() {
         path="/"
         element={
           <ProtectedRoute>
-            <MainLayout />
+            <AppShell />
           </ProtectedRoute>
         }
       >
@@ -36,6 +38,8 @@ export function AppRoutes() {
         <Route path="patients/:id" element={<PatientProfile />} />
         <Route path="admin/users" element={<AdminUsers />} />
         <Route path="admin/org" element={<AdminOrg />} />
+        {/* Developer-only component gallery (not linked from navigation). */}
+        <Route path="dev/gallery" element={<Gallery />} />
       </Route>
     </Routes>
   );
@@ -45,9 +49,11 @@ export function AppRoutes() {
 function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <ToastProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </ToastProvider>
     </AuthProvider>
   );
 }

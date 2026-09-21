@@ -7,7 +7,7 @@ import path from 'node:path';
  * colour/shadow/radius utilities and Tailwind's default palette classes are
  * forbidden outside src/styles/. Pages join the scan once they are migrated.
  */
-const SCAN_LAYOUT = false; // flipped when the new shell replaces MainLayout (US2)
+const SCAN_LAYOUT = true; // the shell (layout/) is built on tokens
 const SCAN_PAGES = false; // flipped once the screens are recomposed (US4, T059)
 
 const srcDir = path.resolve(__dirname, '..');

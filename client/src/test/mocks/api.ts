@@ -11,4 +11,5 @@ export const adminUser = {
   last_name: 'User',
   organization_id: 'org1',
   branch_id: 'br1',
+  is_provider: false,
 };
