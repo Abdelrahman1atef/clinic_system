@@ -1,0 +1,57 @@
+import { $Enums } from '@prisma/client';
+import { findResource, type AuditedResource } from './audit.registry';
+
+export const AUDIT_ACTIONS = Object.values($Enums.AuditAction) as readonly $Enums.AuditAction[];
+export type AuditAction = $Enums.AuditAction;
+
+/** Spec §17 rule 5 — never in `changes`; `updated_at` is noise. */
+export const EXCLUDED_FIELDS = new Set(['password', 'password_hash', 'updated_at']);
+
+export const DEFAULT_PAGE_SIZE = 20;
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const RESOURCE_PATH = new RegExp(`^/api/v1/([a-z-]+)(?:/(${UUID}))?(?:/([a-z-]+))?/?$`, 'i');
+
+export type PlannedAction = 'create' | 'update' | 'delete' | 'login' | 'logout' | 'read';
+
+export interface AuditPlan {
+  action: PlannedAction;
+  resource?: AuditedResource;
+  /** Entity type for auth events (user). */
+  entityType: string;
+  /** Id parsed from the URL (update/delete/read). */
+  id?: string;
+  /** Whether a before-snapshot is needed (update only). */
+  needsBefore: boolean;
+}
+
+/**
+ * Decides whether a request is auditable and how, from method + path alone (the middleware runs
+ * before routing, so no params exist yet). Returns null for everything that is never recorded.
+ */
+export const resolveRoute = (method: string, path: string): AuditPlan | null => {
+  const clean = path.split('?')[0];
+  if (clean === '/api/v1/auth/login' && method === 'POST') return { action: 'login', entityType: 'user', needsBefore: false };
+  if (clean === '/api/v1/auth/logout' && method === 'POST') return { action: 'logout', entityType: 'user', needsBefore: false };
+
+  const match = RESOURCE_PATH.exec(clean);
+  if (!match) return null;
+  const [, route, id, sub] = match;
+  const resource = findResource(route);
+  if (!resource) return null;
+
+  switch (method) {
+    case 'POST':
+      // POST on a sub-resource of an existing record (none today) counts as an update of that record.
+      return id ? { action: 'update', resource, entityType: resource.entityType, id, needsBefore: true } : { action: 'create', resource, entityType: resource.entityType, needsBefore: false };
+    case 'PUT':
+    case 'PATCH':
+      return id ? { action: 'update', resource, entityType: resource.entityType, id, needsBefore: true } : null;
+    case 'DELETE':
+      return id ? { action: 'delete', resource, entityType: resource.entityType, id, needsBefore: false } : null;
+    case 'GET':
+      return id && !sub && resource.sensitiveRead ? { action: 'read', resource, entityType: resource.entityType, id, needsBefore: false } : null;
+    default:
+      return null;
+  }
+};

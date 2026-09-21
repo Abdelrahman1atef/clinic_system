@@ -1,0 +1,40 @@
+/**
+ * Which API resources the audit middleware knows about (spec §17 "middleware that automatically
+ * captures"). Later modules append their resource here — nothing else is needed to be audited.
+ */
+export interface AuditedResource {
+  /** First path segment after /api/v1 (kebab-case plural, App. A). */
+  route: string;
+  /** Stored as `entity_type` (singular). */
+  entityType: string;
+  /** Prisma delegate used to snapshot the record before an update/delete. */
+  model: 'organization' | 'branch' | 'user' | 'role' | 'patient';
+  /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
+  include?: Record<string, unknown>;
+  /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
+  sensitiveRead: boolean;
+}
+
+export const AUDITED_RESOURCES: readonly AuditedResource[] = [
+  { route: 'organizations', entityType: 'organization', model: 'organization', sensitiveRead: false },
+  { route: 'branches', entityType: 'branch', model: 'branch', sensitiveRead: false },
+  {
+    route: 'users',
+    entityType: 'user',
+    model: 'user',
+    include: { user_roles: { select: { role: { select: { id: true, name: true, slug: true } } } } },
+    sensitiveRead: false,
+  },
+  {
+    route: 'roles',
+    entityType: 'role',
+    model: 'role',
+    include: { role_permissions: { select: { scope: true, permission: { select: { resource: true, action: true } } } } },
+    sensitiveRead: false,
+  },
+  { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true },
+];
+
+export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);
+
+export const ENTITY_TYPES = AUDITED_RESOURCES.map((r) => r.entityType);

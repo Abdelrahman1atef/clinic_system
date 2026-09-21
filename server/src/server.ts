@@ -1,37 +1,50 @@
 import { env } from './config/env';
+import { logger } from './config/logger';
 import app from './app';
 import prisma from './config/db';
 import redisClient from './config/redis';
 import { provisionAllOrganizations } from './modules/permission/permission.service';
+import { auditQueue, closeAudit, startAuditWorker } from './modules/audit/audit.queue';
 
 process.on('uncaughtException', (err) => {
-  console.error('UNCAUGHT EXCEPTION! Shutting down...');
-  console.error(err.name, err.message);
+  logger.error('Uncaught exception — shutting down', { error: err.message, stack: err.stack });
   process.exit(1);
 });
 
 process.on('unhandledRejection', (err: unknown) => {
-  console.error('UNHANDLED REJECTION!');
-  console.error(err);
+  logger.error('Unhandled rejection', { error: err instanceof Error ? err.message : String(err) });
 });
+
+const shutdown = async (signal: string) => {
+  logger.info(`${signal} received — closing connections`);
+  await Promise.allSettled([closeAudit(), prisma.$disconnect(), redisClient.quit()]);
+  process.exit(0);
+};
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
 const startServer = async () => {
   try {
     await prisma.$connect();
-    console.log('Database connected');
+    logger.info('Database connected');
 
     // Spec §6 rule 1 / §20: the permission catalogue and the six system roles exist for every organisation.
     await provisionAllOrganizations();
-    console.log('Permission catalogue and system roles provisioned');
+    logger.info('Permission catalogue and system roles provisioned');
 
     await redisClient.ping();
-    console.log('Redis ping successful');
+    logger.info('Redis ping successful');
+
+    // Spec §17: audit entries are persisted by a queue worker so requests never wait for them.
+    startAuditWorker();
+    await auditQueue().waitUntilReady();
+    logger.info('Audit queue ready');
 
     app.listen(env.PORT, () => {
-      console.log(`Server is running on port ${env.PORT} (${env.NODE_ENV})`);
+      logger.info(`Server is running on port ${env.PORT} (${env.NODE_ENV})`);
     });
   } catch (error) {
-    console.error('Failed to start server:', error);
+    logger.error('Failed to start server', { error: error instanceof Error ? error.message : String(error) });
     process.exit(1);
   }
 };
