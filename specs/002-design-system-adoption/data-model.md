@@ -59,6 +59,6 @@ the profile block's role label until roles arrive with feature 003.
 
 ## 5. Localisation keys added (both catalogues)
 
-`nav.{main,administration}`, `common.{close,previous,next,first_page,last_page,page_of,no_results,actions,view,edit,delete,confirm,dismiss,open_menu}`,
-`gallery.{title,subtitle,section_*}` (developer-only but still bilingual), `dashboard.{today_revenue,checked_in}` (placeholder stats),
-`users.{add_user_title,cancel}` as needed by the modal.
+`nav.{main,administration}`, `common.{close,dismiss,previous,next,first_page,last_page,page_of,actions,view,edit,delete,confirm,open_menu,no_results}`,
+`gallery.{title,subtitle}` (developer-only but still bilingual), `dashboard.{checked_in,today_revenue,placeholder_hint}` (placeholder stats),
+`users.{add_user_title,cancel}` (modal), `messages.user_created` (toast). This is the single authoritative list; T018 adds exactly these.

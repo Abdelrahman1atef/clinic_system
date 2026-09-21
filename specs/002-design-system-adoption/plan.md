@@ -98,7 +98,7 @@ client/
     ├── App.tsx                         # AppShell, ToastProvider, /dev/gallery route
     └── test/
         ├── setup.ts                    # + <dialog> polyfill for jsdom
-        ├── ui/{Badge,Modal,Toast,Pagination,Toggle,Table,StatCard}.test.tsx   # NEW
+        ├── ui/{Badge,Modal,Toast,Pagination,Toggle,Table}.test.tsx   # NEW (StatCard asserted in Table.test)
         ├── layout/AppShell.test.tsx    # NEW — active item, RTL mirroring, profile block
         ├── gallery.test.tsx            # NEW — coverage + renders in en/ar
         ├── tokens.test.ts              # NEW — no raw colours / default palette classes

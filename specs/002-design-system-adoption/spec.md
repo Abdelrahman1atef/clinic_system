@@ -112,7 +112,7 @@ there. The design-system guard still fails on any raw form control or button out
 3. **Given** a modal is open, **When** the user presses Escape or clicks the backdrop, **Then** it
    closes and focus returns to the element that opened it; while open, Tab cycles only inside it.
 4. **Given** a toast is triggered, **When** it appears, **Then** it stacks in the corner appropriate
-   to the reading direction and dismisses itself after a few seconds or on click.
+   to the reading direction and dismisses itself after 4 seconds (default) or on click.
 5. **Given** a page that adds a raw text field or button, **When** the automated checks run,
    **Then** the design-system guard fails naming the file.
 
@@ -224,7 +224,7 @@ the local font files are served, displays in Cairo. Only four font files are req
 - **FR-008**: Modal MUST trap keyboard focus while open, close on Escape and on backdrop click,
   restore focus to the opener on close, and prevent the page behind it from scrolling.
 - **FR-009**: Toasts MUST stack in the reading-direction-appropriate corner, auto-dismiss after a
-  configurable time (default a few seconds), dismiss on click, and be announced to assistive
+  configurable time (default 4 seconds), dismiss on click, and be announced to assistive
   technology.
 - **FR-010**: Every component MUST expose a visible focus state using the accent ring token and
   MUST keep the accessible roles/labels the existing tests rely on (buttons, text boxes, comboboxes,
