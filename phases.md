@@ -26,13 +26,13 @@ This document tracks the progress of the Clinic Management System project based 
 - [ ] Audit log middleware — stub only, console.log, no persistence
 - [x] Error handling & validation framework — validators on every write endpoint, `AppError` + global handler, all responses through the envelope (feature 001)
 - [x] React app scaffolding
-- [x] UI layout & routing skeleton
+- [x] UI layout & routing skeleton — 264px sidebar + 64px header shell (`layout/AppShell`), auth ticket card, RTL/LTR mirroring (feature 002)
 - [x] Login / Auth pages — ⚠️ login only; no forgot/reset-password pages
 - [x] Admin — Organization settings
 - [x] Admin — User management UI — ⚠️ cannot assign roles (backend has no endpoint)
 - [ ] Admin — Rooms, Working Hours, Holidays — NOT IMPLEMENTED (Prisma models exist, no API/UI)
 - [x] Localization infrastructure (i18n) — frontend & backend — en/ar parity enforced by tests; validation messages and ErrorBoundary localised (feature 001)
-- [x] Design system components (Input, Button, Select, Alert) — no raw form/button tags in pages (enforced by test); inline field errors + summary banner (feature 001) — ⚠️ Modal/Table/Badge/Card primitives not yet built
+- [x] Design system components — full kit on Tailwind 4 `@theme` tokens (project blue, Cairo): Button, Input, Select, Textarea, Toggle, FormField, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar, Modal, Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton; gallery at `/dev/gallery`; guards: no raw tags, token-only styling, gallery coverage (feature 002)
 - [x] Standardized API response wrapper — enforced by an architecture test; shared axios client on the frontend (feature 001)
 - [x] Error Boundary + global error guards
 - [x] Test harness (Jest + Supertest / Vitest + RTL) — 15 server suites / 97 tests, 12 client files / 40 tests; isolated `clinic_system_test` DB (feature 001)

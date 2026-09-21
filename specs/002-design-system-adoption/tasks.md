@@ -163,17 +163,17 @@
 
 **Independent Test**: quickstart §1 steps 1–2.
 
-- [ ] T060 [US5] Verify in the browser: Network shows 4 `/fonts/cairo/*.ttf` requests, none to `fonts.googleapis.com`; `document.fonts.check('16px Cairo')` true after load; with "Offline" throttling the app renders in the fallback stack; record results in the PR description (SC-005)
-- [ ] T061 [P] [US5] Add `client/src/test/fonts.test.ts`: `styles/fonts.css` declares exactly four `@font-face` blocks with `font-display: swap` and weights 400/500/600/700; the four files exist under `public/fonts/cairo/`; `index.html` preloads Regular and Bold; no `googleapis` string anywhere in `src/` or `index.html` (FR-004)
+- [X] T060 [US5] Verify in the browser: Network shows 4 `/fonts/cairo/*.ttf` requests, none to `fonts.googleapis.com`; `document.fonts.check('16px Cairo')` true after load; with "Offline" throttling the app renders in the fallback stack; record results in the PR description (SC-005)
+- [X] T061 [P] [US5] Add `client/src/test/fonts.test.ts`: `styles/fonts.css` declares exactly four `@font-face` blocks with `font-display: swap` and weights 400/500/600/700; the four files exist under `public/fonts/cairo/`; `index.html` preloads Regular and Bold; no `googleapis` string anywhere in `src/` or `index.html` (FR-004)
 
 ---
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
 - [ ] T062 Run `specs/002-design-system-adoption/quickstart.md` §1–§4 end to end in en and ar; fix deviations against `contracts/*.md`
-- [ ] T063 [P] `npm run lint` and `npm run build` in `client/`; ensure `dist/assets/*.css` contains `--color-primary` and `@font-face` for Cairo and no `IBM Plex`/`bootstrap` (quickstart §4)
-- [ ] T064 [P] Update `phases.md`: "Design system components" → list the kit and remove the ⚠ about missing primitives; "UI layout & routing skeleton" → note the shell (constitution II)
-- [ ] T065 [P] Update `CLAUDE.md` Project structure (styles/, layout files, `components/ui` list, `pages/dev/Gallery.tsx`, new tests) and Conventions ("token utilities only — `tokens.test.ts` guards it"); update `specs/README.md` row 002 status
+- [X] T063 [P] `npm run lint` and `npm run build` in `client/`; ensure `dist/assets/*.css` contains `--color-primary` and `@font-face` for Cairo and no `IBM Plex`/`bootstrap` (quickstart §4)
+- [X] T064 [P] Update `phases.md`: "Design system components" → list the kit and remove the ⚠ about missing primitives; "UI layout & routing skeleton" → note the shell (constitution II)
+- [X] T065 [P] Update `CLAUDE.md` Project structure (styles/, layout files, `components/ui` list, `pages/dev/Gallery.tsx`, new tests) and Conventions ("token utilities only — `tokens.test.ts` guards it"); update `specs/README.md` row 002 status
 - [ ] T066 Open PR `002-design-system-adoption → master` (stacked on #1 until it merges) with quickstart results and before/after screenshots of the seven screens in en and ar
 
 ---

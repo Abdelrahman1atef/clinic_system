@@ -89,15 +89,19 @@ server/scripts/{seed.ts,copy-locales.cjs}
 server/tests/                        # Jest: architecture/, middleware/, modules/, locales/, config/, setup/
 
 client/src/
-  main.tsx, App.tsx, i18n.ts         # ErrorBoundary → Router; i18n skips the HTTP backend under Vitest
+  main.tsx, App.tsx, i18n.ts         # ErrorBoundary → ToastProvider → Router; i18n skips the HTTP backend under Vitest
+  styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError
   api/{auth,patients,users,organizations}.ts   # endpoint helpers — pages never import axios
-  components/ui/{Button,Input,Select,Alert}.tsx  # the design system — extend here, never inline
+  components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
+                                     # Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
+                                     # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton
   hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
   context/AuthContext.tsx            # token/user in localStorage (client reads the token from there)
-  layout/MainLayout.tsx              # sidebar/header, sets dir=rtl for Arabic
-  pages/*.tsx                        # Login, Dashboard, PatientsList, AddPatient, PatientProfile, AdminUsers, AdminOrg
-  test/                              # Vitest: ui/, pages/, components/, api/, locales, design-system, architecture
+  layout/{AppShell,Sidebar,TopHeader,AuthLayout}.tsx, navigation.ts   # 264px sidebar + 64px header shell; auth ticket card
+  pages/*.tsx, pages/dev/Gallery.tsx # 7 screens + developer gallery (/dev/gallery) of every primitive in en/ar
+  test/                              # Vitest: ui/, pages/, layout/, components/, api/, locales, design-system, tokens, gallery, fonts
+client/public/fonts/cairo/           # Cairo 400/500/600/700 (OFL)
 client/public/locales/{en,ar}/translation.json
 ```
 
@@ -106,6 +110,9 @@ client/public/locales/{en,ar}/translation.json
 - DB `snake_case` plural tables; TS `camelCase`; files `kebab-case`; components `PascalCase`;
   enums `UPPER_SNAKE_CASE` (spec Appendix A).
 - Every string → `t()` / `req.t()`; every `en` key has an `ar` twin.
+- Styling: **token utilities only** (`bg-primary`, `text-md`, `p-ds-5`, `rounded-md`, `shadow-sm`) — no hex/rgb, no Tailwind
+  default palette classes (`bg-blue-600`), no arbitrary colour/radius/shadow values; `tokens.test.ts` fails otherwise.
+  Logical utilities (`ms-`, `pe-`, `start-`, `border-s`) so Arabic mirrors without `rtl:` overrides; pages use only `components/ui`.
 - Every response → `utils/response.ts`; every write → validator; Prisma only in repositories.
 - JWT on every non-auth route; RBAC per spec §20; audit every write.
 - UUID PKs, `organization_id`/`branch_id` scoping, soft delete, timestamps, §19 indexes.
