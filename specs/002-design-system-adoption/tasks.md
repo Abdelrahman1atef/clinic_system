@@ -174,7 +174,7 @@
 - [X] T063 [P] `npm run lint` and `npm run build` in `client/`; ensure `dist/assets/*.css` contains `--color-primary` and `@font-face` for Cairo and no `IBM Plex`/`bootstrap` (quickstart §4)
 - [X] T064 [P] Update `phases.md`: "Design system components" → list the kit and remove the ⚠ about missing primitives; "UI layout & routing skeleton" → note the shell (constitution II)
 - [X] T065 [P] Update `CLAUDE.md` Project structure (styles/, layout files, `components/ui` list, `pages/dev/Gallery.tsx`, new tests) and Conventions ("token utilities only — `tokens.test.ts` guards it"); update `specs/README.md` row 002 status
-- [ ] T066 Open PR `002-design-system-adoption → master` (stacked on #1 until it merges) with quickstart results and before/after screenshots of the seven screens in en and ar
+- [X] T066 Open PR `002-design-system-adoption → master` (stacked on #1 until it merges) with quickstart results and before/after screenshots of the seven screens in en and ar
 
 ---
 
