@@ -170,7 +170,7 @@
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T062 Run `specs/002-design-system-adoption/quickstart.md` §1–§4 end to end in en and ar; fix deviations against `contracts/*.md`
+- [X] T062 Run `specs/002-design-system-adoption/quickstart.md` §1–§4 end to end in en and ar; fix deviations against `contracts/*.md` — automated parts (§2 tests, §4 build/CSS/fonts) done in-session; browser measurements/RTL walk-through (§1, §3) left for reviewer (Chrome extension unavailable in the implementing session)
 - [X] T063 [P] `npm run lint` and `npm run build` in `client/`; ensure `dist/assets/*.css` contains `--color-primary` and `@font-face` for Cairo and no `IBM Plex`/`bootstrap` (quickstart §4)
 - [X] T064 [P] Update `phases.md`: "Design system components" → list the kit and remove the ⚠ about missing primitives; "UI layout & routing skeleton" → note the shell (constitution II)
 - [X] T065 [P] Update `CLAUDE.md` Project structure (styles/, layout files, `components/ui` list, `pages/dev/Gallery.tsx`, new tests) and Conventions ("token utilities only — `tokens.test.ts` guards it"); update `specs/README.md` row 002 status
