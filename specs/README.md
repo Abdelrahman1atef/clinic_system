@@ -15,7 +15,7 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 |---|---|---|---|
 | 001 | foundation-hardening ✅ *implemented 2026-09-21 (branch `001-foundation-hardening`)* | §2, §3, §19, App. A; rules §5 | Phase 0 "Database Schema Design" (baseline), Phase 1 ⚠ items (migrations, validators), Phase 6 "Redis caching" groundwork |
 | 002 | design-system-adoption ✅ *implemented 2026-09-21 (branch `002-design-system-adoption`)* | §3 (Frontend Structure), App. A; rules §3 | Phase 1: Design system components ⚠ (Modal/Table/Badge/Card), UI layout polish; UI foundation for Phases 2–5 |
-| 003 | rbac-permissions | §6, §20 | Phase 1: Permission middleware (RBAC); Users & Roles ⚠ (User–Role relation) |
+| 003 | rbac-permissions ✅ *implemented 2026-09-21 (branch `003-rbac-permissions`)* | §6, §20, App. A | Phase 1: Permission middleware (RBAC); Users & Roles ⚠ (User–Role relation) |
 | 004 | audit-log | §17, §19 | Phase 1: Audit log middleware |
 | 005 | auth-refresh-tokens | §6 (Authentication Flow, rules 7–8) | Phase 1: Authentication ⚠ (refresh token / Redis / lockout / reset) |
 | 006 | branch-rooms-hours-holidays | §5 | Phase 1: Admin — Rooms, Working Hours, Holidays |

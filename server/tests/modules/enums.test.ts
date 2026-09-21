@@ -20,7 +20,7 @@ describe('typed enum columns (FR-005a, SC-010)', () => {
 
   const insertPatient = (column: string, value: string) =>
     prisma.$executeRawUnsafe(
-      `INSERT INTO "Patient" (id, branch_id, patient_number, first_name, last_name, phone, created_at, updated_at, ${column})
+      `INSERT INTO "patients" (id, branch_id, patient_number, first_name, last_name, phone, created_at, updated_at, ${column})
        VALUES (gen_random_uuid(), $1::uuid, $2, 'T', 'P', '+966500000001', now(), now(), $3::"${enumTypeFor(column)}")`,
       branchId,
       `P-${column}-${value}`.slice(0, 40),
@@ -51,10 +51,10 @@ describe('typed enum columns (FR-005a, SC-010)', () => {
 
   it('rejects an unknown Organization.status and User.status', async () => {
     await expect(
-      prisma.$executeRawUnsafe(`UPDATE "Organization" SET status = 'bogus'::"OrganizationStatus" WHERE id = $1::uuid`, organizationId)
+      prisma.$executeRawUnsafe(`UPDATE "organizations" SET status = 'bogus'::"OrganizationStatus" WHERE id = $1::uuid`, organizationId)
     ).rejects.toThrow(/invalid input value for enum/i);
     await expect(
-      prisma.$executeRawUnsafe(`UPDATE "User" SET status = 'bogus'::"UserStatus" WHERE organization_id = $1::uuid`, organizationId)
+      prisma.$executeRawUnsafe(`UPDATE "users" SET status = 'bogus'::"UserStatus" WHERE organization_id = $1::uuid`, organizationId)
     ).rejects.toThrow(/invalid input value for enum/i);
   });
 
@@ -62,7 +62,7 @@ describe('typed enum columns (FR-005a, SC-010)', () => {
     const patient = await prisma.patient.create({
       data: { branch_id: branchId, patient_number: 'P-BT-1', first_name: 'B', last_name: 'T', phone: '+966500000002', blood_type: 'O_NEG' },
     });
-    const raw = await prisma.$queryRawUnsafe<{ blood_type: string }[]>(`SELECT blood_type::text FROM "Patient" WHERE id = $1::uuid`, patient.id);
+    const raw = await prisma.$queryRawUnsafe<{ blood_type: string }[]>(`SELECT blood_type::text FROM "patients" WHERE id = $1::uuid`, patient.id);
     expect(raw[0].blood_type).toBe('O-');
   });
 });

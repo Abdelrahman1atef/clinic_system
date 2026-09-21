@@ -18,7 +18,12 @@
     "account_inactive": "حساب المستخدم غير نشط",
     "branch_code_taken": "يوجد فرع بهذا الرمز في المؤسسة بالفعل",
     "email_taken": "يوجد مستخدم بهذا البريد الإلكتروني بالفعل",
-    "system_role_locked": "لا يمكن حذف أدوار النظام أو إعادة تسميتها"
+    "system_role_locked": "لا يمكن حذف أدوار النظام أو إعادة تسميتها",
+    "owner_role_locked": "لا يمكن تغيير صلاحيات دور المالك",
+    "last_owner": "يجب أن تحتفظ المنشأة بمالك نشط واحد على الأقل",
+    "role_in_use": "هذا الدور ما زال مُعيّنًا لمستخدم واحد أو أكثر",
+    "owner_role_restricted": "يمكن للمالك فقط منح دور المالك أو سحبه",
+    "permission_not_found": "صلاحية غير معروفة"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -39,7 +44,9 @@
     "branch_deleted": "تم تعطيل الفرع بنجاح",
     "role_created": "تم إنشاء الدور بنجاح",
     "role_updated": "تم تحديث الدور بنجاح",
-    "role_deleted": "تم حذف الدور بنجاح"
+    "role_deleted": "تم حذف الدور بنجاح",
+    "role_permissions_updated": "تم تحديث صلاحيات الدور بنجاح",
+    "user_roles_updated": "تم تحديث أدوار المستخدم بنجاح"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -108,6 +115,11 @@
     "skip": "التخطي",
     "take": "حجم الصفحة",
     "logo": "الشعار",
-    "subscription_plan": "خطة الاشتراك"
+    "subscription_plan": "خطة الاشتراك",
+    "role_ids": "الأدوار",
+    "permissions": "الصلاحيات",
+    "resource": "المورد",
+    "action": "الإجراء",
+    "scope": "النطاق"
   }
 }

@@ -1,0 +1,77 @@
+import request from 'supertest';
+import jwt from 'jsonwebtoken';
+import app from '../../src/app';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
+import { msg } from '../setup/i18n';
+
+/** FR-006 / SC-002 / SC-003: grants are resolved per request; deactivation and role changes apply immediately. */
+describe('requirePermission middleware', () => {
+  let ctx: SeededContext;
+  let ownerToken: string;
+
+  beforeAll(async () => {
+    await resetDb();
+    ctx = await seedOrgBranchAdmin();
+    ownerToken = await loginAs(app);
+  });
+  afterAll(disconnectDb);
+
+  it('refuses a deactivated user on the very next request with 401 account_inactive', async () => {
+    const { userId, token } = await createUserWithRoles(app, ctx, ['receptionist']);
+    expect((await request(app).get('/api/v1/patients').set(bearer(token))).status).toBe(200);
+
+    await prisma.user.update({ where: { id: userId }, data: { status: 'inactive' } });
+    const res = await request(app).get('/api/v1/patients').set(bearer(token));
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ status: 'error', message: msg('errors.account_inactive') });
+  });
+
+  it('refuses a token whose user no longer exists', async () => {
+    const token = jwt.sign(
+      { id: '00000000-0000-4000-8000-000000000000', email: 'ghost@test.clinic', organization_id: ctx.organizationId, branch_id: ctx.branchId, roles: ['owner'] },
+      process.env.JWT_SECRET as string
+    );
+    const res = await request(app).get('/api/v1/patients').set(bearer(token));
+    expect(res.status).toBe(401);
+  });
+
+  it('applies a role change on the next request without re-login', async () => {
+    const { userId, token } = await createUserWithRoles(app, ctx, ['doctor']);
+    expect((await request(app).get('/api/v1/users').set(bearer(token))).status).toBe(403);
+
+    const change = await request(app).put(`/api/v1/users/${userId}/roles`).set(bearer(ownerToken)).send({ role_ids: [ctx.roles.admin] });
+    expect(change.status).toBe(200);
+    expect(change.body.message).toBe(msg('messages.user_roles_updated'));
+
+    expect((await request(app).get('/api/v1/users').set(bearer(token))).status).toBe(200);
+  });
+
+  it('applies a grant change on the next request', async () => {
+    const { token } = await createUserWithRoles(app, ctx, ['receptionist']);
+    const patient = { branch_id: ctx.branchId, first_name: 'Grant', last_name: 'Probe', phone: '+966500000123' };
+    expect((await request(app).post('/api/v1/patients').set(bearer(token)).send(patient)).status).toBe(201);
+
+    const role = (await request(app).get(`/api/v1/roles/${ctx.roles.receptionist}`).set(bearer(ownerToken))).body.data;
+    const without = role.permissions.filter((p: { resource: string; action: string }) => !(p.resource === 'patients' && p.action === 'create'));
+    const saved = await request(app).put(`/api/v1/roles/${ctx.roles.receptionist}/permissions`).set(bearer(ownerToken)).send({ permissions: without });
+    expect(saved.status).toBe(200);
+
+    expect((await request(app).post('/api/v1/patients').set(bearer(token)).send({ ...patient, phone: '+966500000124' })).status).toBe(403);
+
+    // restore
+    await request(app).put(`/api/v1/roles/${ctx.roles.receptionist}/permissions`).set(bearer(ownerToken)).send({ permissions: role.permissions });
+  });
+
+  it('grants are additive across roles and the login payload lists effective permissions', async () => {
+    const { token, email } = await createUserWithRoles(app, ctx, ['doctor', 'accountant']);
+    // doctor alone cannot read payments; accountant can.
+    const login = await request(app).post('/api/v1/auth/login').send({ email, password: 'Password123' });
+    expect(login.body.data.user.roles.sort()).toEqual(['accountant', 'doctor']);
+    expect(login.body.data.user.permissions).toContain('payments:read');
+    expect(login.body.data.user.permissions).toContain('encounters:create');
+    expect(login.body.data.user.permissions).not.toContain('users:read');
+    const decoded = jwt.decode(token) as { roles: string[] };
+    expect(decoded.roles.sort()).toEqual(['accountant', 'doctor']);
+  });
+});

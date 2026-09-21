@@ -18,7 +18,12 @@
     "account_inactive": "User account is not active",
     "branch_code_taken": "A branch with this code already exists in the organization",
     "email_taken": "A user with this email already exists",
-    "system_role_locked": "System roles cannot be deleted or renamed"
+    "system_role_locked": "System roles cannot be deleted or renamed",
+    "owner_role_locked": "The owner role permissions cannot be changed",
+    "last_owner": "The organization must keep at least one active owner",
+    "role_in_use": "This role is still assigned to one or more users",
+    "owner_role_restricted": "Only an owner can grant or revoke the owner role",
+    "permission_not_found": "Unknown permission"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -39,7 +44,9 @@
     "branch_deleted": "Branch deactivated successfully",
     "role_created": "Role created successfully",
     "role_updated": "Role updated successfully",
-    "role_deleted": "Role deleted successfully"
+    "role_deleted": "Role deleted successfully",
+    "role_permissions_updated": "Role permissions updated successfully",
+    "user_roles_updated": "User roles updated successfully"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -108,6 +115,11 @@
     "skip": "Skip",
     "take": "Page size",
     "logo": "Logo",
-    "subscription_plan": "Subscription plan"
+    "subscription_plan": "Subscription plan",
+    "role_ids": "Roles",
+    "permissions": "Permissions",
+    "resource": "Resource",
+    "action": "Action",
+    "scope": "Scope"
   }
 }

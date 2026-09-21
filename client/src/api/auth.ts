@@ -8,6 +8,10 @@ export interface AuthUser {
   organization_id: string;
   branch_id: string;
   is_provider?: boolean;
+  /** Role slugs (spec §6). */
+  roles: string[];
+  /** Effective grants as `resource:action` (spec §20); the API re-checks every request. */
+  permissions: string[];
 }
 
 export interface LoginResult {

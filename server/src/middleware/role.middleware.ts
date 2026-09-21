@@ -1,17 +1,27 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from './auth.middleware';
 import { errorResponse } from '../utils/response';
+import * as permissionService from '../modules/permission/permission.service';
+import type { PermissionScope } from '../modules/permission/permission.constants';
 
-/**
- * Role gate. Real role data reaches the JWT in feature 002 (rbac-permissions);
- * until then every route that needs a role check must stay behind `denyAll`.
- */
+/** What the gate resolved for this request — controllers read `scope` to narrow queries (own/summary/financial). */
+export interface ResolvedPermission {
+  resource: string;
+  action: string;
+  scope: PermissionScope;
+}
+
+export interface PermissionRequest extends AuthRequest {
+  permission?: ResolvedPermission;
+}
+
+/** Role gate by slug (spec §6). Prefer `requirePermission`; this exists for role-only rules such as "owners only". */
 export const requireRoles = (allowedRoles: string[]) => {
-  return (req: AuthRequest, res: Response, next: NextFunction) => {
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return errorResponse(res, 401, 'errors.unauthorized');
     }
-    const userRoles = req.user.roles ?? [];
+    const userRoles = await permissionService.rolesOfUser(req.user.id);
     if (!userRoles.some((role) => allowedRoles.includes(role))) {
       return errorResponse(res, 403, 'errors.forbidden');
     }
@@ -20,16 +30,29 @@ export const requireRoles = (allowedRoles: string[]) => {
 };
 
 /**
- * Permission gate — INTENTIONAL STUB (constitution VII deviation, justified in
- * specs/001-foundation-hardening/plan.md). It only asserts authentication;
- * the spec §20 matrix is enforced by feature 002. Signature is final so call
- * sites do not change when the real implementation lands.
+ * Permission gate (spec §20). Grants are resolved from the database on every request so role and
+ * grant changes — and deactivation — apply immediately (research R1/R2):
+ *  - 401 `errors.account_inactive` when the token's user is gone or not active,
+ *  - 403 `errors.forbidden` when none of the user's roles grants `resource:action`,
+ *  - otherwise `req.permission` carries the most permissive scope held.
  */
-export const requirePermission = (_resource: string, _action: string) => {
-  return (req: AuthRequest, res: Response, next: NextFunction) => {
+export const requirePermission = (resource: string, action: string) => {
+  return async (req: PermissionRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return errorResponse(res, 401, 'errors.unauthorized');
     }
+    const permissions = await permissionService.effectivePermissions(req.user.id);
+    if (!permissions) {
+      return errorResponse(res, 401, 'errors.account_inactive');
+    }
+    const grant = permissions.find((p) => p.resource === resource && p.action === action);
+    if (!grant) {
+      return errorResponse(res, 403, 'errors.forbidden');
+    }
+    req.permission = { resource, action, scope: grant.scope };
     return next();
   };
 };
+
+/** Narrow helper for controllers: the permission the gate resolved (routes always run `requirePermission` first). */
+export const resolvedPermission = (req: PermissionRequest): ResolvedPermission | undefined => req.permission;

@@ -5,9 +5,12 @@ import { AuthProvider } from '../context/AuthContext';
 import { adminUser } from './mocks/api';
 
 /** Renders a page inside the router and an authenticated AuthProvider. */
-export const renderPage = (ui: ReactElement, { route = '/', path = '/', extraRoutes }: { route?: string; path?: string; extraRoutes?: ReactNode } = {}) => {
+export const renderPage = (
+  ui: ReactElement,
+  { route = '/', path = '/', extraRoutes, user = adminUser }: { route?: string; path?: string; extraRoutes?: ReactNode; user?: typeof adminUser } = {}
+) => {
   localStorage.setItem('token', 'test-token');
-  localStorage.setItem('user', JSON.stringify(adminUser));
+  localStorage.setItem('user', JSON.stringify(user));
   return render(
     <AuthProvider>
       <MemoryRouter initialEntries={[route]}>

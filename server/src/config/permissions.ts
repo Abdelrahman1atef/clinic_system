@@ -1,0 +1,133 @@
+/**
+ * The permission catalogue and the default role grants — a literal transcription of the MVP
+ * specification §20 "Permission Matrix" (rows) and §6 "Default Roles" (columns).
+ *
+ * This file is the single source of truth: the database catalogue is synchronised from it at boot
+ * and by `npm run seed`, validators accept only pairs listed here, and the RBAC matrix test replays
+ * it against every guarded route. Adding a resource for a new module means adding rows here.
+ */
+
+export const PERMISSION_SCOPES = ['all', 'own', 'summary', 'financial'] as const;
+export type PermissionScope = (typeof PERMISSION_SCOPES)[number];
+
+export const SYSTEM_ROLE_SLUGS = ['owner', 'admin', 'doctor', 'assistant', 'receptionist', 'accountant'] as const;
+export type SystemRoleSlug = (typeof SYSTEM_ROLE_SLUGS)[number];
+
+/** Display names for the six system roles (spec §6). */
+export const SYSTEM_ROLES: ReadonlyArray<{ slug: SystemRoleSlug; name: string; description: string }> = [
+  { slug: 'owner', name: 'Owner', description: 'Full access to everything' },
+  { slug: 'admin', name: 'Admin', description: 'Full access except organization-level settings' },
+  { slug: 'doctor', name: 'Doctor', description: 'Clinical work, treatment plans, own schedule' },
+  { slug: 'assistant', name: 'Assistant', description: 'Read patients and clinical data, assist' },
+  { slug: 'receptionist', name: 'Receptionist', description: 'Patients, appointments, front-desk billing' },
+  { slug: 'accountant', name: 'Accountant', description: 'Billing and financial reports' },
+];
+
+/**
+ * A matrix cell: `true` = granted with scope `all`, `false` = not granted, or a qualifier
+ * ((a) own, (b) summary, (c) financial) = granted with that scope.
+ */
+type Cell = boolean | Exclude<PermissionScope, 'all'>;
+
+interface MatrixRow {
+  resource: string;
+  action: string;
+  cells: Record<SystemRoleSlug, Cell>;
+}
+
+const row = (resource: string, action: string, ...cells: Cell[]): MatrixRow => ({
+  resource,
+  action,
+  cells: {
+    owner: cells[0], admin: cells[1], doctor: cells[2], assistant: cells[3], receptionist: cells[4], accountant: cells[5],
+  },
+});
+
+// Columns:                                        owner  admin  doctor      assistant  reception  accountant
+export const PERMISSION_MATRIX: readonly MatrixRow[] = [
+  row('organization', 'read',                     true,  true,  false,      false,     false,     false),
+  row('organization', 'write',                    true,  false, false,      false,     false,     false),
+  row('branches', 'read',                         true,  true,  true,       true,      true,      true),
+  row('branches', 'write',                        true,  true,  false,      false,     false,     false),
+  row('users', 'read',                            true,  true,  false,      false,     false,     false),
+  row('users', 'write',                           true,  true,  false,      false,     false,     false),
+  row('roles', 'read',                            true,  true,  false,      false,     false,     false),
+  row('roles', 'write',                           true,  true,  false,      false,     false,     false),
+  row('patients', 'read',                         true,  true,  true,       true,      true,      true),
+  row('patients', 'create',                       true,  true,  false,      false,     true,      false),
+  row('patients', 'update',                       true,  true,  false,      false,     true,      false),
+  row('patients', 'delete',                       true,  true,  false,      false,     false,     false),
+  row('appointments', 'read',                     true,  true,  'own',      'own',     true,      false),
+  row('appointments', 'create',                   true,  true,  true,       false,     true,      false),
+  row('appointments', 'update',                   true,  true,  'own',      false,     true,      false),
+  row('appointments', 'delete',                   true,  true,  false,      false,     true,      false),
+  row('encounters', 'read',                       true,  true,  'own',      'own',     false,     false),
+  row('encounters', 'create',                     true,  true,  true,       false,     false,     false),
+  row('encounters', 'update',                     true,  true,  'own',      false,     false,     false),
+  row('dental_chart', 'read',                     true,  true,  true,       true,      false,     false),
+  row('dental_chart', 'write',                    true,  true,  true,       false,     false,     false),
+  row('treatment_plans', 'read',                  true,  true,  true,       true,      'summary', true),
+  row('treatment_plans', 'write',                 true,  true,  true,       false,     false,     false),
+  row('services', 'read',                         true,  true,  true,       true,      true,      true),
+  row('services', 'write',                        true,  true,  false,      false,     false,     false),
+  row('invoices', 'read',                         true,  true,  'summary',  false,     true,      true),
+  row('invoices', 'create',                       true,  true,  false,      false,     true,      true),
+  row('invoices', 'update',                       true,  true,  false,      false,     false,     true),
+  row('payments', 'read',                         true,  true,  false,      false,     true,      true),
+  row('payments', 'create',                       true,  true,  false,      false,     true,      true),
+  row('payments', 'refund',                       true,  true,  false,      false,     false,     true),
+  row('documents', 'read',                        true,  true,  true,       true,      false,     false),
+  row('documents', 'upload',                      true,  true,  true,       true,      true,      false),
+  row('messages', 'read',                         true,  true,  'summary',  false,     true,      false),
+  row('messages', 'send',                         true,  true,  true,       false,     true,      false),
+  row('segmentation', 'read',                     true,  true,  false,      false,     false,     false),
+  row('segmentation', 'write',                    true,  true,  false,      false,     false,     false),
+  row('reports', 'read',                          true,  true,  'summary',  false,     false,     'financial'),
+  row('audit_logs', 'read',                       true,  true,  false,      false,     false,     false),
+];
+
+export interface CataloguePermission {
+  resource: string;
+  action: string;
+  /** Qualifiers a grant of this pair may carry besides `all`. */
+  qualifiers: Exclude<PermissionScope, 'all'>[];
+}
+
+/** Every resource × action pair of §20 with the qualifiers the matrix uses for it. */
+export const PERMISSION_CATALOGUE: readonly CataloguePermission[] = PERMISSION_MATRIX.map((r) => ({
+  resource: r.resource,
+  action: r.action,
+  qualifiers: [...new Set(Object.values(r.cells).filter((c): c is Exclude<PermissionScope, 'all'> => typeof c === 'string'))],
+}));
+
+export interface Grant {
+  resource: string;
+  action: string;
+  scope: PermissionScope;
+}
+
+/** The §20 matrix column for each system role, as grants. */
+const grantsFor = (slug: SystemRoleSlug): readonly Grant[] =>
+  PERMISSION_MATRIX.filter((r) => r.cells[slug] !== false).map((r) => ({
+    resource: r.resource,
+    action: r.action,
+    scope: r.cells[slug] === true ? 'all' : (r.cells[slug] as PermissionScope),
+  }));
+
+/** The §20 matrix column for each system role, as grants. */
+export const DEFAULT_ROLE_GRANTS: Readonly<Record<SystemRoleSlug, readonly Grant[]>> = {
+  owner: grantsFor('owner'),
+  admin: grantsFor('admin'),
+  doctor: grantsFor('doctor'),
+  assistant: grantsFor('assistant'),
+  receptionist: grantsFor('receptionist'),
+  accountant: grantsFor('accountant'),
+};
+
+export const permissionKey = (resource: string, action: string) => `${resource}:${action}`;
+
+export const findCatalogueEntry = (resource: string, action: string) =>
+  PERMISSION_CATALOGUE.find((p) => p.resource === resource && p.action === action);
+
+/** Rank used to pick the most permissive scope when several roles grant the same pair. */
+export const SCOPE_RANK: Record<PermissionScope, number> = { all: 3, own: 2, summary: 1, financial: 1 };

@@ -109,6 +109,15 @@ export const optionalStringArray = (field: string): ValidationChain =>
     .custom((arr: unknown[]) => arr.every((v) => typeof v === 'string'))
     .withMessage(msg('validation.invalid_value', field));
 
+/** Non-empty array of UUIDs (e.g. `role_ids`). */
+export const uuidArray = (field: string, min = 1): ValidationChain =>
+  body(field)
+    .isArray({ min })
+    .withMessage(msg(min > 0 ? 'validation.required' : 'validation.invalid_value', field))
+    .bail()
+    .custom((arr: unknown[]) => arr.every((v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)))
+    .withMessage(msg('validation.invalid_uuid', field));
+
 export const pagination = (): ValidationChain[] => [
   query('skip').optional().isInt({ min: 0 }).withMessage(msg('validation.invalid_value', 'skip')).toInt(),
   query('take').optional().isInt({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),

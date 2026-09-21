@@ -12,6 +12,7 @@ import branchRoutes from './modules/branch/branch.routes';
 import userRoutes from './modules/user/user.routes';
 import roleRoutes from './modules/role/role.routes';
 import patientRoutes from './modules/patient/patient.routes';
+import permissionRoutes from './modules/permission/permission.routes';
 
 const app = express();
 
@@ -33,6 +34,7 @@ app.use('/api/v1/organizations', orgRoutes);
 app.use('/api/v1/branches', branchRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/roles', roleRoutes);
+app.use('/api/v1/permissions', permissionRoutes);
 app.use('/api/v1/patients', patientRoutes);
 
 // Unknown routes and errors always answer with the standard envelope

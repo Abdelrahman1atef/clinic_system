@@ -2,6 +2,8 @@ import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import type { Express } from 'express';
 import { prisma } from './db';
+import { PERMISSION_CATALOGUE, DEFAULT_ROLE_GRANTS, SYSTEM_ROLES } from '../../src/config/permissions';
+import type { SystemRoleSlug } from '../../src/config/permissions';
 
 export const ADMIN_EMAIL = 'admin@test.clinic';
 export const ADMIN_PASSWORD = 'Password123';
@@ -9,11 +11,50 @@ export const ADMIN_PASSWORD = 'Password123';
 export interface SeededContext {
   organizationId: string;
   branchId: string;
+  /** The `owner` system role. */
   roleId: string;
   userId: string;
+  /** Every system role of the organisation by slug. */
+  roles: Record<SystemRoleSlug, string>;
 }
 
-/** Creates one organisation, branch, system role and an active admin user. */
+/**
+ * Provisions the permission catalogue and the six §6 system roles with their §20 grants for one
+ * organisation — same data the application seeds, written through the test Prisma client so the
+ * suites stay independent from the boot sequence.
+ */
+export const provisionRoles = async (organizationId: string): Promise<Record<SystemRoleSlug, string>> => {
+  for (const p of PERMISSION_CATALOGUE) {
+    await prisma.permission.upsert({
+      where: { resource_action: { resource: p.resource, action: p.action } },
+      update: {},
+      create: { resource: p.resource, action: p.action },
+    });
+  }
+  const permissions = await prisma.permission.findMany({ select: { id: true, resource: true, action: true } });
+  const idOf = new Map(permissions.map((p) => [`${p.resource}:${p.action}`, p.id]));
+  const roles = {} as Record<SystemRoleSlug, string>;
+  for (const role of SYSTEM_ROLES) {
+    const created = await prisma.role.upsert({
+      where: { organization_id_slug: { organization_id: organizationId, slug: role.slug } },
+      update: {},
+      create: {
+        organization_id: organizationId,
+        slug: role.slug,
+        name: role.name,
+        description: role.description,
+        is_system: true,
+        role_permissions: {
+          create: DEFAULT_ROLE_GRANTS[role.slug].map((g) => ({ permission_id: idOf.get(`${g.resource}:${g.action}`)!, scope: g.scope })),
+        },
+      },
+    });
+    roles[role.slug] = created.id;
+  }
+  return roles;
+};
+
+/** Creates one organisation, branch, the six system roles and an active owner user. */
 export const seedOrgBranchAdmin = async (): Promise<SeededContext> => {
   const organization = await prisma.organization.create({
     data: { name: 'Test Clinic', email: 'org@test.clinic', phone: '+966500000000' },
@@ -21,9 +62,7 @@ export const seedOrgBranchAdmin = async (): Promise<SeededContext> => {
   const branch = await prisma.branch.create({
     data: { organization_id: organization.id, name: 'Main', code: 'MAIN', is_main: true },
   });
-  const role = await prisma.role.create({
-    data: { organization_id: organization.id, name: 'Super Admin', slug: 'super_admin', is_system: true },
-  });
+  const roles = await provisionRoles(organization.id);
   const user = await prisma.user.create({
     data: {
       organization_id: organization.id,
@@ -32,9 +71,28 @@ export const seedOrgBranchAdmin = async (): Promise<SeededContext> => {
       password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4),
       first_name: 'Admin',
       last_name: 'User',
+      user_roles: { create: [{ role_id: roles.owner }] },
     },
   });
-  return { organizationId: organization.id, branchId: branch.id, roleId: role.id, userId: user.id };
+  return { organizationId: organization.id, branchId: branch.id, roleId: roles.owner, userId: user.id, roles };
+};
+
+/** Creates an active user holding exactly the given roles and returns their id and a bearer token. */
+export const createUserWithRoles = async (app: Express, ctx: SeededContext, slugs: SystemRoleSlug[], email?: string) => {
+  const address = email ?? `${slugs.join('-')}-${Math.random().toString(36).slice(2, 8)}@test.clinic`;
+  const user = await prisma.user.create({
+    data: {
+      organization_id: ctx.organizationId,
+      branch_id: ctx.branchId,
+      email: address,
+      password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4),
+      first_name: slugs[0],
+      last_name: 'User',
+      user_roles: { create: slugs.map((slug) => ({ role_id: ctx.roles[slug] })) },
+    },
+  });
+  const token = await loginAs(app, address);
+  return { userId: user.id, email: address, token };
 };
 
 /** Logs in through the real endpoint and returns the bearer token. */

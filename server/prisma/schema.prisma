@@ -6,6 +6,7 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
 // Typed value sets (Spec §5, §6, §7). Room / Service / Appointment enums are added by features 005/006/012.
 enum OrganizationStatus {
   active
@@ -55,48 +56,58 @@ enum ReferralSource {
   other
 }
 
+/// Spec §20 qualifiers: (a) own records only, (b) summary only, (c) financial only.
+enum PermissionScope {
+  all
+  own
+  summary
+  financial
+}
+
 // Module 1: Organization & Branch
 model Organization {
-  id                String   @id @default(uuid()) @db.Uuid
-  name              String   @db.VarChar(255)
-  name_ar           String?  @db.VarChar(255)
+  id                String             @id @default(uuid()) @db.Uuid
+  name              String             @db.VarChar(255)
+  name_ar           String?            @db.VarChar(255)
   logo              String?
   email             String?
   phone             String?
   website           String?
   tax_id            String?
   license_number    String?
-  currency          String   @default("SAR")
-  timezone          String   @default("Asia/Riyadh")
-  locale            String   @default("ar")
+  currency          String             @default("SAR")
+  timezone          String             @default("Asia/Riyadh")
+  locale            String             @default("ar")
   status            OrganizationStatus @default(active)
   subscription_plan String?
-  created_at        DateTime @default(now())
-  updated_at        DateTime @updatedAt
+  created_at        DateTime           @default(now())
+  updated_at        DateTime           @updatedAt
 
   branches Branch[]
   users    User[]
   roles    Role[]
+
+  @@map("organizations")
 }
 
 model Branch {
-  id              String   @id @default(uuid()) @db.Uuid
-  organization_id String   @db.Uuid
-  name            String   @db.VarChar(255)
-  name_ar         String?  @db.VarChar(255)
-  code            String   // Unique per org, but handled via composite unique in DB if needed
-  address         String?  @db.Text
+  id              String       @id @default(uuid()) @db.Uuid
+  organization_id String       @db.Uuid
+  name            String       @db.VarChar(255)
+  name_ar         String?      @db.VarChar(255)
+  code            String // Unique per org, but handled via composite unique in DB if needed
+  address         String?      @db.Text
   city            String?
   state           String?
-  country         String   @default("SA")
+  country         String       @default("SA")
   phone           String?
   email           String?
-  is_main         Boolean  @default(false)
+  is_main         Boolean      @default(false)
   status          BranchStatus @default(active)
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
 
-  organization Organization @relation(fields: [organization_id], references: [id])
+  organization  Organization   @relation(fields: [organization_id], references: [id])
   users         User[]
   rooms         Room[]
   working_hours WorkingHours[]
@@ -104,13 +115,15 @@ model Branch {
   patients      Patient[]
   appointments  Appointment[]
   services      Service[]
+
+  @@map("branches")
 }
 
 model User {
-  id              String    @id @default(uuid()) @db.Uuid
-  organization_id String    @db.Uuid
-  branch_id       String    @db.Uuid
-  email           String    @unique
+  id              String     @id @default(uuid()) @db.Uuid
+  organization_id String     @db.Uuid
+  branch_id       String     @db.Uuid
+  email           String     @unique
   password_hash   String
   first_name      String
   last_name       String
@@ -118,17 +131,20 @@ model User {
   last_name_ar    String?
   phone           String?
   avatar          String?
-  is_provider     Boolean   @default(false)
+  is_provider     Boolean    @default(false)
   specialty       String?
   license_number  String?
   status          UserStatus @default(active)
   last_login_at   DateTime?
-  created_at      DateTime  @default(now())
-  updated_at      DateTime  @updatedAt
+  created_at      DateTime   @default(now())
+  updated_at      DateTime   @updatedAt
 
-  organization Organization @relation(fields: [organization_id], references: [id])
-  branch       Branch       @relation(fields: [branch_id], references: [id])
+  organization Organization  @relation(fields: [organization_id], references: [id])
+  branch       Branch        @relation(fields: [branch_id], references: [id])
   appointments Appointment[]
+  user_roles   UserRole[]
+
+  @@map("users")
 }
 
 model Role {
@@ -139,103 +155,161 @@ model Role {
   description     String?  @db.Text
   is_system       Boolean  @default(false)
   created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
 
-  organization Organization @relation(fields: [organization_id], references: [id])
+  organization     Organization     @relation(fields: [organization_id], references: [id])
+  user_roles       UserRole[]
+  role_permissions RolePermission[]
+
+  @@unique([organization_id, slug])
+  @@map("roles")
+}
+
+/// Catalogue of resource × action pairs (spec §6 Permission, §20 matrix). Synced from config/permissions.ts.
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  resource    String
+  action      String
+  description String?  @db.Text
+  created_at  DateTime @default(now())
+  updated_at  DateTime @default(now()) @updatedAt
+
+  role_permissions RolePermission[]
+
+  @@unique([resource, action])
+  @@map("permissions")
+}
+
+model RolePermission {
+  role_id       String          @db.Uuid
+  permission_id String          @db.Uuid
+  scope         PermissionScope @default(all)
+  created_at    DateTime        @default(now())
+
+  role       Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+
+  @@id([role_id, permission_id])
+  @@index([permission_id])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  user_id    String   @db.Uuid
+  role_id    String   @db.Uuid
+  created_at DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [role_id], references: [id], onDelete: Cascade)
+
+  @@id([user_id, role_id])
+  @@index([role_id])
+  @@map("user_roles")
 }
 
 model Room {
-  id              String   @id @default(uuid()) @db.Uuid
-  branch_id       String   @db.Uuid
-  name            String
-  code            String?
-  type            String   @default("general") // exam / procedure / general
-  capacity        Int      @default(1)
-  status          String   @default("active") // active / inactive / maintenance
-  notes           String?  @db.Text
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  id         String   @id @default(uuid()) @db.Uuid
+  branch_id  String   @db.Uuid
+  name       String
+  code       String?
+  type       String   @default("general") // exam / procedure / general
+  capacity   Int      @default(1)
+  status     String   @default("active") // active / inactive / maintenance
+  notes      String?  @db.Text
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
-  branch          Branch   @relation(fields: [branch_id], references: [id])
-  appointments    Appointment[]
+  branch       Branch        @relation(fields: [branch_id], references: [id])
+  appointments Appointment[]
+
+  @@map("rooms")
 }
 
 model WorkingHours {
-  id              String   @id @default(uuid()) @db.Uuid
-  branch_id       String   @db.Uuid
-  day_of_week     Int      // 0-6
-  start_time      String   // "09:00"
-  end_time        String   // "17:00"
-  is_open         Boolean  @default(true)
-  break_start     String?
-  break_end       String?
+  id          String  @id @default(uuid()) @db.Uuid
+  branch_id   String  @db.Uuid
+  day_of_week Int // 0-6
+  start_time  String // "09:00"
+  end_time    String // "17:00"
+  is_open     Boolean @default(true)
+  break_start String?
+  break_end   String?
 
-  branch          Branch   @relation(fields: [branch_id], references: [id])
+  branch Branch @relation(fields: [branch_id], references: [id])
+
+  @@map("working_hours")
 }
 
 model Holiday {
-  id              String   @id @default(uuid()) @db.Uuid
-  branch_id       String   @db.Uuid
-  name            String
-  date            DateTime @db.Date
-  is_recurring    Boolean  @default(false)
-  notes           String?  @db.Text
+  id           String   @id @default(uuid()) @db.Uuid
+  branch_id    String   @db.Uuid
+  name         String
+  date         DateTime @db.Date
+  is_recurring Boolean  @default(false)
+  notes        String?  @db.Text
 
-  branch          Branch   @relation(fields: [branch_id], references: [id])
+  branch Branch @relation(fields: [branch_id], references: [id])
+
+  @@map("holidays")
 }
 
 model Service {
-  id              String   @id @default(uuid()) @db.Uuid
-  branch_id       String   @db.Uuid
-  name            String
-  duration        Int      @default(30) // minutes
-  price           Decimal  @default(0.00) @db.Decimal(10, 2)
-  status          String   @default("active")
-  created_at      DateTime @default(now())
+  id         String   @id @default(uuid()) @db.Uuid
+  branch_id  String   @db.Uuid
+  name       String
+  duration   Int      @default(30) // minutes
+  price      Decimal  @default(0.00) @db.Decimal(10, 2)
+  status     String   @default("active")
+  created_at DateTime @default(now())
 
-  branch          Branch   @relation(fields: [branch_id], references: [id])
-  appointments    Appointment[]
+  branch       Branch        @relation(fields: [branch_id], references: [id])
+  appointments Appointment[]
+
+  @@map("services")
 }
 
 model Patient {
-  id                      String    @id @default(uuid()) @db.Uuid
-  branch_id               String    @db.Uuid
-  patient_number          String    @unique
-  first_name              String
-  last_name               String
-  first_name_ar           String?
-  last_name_ar            String?
-  date_of_birth           DateTime? @db.Date
-  gender                  Gender?
-  national_id             String?
-  phone                   String
-  phone_secondary         String?
-  whatsapp_number         String?
-  email                   String?
-  address                 String?   @db.Text
-  city                    String?
-  country                 String?
-  blood_type              BloodType?
-  emergency_contact_name  String?
-  emergency_contact_phone String?
+  id                         String          @id @default(uuid()) @db.Uuid
+  branch_id                  String          @db.Uuid
+  patient_number             String          @unique
+  first_name                 String
+  last_name                  String
+  first_name_ar              String?
+  last_name_ar               String?
+  date_of_birth              DateTime?       @db.Date
+  gender                     Gender?
+  national_id                String?
+  phone                      String
+  phone_secondary            String?
+  whatsapp_number            String?
+  email                      String?
+  address                    String?         @db.Text
+  city                       String?
+  country                    String?
+  blood_type                 BloodType?
+  emergency_contact_name     String?
+  emergency_contact_phone    String?
   emergency_contact_relation String?
-  preferred_language      String    @default("ar")
-  occupation              String?
-  referral_source         ReferralSource?
-  referred_by_patient_id  String?   @db.Uuid
-  medical_notes           String?   @db.Text
-  allergies               String[]
-  chronic_conditions      String[]
-  current_medications     String[]
-  tags                    String[]
-  status                  PatientStatus @default(active)
-  registration_date       DateTime  @default(now())
-  last_visit_date         DateTime?
-  created_at              DateTime  @default(now())
-  updated_at              DateTime  @updatedAt
-  created_by              String?   @db.Uuid
+  preferred_language         String          @default("ar")
+  occupation                 String?
+  referral_source            ReferralSource?
+  referred_by_patient_id     String?         @db.Uuid
+  medical_notes              String?         @db.Text
+  allergies                  String[]
+  chronic_conditions         String[]
+  current_medications        String[]
+  tags                       String[]
+  status                     PatientStatus   @default(active)
+  registration_date          DateTime        @default(now())
+  last_visit_date            DateTime?
+  created_at                 DateTime        @default(now())
+  updated_at                 DateTime        @updatedAt
+  created_by                 String?         @db.Uuid
 
-  branch                  Branch    @relation(fields: [branch_id], references: [id])
-  appointments            Appointment[]
+  branch       Branch        @relation(fields: [branch_id], references: [id])
+  appointments Appointment[]
+
+  @@map("patients")
 }
 
 model Appointment {
@@ -247,10 +321,10 @@ model Appointment {
   service_id          String?   @db.Uuid
   appointment_number  String    @unique
   date                DateTime  @db.Date
-  start_time          String    // "09:00"
-  end_time            String    // "09:30"
-  duration            Int       // minutes
-  type                String    // new / follow_up / emergency / consultation
+  start_time          String // "09:00"
+  end_time            String // "09:30"
+  duration            Int // minutes
+  type                String // new / follow_up / emergency / consultation
   status              String    @default("scheduled") // scheduled / confirmed / checked_in / in_progress / completed / cancelled / no_show
   priority            String    @default("normal") // normal / urgent
   chief_complaint     String?   @db.Text
@@ -265,9 +339,11 @@ model Appointment {
   created_at          DateTime  @default(now())
   updated_at          DateTime  @updatedAt
 
-  branch              Branch    @relation(fields: [branch_id], references: [id])
-  patient             Patient   @relation(fields: [patient_id], references: [id])
-  provider            User      @relation(fields: [provider_id], references: [id])
-  room                Room?     @relation(fields: [room_id], references: [id])
-  service             Service?  @relation(fields: [service_id], references: [id])
+  branch   Branch   @relation(fields: [branch_id], references: [id])
+  patient  Patient  @relation(fields: [patient_id], references: [id])
+  provider User     @relation(fields: [provider_id], references: [id])
+  room     Room?    @relation(fields: [room_id], references: [id])
+  service  Service? @relation(fields: [service_id], references: [id])
+
+  @@map("appointments")
 }

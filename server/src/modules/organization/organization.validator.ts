@@ -1,12 +1,10 @@
 import { body } from 'express-validator';
-import { enumIn, msg, optionalEmail, optionalString, uuidParam } from '../../shared/validation';
+import { enumIn, msg, optionalEmail, optionalString, requiredString, uuidParam } from '../../shared/validation';
 import { ORGANIZATION_STATUSES } from './organization.constants';
 
 export const validateOrganizationId = [uuidParam('id')];
 
-export const validateUpdateOrganization = [
-  uuidParam('id'),
-  body('name').optional().trim().isLength({ min: 1, max: 255 }).withMessage(msg('validation.max_length', 'name', { max: 255 })),
+const OPTIONAL_FIELDS = [
   optionalString('name_ar', 255),
   optionalString('logo', 2048),
   optionalEmail('email'),
@@ -20,3 +18,12 @@ export const validateUpdateOrganization = [
   enumIn('status', ORGANIZATION_STATUSES),
   optionalString('subscription_plan', 50),
 ];
+
+export const validateCreateOrganization = [requiredString('name', 255), ...OPTIONAL_FIELDS];
+
+export const validateUpdateOrganization = [
+  uuidParam('id'),
+  body('name').optional().trim().isLength({ min: 1, max: 255 }).withMessage(msg('validation.max_length', 'name', { max: 255 })),
+  ...OPTIONAL_FIELDS,
+];
+

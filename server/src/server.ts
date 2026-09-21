@@ -2,6 +2,7 @@ import { env } from './config/env';
 import app from './app';
 import prisma from './config/db';
 import redisClient from './config/redis';
+import { provisionAllOrganizations } from './modules/permission/permission.service';
 
 process.on('uncaughtException', (err) => {
   console.error('UNCAUGHT EXCEPTION! Shutting down...');
@@ -18,6 +19,10 @@ const startServer = async () => {
   try {
     await prisma.$connect();
     console.log('Database connected');
+
+    // Spec §6 rule 1 / §20: the permission catalogue and the six system roles exist for every organisation.
+    await provisionAllOrganizations();
+    console.log('Permission catalogue and system roles provisioned');
 
     await redisClient.ping();
     console.log('Redis ping successful');

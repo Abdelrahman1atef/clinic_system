@@ -10,7 +10,9 @@ import AdminOrg from './pages/AdminOrg';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
 import PatientProfile from './pages/PatientProfile';
+import AdminRoles from './pages/AdminRoles';
 import Gallery from './pages/dev/Gallery';
+import RequirePermission from './components/RequirePermission';
 
 const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   const { isAuthenticated } = useAuth();
@@ -36,8 +38,9 @@ export function AppRoutes() {
         <Route path="patients" element={<PatientsList />} />
         <Route path="patients/new" element={<AddPatient />} />
         <Route path="patients/:id" element={<PatientProfile />} />
-        <Route path="admin/users" element={<AdminUsers />} />
-        <Route path="admin/org" element={<AdminOrg />} />
+        <Route path="admin/users" element={<RequirePermission permission="users:read"><AdminUsers /></RequirePermission>} />
+        <Route path="admin/roles" element={<RequirePermission permission="roles:read"><AdminRoles /></RequirePermission>} />
+        <Route path="admin/org" element={<RequirePermission permission="organization:read"><AdminOrg /></RequirePermission>} />
         {/* Developer-only component gallery (not linked from navigation). */}
         <Route path="dev/gallery" element={<Gallery />} />
       </Route>

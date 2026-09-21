@@ -4,6 +4,7 @@ export { Input, type InputProps, controlClasses } from './Input';
 export { Select, type SelectProps, type SelectOption } from './Select';
 export { Textarea, type TextareaProps } from './Textarea';
 export { Toggle, type ToggleProps } from './Toggle';
+export { Checkbox, type CheckboxProps } from './Checkbox';
 export { FormField, type FormFieldProps, describedBy } from './FormField';
 export { Alert, type AlertProps, type AlertVariant } from './Alert';
 export { Badge, type BadgeProps, type BadgeVariant } from './Badge';

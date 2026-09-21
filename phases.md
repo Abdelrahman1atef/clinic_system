@@ -10,7 +10,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Workflows & State Machines
 - [x] Business Rules & Edge Cases
 - [x] Acceptance Criteria
-- [ ] Database Schema Design (DDL/Prisma) — partial: 10 core models as a versioned baseline migration (`0_init`) + typed enums for the existing modules (feature 001); remaining entities arrive with their modules — ⚠️ table names are PascalCase singular (spec App. A wants snake_case plural) — rename deferred to 003 (rbac-permissions)
+- [ ] Database Schema Design (DDL/Prisma) — partial: 13 models (core + permissions/role_permissions/user_roles) as versioned migrations, all tables snake_case plural per App. A (feature 003); remaining entities arrive with their modules
 - [ ] API Contract (OpenAPI Spec)
 - [x] Project Rules & Workflow definition
 
@@ -19,23 +19,23 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] PostgreSQL schema + migrations (core) — versioned Prisma migrations (`prisma migrate`), `db push` removed (feature 001)
 - [x] Redis connection — ⚠️ connection only, not used for sessions/cache/queue yet
 - [x] Express app scaffolding + middleware
-- [x] Organization & Branch CRUD — routes → controller → service → repository with validators (feature 001); `POST /organizations` is authenticated and **disabled for everyone until RBAC (003)** — bootstrap via `npm run seed`
-- [x] Users & Roles CRUD — ⚠️ User-Role relation not in DB schema yet; no `PUT /users/:id/roles`, no Permission tables
+- [x] Organization & Branch CRUD — layered with validators (feature 001); every route guarded per §20 and `POST /organizations` re-opened for owners, provisioning the six system roles (feature 003); bootstrap via `npm run seed`
+- [x] Users & Roles CRUD — permissions / role_permissions / user_roles tables, `PUT /users/:id/roles`, `PUT /roles/:id/permissions`, `GET /permissions`, six system roles per organisation, owner safety rails (feature 003)
 - [x] Authentication logic (JWT) — ⚠️ access token only; `/refresh`, `/logout`, `/forgot-password`, `/reset-password` are stubs returning a message; no lockout
-- [ ] Permission middleware (RBAC) — stub only, not enforcing roles (`requirePermission` passes any authenticated user; JWT has no roles)
+- [x] Permission middleware (RBAC) — `requirePermission(resource, action)` resolves grants from the DB on every request (401 inactive / 403 no grant / scope qualifier exposed); spec §20 replayed by a data-driven test for all six roles; roles in the JWT (feature 003)
 - [ ] Audit log middleware — stub only, console.log, no persistence
 - [x] Error handling & validation framework — validators on every write endpoint, `AppError` + global handler, all responses through the envelope (feature 001)
 - [x] React app scaffolding
 - [x] UI layout & routing skeleton — 264px sidebar + 64px header shell (`layout/AppShell`), auth ticket card, RTL/LTR mirroring (feature 002)
 - [x] Login / Auth pages — ⚠️ login only; no forgot/reset-password pages
 - [x] Admin — Organization settings
-- [x] Admin — User management UI — ⚠️ cannot assign roles (backend has no endpoint)
+- [x] Admin — User management UI — role picker on create, role badges, *Edit roles* dialog; new *Roles & permissions* page with an editable resource × action matrix; permission-aware navigation (feature 003)
 - [ ] Admin — Rooms, Working Hours, Holidays — NOT IMPLEMENTED (Prisma models exist, no API/UI)
 - [x] Localization infrastructure (i18n) — frontend & backend — en/ar parity enforced by tests; validation messages and ErrorBoundary localised (feature 001)
 - [x] Design system components — full kit on Tailwind 4 `@theme` tokens (project blue, Cairo): Button, Input, Select, Textarea, Toggle, FormField, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar, Modal, Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton; gallery at `/dev/gallery`; guards: no raw tags, token-only styling, gallery coverage (feature 002)
 - [x] Standardized API response wrapper — enforced by an architecture test; shared axios client on the frontend (feature 001)
 - [x] Error Boundary + global error guards
-- [x] Test harness (Jest + Supertest / Vitest + RTL) — 15 server suites / 97 tests, 24 client files / 95 tests; isolated `clinic_system_test` DB (feature 001)
+- [x] Test harness (Jest + Supertest / Vitest + RTL) — 20 server suites / 232 tests, 26 client files / 110 tests; isolated `clinic_system_test` DB (feature 001)
 - [x] Spec-Driven Development tooling (GitHub Spec Kit) — installed 2026-09-20 (constitution v1.0.0, `specs/README.md` backlog)
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)
