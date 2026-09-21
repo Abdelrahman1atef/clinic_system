@@ -1,5 +1,6 @@
 {
   "common": {
+    "app_name": "نظام العيادة",
     "dashboard": "لوحة القيادة",
     "patients": "المرضى",
     "users_management": "المستخدمين",
@@ -7,6 +8,7 @@
     "settings": "الإعدادات",
     "organization": "المؤسسة",
     "logout": "تسجيل خروج",
+    "language": "اللغة",
     "cancel": "إلغاء",
     "save": "حفظ التغييرات",
     "search": "بحث",
@@ -21,9 +23,15 @@
     "is_provider_label": "هل هو مقدم خدمة (طبيب/ممرض)؟",
     "password": "كلمة المرور",
     "required_field": "يرجى ملء هذا الحقل.",
-    "app_name": "نظام العيادة",
     "refresh_page": "تحديث الصفحة",
-    "language": "اللغة"
+    "yes": "نعم",
+    "no": "لا"
+  },
+  "errors": {
+    "something_went_wrong": "حدث خطأ ما",
+    "unexpected": "حدث خطأ غير متوقع.",
+    "network": "لا يمكن الوصول إلى الخادم. تحقق من اتصالك.",
+    "validation_failed": "يرجى تصحيح الحقول المحددة."
   },
   "dashboard": {
     "welcome": "مرحباً بعودتك",
@@ -43,7 +51,8 @@
     "email": "البريد الإلكتروني",
     "password": "كلمة المرور",
     "sign_in": "تسجيل الدخول",
-    "signing_in": "جاري تسجيل الدخول..."
+    "signing_in": "جاري تسجيل الدخول...",
+    "error": "فشل تسجيل الدخول"
   },
   "patients": {
     "title": "المرضى",
@@ -67,23 +76,52 @@
     "not_found": "المريض غير موجود",
     "na": "غ/م"
   },
+  "appointments": {
+    "title": "المواعيد",
+    "add_appointment": "إضافة موعد",
+    "date": "التاريخ",
+    "time": "الوقت",
+    "provider": "مقدم الخدمة",
+    "status": "الحالة",
+    "reason": "السبب",
+    "notes": "ملاحظات",
+    "no_appointments": "لم يتم العثور على مواعيد"
+  },
+  "users": {
+    "title": "إدارة المستخدمين",
+    "add_user": "إضافة مستخدم",
+    "name": "الاسم",
+    "email": "البريد الإلكتروني",
+    "role": "الدور",
+    "status": "الحالة",
+    "first_name": "الاسم الأول",
+    "last_name": "اسم العائلة",
+    "status_active": "نشط",
+    "status_inactive": "غير نشط",
+    "status_suspended": "موقوف"
+  },
+  "roles": {
+    "title": "الأدوار والصلاحيات",
+    "add_role": "إضافة دور",
+    "role_name": "اسم الدور",
+    "permissions": "الصلاحيات"
+  },
+  "settings": {
+    "title": "الإعدادات",
+    "general": "الإعدادات العامة",
+    "saved": "تم حفظ الإعدادات بنجاح"
+  },
   "add_patient": {
     "title": "تسجيل مريض جديد",
-    "first_name": "الاسم الأول *",
-    "last_name": "اسم العائلة *",
-    "phone": "رقم الهاتف *",
+    "first_name": "الاسم الأول",
+    "last_name": "اسم العائلة",
+    "phone": "رقم الهاتف",
     "email": "البريد الإلكتروني",
     "dob": "تاريخ الميلاد",
     "gender": "الجنس",
     "male": "ذكر",
     "female": "أنثى",
-    "submit": "تسجيل المريض",
-    "other": "أخرى"
-  },
-  "errors": {
-    "something_went_wrong": "حدث خطأ ما",
-    "unexpected": "حدث خطأ غير متوقع.",
-    "network": "لا يمكن الوصول إلى الخادم. تحقق من اتصالك.",
-    "validation_failed": "يرجى تصحيح الحقول المحددة."
+    "other": "أخرى",
+    "submit": "تسجيل المريض"
   }
 }

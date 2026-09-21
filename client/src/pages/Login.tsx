@@ -1,40 +1,36 @@
-import React, { useState } from 'react';
-import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Stethoscope } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
+import * as authApi from '../api/auth';
+import { useFieldErrors } from '../hooks/useFieldErrors';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
-
-const API_URL = 'http://localhost:5000/api/v1';
+import { Alert } from '../components/ui/Alert';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { t } = useTranslation();
   const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
 
-  React.useEffect(() => {
-    if (isAuthenticated) {
-      navigate('/dashboard');
-    }
+  useEffect(() => {
+    if (isAuthenticated) navigate('/dashboard');
   }, [isAuthenticated, navigate]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError('');
+    reset();
     setLoading(true);
-
     try {
-      const response = await axios.post(`${API_URL}/auth/login`, { email, password });
-      login(response.data.token, response.data.user);
-      // Navigation is handled by useEffect
-    } catch (err: any) {
-      setError(err.response?.data?.message || err.message || t('login.error'));
+      const result = await authApi.login(email, password);
+      login(result.token, result.user);
+    } catch (err) {
+      setFromError(err);
     } finally {
       setLoading(false);
     }
@@ -46,38 +42,36 @@ export default function Login() {
         <div className="bg-blue-600 p-3 rounded-full text-white">
           <Stethoscope size={32} />
         </div>
-        <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-          {t('login.title')}
-        </h2>
+        <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">{t('login.title')}</h2>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
-          <form className="space-y-6" onSubmit={handleSubmit}>
-            {error && (
-              <div className="bg-red-50 text-red-700 p-3 rounded text-sm text-center">
-                {error}
-              </div>
-            )}
-            
+          <form className="space-y-6" onSubmit={handleSubmit} noValidate>
+            {banner && <Alert variant="error" className="text-center">{banner}</Alert>}
+
             <Input
               type="email"
+              name="email"
               required
               label={t('login.email')}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              error={fieldErrors.email}
+              onChange={(e) => { setEmail(e.target.value); clearField('email'); }}
             />
 
             <Input
               type="password"
+              name="password"
               required
               label={t('login.password')}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              error={fieldErrors.password}
+              onChange={(e) => { setPassword(e.target.value); clearField('password'); }}
             />
 
             <Button type="submit" isLoading={loading} className="w-full">
-              {t('login.sign_in')}
+              {loading ? t('login.signing_in') : t('login.sign_in')}
             </Button>
           </form>
         </div>

@@ -1,0 +1,74 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import axios from 'axios';
+import api, { ApiError, setTokenGetter, API_BASE_URL } from '../../api/client';
+import { switchLanguage } from '../setup';
+
+/**
+ * Exercise the real interceptors by stubbing the adapter (no network).
+ */
+const useAdapter = (impl: (config: any) => Promise<any>) => {
+  api.defaults.adapter = impl;
+};
+
+describe('api client', () => {
+  beforeEach(() => setTokenGetter(() => null));
+  afterEach(() => {
+    api.defaults.adapter = axios.defaults.adapter;
+    setTokenGetter();
+  });
+
+  it('uses the configured base URL', () => {
+    expect(API_BASE_URL).toMatch(/\/api\/v1$/);
+    expect(api.defaults.baseURL).toBe(API_BASE_URL);
+  });
+
+  it('sends Accept-Language and Authorization headers', async () => {
+    await switchLanguage('ar');
+    setTokenGetter(() => 'abc');
+    let seen: any;
+    useAdapter(async (config) => {
+      seen = config;
+      return { data: { status: 'success', data: { ok: true } }, status: 200, statusText: 'OK', headers: {}, config };
+    });
+    const res = await api.get('/patients');
+    expect(seen.headers.get('Accept-Language')).toBe('ar');
+    expect(seen.headers.get('Authorization')).toBe('Bearer abc');
+    expect(res.data).toEqual({ ok: true }); // envelope unwrapped
+  });
+
+  it('omits Authorization when there is no token', async () => {
+    let seen: any;
+    useAdapter(async (config) => {
+      seen = config;
+      return { data: { status: 'success', data: [] }, status: 200, statusText: 'OK', headers: {}, config };
+    });
+    await api.get('/patients');
+    expect(seen.headers.get('Authorization')).toBeFalsy();
+  });
+
+  it('turns a validation envelope into ApiError with fieldErrors', async () => {
+    useAdapter(async (config) => {
+      const error: any = new Error('Request failed');
+      error.config = config;
+      error.response = {
+        status: 400,
+        data: { status: 'error', message: 'Validation failed', error: [{ field: 'phone', message: 'Phone is required' }] },
+        headers: {},
+        config,
+      };
+      error.isAxiosError = true;
+      throw error;
+    });
+    await expect(api.post('/patients', {})).rejects.toMatchObject({ status: 400, message: 'Validation failed', fieldErrors: { phone: 'Phone is required' } });
+    await expect(api.post('/patients', {})).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('reports a network failure with the localised message', async () => {
+    useAdapter(async () => {
+      const error: any = new Error('Network Error');
+      error.isAxiosError = true;
+      throw error;
+    });
+    await expect(api.get('/patients')).rejects.toMatchObject({ status: 0, message: 'Cannot reach the server. Check your connection.' });
+  });
+});

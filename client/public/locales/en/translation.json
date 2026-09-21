@@ -1,5 +1,6 @@
 {
   "common": {
+    "app_name": "Clinic System",
     "dashboard": "Dashboard",
     "patients": "Patients",
     "users_management": "Users",
@@ -7,6 +8,7 @@
     "settings": "Settings",
     "organization": "Organization",
     "logout": "Logout",
+    "language": "Language",
     "cancel": "Cancel",
     "save": "Save Changes",
     "search": "Search",
@@ -21,9 +23,15 @@
     "is_provider_label": "Is Provider (Doctor/Nurse)",
     "password": "Password",
     "required_field": "Please fill out this field.",
-    "app_name": "Clinic System",
     "refresh_page": "Refresh Page",
-    "language": "Language"
+    "yes": "Yes",
+    "no": "No"
+  },
+  "errors": {
+    "something_went_wrong": "Something went wrong",
+    "unexpected": "An unexpected error occurred.",
+    "network": "Cannot reach the server. Check your connection.",
+    "validation_failed": "Please correct the highlighted fields."
   },
   "dashboard": {
     "welcome": "Welcome back",
@@ -43,7 +51,8 @@
     "email": "Email address",
     "password": "Password",
     "sign_in": "Sign in",
-    "signing_in": "Signing in..."
+    "signing_in": "Signing in...",
+    "error": "Sign in failed"
   },
   "patients": {
     "title": "Patients",
@@ -84,7 +93,12 @@
     "name": "Name",
     "email": "Email",
     "role": "Role",
-    "status": "Status"
+    "status": "Status",
+    "first_name": "First Name",
+    "last_name": "Last Name",
+    "status_active": "Active",
+    "status_inactive": "Inactive",
+    "status_suspended": "Suspended"
   },
   "roles": {
     "title": "Roles & Permissions",
@@ -99,21 +113,15 @@
   },
   "add_patient": {
     "title": "Register New Patient",
-    "first_name": "First Name *",
-    "last_name": "Last Name *",
-    "phone": "Phone *",
+    "first_name": "First Name",
+    "last_name": "Last Name",
+    "phone": "Phone",
     "email": "Email",
     "dob": "Date of Birth",
     "gender": "Gender",
     "male": "Male",
     "female": "Female",
-    "submit": "Register Patient",
-    "other": "Other"
-  },
-  "errors": {
-    "something_went_wrong": "Something went wrong",
-    "unexpected": "An unexpected error occurred.",
-    "network": "Cannot reach the server. Check your connection.",
-    "validation_failed": "Please correct the highlighted fields."
+    "other": "Other",
+    "submit": "Register Patient"
   }
 }

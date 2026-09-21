@@ -1,70 +1,78 @@
-import React, { useEffect, useState } from 'react';
-import axios from 'axios';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, UserPlus } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
+import * as patientsApi from '../api/patients';
+import { isApiError } from '../api/client';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
-
-const API_URL = 'http://localhost:5000/api/v1';
+import { Alert } from '../components/ui/Alert';
 
 export default function PatientsList() {
   const { user } = useAuth();
   const { t } = useTranslation();
-  const [patients, setPatients] = useState<any[]>([]);
+  const [patients, setPatients] = useState<patientsApi.Patient[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchPatients = useCallback(
+    async (query = '') => {
+      setLoading(true);
+      setError(null);
+      try {
+        const result = query
+          ? await patientsApi.search(query, user?.branch_id)
+          : await patientsApi.list({ branch_id: user?.branch_id });
+        setPatients(result);
+      } catch (err) {
+        setError(isApiError(err) ? err.message : t('errors.unexpected'));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user?.branch_id, t]
+  );
 
   useEffect(() => {
-    fetchPatients();
-  }, []);
+    void fetchPatients();
+  }, [fetchPatients]);
 
-  const fetchPatients = async (query: string = '') => {
-    setLoading(true);
-    try {
-      const endpoint = query ? `/patients/search?q=${query}&branch_id=${user?.branch_id}` : `/patients?branch_id=${user?.branch_id}`;
-      const res = await axios.get(`${API_URL}${endpoint}`);
-      setPatients(res.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearch = (e: FormEvent) => {
     e.preventDefault();
-    fetchPatients(search);
+    void fetchPatients(search.trim());
   };
 
   return (
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">{t('patients.title')}</h1>
-        <Link to="/patients/new" className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center">
+        <Link to="/patients/new" className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 inline-flex items-center">
           <UserPlus size={18} className="me-2" />
           {t('patients.add_patient')}
         </Link>
       </div>
 
       <div className="bg-white rounded-lg shadow mb-6 p-4">
-        <form onSubmit={handleSearch} className="flex gap-4">
+        <form onSubmit={handleSearch} className="flex gap-4 items-end" role="search">
           <div className="flex-1 relative">
-            <Search className="absolute start-3 top-2.5 text-gray-400" size={20} />
-            <input 
-              type="text" 
-              placeholder={t('patients.search_placeholder')} 
+            <Search className="absolute start-3 top-3.5 text-gray-400 pointer-events-none" size={20} />
+            <Input
+              type="search"
+              name="q"
+              aria-label={t('common.search')}
+              placeholder={t('patients.search_placeholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full ps-10 pe-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="ps-10"
             />
           </div>
-          <Button variant="secondary" type="submit">
-            {t('common.search')}
-          </Button>
+          <Button variant="secondary" type="submit">{t('common.search')}</Button>
         </form>
       </div>
+
+      {error && <Alert variant="error" className="mb-6">{error}</Alert>}
 
       <div className="bg-white rounded-lg shadow overflow-hidden">
         {loading ? (
@@ -82,13 +90,13 @@ export default function PatientsList() {
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {patients.length === 0 ? (
-                <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">{t('patients.no_patients')}</td></tr>
+                <tr>
+                  <td colSpan={5} className="px-6 py-8 text-center text-gray-500">{t('patients.no_patients')}</td>
+                </tr>
               ) : (
-                patients.map(patient => (
+                patients.map((patient) => (
                   <tr key={patient.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">
-                      {patient.patient_number}
-                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">{patient.patient_number}</td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm font-medium text-gray-900">{patient.first_name} {patient.last_name}</div>
                     </td>

@@ -46,11 +46,20 @@ const toFieldErrors = (error: unknown): Record<string, string> => {
 };
 
 type TokenGetter = () => string | null;
-let getToken: TokenGetter = () => null;
 
-/** Registered by AuthContext so every request carries the current token. */
-export const setTokenGetter = (getter: TokenGetter) => {
-  getToken = getter;
+/** Default token source: the session token AuthContext persists in localStorage. */
+const storedToken: TokenGetter = () => {
+  try {
+    return localStorage.getItem('token');
+  } catch {
+    return null;
+  }
+};
+let getToken: TokenGetter = storedToken;
+
+/** Override the token source (tests); call without arguments to restore the default. */
+export const setTokenGetter = (getter?: TokenGetter) => {
+  getToken = getter ?? storedToken;
 };
 
 export const API_BASE_URL: string =

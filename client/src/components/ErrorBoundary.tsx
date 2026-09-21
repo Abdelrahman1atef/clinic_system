@@ -1,21 +1,24 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Alert } from './ui/Alert';
+import { Button } from './ui/Button';
 
-interface Props {
+interface BoundaryProps {
   children: ReactNode;
+  title: string;
+  fallbackMessage: string;
+  actionLabel: string;
 }
 
-interface State {
+interface BoundaryState {
   hasError: boolean;
   error: Error | null;
 }
 
-export class ErrorBoundary extends Component<Props, State> {
-  public state: State = {
-    hasError: false,
-    error: null
-  };
+class ErrorBoundaryInner extends Component<BoundaryProps, BoundaryState> {
+  public state: BoundaryState = { hasError: false, error: null };
 
-  public static getDerivedStateFromError(error: Error): State {
+  public static getDerivedStateFromError(error: Error): BoundaryState {
     return { hasError: true, error };
   }
 
@@ -27,22 +30,28 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-          <div className="max-w-md w-full bg-white rounded-lg shadow p-6 text-center">
-            <h2 className="text-2xl font-bold text-red-600 mb-4">Something went wrong</h2>
-            <p className="text-gray-600 mb-6">
-              {this.state.error?.message || 'An unexpected error occurred.'}
-            </p>
-            <button
-              onClick={() => window.location.reload()}
-              className="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700"
-            >
-              Refresh Page
-            </button>
+          <div className="max-w-md w-full bg-white rounded-lg shadow p-6 text-center space-y-4">
+            <h2 className="text-2xl font-bold text-red-600">{this.props.title}</h2>
+            <Alert variant="error">{this.state.error?.message || this.props.fallbackMessage}</Alert>
+            <Button onClick={() => window.location.reload()}>{this.props.actionLabel}</Button>
           </div>
         </div>
       );
     }
-
     return this.props.children;
   }
 }
+
+/** Localised wrapper: class components cannot use hooks, so texts are resolved here. */
+export const ErrorBoundary = ({ children }: { children: ReactNode }) => {
+  const { t } = useTranslation();
+  return (
+    <ErrorBoundaryInner
+      title={t('errors.something_went_wrong')}
+      fallbackMessage={t('errors.unexpected')}
+      actionLabel={t('common.refresh_page')}
+    >
+      {children}
+    </ErrorBoundaryInner>
+  );
+};

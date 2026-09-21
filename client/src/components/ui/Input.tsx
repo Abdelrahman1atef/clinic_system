@@ -1,35 +1,39 @@
-import React, { InputHTMLAttributes } from 'react';
+import React, { type InputHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 
-interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
+  /** Field-level message rendered under the control (e.g. from ApiError.fieldErrors). */
   error?: string;
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, className = '', required, ...props }, ref) => {
+  ({ label, error, className = '', required, id, name, onInput, ...props }, ref) => {
     const { t } = useTranslation();
+    const inputId = id ?? name;
 
     const handleInvalid = (e: React.InvalidEvent<HTMLInputElement>) => {
-      e.target.setCustomValidity(t('common.required_field'));
+      e.currentTarget.setCustomValidity(t('common.required_field'));
     };
 
     const handleInput = (e: React.FormEvent<HTMLInputElement>) => {
-      const target = e.target as HTMLInputElement;
-      target.setCustomValidity('');
-      if (props.onInput) props.onInput(e);
+      e.currentTarget.setCustomValidity('');
+      onInput?.(e as React.InputEvent<HTMLInputElement>);
     };
 
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            {label} {required && <span className="text-red-500">*</span>}
+          <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 mb-1">
+            {label} {required && <span className="text-red-500" aria-hidden="true">*</span>}
           </label>
         )}
         <input
           ref={ref}
+          id={inputId}
+          name={name}
           required={required}
+          aria-invalid={error ? true : undefined}
           onInvalid={handleInvalid}
           onInput={handleInput}
           className={`mt-1 block w-full border ${
@@ -37,7 +41,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           } rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm ${className}`}
           {...props}
         />
-        {error && <p className="mt-1 text-sm text-red-500">{error}</p>}
+        {error && <p className="mt-1 text-sm text-red-500" role="alert">{error}</p>}
       </div>
     );
   }
