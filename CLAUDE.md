@@ -122,5 +122,5 @@ on raw `res.json`, Prisma outside repositories, raw form tags, axios outside `ap
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/001-foundation-hardening/plan.md
+at specs/002-design-system-adoption/plan.md
 <!-- SPECKIT END -->
