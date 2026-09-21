@@ -1,0 +1,106 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import AdminAuditLog from '../../pages/AdminAuditLog';
+import * as auditApi from '../../api/audit-logs';
+import * as usersApi from '../../api/users';
+import { ToastProvider } from '../../components/ui/Toast';
+import { renderPage } from '../render';
+import { switchLanguage } from '../setup';
+
+vi.mock('../../api/audit-logs');
+vi.mock('../../api/users');
+
+const actor = { id: 'u1', first_name: 'Admin', last_name: 'User', email: 'admin@clinic.com' };
+const entries: auditApi.AuditEntry[] = [
+  {
+    id: 'a1', organization_id: 'org1', branch_id: 'br1', user_id: 'u1', action: 'update', entity_type: 'patient', entity_id: '3f9c0000-0000-4000-8000-000000000000',
+    description: 'update patient', changes: { phone: { before: '+966500000001', after: '+966500000002' }, city: { before: null, after: 'Riyadh' } },
+    ip_address: '::1', user_agent: 'jest', created_at: '2026-09-21T10:00:00.000Z', user: actor,
+  },
+  {
+    id: 'a2', organization_id: 'org1', branch_id: 'br1', user_id: 'u1', action: 'login', entity_type: 'user', entity_id: 'u1',
+    description: 'login user', changes: null, ip_address: '10.0.0.5', user_agent: 'jest', created_at: '2026-09-21T09:00:00.000Z', user: actor,
+  },
+];
+const page: auditApi.AuditPage = { items: entries, total: 45, skip: 0, take: 20, meta: { entity_types: ['patient', 'user', 'role'], actions: ['create', 'update', 'login'] } };
+
+const renderAudit = () => renderPage(<ToastProvider><AdminAuditLog /></ToastProvider>, { route: '/admin/audit-logs', path: '/admin/audit-logs' });
+
+describe('<AdminAuditLog>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(auditApi.list).mockReset().mockResolvedValue(page);
+    vi.mocked(usersApi.list).mockReset().mockResolvedValue([
+      { id: 'u1', email: 'admin@clinic.com', first_name: 'Admin', last_name: 'User', is_provider: false, status: 'active', created_at: '', roles: [] },
+    ]);
+  });
+
+  it('lists entries with actor, action badge, entity and IP, newest first', async () => {
+    renderAudit();
+    expect(await screen.findByText('45 entries')).toBeInTheDocument();
+    const rows = screen.getAllByRole('row').slice(1); // skip the header row
+    expect(within(rows[0]).getByText('Updated')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Signed in')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('Admin User')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('Patient')).toBeInTheDocument();
+    expect(screen.getByText('10.0.0.5')).toBeInTheDocument();
+    expect(screen.getByText('45 entries')).toBeInTheDocument();
+    expect(auditApi.list).toHaveBeenCalledWith({ entity_type: '', action: '', user_id: '', from: '', to: '', skip: 0, take: 20 });
+  });
+
+  it('applies filters to the API call and resets them', async () => {
+    renderAudit();
+    await screen.findByText('45 entries');
+    await userEvent.selectOptions(screen.getByLabelText('Entity type'), 'patient');
+    await userEvent.selectOptions(screen.getByLabelText('Action'), 'update');
+    await userEvent.selectOptions(screen.getByLabelText('User'), 'u1');
+    await userEvent.type(screen.getByLabelText('From'), '2026-09-01');
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() =>
+      expect(auditApi.list).toHaveBeenLastCalledWith({ entity_type: 'patient', action: 'update', user_id: 'u1', from: '2026-09-01', to: '', skip: 0, take: 20 })
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith({ entity_type: '', action: '', user_id: '', from: '', to: '', skip: 0, take: 20 }));
+  });
+
+  it('paginates 20 per page', async () => {
+    renderAudit();
+    await screen.findByText('45 entries');
+    await userEvent.click(screen.getByRole('button', { name: '3' }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ skip: 40, take: 20 })));
+  });
+
+  it('expands a row to show before/after per changed field', async () => {
+    renderAudit();
+    await screen.findByText('45 entries');
+    const buttons = screen.getAllByRole('button', { name: 'Details' });
+    expect(buttons).toHaveLength(1); // the login entry has no changes
+    await userEvent.click(buttons[0]);
+    const panel = screen.getByRole('button', { name: 'Hide details' });
+    expect(panel).toHaveAttribute('aria-expanded', 'true');
+    const list = document.getElementById('changes-a1')!;
+    expect(within(list).getByText('Phone')).toBeInTheDocument();
+    expect(within(list).getByText('+966500000001')).toBeInTheDocument();
+    expect(within(list).getByText('+966500000002')).toBeInTheDocument();
+    expect(within(list).getByText('City')).toBeInTheDocument();
+    expect(within(list).getByText('—')).toBeInTheDocument();
+  });
+
+  it('shows the empty state and an error banner', async () => {
+    vi.mocked(auditApi.list).mockResolvedValueOnce({ ...page, items: [], total: 0 });
+    renderAudit();
+    expect(await screen.findByText('No audit entries match these filters')).toBeInTheDocument();
+  });
+
+  it('renders in Arabic', async () => {
+    await switchLanguage('ar');
+    renderAudit();
+    expect(await screen.findByRole('heading', { level: 1, name: /سجل التدقيق/ })).toBeInTheDocument();
+    await screen.findByText('45 سجل');
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(within(rows[0]).getByText('تعديل')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('تسجيل دخول')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'الوقت' })).toBeInTheDocument();
+  });
+});

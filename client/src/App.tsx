@@ -11,6 +11,7 @@ import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
 import PatientProfile from './pages/PatientProfile';
 import AdminRoles from './pages/AdminRoles';
+import AdminAuditLog from './pages/AdminAuditLog';
 import Gallery from './pages/dev/Gallery';
 import RequirePermission from './components/RequirePermission';
 
@@ -41,6 +42,7 @@ export function AppRoutes() {
         <Route path="admin/users" element={<RequirePermission permission="users:read"><AdminUsers /></RequirePermission>} />
         <Route path="admin/roles" element={<RequirePermission permission="roles:read"><AdminRoles /></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><AdminOrg /></RequirePermission>} />
+        <Route path="admin/audit-logs" element={<RequirePermission permission="audit_logs:read"><AdminAuditLog /></RequirePermission>} />
         {/* Developer-only component gallery (not linked from navigation). */}
         <Route path="dev/gallery" element={<Gallery />} />
       </Route>

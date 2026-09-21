@@ -41,7 +41,10 @@
     "open_menu": "افتح القائمة",
     "no_results": "لا توجد نتائج",
     "access_denied": "لا تملك صلاحية الوصول إلى هذه الصفحة",
-    "roles_management": "الأدوار"
+    "roles_management": "الأدوار",
+    "apply": "تطبيق",
+    "reset": "إعادة تعيين",
+    "audit_log": "سجل التدقيق"
   },
   "errors": {
     "something_went_wrong": "حدث خطأ ما",
@@ -220,5 +223,69 @@
     "refund": "استرداد",
     "upload": "رفع",
     "send": "إرسال"
+  },
+  "audit": {
+    "title": "سجل التدقيق",
+    "entity_type": "نوع الكيان",
+    "action": "الإجراء",
+    "user": "المستخدم",
+    "from": "من",
+    "to": "إلى",
+    "all": "الكل",
+    "time": "الوقت",
+    "actor": "المستخدم",
+    "entity": "الكيان",
+    "source": "عنوان IP",
+    "details": "التفاصيل",
+    "hide_details": "إخفاء التفاصيل",
+    "before": "قبل",
+    "after": "بعد",
+    "no_entries": "لا توجد سجلات تدقيق مطابقة لهذه الفلاتر",
+    "total": "{{count}} سجل",
+    "actions": {
+      "create": "إنشاء",
+      "read": "عرض",
+      "update": "تعديل",
+      "delete": "حذف",
+      "login": "تسجيل دخول",
+      "logout": "تسجيل خروج",
+      "export": "تصدير",
+      "print": "طباعة"
+    },
+    "entities": {
+      "organization": "المنشأة",
+      "branch": "الفرع",
+      "user": "المستخدم",
+      "role": "الدور",
+      "patient": "المريض"
+    }
+  },
+  "fields": {
+    "phone": "الهاتف",
+    "city": "المدينة",
+    "email": "البريد الإلكتروني",
+    "first_name": "الاسم الأول",
+    "last_name": "اسم العائلة",
+    "status": "الحالة",
+    "roles": "الأدوار",
+    "permissions": "الصلاحيات",
+    "name": "الاسم",
+    "description": "الوصف",
+    "address": "العنوان",
+    "date_of_birth": "تاريخ الميلاد",
+    "gender": "الجنس",
+    "is_provider": "مقدم خدمة",
+    "specialty": "التخصص",
+    "tags": "الوسوم",
+    "allergies": "الحساسية",
+    "chronic_conditions": "الأمراض المزمنة",
+    "medical_notes": "ملاحظات طبية",
+    "currency": "العملة",
+    "timezone": "المنطقة الزمنية",
+    "locale": "اللغة",
+    "code": "الرمز",
+    "branch_id": "الفرع",
+    "national_id": "رقم الهوية",
+    "blood_type": "فصيلة الدم"
   }
 }
