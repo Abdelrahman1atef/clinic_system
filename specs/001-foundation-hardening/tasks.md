@@ -222,7 +222,7 @@
 - [X] T084 [P] Update `phases.md`: tick "Test harness", remove/adjust the ⚠ notes on "PostgreSQL schema + migrations", "Organization & Branch CRUD", "Error handling & validation framework", "Localization infrastructure", "Design system components", "Standardized API response wrapper"; add a ⚠ line "Table names PascalCase — rename deferred to 002" (constitution II)
 - [X] T085 [P] Amend `.specify/memory/constitution.md` Known drift: remove retired items, add "tables PascalCase singular (Appendix A wants snake_case plural) — rename in 002", bump version to 1.0.1 (PATCH) and Last Amended date
 - [X] T086 [P] Update `CLAUDE.md` Project structure/Commands to reflect `repository.ts` files, `shared/`, `tests/`, `api/`, `hooks/`, and the migration commands; update `specs/README.md` row 001 status
-- [ ] T087 Final review: `git log` shows conventional commits per task group; open PR `001-foundation-hardening → master` whose description contains the `specs/001-foundation-hardening/quickstart.md` results table
+- [X] T087 Final review: `git log` shows conventional commits per task group; open PR `001-foundation-hardening → master` whose description contains the `specs/001-foundation-hardening/quickstart.md` results table
 
 ---
 
