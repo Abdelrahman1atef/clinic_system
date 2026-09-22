@@ -40,9 +40,15 @@ export const resolveRoute = (method: string, path: string): AuditPlan | null => 
   const resource = findResource(route);
   if (!resource) return null;
 
+  // Nested collections (e.g. POST /branches/:id/rooms) create the sub-resource, not update the parent.
+  const nested = sub ? findResource(sub) : undefined;
+  if (nested && id && method === 'POST') {
+    return { action: 'create', resource: nested, entityType: nested.entityType, needsBefore: false };
+  }
+
   switch (method) {
     case 'POST':
-      // POST on a sub-resource of an existing record (none today) counts as an update of that record.
+      // POST on a sub-resource of an existing record counts as an update of that record.
       return id ? { action: 'update', resource, entityType: resource.entityType, id, needsBefore: true } : { action: 'create', resource, entityType: resource.entityType, needsBefore: false };
     case 'PUT':
     case 'PATCH':

@@ -10,7 +10,7 @@
 ## 1. How to run it
 
 ```powershell
-docker compose up -d                      # postgres:15 on 5432, redis:7 on 6379
+docker compose up -d                      # postgres:15 on host port 5433 (other local projects own 5432), redis:7 on 6379
 cd server; npm install; npm run prisma:deploy; npm run seed; npm run dev   # http://localhost:5000
 cd client; npm install; npm run dev                                          # http://localhost:5173
 ```
@@ -24,21 +24,22 @@ cd client; npm install; npm run dev                                          # h
 | Phase | Status | Done | Remaining |
 |---|---|---|---|
 | **0 Product & Domain Design** | 🟡 8/10 | Spec, domain model, permissions, workflows, rules, acceptance criteria; DB migrations for 13 tables (snake_case plural, typed enums) | DB schema for the remaining entities (arrives with each module); OpenAPI contract |
-| **1 Foundation** | 🟡 21/22 | Monorepo, versioned migrations, Redis connection, Express + middleware, Org/Branch/User/Role CRUD (layered + validated), **RBAC per §20 with six system roles, role assignment and a Roles page (003)**, **immutable queued audit trail + admin Audit log page (004)**, **§6 sessions: refresh tokens, lockout, forgot/reset password (005)**, JWT login, error/validation framework, uniform API envelope, React scaffold, app shell, login page, admin org/users pages, i18n with en/ar parity, full design-system kit, error boundary, test harness, Spec Kit | Rooms / Working hours / Holidays (006) |
+| **1 Foundation** | 🟢 22/22 | Monorepo, versioned migrations, Redis connection, Express + middleware, Org/Branch/User/Role CRUD (layered + validated), **RBAC per §20 with six system roles, role assignment and a Roles page (003)**, **immutable queued audit trail + admin Audit log page (004)**, **§6 sessions: refresh tokens, lockout, forgot/reset password (005)**, **rooms / working hours / holidays + branch rules (006)**, JWT login, error/validation framework, uniform API envelope, React scaffold, app shell, login page, admin org/users pages, i18n with en/ar parity, full design-system kit, error boundary, test harness, Spec Kit | — |
 | **2 Patient & Scheduling** | 🔴 3/11 | Patient CRUD + search, registration page, profile page (basic) | Appointments (007); patient timeline, duplicates, sequence-safe numbering (008) |
 | **3 Clinical** | ⚪ 0/13 | — | Encounters, dental chart, treatment plans, documents (009–012) |
 | **4 Finance** | ⚪ 0/12 | — | Services, invoices, payments (013) |
 | **5 Communication & Reports** | ⚪ 0/13 | — | Messaging, Bull jobs, consent, segmentation, dashboard/reports (014–016) |
 | **6 Polish & Pilot** | ⚪ 0/10 | — | E2E, caching, security audit, deployment, pilot (017) |
 
-Features shipped: **001 foundation-hardening** (89 tasks), **002 design-system-adoption** (67 tasks), **003 rbac-permissions** (32 tasks), **004 audit-log** (22 tasks), **005 auth-refresh-tokens** (16 tasks).
+Features shipped: **001 foundation-hardening** (89 tasks), **002 design-system-adoption** (67 tasks), **003 rbac-permissions** (32 tasks), **004 audit-log** (22 tasks), **005 auth-refresh-tokens** (16 tasks), **006 branch-rooms-hours-holidays** (16 tasks).
 The backlog with ready-to-paste prompts is `specs/README.md`.
 
 ## 3. Verified by the agent (automated, all green on 2026-09-21)
 
 | Area | How | Result |
 |---|---|---|
-| Server — auth, organization, branch, user, role, patient, permission, audit modules | Jest + Supertest against a real isolated `clinic_system_test` database (auto-created & migrated) + Redis DB 1 | 26 suites / 275 tests |
+| Server — auth, organization, branch, room, working-hours, holiday, user, role, patient, permission, audit modules | Jest + Supertest against a real isolated `clinic_system_test` database (auto-created & migrated) + Redis DB 1 | 27 suites / 319 tests |
+| **Branch settings (§5)**: rooms CRUD with unique codes and soft delete; working-hours overlap/order/break rules; holidays unique per date; every role reads, only Owner/Admin write; cross-tenant 404; single main branch (promote/demote rules); branch in use cannot be deactivated; DB unique branch code | `tests/modules/branch-settings.test.ts` | ✅ |
 | **Sessions (§6)**: login returns a 15-min JWT + refresh token; refresh rotates and rejects reuse; logout single/all; deactivated user cannot refresh; 5 failures → 423 (en + ar message with minutes), success resets the counter, unknown emails stay 401; forgot-password mails a single-use 60-min link (memory outbox), reset changes the password, revokes every session and burns the token | `tests/auth/*` | ✅ |
 | **Audit trail (§17)**: create/update/delete/login/logout/read entries with exact before/after diffs, no password fields, nothing on 4xx, asynchronous persistence through the BullMQ worker; endpoints filter/paginate/scope by organisation and are Owner/Admin only; `UPDATE`/`DELETE` on `audit_logs` refused by the DB trigger | `tests/audit/*` | ✅ |
 | **Spec §20 matrix**: all six system roles × every guarded route answer exactly as the table says (108 cases); deactivated user → 401 on the next request; role/grant changes apply without re-login; owner rails (last owner, owner grants immutable, only owners grant owner); cross-tenant ids → 404 | `tests/rbac/*` | ✅ |
@@ -48,7 +49,8 @@ The backlog with ready-to-paste prompts is `specs/README.md`.
 | Typed enums reject bad values at the DB; the conversion migration aborts on bad data and preserves rows | `enums.test` + full scratch-database rehearsal | ✅ |
 | Baseline adopted on the dev DB with zero drift and zero data change | `prisma migrate diff` = "No difference detected"; row counts before/after | ✅ |
 | Built server boots from a runtime-only install (`npm ci --omit=dev`) and answers `/health` + Arabic 401 | live probe of `dist/server.js` | ✅ |
-| Client — kit, pages, shell, API client, locales | Vitest + React Testing Library (jsdom) | 29 files / 126 tests |
+| Client — kit, pages, shell, API client, locales | Vitest + React Testing Library (jsdom) | 30 files / 133 tests |
+| Branch settings page: branches/rooms/hours/holidays render, room + holiday creation, hours dialog with inline overlap error, holiday delete confirm, branch switch + main flag edit, readers see no write controls, Arabic | page tests | ✅ |
 | Silent refresh: one refresh for three concurrent 401s, all retried with the new token, failed refresh clears the session and fires `auth:session-expired`; sign-out calls the API; forgot/reset pages (mismatch, server errors, invalid link, Arabic, success notice on login) | `test/api/refresh.test.ts`, page tests | ✅ |
 | Audit log page: list, filters → API params, pagination, expandable field diffs, empty state, Arabic | page tests | ✅ |
 | Role picker + *Edit roles* dialog on Users, Roles page matrix (owner read-only, qualifier selects, save full grant list, create/delete custom role, Arabic), permission-aware sidebar, `RequirePermission` redirect, *Add patient* hidden for doctors | page/hook tests | ✅ |
@@ -73,6 +75,7 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | M7 | Keyboard: Tab through a page — blue focus ring on every control | any screen |
 | M8 | OS "reduce motion" on → reload: no ticket-print animation | Login |
 | M9 | DevTools → Network, filter "font": exactly 4 files from localhost, none external; go offline → app still renders in the fallback font | Login |
+| M13 | **Branch settings (006)** — Admin → Branch settings: add a room (duplicate code → error), add Sunday 09:00–13:00 then 12:00–17:00 (inline overlap error), add a holiday twice (409 banner), promote a second branch to main, try deleting the main branch; Arabic | Admin → Branch settings |
 | M12 | **Sessions (005)** — `specs/005-auth-refresh-tokens/quickstart.md`: set `JWT_EXPIRES_IN=20s`, wait, navigate → silent refresh; sign out → old refresh token 401 via curl; 5 wrong passwords → locked banner (also with the right password); *Forgot password?* → link in the server log (no SMTP) → reset → login; Arabic | Login, sidebar |
 | M11 | **Audit log (004)** — `specs/004-audit-log/quickstart.md`: edit a patient then open *Admin → Audit log* (row + *Details* diff), filter by action *Signed in*, receptionist sees no menu item and gets 403, `psql` UPDATE refused, stop Redis → change still recorded + warning in the server log, Arabic | Admin → Audit log |
 | M10 | **RBAC (003)** — follow `specs/003-rbac-permissions/quickstart.md` §3: create a receptionist, edit roles to doctor, sign in as them (no Administration, no *Add patient*); untick *Patients → Create* on Receptionist and confirm a receptionist gets 403; owner matrix read-only; new/delete custom role; last-owner refusal; all of it in Arabic | Admin → Users / Roles |
@@ -96,3 +99,4 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-09-21 | 003 rbac-permissions | yes | server +5 suites (20 / 232 tests), client +2 files (26 / 110 tests) |
 | 2026-09-21 | 004 audit-log | yes | server +3 suites (23 / 264 tests), client +1 file (27 / 116 tests) |
 | 2026-09-22 | 005 auth-refresh-tokens | yes | server +3 suites (26 / 275 tests), client +2 files (29 / 126 tests) |
+| 2026-09-22 | 006 branch-rooms-hours-holidays | yes | server +1 suite (27 / 319 tests), client +1 file (30 / 133 tests) |

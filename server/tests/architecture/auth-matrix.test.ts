@@ -30,6 +30,17 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/branches/:id' },
   { method: 'put', path: '/api/v1/branches/:id' },
   { method: 'delete', path: '/api/v1/branches/:id' },
+  { method: 'post', path: '/api/v1/branches/:branchId/rooms' },
+  { method: 'get', path: '/api/v1/branches/:branchId/rooms' },
+  { method: 'put', path: '/api/v1/rooms/:id' },
+  { method: 'delete', path: '/api/v1/rooms/:id' },
+  { method: 'post', path: '/api/v1/branches/:branchId/working-hours' },
+  { method: 'get', path: '/api/v1/branches/:branchId/working-hours' },
+  { method: 'put', path: '/api/v1/working-hours/:id' },
+  { method: 'delete', path: '/api/v1/working-hours/:id' },
+  { method: 'post', path: '/api/v1/branches/:branchId/holidays' },
+  { method: 'get', path: '/api/v1/branches/:branchId/holidays' },
+  { method: 'delete', path: '/api/v1/holidays/:id' },
   { method: 'post', path: '/api/v1/users' },
   { method: 'get', path: '/api/v1/users' },
   { method: 'get', path: '/api/v1/users/:id' },
@@ -59,11 +70,11 @@ const CONTRACT: Route[] = [
 const appSource = fs.readFileSync(path.resolve(__dirname, '../../src/app.ts'), 'utf8');
 const MOUNTS = [...appSource.matchAll(/app\.use\(\s*'([^']+)'/g)].map((m) => m[1]);
 
+// A router mounted at /api/v1/branches also matches the nested /api/v1/branches/:branchId/rooms
+// prefix, so the shortest matching mount is the one that really owns the layer.
 const mountPathOf = (layer: any): string => {
-  for (const prefix of MOUNTS) {
-    if (typeof layer.match === 'function' && layer.match(prefix)) return prefix;
-  }
-  return '';
+  const matching = MOUNTS.filter((prefix) => typeof layer.match === 'function' && layer.match(prefix));
+  return matching.sort((a, b) => a.length - b.length)[0] ?? '';
 };
 
 const walk = (stack: any[], prefix = ''): Route[] =>

@@ -1,0 +1,111 @@
+import api from './client';
+
+export interface Branch {
+  id: string;
+  organization_id: string;
+  name: string;
+  name_ar: string | null;
+  code: string;
+  address: string | null;
+  city: string | null;
+  country: string;
+  phone: string | null;
+  email: string | null;
+  is_main: boolean;
+  status: 'active' | 'inactive';
+}
+
+export interface BranchInput {
+  name: string;
+  name_ar?: string;
+  code: string;
+  city?: string;
+  phone?: string;
+  email?: string;
+  is_main?: boolean;
+}
+
+export const list = async (): Promise<Branch[]> => (await api.get<Branch[]>('/branches')).data;
+export const create = async (input: BranchInput): Promise<Branch> => (await api.post<Branch>('/branches', input)).data;
+export const update = async (id: string, input: Partial<BranchInput> & { status?: Branch['status'] }): Promise<Branch> =>
+  (await api.put<Branch>(`/branches/${id}`, input)).data;
+export const remove = async (id: string): Promise<Branch> => (await api.delete<Branch>(`/branches/${id}`)).data;
+
+// ---- rooms (spec §5) --------------------------------------------------------------------------
+
+export type RoomType = 'exam' | 'procedure' | 'general';
+export type RoomStatus = 'active' | 'inactive' | 'maintenance';
+
+export interface Room {
+  id: string;
+  branch_id: string;
+  name: string;
+  code: string | null;
+  type: RoomType;
+  capacity: number;
+  status: RoomStatus;
+  notes: string | null;
+}
+
+export interface RoomInput {
+  name: string;
+  code?: string;
+  type?: RoomType;
+  capacity?: number;
+  status?: RoomStatus;
+  notes?: string;
+}
+
+export const listRooms = async (branchId: string, includeInactive = false): Promise<Room[]> =>
+  (await api.get<Room[]>(`/branches/${branchId}/rooms`, { params: includeInactive ? { include_inactive: true } : {} })).data;
+export const createRoom = async (branchId: string, input: RoomInput): Promise<Room> => (await api.post<Room>(`/branches/${branchId}/rooms`, input)).data;
+export const updateRoom = async (id: string, input: Partial<RoomInput>): Promise<Room> => (await api.put<Room>(`/rooms/${id}`, input)).data;
+export const removeRoom = async (id: string): Promise<Room> => (await api.delete<Room>(`/rooms/${id}`)).data;
+
+// ---- working hours ----------------------------------------------------------------------------
+
+export interface WorkingHours {
+  id: string;
+  branch_id: string;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  is_open: boolean;
+  break_start: string | null;
+  break_end: string | null;
+}
+
+export interface WorkingHoursInput {
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  break_start?: string;
+  break_end?: string;
+}
+
+export const listWorkingHours = async (branchId: string): Promise<WorkingHours[]> => (await api.get<WorkingHours[]>(`/branches/${branchId}/working-hours`)).data;
+export const createWorkingHours = async (branchId: string, input: WorkingHoursInput): Promise<WorkingHours> =>
+  (await api.post<WorkingHours>(`/branches/${branchId}/working-hours`, input)).data;
+export const removeWorkingHours = async (id: string): Promise<WorkingHours> => (await api.delete<WorkingHours>(`/working-hours/${id}`)).data;
+
+// ---- holidays ----------------------------------------------------------------------------------
+
+export interface Holiday {
+  id: string;
+  branch_id: string;
+  name: string;
+  date: string;
+  is_recurring: boolean;
+  notes: string | null;
+}
+
+export interface HolidayInput {
+  name: string;
+  date: string;
+  is_recurring?: boolean;
+  notes?: string;
+}
+
+export const listHolidays = async (branchId: string): Promise<Holiday[]> => (await api.get<Holiday[]>(`/branches/${branchId}/holidays`)).data;
+export const createHoliday = async (branchId: string, input: HolidayInput): Promise<Holiday> => (await api.post<Holiday>(`/branches/${branchId}/holidays`, input)).data;
+export const removeHoliday = async (id: string): Promise<Holiday> => (await api.delete<Holiday>(`/holidays/${id}`)).data;

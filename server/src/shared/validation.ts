@@ -109,6 +109,21 @@ export const optionalStringArray = (field: string): ValidationChain =>
     .custom((arr: unknown[]) => arr.every((v) => typeof v === 'string'))
     .withMessage(msg('validation.invalid_value', field));
 
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** 24-hour "HH:mm" clock string (spec §5 WorkingHours). */
+export const timeString = (field: string, optional = false): ValidationChain => {
+  const chain = body(field);
+  const base = optional ? chain.optional({ values: 'null' }) : chain.notEmpty().withMessage(msg('validation.required', field)).bail();
+  return base.matches(TIME_PATTERN).withMessage(msg('validation.invalid_time', field));
+};
+
+/** Minutes since midnight for an "HH:mm" string. */
+export const toMinutes = (time: string): number => {
+  const [h, m] = time.split(':').map(Number);
+  return h * 60 + m;
+};
+
 /** Non-empty array of UUIDs (e.g. `role_ids`). */
 export const uuidArray = (field: string, min = 1): ValidationChain =>
   body(field)

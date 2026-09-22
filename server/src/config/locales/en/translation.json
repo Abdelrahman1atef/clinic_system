@@ -27,7 +27,16 @@
     "invalid_refresh_token": "Session expired, please sign in again",
     "account_locked": "Too many failed attempts. The account is locked, try again in {{minutes}} minutes",
     "invalid_reset_token": "The password reset link is invalid or has expired",
-    "service_unavailable": "The service is temporarily unavailable, please try again shortly"
+    "service_unavailable": "The service is temporarily unavailable, please try again shortly",
+    "room_not_found": "Room not found",
+    "room_code_taken": "A room with this code already exists in the branch",
+    "working_hours_not_found": "Working hours entry not found",
+    "hours_overlap": "This range overlaps an existing range on the same day",
+    "break_outside_range": "The break must fall within the opening hours",
+    "holiday_not_found": "Holiday not found",
+    "holiday_exists": "A holiday already exists on this date",
+    "branch_in_use": "The branch still has active patients or upcoming appointments",
+    "main_branch_required": "One branch must remain the main branch"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -50,7 +59,15 @@
     "token_refreshed": "Session renewed",
     "logout_success": "Logged out successfully",
     "forgot_password_sent": "If an account exists for this email, a reset link has been sent",
-    "password_reset_success": "Password reset successfully. You can sign in now"
+    "password_reset_success": "Password reset successfully. You can sign in now",
+    "room_created": "Room created successfully",
+    "room_updated": "Room updated successfully",
+    "room_deleted": "Room deactivated successfully",
+    "working_hours_created": "Working hours saved",
+    "working_hours_updated": "Working hours updated",
+    "working_hours_deleted": "Working hours removed",
+    "holiday_created": "Holiday added",
+    "holiday_deleted": "Holiday removed"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -62,7 +79,9 @@
     "max_length": "{{field}} must be at most {{max}} characters",
     "invalid_value": "{{field}} has an invalid value",
     "password_weak": "{{field}} must contain upper and lower case letters and a number",
-    "phone_format": "{{field}} must be a valid phone number"
+    "phone_format": "{{field}} must be a valid phone number",
+    "invalid_time": "{{field}} must be a time in HH:mm format",
+    "time_order": "{{field}} must be later than the start time"
   },
   "fields": {
     "id": "Identifier",
@@ -131,7 +150,19 @@
     "to": "To date",
     "type": "Entity type",
     "refresh_token": "Refresh token",
-    "all": "All sessions"
+    "all": "All sessions",
+    "branchId": "Branch",
+    "capacity": "Capacity",
+    "notes": "Notes",
+    "include_inactive": "Include inactive",
+    "day_of_week": "Day of week",
+    "start_time": "Start time",
+    "end_time": "End time",
+    "is_open": "Open",
+    "break_start": "Break start",
+    "break_end": "Break end",
+    "date": "Date",
+    "is_recurring": "Recurring yearly"
   },
   "mail": {
     "reset_subject": "Reset your password",

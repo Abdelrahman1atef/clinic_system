@@ -172,9 +172,12 @@ immutable, queued audit trail — `tests/audit/*`). Items retired by `005-auth-r
 2026-09-22: the auth stubs (spec §6 flow — Redis refresh tokens with rotation, lockout, forgot/reset —
 `tests/auth/*`).
 
+Items retired by `006-branch-rooms-hours-holidays` on 2026-09-22: free-text `Room` enums and the
+missing `Branch.code` database constraint (spec §5).
+
 - The §19 indexes on patients/appointments/… are absent → added by the features that own those
   tables (007/008).
-- `Room`, `Service`, `Appointment` status/type columns are still free text → 006/007/013.
+- `Service`, `Appointment` status/type columns are still free text → 007/013.
 - `patient_number` is derived from a row count (not sequence-safe) → 008.
 - `Branch.code` uniqueness per organisation is enforced in the service, not by a DB constraint → 006.
 
@@ -226,4 +229,4 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.0.4 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-22
+**Version**: 1.0.5 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-22
