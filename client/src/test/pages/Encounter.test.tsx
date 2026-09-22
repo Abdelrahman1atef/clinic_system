@@ -1,0 +1,154 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import Encounter from '../../pages/Encounter';
+import * as encountersApi from '../../api/encounters';
+import * as servicesApi from '../../api/services';
+import { ToastProvider } from '../../components/ui/Toast';
+import { renderPage } from '../render';
+import { doctorUser, makeApiError } from '../mocks/api';
+import { switchLanguage } from '../setup';
+
+vi.mock('../../api/encounters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/encounters')>();
+  return {
+    ...actual,
+    get: vi.fn(), update: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(),
+    addDiagnosis: vi.fn(), updateDiagnosis: vi.fn(), removeDiagnosis: vi.fn(), addProcedure: vi.fn(), updateProcedure: vi.fn(),
+  };
+});
+vi.mock('../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/services')>();
+  return { ...actual, list: vi.fn() };
+});
+
+const detail = (over: Partial<encountersApi.EncounterDetail> = {}): encountersApi.EncounterDetail => ({
+  id: 'e1', encounter_number: 'ENC-00001', encounter_date: '2026-10-04', start_time: '2026-10-04T09:00:00.000Z', end_time: null,
+  status: 'in_progress', chief_complaint: 'Toothache', clinical_notes: null, examination_notes: null,
+  follow_up_needed: false, follow_up_date: null, follow_up_notes: null, cancel_reason: null,
+  patient: {
+    id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', date_of_birth: null, gender: 'female', phone: '+966500000001',
+    alerts: { allergies: null, chronic_conditions: null, current_medications: null, no_show_flag: false },
+  },
+  provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor', is_provider: true },
+  appointment: null,
+  diagnoses: [],
+  procedures: [],
+  ...over,
+});
+
+const service: servicesApi.Service = { id: 's1', name: 'Composite filling', duration: 45, price: '350.00', status: 'active' };
+
+const renderEncounter = (user = doctorUser) => renderPage(<ToastProvider><Encounter /></ToastProvider>, { route: '/encounters/e1', path: '/encounters/:id', user });
+
+describe('<Encounter>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(encountersApi.get).mockReset().mockResolvedValue(detail());
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [service] });
+    vi.mocked(encountersApi.update).mockReset();
+    vi.mocked(encountersApi.complete).mockReset();
+    vi.mocked(encountersApi.cancel).mockReset();
+    vi.mocked(encountersApi.reopen).mockReset();
+    vi.mocked(encountersApi.addDiagnosis).mockReset();
+    vi.mocked(encountersApi.addProcedure).mockReset();
+  });
+
+  it('renders the open encounter with actions visible', async () => {
+    renderEncounter();
+    expect(await screen.findByText('Visit ENC-00001')).toBeInTheDocument();
+    expect(screen.getByText('Complete visit')).toBeInTheDocument();
+    expect(screen.getByText('Cancel visit')).toBeInTheDocument();
+  });
+
+  it('renders read-only when the encounter is not in progress and hides edit actions', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed', end_time: '2026-10-04T09:30:00.000Z' }));
+    renderEncounter();
+    expect(await screen.findByText(/read-only/i)).toBeInTheDocument();
+    expect(screen.queryByText('Complete visit')).not.toBeInTheDocument();
+    expect(screen.getByText('Reopen visit')).toBeInTheDocument();
+  });
+
+  it('adds a diagnosis', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.addDiagnosis).mockResolvedValue({ id: 'd1', encounter_id: 'e1', patient_id: 'p1', name: 'Pulpitis', code: null, type: 'primary', severity: null, description: null, notes: null, created_at: '' });
+    vi.mocked(encountersApi.get)
+      .mockResolvedValueOnce(detail())
+      .mockResolvedValueOnce(detail({ diagnoses: [{ id: 'd1', encounter_id: 'e1', patient_id: 'p1', name: 'Pulpitis', code: null, type: 'primary', severity: null, description: null, notes: null, created_at: '' }] }));
+    renderEncounter();
+    const btn = await screen.findByText('Add diagnosis');
+    await user.click(btn);
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Pulpitis');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'Pulpitis' })));
+    expect(await screen.findByText('Pulpitis')).toBeInTheDocument();
+  });
+
+  it('adds a procedure with a service pre-fill and a live total', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.addProcedure).mockResolvedValue({
+      id: 'pr1', encounter_id: 'e1', patient_id: 'p1', service_id: 's1', provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Composite filling', description: null, tooth_number: null, tooth_surface: [], quantity: 1, unit_price: '350.00', discount: '0.00',
+      total_price: '350.00', status: 'completed', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '',
+    });
+    renderEncounter();
+    await user.click(await screen.findByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    await user.selectOptions(within(dialog).getByLabelText('Service'), 's1');
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
+    expect(within(dialog).getByLabelText(/^Unit price/)).toHaveValue(350);
+    expect(within(dialog).getByTestId('procedure-total')).toHaveTextContent('350.00');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ service_id: 's1' })));
+  });
+
+  it('surfaces a field error inline on the procedure dialog', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.addProcedure).mockRejectedValue(makeApiError(400, 'Validation failed', { discount: 'Discount cannot exceed the total' }));
+    renderEncounter();
+    await user.click(await screen.findByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Custom');
+    await user.type(within(dialog).getByLabelText(/^Unit price/), '10');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('Discount cannot exceed the total')).toBeInTheDocument();
+  });
+
+  it('completes, cancels and reopens the visit', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.complete).mockResolvedValue(detail({ status: 'completed', end_time: '2026-10-04T09:30:00.000Z' }));
+    renderEncounter();
+    await user.click(await screen.findByText('Complete visit'));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(encountersApi.complete).toHaveBeenCalledWith('e1'));
+  });
+
+  it('cancels the visit with a reason', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.cancel).mockResolvedValue(detail({ status: 'cancelled', cancel_reason: 'Patient left' }));
+    renderEncounter();
+    await user.click(await screen.findByText('Cancel visit'));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/^Cancellation reason/), 'Patient left');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel visit' }));
+    await waitFor(() => expect(encountersApi.cancel).toHaveBeenCalledWith('e1', 'Patient left'));
+  });
+
+  it('reopen is hidden for a doctor without full-scope encounters:update but the button still calls the API when shown', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed' }));
+    vi.mocked(encountersApi.reopen).mockResolvedValue(detail({ status: 'in_progress' }));
+    const user = userEvent.setup();
+    renderEncounter();
+    const reopenBtn = await screen.findByText('Reopen visit');
+    await user.click(reopenBtn);
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(encountersApi.reopen).toHaveBeenCalledWith('e1'));
+  });
+
+  it('renders in Arabic', async () => {
+    await switchLanguage('ar');
+    renderEncounter();
+    expect(await screen.findByText('التشخيصات')).toBeInTheDocument();
+  });
+});

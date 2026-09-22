@@ -4,6 +4,7 @@ import { notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { invalidatePrefix, remember } from '../../shared/cache';
 import * as patientRepository from './patient.repository';
+import { nextSequence } from '../../shared/sequence';
 import { loadTimeline, registerTimelineSource, timelineTypes } from './patient.timeline';
 import {
   BLOOD_TYPE_TO_ENUM, BLOOD_TYPE_TO_LITERAL, BloodTypeLiteral, PATIENT_CREATE_FIELDS, PATIENT_UPDATABLE_FIELDS,
@@ -48,7 +49,7 @@ export const invalidatePatient = async (id: string, branch_id?: string) => {
 const nextPatientNumber = async (branch_id: string) => {
   const branch = await patientRepository.findOrganizationOfBranch(branch_id);
   if (!branch) throw notFound('errors.branch_not_found');
-  const value = await patientRepository.nextSequence(branch.organization_id, 'patients');
+  const value = await nextSequence(branch.organization_id, 'patients');
   return `${branch.organization.patient_number_prefix}${String(value).padStart(NUMBER_WIDTH, '0')}`;
 };
 

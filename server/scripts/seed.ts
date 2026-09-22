@@ -58,6 +58,22 @@ async function main() {
     create: { user_id: user.id, role_id: owner.id },
   });
 
+  // Spec §9 research R9: default dental catalogue so procedures have something to pick from before 013.
+  const DEFAULT_SERVICES: { name: string; duration: number; price: number }[] = [
+    { name: 'Consultation', duration: 20, price: 100 },
+    { name: 'Dental cleaning (scaling)', duration: 30, price: 200 },
+    { name: 'Composite filling', duration: 45, price: 350 },
+    { name: 'Root canal treatment (anterior)', duration: 60, price: 900 },
+    { name: 'Root canal treatment (molar)', duration: 90, price: 1200 },
+    { name: 'Tooth extraction (simple)', duration: 30, price: 250 },
+    { name: 'Surgical extraction', duration: 60, price: 600 },
+    { name: 'Periapical X-ray', duration: 10, price: 80 },
+  ];
+  for (const svc of DEFAULT_SERVICES) {
+    const existing = await prisma.service.findFirst({ where: { branch_id: branch.id, name: svc.name } });
+    if (!existing) await prisma.service.create({ data: { branch_id: branch.id, name: svc.name, duration: svc.duration, price: svc.price } });
+  }
+
   const roles = await prisma.role.count({ where: { organization_id: org.id, is_system: true } });
   const permissions = await prisma.permission.count();
   console.log(

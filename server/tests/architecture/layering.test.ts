@@ -19,6 +19,7 @@ const PRISMA_ALLOWED = [
   /^modules\/[^/]+\/[^/]+\.repository\.ts$/,
   /^modules\/[^/]+\/[^/]+\.constants\.ts$/, // enum value arrays
   /^middleware\/error\.middleware\.ts$/, // Prisma error classes
+  /^shared\/sequence\.ts$/, // shared numbering helper (spec §7/§9) — a thin repository-shaped wrapper
 ];
 
 describe('layering (constitution VI)', () => {

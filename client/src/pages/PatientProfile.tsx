@@ -3,7 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, Calendar, CalendarPlus, FileText, Mail, Phone, Pill, ShieldAlert, Tag, User, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
+import * as encountersApi from '../api/encounters';
 import { isApiError } from '../api/client';
+import { usePermissions } from '../hooks/usePermissions';
 import {
   Alert,
   Avatar,
@@ -47,7 +49,9 @@ export default function PatientProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const { can } = usePermissions();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
+  const [startingVisit, setStartingVisit] = useState(false);
   const [timeline, setTimelineData] = useState<patientsApi.Timeline | null>(null);
   const [balance, setBalance] = useState<patientsApi.Balance | null>(null);
   const [typeFilter, setTypeFilter] = useState('');
@@ -174,10 +178,25 @@ export default function PatientProfile() {
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />
                 {t('patient_profile.book_appointment')}
               </Button>
-              <Button variant="secondary" disabled title={t('patient_profile.coming_soon', { module: t('patient_profile.module_clinical') })}>
-                <FileText className="h-4 w-4" aria-hidden="true" />
-                {t('patient_profile.new_encounter')}
-              </Button>
+              {can('encounters', 'create') && (
+                <Button
+                  variant="secondary"
+                  isLoading={startingVisit}
+                  onClick={async () => {
+                    if (!patient) return;
+                    setStartingVisit(true);
+                    try {
+                      const created = await encountersApi.create({ patient_id: patient.id });
+                      navigate(`/encounters/${created.id}`);
+                    } catch {
+                      setStartingVisit(false);
+                    }
+                  }}
+                >
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                  {t('patient_profile.new_encounter')}
+                </Button>
+              )}
               <Button variant="secondary" disabled title={t('patient_profile.coming_soon', { module: t('patient_profile.module_billing') })}>
                 <Wallet className="h-4 w-4" aria-hidden="true" />
                 {t('patient_profile.record_payment')}
@@ -209,9 +228,16 @@ export default function PatientProfile() {
                 <Timeline>
                   {timeline.items.map((item) => {
                     const marker = markerFor(item.status);
+                    const titleText = t(item.title_key, item.title_params ?? {});
                     return (
-                      <TimelineItem key={item.id} marker={marker} date={dateFmt(item.date)} title={t(item.title_key, item.title_params ?? {})}>
-                        {item.description && <span>{item.description}</span>}
+                      <TimelineItem key={item.id} marker={marker} date={dateFmt(item.date)} title={titleText}>
+                        {item.type === 'encounter' && item.ref ? (
+                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/encounters/${item.ref!.id}`)}>
+                            {item.description || titleText}
+                          </Button>
+                        ) : (
+                          item.description && <span>{item.description}</span>
+                        )}
                         <Badge className="ms-ds-2" variant={badgeVariant(marker)}>
                           {item.status}
                         </Badge>

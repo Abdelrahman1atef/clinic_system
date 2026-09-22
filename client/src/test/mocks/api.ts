@@ -11,13 +11,14 @@ export const adminUser = {
   last_name: 'User',
   organization_id: 'org1',
   branch_id: 'br1',
-  is_provider: false,
   roles: ['owner'],
   permissions: [
     'organization:read', 'organization:write', 'branches:read', 'branches:write', 'users:read', 'users:write', 'roles:read', 'roles:write',
     'patients:read', 'patients:create', 'patients:update', 'patients:delete', 'audit_logs:read',
     'appointments:read', 'appointments:create', 'appointments:update', 'appointments:delete',
+    'encounters:read', 'encounters:create', 'encounters:update', 'services:read',
   ],
+  is_provider: true,
 };
 
 /** A doctor: reads patients, no administration, cannot register patients (spec §20). */
@@ -29,5 +30,5 @@ export const doctorUser = {
   last_name: 'Doctor',
   is_provider: true,
   roles: ['doctor'],
-  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'encounters:create'],
+  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'encounters:read', 'encounters:create', 'encounters:update', 'services:read'],
 };

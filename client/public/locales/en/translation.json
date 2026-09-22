@@ -120,6 +120,7 @@
     "quick_actions": "Quick actions",
     "book_appointment": "Book appointment",
     "new_encounter": "New encounter",
+    "visits": "Visits",
     "record_payment": "Record payment",
     "coming_soon": "Coming with {{module}}",
     "module_clinical": "clinical module",
@@ -128,6 +129,7 @@
     "all_types": "All types",
     "type_appointment": "Appointments",
     "type_audit": "Activity",
+    "type_encounter": "Visits",
     "no_timeline": "No activity yet."
   },
   "appointments": {
@@ -210,7 +212,8 @@
       "no_show": "No-show",
       "cancel": "Cancel appointment",
       "reschedule": "Reschedule",
-      "rebook": "Re-book"
+      "rebook": "Re-book",
+      "start_visit": "Start visit"
     }
   },
   "users": {
@@ -300,7 +303,8 @@
   },
   "nav": {
     "main": "Main",
-    "administration": "Administration"
+    "administration": "Administration",
+    "visits": "Visits"
   },
   "gallery": {
     "title": "Component gallery",
@@ -530,7 +534,101 @@
     "slot_minutes": "Slot (min)",
     "saved": "Schedule saved"
   },
+  "encounters": {
+    "title": "Visits",
+    "patient": "Patient",
+    "provider": "Provider",
+    "date": "Date",
+    "from": "From",
+    "to": "To",
+    "status": "Status",
+    "number": "Number",
+    "diagnoses": "Diagnoses",
+    "procedures": "Procedures",
+    "empty": "No visits found",
+    "statuses": {
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    }
+  },
+  "encounter": {
+    "title": "Visit {{number}}",
+    "back": "Back to visits",
+    "not_found": "Visit not found",
+    "read_only_notice": "This visit is {{status}} and read-only.",
+    "patient": "Patient",
+    "provider": "Provider",
+    "appointment": "Appointment",
+    "no_appointment": "Walk-in (no appointment)",
+    "alerts": "Alerts",
+    "alert_allergies": "Allergies",
+    "alert_chronic": "Chronic conditions",
+    "alert_medications": "Current medications",
+    "alert_no_show": "Repeated no-shows",
+    "chief_complaint": "Chief complaint",
+    "clinical_notes": "Clinical notes",
+    "examination_notes": "Examination notes",
+    "save_notes": "Save notes",
+    "notes_saved": "Notes saved",
+    "follow_up": "Follow-up",
+    "follow_up_needed": "Follow-up needed",
+    "follow_up_date": "Follow-up date",
+    "follow_up_notes": "Follow-up notes",
+    "book_follow_up": "Book follow-up",
+    "diagnoses": "Diagnoses",
+    "add_diagnosis": "Add diagnosis",
+    "no_diagnoses": "No diagnoses recorded",
+    "procedures": "Procedures",
+    "add_procedure": "Add procedure",
+    "no_procedures": "No procedures recorded",
+    "actions": {
+      "complete": "Complete visit",
+      "cancel": "Cancel visit",
+      "reopen": "Reopen visit",
+      "reassign": "Reassign provider"
+    },
+    "cancel_reason": "Cancellation reason",
+    "cancel_confirm": "Cancel this visit?",
+    "complete_confirm": "Complete this visit?",
+    "reopen_confirm": "Reopen this visit?",
+    "created": "Visit started",
+    "completed": "Visit completed",
+    "cancelled": "Visit cancelled",
+    "reopened": "Visit reopened",
+    "warning_appointment_not_updated": "The linked appointment could not be updated automatically.",
+    "diagnosis": {
+      "name": "Name",
+      "code": "Code",
+      "type": "Type",
+      "severity": "Severity",
+      "description": "Description",
+      "notes": "Notes",
+      "type_primary": "Primary",
+      "type_secondary": "Secondary",
+      "severity_mild": "Mild",
+      "severity_moderate": "Moderate",
+      "severity_severe": "Severe"
+    },
+    "procedure": {
+      "service": "Service",
+      "custom": "Custom (no catalogue service)",
+      "name": "Name",
+      "description": "Description",
+      "tooth_number": "Tooth number",
+      "tooth_surface": "Tooth surface",
+      "quantity": "Quantity",
+      "unit_price": "Unit price",
+      "discount": "Discount",
+      "total": "Total",
+      "notes": "Notes",
+      "status": "Status",
+      "status_completed": "Completed",
+      "status_cancelled": "Cancelled"
+    }
+  },
   "timeline": {
+    "encounter": "Visit {{number}}",
     "appointment": "Appointment {{number}} at {{time}} ({{type}})",
     "audit_create": "Record created",
     "audit_read": "Record viewed",

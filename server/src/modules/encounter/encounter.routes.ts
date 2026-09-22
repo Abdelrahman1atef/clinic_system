@@ -1,0 +1,44 @@
+import { Router } from 'express';
+import './encounter.timeline';
+import * as c from './encounter.controller';
+import {
+  validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate,
+  validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateUpdateEncounter,
+} from './encounter.validator';
+import { authenticate } from '../../middleware/auth.middleware';
+import { requirePermission } from '../../middleware/role.middleware';
+import { validateRequest } from '../../middleware/validate.middleware';
+
+// Spec §9 endpoints, guarded per the §20 Encounters rows.
+const encounters = Router();
+encounters.use(authenticate);
+
+encounters.get('/', requirePermission('encounters', 'read'), validateListEncounters, validateRequest, c.listEncounters);
+encounters.post('/', requirePermission('encounters', 'create'), validateCreateEncounter, validateRequest, c.createEncounter);
+encounters.get('/:id', requirePermission('encounters', 'read'), validateEncounterId, validateRequest, c.getEncounter);
+encounters.put('/:id', requirePermission('encounters', 'update'), validateUpdateEncounter, validateRequest, c.updateEncounter);
+encounters.post('/:id/complete', requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.completeEncounter);
+encounters.post('/:id/cancel', requirePermission('encounters', 'update'), validateCancelEncounter, validateRequest, c.cancelEncounter);
+encounters.post('/:id/reopen', requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.reopenEncounter);
+
+encounters.post('/:id/diagnoses', requirePermission('encounters', 'update'), [...validateEncounterId, ...validateDiagnosis], validateRequest, c.addDiagnosis);
+encounters.get('/:id/diagnoses', requirePermission('encounters', 'read'), validateEncounterId, validateRequest, c.listDiagnoses);
+encounters.post('/:id/procedures', requirePermission('encounters', 'update'), [...validateEncounterId, ...validateProcedure], validateRequest, c.addProcedure);
+encounters.get('/:id/procedures', requirePermission('encounters', 'read'), validateEncounterId, validateRequest, c.listProcedures);
+
+export default encounters;
+
+export const diagnosisRoutes = (() => {
+  const router = Router();
+  router.use(authenticate);
+  router.put('/:id', requirePermission('encounters', 'update'), validateDiagnosisUpdate, validateRequest, c.updateDiagnosis);
+  router.delete('/:id', requirePermission('encounters', 'update'), validateDiagnosisId, validateRequest, c.removeDiagnosis);
+  return router;
+})();
+
+export const procedureRoutes = (() => {
+  const router = Router();
+  router.use(authenticate);
+  router.put('/:id', requirePermission('encounters', 'update'), validateProcedureUpdate, validateRequest, c.updateProcedure);
+  return router;
+})();

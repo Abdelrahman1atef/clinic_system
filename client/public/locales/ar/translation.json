@@ -120,6 +120,7 @@
     "quick_actions": "إجراءات سريعة",
     "book_appointment": "حجز موعد",
     "new_encounter": "زيارة جديدة",
+    "visits": "الزيارات",
     "record_payment": "تسجيل دفعة",
     "coming_soon": "قريبًا مع {{module}}",
     "module_clinical": "الوحدة السريرية",
@@ -128,6 +129,7 @@
     "all_types": "كل الأنواع",
     "type_appointment": "المواعيد",
     "type_audit": "النشاط",
+    "type_encounter": "الزيارات",
     "no_timeline": "لا يوجد نشاط بعد."
   },
   "appointments": {
@@ -210,7 +212,8 @@
       "no_show": "لم يحضر",
       "cancel": "إلغاء الموعد",
       "reschedule": "إعادة جدولة",
-      "rebook": "إعادة الحجز"
+      "rebook": "إعادة الحجز",
+      "start_visit": "بدء الزيارة"
     }
   },
   "users": {
@@ -300,7 +303,8 @@
   },
   "nav": {
     "main": "الرئيسية",
-    "administration": "الإدارة"
+    "administration": "الإدارة",
+    "visits": "الزيارات"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -530,7 +534,101 @@
     "slot_minutes": "الفترة (دقيقة)",
     "saved": "تم حفظ الجدول"
   },
+  "encounters": {
+    "title": "الزيارات",
+    "patient": "المريض",
+    "provider": "مقدم الخدمة",
+    "date": "التاريخ",
+    "from": "من",
+    "to": "إلى",
+    "status": "الحالة",
+    "number": "الرقم",
+    "diagnoses": "التشخيصات",
+    "procedures": "الإجراءات",
+    "empty": "لا توجد زيارات",
+    "statuses": {
+      "in_progress": "قيد التنفيذ",
+      "completed": "مكتملة",
+      "cancelled": "ملغاة"
+    }
+  },
+  "encounter": {
+    "title": "زيارة {{number}}",
+    "back": "العودة إلى الزيارات",
+    "not_found": "الزيارة غير موجودة",
+    "read_only_notice": "هذه الزيارة {{status}} وللقراءة فقط.",
+    "patient": "المريض",
+    "provider": "مقدم الخدمة",
+    "appointment": "الموعد",
+    "no_appointment": "زيارة بدون موعد",
+    "alerts": "التنبيهات",
+    "alert_allergies": "الحساسية",
+    "alert_chronic": "الحالات المزمنة",
+    "alert_medications": "الأدوية الحالية",
+    "alert_no_show": "تكرار عدم الحضور",
+    "chief_complaint": "الشكوى الرئيسية",
+    "clinical_notes": "الملاحظات السريرية",
+    "examination_notes": "ملاحظات الفحص",
+    "save_notes": "حفظ الملاحظات",
+    "notes_saved": "تم حفظ الملاحظات",
+    "follow_up": "المتابعة",
+    "follow_up_needed": "تحتاج متابعة",
+    "follow_up_date": "تاريخ المتابعة",
+    "follow_up_notes": "ملاحظات المتابعة",
+    "book_follow_up": "حجز موعد متابعة",
+    "diagnoses": "التشخيصات",
+    "add_diagnosis": "إضافة تشخيص",
+    "no_diagnoses": "لا توجد تشخيصات مسجلة",
+    "procedures": "الإجراءات",
+    "add_procedure": "إضافة إجراء",
+    "no_procedures": "لا توجد إجراءات مسجلة",
+    "actions": {
+      "complete": "إكمال الزيارة",
+      "cancel": "إلغاء الزيارة",
+      "reopen": "إعادة فتح الزيارة",
+      "reassign": "إعادة تعيين مقدم الخدمة"
+    },
+    "cancel_reason": "سبب الإلغاء",
+    "cancel_confirm": "إلغاء هذه الزيارة؟",
+    "complete_confirm": "إكمال هذه الزيارة؟",
+    "reopen_confirm": "إعادة فتح هذه الزيارة؟",
+    "created": "تم بدء الزيارة",
+    "completed": "تم إكمال الزيارة",
+    "cancelled": "تم إلغاء الزيارة",
+    "reopened": "تم إعادة فتح الزيارة",
+    "warning_appointment_not_updated": "تعذر تحديث الموعد المرتبط تلقائيًا.",
+    "diagnosis": {
+      "name": "الاسم",
+      "code": "الرمز",
+      "type": "النوع",
+      "severity": "الشدة",
+      "description": "الوصف",
+      "notes": "ملاحظات",
+      "type_primary": "أساسي",
+      "type_secondary": "ثانوي",
+      "severity_mild": "خفيفة",
+      "severity_moderate": "متوسطة",
+      "severity_severe": "شديدة"
+    },
+    "procedure": {
+      "service": "الخدمة",
+      "custom": "مخصص (بدون خدمة من الكتالوج)",
+      "name": "الاسم",
+      "description": "الوصف",
+      "tooth_number": "رقم السن",
+      "tooth_surface": "سطح السن",
+      "quantity": "الكمية",
+      "unit_price": "سعر الوحدة",
+      "discount": "الخصم",
+      "total": "الإجمالي",
+      "notes": "ملاحظات",
+      "status": "الحالة",
+      "status_completed": "مكتمل",
+      "status_cancelled": "ملغى"
+    }
+  },
   "timeline": {
+    "encounter": "زيارة {{number}}",
     "appointment": "موعد {{number}} في {{time}} ({{type}})",
     "audit_create": "تم إنشاء السجل",
     "audit_read": "تم عرض السجل",
