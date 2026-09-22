@@ -6,6 +6,7 @@ import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMin
 import * as repo from './appointment.repository';
 import * as availability from './appointment.availability';
 import * as permissionService from '../permission/permission.service';
+import { invalidatePatient } from '../patient/patient.service';
 import {
   APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
   NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, TRANSITIONS, cacheKeys, type AppointmentStatus,
@@ -30,8 +31,12 @@ export const serialize = <T extends { patient: { no_show_count: number } }>(row:
   patient: { ...row.patient, no_show_flag: row.patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD },
 });
 
-const invalidate = async (branch_id: string) => {
-  await Promise.all([invalidatePrefix(cacheKeys.branch(branch_id)), invalidatePrefix(cacheKeys.slotsPrefix(branch_id))]);
+const invalidate = async (branch_id: string, patient_id?: string) => {
+  await Promise.all([
+    invalidatePrefix(cacheKeys.branch(branch_id)),
+    invalidatePrefix(cacheKeys.slotsPrefix(branch_id)),
+    ...(patient_id ? [invalidatePatient(patient_id)] : []),
+  ]);
 };
 
 // ---- context loading ---------------------------------------------------------------------------
@@ -169,7 +174,7 @@ export const createAppointment = async (body: Record<string, unknown>, actor: Ac
       },
       () => conflictKey(ctx, date, candidate, override)
     );
-    await invalidate(ctx.branch.id);
+    await invalidate(ctx.branch.id, ctx.patient.id);
     return serialize(created);
   } catch (err) {
     if (err instanceof repo.BookingConflict) throw conflict(err.key);
@@ -364,7 +369,7 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
   }
 
   const updated = await repo.update(id, update);
-  await invalidate(existing.branch_id);
+  await invalidate(existing.branch_id, existing.patient_id);
   return serialize(updated);
 };
 
@@ -385,7 +390,7 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
     await repo.incrementNoShow(existing.patient_id);
   }
   const updated = await repo.update(id, data);
-  await invalidate(existing.branch_id);
+  await invalidate(existing.branch_id, existing.patient_id);
   return serialize(updated);
 };
 
@@ -418,6 +423,6 @@ export const reschedule = async (id: string, body: Record<string, unknown>, acto
     cancellation_reason: (body.reason as string | undefined)?.trim() || CANCELLED_FOR_RESCHEDULE,
     cancelled_by: actor.id,
   });
-  await invalidate(existing.branch_id);
+  await invalidate(existing.branch_id, existing.patient_id);
   return created;
 };

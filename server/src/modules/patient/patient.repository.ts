@@ -1,23 +1,29 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 
-export const countByBranch = (branch_id: string) => prisma.patient.count({ where: { branch_id } });
+const APPOINTMENT_SELECT = {
+  id: true, appointment_number: true, date: true, start_time: true, end_time: true, type: true, status: true, priority: true, chief_complaint: true,
+  cancellation_reason: true, created_at: true, updated_at: true,
+  provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+} as const;
 
 export const create = (data: Prisma.PatientUncheckedCreateInput) => prisma.patient.create({ data });
 
 export const findMany = (branch_id: string, skip: number, take: number) =>
   prisma.patient.findMany({ where: { branch_id, status: 'active' }, skip, take, orderBy: { created_at: 'desc' } });
 
-export const findById = (id: string) =>
-  prisma.patient.findUnique({
-    where: { id },
-    include: { appointments: { take: 5, orderBy: { date: 'desc' } } },
+/** Full profile (scoped to the organisation when given) with the five most recent appointments. */
+export const findById = (id: string, organization_id?: string) =>
+  prisma.patient.findFirst({
+    where: { id, ...(organization_id ? { branch: { organization_id } } : {}) },
+    include: { appointments: { take: 5, orderBy: [{ date: 'desc' }, { start_time: 'desc' }], select: APPOINTMENT_SELECT } },
   });
 
 export const update = (id: string, data: Prisma.PatientUncheckedUpdateInput) => prisma.patient.update({ where: { id }, data });
 
 export const softDelete = (id: string) => prisma.patient.update({ where: { id }, data: { status: 'inactive' } });
 
+/** Quick search: names use ILIKE (served by the §19 trigram index), identifiers use prefix/contains. */
 export const search = (branch_id: string, query: string, take = 10) =>
   prisma.patient.findMany({
     where: {
@@ -26,6 +32,8 @@ export const search = (branch_id: string, query: string, take = 10) =>
       OR: [
         { first_name: { contains: query, mode: 'insensitive' } },
         { last_name: { contains: query, mode: 'insensitive' } },
+        { first_name_ar: { contains: query } },
+        { last_name_ar: { contains: query } },
         { phone: { contains: query } },
         { national_id: { contains: query } },
         { patient_number: { contains: query, mode: 'insensitive' } },
@@ -33,3 +41,95 @@ export const search = (branch_id: string, query: string, take = 10) =>
     },
     take,
   });
+
+export interface AdvancedFilters {
+  branch_id: string;
+  q?: string;
+  tags?: string[];
+  gender?: Prisma.PatientWhereInput['gender'];
+  status?: Prisma.PatientWhereInput['status'];
+  city?: string;
+  referral_source?: Prisma.PatientWhereInput['referral_source'];
+  /** Date-of-birth bounds derived from an age range. */
+  born_after?: Date;
+  born_before?: Date;
+}
+
+const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
+  branch_id: f.branch_id,
+  status: f.status ?? 'active',
+  ...(f.gender ? { gender: f.gender } : {}),
+  ...(f.city ? { city: { equals: f.city, mode: 'insensitive' } } : {}),
+  ...(f.referral_source ? { referral_source: f.referral_source } : {}),
+  ...(f.tags && f.tags.length ? { tags: { hasSome: f.tags } } : {}),
+  ...(f.born_after || f.born_before
+    ? { date_of_birth: { ...(f.born_after ? { gte: f.born_after } : {}), ...(f.born_before ? { lte: f.born_before } : {}) } }
+    : {}),
+  ...(f.q
+    ? {
+        OR: [
+          { first_name: { contains: f.q, mode: 'insensitive' } },
+          { last_name: { contains: f.q, mode: 'insensitive' } },
+          { first_name_ar: { contains: f.q } },
+          { last_name_ar: { contains: f.q } },
+          { phone: { contains: f.q } },
+          { patient_number: { contains: f.q, mode: 'insensitive' } },
+        ],
+      }
+    : {}),
+});
+
+export const advancedSearch = async (f: AdvancedFilters, skip: number, take: number) => {
+  const where = advancedWhere(f);
+  const [items, total] = await Promise.all([
+    prisma.patient.findMany({ where, skip, take, orderBy: [{ last_name: 'asc' }, { first_name: 'asc' }] }),
+    prisma.patient.count({ where }),
+  ]);
+  return { items, total };
+};
+
+/** Spec §7 rule 3: same phone + first + last name anywhere in the organisation (inactive included). */
+export const findDuplicates = (organization_id: string, phones: string[], first_name: string, last_name: string, excludeId?: string) =>
+  prisma.patient.findMany({
+    where: {
+      branch: { organization_id },
+      phone: { in: phones },
+      first_name: { equals: first_name, mode: 'insensitive' },
+      last_name: { equals: last_name, mode: 'insensitive' },
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+    select: { id: true, patient_number: true, first_name: true, last_name: true, phone: true, status: true, branch_id: true, date_of_birth: true },
+    take: 10,
+  });
+
+export const findAppointments = (patient_id: string, skip: number, take: number) =>
+  Promise.all([
+    prisma.appointment.findMany({ where: { patient_id }, select: APPOINTMENT_SELECT, orderBy: [{ date: 'desc' }, { start_time: 'desc' }], skip, take }),
+    prisma.appointment.count({ where: { patient_id } }),
+  ]);
+
+export const findAuditTrail = (patient_id: string, take = 50) =>
+  prisma.auditLog.findMany({
+    where: { entity_type: 'patient', entity_id: patient_id },
+    orderBy: { created_at: 'desc' },
+    take,
+    select: { id: true, action: true, created_at: true, changes: true, user: { select: { id: true, first_name: true, last_name: true } } },
+  });
+
+export const findOrganizationOfBranch = (branch_id: string) =>
+  prisma.branch.findUnique({ where: { id: branch_id }, select: { organization_id: true, organization: { select: { patient_number_prefix: true } } } });
+
+/**
+ * Spec §7 rule 1: sequence-safe, per-organisation numbering. The UPSERT increments atomically so two
+ * concurrent registrations always receive different numbers.
+ */
+export const nextSequence = async (organization_id: string, name: string): Promise<number> => {
+  const rows = await prisma.$queryRaw<{ value: number }[]>`
+    INSERT INTO "sequence_counters" ("organization_id", "name", "value")
+    VALUES (${organization_id}::uuid, ${name}, 1)
+    ON CONFLICT ("organization_id", "name") DO UPDATE SET "value" = "sequence_counters"."value" + 1, "updated_at" = now()
+    RETURNING "value"`;
+  return rows[0].value;
+};
+
+export const countByBranch = (branch_id: string) => prisma.patient.count({ where: { branch_id } });

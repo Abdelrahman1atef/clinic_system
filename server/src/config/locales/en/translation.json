@@ -55,7 +55,8 @@
     "appointment_locked": "A completed, cancelled or no-show appointment cannot be edited",
     "stale_update": "This appointment was modified by someone else — reload and try again",
     "waitlist_not_found": "Waitlist entry not found",
-    "schedule_outside_hours": "The schedule must fall within the branch working hours"
+    "schedule_outside_hours": "The schedule must fall within the branch working hours",
+    "minor_emergency_contact": "An emergency contact is required for patients under 18"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -212,7 +213,11 @@
     "preferred_time": "Preferred time",
     "entries": "Schedule entries",
     "slot_duration": "Slot duration",
-    "is_available": "Available"
+    "is_available": "Available",
+    "types": "Timeline types",
+    "min_age": "Minimum age",
+    "max_age": "Maximum age",
+    "patient_number_prefix": "Patient number prefix"
   },
   "mail": {
     "reset_subject": "Reset your password",

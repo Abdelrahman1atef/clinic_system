@@ -55,7 +55,8 @@
     "appointment_locked": "لا يمكن تعديل موعد مكتمل أو ملغى أو لم يحضر",
     "stale_update": "تم تعديل هذا الموعد من قبل شخص آخر — أعد التحميل وحاول مجددًا",
     "waitlist_not_found": "سجل قائمة الانتظار غير موجود",
-    "schedule_outside_hours": "يجب أن يكون الجدول ضمن ساعات عمل الفرع"
+    "schedule_outside_hours": "يجب أن يكون الجدول ضمن ساعات عمل الفرع",
+    "minor_emergency_contact": "جهة اتصال للطوارئ مطلوبة للمرضى دون 18 عامًا"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -212,7 +213,11 @@
     "preferred_time": "الوقت المفضل",
     "entries": "فترات الجدول",
     "slot_duration": "مدة الفترة",
-    "is_available": "متاح"
+    "is_available": "متاح",
+    "types": "أنواع السجل",
+    "min_age": "الحد الأدنى للعمر",
+    "max_age": "الحد الأقصى للعمر",
+    "patient_number_prefix": "بادئة رقم المريض"
   },
   "mail": {
     "reset_subject": "إعادة تعيين كلمة المرور",

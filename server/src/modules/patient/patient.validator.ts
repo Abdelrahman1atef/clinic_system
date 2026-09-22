@@ -2,7 +2,7 @@ import { body, query } from 'express-validator';
 import {
   enumIn, msg, optionalEmail, optionalPastDate, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
-import { BLOOD_TYPE_LITERALS, GENDERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES } from './patient.constants';
+import { BLOOD_TYPE_LITERALS, GENDERS, PATIENT_STATUSES, PREFERRED_LANGUAGES, REFERRAL_SOURCES } from './patient.constants';
 
 const optionalFields = [
   optionalString('first_name_ar', 100),
@@ -50,6 +50,36 @@ export const validateUpdatePatient = [
 ];
 
 export const validateListPatients = [...pagination()];
+
+export const validateDuplicates = [
+  query('phone').trim().notEmpty().withMessage(msg('validation.required', 'phone')),
+  query('first_name').trim().notEmpty().withMessage(msg('validation.required', 'first_name')),
+  query('last_name').trim().notEmpty().withMessage(msg('validation.required', 'last_name')),
+];
+
+export const validateTimeline = [
+  uuidParam('id'),
+  query('types').optional({ values: 'null' }).isString().matches(/^[a-z_,]+$/).withMessage(msg('validation.invalid_value', 'types')),
+  query('take').optional().isInt({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
+];
+
+export const validatePatientAppointments = [uuidParam('id'), ...pagination()];
+
+const age = (field: string) => body(field).optional({ values: 'null' }).isInt({ min: 0, max: 130 }).withMessage(msg('validation.invalid_value', field)).toInt();
+
+export const validateAdvancedSearch = [
+  uuidBody('branch_id', true),
+  body('q').optional({ values: 'null' }).trim().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'q', { max: 100 })),
+  optionalStringArray('tags'),
+  enumIn('gender', GENDERS),
+  enumIn('status', PATIENT_STATUSES),
+  optionalString('city', 100),
+  enumIn('referral_source', REFERRAL_SOURCES),
+  age('min_age'),
+  age('max_age'),
+  body('skip').optional({ values: 'null' }).isInt({ min: 0 }).withMessage(msg('validation.invalid_value', 'skip')).toInt(),
+  body('take').optional({ values: 'null' }).isInt({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
+];
 
 export const validateSearchPatient = [
   query('q').trim().notEmpty().withMessage(msg('validation.required', 'q')).bail()
