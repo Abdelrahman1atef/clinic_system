@@ -25,10 +25,10 @@ const translator = (res: Response): Translate | undefined => {
   return req?.t;
 };
 
-const translate = (res: Response, key: string | undefined): string | undefined => {
+const translate = (res: Response, key: string | undefined, params?: Record<string, string | number>): string | undefined => {
   if (!key) return undefined;
   const t = translator(res);
-  return t ? t(key, { defaultValue: key }) : key;
+  return t ? t(key, { defaultValue: key, ...(params ?? {}) }) : key;
 };
 
 export const successResponse = <T>(res: Response, data: T, messageKey?: string) => {
@@ -41,10 +41,16 @@ export const createdResponse = <T>(res: Response, data: T, messageKey?: string) 
   return res.status(201).json(body);
 };
 
-export const errorResponse = <E = unknown>(res: Response, status: number, messageKey: string, errorDetails?: E) => {
+export const errorResponse = <E = unknown>(
+  res: Response,
+  status: number,
+  messageKey: string,
+  errorDetails?: E,
+  params?: Record<string, string | number>
+) => {
   const body: ErrorEnvelope<E> = {
     status: 'error',
-    message: translate(res, messageKey) ?? messageKey,
+    message: translate(res, messageKey, params) ?? messageKey,
     error: errorDetails,
   };
   return res.status(status).json(body);

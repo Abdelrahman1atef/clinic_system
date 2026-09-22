@@ -74,11 +74,11 @@ describe('auth module — envelope, credentials and token handling (FR-006..FR-0
     }
   });
 
-  it('keeps the public auth stubs reachable and logout behind authentication (feature 004 scope)', async () => {
+  it('validates the public auth endpoints and keeps logout behind authentication', async () => {
     for (const route of ['/api/v1/auth/refresh', '/api/v1/auth/forgot-password']) {
       const res = await request(app).post(route).send({});
-      expect(res.status).toBe(200);
-      expect(res.body.status).toBe('success');
+      expect(res.status).toBe(400);
+      expect(res.body.status).toBe('error');
     }
     const anonLogout = await request(app).post('/api/v1/auth/logout').send({});
     expect(anonLogout.status).toBe(401);

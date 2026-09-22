@@ -27,9 +27,24 @@ export const env = {
   DATABASE_URL: required('DATABASE_URL'),
   JWT_SECRET: required('JWT_SECRET'),
   JWT_EXPIRES_IN: optional('JWT_EXPIRES_IN', '15m'),
+  /** Spec §6 Authentication Flow: refresh tokens live in Redis for 7 days. */
+  JWT_REFRESH_EXPIRES_IN: optional('JWT_REFRESH_EXPIRES_IN', '7d'),
+  /** Spec §6 rule 8: lock after N consecutive failures for M minutes. */
+  LOGIN_MAX_FAILURES: parseInt(optional('LOGIN_MAX_FAILURES', '5'), 10),
+  LOGIN_LOCK_MINUTES: parseInt(optional('LOGIN_LOCK_MINUTES', '15'), 10),
+  PASSWORD_RESET_TTL_MINUTES: parseInt(optional('PASSWORD_RESET_TTL_MINUTES', '60'), 10),
+  /** Where password-reset links point (the SPA). */
+  CLIENT_URL: optional('CLIENT_URL', 'http://localhost:5173'),
+  SMTP_HOST: process.env.SMTP_HOST || undefined,
+  SMTP_PORT: parseInt(optional('SMTP_PORT', '587'), 10),
+  SMTP_USER: process.env.SMTP_USER || undefined,
+  SMTP_PASSWORD: process.env.SMTP_PASSWORD || undefined,
+  EMAIL_FROM: optional('EMAIL_FROM', 'no-reply@clinic.local'),
   REDIS_HOST: optional('REDIS_HOST', 'localhost'),
   REDIS_PORT: parseInt(optional('REDIS_PORT', '6379'), 10),
   REDIS_PASSWORD: process.env.REDIS_PASSWORD || undefined,
+  /** Logical Redis database; tests use a separate index so flushing never touches development data. */
+  REDIS_DB: parseInt(optional('REDIS_DB', '0'), 10),
   LOG_LEVEL: optional('LOG_LEVEL', 'info'),
   /** Parallel jobs the in-process audit worker handles (spec §17: non-blocking queued writes). */
   AUDIT_QUEUE_CONCURRENCY: parseInt(optional('AUDIT_QUEUE_CONCURRENCY', '5'), 10),

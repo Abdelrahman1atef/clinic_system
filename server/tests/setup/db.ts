@@ -1,12 +1,17 @@
 import { PrismaClient } from '@prisma/client';
 import { TEST_DATABASE_URL } from './env';
 import { closeAudit, drainAudit } from '../../src/modules/audit/audit.queue';
+import redis from '../../src/config/redis';
+import { resetOutbox } from '../../src/shared/mailer';
 
 /** Prisma client bound to the test database (never the development one). */
 export const prisma = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
 
 /** Empties every application table (and the audit queue) so each suite starts from a known state. */
 export const resetDb = async () => {
+  // Sessions, lockout counters and reset tokens live in the test Redis DB (REDIS_DB=1) — start clean.
+  await redis.flushdb();
+  resetOutbox();
   await drainAudit();
   const tables = await prisma.$queryRawUnsafe<{ tablename: string }[]>(
     `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`
@@ -18,5 +23,6 @@ export const resetDb = async () => {
 
 export const disconnectDb = async () => {
   await closeAudit();
+  await redis.quit().catch(() => undefined);
   await prisma.$disconnect();
 };

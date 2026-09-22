@@ -23,14 +23,14 @@
     "last_owner": "The organization must keep at least one active owner",
     "role_in_use": "This role is still assigned to one or more users",
     "owner_role_restricted": "Only an owner can grant or revoke the owner role",
-    "permission_not_found": "Unknown permission"
+    "permission_not_found": "Unknown permission",
+    "invalid_refresh_token": "Session expired, please sign in again",
+    "account_locked": "Too many failed attempts. The account is locked, try again in {{minutes}} minutes",
+    "invalid_reset_token": "The password reset link is invalid or has expired",
+    "service_unavailable": "The service is temporarily unavailable, please try again shortly"
   },
   "messages": {
     "login_success": "Logged in successfully",
-    "refresh_endpoint": "Token refreshed",
-    "logout_endpoint": "Logged out successfully",
-    "forgot_password_endpoint": "Password reset email sent",
-    "reset_password_endpoint": "Password reset successfully",
     "patient_created": "Patient registered successfully",
     "patient_updated": "Patient updated successfully",
     "patient_deleted": "Patient deleted successfully",
@@ -46,7 +46,11 @@
     "role_updated": "Role updated successfully",
     "role_deleted": "Role deleted successfully",
     "role_permissions_updated": "Role permissions updated successfully",
-    "user_roles_updated": "User roles updated successfully"
+    "user_roles_updated": "User roles updated successfully",
+    "token_refreshed": "Session renewed",
+    "logout_success": "Logged out successfully",
+    "forgot_password_sent": "If an account exists for this email, a reset link has been sent",
+    "password_reset_success": "Password reset successfully. You can sign in now"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -125,6 +129,14 @@
     "user_id": "User",
     "from": "From date",
     "to": "To date",
-    "type": "Entity type"
+    "type": "Entity type",
+    "refresh_token": "Refresh token",
+    "all": "All sessions"
+  },
+  "mail": {
+    "reset_subject": "Reset your password",
+    "reset_greeting": "Hello {{name}},",
+    "reset_body": "A password reset was requested for your account. The link below is valid for {{minutes}} minutes:",
+    "reset_ignore": "If you did not request this, you can safely ignore this email."
   }
 }
