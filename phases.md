@@ -30,12 +30,12 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Login / Auth pages — login, forgot-password and reset-password pages on the auth ticket layout; session-expired notice (feature 005)
 - [x] Admin — Organization settings
 - [x] Admin — User management UI — role picker on create, role badges, *Edit roles* dialog; new *Roles & permissions* page with an editable resource × action matrix; permission-aware navigation (feature 003)
-- [ ] Admin — Rooms, Working Hours, Holidays — NOT IMPLEMENTED (Prisma models exist, no API/UI)
+- [x] Admin — Rooms, Working Hours, Holidays — typed room enums, nested + flat endpoints per §5, overlap/break validation, unique codes/dates, branch rules (single main, protected delete), *Branch settings* page with branches, rooms, weekly hours and holidays (feature 006)
 - [x] Localization infrastructure (i18n) — frontend & backend — en/ar parity enforced by tests; validation messages and ErrorBoundary localised (feature 001)
 - [x] Design system components — full kit on Tailwind 4 `@theme` tokens (project blue, Cairo): Button, Input, Select, Textarea, Toggle, FormField, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar, Modal, Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton; gallery at `/dev/gallery`; guards: no raw tags, token-only styling, gallery coverage (feature 002)
 - [x] Standardized API response wrapper — enforced by an architecture test; shared axios client on the frontend (feature 001)
 - [x] Error Boundary + global error guards
-- [x] Test harness (Jest + Supertest / Vitest + RTL) — 26 server suites / 275 tests, 29 client files / 126 tests; isolated `clinic_system_test` DB + Redis DB 1 (features 001/004/005)
+- [x] Test harness (Jest + Supertest / Vitest + RTL) — 27 server suites / 319 tests, 30 client files / 133 tests; isolated `clinic_system_test` DB + Redis DB 1 (features 001/004/005)
 - [x] Spec-Driven Development tooling (GitHub Spec Kit) — installed 2026-09-20 (constitution v1.0.0, `specs/README.md` backlog)
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)

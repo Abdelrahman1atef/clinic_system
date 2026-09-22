@@ -6,7 +6,7 @@
 cd server
 npx prisma migrate status                       # 1 pending: *_rbac_permissions
 npm run prisma:deploy                           # renames tables in place, adds RBAC tables
-npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "postgresql://postgres:mysecretpassword@localhost:5432/clinic_system_shadow"
+npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_shadow"
 #   → "No difference detected"
 npm run seed                                    # syncs the catalogue, provisions the 6 system roles, admin → owner
 ```
