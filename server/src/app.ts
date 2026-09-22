@@ -14,6 +14,9 @@ import roleRoutes from './modules/role/role.routes';
 import patientRoutes from './modules/patient/patient.routes';
 import permissionRoutes from './modules/permission/permission.routes';
 import auditRoutes from './modules/audit/audit.routes';
+import roomRoutes, { branchRoomRoutes } from './modules/room/room.routes';
+import workingHoursRoutes, { branchWorkingHoursRoutes } from './modules/working-hours/working-hours.routes';
+import holidayRoutes, { branchHolidayRoutes } from './modules/holiday/holiday.routes';
 
 const app = express();
 
@@ -32,7 +35,13 @@ app.get('/health', (_req, res) => {
 // Module routes
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/organizations', orgRoutes);
+app.use('/api/v1/branches/:branchId/rooms', branchRoomRoutes);
+app.use('/api/v1/branches/:branchId/working-hours', branchWorkingHoursRoutes);
+app.use('/api/v1/branches/:branchId/holidays', branchHolidayRoutes);
 app.use('/api/v1/branches', branchRoutes);
+app.use('/api/v1/rooms', roomRoutes);
+app.use('/api/v1/working-hours', workingHoursRoutes);
+app.use('/api/v1/holidays', holidayRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/roles', roleRoutes);
 app.use('/api/v1/permissions', permissionRoutes);

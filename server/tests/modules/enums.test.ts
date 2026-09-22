@@ -58,6 +58,21 @@ describe('typed enum columns (FR-005a, SC-010)', () => {
     ).rejects.toThrow(/invalid input value for enum/i);
   });
 
+  it('rejects unknown room type/status (feature 006 typed enums)', async () => {
+    await expect(
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "rooms" (id, branch_id, name, type, created_at, updated_at) VALUES (gen_random_uuid(), $1::uuid, 'R', 'lounge'::"RoomType", now(), now())`,
+        branchId
+      )
+    ).rejects.toThrow(/invalid input value for enum/i);
+    await expect(
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "rooms" (id, branch_id, name, status, created_at, updated_at) VALUES (gen_random_uuid(), $1::uuid, 'R', 'closed'::"RoomStatus", now(), now())`,
+        branchId
+      )
+    ).rejects.toThrow(/invalid input value for enum/i);
+  });
+
   it('keeps the spec literals for blood types through the Prisma client', async () => {
     const patient = await prisma.patient.create({
       data: { branch_id: branchId, patient_number: 'P-BT-1', first_name: 'B', last_name: 'T', phone: '+966500000002', blood_type: 'O_NEG' },

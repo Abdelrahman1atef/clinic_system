@@ -4,32 +4,53 @@ import { pick } from '../../shared/validation';
 import * as branchRepository from './branch.repository';
 import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
 
-export const createBranch = async (body: Record<string, unknown>) => {
+/** Branches are created inside the caller's organisation; the first one becomes the main branch (spec §5 rules 1–2). */
+export const createBranch = async (body: Record<string, unknown>, organization_id: string) => {
   const data = pick(body, BRANCH_CREATE_FIELDS) as Prisma.BranchUncheckedCreateInput;
-  const duplicate = await branchRepository.findByOrgAndCode(data.organization_id, data.code);
+  data.organization_id = organization_id;
+  const duplicate = await branchRepository.findByOrgAndCode(organization_id, data.code);
   if (duplicate) throw conflict('errors.branch_code_taken');
+  const isFirst = (await branchRepository.countByOrganization(organization_id)) === 0;
+  if (isFirst) data.is_main = true;
+  if (data.is_main && !isFirst) {
+    const created = await branchRepository.create({ ...data, is_main: false });
+    return branchRepository.promoteToMain(organization_id, created.id, {});
+  }
   return branchRepository.create(data);
 };
 
-export const listBranches = (organization_id?: string) => branchRepository.findMany(organization_id);
+export const listBranches = (organization_id: string) => branchRepository.findMany(organization_id);
 
-export const getBranch = async (id: string) => {
-  const branch = await branchRepository.findById(id);
+/** Tenant isolation: a branch of another organisation looks like a 404. */
+export const getBranch = async (id: string, organization_id?: string) => {
+  const branch = await branchRepository.findById(id, organization_id);
   if (!branch) throw notFound('errors.branch_not_found');
   return branch;
 };
 
-export const updateBranch = async (id: string, body: Record<string, unknown>) => {
-  const existing = await getBranch(id);
+export const updateBranch = async (id: string, body: Record<string, unknown>, organization_id?: string) => {
+  const existing = await getBranch(id, organization_id);
   const data = pick(body, BRANCH_UPDATABLE_FIELDS) as Prisma.BranchUncheckedUpdateInput;
   if (typeof data.code === 'string' && data.code !== existing.code) {
     const duplicate = await branchRepository.findByOrgAndCode(existing.organization_id, data.code);
     if (duplicate) throw conflict('errors.branch_code_taken');
   }
+  if (data.is_main === true && !existing.is_main) {
+    return branchRepository.promoteToMain(existing.organization_id, id, data);
+  }
+  if (data.is_main === false && existing.is_main) {
+    // Spec §5 rule 2: the organisation always keeps one main branch.
+    if ((await branchRepository.countMainBranches(existing.organization_id, id)) === 0) throw conflict('errors.main_branch_required');
+  }
   return branchRepository.update(id, data);
 };
 
-export const deleteBranch = async (id: string) => {
-  await getBranch(id);
+/** Spec §5 rule 3: soft delete, refused while the branch still has active patients or upcoming appointments. */
+export const deleteBranch = async (id: string, organization_id?: string) => {
+  const existing = await getBranch(id, organization_id);
+  if ((await branchRepository.countActiveUsage(id)) > 0) throw conflict('errors.branch_in_use');
+  if (existing.is_main && (await branchRepository.countMainBranches(existing.organization_id, id)) === 0) {
+    throw conflict('errors.main_branch_required');
+  }
   return branchRepository.softDelete(id);
 };

@@ -8,7 +8,7 @@ export interface AuditedResource {
   /** Stored as `entity_type` (singular). */
   entityType: string;
   /** Prisma delegate used to snapshot the record before an update/delete. */
-  model: 'organization' | 'branch' | 'user' | 'role' | 'patient';
+  model: 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -33,6 +33,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     sensitiveRead: false,
   },
   { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true },
+  { route: 'rooms', entityType: 'room', model: 'room', sensitiveRead: false },
+  { route: 'working-hours', entityType: 'working_hours', model: 'workingHours', sensitiveRead: false },
+  { route: 'holidays', entityType: 'holiday', model: 'holiday', sensitiveRead: false },
 ];
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);

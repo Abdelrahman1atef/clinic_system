@@ -14,7 +14,7 @@ const country = body('country')
 export const validateBranchId = [uuidParam('id')];
 
 export const validateCreateBranch = [
-  uuidBody('organization_id'),
+  uuidBody('organization_id', true), // ignored: the caller's organisation is used
   requiredString('name', 255),
   optionalString('name_ar', 255),
   requiredString('code', 20),

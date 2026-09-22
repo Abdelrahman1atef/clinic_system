@@ -27,7 +27,16 @@
     "invalid_refresh_token": "انتهت الجلسة، يرجى تسجيل الدخول مجددًا",
     "account_locked": "محاولات فاشلة كثيرة. الحساب مقفل، حاول مجددًا بعد {{minutes}} دقيقة",
     "invalid_reset_token": "رابط إعادة تعيين كلمة المرور غير صالح أو منتهي الصلاحية",
-    "service_unavailable": "الخدمة غير متاحة مؤقتًا، يرجى المحاولة بعد قليل"
+    "service_unavailable": "الخدمة غير متاحة مؤقتًا، يرجى المحاولة بعد قليل",
+    "room_not_found": "الغرفة غير موجودة",
+    "room_code_taken": "توجد غرفة بهذا الرمز في الفرع",
+    "working_hours_not_found": "سجل ساعات العمل غير موجود",
+    "hours_overlap": "هذه الفترة تتداخل مع فترة موجودة في نفس اليوم",
+    "break_outside_range": "يجب أن تكون فترة الراحة ضمن ساعات العمل",
+    "holiday_not_found": "العطلة غير موجودة",
+    "holiday_exists": "توجد عطلة مسجلة في هذا التاريخ",
+    "branch_in_use": "لا يزال الفرع يحتوي على مرضى نشطين أو مواعيد قادمة",
+    "main_branch_required": "يجب أن يبقى فرع واحد كفرع رئيسي"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -50,7 +59,15 @@
     "token_refreshed": "تم تجديد الجلسة",
     "logout_success": "تم تسجيل الخروج بنجاح",
     "forgot_password_sent": "إذا كان هناك حساب مرتبط بهذا البريد فقد تم إرسال رابط إعادة التعيين",
-    "password_reset_success": "تم إعادة تعيين كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن"
+    "password_reset_success": "تم إعادة تعيين كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن",
+    "room_created": "تم إنشاء الغرفة بنجاح",
+    "room_updated": "تم تحديث الغرفة بنجاح",
+    "room_deleted": "تم تعطيل الغرفة بنجاح",
+    "working_hours_created": "تم حفظ ساعات العمل",
+    "working_hours_updated": "تم تحديث ساعات العمل",
+    "working_hours_deleted": "تم حذف ساعات العمل",
+    "holiday_created": "تمت إضافة العطلة",
+    "holiday_deleted": "تم حذف العطلة"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -62,7 +79,9 @@
     "max_length": "{{field}} يجب ألا يتجاوز {{max}} حرفًا",
     "invalid_value": "قيمة {{field}} غير صالحة",
     "password_weak": "{{field}} يجب أن تحتوي على أحرف كبيرة وصغيرة ورقم",
-    "phone_format": "قيمة {{field}} ليست رقم هاتف صالحًا"
+    "phone_format": "قيمة {{field}} ليست رقم هاتف صالحًا",
+    "invalid_time": "يجب أن يكون {{field}} وقتًا بصيغة HH:mm",
+    "time_order": "يجب أن يكون {{field}} بعد وقت البداية"
   },
   "fields": {
     "id": "المعرّف",
@@ -131,7 +150,19 @@
     "to": "إلى تاريخ",
     "type": "نوع الكيان",
     "refresh_token": "رمز التجديد",
-    "all": "كل الجلسات"
+    "all": "كل الجلسات",
+    "branchId": "الفرع",
+    "capacity": "السعة",
+    "notes": "ملاحظات",
+    "include_inactive": "تضمين غير النشط",
+    "day_of_week": "يوم الأسبوع",
+    "start_time": "وقت البداية",
+    "end_time": "وقت النهاية",
+    "is_open": "مفتوح",
+    "break_start": "بداية الراحة",
+    "break_end": "نهاية الراحة",
+    "date": "التاريخ",
+    "is_recurring": "يتكرر سنويًا"
   },
   "mail": {
     "reset_subject": "إعادة تعيين كلمة المرور",
