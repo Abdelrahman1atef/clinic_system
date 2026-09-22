@@ -52,9 +52,9 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Duplicate patient detection — `GET /patients/duplicates`, `possible_duplicates` on create, registration-form warning with links to the match (feature 008)
 
 ## Phase 3 — Clinical (Estimated: 3-4 weeks)
-- [ ] Encounter CRUD
-- [ ] Diagnosis management
-- [ ] Procedure management
+- [X] Encounter CRUD
+- [X] Diagnosis management
+- [X] Procedure management
 - [ ] Dental Chart backend
 - [ ] Dental Chart UI (Odontogram)
 - [ ] Tooth conditions & procedures
@@ -63,8 +63,8 @@ This document tracks the progress of the Clinic Management System project based 
 - [ ] Treatment plan state machine
 - [ ] Link procedures to planned procedures
 - [ ] Document upload
-- [ ] Clinical encounter UI
-- [ ] Follow-up scheduling
+- [X] Clinical encounter UI
+- [X] Follow-up scheduling
 
 ## Phase 4 — Finance (Estimated: 2 weeks)
 - [ ] Service catalog CRUD
