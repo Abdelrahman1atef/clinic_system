@@ -1,0 +1,165 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import Appointments from '../../pages/Appointments';
+import * as appointmentsApi from '../../api/appointments';
+import * as providersApi from '../../api/providers';
+import * as branchesApi from '../../api/branches';
+import * as patientsApi from '../../api/patients';
+import { ToastProvider } from '../../components/ui/Toast';
+import { renderPage } from '../render';
+import { doctorUser, makeApiError } from '../mocks/api';
+import { switchLanguage } from '../setup';
+
+// Keep the real constants/helpers, mock only the network functions.
+vi.mock('../../api/appointments', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/appointments')>();
+  return { ...actual, list: vi.fn(), calendar: vi.fn(), slots: vi.fn(), get: vi.fn(), book: vi.fn(), update: vi.fn(), cancel: vi.fn(), checkIn: vi.fn(), start: vi.fn(), complete: vi.fn(), noShow: vi.fn(), reschedule: vi.fn() };
+});
+vi.mock('../../api/providers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/providers')>();
+  return { ...actual, list: vi.fn(), getSchedule: vi.fn(), setSchedule: vi.fn() };
+});
+vi.mock('../../api/branches');
+vi.mock('../../api/patients');
+
+const drA: providersApi.Provider = { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', email: 'd@c.com', specialty: 'Dentistry', branch_id: 'br1' };
+const drB: providersApi.Provider = { ...drA, id: 'u3', first_name: 'Omar', last_name: 'Ortho', first_name_ar: null, last_name_ar: null };
+const hours: branchesApi.WorkingHours[] = [{ id: 'h1', branch_id: 'br1', day_of_week: 0, start_time: '09:00', end_time: '13:00', is_open: true, break_start: null, break_end: null }];
+const rooms: branchesApi.Room[] = [{ id: 'r1', branch_id: 'br1', name: 'Chair 1', code: 'C1', type: 'exam', capacity: 1, status: 'active', notes: null }];
+
+const appt = (over: Partial<appointmentsApi.Appointment>): appointmentsApi.Appointment => ({
+  id: 'a1', branch_id: 'br1', patient_id: 'p1', provider_id: 'u2', room_id: null, service_id: null, appointment_number: 'APT-00001', date: '2026-10-04T00:00:00.000Z',
+  start_time: '09:00', end_time: '09:30', duration: 30, type: 'new', status: 'scheduled', priority: 'normal', chief_complaint: 'Toothache', notes: null, check_in_time: null,
+  check_out_time: null, cancellation_reason: null, source: 'walk_in', rescheduled_from: null, created_at: '', updated_at: '2026-09-22T10:00:00.000Z',
+  patient: { id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', first_name_ar: 'سارة', last_name_ar: 'علي', phone: '+966500000001', no_show_count: 0, no_show_flag: false },
+  provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', specialty: 'Dentistry' },
+  room: null, service: null, ...over,
+});
+const a1 = appt({});
+const a2 = appt({ id: 'a2', appointment_number: 'APT-00002', provider_id: 'u3', start_time: '10:00', end_time: '10:30', status: 'confirmed', provider: { id: 'u3', first_name: 'Omar', last_name: 'Ortho', first_name_ar: null, last_name_ar: null, specialty: null }, patient: { ...a1.patient, id: 'p2', first_name: 'Bilal', last_name: 'Hasan', no_show_count: 3, no_show_flag: true } });
+
+const dayData: appointmentsApi.CalendarData = {
+  view: 'day', from: '2026-10-04', to: '2026-10-04', days: ['2026-10-04'], group_by: 'provider', total: 2,
+  groups: [{ key: 'u2', label: 'Dina Doctor', items: [a1] }, { key: 'u3', label: 'Omar Ortho', items: [a2] }],
+};
+
+const renderAppointments = (user?: typeof doctorUser) =>
+  renderPage(<ToastProvider><Appointments /></ToastProvider>, { route: '/appointments', path: '/appointments', ...(user ? { user } : {}) });
+
+describe('<Appointments>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(providersApi.list).mockReset().mockResolvedValue([drA, drB]);
+    vi.mocked(branchesApi.listRooms).mockReset().mockResolvedValue(rooms);
+    vi.mocked(branchesApi.listWorkingHours).mockReset().mockResolvedValue(hours);
+    vi.mocked(appointmentsApi.calendar).mockReset().mockResolvedValue(dayData);
+    vi.mocked(appointmentsApi.slots).mockReset().mockResolvedValue({ date: '2026-10-04', provider_id: 'u2', duration: 30, step: 30, holiday: false, slots: [{ start_time: '11:00', end_time: '11:30' }, { start_time: '11:30', end_time: '12:00' }] });
+    vi.mocked(appointmentsApi.book).mockReset();
+    vi.mocked(appointmentsApi.checkIn).mockReset();
+    vi.mocked(appointmentsApi.cancel).mockReset();
+    vi.mocked(appointmentsApi.update).mockReset();
+    vi.mocked(patientsApi.search).mockReset();
+  });
+
+  it('renders the day grid with one column per provider, blocks by status and the no-show warning', async () => {
+    renderAppointments();
+    expect(await screen.findByRole('gridcell', { name: 'Dina Doctor' })).toBeInTheDocument();
+    expect(screen.getByRole('gridcell', { name: 'Omar Ortho' })).toBeInTheDocument();
+    const block = screen.getByRole('button', { name: /09:00–09:30 · Sara Ali · Scheduled/ });
+    expect(block).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Bilal Hasan · Confirmed/ })).toHaveTextContent('Repeated no-shows');
+    expect(screen.getByText('Scheduled 1')).toBeInTheDocument();
+    expect(screen.getByText('Confirmed 1')).toBeInTheDocument();
+    expect(appointmentsApi.calendar).toHaveBeenCalledWith(expect.objectContaining({ view: 'day', group_by: 'provider' }));
+  });
+
+  it('switches to the week view for one provider and navigates dates', async () => {
+    const weekData: appointmentsApi.CalendarData = { ...dayData, view: 'week', from: '2026-10-04', to: '2026-10-10', days: ['2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09', '2026-10-10'], groups: [dayData.groups[0]] };
+    vi.mocked(appointmentsApi.calendar).mockImplementation(async (q) => (q.view === 'week' ? weekData : dayData));
+    renderAppointments();
+    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await userEvent.selectOptions(screen.getByLabelText('View'), 'week');
+    await waitFor(() => expect(appointmentsApi.calendar).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'week', provider_id: 'u2' })));
+    expect(await screen.findAllByRole('columnheader')).toHaveLength(7);
+    const before = vi.mocked(appointmentsApi.calendar).mock.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(vi.mocked(appointmentsApi.calendar).mock.calls.length).toBeGreaterThan(before));
+    const lastDate = vi.mocked(appointmentsApi.calendar).mock.calls.at(-1)![0].date;
+    expect(new Date(lastDate).getTime()).toBeGreaterThan(new Date(vi.mocked(appointmentsApi.calendar).mock.calls[0][0].date).getTime());
+  });
+
+  it('books an appointment: search patient, pick a slot, submit', async () => {
+    vi.mocked(patientsApi.search).mockResolvedValue([{ id: 'p9', patient_number: 'P-00009', first_name: 'Nour', last_name: 'Said', phone: '+966500000009', status: 'active' }]);
+    vi.mocked(appointmentsApi.book).mockResolvedValue(appt({ id: 'a9', appointment_number: 'APT-00009' }));
+    renderAppointments();
+    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await userEvent.click(screen.getByRole('button', { name: 'Book appointment' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Search patient' }), 'Nour{enter}');
+    await userEvent.click(await within(dialog).findByRole('option', { name: /Nour Said/ }));
+    expect(within(dialog).getByText('Nour Said')).toBeInTheDocument();
+    await userEvent.selectOptions(within(dialog).getByLabelText(/Provider/), 'u2');
+    const slot = await within(dialog).findByRole('radio', { name: '11:30' });
+    await userEvent.click(slot);
+    expect(slot).toHaveAttribute('aria-checked', 'true');
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Type/), 'follow_up');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Book appointment' }));
+    await waitFor(() => expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p9', provider_id: 'u2', start_time: '11:30', type: 'follow_up' })));
+    expect(await screen.findByText('Appointment APT-00009 booked')).toBeInTheDocument();
+  });
+
+  it('shows a double-booking conflict from the server inside the dialog', async () => {
+    vi.mocked(patientsApi.search).mockResolvedValue([{ id: 'p9', patient_number: 'P-00009', first_name: 'Nour', last_name: 'Said', phone: '+966500000009', status: 'active' }]);
+    vi.mocked(appointmentsApi.book).mockRejectedValue(makeApiError(409, 'The provider already has an appointment at this time'));
+    renderAppointments();
+    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await userEvent.click(screen.getByRole('button', { name: 'Book appointment' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Search patient' }), 'Nour{enter}');
+    await userEvent.click(await within(dialog).findByRole('option', { name: /Nour Said/ }));
+    await userEvent.click(await within(dialog).findByRole('radio', { name: '11:00' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Book appointment' }));
+    expect(await within(dialog).findByText('The provider already has an appointment at this time')).toBeInTheDocument();
+  });
+
+  it('opens an appointment and runs the check-in and cancel actions', async () => {
+    vi.mocked(appointmentsApi.checkIn).mockResolvedValue(appt({ status: 'checked_in', check_in_time: '2026-10-04T09:01:00.000Z' }));
+    renderAppointments();
+    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await userEvent.click(screen.getByRole('button', { name: /09:00–09:30 · Sara Ali · Scheduled/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAccessibleName('APT-00001 · Sara Ali');
+    expect(within(dialog).getByText('Toothache')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check in' }));
+    await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a1'));
+    expect(await within(dialog).findByRole('button', { name: 'Start' })).toBeInTheDocument();
+  });
+
+  it('cancels with a reason', async () => {
+    vi.mocked(appointmentsApi.cancel).mockResolvedValue(appt({ status: 'cancelled', cancellation_reason: 'Sick' }));
+    renderAppointments();
+    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await userEvent.click(screen.getByRole('button', { name: /09:00–09:30 · Sara Ali · Scheduled/ }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel appointment' }));
+    await userEvent.type(within(dialog).getByLabelText(/Cancellation reason/), 'Sick');
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Cancel appointment' }).at(-1)!);
+    await waitFor(() => expect(appointmentsApi.cancel).toHaveBeenCalledWith('a1', 'Sick'));
+    expect(await within(dialog).findByText('Sick')).toBeInTheDocument();
+  });
+
+  it('locks a doctor to their own calendar and hides the provider filter', async () => {
+    renderAppointments(doctorUser);
+    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    expect(screen.queryByLabelText('Provider')).toBeNull();
+    expect(appointmentsApi.calendar).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2' }));
+  });
+
+  it('renders in Arabic with Arabic patient names', async () => {
+    await switchLanguage('ar');
+    renderAppointments();
+    expect(await screen.findByRole('heading', { level: 1, name: /المواعيد/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /سارة علي · مجدول/ })).toBeInTheDocument();
+  });
+});

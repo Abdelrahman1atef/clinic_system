@@ -1,0 +1,212 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { CalendarClock, CheckCircle2, LogIn, Play, UserX, XCircle } from 'lucide-react';
+import * as appointmentsApi from '../../api/appointments';
+import { providerName } from '../../api/providers';
+import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { usePermissions } from '../../hooks/usePermissions';
+import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, Textarea } from '../ui';
+import { STATUS_VARIANT } from './CalendarGrid';
+
+export interface AppointmentDialogProps {
+  appointment: appointmentsApi.Appointment | null;
+  onClose: () => void;
+  onChanged: (appointment: appointmentsApi.Appointment) => void;
+}
+
+type Mode = 'view' | 'cancel' | 'reschedule';
+
+/** Spec §8 state machine from the UI: each action is one endpoint; cancel needs a reason; reschedule links the new booking. */
+export function AppointmentDialog({ appointment, onClose, onChanged }: AppointmentDialogProps) {
+  const { t, i18n } = useTranslation();
+  const { can } = usePermissions();
+  const form = useFieldErrors();
+  const [mode, setMode] = useState<Mode>('view');
+  const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState('');
+  const [newDate, setNewDate] = useState('');
+  const [newTime, setNewTime] = useState('');
+  const [slots, setSlots] = useState<appointmentsApi.Slot[]>([]);
+
+  useEffect(() => {
+    setMode('view');
+    setReason('');
+    form.reset();
+    if (appointment) {
+      setNewDate(appointment.date.slice(0, 10));
+      setNewTime('');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appointment?.id]);
+
+  useEffect(() => {
+    if (mode !== 'reschedule' || !appointment || !newDate) return;
+    let cancelled = false;
+    appointmentsApi
+      .slots({ provider_id: appointment.provider_id, date: newDate, duration: appointment.duration })
+      .then((data) => {
+        if (!cancelled) setSlots(data.slots);
+      })
+      .catch(() => {
+        if (!cancelled) setSlots([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, appointment, newDate]);
+
+  if (!appointment) return null;
+  const a = appointment;
+  const canUpdate = can('appointments', 'update');
+  const canDelete = can('appointments', 'delete');
+  const patientLabel = i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`;
+
+  const run = async (fn: () => Promise<appointmentsApi.Appointment>) => {
+    setBusy(true);
+    form.reset();
+    try {
+      const updated = await fn();
+      onChanged(updated);
+      setMode('view');
+    } catch (err) {
+      form.setFromError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitCancel = (e: FormEvent) => {
+    e.preventDefault();
+    void run(() => appointmentsApi.cancel(a.id, reason));
+  };
+  const submitReschedule = (e: FormEvent) => {
+    e.preventDefault();
+    void run(() => appointmentsApi.reschedule(a.id, { date: newDate, start_time: newTime, reason: reason || undefined }));
+  };
+
+  const next = a.status;
+  const actions = (
+    <div className="flex flex-wrap gap-ds-2">
+      {canUpdate && next === 'scheduled' && (
+        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.update(a.id, { status: 'confirmed', updated_at: a.updated_at }))}>
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.actions.confirm')}
+        </Button>
+      )}
+      {canUpdate && (next === 'scheduled' || next === 'confirmed') && (
+        <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.checkIn(a.id))}>
+          <LogIn className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.actions.check_in')}
+        </Button>
+      )}
+      {canUpdate && next === 'checked_in' && (
+        <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.start(a.id))}>
+          <Play className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.actions.start')}
+        </Button>
+      )}
+      {canUpdate && next === 'in_progress' && (
+        <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.complete(a.id))}>
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.actions.complete')}
+        </Button>
+      )}
+      {canUpdate && (next === 'scheduled' || next === 'confirmed' || next === 'checked_in') && (
+        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.noShow(a.id))}>
+          <UserX className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.actions.no_show')}
+        </Button>
+      )}
+      {canUpdate && (next === 'scheduled' || next === 'confirmed') && (
+        <Button size="sm" variant="secondary" onClick={() => setMode('reschedule')}>
+          <CalendarClock className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.actions.reschedule')}
+        </Button>
+      )}
+      {canDelete && (next === 'scheduled' || next === 'confirmed') && (
+        <Button size="sm" variant="danger" onClick={() => setMode('cancel')}>
+          <XCircle className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.actions.cancel')}
+        </Button>
+      )}
+      {canUpdate && (next === 'cancelled' || next === 'no_show') && (
+        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.update(a.id, { status: 'scheduled', updated_at: a.updated_at }))}>
+          {t('appointments.actions.rebook')}
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`${a.appointment_number} · ${patientLabel}`}
+      size="lg"
+      footer={
+        mode === 'view' ? (
+          <Button variant="secondary" onClick={onClose}>{t('common.close')}</Button>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={() => setMode('view')}>{t('common.cancel')}</Button>
+            <Button type="submit" form={mode === 'cancel' ? 'cancel-form' : 'reschedule-form'} variant={mode === 'cancel' ? 'danger' : 'primary'} isLoading={busy} disabled={mode === 'reschedule' && !newTime}>
+              {mode === 'cancel' ? t('appointments.actions.cancel') : t('appointments.actions.reschedule')}
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="space-y-ds-5">
+        {form.banner && <Alert variant="error">{form.banner}</Alert>}
+        <div className="flex flex-wrap items-center gap-ds-2">
+          <Badge variant={STATUS_VARIANT[a.status]} size="lg">{t(`appointments.statuses.${a.status}`)}</Badge>
+          <Badge variant={a.priority === 'urgent' ? 'danger' : 'neutral'}>{t(`appointments.priorities.${a.priority}`)}</Badge>
+          <Badge variant="secondary">{t(`appointments.types.${a.type}`)}</Badge>
+          {a.patient.no_show_flag && <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>}
+        </div>
+
+        <DetailCard>
+          <DetailRow label={t('appointments.date')} value={<span dir="ltr">{a.date.slice(0, 10)}</span>} />
+          <DetailRow label={t('appointments.time')} value={<span dir="ltr">{a.start_time}–{a.end_time} ({a.duration} {t('appointments.minutes')})</span>} />
+          <DetailRow label={t('appointments.provider')} value={providerName(a.provider, i18n.language)} />
+          <DetailRow label={t('appointments.room')} value={a.room?.name ?? t('appointments.no_room')} />
+          <DetailRow label={t('add_patient.phone')} value={<span dir="ltr">{a.patient.phone}</span>} />
+          <DetailRow label={t('appointments.source')} value={t(`appointments.sources.${a.source}`)} />
+          {a.chief_complaint && <DetailRow label={t('appointments.chief_complaint')} value={a.chief_complaint} full />}
+          {a.cancellation_reason && <DetailRow label={t('appointments.cancellation_reason')} value={a.cancellation_reason} full />}
+        </DetailCard>
+
+        {mode === 'view' && actions}
+
+        {mode === 'cancel' && (
+          <form id="cancel-form" onSubmit={submitCancel} className="space-y-ds-3" noValidate>
+            <Textarea required name="cancellation_reason" label={t('appointments.cancellation_reason')} value={reason} error={form.fieldErrors.cancellation_reason} onChange={(e) => setReason(e.target.value)} rows={2} />
+          </form>
+        )}
+
+        {mode === 'reschedule' && (
+          <form id="reschedule-form" onSubmit={submitReschedule} className="space-y-ds-3" noValidate>
+            <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
+              <Input type="date" name="date" dir="ltr" required label={t('appointments.new_date')} value={newDate} error={form.fieldErrors.date} onChange={(e) => { setNewDate(e.target.value); setNewTime(''); }} />
+              <Input name="reason" label={t('appointments.reason')} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </div>
+            {form.fieldErrors.start_time && <Alert variant="error">{form.fieldErrors.start_time}</Alert>}
+            {slots.length === 0 ? (
+              <p className="text-sm text-text-secondary">{t('appointments.no_slots')}</p>
+            ) : (
+              <div className="flex flex-wrap gap-ds-2" role="radiogroup" aria-label={t('appointments.available_slots')}>
+                {slots.map((s) => (
+                  <Button key={s.start_time} size="sm" variant={newTime === s.start_time ? 'primary' : 'secondary'} role="radio" aria-checked={newTime === s.start_time} onClick={() => setNewTime(s.start_time)}>
+                    <span dir="ltr">{s.start_time}</span>
+                  </Button>
+                ))}
+              </div>
+            )}
+          </form>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export default AppointmentDialog;

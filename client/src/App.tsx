@@ -15,6 +15,8 @@ import PatientProfile from './pages/PatientProfile';
 import AdminRoles from './pages/AdminRoles';
 import AdminAuditLog from './pages/AdminAuditLog';
 import AdminBranchSettings from './pages/AdminBranchSettings';
+import Appointments from './pages/Appointments';
+import Waitlist from './pages/Waitlist';
 import Gallery from './pages/dev/Gallery';
 import RequirePermission from './components/RequirePermission';
 
@@ -44,6 +46,8 @@ export function AppRoutes() {
         <Route path="patients" element={<PatientsList />} />
         <Route path="patients/new" element={<AddPatient />} />
         <Route path="patients/:id" element={<PatientProfile />} />
+        <Route path="appointments" element={<RequirePermission permission="appointments:read"><Appointments /></RequirePermission>} />
+        <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
         <Route path="admin/users" element={<RequirePermission permission="users:read"><AdminUsers /></RequirePermission>} />
         <Route path="admin/roles" element={<RequirePermission permission="roles:read"><AdminRoles /></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><AdminOrg /></RequirePermission>} />

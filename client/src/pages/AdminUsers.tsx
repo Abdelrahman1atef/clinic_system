@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Inbox, ShieldCheck, UserCog, UserPlus } from 'lucide-react';
+import { CalendarClock, Inbox, ShieldCheck, UserCog, UserPlus } from 'lucide-react';
+import ProviderScheduleDialog from '../components/appointments/ProviderScheduleDialog';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions, roleDisplayName } from '../hooks/usePermissions';
@@ -82,6 +83,7 @@ export default function AdminUsers() {
   const [editRoles, setEditRoles] = useState<string[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
+  const [scheduleFor, setScheduleFor] = useState<usersApi.User | null>(null);
 
   const canWrite = can('users', 'write');
   // Only owners may hand out or take away the owner role (spec §6 / research R7).
@@ -261,6 +263,12 @@ export default function AdminUsers() {
                           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                           {t('users.edit_roles')}
                         </Button>
+                        {u.is_provider && (
+                          <Button variant="ghost" size="sm" onClick={() => setScheduleFor(u)} aria-label={`${t('schedule.edit')}: ${u.first_name} ${u.last_name}`}>
+                            <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                            {t('schedule.edit')}
+                          </Button>
+                        )}
                       </TableActions>
                     )}
                   </TableCell>
@@ -330,6 +338,8 @@ export default function AdminUsers() {
           <RolePicker roles={roles} selected={editRoles} onChange={setEditRoles} disabledSlugs={lockedSlugs} />
         </form>
       </Modal>
+
+      <ProviderScheduleDialog provider={scheduleFor} onClose={() => setScheduleFor(null)} onSaved={() => toast.show({ variant: 'success', message: t('schedule.saved') })} />
     </div>
   );
 }
