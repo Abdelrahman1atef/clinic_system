@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, CheckCircle2, LogIn, Play, UserX, XCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
+import * as encountersApi from '../../api/encounters';
 import { providerName } from '../../api/providers';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -19,10 +21,12 @@ type Mode = 'view' | 'cancel' | 'reschedule';
 /** Spec §8 state machine from the UI: each action is one endpoint; cancel needs a reason; reschedule links the new booking. */
 export function AppointmentDialog({ appointment, onClose, onChanged }: AppointmentDialogProps) {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const { can } = usePermissions();
   const form = useFieldErrors();
   const [mode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState(false);
+  const [startingVisit, setStartingVisit] = useState(false);
   const [reason, setReason] = useState('');
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
@@ -84,9 +88,26 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
     void run(() => appointmentsApi.reschedule(a.id, { date: newDate, start_time: newTime, reason: reason || undefined }));
   };
 
+  const startVisit = async () => {
+    setStartingVisit(true);
+    try {
+      const created = await encountersApi.create({ appointment_id: a.id });
+      navigate(`/encounters/${created.id}`);
+    } catch (err) {
+      form.setFromError(err);
+      setStartingVisit(false);
+    }
+  };
+
   const next = a.status;
   const actions = (
     <div className="flex flex-wrap gap-ds-2">
+      {can('encounters', 'create') && (next === 'checked_in' || next === 'in_progress') && (
+        <Button size="sm" isLoading={startingVisit} onClick={startVisit}>
+          <Stethoscope className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.actions.start_visit')}
+        </Button>
+      )}
       {canUpdate && next === 'scheduled' && (
         <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.update(a.id, { status: 'confirmed', updated_at: a.updated_at }))}>
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />

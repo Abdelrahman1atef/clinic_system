@@ -1,0 +1,192 @@
+import api from './client';
+
+export type EncounterStatus = 'in_progress' | 'completed' | 'cancelled';
+export type DiagnosisType = 'primary' | 'secondary';
+export type DiagnosisSeverity = 'mild' | 'moderate' | 'severe';
+export type ProcedureStatus = 'completed' | 'cancelled';
+
+export const ENCOUNTER_STATUSES: EncounterStatus[] = ['in_progress', 'completed', 'cancelled'];
+export const DIAGNOSIS_TYPES: DiagnosisType[] = ['primary', 'secondary'];
+export const DIAGNOSIS_SEVERITIES: DiagnosisSeverity[] = ['mild', 'moderate', 'severe'];
+export const TOOTH_SURFACES = ['M', 'O', 'D', 'B', 'L', 'I'] as const;
+
+export interface PatientAlerts {
+  allergies: string | null;
+  chronic_conditions: string | null;
+  current_medications: string | null;
+  no_show_flag: boolean;
+}
+
+export interface EncounterPatient {
+  id: string;
+  patient_number: string;
+  first_name: string;
+  last_name: string;
+  date_of_birth: string | null;
+  gender: string | null;
+  phone: string;
+  alerts: PatientAlerts;
+}
+
+export interface Diagnosis {
+  id: string;
+  encounter_id: string;
+  patient_id: string;
+  name: string;
+  code: string | null;
+  type: DiagnosisType;
+  severity: DiagnosisSeverity | null;
+  description: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface Procedure {
+  id: string;
+  encounter_id: string;
+  patient_id: string;
+  service_id: string | null;
+  provider: { id: string; first_name: string; last_name: string };
+  name: string;
+  description: string | null;
+  tooth_number: number | null;
+  tooth_surface: string[] | null;
+  quantity: number;
+  unit_price: string;
+  discount: string;
+  total_price: string;
+  status: ProcedureStatus;
+  treatment_plan_id: string | null;
+  planned_procedure_id: string | null;
+  notes: string | null;
+  performed_at: string;
+}
+
+export interface EncounterListItem {
+  id: string;
+  encounter_number: string;
+  encounter_date: string;
+  status: EncounterStatus;
+  chief_complaint: string | null;
+  follow_up_needed: boolean;
+  follow_up_date: string | null;
+  patient: { id: string; patient_number: string; first_name: string; last_name: string };
+  provider: { id: string; first_name: string; last_name: string };
+  appointment: { id: string; appointment_number: string } | null;
+  counts: { diagnoses: number; procedures: number };
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EncounterDetail {
+  id: string;
+  encounter_number: string;
+  encounter_date: string;
+  start_time: string;
+  end_time: string | null;
+  status: EncounterStatus;
+  chief_complaint: string | null;
+  clinical_notes: string | null;
+  examination_notes: string | null;
+  follow_up_needed: boolean;
+  follow_up_date: string | null;
+  follow_up_notes: string | null;
+  cancel_reason: string | null;
+  patient: EncounterPatient;
+  provider: { id: string; first_name: string; last_name: string; is_provider: boolean };
+  appointment: { id: string; appointment_number: string; status: string; date: string; start_time: string } | null;
+  diagnoses: Diagnosis[];
+  procedures: Procedure[];
+  warnings?: string[];
+}
+
+export interface ListResult {
+  items: EncounterListItem[];
+  total: number;
+  skip: number;
+  take: number;
+}
+
+export interface ListQuery {
+  patient_id?: string;
+  provider_id?: string;
+  status?: EncounterStatus;
+  from?: string;
+  to?: string;
+  skip?: number;
+  take?: number;
+}
+
+export interface CreateInput {
+  appointment_id?: string;
+  patient_id?: string;
+  chief_complaint?: string;
+  clinical_notes?: string;
+  examination_notes?: string;
+}
+
+export interface UpdateInput {
+  chief_complaint?: string;
+  clinical_notes?: string;
+  examination_notes?: string;
+  follow_up_needed?: boolean;
+  follow_up_date?: string | null;
+  follow_up_notes?: string;
+  provider_id?: string;
+}
+
+export interface DiagnosisInput {
+  name: string;
+  code?: string;
+  type?: DiagnosisType;
+  severity?: DiagnosisSeverity;
+  description?: string;
+  notes?: string;
+}
+
+export interface ProcedureInput {
+  service_id?: string;
+  name?: string;
+  description?: string;
+  tooth_number?: number | null;
+  tooth_surface?: string[];
+  quantity?: number;
+  unit_price?: number | string;
+  discount?: number | string;
+  treatment_plan_id?: string | null;
+  planned_procedure_id?: string | null;
+  notes?: string;
+  status?: ProcedureStatus;
+  provider_id?: string;
+}
+
+const clean = (q: Record<string, unknown>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '' && v !== null));
+const asRecord = (q: object): Record<string, unknown> => q as Record<string, unknown>;
+
+export const list = async (q: ListQuery = {}): Promise<ListResult> => (await api.get<ListResult>('/encounters', { params: clean(asRecord(q)) })).data;
+
+export const get = async (id: string): Promise<EncounterDetail> => (await api.get<EncounterDetail>(`/encounters/${id}`)).data;
+
+export const create = async (input: CreateInput): Promise<EncounterDetail> => (await api.post<EncounterDetail>('/encounters', input)).data;
+
+export const update = async (id: string, input: UpdateInput): Promise<EncounterDetail> => (await api.put<EncounterDetail>(`/encounters/${id}`, input)).data;
+
+export const complete = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/complete`, {})).data;
+
+export const cancel = async (id: string, reason: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/cancel`, { reason })).data;
+
+export const reopen = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/reopen`, {})).data;
+
+export const addDiagnosis = async (encounterId: string, input: DiagnosisInput): Promise<Diagnosis> =>
+  (await api.post<Diagnosis>(`/encounters/${encounterId}/diagnoses`, input)).data;
+
+export const updateDiagnosis = async (id: string, input: Partial<DiagnosisInput>): Promise<Diagnosis> =>
+  (await api.put<Diagnosis>(`/diagnoses/${id}`, input)).data;
+
+export const removeDiagnosis = async (id: string): Promise<{ id: string }> => (await api.delete<{ id: string }>(`/diagnoses/${id}`)).data;
+
+export const addProcedure = async (encounterId: string, input: ProcedureInput): Promise<Procedure> =>
+  (await api.post<Procedure>(`/encounters/${encounterId}/procedures`, input)).data;
+
+export const updateProcedure = async (id: string, input: Partial<ProcedureInput>): Promise<Procedure> =>
+  (await api.put<Procedure>(`/procedures/${id}`, input)).data;
