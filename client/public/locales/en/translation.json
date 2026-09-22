@@ -44,7 +44,8 @@
     "roles_management": "Roles",
     "apply": "Apply",
     "reset": "Reset",
-    "audit_log": "Audit log"
+    "audit_log": "Audit log",
+    "branch_settings": "Branch settings"
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
@@ -304,5 +305,77 @@
     "reset_success": "Your password was reset. Sign in with your new password.",
     "invalid_link": "This reset link is invalid. Request a new one from the sign-in page.",
     "session_expired": "Your session expired, please sign in again."
+  },
+  "branch_settings": {
+    "title": "Branch settings",
+    "branches": "Branches",
+    "add_branch": "Add branch",
+    "edit_branch": "Edit branch",
+    "branch_name": "Branch name",
+    "branch_name_ar": "Arabic name",
+    "code": "Code",
+    "city": "City",
+    "main": "Main",
+    "set_main": "Make this the main branch",
+    "select_branch": "Branch to configure",
+    "branch_created": "Branch created",
+    "branch_saved": "Branch saved",
+    "delete_confirm": "Remove \"{{name}}\"?"
+  },
+  "rooms": {
+    "title": "Rooms",
+    "add_room": "Add room",
+    "edit_room": "Edit room",
+    "name": "Room name",
+    "code": "Code",
+    "type": "Type",
+    "capacity": "Capacity",
+    "notes": "Notes",
+    "empty": "No rooms yet",
+    "created": "Room created",
+    "saved": "Room saved",
+    "deleted": "Room deactivated",
+    "types": {
+      "exam": "Exam",
+      "procedure": "Procedure",
+      "general": "General"
+    },
+    "statuses": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "maintenance": "Maintenance"
+    }
+  },
+  "hours": {
+    "title": "Working hours",
+    "closed": "Closed",
+    "break": "break",
+    "add_range": "Add hours",
+    "remove_range": "Remove hours",
+    "start": "Opens",
+    "end": "Closes",
+    "break_start": "Break start",
+    "break_end": "Break end",
+    "saved": "Working hours saved",
+    "deleted": "Working hours removed",
+    "days": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    }
+  },
+  "holidays": {
+    "title": "Holidays",
+    "add_holiday": "Add holiday",
+    "name": "Holiday name",
+    "date": "Date",
+    "recurring": "Repeats yearly",
+    "empty": "No holidays recorded",
+    "created": "Holiday added",
+    "deleted": "Holiday removed"
   }
 }

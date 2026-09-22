@@ -1,0 +1,568 @@
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Building2, CalendarOff, Clock, DoorOpen, Plus, Star, Trash2, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
+import { usePermissions } from '../hooks/usePermissions';
+import { useFieldErrors } from '../hooks/useFieldErrors';
+import * as branchesApi from '../api/branches';
+import { isApiError } from '../api/client';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  Skeleton,
+  Table,
+  TableActions,
+  TableBody,
+  TableCard,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  useToast,
+} from '../components/ui';
+
+const DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
+const ROOM_TYPES: branchesApi.RoomType[] = ['exam', 'procedure', 'general'];
+const ROOM_STATUSES: branchesApi.RoomStatus[] = ['active', 'inactive', 'maintenance'];
+
+const emptyBranch = { name: '', name_ar: '', code: '', city: '', phone: '', is_main: false };
+const emptyRoom = { name: '', code: '', type: 'exam' as branchesApi.RoomType, capacity: '1', status: 'active' as branchesApi.RoomStatus, notes: '' };
+const emptyHoliday = { name: '', date: '', is_recurring: false };
+const emptyRange = { start_time: '09:00', end_time: '17:00', break_start: '', break_end: '' };
+
+const statusVariant = (status: branchesApi.RoomStatus) => (status === 'active' ? 'success' : status === 'maintenance' ? 'warning' : 'neutral');
+
+/** Spec §5 Module 1 — branches, rooms, weekly working hours and holidays of the organisation. */
+export default function AdminBranchSettings() {
+  const { t, i18n } = useTranslation();
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  const toast = useToast();
+  const canWrite = can('branches', 'write');
+
+  const [branches, setBranches] = useState<branchesApi.Branch[]>([]);
+  const [branchId, setBranchId] = useState<string>('');
+  const [rooms, setRooms] = useState<branchesApi.Room[]>([]);
+  const [hours, setHours] = useState<branchesApi.WorkingHours[]>([]);
+  const [holidays, setHolidays] = useState<branchesApi.Holiday[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // dialogs
+  const [branchModal, setBranchModal] = useState<{ mode: 'create' } | { mode: 'edit'; branch: branchesApi.Branch } | null>(null);
+  const [branchForm, setBranchForm] = useState(emptyBranch);
+  const [roomModal, setRoomModal] = useState<{ mode: 'create' } | { mode: 'edit'; room: branchesApi.Room } | null>(null);
+  const [roomForm, setRoomForm] = useState(emptyRoom);
+  const [holidayOpen, setHolidayOpen] = useState(false);
+  const [holidayForm, setHolidayForm] = useState(emptyHoliday);
+  const [rangeDay, setRangeDay] = useState<number | null>(null);
+  const [rangeForm, setRangeForm] = useState(emptyRange);
+  const [confirm, setConfirm] = useState<{ kind: 'room' | 'holiday' | 'hours'; id: string; label: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const form = useFieldErrors();
+
+  const loadBranches = useCallback(async () => {
+    try {
+      const list = await branchesApi.list();
+      setBranches(list);
+      setBranchId((prev) => prev || user?.branch_id || list[0]?.id || '');
+      setError(null);
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setLoading(false);
+    }
+  }, [t, user?.branch_id]);
+
+  const loadBranch = useCallback(async (id: string) => {
+    if (!id) return;
+    try {
+      const [r, h, d] = await Promise.all([branchesApi.listRooms(id), branchesApi.listWorkingHours(id), branchesApi.listHolidays(id)]);
+      setRooms(r);
+      setHours(h);
+      setHolidays(d);
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    }
+  }, [t]);
+
+  useEffect(() => {
+    void loadBranches();
+  }, [loadBranches]);
+
+  useEffect(() => {
+    void loadBranch(branchId);
+  }, [branchId, loadBranch]);
+
+  const selected = branches.find((b) => b.id === branchId) ?? null;
+  const dayName = (d: number) => t(`hours.days.${d}`);
+  const formatDate = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium' });
+
+  const run = async (action: () => Promise<void>, successKey: string) => {
+    setSaving(true);
+    form.reset();
+    try {
+      await action();
+      toast.show({ variant: 'success', message: t(successKey) });
+      return true;
+    } catch (err) {
+      form.setFromError(err);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ---- branches
+  const openBranch = (branch?: branchesApi.Branch) => {
+    form.reset();
+    setBranchForm(branch ? { name: branch.name, name_ar: branch.name_ar ?? '', code: branch.code, city: branch.city ?? '', phone: branch.phone ?? '', is_main: branch.is_main } : emptyBranch);
+    setBranchModal(branch ? { mode: 'edit', branch } : { mode: 'create' });
+  };
+  const submitBranch = async (e: FormEvent) => {
+    e.preventDefault();
+    const payload = { name: branchForm.name, name_ar: branchForm.name_ar || undefined, code: branchForm.code, city: branchForm.city || undefined, phone: branchForm.phone || undefined, is_main: branchForm.is_main };
+    const ok = await run(async () => {
+      if (branchModal?.mode === 'edit') await branchesApi.update(branchModal.branch.id, payload);
+      else await branchesApi.create(payload);
+      await loadBranches();
+    }, branchModal?.mode === 'edit' ? 'branch_settings.branch_saved' : 'branch_settings.branch_created');
+    if (ok) setBranchModal(null);
+  };
+
+  // ---- rooms
+  const openRoom = (room?: branchesApi.Room) => {
+    form.reset();
+    setRoomForm(room ? { name: room.name, code: room.code ?? '', type: room.type, capacity: String(room.capacity), status: room.status, notes: room.notes ?? '' } : emptyRoom);
+    setRoomModal(room ? { mode: 'edit', room } : { mode: 'create' });
+  };
+  const submitRoom = async (e: FormEvent) => {
+    e.preventDefault();
+    const payload: branchesApi.RoomInput = { name: roomForm.name, code: roomForm.code || undefined, type: roomForm.type, capacity: Number(roomForm.capacity), status: roomForm.status, notes: roomForm.notes || undefined };
+    const ok = await run(async () => {
+      if (roomModal?.mode === 'edit') await branchesApi.updateRoom(roomModal.room.id, payload);
+      else await branchesApi.createRoom(branchId, payload);
+      await loadBranch(branchId);
+    }, roomModal?.mode === 'edit' ? 'rooms.saved' : 'rooms.created');
+    if (ok) setRoomModal(null);
+  };
+
+  // ---- working hours
+  const openRange = (day: number) => {
+    form.reset();
+    setRangeForm(emptyRange);
+    setRangeDay(day);
+  };
+  const submitRange = async (e: FormEvent) => {
+    e.preventDefault();
+    if (rangeDay === null) return;
+    const payload: branchesApi.WorkingHoursInput = {
+      day_of_week: rangeDay,
+      start_time: rangeForm.start_time,
+      end_time: rangeForm.end_time,
+      break_start: rangeForm.break_start || undefined,
+      break_end: rangeForm.break_end || undefined,
+    };
+    const ok = await run(async () => {
+      await branchesApi.createWorkingHours(branchId, payload);
+      await loadBranch(branchId);
+    }, 'hours.saved');
+    if (ok) setRangeDay(null);
+  };
+
+  // ---- holidays
+  const submitHoliday = async (e: FormEvent) => {
+    e.preventDefault();
+    const ok = await run(async () => {
+      await branchesApi.createHoliday(branchId, { name: holidayForm.name, date: holidayForm.date, is_recurring: holidayForm.is_recurring });
+      await loadBranch(branchId);
+    }, 'holidays.created');
+    if (ok) {
+      setHolidayOpen(false);
+      setHolidayForm(emptyHoliday);
+    }
+  };
+
+  // ---- deletes
+  const performDelete = async () => {
+    if (!confirm) return;
+    const target = confirm;
+    const ok = await run(async () => {
+      if (target.kind === 'room') await branchesApi.removeRoom(target.id);
+      if (target.kind === 'holiday') await branchesApi.removeHoliday(target.id);
+      if (target.kind === 'hours') await branchesApi.removeWorkingHours(target.id);
+      await loadBranch(branchId);
+    }, target.kind === 'room' ? 'rooms.deleted' : target.kind === 'holiday' ? 'holidays.deleted' : 'hours.deleted');
+    if (ok) setConfirm(null);
+    else {
+      setConfirm(null);
+      setError(form.banner);
+    }
+  };
+
+  const onBranchField = (e: ChangeEvent<HTMLInputElement>) => {
+    setBranchForm({ ...branchForm, [e.target.name]: e.target.value });
+    form.clearField(e.target.name);
+  };
+  const onRoomField = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    setRoomForm({ ...roomForm, [e.target.name]: e.target.value });
+    form.clearField(e.target.name);
+  };
+  const onRangeField = (e: ChangeEvent<HTMLInputElement>) => {
+    setRangeForm({ ...rangeForm, [e.target.name]: e.target.value });
+    form.clearField(e.target.name);
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title={t('branch_settings.title')}
+        icon={<Building2 />}
+        actions={
+          canWrite && (
+            <Button onClick={() => openBranch()}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t('branch_settings.add_branch')}
+            </Button>
+          )
+        }
+      />
+
+      {error && (
+        <Alert variant="error" className="mb-ds-5" onDismiss={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+
+      {loading ? (
+        <div className="space-y-ds-4">
+          <span className="sr-only">{t('common.loading')}</span>
+          <Skeleton variant="block" />
+          <Skeleton variant="block" />
+        </div>
+      ) : (
+        <div className="space-y-ds-6">
+          <TableCard title={t('branch_settings.branches')} actions={<Badge variant="secondary">{branches.length}</Badge>}>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>{t('branch_settings.branch_name')}</TableHeaderCell>
+                  <TableHeaderCell>{t('branch_settings.code')}</TableHeaderCell>
+                  <TableHeaderCell>{t('branch_settings.city')}</TableHeaderCell>
+                  <TableHeaderCell>{t('common.status')}</TableHeaderCell>
+                  <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {branches.map((b) => (
+                  <TableRow key={b.id}>
+                    <TableCell>
+                      <span className="font-medium">{i18n.language === 'ar' && b.name_ar ? b.name_ar : b.name}</span>
+                      {b.is_main && (
+                        <Badge variant="primary" className="ms-ds-2">
+                          <Star className="h-3 w-3" aria-hidden="true" />
+                          {t('branch_settings.main')}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell dir="ltr">{b.code}</TableCell>
+                    <TableCell>{b.city ?? '—'}</TableCell>
+                    <TableCell>
+                      <Badge variant={b.status === 'active' ? 'success' : 'neutral'}>{t(`common.${b.status}`)}</Badge>
+                    </TableCell>
+                    <TableCell align="end">
+                      {canWrite && (
+                        <TableActions>
+                          <Button variant="ghost" size="sm" onClick={() => openBranch(b)}>
+                            {t('common.edit')}
+                          </Button>
+                        </TableActions>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableCard>
+
+          <Card>
+            <Select
+              label={t('branch_settings.select_branch')}
+              name="branch"
+              value={branchId}
+              onChange={(e) => setBranchId(e.target.value)}
+              options={branches.map((b) => ({ value: b.id, label: `${b.name} (${b.code})` }))}
+              className="max-w-[360px]"
+            />
+          </Card>
+
+          {selected && (
+            <>
+              <TableCard
+                title={t('rooms.title')}
+                actions={
+                  canWrite && (
+                    <Button size="sm" onClick={() => openRoom()}>
+                      <DoorOpen className="h-4 w-4" aria-hidden="true" />
+                      {t('rooms.add_room')}
+                    </Button>
+                  )
+                }
+              >
+                <Table>
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell>{t('rooms.name')}</TableHeaderCell>
+                      <TableHeaderCell>{t('rooms.code')}</TableHeaderCell>
+                      <TableHeaderCell>{t('rooms.type')}</TableHeaderCell>
+                      <TableHeaderCell>{t('rooms.capacity')}</TableHeaderCell>
+                      <TableHeaderCell>{t('common.status')}</TableHeaderCell>
+                      <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {rooms.length === 0 ? (
+                      <TableEmpty message={t('rooms.empty')} colSpan={6} icon={<DoorOpen />} />
+                    ) : (
+                      rooms.map((room) => (
+                        <TableRow key={room.id}>
+                          <TableCell className="font-medium">{room.name}</TableCell>
+                          <TableCell dir="ltr">{room.code ?? '—'}</TableCell>
+                          <TableCell>{t(`rooms.types.${room.type}`)}</TableCell>
+                          <TableCell className="tabular-nums">{room.capacity}</TableCell>
+                          <TableCell>
+                            <Badge variant={statusVariant(room.status)}>{t(`rooms.statuses.${room.status}`)}</Badge>
+                          </TableCell>
+                          <TableCell align="end">
+                            {canWrite && (
+                              <TableActions>
+                                <Button variant="ghost" size="sm" onClick={() => openRoom(room)}>
+                                  {t('common.edit')}
+                                </Button>
+                                <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setConfirm({ kind: 'room', id: room.id, label: room.name })} aria-label={`${t('common.delete')}: ${room.name}`}>
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                </Button>
+                              </TableActions>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableCard>
+
+              <Card title={t('hours.title')}>
+                <ul className="divide-y divide-border">
+                  {DAYS.map((day) => {
+                    const ranges = hours.filter((h) => h.day_of_week === day);
+                    return (
+                      <li key={day} className="flex flex-wrap items-center gap-ds-3 py-ds-3">
+                        <span className="w-[120px] shrink-0 font-medium text-text">{dayName(day)}</span>
+                        <div className="flex flex-1 flex-wrap items-center gap-ds-2">
+                          {ranges.length === 0 && <span className="text-sm text-text-faint">{t('hours.closed')}</span>}
+                          {ranges.map((range) => (
+                            <span key={range.id} className="inline-flex items-center gap-ds-1 rounded-pill border border-border bg-bg px-ds-3 py-ds-1 text-sm tabular-nums" dir="ltr">
+                              <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
+                              {range.start_time}–{range.end_time}
+                              {range.break_start && range.break_end && (
+                                <span className="text-text-faint">
+                                  ({t('hours.break')} {range.break_start}–{range.break_end})
+                                </span>
+                              )}
+                              {canWrite && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  iconOnly
+                                  aria-label={`${t('hours.remove_range')}: ${dayName(day)} ${range.start_time}–${range.end_time}`}
+                                  onClick={() => setConfirm({ kind: 'hours', id: range.id, label: `${dayName(day)} ${range.start_time}–${range.end_time}` })}
+                                >
+                                  <X className="h-3 w-3" aria-hidden="true" />
+                                </Button>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                        {canWrite && (
+                          <Button variant="secondary" size="sm" onClick={() => openRange(day)} aria-label={`${t('hours.add_range')}: ${dayName(day)}`}>
+                            <Plus className="h-4 w-4" aria-hidden="true" />
+                            {t('hours.add_range')}
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+
+              <TableCard
+                title={t('holidays.title')}
+                actions={
+                  canWrite && (
+                    <Button size="sm" onClick={() => { form.reset(); setHolidayForm(emptyHoliday); setHolidayOpen(true); }}>
+                      <CalendarOff className="h-4 w-4" aria-hidden="true" />
+                      {t('holidays.add_holiday')}
+                    </Button>
+                  )
+                }
+              >
+                <Table>
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell>{t('holidays.date')}</TableHeaderCell>
+                      <TableHeaderCell>{t('holidays.name')}</TableHeaderCell>
+                      <TableHeaderCell>{t('holidays.recurring')}</TableHeaderCell>
+                      <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {holidays.length === 0 ? (
+                      <TableEmpty message={t('holidays.empty')} colSpan={4} icon={<CalendarOff />} />
+                    ) : (
+                      holidays.map((h) => (
+                        <TableRow key={h.id}>
+                          <TableCell className="tabular-nums" dir="ltr">{formatDate(h.date)}</TableCell>
+                          <TableCell className="font-medium">{h.name}</TableCell>
+                          <TableCell>{h.is_recurring ? t('common.yes') : t('common.no')}</TableCell>
+                          <TableCell align="end">
+                            {canWrite && (
+                              <TableActions>
+                                <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setConfirm({ kind: 'holiday', id: h.id, label: h.name })} aria-label={`${t('common.delete')}: ${h.name}`}>
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                </Button>
+                              </TableActions>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableCard>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Branch dialog */}
+      <Modal
+        open={branchModal !== null}
+        onClose={() => setBranchModal(null)}
+        title={branchModal?.mode === 'edit' ? t('branch_settings.edit_branch') : t('branch_settings.add_branch')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setBranchModal(null)}>{t('common.cancel')}</Button>
+            <Button type="submit" form="branch-form" isLoading={saving}>{t('common.save')}</Button>
+          </>
+        }
+      >
+        <form id="branch-form" onSubmit={submitBranch} className="space-y-ds-4" noValidate>
+          {form.banner && <Alert variant="error">{form.banner}</Alert>}
+          <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
+            <Input required name="name" label={t('branch_settings.branch_name')} value={branchForm.name} error={form.fieldErrors.name} onChange={onBranchField} />
+            <Input name="name_ar" dir="rtl" label={t('branch_settings.branch_name_ar')} value={branchForm.name_ar} error={form.fieldErrors.name_ar} onChange={onBranchField} />
+            <Input required name="code" dir="ltr" label={t('branch_settings.code')} value={branchForm.code} error={form.fieldErrors.code} onChange={onBranchField} />
+            <Input name="city" label={t('branch_settings.city')} value={branchForm.city} error={form.fieldErrors.city} onChange={onBranchField} />
+            <Input name="phone" dir="ltr" label={t('organization.phone')} value={branchForm.phone} error={form.fieldErrors.phone} onChange={onBranchField} />
+          </div>
+          <Checkbox label={t('branch_settings.set_main')} checked={branchForm.is_main} onChange={(e) => setBranchForm({ ...branchForm, is_main: e.target.checked })} />
+        </form>
+      </Modal>
+
+      {/* Room dialog */}
+      <Modal
+        open={roomModal !== null}
+        onClose={() => setRoomModal(null)}
+        title={roomModal?.mode === 'edit' ? t('rooms.edit_room') : t('rooms.add_room')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRoomModal(null)}>{t('common.cancel')}</Button>
+            <Button type="submit" form="room-form" isLoading={saving}>{t('common.save')}</Button>
+          </>
+        }
+      >
+        <form id="room-form" onSubmit={submitRoom} className="space-y-ds-4" noValidate>
+          {form.banner && <Alert variant="error">{form.banner}</Alert>}
+          <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
+            <Input required name="name" label={t('rooms.name')} value={roomForm.name} error={form.fieldErrors.name} onChange={onRoomField} />
+            <Input name="code" dir="ltr" label={t('rooms.code')} value={roomForm.code} error={form.fieldErrors.code} onChange={onRoomField} />
+            <Select name="type" label={t('rooms.type')} value={roomForm.type} error={form.fieldErrors.type} onChange={onRoomField} options={ROOM_TYPES.map((v) => ({ value: v, label: t(`rooms.types.${v}`) }))} />
+            <Input name="capacity" type="number" min={1} max={100} dir="ltr" label={t('rooms.capacity')} value={roomForm.capacity} error={form.fieldErrors.capacity} onChange={onRoomField} />
+            <Select name="status" label={t('common.status')} value={roomForm.status} error={form.fieldErrors.status} onChange={onRoomField} options={ROOM_STATUSES.map((v) => ({ value: v, label: t(`rooms.statuses.${v}`) }))} />
+            <Input name="notes" label={t('rooms.notes')} value={roomForm.notes} error={form.fieldErrors.notes} onChange={onRoomField} />
+          </div>
+        </form>
+      </Modal>
+
+      {/* Working-hours range dialog */}
+      <Modal
+        open={rangeDay !== null}
+        onClose={() => setRangeDay(null)}
+        title={rangeDay === null ? '' : `${t('hours.add_range')} — ${dayName(rangeDay)}`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRangeDay(null)}>{t('common.cancel')}</Button>
+            <Button type="submit" form="range-form" isLoading={saving}>{t('common.save')}</Button>
+          </>
+        }
+      >
+        <form id="range-form" onSubmit={submitRange} className="space-y-ds-4" noValidate>
+          {form.banner && <Alert variant="error">{form.banner}</Alert>}
+          <div className="grid grid-cols-2 gap-ds-4">
+            <Input required type="time" name="start_time" dir="ltr" label={t('hours.start')} value={rangeForm.start_time} error={form.fieldErrors.start_time} onChange={onRangeField} />
+            <Input required type="time" name="end_time" dir="ltr" label={t('hours.end')} value={rangeForm.end_time} error={form.fieldErrors.end_time} onChange={onRangeField} />
+            <Input type="time" name="break_start" dir="ltr" label={t('hours.break_start')} value={rangeForm.break_start} error={form.fieldErrors.break_start} onChange={onRangeField} />
+            <Input type="time" name="break_end" dir="ltr" label={t('hours.break_end')} value={rangeForm.break_end} error={form.fieldErrors.break_end} onChange={onRangeField} />
+          </div>
+        </form>
+      </Modal>
+
+      {/* Holiday dialog */}
+      <Modal
+        open={holidayOpen}
+        onClose={() => setHolidayOpen(false)}
+        title={t('holidays.add_holiday')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setHolidayOpen(false)}>{t('common.cancel')}</Button>
+            <Button type="submit" form="holiday-form" isLoading={saving}>{t('common.save')}</Button>
+          </>
+        }
+      >
+        <form id="holiday-form" onSubmit={submitHoliday} className="space-y-ds-4" noValidate>
+          {form.banner && <Alert variant="error">{form.banner}</Alert>}
+          <Input required name="name" label={t('holidays.name')} value={holidayForm.name} error={form.fieldErrors.name} onChange={(e) => { setHolidayForm({ ...holidayForm, name: e.target.value }); form.clearField('name'); }} />
+          <Input required type="date" name="date" dir="ltr" label={t('holidays.date')} value={holidayForm.date} error={form.fieldErrors.date} onChange={(e) => { setHolidayForm({ ...holidayForm, date: e.target.value }); form.clearField('date'); }} />
+          <Checkbox label={t('holidays.recurring')} checked={holidayForm.is_recurring} onChange={(e) => setHolidayForm({ ...holidayForm, is_recurring: e.target.checked })} />
+        </form>
+      </Modal>
+
+      {/* Delete confirmation */}
+      <Modal
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={t('common.confirm')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirm(null)}>{t('common.cancel')}</Button>
+            <Button variant="danger" onClick={performDelete} isLoading={saving}>{t('common.delete')}</Button>
+          </>
+        }
+      >
+        <p className="text-md text-text">{t('branch_settings.delete_confirm', { name: confirm?.label ?? '' })}</p>
+      </Modal>
+    </div>
+  );
+}
