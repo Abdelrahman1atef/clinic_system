@@ -21,7 +21,7 @@ describe('design-system compliance (SC-006)', () => {
   it('has no raw <input>, <select>, <textarea> or <button> outside components/ui', () => {
     const scanned = walk(srcDir).filter((f) => {
       const r = rel(f);
-      return (r.startsWith('pages/') || r.startsWith('layout/') || /^components\/[^/]+\.tsx$/.test(r)) && !r.startsWith('components/ui/');
+      return (r.startsWith('pages/') || r.startsWith('layout/') || r.startsWith('components/')) && !r.startsWith('components/ui/');
     });
     expect(scanned.length).toBeGreaterThan(0);
     const offenders = scanned

@@ -1,0 +1,117 @@
+import { Prisma } from '@prisma/client';
+import prisma from '../../config/db';
+import { BLOCKING_STATUSES, type AppointmentStatus } from './appointment.constants';
+
+export const APPOINTMENT_INCLUDE = {
+  patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, phone: true, no_show_count: true } },
+  provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, specialty: true } },
+  room: { select: { id: true, name: true, code: true } },
+  service: { select: { id: true, name: true, duration: true } },
+} as const;
+
+export interface ListFilters {
+  branch_id: string;
+  organization_id: string;
+  provider_id?: string;
+  room_id?: string;
+  patient_id?: string;
+  status?: AppointmentStatus;
+  from?: Date;
+  to?: Date;
+}
+
+const whereOf = (f: ListFilters): Prisma.AppointmentWhereInput => ({
+  branch_id: f.branch_id,
+  branch: { organization_id: f.organization_id },
+  ...(f.provider_id ? { provider_id: f.provider_id } : {}),
+  ...(f.room_id ? { room_id: f.room_id } : {}),
+  ...(f.patient_id ? { patient_id: f.patient_id } : {}),
+  ...(f.status ? { status: f.status } : {}),
+  ...(f.from || f.to ? { date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
+});
+
+export const findMany = (filters: ListFilters, skip: number, take: number) =>
+  prisma.appointment.findMany({ where: whereOf(filters), include: APPOINTMENT_INCLUDE, orderBy: [{ date: 'asc' }, { start_time: 'asc' }], skip, take });
+
+export const count = (filters: ListFilters) => prisma.appointment.count({ where: whereOf(filters) });
+
+/** Calendar rows: everything in the range, no pagination. */
+export const findInRange = (filters: ListFilters) =>
+  prisma.appointment.findMany({ where: whereOf(filters), include: APPOINTMENT_INCLUDE, orderBy: [{ date: 'asc' }, { start_time: 'asc' }] });
+
+export const findById = (id: string, organization_id: string) =>
+  prisma.appointment.findFirst({ where: { id, branch: { organization_id } }, include: APPOINTMENT_INCLUDE });
+
+/** Blocking appointments of a provider on a date (optionally ignoring one — the record being edited). */
+export const findProviderBookings = (provider_id: string, date: Date, excludeId?: string) =>
+  prisma.appointment.findMany({
+    where: { provider_id, date, status: { in: [...BLOCKING_STATUSES] }, ...(excludeId ? { id: { not: excludeId } } : {}) },
+    select: { id: true, start_time: true, end_time: true },
+  });
+
+export const findRoomBookings = (room_id: string, date: Date, excludeId?: string) =>
+  prisma.appointment.findMany({
+    where: { room_id, date, status: { in: [...BLOCKING_STATUSES] }, ...(excludeId ? { id: { not: excludeId } } : {}) },
+    select: { id: true, start_time: true, end_time: true },
+  });
+
+/** Spec §8: APT-00001 from a Postgres sequence (never a row count). */
+export const nextAppointmentNumber = async (): Promise<string> => {
+  const rows = await prisma.$queryRaw<{ n: bigint }[]>`SELECT nextval('appointment_number_seq') AS n`;
+  return `APT-${String(rows[0].n).padStart(5, '0')}`;
+};
+
+/**
+ * Creates the appointment inside a transaction that serialises bookings per provider and date with a
+ * Postgres advisory lock, so two racing requests cannot both pass the conflict check (research R3).
+ * `conflicts()` runs inside the lock and returns a message key when the slot is no longer free.
+ */
+export const createLocked = (data: Prisma.AppointmentUncheckedCreateInput, conflicts: () => Promise<string | null>) =>
+  prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${data.provider_id}:${new Date(data.date as string | Date).toISOString().slice(0, 10)}`}))`;
+    const clash = await conflicts();
+    if (clash) throw new BookingConflict(clash);
+    return tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
+  });
+
+export class BookingConflict extends Error {
+  constructor(public readonly key: string) {
+    super(key);
+    this.name = 'BookingConflict';
+  }
+}
+
+export const update = (id: string, data: Prisma.AppointmentUncheckedUpdateInput) =>
+  prisma.appointment.update({ where: { id }, data, include: APPOINTMENT_INCLUDE });
+
+export const incrementNoShow = (patient_id: string) => prisma.patient.update({ where: { id: patient_id }, data: { no_show_count: { increment: 1 } } });
+
+// ---- lookups needed by the booking rules (all scoped) -----------------------------------------
+
+export const findPatient = (id: string, organization_id: string) =>
+  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true, no_show_count: true } });
+
+export const findProvider = (id: string, organization_id: string) =>
+  prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, is_provider: true, status: true, branch_id: true } });
+
+export const findRoom = (id: string, branch_id: string) => prisma.room.findFirst({ where: { id, branch_id }, select: { id: true, status: true, capacity: true } });
+
+export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id }, select: { id: true, duration: true } });
+
+export const findBranchWithOrganization = (id: string, organization_id: string) =>
+  prisma.branch.findFirst({ where: { id, organization_id }, select: { id: true, status: true, organization: { select: { timezone: true } } } });
+
+export const findWorkingHours = (branch_id: string, day_of_week: number) =>
+  prisma.workingHours.findMany({ where: { branch_id, day_of_week, is_open: true } });
+
+export const findHoliday = (branch_id: string, date: Date) =>
+  prisma.holiday.findFirst({ where: { branch_id, date } });
+
+/** Recurring holidays: same month and day in any earlier year. */
+export const findRecurringHolidays = (branch_id: string) => prisma.holiday.findMany({ where: { branch_id, is_recurring: true }, select: { date: true } });
+
+export const findProviderSchedule = (user_id: string, branch_id: string, day_of_week: number) =>
+  prisma.providerSchedule.findMany({ where: { user_id, branch_id, day_of_week, is_available: true } });
+
+export const providerHasSchedule = async (user_id: string, branch_id: string) =>
+  (await prisma.providerSchedule.count({ where: { user_id, branch_id } })) > 0;

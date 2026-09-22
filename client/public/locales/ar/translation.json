@@ -102,14 +102,86 @@
   },
   "appointments": {
     "title": "المواعيد",
-    "add_appointment": "إضافة موعد",
+    "book": "حجز موعد",
+    "book_title": "حجز موعد جديد",
+    "booked": "تم حجز الموعد {{number}}",
+    "patient": "المريض",
+    "provider": "مقدم الخدمة",
     "date": "التاريخ",
     "time": "الوقت",
-    "provider": "مقدم الخدمة",
+    "room": "الغرفة",
+    "no_room": "بدون غرفة",
+    "type": "النوع",
+    "priority": "الأولوية",
+    "source": "المصدر",
     "status": "الحالة",
-    "reason": "السبب",
     "notes": "ملاحظات",
-    "no_appointments": "لم يتم العثور على مواعيد"
+    "chief_complaint": "الشكوى الرئيسية",
+    "cancellation_reason": "سبب الإلغاء",
+    "reason": "السبب",
+    "minutes": "دقيقة",
+    "available_slots": "الفترات المتاحة",
+    "no_slots": "لا توجد فترات متاحة في هذا اليوم",
+    "pick_provider_date": "اختر مقدم الخدمة والتاريخ لعرض الفترات المتاحة",
+    "holiday_notice": "الفرع مغلق في هذا التاريخ (عطلة)",
+    "slot_duration": "المدة {{minutes}} دقيقة",
+    "search_patient": "ابحث عن مريض",
+    "search_results": "نتائج المرضى",
+    "select_patient": "اختر مريضًا أولًا",
+    "override_conflicts": "السماح بالحجز المزدوج لهذا المقدم",
+    "override_hint": "للمالك/المدير فقط — تظل سعة الغرفة مطلوبة",
+    "no_show_warning": "تكرار عدم الحضور",
+    "today": "اليوم",
+    "view": "العرض",
+    "group_by": "التجميع",
+    "by_provider": "حسب مقدم الخدمة",
+    "by_room": "حسب الغرفة",
+    "all_providers": "كل مقدمي الخدمة",
+    "unassigned": "بدون غرفة",
+    "no_columns": "لا توجد مواعيد في هذه الفترة",
+    "book_at": "حجز في",
+    "new_date": "التاريخ الجديد",
+    "add_appointment": "إضافة موعد",
+    "no_appointments": "لا توجد مواعيد",
+    "statuses": {
+      "scheduled": "مجدول",
+      "confirmed": "مؤكد",
+      "checked_in": "تم الحضور",
+      "in_progress": "قيد التنفيذ",
+      "completed": "مكتمل",
+      "cancelled": "ملغى",
+      "no_show": "لم يحضر"
+    },
+    "types": {
+      "new": "جديد",
+      "follow_up": "متابعة",
+      "emergency": "طارئ",
+      "consultation": "استشارة"
+    },
+    "priorities": {
+      "normal": "عادي",
+      "urgent": "عاجل"
+    },
+    "sources": {
+      "walk_in": "حضور مباشر",
+      "phone": "هاتف",
+      "online": "إلكتروني",
+      "referral": "إحالة"
+    },
+    "views": {
+      "day": "يوم",
+      "week": "أسبوع"
+    },
+    "actions": {
+      "confirm": "تأكيد",
+      "check_in": "تسجيل الحضور",
+      "start": "بدء",
+      "complete": "إكمال",
+      "no_show": "لم يحضر",
+      "cancel": "إلغاء الموعد",
+      "reschedule": "إعادة جدولة",
+      "rebook": "إعادة الحجز"
+    }
   },
   "users": {
     "title": "إدارة المستخدمين",
@@ -377,5 +449,45 @@
     "empty": "لا توجد عطلات مسجلة",
     "created": "تمت إضافة العطلة",
     "deleted": "تم حذف العطلة"
+  },
+  "waitlist": {
+    "title": "قائمة الانتظار",
+    "add": "إضافة إلى قائمة الانتظار",
+    "added": "تمت الإضافة إلى قائمة الانتظار",
+    "updated": "تم تحديث قائمة الانتظار",
+    "removed": "تمت الإزالة من قائمة الانتظار",
+    "preferred": "التفضيل",
+    "preferred_date": "التاريخ المفضل",
+    "preferred_time": "الوقت المفضل",
+    "priority": "الأولوية",
+    "any_provider": "أي مقدم خدمة",
+    "empty": "قائمة الانتظار فارغة",
+    "remove_confirm": "هل تريد إزالة {{name}} من قائمة الانتظار؟",
+    "statuses": {
+      "waiting": "في الانتظار",
+      "contacted": "تم التواصل",
+      "booked": "تم الحجز",
+      "expired": "منتهي"
+    },
+    "times": {
+      "morning": "صباحًا",
+      "afternoon": "بعد الظهر",
+      "evening": "مساءً",
+      "any": "أي وقت"
+    },
+    "mark": {
+      "waiting": "إعادة إلى الانتظار",
+      "contacted": "تم التواصل",
+      "booked": "تم الحجز",
+      "expired": "إنهاء"
+    }
+  },
+  "schedule": {
+    "title": "الجدول — {{name}}",
+    "edit": "الجدول",
+    "hint": "التوفر الأسبوعي ضمن ساعات عمل الفرع. مدة الفترة تحدد شبكة الحجز.",
+    "unavailable": "غير متاح",
+    "slot_minutes": "الفترة (دقيقة)",
+    "saved": "تم حفظ الجدول"
   }
 }

@@ -1,0 +1,73 @@
+import type { Prisma } from '@prisma/client';
+import { forbidden, notFound, validationError } from '../../shared/errors';
+import { contains, overlaps, toMinutes, type Interval } from '../../shared/time';
+import * as providerRepository from './provider.repository';
+import * as branchService from '../branch/branch.service';
+import * as workingHoursRepository from '../working-hours/working-hours.repository';
+import * as permissionService from '../permission/permission.service';
+import { DEFAULT_SLOT_DURATION } from './provider.constants';
+
+export interface ScheduleEntryInput {
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  slot_duration?: number;
+  is_available?: boolean;
+}
+
+export const listProviders = (organization_id: string, branch_id?: string) => providerRepository.findProviders(organization_id, branch_id);
+
+export const getProvider = async (id: string, organization_id: string) => {
+  const provider = await providerRepository.findProvider(id, organization_id);
+  if (!provider) throw notFound('errors.provider_not_found');
+  return provider;
+};
+
+export const getSchedule = async (providerId: string, branch_id: string, organization_id: string) => {
+  await getProvider(providerId, organization_id);
+  await branchService.getBranch(branch_id, organization_id);
+  return providerRepository.findSchedule(providerId, branch_id);
+};
+
+/**
+ * Spec §6 rule 6: provider schedules must fall within the branch's working hours; ranges of one
+ * day must not overlap. Only admins (users:write) or the provider themselves may set it.
+ */
+export const setSchedule = async (
+  providerId: string,
+  branch_id: string,
+  entries: ScheduleEntryInput[],
+  actor: { id: string; organization_id: string },
+  canManageUsers: boolean
+) => {
+  if (!canManageUsers && actor.id !== providerId) throw forbidden();
+  await getProvider(providerId, actor.organization_id);
+  await branchService.getBranch(branch_id, actor.organization_id);
+
+  const hours = await workingHoursRepository.findManyByBranch(branch_id);
+  entries.forEach((entry, index) => {
+    const range: Interval = { start: toMinutes(entry.start_time), end: toMinutes(entry.end_time) };
+    if (range.end <= range.start) throw validationError([{ field: `entries[${index}].end_time`, key: 'validation.time_order' }]);
+    const dayHours = hours.filter((h) => h.day_of_week === entry.day_of_week && h.is_open);
+    const inside = dayHours.some((h) => contains({ start: toMinutes(h.start_time), end: toMinutes(h.end_time) }, range));
+    if (!inside) throw validationError([{ field: `entries[${index}].start_time`, key: 'errors.schedule_outside_hours' }]);
+    const clash = entries.some((other, j) => j !== index && other.day_of_week === entry.day_of_week && overlaps(range, { start: toMinutes(other.start_time), end: toMinutes(other.end_time) }));
+    if (clash) throw validationError([{ field: `entries[${index}].start_time`, key: 'errors.hours_overlap' }]);
+  });
+
+  const rows: Prisma.ProviderScheduleUncheckedCreateInput[] = entries.map((e) => ({
+    user_id: providerId,
+    branch_id,
+    day_of_week: e.day_of_week,
+    start_time: e.start_time,
+    end_time: e.end_time,
+    slot_duration: e.slot_duration ?? DEFAULT_SLOT_DURATION,
+    is_available: e.is_available ?? true,
+  }));
+  return providerRepository.replaceSchedule(providerId, branch_id, rows);
+};
+
+export const canManageUsers = async (userId: string) => {
+  const permissions = await permissionService.effectivePermissions(userId);
+  return (permissions ?? []).some((p) => p.resource === 'users' && p.action === 'write');
+};

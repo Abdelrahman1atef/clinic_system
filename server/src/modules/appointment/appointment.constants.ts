@@ -1,0 +1,45 @@
+import { $Enums } from '@prisma/client';
+
+export const APPOINTMENT_TYPES = Object.values($Enums.AppointmentType) as readonly $Enums.AppointmentType[];
+export const APPOINTMENT_STATUSES = Object.values($Enums.AppointmentStatus) as readonly $Enums.AppointmentStatus[];
+export const APPOINTMENT_PRIORITIES = Object.values($Enums.AppointmentPriority) as readonly $Enums.AppointmentPriority[];
+export const APPOINTMENT_SOURCES = Object.values($Enums.AppointmentSource) as readonly $Enums.AppointmentSource[];
+export type AppointmentStatus = $Enums.AppointmentStatus;
+
+/** Spec §8 "Valid Transitions" table, verbatim. */
+export const TRANSITIONS: Record<AppointmentStatus, readonly AppointmentStatus[]> = {
+  scheduled: ['confirmed', 'cancelled', 'no_show'],
+  confirmed: ['checked_in', 'cancelled', 'no_show'],
+  checked_in: ['in_progress', 'no_show'],
+  in_progress: ['completed'],
+  completed: [],
+  cancelled: ['scheduled'],
+  no_show: ['scheduled'],
+};
+
+/** Statuses that still occupy the provider/room (conflict detection, spec §8 rule 1). */
+export const BLOCKING_STATUSES: readonly AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress'];
+
+/** Statuses a PUT may set directly; every other move goes through an action endpoint. */
+export const PUT_STATUSES: readonly AppointmentStatus[] = ['confirmed', 'scheduled'];
+
+export const APPOINTMENT_CREATE_FIELDS = [
+  'branch_id', 'patient_id', 'provider_id', 'room_id', 'service_id', 'date', 'start_time', 'duration', 'type', 'priority',
+  'chief_complaint', 'notes', 'source',
+] as const;
+
+export const APPOINTMENT_UPDATE_FIELDS = [
+  'provider_id', 'room_id', 'service_id', 'date', 'start_time', 'duration', 'type', 'priority', 'chief_complaint', 'notes', 'source', 'status',
+] as const;
+
+export const DEFAULT_DURATION = 30;
+export const NO_SHOW_FLAG_THRESHOLD = 3;
+export const CACHE_TTL_SECONDS = 60;
+export const CANCELLED_FOR_RESCHEDULE = 'rescheduled';
+
+export const cacheKeys = {
+  branch: (branchId: string) => `appt:${branchId}:`,
+  today: (branchId: string, date: string) => `appt:${branchId}:today:${date}`,
+  slots: (branchId: string, providerId: string, date: string, duration: number) => `slots:${branchId}:${providerId}:${date}:${duration}`,
+  slotsPrefix: (branchId: string) => `slots:${branchId}:`,
+};

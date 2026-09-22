@@ -1,0 +1,29 @@
+import { Router } from 'express';
+import * as c from './appointment.controller';
+import {
+  validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateReschedule, validateSlots,
+  validateUpdateAppointment,
+} from './appointment.validator';
+import { authenticate } from '../../middleware/auth.middleware';
+import { requirePermission } from '../../middleware/role.middleware';
+import { validateRequest } from '../../middleware/validate.middleware';
+
+const router = Router();
+
+router.use(authenticate);
+
+// Spec §8 endpoints, guarded per the §20 Appointments rows (read/create/update/delete).
+router.get('/calendar', requirePermission('appointments', 'read'), validateCalendar, validateRequest, c.calendar);
+router.get('/slots', requirePermission('appointments', 'read'), validateSlots, validateRequest, c.slots);
+router.get('/', requirePermission('appointments', 'read'), validateListAppointments, validateRequest, c.listAppointments);
+router.post('/', requirePermission('appointments', 'create'), validateCreateAppointment, validateRequest, c.createAppointment);
+router.get('/:id', requirePermission('appointments', 'read'), validateAppointmentId, validateRequest, c.getAppointment);
+router.put('/:id', requirePermission('appointments', 'update'), validateUpdateAppointment, validateRequest, c.updateAppointment);
+router.delete('/:id', requirePermission('appointments', 'delete'), validateCancel, validateRequest, c.cancelAppointment);
+router.post('/:id/check-in', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.checkIn);
+router.post('/:id/start', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.start);
+router.post('/:id/complete', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.complete);
+router.post('/:id/no-show', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.noShow);
+router.post('/:id/reschedule', requirePermission('appointments', 'update'), validateReschedule, validateRequest, c.rescheduleAppointment);
+
+export default router;

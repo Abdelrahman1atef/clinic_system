@@ -86,27 +86,29 @@ server/src/
                                      # audit: spec §17 capture (snapshot → response → diff → queue) driven by modules/audit/audit.registry.ts
   modules/<m>/<m>.{routes,controller,service,repository,validator,constants}.ts
                                      # existing: auth (Redis refresh tokens, lockout, reset), organization, branch, room, working-hours, holiday,
+                                     # appointment (+ appointment.availability.ts: slots/refusals), waitlist, provider (schedules),
                                      # role, user, patient, permission, audit (+ audit.queue.ts, audit.registry.ts)
-  shared/{errors,guards,validation,queue,mailer}.ts   # AppError factories, denyAll, validator chains, BullMQ connection/queue naming, SMTP/log/memory mailer
+  shared/{errors,guards,validation,queue,mailer,time,cache}.ts   # AppError factories, denyAll, validator chains, BullMQ, mailer, HH:mm/date helpers, Redis read-through cache
   utils/response.ts                  # successResponse / createdResponse / errorResponse (the only res.json)
-server/prisma/schema.prisma          # 14 models (snake_case plural via @@map) + 11 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs, branch_settings)
+server/prisma/schema.prisma          # 16 models (snake_case plural via @@map) + 17 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs, branch_settings, appointments)
 server/scripts/{seed.ts,copy-locales.cjs}
-server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay), audit/ + auth/ (need Redis, REDIS_DB=1), locales/, config/, setup/
+server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay), audit/ + auth/ + appointments/ (need Redis, REDIS_DB=1), locales/, config/, setup/
 
 client/src/
   main.tsx, App.tsx, i18n.ts         # ErrorBoundary → ToastProvider → Router; i18n skips the HTTP backend under Vitest
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
-  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs}.ts   # endpoint helpers — pages never import axios
+  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers}.ts   # endpoint helpers — pages never import axios
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
                                      # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton
   components/RequirePermission.tsx   # route guard → /dashboard when the grant is missing
+  components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog, ProviderScheduleDialog (kit-only feature components)
   hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20)
   context/AuthContext.tsx            # token/refresh_token/user in localStorage; logout revokes on the API; listens for auth:session-expired
   layout/{AppShell,Sidebar,TopHeader,AuthLayout}.tsx, navigation.ts   # 264px sidebar + 64px header shell; auth ticket card
-  pages/*.tsx, pages/dev/Gallery.tsx # 12 screens (incl. AdminRoles, AdminAuditLog, AdminBranchSettings, ForgotPassword, ResetPassword) + gallery (/dev/gallery) in en/ar
+  pages/*.tsx, pages/dev/Gallery.tsx # 14 screens (Appointments, Waitlist, AdminRoles, AdminAuditLog, AdminBranchSettings, …) + gallery (/dev/gallery) in en/ar
   test/                              # Vitest: ui/, pages/, layout/, components/, api/, locales, design-system, tokens, gallery, fonts
 client/public/fonts/cairo/           # Cairo 400/500/600/700 (OFL)
 client/public/locales/{en,ar}/translation.json
@@ -127,13 +129,13 @@ client/public/locales/{en,ar}/translation.json
 
 ## Known drift
 
-The constitution's *Known drift* list records the remaining deviations (§19 indexes → 007/008,
-free-text enums on Service/Appointment → 007/013). Features 001 and 003–006 retired the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
+The constitution's *Known drift* list records the remaining deviations (patients §19 indexes → 008,
+free-text Service status → 013). Features 001 and 003–007 retired the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
 repositories, raw form tags, axios outside `api/client.ts`, `en`/`ar` divergence, non-snake_case
 tables, and any route whose behaviour deviates from the §20 matrix.
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/006-branch-rooms-hours-holidays/plan.md
+at specs/007-appointments/plan.md
 <!-- SPECKIT END -->

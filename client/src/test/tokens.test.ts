@@ -11,7 +11,7 @@ const SCAN_LAYOUT = true; // the shell (layout/) is built on tokens
 const SCAN_PAGES = true; // screens are recomposed on the kit (US4)
 
 const srcDir = path.resolve(__dirname, '..');
-const roots = ['components/ui', ...(SCAN_LAYOUT ? ['layout'] : []), ...(SCAN_PAGES ? ['pages'] : [])];
+const roots = ['components', ...(SCAN_LAYOUT ? ['layout'] : []), ...(SCAN_PAGES ? ['pages'] : [])]; // components/ includes the kit and feature components
 
 const walk = (dir: string): string[] =>
   fs.existsSync(dir)

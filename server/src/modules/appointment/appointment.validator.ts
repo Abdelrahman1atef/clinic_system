@@ -1,0 +1,94 @@
+import { body, query } from 'express-validator';
+import { enumIn, msg, optionalBoolean, optionalString, pagination, timeString, uuidBody, uuidParam } from '../../shared/validation';
+import { APPOINTMENT_PRIORITIES, APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, APPOINTMENT_TYPES, PUT_STATUSES } from './appointment.constants';
+
+const isoDate = (field: string, optional: boolean) => {
+  const chain = body(field);
+  return (optional ? chain.optional({ values: 'null' }) : chain.notEmpty().withMessage(msg('validation.required', field)).bail())
+    .matches(/^\d{4}-\d{2}-\d{2}$/)
+    .withMessage(msg('validation.invalid_date', field));
+};
+
+const duration = body('duration').optional({ values: 'null' }).isInt({ min: 5, max: 480 }).withMessage(msg('validation.invalid_value', 'duration')).toInt();
+
+export const validateAppointmentId = [uuidParam('id')];
+
+export const validateCreateAppointment = [
+  uuidBody('branch_id', true),
+  uuidBody('patient_id'),
+  uuidBody('provider_id'),
+  uuidBody('room_id', true),
+  uuidBody('service_id', true),
+  isoDate('date', false),
+  timeString('start_time'),
+  duration,
+  enumIn('type', APPOINTMENT_TYPES),
+  enumIn('priority', APPOINTMENT_PRIORITIES),
+  enumIn('source', APPOINTMENT_SOURCES),
+  optionalString('chief_complaint', 2000),
+  optionalString('notes', 2000),
+  optionalBoolean('override_conflicts'),
+];
+
+export const validateUpdateAppointment = [
+  uuidParam('id'),
+  uuidBody('provider_id', true),
+  uuidBody('room_id', true),
+  uuidBody('service_id', true),
+  isoDate('date', true),
+  timeString('start_time', true),
+  duration,
+  enumIn('type', APPOINTMENT_TYPES),
+  enumIn('priority', APPOINTMENT_PRIORITIES),
+  enumIn('source', APPOINTMENT_SOURCES),
+  enumIn('status', PUT_STATUSES),
+  optionalString('chief_complaint', 2000),
+  optionalString('notes', 2000),
+  optionalBoolean('override_conflicts'),
+  body('updated_at').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_date', 'updated_at')),
+];
+
+export const validateCancel = [uuidParam('id'), body('cancellation_reason').trim().notEmpty().withMessage(msg('validation.required', 'cancellation_reason')).isLength({ max: 1000 })];
+
+export const validateReschedule = [
+  uuidParam('id'),
+  isoDate('date', true),
+  timeString('start_time', true),
+  uuidBody('provider_id', true),
+  uuidBody('room_id', true),
+  duration,
+  optionalString('reason', 1000),
+  optionalBoolean('override_conflicts'),
+];
+
+const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));
+const optionalDateQuery = (field: string) => query(field).optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', field));
+
+export const validateListAppointments = [
+  optionalUuidQuery('branch_id'),
+  optionalUuidQuery('provider_id'),
+  optionalUuidQuery('room_id'),
+  optionalUuidQuery('patient_id'),
+  query('status').optional({ values: 'null' }).isIn(APPOINTMENT_STATUSES as string[]).withMessage(msg('validation.invalid_value', 'status')),
+  optionalDateQuery('date'),
+  optionalDateQuery('from'),
+  optionalDateQuery('to'),
+  ...pagination(),
+];
+
+export const validateCalendar = [
+  query('view').optional({ values: 'null' }).isIn(['day', 'week']).withMessage(msg('validation.invalid_value', 'view')),
+  query('date').notEmpty().withMessage(msg('validation.required', 'date')).bail().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'date')),
+  optionalUuidQuery('branch_id'),
+  optionalUuidQuery('provider_id'),
+  optionalUuidQuery('room_id'),
+  query('group_by').optional({ values: 'null' }).isIn(['provider', 'room']).withMessage(msg('validation.invalid_value', 'group_by')),
+];
+
+export const validateSlots = [
+  query('provider_id').notEmpty().withMessage(msg('validation.required', 'provider_id')).bail().isUUID().withMessage(msg('validation.invalid_uuid', 'provider_id')),
+  query('date').notEmpty().withMessage(msg('validation.required', 'date')).bail().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'date')),
+  optionalUuidQuery('branch_id'),
+  optionalUuidQuery('service_id'),
+  query('duration').optional({ values: 'null' }).isInt({ min: 5, max: 480 }).withMessage(msg('validation.invalid_value', 'duration')).toInt(),
+];

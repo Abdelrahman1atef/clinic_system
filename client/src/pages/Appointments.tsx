@@ -1,0 +1,176 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
+import { usePermissions } from '../hooks/usePermissions';
+import * as appointmentsApi from '../api/appointments';
+import * as providersApi from '../api/providers';
+import * as branchesApi from '../api/branches';
+import { isApiError } from '../api/client';
+import { Alert, Badge, Button, Card, Input, PageHeader, Select, Skeleton, useToast } from '../components/ui';
+import CalendarGrid, { STATUS_VARIANT, toMinutes } from '../components/appointments/CalendarGrid';
+import BookAppointmentDialog from '../components/appointments/BookAppointmentDialog';
+import AppointmentDialog from '../components/appointments/AppointmentDialog';
+
+const today = () => new Date().toISOString().slice(0, 10);
+const addDays = (date: string, days: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+/** Spec §8 calendar views: day (by provider/room) and week (one provider), with booking and actions. */
+export default function Appointments() {
+  const { t, i18n } = useTranslation();
+  const { user } = useAuth();
+  const { can, roles } = usePermissions();
+  const toast = useToast();
+  const [view, setView] = useState<'day' | 'week'>('day');
+  const [date, setDate] = useState(today());
+  const [groupBy, setGroupBy] = useState<'provider' | 'room'>('provider');
+  const [providerId, setProviderId] = useState('');
+  const [providers, setProviders] = useState<providersApi.Provider[]>([]);
+  const [rooms, setRooms] = useState<branchesApi.Room[]>([]);
+  const [hours, setHours] = useState<branchesApi.WorkingHours[]>([]);
+  const [data, setData] = useState<appointmentsApi.CalendarData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [booking, setBooking] = useState<{ open: boolean; initial?: { date?: string; start_time?: string; provider_id?: string } }>({ open: false });
+  const [selected, setSelected] = useState<appointmentsApi.Appointment | null>(null);
+
+  const isProviderOnly = roles.includes('doctor') || roles.includes('assistant');
+
+  useEffect(() => {
+    if (!user?.branch_id) return;
+    Promise.all([providersApi.list(), branchesApi.listRooms(user.branch_id), branchesApi.listWorkingHours(user.branch_id)])
+      .then(([p, r, h]) => {
+        setProviders(p);
+        setRooms(r);
+        setHours(h);
+        if (isProviderOnly) setProviderId(user.id);
+      })
+      .catch((err) => setError(isApiError(err) ? err.message : t('errors.unexpected')));
+  }, [user?.branch_id, user?.id, isProviderOnly, t]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setData(await appointmentsApi.calendar({ view, date, provider_id: view === 'week' ? providerId || providers[0]?.id : providerId || undefined, group_by: groupBy }));
+      setError(null);
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setLoading(false);
+    }
+  }, [view, date, providerId, providers, groupBy, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const bounds = useMemo(() => {
+    const open = hours.filter((h) => h.is_open);
+    const start = open.length ? Math.min(...open.map((h) => toMinutes(h.start_time))) : 8 * 60;
+    const end = open.length ? Math.max(...open.map((h) => toMinutes(h.end_time))) : 18 * 60;
+    return { start, end };
+  }, [hours]);
+
+  const counts = useMemo(() => {
+    const all = data?.groups.flatMap((g) => g.items) ?? [];
+    return appointmentsApi.APPOINTMENT_STATUSES.map((s) => ({ status: s, count: all.filter((a) => a.status === s).length })).filter((c) => c.count > 0);
+  }, [data]);
+
+  const onBooked = (appointment: appointmentsApi.Appointment) => {
+    setBooking({ open: false });
+    toast.show({ variant: 'success', message: t('appointments.booked', { number: appointment.appointment_number }) });
+    void load();
+  };
+
+  const onChanged = (appointment: appointmentsApi.Appointment) => {
+    setSelected(appointment);
+    toast.show({ variant: 'success', message: t(`appointments.statuses.${appointment.status}`) });
+    void load();
+  };
+
+  const title = view === 'week' ? `${data?.from ?? date} → ${data?.to ?? date}` : new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  return (
+    <div>
+      <PageHeader
+        title={t('appointments.title')}
+        icon={<CalendarDays />}
+        subtitle={title}
+        actions={
+          can('appointments', 'create') && (
+            <Button onClick={() => setBooking({ open: true, initial: { date, provider_id: providerId || undefined } })}>
+              <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+              {t('appointments.book')}
+            </Button>
+          )
+        }
+      />
+
+      {error && (
+        <Alert variant="error" className="mb-ds-5" onDismiss={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+
+      <Card className="mb-ds-5">
+        <div className="flex flex-wrap items-end gap-ds-3">
+          <div className="flex items-end gap-ds-1">
+            <Button variant="secondary" iconOnly aria-label={t('common.previous')} onClick={() => setDate(addDays(date, view === 'week' ? -7 : -1))}>
+              <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+            </Button>
+            <Input type="date" name="calendar_date" dir="ltr" label={t('appointments.date')} value={date} onChange={(e) => setDate(e.target.value || today())} />
+            <Button variant="secondary" iconOnly aria-label={t('common.next')} onClick={() => setDate(addDays(date, view === 'week' ? 7 : 1))}>
+              <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+            </Button>
+            <Button variant="ghost" onClick={() => setDate(today())}>{t('appointments.today')}</Button>
+          </div>
+          <Select name="view" label={t('appointments.view')} value={view} onChange={(e) => setView(e.target.value as 'day' | 'week')} options={[{ value: 'day', label: t('appointments.views.day') }, { value: 'week', label: t('appointments.views.week') }]} />
+          {!isProviderOnly && (
+            <Select
+              name="provider_filter"
+              label={t('appointments.provider')}
+              value={providerId}
+              onChange={(e) => setProviderId(e.target.value)}
+              options={[...(view === 'day' ? [{ value: '', label: t('appointments.all_providers') }] : []), ...providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))]}
+            />
+          )}
+          {view === 'day' && (
+            <Select name="group_by" label={t('appointments.group_by')} value={groupBy} onChange={(e) => setGroupBy(e.target.value as 'provider' | 'room')} options={[{ value: 'provider', label: t('appointments.by_provider') }, { value: 'room', label: t('appointments.by_room') }]} />
+          )}
+          <div className="ms-auto flex flex-wrap items-center gap-ds-1">
+            {counts.map((c) => (
+              <Badge key={c.status} variant={STATUS_VARIANT[c.status]}>
+                {t(`appointments.statuses.${c.status}`)} {c.count}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      <Card padding="none">
+        {loading && !data ? (
+          <div className="space-y-ds-3 p-ds-5">
+            <span className="sr-only">{t('common.loading')}</span>
+            <Skeleton variant="block" />
+            <Skeleton variant="block" />
+          </div>
+        ) : data ? (
+          <CalendarGrid
+            data={data}
+            startMinutes={bounds.start}
+            endMinutes={bounds.end}
+            onSelect={setSelected}
+            onSlotClick={can('appointments', 'create') ? (day, time, key) => setBooking({ open: true, initial: { date: day, start_time: time, provider_id: data.view === 'day' && data.group_by === 'provider' && key !== 'unassigned' ? key : providerId || undefined } }) : undefined}
+          />
+        ) : null}
+      </Card>
+
+      <BookAppointmentDialog open={booking.open} onClose={() => setBooking({ open: false })} onBooked={onBooked} providers={providers} rooms={rooms} initial={booking.initial} />
+      <AppointmentDialog appointment={selected} onClose={() => setSelected(null)} onChanged={onChanged} />
+    </div>
+  );
+}

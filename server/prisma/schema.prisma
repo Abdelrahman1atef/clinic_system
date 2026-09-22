@@ -77,6 +77,51 @@ enum RoomStatus {
   maintenance
 }
 
+/// Spec §8 Appointment enums
+enum AppointmentType {
+  new
+  follow_up
+  emergency
+  consultation
+}
+
+enum AppointmentStatus {
+  scheduled
+  confirmed
+  checked_in
+  in_progress
+  completed
+  cancelled
+  no_show
+}
+
+enum AppointmentPriority {
+  normal
+  urgent
+}
+
+enum AppointmentSource {
+  walk_in
+  phone
+  online
+  referral
+}
+
+/// Spec §8 Waitlist enums
+enum WaitlistPreferredTime {
+  morning
+  afternoon
+  evening
+  any
+}
+
+enum WaitlistStatus {
+  waiting
+  contacted
+  booked
+  expired
+}
+
 /// Spec §17 AuditLog.action
 enum AuditAction {
   create
@@ -133,15 +178,17 @@ model Branch {
   created_at      DateTime     @default(now())
   updated_at      DateTime     @updatedAt
 
-  organization  Organization   @relation(fields: [organization_id], references: [id])
-  users         User[]
-  rooms         Room[]
-  working_hours WorkingHours[]
-  holidays      Holiday[]
-  patients      Patient[]
-  appointments  Appointment[]
-  services      Service[]
-  audit_logs    AuditLog[]
+  organization       Organization       @relation(fields: [organization_id], references: [id])
+  users              User[]
+  rooms              Room[]
+  working_hours      WorkingHours[]
+  holidays           Holiday[]
+  patients           Patient[]
+  appointments       Appointment[]
+  services           Service[]
+  audit_logs         AuditLog[]
+  provider_schedules ProviderSchedule[]
+  waitlist_entries   WaitlistEntry[]
 
   @@unique([organization_id, code])
   @@map("branches")
@@ -167,11 +214,13 @@ model User {
   created_at      DateTime   @default(now())
   updated_at      DateTime   @updatedAt
 
-  organization Organization  @relation(fields: [organization_id], references: [id])
-  branch       Branch        @relation(fields: [branch_id], references: [id])
-  appointments Appointment[]
-  user_roles   UserRole[]
-  audit_logs   AuditLog[]
+  organization       Organization       @relation(fields: [organization_id], references: [id])
+  branch             Branch             @relation(fields: [branch_id], references: [id])
+  appointments       Appointment[]
+  user_roles         UserRole[]
+  audit_logs         AuditLog[]
+  provider_schedules ProviderSchedule[]
+  waitlist_entries   WaitlistEntry[]    @relation("WaitlistProvider")
 
   @@map("users")
 }
@@ -297,8 +346,9 @@ model Service {
   status     String   @default("active")
   created_at DateTime @default(now())
 
-  branch       Branch        @relation(fields: [branch_id], references: [id])
-  appointments Appointment[]
+  branch           Branch          @relation(fields: [branch_id], references: [id])
+  appointments     Appointment[]
+  waitlist_entries WaitlistEntry[]
 
   @@map("services")
 }
@@ -337,50 +387,103 @@ model Patient {
   status                     PatientStatus   @default(active)
   registration_date          DateTime        @default(now())
   last_visit_date            DateTime?
+  no_show_count              Int             @default(0)
   created_at                 DateTime        @default(now())
   updated_at                 DateTime        @updatedAt
   created_by                 String?         @db.Uuid
 
-  branch       Branch        @relation(fields: [branch_id], references: [id])
-  appointments Appointment[]
+  branch           Branch          @relation(fields: [branch_id], references: [id])
+  appointments     Appointment[]
+  waitlist_entries WaitlistEntry[]
 
   @@map("patients")
 }
 
 model Appointment {
-  id                  String    @id @default(uuid()) @db.Uuid
-  branch_id           String    @db.Uuid
-  patient_id          String    @db.Uuid
-  provider_id         String    @db.Uuid
-  room_id             String?   @db.Uuid
-  service_id          String?   @db.Uuid
-  appointment_number  String    @unique
-  date                DateTime  @db.Date
+  id                  String              @id @default(uuid()) @db.Uuid
+  branch_id           String              @db.Uuid
+  patient_id          String              @db.Uuid
+  provider_id         String              @db.Uuid
+  room_id             String?             @db.Uuid
+  service_id          String?             @db.Uuid
+  appointment_number  String              @unique
+  date                DateTime            @db.Date
   start_time          String // "09:00"
   end_time            String // "09:30"
   duration            Int // minutes
-  type                String // new / follow_up / emergency / consultation
-  status              String    @default("scheduled") // scheduled / confirmed / checked_in / in_progress / completed / cancelled / no_show
-  priority            String    @default("normal") // normal / urgent
-  chief_complaint     String?   @db.Text
-  notes               String?   @db.Text
+  type                AppointmentType     @default(new)
+  status              AppointmentStatus   @default(scheduled)
+  priority            AppointmentPriority @default(normal)
+  chief_complaint     String?             @db.Text
+  notes               String?             @db.Text
   check_in_time       DateTime?
   check_out_time      DateTime?
-  cancellation_reason String?   @db.Text
-  cancelled_by        String?   @db.Uuid
-  no_show_marked_by   String?   @db.Uuid
-  source              String    @default("walk_in") // walk_in / phone / online / referral
-  created_by          String    @db.Uuid
-  created_at          DateTime  @default(now())
-  updated_at          DateTime  @updatedAt
+  cancellation_reason String?             @db.Text
+  cancelled_by        String?             @db.Uuid
+  no_show_marked_by   String?             @db.Uuid
+  source              AppointmentSource   @default(walk_in)
+  /// Spec §8 rule 8: the appointment this one replaced.
+  rescheduled_from    String?             @db.Uuid
+  created_by          String              @db.Uuid
+  created_at          DateTime            @default(now())
+  updated_at          DateTime            @updatedAt
+
+  branch      Branch        @relation(fields: [branch_id], references: [id])
+  patient     Patient       @relation(fields: [patient_id], references: [id])
+  provider    User          @relation(fields: [provider_id], references: [id])
+  room        Room?         @relation(fields: [room_id], references: [id])
+  service     Service?      @relation(fields: [service_id], references: [id])
+  rescheduled Appointment?  @relation("Reschedule", fields: [rescheduled_from], references: [id])
+  reschedules Appointment[] @relation("Reschedule")
+
+  @@index([branch_id, date, status])
+  @@index([provider_id, date])
+  @@index([patient_id])
+  @@map("appointments")
+}
+
+/// Spec §6 ProviderSchedule — weekly availability of a provider in a branch (must fall inside branch working hours).
+model ProviderSchedule {
+  id            String   @id @default(uuid()) @db.Uuid
+  user_id       String   @db.Uuid
+  branch_id     String   @db.Uuid
+  day_of_week   Int
+  start_time    String
+  end_time      String
+  slot_duration Int      @default(30)
+  is_available  Boolean  @default(true)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @default(now()) @updatedAt
+
+  user   User   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branch_id], references: [id])
+
+  @@index([user_id, branch_id, day_of_week])
+  @@map("provider_schedules")
+}
+
+/// Spec §8 Waitlist (basic).
+model WaitlistEntry {
+  id             String                @id @default(uuid()) @db.Uuid
+  branch_id      String                @db.Uuid
+  patient_id     String                @db.Uuid
+  provider_id    String?               @db.Uuid
+  preferred_date DateTime?             @db.Date
+  preferred_time WaitlistPreferredTime @default(any)
+  service_id     String?               @db.Uuid
+  notes          String?               @db.Text
+  status         WaitlistStatus        @default(waiting)
+  priority       Int                   @default(0)
+  created_at     DateTime              @default(now())
+  updated_at     DateTime              @default(now()) @updatedAt
 
   branch   Branch   @relation(fields: [branch_id], references: [id])
   patient  Patient  @relation(fields: [patient_id], references: [id])
-  provider User     @relation(fields: [provider_id], references: [id])
-  room     Room?    @relation(fields: [room_id], references: [id])
+  provider User?    @relation("WaitlistProvider", fields: [provider_id], references: [id])
   service  Service? @relation(fields: [service_id], references: [id])
 
-  @@map("appointments")
+  @@index([branch_id, status])
+  @@map("waitlist_entries")
 }
 
 /// Spec §17 Module 13 — immutable (DB trigger refuses UPDATE/DELETE, see migration 20260921150000_audit_logs).

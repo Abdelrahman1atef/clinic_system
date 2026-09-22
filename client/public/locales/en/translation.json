@@ -102,14 +102,86 @@
   },
   "appointments": {
     "title": "Appointments",
-    "add_appointment": "Add Appointment",
+    "book": "Book appointment",
+    "book_title": "Book an appointment",
+    "booked": "Appointment {{number}} booked",
+    "patient": "Patient",
+    "provider": "Provider",
     "date": "Date",
     "time": "Time",
-    "provider": "Provider",
+    "room": "Room",
+    "no_room": "No room",
+    "type": "Type",
+    "priority": "Priority",
+    "source": "Source",
     "status": "Status",
-    "reason": "Reason",
     "notes": "Notes",
-    "no_appointments": "No appointments found"
+    "chief_complaint": "Chief complaint",
+    "cancellation_reason": "Cancellation reason",
+    "reason": "Reason",
+    "minutes": "min",
+    "available_slots": "Available slots",
+    "no_slots": "No free slots on this day",
+    "pick_provider_date": "Choose a provider and a date to see the free slots",
+    "holiday_notice": "The branch is closed on this date (holiday)",
+    "slot_duration": "Duration {{minutes}} minutes",
+    "search_patient": "Search patient",
+    "search_results": "Patient results",
+    "select_patient": "Select a patient first",
+    "override_conflicts": "Allow double booking for this provider",
+    "override_hint": "Owner/Admin only — the room still needs capacity",
+    "no_show_warning": "Repeated no-shows",
+    "today": "Today",
+    "view": "View",
+    "group_by": "Group by",
+    "by_provider": "By provider",
+    "by_room": "By room",
+    "all_providers": "All providers",
+    "unassigned": "No room",
+    "no_columns": "Nothing scheduled for this period",
+    "book_at": "Book at",
+    "new_date": "New date",
+    "add_appointment": "Add appointment",
+    "no_appointments": "No appointments",
+    "statuses": {
+      "scheduled": "Scheduled",
+      "confirmed": "Confirmed",
+      "checked_in": "Checked in",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "no_show": "No-show"
+    },
+    "types": {
+      "new": "New",
+      "follow_up": "Follow-up",
+      "emergency": "Emergency",
+      "consultation": "Consultation"
+    },
+    "priorities": {
+      "normal": "Normal",
+      "urgent": "Urgent"
+    },
+    "sources": {
+      "walk_in": "Walk-in",
+      "phone": "Phone",
+      "online": "Online",
+      "referral": "Referral"
+    },
+    "views": {
+      "day": "Day",
+      "week": "Week"
+    },
+    "actions": {
+      "confirm": "Confirm",
+      "check_in": "Check in",
+      "start": "Start",
+      "complete": "Complete",
+      "no_show": "No-show",
+      "cancel": "Cancel appointment",
+      "reschedule": "Reschedule",
+      "rebook": "Re-book"
+    }
   },
   "users": {
     "title": "Users Management",
@@ -377,5 +449,45 @@
     "empty": "No holidays recorded",
     "created": "Holiday added",
     "deleted": "Holiday removed"
+  },
+  "waitlist": {
+    "title": "Waitlist",
+    "add": "Add to waitlist",
+    "added": "Added to the waitlist",
+    "updated": "Waitlist updated",
+    "removed": "Removed from the waitlist",
+    "preferred": "Preference",
+    "preferred_date": "Preferred date",
+    "preferred_time": "Preferred time",
+    "priority": "Priority",
+    "any_provider": "Any provider",
+    "empty": "The waitlist is empty",
+    "remove_confirm": "Remove {{name}} from the waitlist?",
+    "statuses": {
+      "waiting": "Waiting",
+      "contacted": "Contacted",
+      "booked": "Booked",
+      "expired": "Expired"
+    },
+    "times": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening",
+      "any": "Any time"
+    },
+    "mark": {
+      "waiting": "Back to waiting",
+      "contacted": "Mark contacted",
+      "booked": "Mark booked",
+      "expired": "Expire"
+    }
+  },
+  "schedule": {
+    "title": "Schedule — {{name}}",
+    "edit": "Schedule",
+    "hint": "Weekly availability inside the branch working hours. Slot minutes drive the booking grid.",
+    "unavailable": "Not available",
+    "slot_minutes": "Slot (min)",
+    "saved": "Schedule saved"
   }
 }

@@ -29,9 +29,9 @@ class ErrorBoundaryInner extends Component<BoundaryProps, BoundaryState> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
+        <div className="min-h-screen flex items-center justify-center bg-bg p-4">
           <div className="max-w-md w-full bg-white rounded-lg shadow p-6 text-center space-y-4">
-            <h2 className="text-2xl font-bold text-red-600">{this.props.title}</h2>
+            <h2 className="text-2xl font-bold text-danger">{this.props.title}</h2>
             <Alert variant="error">{this.state.error?.message || this.props.fallbackMessage}</Alert>
             <Button onClick={() => window.location.reload()}>{this.props.actionLabel}</Button>
           </div>

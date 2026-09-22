@@ -73,6 +73,12 @@ describe('typed enum columns (FR-005a, SC-010)', () => {
     ).rejects.toThrow(/invalid input value for enum/i);
   });
 
+  it('rejects unknown appointment status/type (feature 007 typed enums)', async () => {
+    await expect(prisma.$executeRawUnsafe(`SELECT 'later'::"AppointmentStatus"`)).rejects.toThrow(/invalid input value for enum/i);
+    await expect(prisma.$executeRawUnsafe(`SELECT 'party'::"AppointmentType"`)).rejects.toThrow(/invalid input value for enum/i);
+    await expect(prisma.$executeRawUnsafe(`SELECT 'scheduled'::"AppointmentStatus"`)).resolves.toBeDefined();
+  });
+
   it('keeps the spec literals for blood types through the Prisma client', async () => {
     const patient = await prisma.patient.create({
       data: { branch_id: branchId, patient_number: 'P-BT-1', first_name: 'B', last_name: 'T', phone: '+966500000002', blood_type: 'O_NEG' },

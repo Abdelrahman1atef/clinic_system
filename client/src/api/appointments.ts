@@ -1,0 +1,125 @@
+import api from './client';
+
+export type AppointmentStatus = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
+export type AppointmentType = 'new' | 'follow_up' | 'emergency' | 'consultation';
+export type AppointmentPriority = 'normal' | 'urgent';
+export type AppointmentSource = 'walk_in' | 'phone' | 'online' | 'referral';
+
+export const APPOINTMENT_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show'];
+export const APPOINTMENT_TYPES: AppointmentType[] = ['new', 'follow_up', 'emergency', 'consultation'];
+export const APPOINTMENT_PRIORITIES: AppointmentPriority[] = ['normal', 'urgent'];
+export const APPOINTMENT_SOURCES: AppointmentSource[] = ['walk_in', 'phone', 'online', 'referral'];
+
+export interface Appointment {
+  id: string;
+  branch_id: string;
+  patient_id: string;
+  provider_id: string;
+  room_id: string | null;
+  service_id: string | null;
+  appointment_number: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  duration: number;
+  type: AppointmentType;
+  status: AppointmentStatus;
+  priority: AppointmentPriority;
+  chief_complaint: string | null;
+  notes: string | null;
+  check_in_time: string | null;
+  check_out_time: string | null;
+  cancellation_reason: string | null;
+  source: AppointmentSource;
+  rescheduled_from: string | null;
+  created_at: string;
+  updated_at: string;
+  patient: { id: string; patient_number: string; first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null; phone: string; no_show_count: number; no_show_flag: boolean };
+  provider: { id: string; first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null; specialty: string | null };
+  room: { id: string; name: string; code: string | null } | null;
+  service: { id: string; name: string; duration: number } | null;
+}
+
+export interface BookInput {
+  patient_id: string;
+  provider_id: string;
+  date: string;
+  start_time: string;
+  branch_id?: string;
+  room_id?: string;
+  service_id?: string;
+  duration?: number;
+  type?: AppointmentType;
+  priority?: AppointmentPriority;
+  source?: AppointmentSource;
+  chief_complaint?: string;
+  notes?: string;
+  override_conflicts?: boolean;
+}
+
+export interface CalendarGroup {
+  key: string;
+  label: string;
+  items: Appointment[];
+}
+
+export interface CalendarData {
+  view: 'day' | 'week';
+  from: string;
+  to: string;
+  days: string[];
+  group_by: 'provider' | 'room';
+  groups: CalendarGroup[];
+  total: number;
+}
+
+export interface Slot {
+  start_time: string;
+  end_time: string;
+}
+
+export interface SlotsData {
+  date: string;
+  provider_id: string;
+  duration: number;
+  step: number;
+  holiday: boolean;
+  slots: Slot[];
+}
+
+export interface ListResult {
+  items: Appointment[];
+  total: number;
+  skip: number;
+  take: number;
+}
+
+const clean = (q: Record<string, unknown>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '' && v !== null));
+
+export const list = async (q: { date?: string; from?: string; to?: string; provider_id?: string; room_id?: string; patient_id?: string; status?: AppointmentStatus; skip?: number; take?: number } = {}): Promise<ListResult> =>
+  (await api.get<ListResult>('/appointments', { params: clean(q) })).data;
+
+export const calendar = async (q: { view: 'day' | 'week'; date: string; provider_id?: string; room_id?: string; group_by?: 'provider' | 'room' }): Promise<CalendarData> =>
+  (await api.get<CalendarData>('/appointments/calendar', { params: clean(q) })).data;
+
+export const slots = async (q: { provider_id: string; date: string; service_id?: string; duration?: number }): Promise<SlotsData> =>
+  (await api.get<SlotsData>('/appointments/slots', { params: clean(q) })).data;
+
+export const get = async (id: string): Promise<Appointment> => (await api.get<Appointment>(`/appointments/${id}`)).data;
+
+export const book = async (input: BookInput): Promise<Appointment> => (await api.post<Appointment>('/appointments', input)).data;
+
+export const update = async (id: string, input: Partial<BookInput> & { status?: 'confirmed' | 'scheduled'; updated_at?: string }): Promise<Appointment> =>
+  (await api.put<Appointment>(`/appointments/${id}`, input)).data;
+
+export const cancel = async (id: string, cancellation_reason: string): Promise<Appointment> =>
+  (await api.delete<Appointment>(`/appointments/${id}`, { data: { cancellation_reason } })).data;
+
+const action = (name: string) => async (id: string): Promise<Appointment> => (await api.post<Appointment>(`/appointments/${id}/${name}`, {})).data;
+export const checkIn = action('check-in');
+export const start = action('start');
+export const complete = action('complete');
+export const noShow = action('no-show');
+
+export const reschedule = async (id: string, input: { date?: string; start_time?: string; provider_id?: string; room_id?: string | null; reason?: string; override_conflicts?: boolean }): Promise<Appointment> =>
+  (await api.post<Appointment>(`/appointments/${id}/reschedule`, input)).data;
