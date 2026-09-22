@@ -67,7 +67,9 @@
     "name": "اسم المؤسسة",
     "email": "البريد الإلكتروني",
     "phone": "الهاتف",
-    "saved": "تم حفظ الإعدادات بنجاح"
+    "saved": "تم حفظ الإعدادات بنجاح",
+    "patient_number_prefix": "بادئة رقم المريض",
+    "patient_number_prefix_hint": "1-5 أحرف كبيرة أو أرقام، مثل P-"
   },
   "login": {
     "title": "تسجيل الدخول إلى عيادتك",
@@ -89,7 +91,15 @@
     "last_visit": "آخر زيارة",
     "action": "إجراء",
     "view_profile": "عرض الملف",
-    "never": "أبداً"
+    "never": "أبداً",
+    "filter_gender": "الجنس",
+    "filter_status": "الحالة",
+    "filter_tags": "الوسوم",
+    "filter_tags_placeholder": "مثال: vip, diabetic",
+    "all": "الكل",
+    "status_active": "نشط",
+    "status_inactive": "غير نشط",
+    "status_deceased": "متوفى"
   },
   "patient_profile": {
     "timeline": "الجدول الزمني للمريض",
@@ -98,7 +108,27 @@
     "tags": "إشارات",
     "no_tags": "لا توجد إشارات",
     "not_found": "المريض غير موجود",
-    "na": "غ/م"
+    "na": "غ/م",
+    "alert_allergies": "الحساسية",
+    "alert_chronic": "الأمراض المزمنة",
+    "alert_medications": "الأدوية الحالية",
+    "no_show_warning": "هذا المريض لديه تكرار في عدم الحضور.",
+    "total_billed": "إجمالي الفواتير",
+    "total_paid": "إجمالي المدفوع",
+    "outstanding": "المتبقي",
+    "last_visit": "آخر زيارة",
+    "quick_actions": "إجراءات سريعة",
+    "book_appointment": "حجز موعد",
+    "new_encounter": "زيارة جديدة",
+    "record_payment": "تسجيل دفعة",
+    "coming_soon": "قريبًا مع {{module}}",
+    "module_clinical": "الوحدة السريرية",
+    "module_billing": "وحدة الفوترة",
+    "filter_type": "تصفية حسب النوع",
+    "all_types": "كل الأنواع",
+    "type_appointment": "المواعيد",
+    "type_audit": "النشاط",
+    "no_timeline": "لا يوجد نشاط بعد."
   },
   "appointments": {
     "title": "المواعيد",
@@ -256,7 +286,17 @@
     "male": "ذكر",
     "female": "أنثى",
     "other": "أخرى",
-    "submit": "تسجيل المريض"
+    "submit": "تسجيل المريض",
+    "duplicate_warning": "تم العثور على مرضى محتملين مكررين:",
+    "emergency_contact": "جهة اتصال الطوارئ",
+    "emergency_contact_name": "اسم جهة الاتصال",
+    "emergency_contact_phone": "هاتف جهة الاتصال",
+    "medical_info": "المعلومات الطبية",
+    "allergies": "الحساسية",
+    "chronic_conditions": "الأمراض المزمنة",
+    "current_medications": "الأدوية الحالية",
+    "tags": "الوسوم",
+    "list_hint": "مفصولة بفواصل"
   },
   "nav": {
     "main": "الرئيسية",
@@ -489,5 +529,16 @@
     "unavailable": "غير متاح",
     "slot_minutes": "الفترة (دقيقة)",
     "saved": "تم حفظ الجدول"
+  },
+  "timeline": {
+    "appointment": "موعد {{number}} في {{time}} ({{type}})",
+    "audit_create": "تم إنشاء السجل",
+    "audit_read": "تم عرض السجل",
+    "audit_update": "تم تحديث السجل",
+    "audit_delete": "تم حذف السجل",
+    "audit_login": "تم تسجيل الدخول",
+    "audit_logout": "تم تسجيل الخروج",
+    "audit_export": "تم تصدير السجل",
+    "audit_print": "تمت طباعة السجل"
   }
 }

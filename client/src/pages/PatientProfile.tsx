@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Calendar, CalendarX2, Mail, Phone, Tag, User } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { AlertTriangle, Calendar, CalendarPlus, FileText, Mail, Phone, Pill, ShieldAlert, Tag, User, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
@@ -8,11 +8,15 @@ import {
   Alert,
   Avatar,
   Badge,
+  Button,
   DetailCard,
   DetailRow,
   EmptyState,
   PageHeader,
+  Select,
   Skeleton,
+  StatCard,
+  StatsGrid,
   Timeline,
   TimelineItem,
   type TimelineMarker,
@@ -21,34 +25,69 @@ import {
 const markerFor = (status: string): TimelineMarker => {
   switch (status) {
     case 'completed':
+    case 'create':
       return 'success';
     case 'scheduled':
     case 'confirmed':
+    case 'update':
+    case 'read':
       return 'info';
     case 'cancelled':
     case 'no_show':
+    case 'delete':
       return 'danger';
     default:
       return 'warning';
   }
 };
 
+const badgeVariant = (marker: TimelineMarker) => (marker === 'danger' ? 'danger' : marker === 'success' ? 'success' : marker === 'warning' ? 'warning' : 'info');
+
 export default function PatientProfile() {
   const { id } = useParams();
-  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
+  const [timeline, setTimelineData] = useState<patientsApi.Timeline | null>(null);
+  const [balance, setBalance] = useState<patientsApi.Balance | null>(null);
+  const [typeFilter, setTypeFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const loadTimeline = useCallback(
+    (types?: string) => {
+      if (!id) return;
+      patientsApi.timeline(id, types ? { types: [types] } : {}).then(setTimelineData).catch(() => setTimelineData(null));
+    },
+    [id]
+  );
 
   useEffect(() => {
     if (!id) return;
     setLoading(true);
-    patientsApi
-      .get(id)
-      .then(setPatient)
+    Promise.all([patientsApi.get(id), patientsApi.balance(id)])
+      .then(([p, b]) => {
+        setPatient(p);
+        setBalance(b);
+      })
       .catch((err: unknown) => setError(isApiError(err) && err.status !== 404 ? err.message : null))
       .finally(() => setLoading(false));
-  }, [id]);
+    loadTimeline();
+  }, [id, loadTimeline]);
+
+  const handleTypeChange = (value: string) => {
+    setTypeFilter(value);
+    loadTimeline(value || undefined);
+  };
+
+  const alerts = useMemo(() => {
+    if (!patient) return [];
+    const list: { key: string; icon: ReactNode; items?: string[] }[] = [];
+    if (patient.allergies?.length) list.push({ key: 'patient_profile.alert_allergies', icon: <AlertTriangle />, items: patient.allergies });
+    if (patient.chronic_conditions?.length) list.push({ key: 'patient_profile.alert_chronic', icon: <ShieldAlert />, items: patient.chronic_conditions });
+    if (patient.current_medications?.length) list.push({ key: 'patient_profile.alert_medications', icon: <Pill />, items: patient.current_medications });
+    return list;
+  }, [patient]);
 
   if (loading) {
     return (
@@ -63,13 +102,39 @@ export default function PatientProfile() {
   if (!patient) return <EmptyState icon={<User />} title={t('patient_profile.not_found')} />;
 
   const fullName = `${patient.first_name} ${patient.last_name}`;
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const money = (value: number) => `${value.toFixed(2)} ${balance?.currency ?? ''}`.trim();
 
   return (
     <div>
       <PageHeader title={fullName} icon={<User />} actions={<Badge variant="primary" size="lg">{patient.patient_number}</Badge>} />
 
+      {patient.no_show_flag && (
+        <Alert variant="warning" className="mb-ds-5">
+          {t('patient_profile.no_show_warning')}
+        </Alert>
+      )}
+
+      {alerts.map((alert) => (
+        <Alert key={alert.key} variant="error" className="mb-ds-5">
+          <span className="font-semibold">{t(alert.key)}: </span>
+          {alert.items?.join(', ')}
+        </Alert>
+      ))}
+
+      <StatsGrid className="md:grid-cols-4">
+        <StatCard label={t('patient_profile.total_billed')} value={balance ? money(balance.total_billed) : '—'} icon={<Wallet />} />
+        <StatCard label={t('patient_profile.total_paid')} value={balance ? money(balance.total_paid) : '—'} icon={<Wallet />} iconVariant="green" />
+        <StatCard label={t('patient_profile.outstanding')} value={balance ? money(balance.outstanding) : '—'} icon={<Wallet />} iconVariant="amber" />
+        <StatCard
+          label={t('patient_profile.last_visit')}
+          value={patient.last_visit_date ? dateFmt(patient.last_visit_date) : t('patient_profile.na')}
+          icon={<Calendar />}
+        />
+      </StatsGrid>
+
       <div className="grid gap-ds-6 md:grid-cols-3">
-        <div className="md:col-span-1">
+        <div className="space-y-ds-5 md:col-span-1">
           <DetailCard>
             <div className="flex flex-col items-center gap-ds-3 text-center md:col-span-2">
               <Avatar name={fullName} size="lg" />
@@ -82,7 +147,7 @@ export default function PatientProfile() {
             <DetailRow
               label={t('add_patient.dob')}
               icon={<Calendar />}
-              value={patient.date_of_birth ? new Date(patient.date_of_birth).toLocaleDateString() : t('patient_profile.na')}
+              value={patient.date_of_birth ? dateFmt(patient.date_of_birth) : t('patient_profile.na')}
               full
             />
             <DetailRow
@@ -102,26 +167,57 @@ export default function PatientProfile() {
               }
             />
           </DetailCard>
+
+          <DetailCard title={t('patient_profile.quick_actions')}>
+            <div className="flex flex-col gap-ds-2 md:col-span-2">
+              <Button onClick={() => navigate('/appointments', { state: { bookPatient: patient } })}>
+                <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                {t('patient_profile.book_appointment')}
+              </Button>
+              <Button variant="secondary" disabled title={t('patient_profile.coming_soon', { module: t('patient_profile.module_clinical') })}>
+                <FileText className="h-4 w-4" aria-hidden="true" />
+                {t('patient_profile.new_encounter')}
+              </Button>
+              <Button variant="secondary" disabled title={t('patient_profile.coming_soon', { module: t('patient_profile.module_billing') })}>
+                <Wallet className="h-4 w-4" aria-hidden="true" />
+                {t('patient_profile.record_payment')}
+              </Button>
+            </div>
+          </DetailCard>
         </div>
 
         <div className="md:col-span-2">
-          <DetailCard title={t('patient_profile.timeline')}>
+          <DetailCard
+            title={t('patient_profile.timeline')}
+            actions={
+              <Select
+                name="timeline_type"
+                aria-label={t('patient_profile.filter_type')}
+                value={typeFilter}
+                onChange={(e) => handleTypeChange(e.target.value)}
+                options={[
+                  { value: '', label: t('patient_profile.all_types') },
+                  ...(timeline?.types ?? []).map((type) => ({ value: type, label: t(`patient_profile.type_${type}`, { defaultValue: type }) })),
+                ]}
+              />
+            }
+          >
             <div className="md:col-span-2">
-              <h3 className="mb-ds-4 border-b border-border pb-ds-2 text-md font-semibold text-text">{t('patient_profile.recent_appointments')}</h3>
-              {!patient.appointments?.length ? (
-                <EmptyState icon={<CalendarX2 />} title={t('patient_profile.no_appointments')} className="py-ds-6" />
+              {!timeline?.items.length ? (
+                <EmptyState icon={<Calendar />} title={t('patient_profile.no_timeline')} className="py-ds-6" />
               ) : (
                 <Timeline>
-                  {patient.appointments.map((apt) => (
-                    <TimelineItem key={apt.id} marker={markerFor(apt.status)} date={new Date(apt.date).toLocaleDateString()} title={apt.type.replace('_', ' ').toUpperCase()}>
-                      <span dir="ltr">
-                        {apt.start_time} - {apt.end_time}
-                      </span>
-                      <Badge className="ms-ds-2" variant={markerFor(apt.status) === 'danger' ? 'danger' : markerFor(apt.status) === 'success' ? 'success' : 'info'}>
-                        {apt.status}
-                      </Badge>
-                    </TimelineItem>
-                  ))}
+                  {timeline.items.map((item) => {
+                    const marker = markerFor(item.status);
+                    return (
+                      <TimelineItem key={item.id} marker={marker} date={dateFmt(item.date)} title={t(item.title_key, item.title_params ?? {})}>
+                        {item.description && <span>{item.description}</span>}
+                        <Badge className="ms-ds-2" variant={badgeVariant(marker)}>
+                          {item.status}
+                        </Badge>
+                      </TimelineItem>
+                    );
+                  })}
                 </Timeline>
               )}
             </div>

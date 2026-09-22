@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -6,6 +7,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import * as appointmentsApi from '../api/appointments';
 import * as providersApi from '../api/providers';
 import * as branchesApi from '../api/branches';
+import type * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import { Alert, Badge, Button, Card, Input, PageHeader, Select, Skeleton, useToast } from '../components/ui';
 import CalendarGrid, { STATUS_VARIANT, toMinutes } from '../components/appointments/CalendarGrid';
@@ -25,6 +27,8 @@ export default function Appointments() {
   const { user } = useAuth();
   const { can, roles } = usePermissions();
   const toast = useToast();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [view, setView] = useState<'day' | 'week'>('day');
   const [date, setDate] = useState(today());
   const [groupBy, setGroupBy] = useState<'provider' | 'room'>('provider');
@@ -35,8 +39,16 @@ export default function Appointments() {
   const [data, setData] = useState<appointmentsApi.CalendarData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [booking, setBooking] = useState<{ open: boolean; initial?: { date?: string; start_time?: string; provider_id?: string } }>({ open: false });
+  const [booking, setBooking] = useState<{ open: boolean; initial?: { date?: string; start_time?: string; provider_id?: string; patient?: patientsApi.Patient } }>({ open: false });
   const [selected, setSelected] = useState<appointmentsApi.Appointment | null>(null);
+
+  useEffect(() => {
+    const bookPatient = (location.state as { bookPatient?: patientsApi.Patient } | null)?.bookPatient;
+    if (!bookPatient) return;
+    setBooking({ open: true, initial: { patient: bookPatient } });
+    navigate(location.pathname, { replace: true, state: null });
+    // Intentionally run once on mount to consume router state.
+  }, [location.pathname, location.state, navigate]);
 
   const isProviderOnly = roles.includes('doctor') || roles.includes('assistant');
 

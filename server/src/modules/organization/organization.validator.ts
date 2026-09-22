@@ -17,6 +17,7 @@ const OPTIONAL_FIELDS = [
   enumIn('locale', ['en', 'ar']),
   enumIn('status', ORGANIZATION_STATUSES),
   optionalString('subscription_plan', 50),
+  body('patient_number_prefix').optional({ values: 'null' }).matches(/^[A-Z0-9]{1,5}-$/).withMessage(msg('validation.invalid_value', 'patient_number_prefix')),
 ];
 
 export const validateCreateOrganization = [requiredString('name', 255), ...OPTIONAL_FIELDS];

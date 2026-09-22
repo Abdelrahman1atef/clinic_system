@@ -47,6 +47,11 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 
 - The `git` extension creates the `NNN-short-name` branch on `/speckit-specify`; the spec lives in
   `specs/NNN-short-name/`. Hotfixes use `bugfix/<slug>`.
+- **When `/speckit-implement` finishes a feature** (all tasks `[X]`, server + client tests/lint/build
+  green, docs polished per the checklist below): commit the work, then merge the feature branch into
+  `master` with `git merge --no-ff` and push both `master` and the feature branch — no pull requests
+  (owner decision 2026-09-21, see `docs/status-report.md`). Do this automatically as the last step of
+  finishing a feature; don't leave a finished feature sitting unmerged on its branch.
 - Every `/speckit-specify` prompt **must cite the spec section(s)** and the `phases.md` items.
 - `/speckit-constitution` amends `.specify/memory/constitution.md` (semantic versioning).
 - Helper scripts are PowerShell: `.specify/scripts/powershell/*.ps1`.
@@ -129,8 +134,9 @@ client/public/locales/{en,ar}/translation.json
 
 ## Known drift
 
-The constitution's *Known drift* list records the remaining deviations (patients §19 indexes → 008,
-free-text Service status → 013). Features 001 and 003–007 retired the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
+The constitution's *Known drift* list records the remaining deviations (free-text Service status →
+013, `Branch.code` uniqueness enforced in the service not the DB → 006). Features 001, 003–008 retired
+the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
 repositories, raw form tags, axios outside `api/client.ts`, `en`/`ar` divergence, non-snake_case
 tables, and any route whose behaviour deviates from the §20 matrix.
 

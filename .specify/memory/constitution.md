@@ -156,7 +156,7 @@ illustrative `.js` file names):
 Adding a runtime dependency MUST be justified in the feature plan's *Complexity Tracking* table.
 Runtime dependencies belong in `dependencies`, tooling in `devDependencies`.
 
-### Known drift (last reviewed 2026-09-21 — each is a backlog item, not a licence)
+### Known drift (last reviewed 2026-09-22 — each is a backlog item, not a licence)
 
 New features MUST comply fully and MUST NOT extend any of these deviations. Items retired by
 `001-foundation-hardening` on 2026-09-21: `db push`, missing repository layer, raw `res.json`,
@@ -178,9 +178,11 @@ missing `Branch.code` database constraint (spec §5).
 Items retired by `007-appointments` on 2026-09-22: free-text `Appointment` enums and the missing
 `appointments` §19 indexes.
 
-- The §19 indexes on `patients` are absent → 008.
+Items retired by `008-patient-timeline-duplicates` on 2026-09-22: the missing `patients` §19 indexes
+(incl. the GIN trigram name index) and row-count-derived `patient_number` (now a per-organisation
+`sequence_counters` table, atomic under concurrency).
+
 - `Service` status is still free text → 013.
-- `patient_number` is derived from a row count (not sequence-safe) → 008.
 - `Branch.code` uniqueness per organisation is enforced in the service, not by a DB constraint → 006.
 
 ## Development Workflow
@@ -231,4 +233,4 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.0.6 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-22
+**Version**: 1.0.7 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-22

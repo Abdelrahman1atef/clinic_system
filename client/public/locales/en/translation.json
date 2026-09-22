@@ -67,7 +67,9 @@
     "name": "Organization Name",
     "email": "Email Address",
     "phone": "Phone",
-    "saved": "Settings saved successfully"
+    "saved": "Settings saved successfully",
+    "patient_number_prefix": "Patient number prefix",
+    "patient_number_prefix_hint": "1-5 uppercase letters or digits, e.g. P-"
   },
   "login": {
     "title": "Sign in to your clinic",
@@ -89,7 +91,15 @@
     "last_visit": "Last Visit",
     "action": "Action",
     "view_profile": "View Profile",
-    "never": "Never"
+    "never": "Never",
+    "filter_gender": "Gender",
+    "filter_status": "Status",
+    "filter_tags": "Tags",
+    "filter_tags_placeholder": "e.g. vip, diabetic",
+    "all": "All",
+    "status_active": "Active",
+    "status_inactive": "Inactive",
+    "status_deceased": "Deceased"
   },
   "patient_profile": {
     "timeline": "Patient Timeline",
@@ -98,7 +108,27 @@
     "tags": "Tags",
     "no_tags": "No tags",
     "not_found": "Patient not found",
-    "na": "N/A"
+    "na": "N/A",
+    "alert_allergies": "Allergies",
+    "alert_chronic": "Chronic conditions",
+    "alert_medications": "Current medications",
+    "no_show_warning": "This patient has repeated no-shows.",
+    "total_billed": "Total billed",
+    "total_paid": "Total paid",
+    "outstanding": "Outstanding",
+    "last_visit": "Last visit",
+    "quick_actions": "Quick actions",
+    "book_appointment": "Book appointment",
+    "new_encounter": "New encounter",
+    "record_payment": "Record payment",
+    "coming_soon": "Coming with {{module}}",
+    "module_clinical": "clinical module",
+    "module_billing": "billing module",
+    "filter_type": "Filter by type",
+    "all_types": "All types",
+    "type_appointment": "Appointments",
+    "type_audit": "Activity",
+    "no_timeline": "No activity yet."
   },
   "appointments": {
     "title": "Appointments",
@@ -256,7 +286,17 @@
     "male": "Male",
     "female": "Female",
     "other": "Other",
-    "submit": "Register Patient"
+    "submit": "Register Patient",
+    "duplicate_warning": "Possible duplicate patients found:",
+    "emergency_contact": "Emergency contact",
+    "emergency_contact_name": "Contact name",
+    "emergency_contact_phone": "Contact phone",
+    "medical_info": "Medical information",
+    "allergies": "Allergies",
+    "chronic_conditions": "Chronic conditions",
+    "current_medications": "Current medications",
+    "tags": "Tags",
+    "list_hint": "Comma-separated"
   },
   "nav": {
     "main": "Main",
@@ -489,5 +529,16 @@
     "unavailable": "Not available",
     "slot_minutes": "Slot (min)",
     "saved": "Schedule saved"
+  },
+  "timeline": {
+    "appointment": "Appointment {{number}} at {{time}} ({{type}})",
+    "audit_create": "Record created",
+    "audit_read": "Record viewed",
+    "audit_update": "Record updated",
+    "audit_delete": "Record deleted",
+    "audit_login": "Signed in",
+    "audit_logout": "Signed out",
+    "audit_export": "Record exported",
+    "audit_print": "Record printed"
   }
 }

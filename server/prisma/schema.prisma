@@ -136,27 +136,30 @@ enum AuditAction {
 
 // Module 1: Organization & Branch
 model Organization {
-  id                String             @id @default(uuid()) @db.Uuid
-  name              String             @db.VarChar(255)
-  name_ar           String?            @db.VarChar(255)
-  logo              String?
-  email             String?
-  phone             String?
-  website           String?
-  tax_id            String?
-  license_number    String?
-  currency          String             @default("SAR")
-  timezone          String             @default("Asia/Riyadh")
-  locale            String             @default("ar")
-  status            OrganizationStatus @default(active)
-  subscription_plan String?
-  created_at        DateTime           @default(now())
-  updated_at        DateTime           @updatedAt
+  id                    String             @id @default(uuid()) @db.Uuid
+  name                  String             @db.VarChar(255)
+  name_ar               String?            @db.VarChar(255)
+  logo                  String?
+  email                 String?
+  phone                 String?
+  website               String?
+  tax_id                String?
+  license_number        String?
+  currency              String             @default("SAR")
+  timezone              String             @default("Asia/Riyadh")
+  locale                String             @default("ar")
+  status                OrganizationStatus @default(active)
+  subscription_plan     String?
+  /// Spec §7 rule 1: prefix of generated patient numbers (per organisation).
+  patient_number_prefix String             @default("P-") @db.VarChar(6)
+  created_at            DateTime           @default(now())
+  updated_at            DateTime           @updatedAt
 
-  branches   Branch[]
-  users      User[]
-  roles      Role[]
-  audit_logs AuditLog[]
+  branches          Branch[]
+  users             User[]
+  roles             Role[]
+  audit_logs        AuditLog[]
+  sequence_counters SequenceCounter[]
 
   @@map("organizations")
 }
@@ -396,6 +399,9 @@ model Patient {
   appointments     Appointment[]
   waitlist_entries WaitlistEntry[]
 
+  @@index([branch_id, status])
+  @@index([phone])
+  @@index([first_name(ops: raw("gin_trgm_ops")), last_name(ops: raw("gin_trgm_ops"))], type: Gin)
   @@map("patients")
 }
 
@@ -509,4 +515,18 @@ model AuditLog {
   @@index([user_id, created_at])
   @@index([organization_id, created_at])
   @@map("audit_logs")
+}
+
+/// Per-organisation, sequence-safe counters for human-readable numbers (spec §7 rule 1).
+model SequenceCounter {
+  organization_id String   @db.Uuid
+  name            String
+  value           Int      @default(0)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@id([organization_id, name])
+  @@map("sequence_counters")
 }
