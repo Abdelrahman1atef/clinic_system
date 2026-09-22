@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 import axios from 'axios';
 import api, { ApiError, SESSION_EXPIRED_EVENT, setTokenGetter } from '../../api/client';
 
@@ -17,7 +17,7 @@ const fail = (config: any, status: number, message: string) => {
 
 describe('silent refresh', () => {
   let refreshCalls: number;
-  let postSpy: ReturnType<typeof vi.spyOn>;
+  let postSpy: MockInstance<typeof axios.post>;
 
   beforeEach(() => {
     localStorage.clear();
