@@ -33,9 +33,9 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
         field: d.field,
         message: t ? t(d.key, { field: t(`fields.${d.field}`, { defaultValue: d.field }), ...(d.params ?? {}), defaultValue: d.key }) : d.key,
       }));
-      return errorResponse(res, err.status, err.messageKey, fields);
+      return errorResponse(res, err.status, err.messageKey, fields, err.params);
     }
-    return errorResponse(res, err.status, err.messageKey, err.details);
+    return errorResponse(res, err.status, err.messageKey, err.details, err.params);
   }
 
   if (err instanceof Prisma.PrismaClientKnownRequestError) {

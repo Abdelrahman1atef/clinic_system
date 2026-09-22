@@ -17,17 +17,17 @@ This document tracks the progress of the Clinic Management System project based 
 ## Phase 1 — Foundation (Estimated: 2-3 weeks)
 - [x] Initialize monorepo (server + client)
 - [x] PostgreSQL schema + migrations (core) — versioned Prisma migrations (`prisma migrate`), `db push` removed (feature 001)
-- [x] Redis connection — used by the audit queue (BullMQ) since feature 004; sessions/cache arrive with 005/007
+- [x] Redis connection — audit queue (004), refresh-token sessions, lockout counters and reset tokens (005); caching arrives with 007
 - [x] Express app scaffolding + middleware
 - [x] Organization & Branch CRUD — layered with validators (feature 001); every route guarded per §20 and `POST /organizations` re-opened for owners, provisioning the six system roles (feature 003); bootstrap via `npm run seed`
 - [x] Users & Roles CRUD — permissions / role_permissions / user_roles tables, `PUT /users/:id/roles`, `PUT /roles/:id/permissions`, `GET /permissions`, six system roles per organisation, owner safety rails (feature 003)
-- [x] Authentication logic (JWT) — ⚠️ access token only; `/refresh`, `/logout`, `/forgot-password`, `/reset-password` are stubs returning a message; no lockout
+- [x] Authentication logic (JWT) — 15-min access token + 7-day opaque refresh token in Redis with rotation and per-user revocation; `/refresh`, `/logout` (single/all), `/forgot-password` (single-use 60-min link by email), `/reset-password`; lockout after 5 failures for 15 min (423); client silent refresh + API-backed sign-out (feature 005)
 - [x] Permission middleware (RBAC) — `requirePermission(resource, action)` resolves grants from the DB on every request (401 inactive / 403 no grant / scope qualifier exposed); spec §20 replayed by a data-driven test for all six roles; roles in the JWT (feature 003)
 - [x] Audit log middleware — immutable `audit_logs` (DB trigger), automatic capture of writes/login/logout/sensitive reads with before/after diffs (never passwords), BullMQ queue + in-process worker with direct-write fallback, Winston logger, `GET /audit-logs*` for Owner/Admin, admin *Audit log* page with filters/pagination/diffs (feature 004)
 - [x] Error handling & validation framework — validators on every write endpoint, `AppError` + global handler, all responses through the envelope (feature 001)
 - [x] React app scaffolding
 - [x] UI layout & routing skeleton — 264px sidebar + 64px header shell (`layout/AppShell`), auth ticket card, RTL/LTR mirroring (feature 002)
-- [x] Login / Auth pages — ⚠️ login only; no forgot/reset-password pages
+- [x] Login / Auth pages — login, forgot-password and reset-password pages on the auth ticket layout; session-expired notice (feature 005)
 - [x] Admin — Organization settings
 - [x] Admin — User management UI — role picker on create, role badges, *Edit roles* dialog; new *Roles & permissions* page with an editable resource × action matrix; permission-aware navigation (feature 003)
 - [ ] Admin — Rooms, Working Hours, Holidays — NOT IMPLEMENTED (Prisma models exist, no API/UI)
@@ -35,7 +35,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Design system components — full kit on Tailwind 4 `@theme` tokens (project blue, Cairo): Button, Input, Select, Textarea, Toggle, FormField, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar, Modal, Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton; gallery at `/dev/gallery`; guards: no raw tags, token-only styling, gallery coverage (feature 002)
 - [x] Standardized API response wrapper — enforced by an architecture test; shared axios client on the frontend (feature 001)
 - [x] Error Boundary + global error guards
-- [x] Test harness (Jest + Supertest / Vitest + RTL) — 23 server suites / 264 tests, 27 client files / 116 tests; isolated `clinic_system_test` DB + per-env audit queue (feature 001/004)
+- [x] Test harness (Jest + Supertest / Vitest + RTL) — 26 server suites / 275 tests, 29 client files / 126 tests; isolated `clinic_system_test` DB + Redis DB 1 (features 001/004/005)
 - [x] Spec-Driven Development tooling (GitHub Spec Kit) — installed 2026-09-20 (constitution v1.0.0, `specs/README.md` backlog)
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)

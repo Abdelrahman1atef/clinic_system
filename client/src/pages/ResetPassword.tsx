@@ -1,0 +1,89 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import * as authApi from '../api/auth';
+import { useFieldErrors } from '../hooks/useFieldErrors';
+import AuthLayout from '../layout/AuthLayout';
+import { Alert, Button, Input } from '../components/ui';
+
+/** Spec §6 reset-password: token from the emailed link, new password meeting rule 7. */
+export default function ResetPassword() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const token = params.get('token') ?? '';
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [mismatch, setMismatch] = useState<string | undefined>();
+  const [loading, setLoading] = useState(false);
+  const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    reset();
+    if (password !== confirm) {
+      setMismatch(t('auth.passwords_mismatch'));
+      return;
+    }
+    setMismatch(undefined);
+    setLoading(true);
+    try {
+      await authApi.resetPassword(token, password);
+      navigate('/login', { replace: true, state: { notice: t('auth.reset_success') } });
+    } catch (err) {
+      setFromError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <AuthLayout
+      title={t('auth.reset_title')}
+      footer={
+        <Link to="/login" className="text-primary hover:underline">
+          {t('auth.back_to_login')}
+        </Link>
+      }
+    >
+      {!token ? (
+        <Alert variant="error">{t('auth.invalid_link')}</Alert>
+      ) : (
+        <form className="space-y-ds-5" onSubmit={handleSubmit} noValidate>
+          <p className="text-md text-text-secondary">{t('auth.reset_hint')}</p>
+          {banner && <Alert variant="error">{banner}</Alert>}
+          <Input
+            type="password"
+            name="newPassword"
+            required
+            dir="ltr"
+            label={t('auth.new_password')}
+            value={password}
+            error={fieldErrors.newPassword}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              clearField('newPassword');
+              setMismatch(undefined);
+            }}
+          />
+          <Input
+            type="password"
+            name="confirmPassword"
+            required
+            dir="ltr"
+            label={t('auth.confirm_password')}
+            value={confirm}
+            error={mismatch}
+            onChange={(e) => {
+              setConfirm(e.target.value);
+              setMismatch(undefined);
+            }}
+          />
+          <Button type="submit" isLoading={loading} className="w-full">
+            {t('auth.reset_button')}
+          </Button>
+        </form>
+      )}
+    </AuthLayout>
+  );
+}

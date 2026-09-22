@@ -14,8 +14,8 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const sections = visibleSections(canAny);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/login');
   };
 

@@ -7,13 +7,16 @@ export class AppError extends Error {
   public readonly status: number;
   public readonly messageKey: string;
   public readonly details?: unknown;
+  /** Interpolation values for the translated message (e.g. remaining lock minutes). */
+  public readonly params?: Record<string, string | number>;
 
-  constructor(status: number, messageKey: string, details?: unknown) {
+  constructor(status: number, messageKey: string, details?: unknown, params?: Record<string, string | number>) {
     super(messageKey);
     this.name = 'AppError';
     this.status = status;
     this.messageKey = messageKey;
     this.details = details;
+    this.params = params;
   }
 }
 

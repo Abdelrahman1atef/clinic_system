@@ -1,0 +1,108 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route } from 'react-router-dom';
+import ForgotPassword from '../../pages/ForgotPassword';
+import ResetPassword from '../../pages/ResetPassword';
+import Login from '../../pages/Login';
+import * as authApi from '../../api/auth';
+import { renderAnonymous } from '../render';
+import { makeApiError } from '../mocks/api';
+import { switchLanguage } from '../setup';
+
+vi.mock('../../api/auth');
+
+describe('<ForgotPassword>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(authApi.forgotPassword).mockReset();
+  });
+
+  it('submits the email and shows the neutral confirmation', async () => {
+    vi.mocked(authApi.forgotPassword).mockResolvedValue();
+    renderAnonymous(<ForgotPassword />, '/forgot-password');
+    expect(screen.getByRole('heading', { name: 'Reset your password' })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Email address/), 'someone@clinic.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+    await waitFor(() => expect(authApi.forgotPassword).toHaveBeenCalledWith('someone@clinic.com'));
+    expect(await screen.findByRole('status')).toHaveTextContent(/reset link is on its way/);
+    expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/login');
+  });
+
+  it('shows a field error for an invalid email', async () => {
+    vi.mocked(authApi.forgotPassword).mockRejectedValue(makeApiError(400, 'Validation failed', { email: 'Email must be a valid email address' }));
+    renderAnonymous(<ForgotPassword />, '/forgot-password');
+    await userEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+    expect(await screen.findByText('Email must be a valid email address')).toBeInTheDocument();
+  });
+});
+
+describe('<ResetPassword>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(authApi.resetPassword).mockReset();
+  });
+
+  it('requires matching passwords, then submits the token and routes to login with a notice', async () => {
+    vi.mocked(authApi.resetPassword).mockResolvedValue();
+    localStorage.clear();
+    const { container } = renderAnonymous(<ResetPassword />, '/reset-password?token=abc123');
+    expect(container).toBeTruthy();
+    await userEvent.type(screen.getByLabelText(/^New password/), 'Strong123');
+    await userEvent.type(screen.getByLabelText(/Confirm new password/), 'Strong124');
+    await userEvent.click(screen.getByRole('button', { name: 'Set new password' }));
+    expect(await screen.findByText('The two passwords do not match')).toBeInTheDocument();
+    expect(authApi.resetPassword).not.toHaveBeenCalled();
+
+    await userEvent.clear(screen.getByLabelText(/Confirm new password/));
+    await userEvent.type(screen.getByLabelText(/Confirm new password/), 'Strong123');
+    await userEvent.click(screen.getByRole('button', { name: 'Set new password' }));
+    await waitFor(() => expect(authApi.resetPassword).toHaveBeenCalledWith('abc123', 'Strong123'));
+  });
+
+  it('explains an invalid link when the token is missing and shows server errors', async () => {
+    renderAnonymous(<ResetPassword />, '/reset-password');
+    expect(screen.getByRole('alert')).toHaveTextContent(/This reset link is invalid/);
+    localStorage.clear();
+
+    vi.mocked(authApi.resetPassword).mockRejectedValue(makeApiError(400, 'The password reset link is invalid or has expired'));
+    renderAnonymous(<ResetPassword />, '/reset-password?token=expired');
+    await userEvent.type(screen.getAllByLabelText(/^New password/)[0], 'Strong123');
+    await userEvent.type(screen.getAllByLabelText(/Confirm new password/)[0], 'Strong123');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Set new password' })[0]);
+    expect(await screen.findByText('The password reset link is invalid or has expired')).toBeInTheDocument();
+  });
+
+  it('renders in Arabic', async () => {
+    await switchLanguage('ar');
+    renderAnonymous(<ResetPassword />, '/reset-password?token=abc');
+    expect(screen.getByRole('heading', { name: 'اختر كلمة مرور جديدة' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'تعيين كلمة المرور الجديدة' })).toBeInTheDocument();
+  });
+});
+
+describe('<Login> after a reset', () => {
+  it('shows the notice passed through navigation state', async () => {
+    await switchLanguage('en');
+    localStorage.clear();
+    vi.mocked(authApi.resetPassword).mockResolvedValue();
+    const { render } = await import('@testing-library/react');
+    const { MemoryRouter, Routes } = await import('react-router-dom');
+    const { AuthProvider } = await import('../../context/AuthContext');
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/reset-password?token=abc']}>
+          <Routes>
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/login" element={<Login />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    );
+    await userEvent.type(screen.getByLabelText(/^New password/), 'Strong123');
+    await userEvent.type(screen.getByLabelText(/Confirm new password/), 'Strong123');
+    await userEvent.click(screen.getByRole('button', { name: 'Set new password' }));
+    expect(await screen.findByText(/Your password was reset/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  });
+});
