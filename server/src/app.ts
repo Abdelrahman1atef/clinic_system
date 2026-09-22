@@ -17,6 +17,9 @@ import auditRoutes from './modules/audit/audit.routes';
 import roomRoutes, { branchRoomRoutes } from './modules/room/room.routes';
 import workingHoursRoutes, { branchWorkingHoursRoutes } from './modules/working-hours/working-hours.routes';
 import holidayRoutes, { branchHolidayRoutes } from './modules/holiday/holiday.routes';
+import appointmentRoutes from './modules/appointment/appointment.routes';
+import waitlistRoutes from './modules/waitlist/waitlist.routes';
+import providerRoutes from './modules/provider/provider.routes';
 
 const app = express();
 
@@ -42,6 +45,9 @@ app.use('/api/v1/branches', branchRoutes);
 app.use('/api/v1/rooms', roomRoutes);
 app.use('/api/v1/working-hours', workingHoursRoutes);
 app.use('/api/v1/holidays', holidayRoutes);
+app.use('/api/v1/appointments', appointmentRoutes);
+app.use('/api/v1/waitlist', waitlistRoutes);
+app.use('/api/v1/providers', providerRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/roles', roleRoutes);
 app.use('/api/v1/permissions', permissionRoutes);

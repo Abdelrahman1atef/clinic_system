@@ -6,7 +6,7 @@ import {
   BLOOD_TYPE_TO_ENUM, BLOOD_TYPE_TO_LITERAL, BloodTypeLiteral, PATIENT_CREATE_FIELDS, PATIENT_UPDATABLE_FIELDS,
 } from './patient.constants';
 
-type PatientRecord = { blood_type: $Enums.BloodType | null } & Record<string, unknown>;
+type PatientRecord = { blood_type: $Enums.BloodType | null; no_show_count?: number } & Record<string, unknown>;
 
 /** API ⇄ DB mapping for blood types: the API speaks spec literals ("O-"), Prisma speaks identifiers ("O_NEG"). */
 const toDb = (data: Record<string, unknown>) => {
@@ -16,9 +16,13 @@ const toDb = (data: Record<string, unknown>) => {
   return data;
 };
 
+/** Spec §21 appointment edge case 4: three or more no-shows flag the patient for the front desk. */
+const NO_SHOW_FLAG_THRESHOLD = 3;
+
 export const serialize = <T extends PatientRecord>(patient: T) => ({
   ...patient,
   blood_type: patient.blood_type ? BLOOD_TYPE_TO_LITERAL[patient.blood_type] : patient.blood_type,
+  no_show_flag: typeof patient.no_show_count === 'number' && patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD,
 });
 
 export const createPatient = async (body: Record<string, unknown>, created_by: string) => {
