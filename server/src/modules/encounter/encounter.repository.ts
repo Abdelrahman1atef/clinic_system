@@ -1,0 +1,126 @@
+import { Prisma } from '@prisma/client';
+import prisma from '../../config/db';
+import { nextSequence } from '../../shared/sequence';
+import { ENCOUNTER_NUMBER_PREFIX, ENCOUNTER_NUMBER_WIDTH } from './encounter.constants';
+
+const PATIENT_SUMMARY_SELECT = {
+  id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true,
+  date_of_birth: true, gender: true, phone: true, no_show_count: true,
+  allergies: true, chronic_conditions: true, current_medications: true,
+} as const;
+
+const PROVIDER_SELECT = { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, is_provider: true } as const;
+
+const APPOINTMENT_SELECT = { id: true, appointment_number: true, status: true, date: true, start_time: true } as const;
+
+export const LIST_INCLUDE = {
+  patient: { select: { id: true, patient_number: true, first_name: true, last_name: true } },
+  provider: { select: { id: true, first_name: true, last_name: true } },
+  appointment: { select: { id: true, appointment_number: true } },
+} as const;
+
+export const DETAIL_INCLUDE = {
+  patient: { select: PATIENT_SUMMARY_SELECT },
+  provider: { select: PROVIDER_SELECT },
+  appointment: { select: APPOINTMENT_SELECT },
+  diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const } },
+  procedures: { orderBy: { created_at: 'asc' as const }, include: { provider: { select: { id: true, first_name: true, last_name: true } } } },
+} as const;
+
+export const create = (data: Prisma.EncounterUncheckedCreateInput) => prisma.encounter.create({ data, include: DETAIL_INCLUDE });
+
+export const findById = (id: string, organization_id: string) =>
+  prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, include: DETAIL_INCLUDE });
+
+export const findByIdRaw = (id: string, organization_id: string) => prisma.encounter.findFirst({ where: { id, branch: { organization_id } } });
+
+export const findActiveByAppointment = (appointment_id: string) =>
+  prisma.encounter.findFirst({ where: { appointment_id, status: { not: 'cancelled' } } });
+
+export interface ListFilters {
+  branch_id: string;
+  organization_id: string;
+  patient_id?: string;
+  provider_id?: string;
+  status?: Prisma.EncounterWhereInput['status'];
+  from?: Date;
+  to?: Date;
+}
+
+const whereOf = (f: ListFilters): Prisma.EncounterWhereInput => ({
+  branch_id: f.branch_id,
+  branch: { organization_id: f.organization_id },
+  ...(f.patient_id ? { patient_id: f.patient_id } : {}),
+  ...(f.provider_id ? { provider_id: f.provider_id } : {}),
+  ...(f.status ? { status: f.status } : {}),
+  ...(f.from || f.to ? { encounter_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
+});
+
+export const findMany = (filters: ListFilters, skip: number, take: number) =>
+  prisma.encounter.findMany({
+    where: whereOf(filters),
+    include: { ...LIST_INCLUDE, _count: { select: { diagnoses: true, procedures: true } } },
+    orderBy: [{ encounter_date: 'desc' }, { created_at: 'desc' }],
+    skip,
+    take,
+  });
+
+export const count = (filters: ListFilters) => prisma.encounter.count({ where: whereOf(filters) });
+
+export const update = (id: string, data: Prisma.EncounterUncheckedUpdateInput) =>
+  prisma.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
+
+export const nextEncounterNumber = async (organization_id: string): Promise<string> => {
+  const value = await nextSequence(organization_id, 'encounters');
+  return `${ENCOUNTER_NUMBER_PREFIX}${String(value).padStart(ENCOUNTER_NUMBER_WIDTH, '0')}`;
+};
+
+export const setPatientLastVisit = (patient_id: string, date: Date) =>
+  prisma.patient.update({ where: { id: patient_id }, data: { last_visit_date: date } });
+
+export const findPatient = (id: string, organization_id: string) =>
+  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true } });
+
+export const findProvider = (id: string, organization_id: string) =>
+  prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, is_provider: true, status: true, branch_id: true } });
+
+// ---- diagnoses ----------------------------------------------------------------------------------
+
+export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) => prisma.diagnosis.create({ data });
+
+export const findDiagnosisById = (id: string) => prisma.diagnosis.findFirst({ where: { id, deleted_at: null } });
+
+export const findDiagnosesByEncounter = (encounter_id: string) =>
+  prisma.diagnosis.findMany({ where: { encounter_id, deleted_at: null }, orderBy: { created_at: 'asc' } });
+
+export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdateInput) => prisma.diagnosis.update({ where: { id }, data });
+
+export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
+
+// ---- procedures -----------------------------------------------------------------------------------
+
+export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>
+  prisma.procedure.create({ data, include: { provider: { select: { id: true, first_name: true, last_name: true } } } });
+
+export const findProcedureById = (id: string) => prisma.procedure.findUnique({ where: { id } });
+
+export const findProceduresByEncounter = (encounter_id: string) =>
+  prisma.procedure.findMany({
+    where: { encounter_id },
+    orderBy: { created_at: 'asc' },
+    include: { provider: { select: { id: true, first_name: true, last_name: true } } },
+  });
+
+export const updateProcedure = (id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>
+  prisma.procedure.update({ where: { id }, data, include: { provider: { select: { id: true, first_name: true, last_name: true } } } });
+
+export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id } });
+
+/** Spec §9 research R7: the rows the patient-timeline source needs, newest first. */
+export const findForTimeline = (patient_id: string) =>
+  prisma.encounter.findMany({
+    where: { patient_id },
+    orderBy: { encounter_date: 'desc' },
+    take: 100,
+    include: { diagnoses: { where: { deleted_at: null }, select: { name: true } }, procedures: { select: { name: true } } },
+  });

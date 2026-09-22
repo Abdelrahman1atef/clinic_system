@@ -394,6 +394,35 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
   return serialize(updated);
 };
 
+/**
+ * Spec §9 research R2: a narrow transition used only by the encounter service — opening a visit moves
+ * a `checked_in` appointment to `in_progress`, completing it moves an `in_progress` appointment to
+ * `completed`. Not a public endpoint: the user-facing `TRANSITIONS` map and `transition()` stay untouched.
+ */
+export interface EncounterTransitionResult {
+  appointment: AppointmentRow | null;
+  applied: boolean;
+}
+
+export const applyEncounterTransition = async (appointment_id: string, to: 'in_progress' | 'completed', actor: Actor): Promise<EncounterTransitionResult> => {
+  const existing = await repo.findById(appointment_id, actor.organization_id);
+  if (!existing) return { appointment: null, applied: false };
+  if (existing.status === to) return { appointment: existing, applied: true };
+
+  const sourceOk = to === 'in_progress' ? ['checked_in', 'completed'].includes(existing.status) : existing.status === 'in_progress';
+  if (!sourceOk) return { appointment: existing, applied: false };
+
+  const data: Prisma.AppointmentUncheckedUpdateInput = { status: to };
+  if (to === 'in_progress') {
+    data.check_in_time = existing.check_in_time ?? new Date();
+    data.check_out_time = null;
+  }
+  if (to === 'completed') data.check_out_time = new Date();
+  const updated = await repo.update(appointment_id, data);
+  await invalidate(existing.branch_id, existing.patient_id);
+  return { appointment: updated, applied: true };
+};
+
 /** Spec §8 rule 8: reschedule = cancel the old one + create a new one linked via rescheduled_from. */
 export const reschedule = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await getAppointment(id, actor, scope);

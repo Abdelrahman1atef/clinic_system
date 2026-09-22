@@ -122,6 +122,29 @@ enum WaitlistStatus {
   expired
 }
 
+/// Spec §9 Module 5 — Encounter enums
+enum EncounterStatus {
+  in_progress
+  completed
+  cancelled
+}
+
+enum DiagnosisType {
+  primary
+  secondary
+}
+
+enum DiagnosisSeverity {
+  mild
+  moderate
+  severe
+}
+
+enum ProcedureStatus {
+  completed
+  cancelled
+}
+
 /// Spec §17 AuditLog.action
 enum AuditAction {
   create
@@ -192,6 +215,7 @@ model Branch {
   audit_logs         AuditLog[]
   provider_schedules ProviderSchedule[]
   waitlist_entries   WaitlistEntry[]
+  encounters         Encounter[]
 
   @@unique([organization_id, code])
   @@map("branches")
@@ -224,6 +248,9 @@ model User {
   audit_logs         AuditLog[]
   provider_schedules ProviderSchedule[]
   waitlist_entries   WaitlistEntry[]    @relation("WaitlistProvider")
+  encounters         Encounter[]        @relation("EncounterProvider")
+  encounters_created Encounter[]        @relation("EncounterCreatedBy")
+  procedures         Procedure[]
 
   @@map("users")
 }
@@ -352,6 +379,7 @@ model Service {
   branch           Branch          @relation(fields: [branch_id], references: [id])
   appointments     Appointment[]
   waitlist_entries WaitlistEntry[]
+  procedures       Procedure[]
 
   @@map("services")
 }
@@ -398,6 +426,9 @@ model Patient {
   branch           Branch          @relation(fields: [branch_id], references: [id])
   appointments     Appointment[]
   waitlist_entries WaitlistEntry[]
+  encounters       Encounter[]
+  diagnoses        Diagnosis[]
+  procedures       Procedure[]
 
   @@index([branch_id, status])
   @@index([phone])
@@ -441,6 +472,7 @@ model Appointment {
   service     Service?      @relation(fields: [service_id], references: [id])
   rescheduled Appointment?  @relation("Reschedule", fields: [rescheduled_from], references: [id])
   reschedules Appointment[] @relation("Reschedule")
+  encounters  Encounter[]
 
   @@index([branch_id, date, status])
   @@index([provider_id, date])
@@ -490,6 +522,104 @@ model WaitlistEntry {
 
   @@index([branch_id, status])
   @@map("waitlist_entries")
+}
+
+/// Spec §9 Module 5 — Encounter (visit). No hard delete: cancelled, never removed (constitution VIII).
+/// "One active encounter per appointment" is enforced by a hand-written partial unique index
+/// (`encounters_appointment_active`, WHERE status <> 'cancelled') — see migration 20260923090000_encounters.
+model Encounter {
+  id                String          @id @default(uuid()) @db.Uuid
+  branch_id         String          @db.Uuid
+  appointment_id    String?         @db.Uuid
+  patient_id        String          @db.Uuid
+  provider_id       String          @db.Uuid
+  encounter_number  String          @unique
+  encounter_date    DateTime        @db.Date
+  start_time        DateTime        @default(now())
+  end_time          DateTime?
+  chief_complaint   String?         @db.Text
+  clinical_notes    String?         @db.Text
+  examination_notes String?         @db.Text
+  follow_up_needed  Boolean         @default(false)
+  follow_up_date    DateTime?       @db.Date
+  follow_up_notes   String?         @db.Text
+  status            EncounterStatus @default(in_progress)
+  cancel_reason     String?         @db.VarChar(500)
+  created_by        String          @db.Uuid
+  created_at        DateTime        @default(now())
+  updated_at        DateTime        @updatedAt
+
+  branch      Branch      @relation(fields: [branch_id], references: [id])
+  appointment Appointment? @relation(fields: [appointment_id], references: [id])
+  patient     Patient     @relation(fields: [patient_id], references: [id])
+  provider    User        @relation("EncounterProvider", fields: [provider_id], references: [id])
+  creator     User        @relation("EncounterCreatedBy", fields: [created_by], references: [id])
+  diagnoses   Diagnosis[]
+  procedures  Procedure[]
+
+  @@index([patient_id, encounter_date])
+  @@index([branch_id, encounter_date])
+  @@index([provider_id, status])
+  @@index([appointment_id])
+  @@map("encounters")
+}
+
+/// Spec §9 rule 5: diagnoses are denormalised onto the patient for easy history reads.
+model Diagnosis {
+  id           String             @id @default(uuid()) @db.Uuid
+  encounter_id String             @db.Uuid
+  patient_id   String             @db.Uuid
+  code         String?            @db.VarChar(32)
+  name         String             @db.VarChar(255)
+  description  String?            @db.Text
+  type         DiagnosisType      @default(secondary)
+  severity     DiagnosisSeverity?
+  notes        String?            @db.Text
+  deleted_at   DateTime?
+  created_at   DateTime           @default(now())
+  updated_at   DateTime           @updatedAt
+
+  encounter Encounter @relation(fields: [encounter_id], references: [id])
+  patient   Patient   @relation(fields: [patient_id], references: [id])
+
+  @@index([encounter_id])
+  @@index([patient_id])
+  @@map("diagnoses")
+}
+
+/// Spec §9 rule 6: price snapshot at insert time. `treatment_plan_id`/`planned_procedure_id` are plain
+/// uuid columns reserved for 011 — no FK yet.
+model Procedure {
+  id                    String          @id @default(uuid()) @db.Uuid
+  encounter_id          String          @db.Uuid
+  patient_id            String          @db.Uuid
+  service_id            String?         @db.Uuid
+  provider_id           String          @db.Uuid
+  treatment_plan_id     String?         @db.Uuid
+  planned_procedure_id  String?         @db.Uuid
+  name                  String          @db.VarChar(255)
+  description           String?         @db.Text
+  tooth_number          Int?
+  tooth_surface         String[]
+  quantity              Int             @default(1)
+  unit_price            Decimal         @db.Decimal(10, 2)
+  discount              Decimal         @default(0.00) @db.Decimal(10, 2)
+  total_price           Decimal         @db.Decimal(10, 2)
+  status                ProcedureStatus @default(completed)
+  notes                 String?         @db.Text
+  performed_at          DateTime        @default(now())
+  created_at            DateTime        @default(now())
+  updated_at            DateTime        @updatedAt
+
+  encounter Encounter @relation(fields: [encounter_id], references: [id])
+  patient   Patient   @relation(fields: [patient_id], references: [id])
+  service   Service?  @relation(fields: [service_id], references: [id])
+  provider  User      @relation(fields: [provider_id], references: [id])
+
+  @@index([encounter_id])
+  @@index([patient_id])
+  @@index([service_id])
+  @@map("procedures")
 }
 
 /// Spec §17 Module 13 — immutable (DB trigger refuses UPDATE/DELETE, see migration 20260921150000_audit_logs).

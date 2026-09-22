@@ -56,7 +56,18 @@
     "stale_update": "تم تعديل هذا الموعد من قبل شخص آخر — أعد التحميل وحاول مجددًا",
     "waitlist_not_found": "سجل قائمة الانتظار غير موجود",
     "schedule_outside_hours": "يجب أن يكون الجدول ضمن ساعات عمل الفرع",
-    "minor_emergency_contact": "جهة اتصال للطوارئ مطلوبة للمرضى دون 18 عامًا"
+    "minor_emergency_contact": "جهة اتصال للطوارئ مطلوبة للمرضى دون 18 عامًا",
+    "encounter_not_found": "الزيارة غير موجودة",
+    "diagnosis_not_found": "التشخيص غير موجود",
+    "procedure_not_found": "الإجراء غير موجود",
+    "appointment_not_ready": "يجب أن يكون الموعد قد تم تسجيل الوصول له أو قيد التنفيذ لبدء الزيارة",
+    "appointment_patient_mismatch": "المريض لا يتطابق مع الموعد",
+    "encounter_exists": "توجد زيارة نشطة لهذا الموعد بالفعل",
+    "encounter_not_editable": "يمكن تعديل الزيارة قيد التنفيذ فقط",
+    "encounter_empty": "سجّل الشكوى أو ملاحظة أو تشخيصًا أو إجراءً واحدًا على الأقل قبل الإكمال",
+    "providers_only": "هذا الإجراء متاح لمقدمي الخدمة فقط",
+    "discount_exceeds_total": "لا يمكن أن يتجاوز الخصم إجمالي الإجراء",
+    "invalid_encounter_transition": "لا يمكن التحول من {{from}} إلى {{to}}"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -99,6 +110,16 @@
     "waitlist_added": "تمت الإضافة إلى قائمة الانتظار",
     "waitlist_updated": "تم تحديث سجل قائمة الانتظار",
     "waitlist_removed": "تمت الإزالة من قائمة الانتظار",
+    "encounter_created": "تم بدء الزيارة",
+    "encounter_updated": "تم تحديث الزيارة",
+    "encounter_completed": "تم إكمال الزيارة",
+    "encounter_cancelled": "تم إلغاء الزيارة",
+    "encounter_reopened": "تم إعادة فتح الزيارة",
+    "diagnosis_added": "تمت إضافة التشخيص",
+    "diagnosis_updated": "تم تحديث التشخيص",
+    "diagnosis_removed": "تم حذف التشخيص",
+    "procedure_added": "تمت إضافة الإجراء",
+    "procedure_updated": "تم تحديث الإجراء",
     "schedule_updated": "تم حفظ الجدول"
   },
   "validation": {
@@ -217,7 +238,16 @@
     "types": "أنواع السجل",
     "min_age": "الحد الأدنى للعمر",
     "max_age": "الحد الأقصى للعمر",
-    "patient_number_prefix": "بادئة رقم المريض"
+    "patient_number_prefix": "بادئة رقم المريض",
+    "clinical_notes": "الملاحظات السريرية",
+    "examination_notes": "ملاحظات الفحص",
+    "follow_up_date": "تاريخ المتابعة",
+    "quantity": "الكمية",
+    "unit_price": "سعر الوحدة",
+    "discount": "الخصم",
+    "tooth_number": "رقم السن",
+    "tooth_surface": "سطح السن",
+    "severity": "الشدة"
   },
   "mail": {
     "reset_subject": "إعادة تعيين كلمة المرور",
