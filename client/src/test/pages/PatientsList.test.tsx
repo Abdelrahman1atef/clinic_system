@@ -10,44 +10,56 @@ vi.mock('../../api/patients');
 
 const sara: patientsApi.Patient = { id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active' };
 
+const page = (items: patientsApi.Patient[], total = items.length): patientsApi.Page<patientsApi.Patient> => ({ items, total, skip: 0, take: 20 });
+
 describe('<PatientsList>', () => {
   beforeEach(() => {
-    vi.mocked(patientsApi.list).mockReset();
-    vi.mocked(patientsApi.search).mockReset();
+    vi.mocked(patientsApi.advancedSearch).mockReset();
   });
 
   it('lists patients for the current branch', async () => {
-    vi.mocked(patientsApi.list).mockResolvedValue([sara]);
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
     expect(await screen.findByText('P-00001')).toBeInTheDocument();
-    expect(patientsApi.list).toHaveBeenCalledWith({ branch_id: 'br1' });
+    expect(patientsApi.advancedSearch).toHaveBeenCalledWith(expect.objectContaining({ branch_id: 'br1', skip: 0, take: 20 }));
   });
 
   it('shows the empty state', async () => {
-    vi.mocked(patientsApi.list).mockResolvedValue([]);
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([]));
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
     expect(await screen.findByText('No patients found')).toBeInTheDocument();
   });
 
   it('searches through the design-system Input', async () => {
-    vi.mocked(patientsApi.list).mockResolvedValue([]);
-    vi.mocked(patientsApi.search).mockResolvedValue([sara]);
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([sara]));
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
     await screen.findByText('No patients found');
     await userEvent.type(screen.getByRole('searchbox'), 'sara');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
-    await waitFor(() => expect(patientsApi.search).toHaveBeenCalledWith('sara', 'br1'));
+    await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'sara', branch_id: 'br1' })));
     expect(await screen.findByText('Sara Ali')).toBeInTheDocument();
   });
 
+  it('filters by gender and status', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    await screen.findByText('P-00001');
+    await userEvent.selectOptions(screen.getByLabelText('Gender'), 'female');
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'inactive');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() =>
+      expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ gender: 'female', status: 'inactive' }))
+    );
+  });
+
   it('offers "Add patient" only with patients:create', async () => {
-    vi.mocked(patientsApi.list).mockResolvedValue([sara]);
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
     expect(await screen.findByRole('link', { name: /Add Patient/i })).toBeInTheDocument();
   });
 
   it('hides "Add patient" for a doctor', async () => {
-    vi.mocked(patientsApi.list).mockResolvedValue([sara]);
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
     renderPage(<PatientsList />, { route: '/patients', path: '/patients', user: doctorUser });
     await screen.findByText('P-00001');
     expect(screen.queryByRole('link', { name: /Add Patient/i })).toBeNull();

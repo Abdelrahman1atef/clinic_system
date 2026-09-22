@@ -42,6 +42,7 @@ export default function AdminOrg() {
         name: org.name,
         email: org.email ?? undefined,
         phone: org.phone ?? undefined,
+        patient_number_prefix: org.patient_number_prefix ?? undefined,
       });
       setOrg(updated);
       setSuccess(t('organization.saved'));
@@ -77,6 +78,15 @@ export default function AdminOrg() {
             <Input required name="name" label={t('organization.name')} value={org.name || ''} error={fieldErrors.name} onChange={handleChange} />
             <Input type="email" dir="ltr" name="email" label={t('organization.email')} value={org.email || ''} error={fieldErrors.email} onChange={handleChange} />
             <Input dir="ltr" name="phone" label={t('organization.phone')} value={org.phone || ''} error={fieldErrors.phone} onChange={handleChange} />
+            <Input
+              dir="ltr"
+              name="patient_number_prefix"
+              label={t('organization.patient_number_prefix')}
+              hint={t('organization.patient_number_prefix_hint')}
+              value={org.patient_number_prefix || ''}
+              error={fieldErrors.patient_number_prefix}
+              onChange={handleChange}
+            />
             <div className="flex justify-end border-t border-border pt-ds-5">
               <Button type="submit" isLoading={saving}>
                 {t('common.save')}

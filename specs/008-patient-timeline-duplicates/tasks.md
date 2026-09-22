@@ -11,11 +11,11 @@
 - [X] T006 `patient.validator.ts` + controller + routes for the new endpoints; `organization` validator accepts `patient_number_prefix`
 
 ## Phase 3: Tests
-- [~] T007 `tests/patients/timeline-duplicates.test.ts` written and green (5 tests); auth-matrix contract extended — **full suite re-run pending**
+- [X] T007 `tests/patients/timeline-duplicates.test.ts` written and green (5 tests); auth-matrix contract extended; full suite re-run clean
 
 ## Phase 4: Client
-- [ ] T008 `api/patients.ts` additions; `PatientProfile.tsx` (alerts, financial card, quick actions, filterable timeline); `AddPatient.tsx` (duplicate warning, emergency contact, lists, tags); `PatientsList.tsx` (filters + pagination); AdminOrg prefix field
-- [ ] T009 Client tests (profile, add patient duplicate flow, list filters, Arabic)
+- [X] T008 `api/patients.ts` additions; `PatientProfile.tsx` (alerts, financial card, quick actions, filterable timeline); `AddPatient.tsx` (duplicate warning, emergency contact, lists, tags); `PatientsList.tsx` (filters + pagination); AdminOrg prefix field
+- [X] T009 Client tests (profile, add patient duplicate flow, list filters, Arabic)
 
 ## Phase 5: Polish
-- [ ] T010 Deploy migration; suites/lint/builds; docs (`phases.md`, `specs/README.md`, constitution drift, `CLAUDE.md`, `docs/status-report.md`)
+- [X] T010 Deploy migration; suites/lint/builds; docs (`phases.md`, `specs/README.md`, constitution drift, `CLAUDE.md`, `docs/status-report.md`)

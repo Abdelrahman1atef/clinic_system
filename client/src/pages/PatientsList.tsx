@@ -15,6 +15,8 @@ import {
   FilterBarItem,
   Input,
   PageHeader,
+  Pagination,
+  Select,
   Skeleton,
   Table,
   TableActions,
@@ -28,33 +30,46 @@ import {
 } from '../components/ui';
 
 const COLUMNS = 5;
+const PAGE_SIZE = 20;
+
+type Filters = { q: string; gender: patientsApi.Gender | ''; status: patientsApi.PatientStatus | ''; tags: string };
+const EMPTY: Filters = { q: '', gender: '', status: '', tags: '' };
 
 export default function PatientsList() {
   const { user } = useAuth();
   const { can } = usePermissions();
   const { t } = useTranslation();
-  const [patients, setPatients] = useState<patientsApi.Patient[]>([]);
-  const [search, setSearch] = useState('');
+  const [draft, setDraft] = useState<Filters>(EMPTY);
+  const [applied, setApplied] = useState<Filters>(EMPTY);
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<patientsApi.Page<patientsApi.Patient> | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchPatients = useCallback(
-    async (query = '') => {
-      setLoading(true);
-      setError(null);
-      try {
-        const result = query
-          ? await patientsApi.search(query, user?.branch_id)
-          : await patientsApi.list({ branch_id: user?.branch_id });
-        setPatients(result);
-      } catch (err) {
-        setError(isApiError(err) ? err.message : t('errors.unexpected'));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [user?.branch_id, t]
-  );
+  const fetchPatients = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const tags = applied.tags
+        .split(',')
+        .map((tag) => tag.trim())
+        .filter(Boolean);
+      const data = await patientsApi.advancedSearch({
+        branch_id: user?.branch_id,
+        q: applied.q || undefined,
+        gender: applied.gender || undefined,
+        status: applied.status || undefined,
+        tags: tags.length ? tags : undefined,
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+      });
+      setResult(data);
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setLoading(false);
+    }
+  }, [applied, page, user?.branch_id, t]);
 
   useEffect(() => {
     void fetchPatients();
@@ -62,8 +77,18 @@ export default function PatientsList() {
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
-    void fetchPatients(search.trim());
+    setPage(1);
+    setApplied(draft);
   };
+
+  const handleReset = () => {
+    setDraft(EMPTY);
+    setApplied(EMPTY);
+    setPage(1);
+  };
+
+  const patients = result?.items ?? [];
+  const pageCount = result ? Math.max(1, Math.ceil(result.total / PAGE_SIZE)) : 1;
 
   return (
     <div>
@@ -90,14 +115,54 @@ export default function PatientsList() {
                 name="q"
                 aria-label={t('common.search')}
                 placeholder={t('patients.search_placeholder')}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                value={draft.q}
+                onChange={(e) => setDraft({ ...draft, q: e.target.value })}
                 className="ps-9"
               />
             </div>
           </FilterBarItem>
+          <FilterBarItem>
+            <Select
+              name="gender"
+              label={t('patients.filter_gender')}
+              value={draft.gender}
+              onChange={(e) => setDraft({ ...draft, gender: e.target.value as Filters['gender'] })}
+              options={[
+                { value: '', label: t('patients.all') },
+                { value: 'male', label: t('add_patient.male') },
+                { value: 'female', label: t('add_patient.female') },
+                { value: 'other', label: t('add_patient.other') },
+              ]}
+            />
+          </FilterBarItem>
+          <FilterBarItem>
+            <Select
+              name="status"
+              label={t('patients.filter_status')}
+              value={draft.status}
+              onChange={(e) => setDraft({ ...draft, status: e.target.value as Filters['status'] })}
+              options={[
+                { value: '', label: t('patients.all') },
+                { value: 'active', label: t('patients.status_active') },
+                { value: 'inactive', label: t('patients.status_inactive') },
+                { value: 'deceased', label: t('patients.status_deceased') },
+              ]}
+            />
+          </FilterBarItem>
+          <FilterBarItem>
+            <Input
+              name="tags"
+              label={t('patients.filter_tags')}
+              placeholder={t('patients.filter_tags_placeholder')}
+              value={draft.tags}
+              onChange={(e) => setDraft({ ...draft, tags: e.target.value })}
+            />
+          </FilterBarItem>
           <Button variant="secondary" type="submit">
             {t('common.search')}
+          </Button>
+          <Button variant="ghost" type="button" onClick={handleReset}>
+            {t('common.reset')}
           </Button>
         </FilterBar>
       </form>
@@ -163,6 +228,7 @@ export default function PatientsList() {
             )}
           </TableBody>
         </Table>
+        <Pagination page={page} pageCount={pageCount} onChange={setPage} />
       </TableCard>
     </div>
   );

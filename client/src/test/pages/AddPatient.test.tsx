@@ -12,6 +12,8 @@ vi.mock('../../api/patients');
 describe('<AddPatient>', () => {
   beforeEach(() => {
     vi.mocked(patientsApi.create).mockReset();
+    vi.mocked(patientsApi.duplicates).mockReset();
+    vi.mocked(patientsApi.duplicates).mockResolvedValue([]);
   });
 
   it('shows each field error under its control plus a summary banner (Q3)', async () => {
@@ -51,6 +53,31 @@ describe('<AddPatient>', () => {
     await userEvent.selectOptions(screen.getByLabelText(/Gender/), 'female');
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalledWith(expect.objectContaining({ gender: 'female', branch_id: 'br1' })));
+    expect(await screen.findByText('profile page')).toBeInTheDocument();
+  });
+
+  it('warns about possible duplicates once phone, first and last name are filled, without blocking submission', async () => {
+    vi.mocked(patientsApi.duplicates).mockResolvedValue([
+      { id: 'dup1', patient_number: 'P-00002', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active' },
+    ]);
+    vi.mocked(patientsApi.create).mockResolvedValue({ id: 'p1', patient_number: 'P-00003', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active' });
+    renderPage(<AddPatient />, {
+      route: '/patients/new',
+      path: '/patients/new',
+      extraRoutes: <Route path="/patients/:id" element={<p>profile page</p>} />,
+    });
+    await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
+    await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
+    await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+
+    await waitFor(() => expect(patientsApi.duplicates).toHaveBeenCalledWith({ phone: '+966500000001', first_name: 'Sara', last_name: 'Ali' }), {
+      timeout: 2000,
+    });
+    expect(await screen.findByText(/Possible duplicate patients found/)).toBeInTheDocument();
+    expect(screen.getByText(/P-00002/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
+    await waitFor(() => expect(patientsApi.create).toHaveBeenCalled());
     expect(await screen.findByText('profile page')).toBeInTheDocument();
   });
 });
