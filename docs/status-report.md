@@ -4,8 +4,55 @@
 > and what the owner must still test by hand. Read it right after `phases.md` at the start of every
 > session and **update it at the end of every feature** (same discipline as `phases.md`).
 >
-> **Last updated**: 2026-09-22 · **Branch policy**: features are built on `NNN-short-name` branches and
+> **Last updated**: 2026-09-22 (checkpoint, 008 in progress) · **Branch policy**: features are built on `NNN-short-name` branches and
 > merged straight into `master` (no pull requests — owner decision 2026-09-21).
+
+## 0. ⏸ CHECKPOINT — where the last session stopped (2026-09-22)
+
+**Read this first when resuming.** Features 001–007 are merged into `master` and pushed. Feature **008
+patient-timeline-duplicates is half done** and lives on branch `008-patient-timeline-duplicates`
+(pushed, **not merged**).
+
+### State of 008 (spec §7 completion)
+
+| Part | Status | Notes |
+|---|---|---|
+| Schema + migration `20260922150000_patient_numbering` | ✅ committed | prefix column, `sequence_counters`, pg_trgm GIN index, §19 indexes; `prisma migrate diff` = no drift; **not yet deployed to the dev DB** (`cd server; npm run prisma:deploy`) |
+| Server: numbering, duplicates, timeline registry, advanced search, minor rule, caching, org prefix field | ✅ committed | `server/src/modules/patient/*`, `patient.timeline.ts`; appointment writes invalidate the patient cache |
+| Server tests | 🟡 | `tests/patients/timeline-duplicates.test.ts` (5 tests) **passes**; the **full suite has not been re-run** after the 008 changes → run `cd server; npm test` first and fix anything red (likely candidates: `tests/modules/patient.test.ts` numbering expectation `P-00001` — should still pass since the counter starts at 1 per org) |
+| Client | ❌ not started | see T008–T009 in `specs/008-patient-timeline-duplicates/tasks.md`: `api/patients.ts` additions (`duplicates`, `timeline`, `appointments`, `balance`, `advancedSearch`), `PatientProfile.tsx` (alerts card, financial card, quick actions, filterable timeline), `AddPatient.tsx` (duplicate pre-check warning, emergency contact, allergies/chronic/medications/tags), `PatientsList.tsx` (filters + pagination via `POST /patients/search`), prefix field on `AdminOrg.tsx`, client locale keys (`timeline.*`, `patient_profile.*`, `add_patient.*`), tests |
+| Docs polish + merge | ❌ | mark tasks, update `phases.md` (profile ⚠ → done, duplicates done), `specs/README.md` (008 ✅), constitution drift (remove "patient_number row count" + "patients §19 indexes"; bump to 1.0.7), `CLAUDE.md`, this file; then `git checkout master && git merge --no-ff 008-patient-timeline-duplicates && git push origin master 008-patient-timeline-duplicates` |
+
+### Exact resume steps
+
+```powershell
+git checkout 008-patient-timeline-duplicates
+docker compose up -d                       # postgres on host 5433, redis 6379
+cd server; npm test                        # expect 31 suites green (30 + tests/patients)
+npm run prisma:deploy                      # apply 20260922150000_patient_numbering to the dev DB
+cd ..\client                               # then build the client half (tasks T008–T009), npm test, npm run build
+```
+
+### Remaining backlog after 008 (prompts in `specs/README.md`)
+
+| # | Feature | Spec §§ | Phase items |
+|---|---|---|---|
+| 009 | encounters | §9, §18, §21 | Phase 3: encounter CRUD, diagnoses, procedures, clinical UI, follow-up; also §21 appointment case 6 (walk-in) |
+| 010 | dental-chart | §10 | Phase 3: chart backend, odontogram UI, tooth conditions/procedures |
+| 011 | treatment-plans | §11, §18, §21 | Phase 3: plans, phases, planned procedures, state machine, link to procedures |
+| 012 | documents | §16 | Phase 3: upload/download/archive, timeline source |
+| 013 | services-billing-payments | §12, §18, §21 | Phase 4: catalog (typed Service status — last drift item), invoices, payments, balances; fills `/patients/:id/balance` |
+| 014 | communication-center | §13, §21 | Phase 5: templates, messages, channels, BullMQ reminder jobs, notifications; waitlist expiry job |
+| 015 | segmentation-consent | §14 | Phase 5: consent, segments, export, bulk send |
+| 016 | reporting-dashboard | §15 | Phase 5: dashboard metrics, revenue/appointment/patient reports, caching |
+| 017 | pilot-readiness | §22, §24 Phase 6 | E2E critical path, security audit, demo seed, deployment config, docs |
+
+Every feature follows the same cycle used so far: branch via `.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1`,
+spec/plan/tasks in `specs/NNN-*/`, hand-written data-preserving migration (verify with `prisma migrate diff` against
+`clinic_system_shadow` on port 5433), five-layer module(s), server tests (Jest, needs Postgres + Redis), client page(s) + tests,
+docs polish, `--no-ff` merge into `master`, push.
+
+---
 
 ## 1. How to run it
 
