@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../../context/AuthContext';
@@ -7,6 +7,9 @@ import AppShell from '../../layout/AppShell';
 import { NAV_SECTIONS } from '../../layout/navigation';
 import { adminUser, doctorUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
+import * as authApi from '../../api/auth';
+
+vi.mock('../../api/auth');
 
 const renderShell = (route = '/patients', user = adminUser) => {
   localStorage.setItem('token', 't');
@@ -43,13 +46,17 @@ describe('<AppShell>', () => {
     expect(screen.getByText('patients page')).toBeInTheDocument();
   });
 
-  it('shows the signed-in user and role in the profile block and offers logout', () => {
+  it('shows the signed-in user and role in the profile block and offers logout (revoking the session on the API)', async () => {
+    vi.mocked(authApi.logout).mockResolvedValue();
+    localStorage.setItem('refresh_token', 'r1');
     renderShell('/dashboard');
     expect(screen.getByText('Admin User')).toBeInTheDocument();
     expect(screen.getByText('Owner')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Logout' }));
-    expect(screen.getByText('login page')).toBeInTheDocument();
+    expect(await screen.findByText('login page')).toBeInTheDocument();
+    expect(authApi.logout).toHaveBeenCalledWith('r1', false);
     expect(localStorage.getItem('token')).toBeNull();
+    expect(localStorage.getItem('refresh_token')).toBeNull();
   });
 
   it('labels the user by role and lists several roles', () => {

@@ -1,4 +1,4 @@
-import axios, { AxiosError, type AxiosResponse } from 'axios';
+import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import i18n from '../i18n';
 
 /**
@@ -45,22 +45,54 @@ const toFieldErrors = (error: unknown): Record<string, string> => {
   return out;
 };
 
-type TokenGetter = () => string | null;
+// ---- session storage ------------------------------------------------------------------------
 
-/** Default token source: the session token AuthContext persists in localStorage. */
-const storedToken: TokenGetter = () => {
+export const TOKEN_KEY = 'token';
+export const REFRESH_TOKEN_KEY = 'refresh_token';
+export const USER_KEY = 'user';
+/** Dispatched on window when a refresh fails and the session was cleared (AuthContext listens). */
+export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
+
+const read = (key: string): string | null => {
   try {
-    return localStorage.getItem('token');
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 };
+
+type TokenGetter = () => string | null;
+
+/** Default token source: the session token AuthContext persists in localStorage. */
+const storedToken: TokenGetter = () => read(TOKEN_KEY);
 let getToken: TokenGetter = storedToken;
 
 /** Override the token source (tests); call without arguments to restore the default. */
 export const setTokenGetter = (getter?: TokenGetter) => {
   getToken = getter ?? storedToken;
 };
+
+/** Persists a new token pair (login and silent refresh both go through here). */
+export const storeTokens = (token: string, refreshToken: string) => {
+  try {
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  } catch {
+    /* storage unavailable — the in-memory session still works for this page */
+  }
+};
+
+export const clearSession = () => {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  } catch {
+    /* ignore */
+  }
+};
+
+// ---- axios instance -------------------------------------------------------------------------
 
 export const API_BASE_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:5000/api/v1';
@@ -78,6 +110,43 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
+
+/**
+ * Single-flight silent refresh (spec §6 / research R5): concurrent 401s share one refresh call; the
+ * winners retry with the new access token; a failed refresh ends the session.
+ */
+let refreshing: Promise<string> | null = null;
+
+const refreshAccessToken = (): Promise<string> => {
+  if (!refreshing) {
+    const refreshToken = read(REFRESH_TOKEN_KEY);
+    refreshing = (refreshToken
+      ? axios
+          .post<{ data: { token: string; refresh_token: string } }>(`${API_BASE_URL}/auth/refresh`, { refresh_token: refreshToken }, {
+            headers: { 'Accept-Language': i18n.language || 'en' },
+          })
+          .then((res) => {
+            const pair = res.data.data;
+            storeTokens(pair.token, pair.refresh_token);
+            return pair.token;
+          })
+      : Promise.reject(new Error('no refresh token'))
+    )
+      .catch((err: unknown) => {
+        clearSession();
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+        throw err;
+      })
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
+};
+
+const isAuthRoute = (config?: InternalAxiosRequestConfig) => /\/auth\//.test(config?.url ?? '');
+
 api.interceptors.response.use(
   (response: AxiosResponse) => {
     // Unwrap the standard envelope so callers read `response.data` as the payload.
@@ -86,7 +155,18 @@ api.interceptors.response.use(
     }
     return response;
   },
-  (error: AxiosError<ErrorEnvelope>) => {
+  async (error: AxiosError<ErrorEnvelope>) => {
+    const config = error.config as RetriableConfig | undefined;
+    if (error.response?.status === 401 && config && !config._retried && !isAuthRoute(config) && read(REFRESH_TOKEN_KEY)) {
+      config._retried = true;
+      try {
+        const token = await refreshAccessToken();
+        config.headers.set('Authorization', `Bearer ${token}`);
+        return api.request(config);
+      } catch {
+        // fall through to the normal error path with the original 401
+      }
+    }
     if (error.response) {
       const body = error.response.data;
       const message = body?.message || i18n.t('errors.unexpected');

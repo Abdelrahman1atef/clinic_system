@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import * as authApi from '../api/auth';
@@ -12,9 +12,11 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const { t } = useTranslation();
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, sessionExpired } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
+  const notice = (location.state as { notice?: string } | null)?.notice;
 
   useEffect(() => {
     if (isAuthenticated) navigate('/dashboard');
@@ -26,7 +28,7 @@ export default function Login() {
     setLoading(true);
     try {
       const result = await authApi.login(email, password);
-      login(result.token, result.user);
+      login(result, result.user);
     } catch (err) {
       setFromError(err);
     } finally {
@@ -35,8 +37,17 @@ export default function Login() {
   };
 
   return (
-    <AuthLayout title={t('login.title')}>
+    <AuthLayout
+      title={t('login.title')}
+      footer={
+        <Link to="/forgot-password" className="text-primary hover:underline">
+          {t('login.forgot_password')}
+        </Link>
+      }
+    >
       <form className="space-y-ds-5" onSubmit={handleSubmit} noValidate>
+        {notice && !banner && <Alert variant="success">{notice}</Alert>}
+        {sessionExpired && !banner && <Alert variant="info">{t('auth.session_expired')}</Alert>}
         {banner && (
           <Alert variant="error" className="text-center">
             {banner}

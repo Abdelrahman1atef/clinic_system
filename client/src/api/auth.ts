@@ -14,14 +14,31 @@ export interface AuthUser {
   permissions: string[];
 }
 
-export interface LoginResult {
+/** Spec §6 Authentication Flow: short-lived access token + revocable refresh token. */
+export interface TokenPair {
   token: string;
+  refresh_token: string;
+  expires_in: number;
+}
+
+export interface LoginResult extends TokenPair {
   user: AuthUser;
 }
 
 export const login = async (email: string, password: string): Promise<LoginResult> =>
   (await api.post<LoginResult>('/auth/login', { email, password })).data;
 
-export const logout = async (): Promise<void> => {
-  await api.post('/auth/logout');
+export const refresh = async (refreshToken: string): Promise<TokenPair> =>
+  (await api.post<TokenPair>('/auth/refresh', { refresh_token: refreshToken })).data;
+
+export const logout = async (refreshToken: string | null, all = false): Promise<void> => {
+  await api.post('/auth/logout', { refresh_token: refreshToken ?? undefined, all });
+};
+
+export const forgotPassword = async (email: string): Promise<void> => {
+  await api.post('/auth/forgot-password', { email });
+};
+
+export const resetPassword = async (token: string, newPassword: string): Promise<void> => {
+  await api.post('/auth/reset-password', { token, newPassword });
 };

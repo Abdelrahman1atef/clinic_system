@@ -16,13 +16,19 @@ describe('<Login>', () => {
   });
 
   it('submits credentials and stores the session on success', async () => {
-    vi.mocked(authApi.login).mockResolvedValue({ token: 'tok', user: adminUser });
+    vi.mocked(authApi.login).mockResolvedValue({ token: 'tok', refresh_token: 'ref', expires_in: 900, user: adminUser });
     renderAnonymous(<Login />, '/login');
     await userEvent.type(screen.getByLabelText(/Email address/), 'admin@clinic.com');
     await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(authApi.login).toHaveBeenCalledWith('admin@clinic.com', 'Password123'));
     await waitFor(() => expect(localStorage.getItem('token')).toBe('tok'));
+    expect(localStorage.getItem('refresh_token')).toBe('ref');
+  });
+
+  it('links to the forgot-password page', () => {
+    renderAnonymous(<Login />, '/login');
+    expect(screen.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute('href', '/forgot-password');
   });
 
   it('shows the server message in the banner and field errors inline (Arabic)', async () => {
