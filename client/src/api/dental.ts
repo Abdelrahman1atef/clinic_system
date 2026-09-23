@@ -8,6 +8,10 @@ export type ToothConditionType =
   | 'pulpitis' | 'pulp_necrosis' | 'periapical_lesion' | 'root_caries' | 'attrition' | 'abrasion'
   | 'abfraction' | 'calculus' | 'discoloration' | 'resorption' | 'retained_root';
 export type ToothConditionSeverity = 'mild' | 'moderate' | 'severe';
+/** MVP spec v1.2 §10 Dental Procedure Kinds (010 amendment B), in spec order. */
+export type DentalProcedureKind =
+  | 'filling' | 'sealant' | 'crown' | 'veneer' | 'inlay_onlay' | 'root_canal' | 'post_core'
+  | 'extraction' | 'implant' | 'bridge_abutment' | 'bridge_pontic' | 'scaling' | 'other';
 export type ToothConditionStatus = 'active' | 'treated' | 'monitoring';
 
 export interface DentalChart {
@@ -45,11 +49,20 @@ export interface Tooth {
   fdi: number;
   valid_surfaces: string[];
   conditions: ToothCondition[];
+  /** Existing work: non-cancelled tooth procedures still linked to the tooth, oldest first (FR-036). */
+  procedures: ToothWorkItem[];
   procedure_count: number;
+}
+
+export interface ToothWorkItem {
+  id: string;
+  kind: DentalProcedureKind;
+  surfaces: string[];
 }
 
 export interface ToothProcedureItem {
   id: string;
+  kind: DentalProcedureKind;
   surfaces: string[];
   material: string | null;
   shade: string | null;

@@ -1,4 +1,5 @@
 import api from './client';
+import type { DentalProcedureKind } from './dental';
 
 export type EncounterStatus = 'in_progress' | 'completed' | 'cancelled';
 export type DiagnosisType = 'primary' | 'secondary';
@@ -60,7 +61,7 @@ export interface Procedure {
   planned_procedure_id: string | null;
   notes: string | null;
   performed_at: string;
-  dental: { tooth_procedure_id: string; material: string | null; shade: string | null; notes: string | null } | null;
+  dental: { tooth_procedure_id: string; kind: DentalProcedureKind; material: string | null; shade: string | null; notes: string | null } | null;
 }
 
 export interface EncounterListItem {
@@ -159,7 +160,7 @@ export interface ProcedureInput {
   notes?: string;
   status?: ProcedureStatus;
   provider_id?: string;
-  dental?: { material?: string; shade?: string; notes?: string; resolves_condition_ids?: string[] };
+  dental?: { kind?: DentalProcedureKind; material?: string; shade?: string; notes?: string; resolves_condition_ids?: string[] };
 }
 
 const clean = (q: Record<string, unknown>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '' && v !== null));

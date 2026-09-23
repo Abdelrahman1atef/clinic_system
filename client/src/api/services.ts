@@ -1,4 +1,5 @@
 import api from './client';
+import type { DentalProcedureKind } from './dental';
 
 export interface Service {
   id: string;
@@ -6,6 +7,7 @@ export interface Service {
   duration: number;
   price: string;
   status: string;
+  dental_kind: DentalProcedureKind | null;
 }
 
 export const list = async (q: { status?: string; q?: string } = {}): Promise<{ items: Service[] }> =>

@@ -697,7 +697,13 @@
     "patient_left": "Left",
     "legend": {
       "title": "Chart legend",
-      "procedure": "Procedure recorded"
+      "procedure": "Procedure recorded",
+      "restoration": "Filling / restoration",
+      "crown": "Crown",
+      "veneer": "Veneer",
+      "pulp": "Root canal",
+      "pontic": "Pontic",
+      "bridge": "Bridge"
     },
     "label_mode": {
       "universal": "Universal",
@@ -731,7 +737,8 @@
       "provider": "Provider",
       "surfaces": "Surfaces",
       "material": "Material",
-      "shade": "Shade"
+      "shade": "Shade",
+      "kind": "Kind"
     },
     "surface_picker": {
       "whole_tooth": "Whole tooth",
@@ -760,7 +767,25 @@
     "procedure_fields": {
       "material": "Material",
       "shade": "Shade",
-      "resolves_conditions": "Resolves conditions"
+      "resolves_conditions": "Resolves conditions",
+      "kind": "Kind of work",
+      "kind_hint_extraction": "Saving marks the tooth as missing.",
+      "kind_hint_implant": "Saving marks the tooth as an implant."
+    },
+    "procedure_kind": {
+      "filling": "Filling",
+      "sealant": "Sealant",
+      "crown": "Crown",
+      "veneer": "Veneer",
+      "inlay_onlay": "Inlay / onlay",
+      "root_canal": "Root canal",
+      "post_core": "Post & core",
+      "extraction": "Extraction",
+      "implant": "Implant",
+      "bridge_abutment": "Bridge abutment",
+      "bridge_pontic": "Bridge pontic",
+      "scaling": "Scaling",
+      "other": "Other"
     },
     "summary": {
       "title": "Chart summary",
@@ -771,7 +796,9 @@
       "teeth_with_open": "Teeth with open findings",
       "open_by_type": "Open findings",
       "no_open": "No open findings",
-      "type_count": "{{label}} · {{count}}"
+      "type_count": "{{label}} · {{count}}",
+      "existing_work": "Existing work",
+      "no_work": "No recorded work"
     },
     "filters": {
       "label": "Quick select",

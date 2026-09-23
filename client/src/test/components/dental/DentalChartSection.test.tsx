@@ -6,7 +6,7 @@ import * as dentalApi from '../../../api/dental';
 import { ToastProvider } from '../../../components/ui/Toast';
 import { renderPage } from '../../render';
 import { adminUser } from '../../mocks/api';
-import { adultTeeth, conditionFor } from './fixtures';
+import { adultTeeth, conditionFor, workFor } from './fixtures';
 
 vi.mock('../../../api/dental');
 
@@ -131,5 +131,40 @@ describe('<DentalChartSection> — amendment A', () => {
     await renderSection(adultTeeth());
     expect(screen.getByRole('combobox', { name: 'Numbering' })).toHaveValue('palmer');
     expect(Array.from(document.querySelectorAll('svg text[aria-hidden="true"]')).map((el) => el.textContent)).toContain('6┘');
+  });
+});
+
+describe('<DentalChartSection> — amendment B', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(dentalApi.getChart).mockReset();
+    vi.mocked(dentalApi.listTeeth).mockReset();
+  });
+
+  it('summarises existing work by kind (FR-038)', async () => {
+    await renderSection(adultTeeth({ 3: { procedures: [workFor('crown')], procedure_count: 1 }, 14: { procedures: [workFor('filling', ['O'])], procedure_count: 1 } }));
+    const chips = within(screen.getByTestId('summary-by-kind'));
+    expect(chips.getByText('Filling · 1')).toBeInTheDocument();
+    expect(chips.getByText('Crown · 1')).toBeInTheDocument();
+  });
+
+  it('says so when no work is recorded', async () => {
+    await renderSection(adultTeeth());
+    expect(screen.getByText('No recorded work')).toBeInTheDocument();
+  });
+
+  it('shows the kind of each entry in the tooth procedure history (FR-036)', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth({ 3: { procedures: [workFor('crown')], procedure_count: 1 } }));
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([
+      {
+        id: 'tp1', kind: 'crown', surfaces: [], material: 'zirconia', shade: 'A2', notes: null, performed_at: '2026-09-23T10:00:00.000Z',
+        procedure: { id: 'pr1', name: 'Porcelain crown', status: 'completed', performed_at: '2026-09-23T10:00:00.000Z', encounter: null, provider: null },
+      },
+    ]);
+    await user.click(toothButton(3));
+    const history = (await screen.findByText('Porcelain crown')).closest('tr')!;
+    expect(within(history).getByText('Crown')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Kind' })).toBeInTheDocument();
   });
 });

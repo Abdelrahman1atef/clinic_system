@@ -40,7 +40,7 @@ const detail = (over: Partial<encountersApi.EncounterDetail> = {}): encountersAp
   ...over,
 });
 
-const service: servicesApi.Service = { id: 's1', name: 'Composite filling', duration: 45, price: '350.00', status: 'active' };
+const service: servicesApi.Service = { id: 's1', name: 'Composite filling', duration: 45, price: '350.00', status: 'active', dental_kind: 'filling' };
 
 const renderEncounter = (user = doctorUser) => renderPage(<ToastProvider><Encounter /></ToastProvider>, { route: '/encounters/e1', path: '/encounters/:id', user });
 
@@ -136,6 +136,48 @@ describe('<Encounter>', () => {
     await user.click(zone('O')!);
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ tooth_number: 14, tooth_surface: ['M', 'O'] })));
+  });
+
+  it('pre-fills the kind of work from the service and sends it with the tooth (FR-035)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(servicesApi.list).mockResolvedValue({
+      items: [
+        service,
+        { id: 's2', name: 'Porcelain crown', duration: 90, price: '1500.00', status: 'active', dental_kind: 'crown' },
+        { id: 's3', name: 'Consultation', duration: 20, price: '100.00', status: 'active', dental_kind: null },
+        { id: 's4', name: 'Tooth extraction (simple)', duration: 30, price: '250.00', status: 'active', dental_kind: 'extraction' },
+      ],
+    });
+    vi.mocked(encountersApi.addProcedure).mockResolvedValue({
+      id: 'pr3', encounter_id: 'e1', patient_id: 'p1', service_id: 's4', provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Tooth extraction (simple)', description: null, tooth_number: 14, tooth_surface: [], quantity: 1, unit_price: '250.00', discount: '0.00',
+      total_price: '250.00', status: 'completed', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '', dental: null,
+    });
+    renderEncounter();
+    await user.click(await screen.findByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    const kind = () => within(dialog).queryByLabelText(/^Kind of work/) as HTMLSelectElement | null;
+    const serviceSelect = within(dialog).getByLabelText(/^Service/);
+    await waitFor(() => expect(within(serviceSelect).getAllByRole('option')).toHaveLength(5));
+
+    await user.selectOptions(serviceSelect, 's1');
+    expect(kind()).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText(/^Tooth number/), { target: { value: '14' } });
+    expect(kind()!.value).toBe('filling');
+    expect(within(kind()!).getAllByRole('option')).toHaveLength(13);
+
+    await user.selectOptions(serviceSelect, 's2');
+    expect(kind()!.value).toBe('crown');
+    await user.selectOptions(serviceSelect, 's3');
+    expect(kind()!.value).toBe('other');
+    await user.selectOptions(serviceSelect, 's4');
+    expect(kind()!.value).toBe('extraction');
+    expect(within(dialog).getByTestId('procedure-kind-hint')).toHaveTextContent('Saving marks the tooth as missing.');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() =>
+      expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ service_id: 's4', tooth_number: 14, dental: expect.objectContaining({ kind: 'extraction' }) })),
+    );
   });
 
   it('surfaces a field error inline on the procedure dialog', async () => {
