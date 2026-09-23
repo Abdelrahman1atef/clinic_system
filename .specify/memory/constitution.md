@@ -156,7 +156,7 @@ illustrative `.js` file names):
 Adding a runtime dependency MUST be justified in the feature plan's *Complexity Tracking* table.
 Runtime dependencies belong in `dependencies`, tooling in `devDependencies`.
 
-### Known drift (last reviewed 2026-09-22 — each is a backlog item, not a licence)
+### Known drift (last reviewed 2026-09-23 — each is a backlog item, not a licence)
 
 New features MUST comply fully and MUST NOT extend any of these deviations. Items retired by
 `001-foundation-hardening` on 2026-09-21: `db push`, missing repository layer, raw `res.json`,

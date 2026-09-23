@@ -93,31 +93,36 @@ server/src/
                                      # existing: auth (Redis refresh tokens, lockout, reset), organization, branch, room, working-hours, holiday,
                                      # appointment (+ appointment.availability.ts: slots/refusals), waitlist, provider (schedules),
                                      # role, user, patient, permission, audit (+ audit.queue.ts, audit.registry.ts),
-                                     # encounter (+ encounter.timeline.ts: patient-timeline source), service (read-only catalogue for procedures)
+                                     # encounter (+ encounter.timeline.ts: patient-timeline source), service (read-only catalogue for procedures),
+                                     # dental (+ dental.hooks.ts: registers onEncounterOpened/beforeProcedureSave/onProcedureSaved)
   shared/{errors,guards,validation,queue,mailer,time,cache,sequence}.ts   # AppError factories, denyAll, validator chains, BullMQ, mailer, HH:mm/date helpers,
                                      # Redis read-through cache, nextSequence (per-org counters — patient/encounter numbering)
+  shared/teeth.ts                    # tooth numbering/anatomy: Universal 1-32 permanent, FDI 51-85 deciduous, surfacesFor, dedupeSurfaces
+  shared/clinical-hooks.ts           # plugin seam between the 009 clinical engine and feature modules (dental registers here, no reverse import)
   utils/response.ts                  # successResponse / createdResponse / errorResponse (the only res.json)
-server/prisma/schema.prisma          # 20 models (snake_case plural via @@map) + 21 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs, branch_settings, appointments, patient_numbering, encounters)
+server/prisma/schema.prisma          # 24 models (snake_case plural via @@map) + 26 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs, branch_settings, appointments, patient_numbering, encounters, dental_chart)
 server/scripts/{seed.ts,copy-locales.cjs}
-server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay), audit/ + auth/ + appointments/ + encounters/ (need Redis, REDIS_DB=1), locales/, config/, setup/
+server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay), audit/ + auth/ + appointments/ + encounters/ + dental/ (need Redis, REDIS_DB=1), locales/, config/, setup/
 
 client/src/
   main.tsx, App.tsx, i18n.ts         # ErrorBoundary → ToastProvider → Router; i18n skips the HTTP backend under Vitest
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
-  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services}.ts   # endpoint helpers — pages never import axios
+  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental}.ts   # endpoint helpers — pages never import axios
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
                                      # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton
   components/RequirePermission.tsx   # route guard → /dashboard when the grant is missing
   components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog (+ Start visit), ProviderScheduleDialog (kit-only feature components)
-  components/encounters/             # DiagnosisDialog, ProcedureDialog (service picker pre-fills name/price, live total)
+  components/encounters/             # DiagnosisDialog, ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set)
+  components/dental/                 # teeth.ts (mirrors shared/teeth.ts), Odontogram (SVG, keyboard-accessible), ToothPanel, ConditionDialog,
+                                     # ChartSettingsDialog, DentalChartSection (patient-profile section + encounter modal; Universal/FDI toggle in localStorage)
   hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20)
   context/AuthContext.tsx            # token/refresh_token/user in localStorage; logout revokes on the API; listens for auth:session-expired
   layout/{AppShell,Sidebar,TopHeader,AuthLayout}.tsx, navigation.ts   # 264px sidebar + 64px header shell; auth ticket card
   pages/*.tsx, pages/dev/Gallery.tsx # 16 screens (Appointments, Waitlist, Encounters, Encounter, AdminRoles, AdminAuditLog, AdminBranchSettings, …) + gallery (/dev/gallery) in en/ar
-  test/                              # Vitest: ui/, pages/ (incl. Encounter, Encounters), layout/, components/, api/, locales, design-system, tokens, gallery, fonts
+  test/                              # Vitest: ui/, pages/ (incl. Encounter, Encounters), layout/, components/, components/dental/, api/, locales, design-system, tokens, gallery, fonts
 client/public/fonts/cairo/           # Cairo 400/500/600/700 (OFL)
 client/public/locales/{en,ar}/translation.json
 ```
@@ -146,5 +151,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/009-encounters/plan.md
+at specs/010-dental-chart/plan.md
 <!-- SPECKIT END -->
