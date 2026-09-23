@@ -625,6 +625,105 @@
       "status": "Status",
       "status_completed": "Completed",
       "status_cancelled": "Cancelled"
+    },
+    "dental_chart": "Dental chart"
+  },
+  "dental": {
+    "section_title": "Dental Chart",
+    "empty_title": "No dental chart yet",
+    "empty_description": "A dental chart will be created automatically at the first visit.",
+    "initialise": "Initialise chart",
+    "chart_initialised": "Dental chart created",
+    "read_only_notice": "You have read-only access to this dental chart.",
+    "chart_type": {
+      "adult": "Adult",
+      "child": "Child"
+    },
+    "tooth_status": {
+      "present": "Present",
+      "missing": "Missing",
+      "implant": "Implant",
+      "impacted": "Impacted",
+      "unerupted": "Unerupted"
+    },
+    "condition_type": {
+      "caries": "Caries",
+      "fracture": "Fracture",
+      "abscess": "Abscess",
+      "periodontitis": "Periodontitis",
+      "erosion": "Erosion",
+      "other": "Other"
+    },
+    "condition_severity": {
+      "mild": "Mild",
+      "moderate": "Moderate",
+      "severe": "Severe"
+    },
+    "condition_status": {
+      "active": "Active",
+      "treated": "Treated",
+      "monitoring": "Monitoring"
+    },
+    "surface": {
+      "M": "Mesial",
+      "O": "Occlusal",
+      "D": "Distal",
+      "B": "Buccal",
+      "L": "Lingual",
+      "I": "Incisal"
+    },
+    "tooth_aria": "Tooth {{label}}, status: {{status}}",
+    "label_mode": {
+      "universal": "Universal",
+      "fdi": "FDI"
+    },
+    "toggle_label_mode": "Numbering",
+    "tooth_panel": {
+      "title": "Tooth {{label}}",
+      "status": "Status",
+      "notes": "Notes",
+      "save": "Save",
+      "saved": "Tooth updated",
+      "conditions": "Conditions",
+      "no_conditions": "No conditions recorded",
+      "add_condition": "Add condition",
+      "condition_added": "Condition added",
+      "condition_updated": "Condition updated",
+      "diagnosed": "Diagnosed",
+      "resolved": "Resolved",
+      "encounter": "Visit {{number}}",
+      "procedure_history": "Procedure history",
+      "no_procedures": "No procedures recorded"
+    },
+    "procedure_columns": {
+      "date": "Date",
+      "name": "Name",
+      "status": "Status",
+      "encounter": "Visit",
+      "provider": "Provider",
+      "surfaces": "Surfaces",
+      "material": "Material",
+      "shade": "Shade"
+    },
+    "condition_dialog": {
+      "title": "Add condition",
+      "condition": "Condition",
+      "severity": "Severity",
+      "surfaces": "Surfaces",
+      "description": "Description",
+      "submit": "Save"
+    },
+    "settings_dialog": {
+      "title": "Chart settings",
+      "chart_type": "Chart type",
+      "notes": "Notes",
+      "submit": "Save",
+      "saved": "Chart updated"
+    },
+    "procedure_fields": {
+      "material": "Material",
+      "shade": "Shade",
+      "resolves_conditions": "Resolves conditions"
     }
   },
   "timeline": {

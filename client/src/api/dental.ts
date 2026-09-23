@@ -1,0 +1,119 @@
+import api, { ApiError, isApiError } from './client';
+
+export type DentalChartType = 'adult' | 'child';
+export type ToothStatus = 'present' | 'missing' | 'implant' | 'impacted' | 'unerupted';
+export type ToothConditionType = 'caries' | 'fracture' | 'abscess' | 'periodontitis' | 'erosion' | 'other';
+export type ToothConditionSeverity = 'mild' | 'moderate' | 'severe';
+export type ToothConditionStatus = 'active' | 'treated' | 'monitoring';
+
+export interface DentalChart {
+  id: string;
+  patient_id: string;
+  chart_type: DentalChartType;
+  notes: string | null;
+  last_updated_at: string;
+  created_at: string;
+}
+
+export interface ToothCondition {
+  id: string;
+  tooth_record_id: string;
+  encounter_id: string | null;
+  condition: ToothConditionType;
+  surfaces: string[];
+  severity: ToothConditionSeverity;
+  description: string | null;
+  status: ToothConditionStatus;
+  diagnosed_at: string;
+  resolved_at: string | null;
+  encounter: { id: string; encounter_number: string } | null;
+}
+
+export interface Tooth {
+  id: string;
+  dental_chart_id: string;
+  tooth_number: number;
+  status: ToothStatus;
+  notes: string | null;
+  dentition: 'permanent' | 'deciduous' | null;
+  type: 'incisor' | 'canine' | 'premolar' | 'molar' | null;
+  universal_label: string;
+  fdi: number;
+  valid_surfaces: string[];
+  conditions: ToothCondition[];
+  procedure_count: number;
+}
+
+export interface ToothProcedureItem {
+  id: string;
+  surfaces: string[];
+  material: string | null;
+  shade: string | null;
+  notes: string | null;
+  performed_at: string;
+  procedure: {
+    id: string;
+    name: string;
+    status: string;
+    performed_at: string;
+    encounter: { id: string; encounter_number: string } | null;
+    provider: { id: string; first_name: string; last_name: string } | null;
+  };
+}
+
+export interface CreateChartInput {
+  chart_type?: DentalChartType;
+}
+
+export interface UpdateChartInput {
+  notes?: string;
+  chart_type?: DentalChartType;
+}
+
+export interface UpdateToothInput {
+  status?: ToothStatus;
+  notes?: string;
+}
+
+export interface ConditionInput {
+  condition: ToothConditionType;
+  severity: ToothConditionSeverity;
+  surfaces?: string[];
+  description?: string;
+  encounter_id?: string;
+}
+
+export interface ConditionUpdateInput {
+  surfaces?: string[];
+  severity?: ToothConditionSeverity;
+  description?: string;
+  status?: ToothConditionStatus;
+}
+
+export const getChart = async (patientId: string): Promise<DentalChart | null> => {
+  try {
+    return (await api.get<DentalChart>(`/patients/${patientId}/dental-chart`)).data;
+  } catch (err) {
+    if (isApiError(err) && (err as ApiError).status === 404) return null;
+    throw err;
+  }
+};
+
+export const initChart = async (patientId: string, body: CreateChartInput = {}): Promise<DentalChart> =>
+  (await api.post<DentalChart>(`/patients/${patientId}/dental-chart`, body)).data;
+
+export const updateChart = async (id: string, body: UpdateChartInput): Promise<DentalChart> =>
+  (await api.put<DentalChart>(`/dental-charts/${id}`, body)).data;
+
+export const listTeeth = async (chartId: string): Promise<Tooth[]> => (await api.get<Tooth[]>(`/dental-charts/${chartId}/teeth`)).data;
+
+export const updateTooth = async (id: string, body: UpdateToothInput): Promise<Tooth> => (await api.put<Tooth>(`/teeth/${id}`, body)).data;
+
+export const addCondition = async (toothId: string, body: ConditionInput): Promise<ToothCondition> =>
+  (await api.post<ToothCondition>(`/teeth/${toothId}/conditions`, body)).data;
+
+export const updateCondition = async (id: string, body: ConditionUpdateInput): Promise<ToothCondition> =>
+  (await api.put<ToothCondition>(`/tooth-conditions/${id}`, body)).data;
+
+export const toothProcedures = async (toothId: string): Promise<ToothProcedureItem[]> =>
+  (await api.get<ToothProcedureItem[]>(`/teeth/${toothId}/procedures`)).data;

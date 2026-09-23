@@ -1,0 +1,182 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import * as dentalApi from '../../api/dental';
+import { useFieldErrors } from '../../hooks/useFieldErrors';
+import {
+  Badge, Button, DetailCard, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea, useToast,
+} from '../ui';
+
+export interface ToothPanelProps {
+  tooth: dentalApi.Tooth;
+  canWrite: boolean;
+  onUpdated: (tooth: dentalApi.Tooth) => void;
+  onAddCondition: () => void;
+}
+
+const TOOTH_STATUSES: dentalApi.ToothStatus[] = ['present', 'missing', 'implant', 'impacted', 'unerupted'];
+const CONDITION_STATUSES: dentalApi.ToothConditionStatus[] = ['active', 'treated', 'monitoring'];
+
+const conditionBadgeVariant = (status: dentalApi.ToothConditionStatus) => (status === 'active' ? 'danger' : status === 'monitoring' ? 'warning' : 'success');
+const procedureBadgeVariant = (status: string) => (status === 'cancelled' ? 'secondary' : 'success');
+
+export function ToothPanel({ tooth, canWrite, onUpdated, onAddCondition }: ToothPanelProps) {
+  const { t } = useTranslation();
+  const { show } = useToast();
+  const form = useFieldErrors();
+  const [status, setStatus] = useState(tooth.status);
+  const [notes, setNotes] = useState(tooth.notes ?? '');
+  const [saving, setSaving] = useState(false);
+  const [savingCondition, setSavingCondition] = useState<string | null>(null);
+  const [procedures, setProcedures] = useState<dentalApi.ToothProcedureItem[]>([]);
+  const [loadingProcedures, setLoadingProcedures] = useState(true);
+
+  useEffect(() => {
+    setStatus(tooth.status);
+    setNotes(tooth.notes ?? '');
+    setLoadingProcedures(true);
+    dentalApi.toothProcedures(tooth.id).then(setProcedures).catch(() => setProcedures([])).finally(() => setLoadingProcedures(false));
+  }, [tooth.id, tooth.status, tooth.notes]);
+
+  const saveTooth = async () => {
+    setSaving(true);
+    form.reset();
+    try {
+      const updated = await dentalApi.updateTooth(tooth.id, { status, notes: notes || undefined });
+      show({ variant: 'success', message: t('dental.tooth_panel.saved') });
+      onUpdated({ ...tooth, ...updated });
+    } catch (err) {
+      form.setFromError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changeConditionStatus = async (conditionId: string, next: dentalApi.ToothConditionStatus) => {
+    setSavingCondition(conditionId);
+    try {
+      await dentalApi.updateCondition(conditionId, { status: next });
+      show({ variant: 'success', message: t('dental.tooth_panel.condition_updated') });
+      const refreshed = await dentalApi.listTeeth(tooth.dental_chart_id);
+      const found = refreshed.find((x) => x.id === tooth.id);
+      if (found) onUpdated(found);
+    } catch {
+      show({ variant: 'error', message: t('errors.unexpected') });
+    } finally {
+      setSavingCondition(null);
+    }
+  };
+
+  const label = tooth.universal_label;
+
+  return (
+    <div className="space-y-ds-5">
+      <DetailCard title={t('dental.tooth_panel.title', { label })}>
+        <Select
+          name="tooth_status"
+          label={t('dental.tooth_panel.status')}
+          value={status}
+          disabled={!canWrite}
+          error={form.fieldErrors.status}
+          onChange={(e) => setStatus(e.target.value as dentalApi.ToothStatus)}
+          options={TOOTH_STATUSES.map((s) => ({ value: s, label: t(`dental.tooth_status.${s}`) }))}
+        />
+        <Textarea
+          name="tooth_notes"
+          label={t('dental.tooth_panel.notes')}
+          value={notes}
+          disabled={!canWrite}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={2}
+        />
+        {canWrite && (
+          <div className="md:col-span-2">
+            <Button onClick={saveTooth} isLoading={saving}>{t('dental.tooth_panel.save')}</Button>
+          </div>
+        )}
+      </DetailCard>
+
+      <DetailCard title={t('dental.tooth_panel.conditions')} actions={canWrite && <Button size="sm" onClick={onAddCondition}>{t('dental.tooth_panel.add_condition')}</Button>}>
+        <div className="md:col-span-2">
+          {tooth.conditions.length === 0 ? (
+            <p className="text-md text-text-secondary">{t('dental.tooth_panel.no_conditions')}</p>
+          ) : (
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>{t('dental.condition_dialog.condition')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.condition_dialog.severity')}</TableHeaderCell>
+                  <TableHeaderCell>{t('common.status')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.tooth_panel.diagnosed')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.procedure_columns.encounter')}</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {tooth.conditions.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell>{t(`dental.condition_type.${c.condition}`)}{c.surfaces.length > 0 ? ` (${c.surfaces.join(', ')})` : ''}</TableCell>
+                    <TableCell><Badge variant={c.severity === 'severe' ? 'danger' : c.severity === 'moderate' ? 'warning' : 'secondary'}>{t(`dental.condition_severity.${c.severity}`)}</Badge></TableCell>
+                    <TableCell>
+                      {canWrite ? (
+                        <Select
+                          name={`condition-status-${c.id}`}
+                          aria-label={t('common.status')}
+                          value={c.status}
+                          disabled={savingCondition === c.id}
+                          onChange={(e) => changeConditionStatus(c.id, e.target.value as dentalApi.ToothConditionStatus)}
+                          options={CONDITION_STATUSES.map((s) => ({ value: s, label: t(`dental.condition_status.${s}`) }))}
+                        />
+                      ) : (
+                        <Badge variant={conditionBadgeVariant(c.status)}>{t(`dental.condition_status.${c.status}`)}</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>{new Date(c.diagnosed_at).toLocaleDateString()}</TableCell>
+                    <TableCell>{c.encounter ? t('dental.tooth_panel.encounter', { number: c.encounter.encounter_number }) : '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+      </DetailCard>
+
+      <DetailCard title={t('dental.tooth_panel.procedure_history')}>
+        <div className="md:col-span-2">
+          {!loadingProcedures && procedures.length === 0 ? (
+            <p className="text-md text-text-secondary">{t('dental.tooth_panel.no_procedures')}</p>
+          ) : (
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>{t('dental.procedure_columns.date')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.procedure_columns.name')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.procedure_columns.status')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.procedure_columns.encounter')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.procedure_columns.provider')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.procedure_columns.surfaces')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.procedure_columns.material')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.procedure_columns.shade')}</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {procedures.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell>{new Date(p.performed_at).toLocaleDateString()}</TableCell>
+                    <TableCell>{p.procedure.name}</TableCell>
+                    <TableCell><Badge variant={procedureBadgeVariant(p.procedure.status)}>{p.procedure.status}</Badge></TableCell>
+                    <TableCell>{p.procedure.encounter?.encounter_number ?? '—'}</TableCell>
+                    <TableCell>{p.procedure.provider ? `${p.procedure.provider.first_name} ${p.procedure.provider.last_name}` : '—'}</TableCell>
+                    <TableCell>{p.surfaces.join(', ') || '—'}</TableCell>
+                    <TableCell>{p.material ?? '—'}</TableCell>
+                    <TableCell>{p.shade ?? '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+      </DetailCard>
+    </div>
+  );
+}
+
+export default ToothPanel;

@@ -625,6 +625,105 @@
       "status": "الحالة",
       "status_completed": "مكتمل",
       "status_cancelled": "ملغى"
+    },
+    "dental_chart": "مخطط الأسنان"
+  },
+  "dental": {
+    "section_title": "مخطط الأسنان",
+    "empty_title": "لا يوجد مخطط أسنان بعد",
+    "empty_description": "سيتم إنشاء مخطط الأسنان تلقائيًا عند الزيارة الأولى.",
+    "initialise": "إنشاء المخطط",
+    "chart_initialised": "تم إنشاء مخطط الأسنان",
+    "read_only_notice": "لديك صلاحية القراءة فقط لهذا المخطط.",
+    "chart_type": {
+      "adult": "بالغ",
+      "child": "طفل"
+    },
+    "tooth_status": {
+      "present": "موجود",
+      "missing": "مفقود",
+      "implant": "زراعة",
+      "impacted": "منطمر",
+      "unerupted": "لم يبزغ"
+    },
+    "condition_type": {
+      "caries": "تسوس",
+      "fracture": "كسر",
+      "abscess": "خراج",
+      "periodontitis": "التهاب اللثة",
+      "erosion": "تآكل",
+      "other": "أخرى"
+    },
+    "condition_severity": {
+      "mild": "خفيفة",
+      "moderate": "متوسطة",
+      "severe": "شديدة"
+    },
+    "condition_status": {
+      "active": "نشطة",
+      "treated": "معالجة",
+      "monitoring": "قيد المراقبة"
+    },
+    "surface": {
+      "M": "إنسي",
+      "O": "إطباقي",
+      "D": "وحشي",
+      "B": "دهليزي",
+      "L": "لساني",
+      "I": "قاطع"
+    },
+    "tooth_aria": "السن {{label}}، الحالة: {{status}}",
+    "label_mode": {
+      "universal": "عالمي",
+      "fdi": "FDI"
+    },
+    "toggle_label_mode": "نظام الترقيم",
+    "tooth_panel": {
+      "title": "السن {{label}}",
+      "status": "الحالة",
+      "notes": "ملاحظات",
+      "save": "حفظ",
+      "saved": "تم تحديث السن",
+      "conditions": "الحالات",
+      "no_conditions": "لا توجد حالات مسجلة",
+      "add_condition": "إضافة حالة",
+      "condition_added": "تمت إضافة الحالة",
+      "condition_updated": "تم تحديث الحالة",
+      "diagnosed": "تاريخ التشخيص",
+      "resolved": "تاريخ الحل",
+      "encounter": "زيارة {{number}}",
+      "procedure_history": "سجل الإجراءات",
+      "no_procedures": "لا توجد إجراءات مسجلة"
+    },
+    "procedure_columns": {
+      "date": "التاريخ",
+      "name": "الاسم",
+      "status": "الحالة",
+      "encounter": "الزيارة",
+      "provider": "مقدم الخدمة",
+      "surfaces": "الأسطح",
+      "material": "المادة",
+      "shade": "درجة اللون"
+    },
+    "condition_dialog": {
+      "title": "إضافة حالة",
+      "condition": "الحالة",
+      "severity": "الشدة",
+      "surfaces": "الأسطح",
+      "description": "الوصف",
+      "submit": "حفظ"
+    },
+    "settings_dialog": {
+      "title": "إعدادات المخطط",
+      "chart_type": "نوع المخطط",
+      "notes": "ملاحظات",
+      "submit": "حفظ",
+      "saved": "تم تحديث المخطط"
+    },
+    "procedure_fields": {
+      "material": "المادة",
+      "shade": "درجة اللون",
+      "resolves_conditions": "الحالات المُعالجة"
     }
   },
   "timeline": {

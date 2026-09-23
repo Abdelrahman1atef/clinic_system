@@ -8,6 +8,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { DiagnosisDialog } from '../components/encounters/DiagnosisDialog';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
+import DentalChartSection from '../components/dental/DentalChartSection';
 import {
   Alert, Badge, Button, Card, Checkbox, DetailCard, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
   TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
@@ -32,6 +33,7 @@ export default function Encounter() {
 
   const [diagnosisDialog, setDiagnosisDialog] = useState<{ open: boolean; item: encountersApi.Diagnosis | null }>({ open: false, item: null });
   const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null }>({ open: false, item: null });
+  const [dentalChartOpen, setDentalChartOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [confirmAction, setConfirmAction] = useState<'complete' | 'reopen' | null>(null);
@@ -171,6 +173,11 @@ export default function Encounter() {
         actions={
           <div className="flex items-center gap-ds-2">
             <Badge variant={STATUS_VARIANT[encounter.status]} size="lg">{t(`encounters.statuses.${encounter.status}`)}</Badge>
+            {can('dental_chart', 'read') && (
+              <Button variant="secondary" size="sm" onClick={() => setDentalChartOpen(true)}>
+                {t('encounter.dental_chart')}
+              </Button>
+            )}
             <Button variant="secondary" size="sm" onClick={() => navigate('/encounters')}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {t('encounter.back')}
@@ -381,10 +388,20 @@ export default function Encounter() {
       <ProcedureDialog
         open={procedureDialog.open}
         encounterId={encounter.id}
+        patientId={encounter.patient.id}
         procedure={procedureDialog.item}
         onClose={() => setProcedureDialog({ open: false, item: null })}
         onSaved={() => { setProcedureDialog({ open: false, item: null }); load(); }}
       />
+
+      <Modal
+        open={dentalChartOpen}
+        onClose={() => setDentalChartOpen(false)}
+        title={t('encounter.dental_chart')}
+        size="lg"
+      >
+        <DentalChartSection patientId={encounter.patient.id} encounterId={isOpen ? encounter.id : undefined} />
+      </Modal>
 
       <Modal
         open={cancelOpen}
