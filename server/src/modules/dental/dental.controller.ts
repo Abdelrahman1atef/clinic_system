@@ -34,6 +34,16 @@ export const addCondition = async (req: Request, res: Response) => {
   return createdResponse(res, condition, 'messages.condition_added');
 };
 
+const requestMeta = (req: Request): dentalService.RequestMeta => {
+  const forwarded = req.get('x-forwarded-for');
+  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+};
+
+export const addConditionsBulk = async (req: Request, res: Response) => {
+  const items = await dentalService.addConditionsBulk(req.params.id as string, req.body, actorOf(req), requestMeta(req));
+  return createdResponse(res, { items }, 'messages.conditions_added');
+};
+
 export const updateCondition = async (req: Request, res: Response) => {
   const condition = await dentalService.updateConditionStatus(req.params.id as string, req.body, actorOf(req));
   return successResponse(res, condition, 'messages.condition_updated');

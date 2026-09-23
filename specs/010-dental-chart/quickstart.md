@@ -58,3 +58,27 @@ Expected: all green; `tests/rbac/matrix.test.ts` replays the two Dental Chart ro
 12. **Edit condition (FR-025)** — tooth panel → *Edit* on the caries: type is read-only; change the
     surfaces to D only and severity to severe → the chart moves the colour to D; audit shows the diff.
     As an assistant the *Edit* action is absent.
+
+## Amendment A — chart quick wins (FR-026–FR-031)
+
+Prerequisites as above; run `npm run prisma:deploy` (or `prisma:migrate`) in `server/` so the
+`tooth_condition_types` migration is applied.
+
+13. **Palmer (FR-026)** — chart card → label mode *Palmer*: tooth 3 shows `6┘`, tooth 14 `└6`, tooth 19
+    `┌6`, tooth 30 `6┐`; on a child chart tooth 51 shows `A┘`. Reload → Palmer is kept. Arabic → the
+    brackets do not mirror.
+14. **Summary (FR-027)** — mark tooth 1 missing, tooth 19 implant, add caries on teeth 3 and 14 →
+    summary: present 30, missing 1, implants 1, teeth with open findings 2, *Caries · 2*. Mark one
+    caries treated → *Caries · 1* without a page reload.
+15. **Multi-select (FR-028)** — click tooth 3 → tooth panel. Ctrl-click 14 and 30 → selection card with
+    3 teeth. Ctrl-click 14 again → 2 teeth. Keyboard: focus a tooth, Ctrl+Enter toggles it.
+16. **Filters + bulk add (FR-028–FR-030, SC-008)** — *Clear*, press *Lower* then *Anterior* → the 6
+    lower anterior teeth (22–27) are selected (a missing one would be skipped). *Add condition to
+    selected* → *Calculus*, mild, inside the open encounter → all six show calculus; the selection
+    clears; Audit log shows six `create tooth_condition` entries. As an assistant the card has no add
+    action; `POST /dental-charts/:id/conditions/bulk` → 403.
+17. **All-or-nothing (SC-009)** — send the bulk request with one tooth id from another patient's chart
+    → 404 and no condition is created on any tooth.
+18. **New condition types (FR-031)** — *Add condition* lists pulpitis, pulp necrosis, periapical lesion,
+    root caries, attrition, abrasion, abfraction, calculus, discoloration, resorption, retained root, in
+    English and Arabic; saving *Abfraction* on surface B of tooth 12 colours B.

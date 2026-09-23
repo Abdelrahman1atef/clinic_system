@@ -73,3 +73,34 @@ export const crownForToothNumber = (toothNumber: number) => {
   if (!crown) return null;
   return { crown, quadrant, mirrored: quadrant === 2 || quadrant === 3 };
 };
+
+/** Quick-select regions (FR-028, research R21). */
+export type RegionFilter = 'upper' | 'lower' | 'ur' | 'ul' | 'll' | 'lr' | 'anterior' | 'posterior';
+export const REGION_FILTERS: readonly RegionFilter[] = ['upper', 'lower', 'ur', 'ul', 'll', 'lr', 'anterior', 'posterior'];
+
+/** Whether an FDI-coded tooth lies in a region: quadrant 1 UR, 2 UL, 3 LL, 4 LR (deciduous folded);
+ * anterior = incisors and canines (positions 1–3), posterior = premolars and molars (4+). */
+export const inRegion = (fdi: number, filter: RegionFilter): boolean => {
+  const { quadrant, slot } = placementOf(fdi);
+  switch (filter) {
+    case 'upper': return quadrant === 1 || quadrant === 2;
+    case 'lower': return quadrant === 3 || quadrant === 4;
+    case 'ur': return quadrant === 1;
+    case 'ul': return quadrant === 2;
+    case 'll': return quadrant === 3;
+    case 'lr': return quadrant === 4;
+    case 'anterior': return slot <= 3;
+    case 'posterior': return slot >= 4;
+  }
+};
+
+/** Ids of the non-missing teeth matching every active filter; no filter selects nothing. */
+export const selectRegion = (
+  teeth: readonly { id: string; fdi: number; status: string }[],
+  filters: ReadonlySet<RegionFilter>,
+): string[] => {
+  if (filters.size === 0) return [];
+  return teeth
+    .filter((tooth) => tooth.status !== 'missing' && [...filters].every((f) => inRegion(tooth.fdi, f)))
+    .map((tooth) => tooth.id);
+};

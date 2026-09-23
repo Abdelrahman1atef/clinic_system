@@ -43,7 +43,7 @@ const condition = (overrides: Partial<ToothCondition>): ToothCondition => ({
 const adult = () => PERMANENT_TEETH.map((info) => toothFor(info.number));
 const child = () => DECIDUOUS_TEETH.map((info) => toothFor(info.number));
 const renderChart = (teeth: Tooth[], props: Partial<Parameters<typeof Odontogram>[0]> = {}) =>
-  render(<Odontogram teeth={teeth} selectedToothId={null} onSelect={() => {}} labelMode="universal" {...props} />);
+  render(<Odontogram teeth={teeth} selectedToothIds={[]} onSelect={() => {}} labelMode="universal" {...props} />);
 const toothButton = (container: HTMLElement, number: number) => container.querySelector(`g[data-tooth-number="${number}"]`) as SVGGElement;
 
 describe('<Odontogram>', () => {
@@ -79,13 +79,54 @@ describe('<Odontogram>', () => {
     const { container } = renderChart([toothFor(1)], { onSelect });
     toothButton(container, 1).focus();
     await user.keyboard('{Enter}');
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), false);
   });
 
   it('marks the selected tooth as pressed', () => {
-    const { container } = renderChart(adult(), { selectedToothId: 't14' });
+    const { container } = renderChart(adult(), { selectedToothIds: ['t14'] });
     expect(toothButton(container, 14)).toHaveAttribute('aria-pressed', 'true');
     expect(toothButton(container, 13)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('reports additive selection for Ctrl/Cmd + click and Ctrl + Enter (FR-028)', async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const { container } = renderChart(adult(), { onSelect });
+
+    await user.click(toothButton(container, 3));
+    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't3' }), false);
+
+    await user.keyboard('{Control>}');
+    await user.click(toothButton(container, 14));
+    await user.keyboard('{/Control}');
+    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't14' }), true);
+
+    await user.keyboard('{Meta>}');
+    await user.click(toothButton(container, 19));
+    await user.keyboard('{/Meta}');
+    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't19' }), true);
+
+    toothButton(container, 30).focus();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't30' }), true);
+  });
+
+  it('draws every selected tooth as pressed', () => {
+    const { container } = renderChart(adult(), { selectedToothIds: ['t3', 't14', 't30'] });
+    expect(container.querySelectorAll('g[aria-pressed="true"]')).toHaveLength(3);
+    expect(toothButton(container, 30)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('labels teeth in Palmer notation and keeps the chart left-to-right in Arabic (FR-026)', async () => {
+    await i18n.changeLanguage('ar');
+    try {
+      const { container } = renderChart(adult(), { labelMode: 'palmer' });
+      const labels = Array.from(container.querySelectorAll('svg text[aria-hidden="true"]')).map((el) => el.textContent);
+      expect(labels).toEqual(expect.arrayContaining(['6┘', '└6', '┌6', '6┐', '1┘', '└1']));
+      expect(screen.getByTestId('odontogram')).toHaveAttribute('dir', 'ltr');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('announces a missing tooth and crosses it out', () => {

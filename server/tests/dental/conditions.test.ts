@@ -76,6 +76,16 @@ describe('dental: conditions', () => {
     expect(oOnIncisor.body.message).toBe(msg('errors.surface_not_on_tooth'));
   });
 
+  it('accepts the MVP spec v1.2 condition types and still rejects unknown ones (FR-031)', async () => {
+    for (const condition of ['calculus', 'retained_root', 'pulpitis']) {
+      const res = await request(app).post(`/api/v1/teeth/${molarRecordId}/conditions`).set(bearer(token)).send({ condition, severity: 'mild' });
+      expect(res.status).toBe(201);
+      expect(res.body.data.condition).toBe(condition);
+    }
+    const unknown = await request(app).post(`/api/v1/teeth/${molarRecordId}/conditions`).set(bearer(token)).send({ condition: 'gingivitis', severity: 'mild' });
+    expect(unknown.status).toBe(400);
+  });
+
   it('collapses duplicate surfaces', async () => {
     const res = await request(app).post(`/api/v1/teeth/${molarRecordId}/conditions`).set(bearer(token)).send({ condition: 'erosion', severity: 'mild', surfaces: ['M', 'M', 'O'] });
     expect(res.status).toBe(201);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as dentalApi from '../../api/dental';
+import { toothLabel, type LabelMode } from './teeth';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import {
   Badge, Button, DetailCard, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea, useToast,
@@ -8,6 +9,8 @@ import {
 
 export interface ToothPanelProps {
   tooth: dentalApi.Tooth;
+  /** FR-026: the title follows the chart's label mode (Universal by default). */
+  labelMode?: LabelMode;
   canWrite: boolean;
   onUpdated: (tooth: dentalApi.Tooth) => void;
   onAddCondition: () => void;
@@ -20,7 +23,7 @@ const CONDITION_STATUSES: dentalApi.ToothConditionStatus[] = ['active', 'treated
 const conditionBadgeVariant = (status: dentalApi.ToothConditionStatus) => (status === 'active' ? 'danger' : status === 'monitoring' ? 'warning' : 'success');
 const procedureBadgeVariant = (status: string) => (status === 'cancelled' ? 'secondary' : 'success');
 
-export function ToothPanel({ tooth, canWrite, onUpdated, onAddCondition, onEditCondition }: ToothPanelProps) {
+export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated, onAddCondition, onEditCondition }: ToothPanelProps) {
   const { t, i18n } = useTranslation();
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
   const { show } = useToast();
@@ -68,7 +71,8 @@ export function ToothPanel({ tooth, canWrite, onUpdated, onAddCondition, onEditC
     }
   };
 
-  const label = tooth.universal_label;
+  // Palmer brackets are notation: isolate them left-to-right inside an Arabic title (research R19).
+  const label = labelMode === 'palmer' ? `\u2066${toothLabel(tooth, labelMode)}\u2069` : toothLabel(tooth, labelMode);
 
   return (
     <div className="space-y-ds-5">

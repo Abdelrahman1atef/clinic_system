@@ -3,6 +3,7 @@ import path from 'path';
 import request from 'supertest';
 import app from '../../src/app';
 import { msg } from '../setup/i18n';
+import { disconnectDb } from '../setup/db';
 
 /**
  * SC-002 / SC-003: every registered route except the documented public ones
@@ -135,6 +136,8 @@ describe('authentication matrix (SC-002, SC-003)', () => {
   const router = (app as any).router ?? (app as any)._router;
   const discovered = walk(router.stack);
   const discoveredKeys = new Set(discovered.map(key));
+
+  afterAll(disconnectDb);
 
   it('discovers every route promised by the contract', () => {
     const missing = CONTRACT.map(key).filter((k) => !discoveredKeys.has(k));

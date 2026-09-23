@@ -660,7 +660,18 @@
       "abscess": "خراج",
       "periodontitis": "التهاب اللثة",
       "erosion": "تآكل",
-      "other": "أخرى"
+      "other": "أخرى",
+      "pulpitis": "التهاب اللب",
+      "pulp_necrosis": "نخر اللب",
+      "periapical_lesion": "آفة حول الذروة",
+      "root_caries": "تسوس الجذر",
+      "attrition": "انسحال",
+      "abrasion": "سحج",
+      "abfraction": "تآكل عنقي انثنائي",
+      "calculus": "جير الأسنان",
+      "discoloration": "تلوّن السن",
+      "resorption": "امتصاص",
+      "retained_root": "جذر متبقٍ"
     },
     "condition_severity": {
       "mild": "خفيفة",
@@ -690,7 +701,8 @@
     },
     "label_mode": {
       "universal": "عالمي",
-      "fdi": "FDI"
+      "fdi": "FDI",
+      "palmer": "بالمر"
     },
     "toggle_label_mode": "نظام الترقيم",
     "tooth_panel": {
@@ -708,7 +720,8 @@
       "resolved": "تاريخ الحل",
       "encounter": "زيارة {{number}}",
       "procedure_history": "سجل الإجراءات",
-      "no_procedures": "لا توجد إجراءات مسجلة"
+      "no_procedures": "لا توجد إجراءات مسجلة",
+      "conditions_added": "تمت إضافة الحالة إلى الأسنان المحددة ({{count}})"
     },
     "procedure_columns": {
       "date": "التاريخ",
@@ -733,7 +746,9 @@
       "severity": "الشدة",
       "surfaces": "الأسطح",
       "description": "الوصف",
-      "submit": "حفظ"
+      "submit": "حفظ",
+      "bulk_title": "إضافة حالة إلى الأسنان المحددة ({{count}})",
+      "bulk_whole_tooth": "تُسجَّل الحالة على السن كاملاً لكل سن محدد. يمكنك تحديد أسطح سن واحد لاحقاً عبر «تعديل»."
     },
     "settings_dialog": {
       "title": "إعدادات المخطط",
@@ -746,6 +761,36 @@
       "material": "المادة",
       "shade": "درجة اللون",
       "resolves_conditions": "الحالات المُعالجة"
+    },
+    "summary": {
+      "title": "ملخص المخطط",
+      "present": "موجودة",
+      "missing": "مفقودة",
+      "implant": "زرعات",
+      "impacted_unerupted": "منطمرة / غير بازغة",
+      "teeth_with_open": "أسنان بها حالات مفتوحة",
+      "open_by_type": "الحالات المفتوحة",
+      "no_open": "لا توجد حالات مفتوحة",
+      "type_count": "{{label}} · {{count}}"
+    },
+    "filters": {
+      "label": "تحديد سريع",
+      "upper": "العلوي",
+      "lower": "السفلي",
+      "ur": "العلوي الأيمن",
+      "ul": "العلوي الأيسر",
+      "ll": "السفلي الأيسر",
+      "lr": "السفلي الأيمن",
+      "anterior": "الأمامية",
+      "posterior": "الخلفية",
+      "clear": "مسح"
+    },
+    "selection": {
+      "title": "الأسنان المحددة",
+      "count": "عدد الأسنان المحددة: {{count}}",
+      "add_condition": "إضافة حالة للأسنان المحددة",
+      "clear": "إلغاء التحديد",
+      "hint": "اضغط Ctrl (⌘ على ماك) مع النقر لتحديد عدة أسنان."
     }
   },
   "timeline": {

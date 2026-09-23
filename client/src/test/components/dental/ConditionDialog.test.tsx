@@ -57,6 +57,33 @@ describe('<ConditionDialog>', () => {
     expect(onSaved).toHaveBeenCalled();
   });
 
+  it('lists the 17 condition types of MVP spec v1.2 (FR-031)', () => {
+    render(<ConditionDialog open tooth={tooth} onClose={() => {}} onSaved={() => {}} />);
+    const options = Array.from((screen.getByRole('combobox', { name: 'Condition' }) as HTMLSelectElement).options).map((o) => o.value);
+    expect(options).toHaveLength(17);
+    expect(options).toEqual(expect.arrayContaining(['pulpitis', 'pulp_necrosis', 'periapical_lesion', 'root_caries', 'attrition', 'abrasion', 'abfraction', 'calculus', 'discoloration', 'resorption', 'retained_root']));
+    expect(screen.getByRole('option', { name: 'Abfraction' })).toBeInTheDocument();
+  });
+
+  it('bulk mode posts one whole-tooth condition for every tooth and shows no surface picker (FR-029/FR-030)', async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    vi.mocked(dentalApi.addConditionsBulk).mockReset().mockResolvedValue([existing, existing]);
+    const other = { ...tooth, id: 't15', tooth_number: 15, universal_label: '15', fdi: 27 };
+    render(<ConditionDialog open bulk={{ chartId: 'chart1', teeth: [tooth, other] }} encounterId="e1" onClose={() => {}} onSaved={onSaved} />);
+
+    expect(screen.getByText('Add condition to 2 teeth')).toBeInTheDocument();
+    expect(document.querySelector('[data-surface]')).toBeNull();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Condition' }), 'calculus');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(dentalApi.addConditionsBulk).toHaveBeenCalledWith('chart1', { tooth_ids: ['t14', 't15'], condition: 'calculus', severity: 'mild', description: undefined, encounter_id: 'e1' }),
+    );
+    expect(dentalApi.addCondition).not.toHaveBeenCalled();
+    expect(onSaved).toHaveBeenCalledWith([existing, existing]);
+  });
+
   it('records the whole tooth when no surface is picked', async () => {
     const user = userEvent.setup();
     render(<ConditionDialog open tooth={tooth} onClose={() => {}} onSaved={() => {}} />);

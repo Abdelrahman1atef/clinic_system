@@ -660,7 +660,18 @@
       "abscess": "Abscess",
       "periodontitis": "Periodontitis",
       "erosion": "Erosion",
-      "other": "Other"
+      "other": "Other",
+      "pulpitis": "Pulpitis",
+      "pulp_necrosis": "Pulp necrosis",
+      "periapical_lesion": "Periapical lesion",
+      "root_caries": "Root caries",
+      "attrition": "Attrition",
+      "abrasion": "Abrasion",
+      "abfraction": "Abfraction",
+      "calculus": "Calculus",
+      "discoloration": "Discoloration",
+      "resorption": "Resorption",
+      "retained_root": "Retained root"
     },
     "condition_severity": {
       "mild": "Mild",
@@ -690,7 +701,8 @@
     },
     "label_mode": {
       "universal": "Universal",
-      "fdi": "FDI"
+      "fdi": "FDI",
+      "palmer": "Palmer"
     },
     "toggle_label_mode": "Numbering",
     "tooth_panel": {
@@ -708,7 +720,8 @@
       "resolved": "Resolved",
       "encounter": "Visit {{number}}",
       "procedure_history": "Procedure history",
-      "no_procedures": "No procedures recorded"
+      "no_procedures": "No procedures recorded",
+      "conditions_added": "Condition added to {{count}} teeth"
     },
     "procedure_columns": {
       "date": "Date",
@@ -733,7 +746,9 @@
       "severity": "Severity",
       "surfaces": "Surfaces",
       "description": "Description",
-      "submit": "Save"
+      "submit": "Save",
+      "bulk_title": "Add condition to {{count}} teeth",
+      "bulk_whole_tooth": "The condition is recorded on the whole of each selected tooth. Refine the surfaces of a single tooth afterwards with Edit."
     },
     "settings_dialog": {
       "title": "Chart settings",
@@ -746,6 +761,36 @@
       "material": "Material",
       "shade": "Shade",
       "resolves_conditions": "Resolves conditions"
+    },
+    "summary": {
+      "title": "Chart summary",
+      "present": "Present",
+      "missing": "Missing",
+      "implant": "Implants",
+      "impacted_unerupted": "Impacted / unerupted",
+      "teeth_with_open": "Teeth with open findings",
+      "open_by_type": "Open findings",
+      "no_open": "No open findings",
+      "type_count": "{{label}} · {{count}}"
+    },
+    "filters": {
+      "label": "Quick select",
+      "upper": "Upper",
+      "lower": "Lower",
+      "ur": "Upper right",
+      "ul": "Upper left",
+      "ll": "Lower left",
+      "lr": "Lower right",
+      "anterior": "Anterior",
+      "posterior": "Posterior",
+      "clear": "Clear"
+    },
+    "selection": {
+      "title": "Selected teeth",
+      "count": "{{count}} teeth selected",
+      "add_condition": "Add condition to selected",
+      "clear": "Clear selection",
+      "hint": "Hold Ctrl (⌘ on a Mac) and click to select several teeth."
     }
   },
   "timeline": {

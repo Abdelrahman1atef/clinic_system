@@ -26,3 +26,7 @@ export const CHART_UPDATE_FIELDS = ['notes', 'chart_type'] as const;
 export const TOOTH_UPDATE_FIELDS = ['status', 'notes'] as const;
 export const CONDITION_CREATE_FIELDS = ['condition', 'severity', 'surfaces', 'description', 'encounter_id'] as const;
 export const CONDITION_UPDATE_FIELDS = ['surfaces', 'severity', 'description', 'status'] as const;
+export const CONDITION_BULK_FIELDS = ['tooth_ids', 'condition', 'severity', 'description', 'encounter_id'] as const;
+
+/** Spec §10 rule 9 (v1.2): a bulk add covers at most every tooth a chart can hold (32 + 20). */
+export const MAX_BULK_TEETH = 52;

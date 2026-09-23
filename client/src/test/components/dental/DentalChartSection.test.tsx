@@ -1,0 +1,135 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import DentalChartSection from '../../../components/dental/DentalChartSection';
+import * as dentalApi from '../../../api/dental';
+import { ToastProvider } from '../../../components/ui/Toast';
+import { renderPage } from '../../render';
+import { adminUser } from '../../mocks/api';
+import { adultTeeth, conditionFor } from './fixtures';
+
+vi.mock('../../../api/dental');
+
+const CHART: dentalApi.DentalChart = { id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' };
+const writer = { ...adminUser, roles: ['doctor'], permissions: [...adminUser.permissions, 'dental_chart:read', 'dental_chart:write'] };
+const reader = { ...adminUser, roles: ['assistant'], permissions: ['patients:read', 'dental_chart:read'] };
+
+const toothButton = (n: number) => document.querySelector(`g[data-tooth-number="${n}"]`) as SVGGElement;
+const pressedTeeth = () => Array.from(document.querySelectorAll('g[data-tooth-number][aria-pressed="true"]')).map((g) => Number(g.getAttribute('data-tooth-number')));
+
+const renderSection = async (teeth: dentalApi.Tooth[], user = writer) => {
+  vi.mocked(dentalApi.getChart).mockResolvedValue(CHART);
+  vi.mocked(dentalApi.listTeeth).mockResolvedValue(teeth);
+  vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+  renderPage(<ToastProvider><DentalChartSection patientId="p1" encounterId="e1" /></ToastProvider>, { user });
+  await screen.findByTestId('odontogram');
+};
+
+describe('<DentalChartSection> — amendment A', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(dentalApi.getChart).mockReset();
+    vi.mocked(dentalApi.listTeeth).mockReset();
+    vi.mocked(dentalApi.addConditionsBulk).mockReset().mockResolvedValue([]);
+  });
+
+  it('selects the lower anterior teeth with two quick filters and shows the selection card (FR-028/FR-029)', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth({ 24: { status: 'missing' } }));
+
+    await user.click(screen.getByRole('button', { name: 'Lower' }));
+    await user.click(screen.getByRole('button', { name: 'Anterior' }));
+
+    expect(screen.getByRole('button', { name: 'Anterior' })).toHaveAttribute('aria-pressed', 'true');
+    expect(pressedTeeth().sort((a, b) => a - b)).toEqual([22, 23, 25, 26, 27]); // missing 24 skipped
+    const card = screen.getByTestId('selection-card');
+    expect(within(card).getByText('5 teeth selected')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Add condition to selected' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(pressedTeeth()).toEqual([]);
+    expect(screen.queryByTestId('selection-card')).not.toBeInTheDocument();
+  });
+
+  it('adds teeth with Ctrl-click, accepts a missing tooth, and keeps the selection across a label-mode switch', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth({ 30: { status: 'missing' } }));
+
+    await user.click(toothButton(3));
+    await user.keyboard('{Control>}');
+    await user.click(toothButton(14));
+    await user.click(toothButton(30));
+    await user.keyboard('{/Control}');
+    expect(pressedTeeth().sort((a, b) => a - b)).toEqual([3, 14, 30]);
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Numbering' }), 'palmer');
+    expect(pressedTeeth().sort((a, b) => a - b)).toEqual([3, 14, 30]);
+    expect(within(screen.getByTestId('selection-card')).getByText('└6')).toBeInTheDocument();
+
+    await user.keyboard('{Control>}');
+    await user.click(toothButton(14));
+    await user.keyboard('{/Control}');
+    expect(pressedTeeth().sort((a, b) => a - b)).toEqual([3, 30]);
+  });
+
+  it('adds one whole-tooth condition to every selected tooth through the bulk endpoint (FR-030)', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth());
+
+    await user.click(screen.getByRole('button', { name: 'Lower' }));
+    await user.click(screen.getByRole('button', { name: 'Anterior' }));
+    await user.click(screen.getByRole('button', { name: 'Add condition to selected' }));
+
+    expect(await screen.findByText('Add condition to 6 teeth')).toBeInTheDocument();
+    expect(screen.getByTestId('bulk-whole-tooth')).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Condition' }), 'calculus');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(dentalApi.addConditionsBulk).toHaveBeenCalledWith('chart1', {
+        tooth_ids: ['t22', 't23', 't24', 't25', 't26', 't27'].sort(),
+        condition: 'calculus',
+        severity: 'mild',
+        description: undefined,
+        encounter_id: 'e1',
+      }),
+    );
+    await waitFor(() => expect(dentalApi.listTeeth).toHaveBeenCalledTimes(2));
+    expect(pressedTeeth()).toEqual([]);
+  });
+
+  it('shows no add action to a reader', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth(), reader);
+    await user.click(screen.getByRole('button', { name: 'Upper' }));
+    expect(screen.getByTestId('selection-card')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add condition to selected' })).not.toBeInTheDocument();
+  });
+
+  it('summarises the chart and refreshes after the teeth reload (FR-027)', async () => {
+    await renderSection(adultTeeth({
+      1: { status: 'missing' },
+      19: { status: 'implant' },
+      3: { conditions: [conditionFor({ id: 'a', condition: 'caries' })] },
+      14: { conditions: [conditionFor({ id: 'b', condition: 'caries' })] },
+    }));
+    expect(screen.getByText('Chart summary')).toBeInTheDocument();
+    expect(within(screen.getByTestId('summary-by-type')).getByText('Caries · 2')).toBeInTheDocument();
+    expect(screen.getByText('Teeth with open findings').nextElementSibling).toHaveTextContent('2');
+    expect(screen.getByText('Present').nextElementSibling).toHaveTextContent('30');
+  });
+
+  it('remembers the Palmer label mode on the device (FR-026)', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth());
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Numbering' }), 'palmer');
+    expect(localStorage.getItem('dental.labelMode')).toBe('palmer');
+  });
+
+  it('reads a stored Palmer label mode back', async () => {
+    localStorage.setItem('dental.labelMode', 'palmer');
+    await renderSection(adultTeeth());
+    expect(screen.getByRole('combobox', { name: 'Numbering' })).toHaveValue('palmer');
+    expect(Array.from(document.querySelectorAll('svg text[aria-hidden="true"]')).map((el) => el.textContent)).toContain('6┘');
+  });
+});

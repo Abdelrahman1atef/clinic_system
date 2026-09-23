@@ -132,7 +132,8 @@
     "dental_chart_updated": "Dental chart updated",
     "tooth_updated": "Tooth updated",
     "condition_added": "Condition added",
-    "condition_updated": "Condition updated"
+    "condition_updated": "Condition updated",
+    "conditions_added": "Conditions added"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -266,7 +267,8 @@
     "encounter_id": "Encounter",
     "material": "Material",
     "shade": "Shade",
-    "resolves_condition_ids": "Resolved conditions"
+    "resolves_condition_ids": "Resolved conditions",
+    "tooth_ids": "Teeth"
   },
   "mail": {
     "reset_subject": "Reset your password",
