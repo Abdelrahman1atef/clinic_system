@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Encounter from '../../pages/Encounter';
 import * as encountersApi from '../../api/encounters';
@@ -106,6 +106,36 @@ describe('<Encounter>', () => {
     expect(within(dialog).getByTestId('procedure-total')).toHaveTextContent('350.00');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ service_id: 's1' })));
+  });
+
+  it('picks procedure surfaces on the tooth drawing once a valid tooth number is entered', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.addProcedure).mockResolvedValue({
+      id: 'pr2', encounter_id: 'e1', patient_id: 'p1', service_id: null, provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Filling', description: null, tooth_number: 14, tooth_surface: ['M', 'O'], quantity: 1, unit_price: '10.00', discount: '0.00',
+      total_price: '10.00', status: 'completed', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '', dental: null,
+    });
+    renderEncounter();
+    await user.click(await screen.findByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    const zone = (s: string) => dialog.querySelector(`[data-surface="${s}"]`) as SVGPolygonElement | null;
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Filling');
+    await user.type(within(dialog).getByLabelText(/^Unit price/), '10');
+    expect(within(dialog).queryByTestId('surface-picker')).toBeNull();
+
+    const toothInput = within(dialog).getByLabelText(/^Tooth number/);
+    fireEvent.change(toothInput, { target: { value: '8' } });
+    expect(zone('I')).not.toBeNull();
+    expect(zone('O')).toBeNull();
+    await user.click(zone('M')!);
+    await user.click(zone('I')!);
+
+    fireEvent.change(toothInput, { target: { value: '14' } });
+    expect(zone('I')).toBeNull();
+    expect(zone('M')).toHaveAttribute('aria-pressed', 'true');
+    await user.click(zone('O')!);
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ tooth_number: 14, tooth_surface: ['M', 'O'] })));
   });
 
   it('surfaces a field error inline on the procedure dialog', async () => {

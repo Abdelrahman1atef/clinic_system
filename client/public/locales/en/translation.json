@@ -720,8 +720,15 @@
       "material": "Material",
       "shade": "Shade"
     },
+    "surface_picker": {
+      "whole_tooth": "Whole tooth",
+      "hint": "Click the tooth to pick the affected surfaces",
+      "selected": "Selected: {{surfaces}}",
+      "existing": "Tinted areas are already charted"
+    },
     "condition_dialog": {
       "title": "Add condition",
+      "edit_title": "Edit condition",
       "condition": "Condition",
       "severity": "Severity",
       "surfaces": "Surfaces",

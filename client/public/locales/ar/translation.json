@@ -720,8 +720,15 @@
       "material": "المادة",
       "shade": "درجة اللون"
     },
+    "surface_picker": {
+      "whole_tooth": "السن كاملة",
+      "hint": "انقر على السن لاختيار الأسطح المصابة",
+      "selected": "المحدد: {{surfaces}}",
+      "existing": "المناطق الملوّنة مسجلة مسبقًا"
+    },
     "condition_dialog": {
       "title": "إضافة حالة",
+      "edit_title": "تعديل الحالة",
       "condition": "الحالة",
       "severity": "الشدة",
       "surfaces": "الأسطح",

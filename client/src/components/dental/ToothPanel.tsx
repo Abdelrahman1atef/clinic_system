@@ -11,6 +11,7 @@ export interface ToothPanelProps {
   canWrite: boolean;
   onUpdated: (tooth: dentalApi.Tooth) => void;
   onAddCondition: () => void;
+  onEditCondition: (condition: dentalApi.ToothCondition) => void;
 }
 
 const TOOTH_STATUSES: dentalApi.ToothStatus[] = ['present', 'missing', 'implant', 'impacted', 'unerupted'];
@@ -19,7 +20,7 @@ const CONDITION_STATUSES: dentalApi.ToothConditionStatus[] = ['active', 'treated
 const conditionBadgeVariant = (status: dentalApi.ToothConditionStatus) => (status === 'active' ? 'danger' : status === 'monitoring' ? 'warning' : 'success');
 const procedureBadgeVariant = (status: string) => (status === 'cancelled' ? 'secondary' : 'success');
 
-export function ToothPanel({ tooth, canWrite, onUpdated, onAddCondition }: ToothPanelProps) {
+export function ToothPanel({ tooth, canWrite, onUpdated, onAddCondition, onEditCondition }: ToothPanelProps) {
   const { t, i18n } = useTranslation();
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
   const { show } = useToast();
@@ -109,6 +110,11 @@ export function ToothPanel({ tooth, canWrite, onUpdated, onAddCondition }: Tooth
                   <TableHeaderCell>{t('common.status')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.tooth_panel.diagnosed')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.procedure_columns.encounter')}</TableHeaderCell>
+                  {canWrite && (
+                    <TableHeaderCell align="end">
+                      <span className="sr-only">{t('common.actions')}</span>
+                    </TableHeaderCell>
+                  )}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -132,6 +138,13 @@ export function ToothPanel({ tooth, canWrite, onUpdated, onAddCondition }: Tooth
                     </TableCell>
                     <TableCell>{dateFmt(c.diagnosed_at)}</TableCell>
                     <TableCell>{c.encounter ? t('dental.tooth_panel.encounter', { number: c.encounter.encounter_number }) : '—'}</TableCell>
+                    {canWrite && (
+                      <TableCell align="end">
+                        <Button variant="ghost" size="sm" onClick={() => onEditCondition(c)}>
+                          {t('common.edit')}
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>

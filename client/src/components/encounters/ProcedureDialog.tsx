@@ -6,6 +6,8 @@ import * as dentalApi from '../../api/dental';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
+import SurfacePicker from '../dental/SurfacePicker';
+import { isValidToothNumber, surfacesFor } from '../dental/teeth';
 
 export interface ProcedureDialogProps {
   open: boolean;
@@ -83,8 +85,17 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
     setDraft((d) => ({ ...d, service_id: id, name: service ? service.name : d.name, unit_price: service ? service.price : d.unit_price }));
   };
 
-  const toggleSurface = (surface: string) =>
-    setDraft((d) => ({ ...d, tooth_surface: d.tooth_surface.includes(surface) ? d.tooth_surface.filter((s) => s !== surface) : [...d.tooth_surface, surface] }));
+  const toothNumber = Number(draft.tooth_number);
+  const validTooth = draft.tooth_number !== '' && isValidToothNumber(toothNumber);
+
+  // Surfaces belong to a tooth: keep only those that exist on the new tooth (the API refuses others).
+  const changeTooth = (value: string) => {
+    const next = Number(value);
+    setDraft((d) => {
+      const allowed = value !== '' && isValidToothNumber(next) ? new Set<string>(surfacesFor(next)) : new Set<string>();
+      return { ...d, tooth_number: value, tooth_surface: d.tooth_surface.filter((s) => allowed.has(s)) };
+    });
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -97,7 +108,7 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
         name: draft.name || undefined,
         description: draft.description || undefined,
         tooth_number: draft.tooth_number ? Number(draft.tooth_number) : null,
-        tooth_surface: draft.tooth_surface,
+        tooth_surface: validTooth ? draft.tooth_surface : [],
         quantity: Number(draft.quantity) || 1,
         unit_price: draft.unit_price,
         discount: draft.discount,
@@ -148,16 +159,18 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
           <Input type="number" name="unit_price" required dir="ltr" min={0} step="0.01" label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
           <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value) || 1 })} />
           <Input type="number" name="discount" dir="ltr" min={0} step="0.01" label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
-          <Input type="number" name="tooth_number" dir="ltr" label={t('encounter.procedure.tooth_number')} value={draft.tooth_number} error={form.fieldErrors.tooth_number} onChange={(e) => setDraft({ ...draft, tooth_number: e.target.value })} />
+          <Input type="number" name="tooth_number" dir="ltr" label={t('encounter.procedure.tooth_number')} value={draft.tooth_number} error={form.fieldErrors.tooth_number} onChange={(e) => changeTooth(e.target.value)} />
         </div>
-        <div>
-          <p className="mb-ds-1 text-sm font-medium text-text">{t('encounter.procedure.tooth_surface')}</p>
-          <div className="flex flex-wrap gap-ds-3">
-            {encountersApi.TOOTH_SURFACES.map((surface) => (
-              <Checkbox key={surface} label={surface} checked={draft.tooth_surface.includes(surface)} onChange={() => toggleSurface(surface)} />
-            ))}
-          </div>
-        </div>
+        {validTooth && (
+          <SurfacePicker
+            toothNumber={toothNumber}
+            value={draft.tooth_surface}
+            onChange={(tooth_surface) => setDraft((d) => ({ ...d, tooth_surface }))}
+            conditions={selectedTooth?.conditions}
+            label={t('encounter.procedure.tooth_surface')}
+            error={form.fieldErrors.tooth_surface}
+          />
+        )}
         {draft.tooth_number !== '' && (
           <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
             <Input name="material" label={t('dental.procedure_fields.material')} value={draft.material} onChange={(e) => setDraft({ ...draft, material: e.target.value })} />
