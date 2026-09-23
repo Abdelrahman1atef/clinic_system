@@ -10,7 +10,7 @@ Drawn bottom → top: crown fill/shade → **restoration fill** → condition zo
 
 | Kind | Layer | Shape | Token classes | `data-work` |
 |---|---|---|---|---|
-| filling, sealant, inlay_onlay | restoration fill | the recorded surfaces' zones clipped to the outline; the whole crown when no surfaces | `fill-accent`, opacity 0.55 | `fill` (+ `data-surface` per zone, or `whole`) |
+| filling, sealant, inlay_onlay | restoration fill | the recorded surfaces' zones clipped to the outline; the whole crown when no surfaces | `fill-accent`, opacity 0.55 | `fill` (+ `data-fill-surface` per zone, or `whole`; `data-surface` stays reserved for condition zones) |
 | crown, implant, bridge_abutment | ring | the outline scaled ×1.14 about the centre | `stroke-accent`, `fill-none` | `ring` |
 | veneer | arc | quadratic arc along the buccal edge | `stroke-accent`, width 3 | `veneer` |
 | root_canal, post_core | pulp mark | hollow circle r 5 at the centre | `stroke-accent`, `fill-surface` | `pulp` |
@@ -20,13 +20,14 @@ Drawn bottom → top: crown fill/shade → **restoration fill** → condition zo
 **Missing tooth**: only the pontic (with its ring and bridge connectors) is drawn; other work stays in the history.
 **Several entries**: layers combine; fill surfaces union (any whole-tooth fill → whole crown).
 
-## Bridge connectors (arch level, drawn before the crowns)
+## Bridge connectors (arch level, drawn on top of the crowns)
 
 Adjacent positions (same arch, same ring):
 upper `1-8 … 1-1 | 2-1 … 2-8`, lower `4-8 … 4-1 | 3-1 … 3-8` (FDI quadrant-position; deciduous
 `5-5 … 5-1 | 6-1 … 6-5`, `8-5 … 8-1 | 7-1 … 7-5`). A connector joins two adjacent teeth when both carry
-`bridge_abutment` or `bridge_pontic`: round-capped line between the crown centres, `stroke-accent`,
-width 6, `data-connector="<fdiA>-<fdiB>"`. Never across arches, never permanent ↔ deciduous; a missing
+`bridge_abutment` or `bridge_pontic`: a round-capped bar across the contact point — the middle half of the
+segment between the two crown centres — `stroke-accent`, width 5, `pointer-events-none`,
+`data-connector="<fdiA>-<fdiB>"`. (Neighbouring crowns touch, so a line drawn underneath would be hidden.) Never across arches, never permanent ↔ deciduous; a missing
 tooth without a pontic breaks the chain.
 
 ## Tooltip and legend

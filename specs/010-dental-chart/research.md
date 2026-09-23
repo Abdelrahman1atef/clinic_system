@@ -450,8 +450,10 @@ Source: MVP spec v1.2 (§10 Dental Procedure Kinds, `ToothProcedure.kind`, `dent
   today's `fill-primary` dot.
 - **Connectors**: `bridgeConnectors(teeth)` pairs anatomically adjacent teeth of the same arch and ring
   (upper: 1-8…1-1 then 2-1…2-8; lower: 4-8…4-1 then 3-1…3-8; deciduous positions 1–5 likewise) when
-  both carry a bridge kind; drawn at arch level **before** the crowns as a round-capped `stroke-accent`
-  line (width 6) between the two centres (`mirror`/`toInner` as for labels), so only the gap shows.
+  both carry a bridge kind; drawn at arch level **on top of** the crowns as a round-capped `stroke-accent`
+  bar (width 5, `pointer-events-none`) over the middle half of the segment between the two centres
+  (`mirror`/`toInner` as for labels). The first design drew a full line *under* the crowns, but
+  neighbouring crowns touch, so it was invisible — found in the quickstart walk-through.
 - **Tooltip / legend**: the `<title>` appends the tooth's kinds in kind order (`dental.procedure_kind.*`);
   the legend adds restoration, crown, veneer, root canal, pontic and bridge swatches (token utilities).
 - **Colour**: `accent` (slate) — distinct from danger/warning (findings), primary (selection/generic
