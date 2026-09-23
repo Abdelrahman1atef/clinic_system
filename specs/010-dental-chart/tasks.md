@@ -204,3 +204,87 @@ quickstart steps 10–12. **Client only** — no server, schema or API change (d
 1. **MVP**: T050–T054 — *Add condition* picks surfaces on the tooth drawing.
 2. **+Edit** (T055–T057) and **+Procedure form** (T058–T059), in either order.
 3. Polish, walk-through, merge (T060–T062).
+
+---
+
+# Amendment A — chart quick wins (FR-026–FR-031, User Stories 4-ext, 5, 6; MVP spec v1.2)
+
+**Input**: plan.md § Amendment A, research R19–R25, data-model.md § Amendment A,
+[contracts/endpoints.md](./contracts/endpoints.md) § Amendment A,
+[contracts/odontogram-selection.md](./contracts/odontogram-selection.md), quickstart steps 13–18.
+**Tests**: required (constitution IX).
+
+## Phase Q1: Setup
+
+- [ ] T063 In `phases.md` add a sub-note under Phase 3 "Dental Chart UI (Odontogram)" / "Tooth conditions & procedures": "010 amendment A (Palmer, summary, multi-select + bulk conditions, v1.2 condition types) — in progress", following the file's existing note style (constitution II)
+- [ ] T064 In `server/prisma/schema.prisma` append to `enum ToothConditionType` the values `pulpitis`, `pulp_necrosis`, `periapical_lesion`, `root_caries`, `attrition`, `abrasion`, `abfraction`, `calculus`, `discoloration`, `resorption`, `retained_root` (after `other`, order as listed); run `cd server; npm run prisma:migrate -- --name tooth_condition_types` (never `db push`) and check `server/prisma/migrations/<ts>_tooth_condition_types/migration.sql` holds exactly 11 `ALTER TYPE "ToothConditionType" ADD VALUE` statements and nothing else
+- [ ] T065 [P] Server locales `server/src/config/locales/{en,ar}/translation.json` in lockstep: `messages.conditions_added` ("Conditions added" / Arabic), `fields.tooth_ids`
+- [ ] T066 [P] Client locales `client/public/locales/{en,ar}/translation.json` in lockstep (R19–R24): `dental.label_mode.palmer`, `dental.label_mode.label`; `dental.condition.<pulpitis|pulp_necrosis|periapical_lesion|root_caries|attrition|abrasion|abfraction|calculus|discoloration|resorption|retained_root>`; `dental.summary.{title,present,missing,implant,impacted_unerupted,teeth_with_open,open_by_type,no_open}`; `dental.filters.{label,upper,lower,ur,ul,ll,lr,anterior,posterior,clear}`; `dental.selection.{title,count,add_condition,clear,hint}`; `dental.condition_dialog.{bulk_title,bulk_whole_tooth}`; `dental.tooth_panel.conditions_added`
+
+## Phase Q2: Foundational (blocks US4-ext, US5, US6)
+
+- [ ] T067 [P] `client/src/api/dental.ts`: extend `ToothConditionType` with the 11 v1.2 values; add `BulkConditionInput { tooth_ids: string[]; condition: ToothConditionType; severity: Severity; description?: string | null; encounter_id?: string | null }` and `addConditionsBulk(chartId, body)` → `POST /dental-charts/:chartId/conditions/bulk`, returning `{ items: ToothCondition[] }` through `api/client.ts` (no axios import)
+- [ ] T068 [P] `client/src/components/dental/teeth.ts` (R19): export `type LabelMode = 'universal' | 'fdi' | 'palmer'` (move it out of `Odontogram.tsx`, re-export there for compatibility), `toothLabel(tooth: { universal_label: string; fdi: number }, mode)` — universal → `universal_label`, fdi → `String(fdi)`, palmer → quadrant `q = Math.floor(fdi / 10)`, position `p = fdi % 10`, deciduous (`q ≥ 5`) folds `q - 4` and `p` → `'ABCDE'[p - 1]`; q1 `${p}┘`, q2 `└${p}`, q3 `┌${p}`, q4 `${p}┐`; and `CONDITION_TYPE_ORDER` (R23: caries, root_caries, fracture, attrition, abrasion, abfraction, erosion, discoloration, calculus, pulpitis, pulp_necrosis, periapical_lesion, abscess, periodontitis, resorption, retained_root, other)
+- [ ] T069 [P] `client/src/components/dental/geometry.ts` (R21): `type RegionFilter = 'upper' | 'lower' | 'ur' | 'ul' | 'll' | 'lr' | 'anterior' | 'posterior'`, `inRegion(fdi, filter)` (quadrant 1 UR, 2 UL, 3 LL, 4 LR with deciduous 5–8 folded; anterior = position ≤ 3, posterior = position ≥ 4) and `selectRegion(teeth, filters: ReadonlySet<RegionFilter>)` → ids of teeth with `status !== 'missing'` matching **every** filter (empty set → `[]`)
+- [ ] T070 [P] Create `client/src/components/dental/summary.ts` (R20): `summarizeChart(teeth)` → `{ present, missing, implant, impacted_unerupted, teeth_with_open, by_type: { condition, teeth }[] }`; open = `active | monitoring`; a tooth counts once per type; `by_type` sorted by `teeth` desc then `CONDITION_TYPE_ORDER`
+- [ ] T071 [P] `client/src/test/components/dental/labels.test.ts`: `toothLabel` for all 52 teeth of `TEETH` in each mode (Palmer spot checks 3 → `6┘`, 14 → `└6`, 19 → `┌6`, 30 → `6┐`, 8 → `1┘`, 9 → `└1`, 51 → `A┘`, 65 → `└E`, 75 → `┌E`, 85 → `E┐`; all 52 Palmer labels distinct); `inRegion`/`selectRegion` (upper+anterior on an adult chart = Universal 6–11; lower+anterior = 22–27; missing teeth excluded; deciduous 53/63 anterior, 54/64 posterior); `client/src/test/components/dental/summary.test.ts` for `summarizeChart` (the spec US6 example: present 29 / missing 2 / implant 1 / open 3 / caries 3; treated not counted; two caries on one tooth count once)
+
+**Checkpoint**: helpers green; nothing visible changed yet.
+
+## Phase Q3: User Story 5 — one finding on several teeth (P2) 🎯 FR-028–FR-030
+
+**Goal**: multi-select + region filters + bulk add. **Independent test**: quickstart steps 15–17.
+
+- [ ] T072 [US5] `server/src/modules/dental/dental.validator.ts`: `validateBulkConditions` = `uuidParam('id')`, `body('tooth_ids')` required array with **1–52** entries, each a uuid (`validation.invalid_value` / `validation.invalid_uuid` on field `tooth_ids`), `enumIn('condition', TOOTH_CONDITION_TYPES, false)`, `enumIn('severity', TOOTH_CONDITION_SEVERITIES, false)`, `optionalString('description', 2000)`, `uuidBody('encounter_id', true)`; add `CONDITION_BULK_FIELDS = ['tooth_ids','condition','severity','description','encounter_id']` to `dental.constants.ts`
+- [ ] T073 [US5] `server/src/modules/dental/dental.repository.ts`: `findChartWithPatient(id, organization_id)` (chart + `patient { id, status }`, org-scoped like `findChartById`), `findTeethInChart(ids, dental_chart_id)` (`select id, tooth_number`), `createConditionsBulk(rows)` = `prisma.$transaction((tx) => tx.toothCondition.createManyAndReturn({ data: rows }))`
+- [ ] T074 [US5] `server/src/modules/dental/dental.service.ts`: `addConditionsBulk(chartId, body, actor, meta: { ip_address, user_agent })` per R22 — 404 `errors.dental_chart_not_found`; `assertPatientWritable`; de-duplicate `tooth_ids`; any id not in this chart → 404 `errors.tooth_not_found` (nothing written); encounter link exactly like `addCondition` (400 `errors.encounter_not_linkable`); `createConditionsBulk` with `surfaces: []`, `description ?? null`; `touchChart` once; then one `auditService.record({ action: 'create', entity_type: 'tooth_condition', entity_id, description: 'bulk:<chartId>', ip_address, user_agent })` per created row; return the rows ordered like the chart (by their tooth's display order)
+- [ ] T075 [US5] `dental.controller.ts` `addConditionsBulk` (passes the client IP — first `x-forwarded-for` entry or `req.ip` — and `user-agent`, responds `createdResponse(res, { items }, 'messages.conditions_added')`) and `dental.routes.ts` `router.post('/:id/conditions/bulk', requirePermission('dental_chart','write'), validateBulkConditions, validateRequest, c.addConditionsBulk)` on `dentalChartRoutes`
+- [ ] T076 [P] [US5] `server/tests/dental/conditions-bulk.test.ts` (same harness as `conditions.test.ts`): 3 teeth + in-progress encounter → 201, three active whole-tooth conditions linked to the encounter, chart `last_updated_at` moved; duplicate ids collapse to one condition; `[]` and 53 ids → 400 field `tooth_ids`; a tooth id from another patient's chart → 404 and **zero** new conditions on either chart (SC-009); another org's chart → 404; completed / other-patient encounter → 400 `errors.encounter_not_linkable`; inactive patient → 409; audit: exactly N `create tooth_condition` rows (wait for the queue as other audit tests do); `resolveRoute('POST', '/api/v1/dental-charts/<uuid>/conditions/bulk')` is `null`
+- [ ] T077 [P] [US5] `server/tests/rbac/matrix.test.ts`: add a row for `POST /api/v1/dental-charts/:dentalChartId/conditions/bulk` with permission `dental_chart:write` and body `{ tooth_ids: [toothId], condition: 'calculus', severity: 'mild' }` (adapt to the file's row/body signature)
+- [ ] T078 [US5] `client/src/components/dental/Odontogram.tsx` (R21): props `selectedToothIds: string[]` and `onSelect(tooth, additive: boolean)` replacing `selectedToothId`; `additive = e.ctrlKey || e.metaKey` on click and on Enter/Space keydown; every tooth whose id is in `selectedToothIds` gets the selected outline, `aria-pressed="true"` and the primary label colour
+- [ ] T079 [US5] Create `client/src/components/dental/SelectionCard.tsx` (R24): kit `Card` titled `dental.selection.title` with `dental.selection.count`, one `Badge` per selected tooth labelled with `toothLabel(tooth, labelMode)` wrapped `dir="ltr"`, *Add condition to selected* (`Button`, only when `canWrite`) and *Clear selection* (`Button variant="ghost"`)
+- [ ] T080 [US5] `client/src/components/dental/ConditionDialog.tsx`: optional `bulk?: { chartId: string; teeth: Tooth[] }` — title `dental.condition_dialog.bulk_title` with the count, the `SurfacePicker` replaced by the `bulk_whole_tooth` note, submit `dentalApi.addConditionsBulk(bulk.chartId, { tooth_ids, condition, severity, description, encounter_id })`; `tooth` becomes optional when `bulk` is set; field errors via `useFieldErrors`
+- [ ] T081 [US5] `client/src/components/dental/DentalChartSection.tsx`: replace `selectedToothId` with `selectedIds: string[]` and `filters: Set<RegionFilter>`; plain select → `[id]` + clear filters; additive → toggle + clear filters; a `FilterBar` of kit `Button` chips (`aria-pressed`, `variant` primary when on) for the 8 regions + *Clear*, recomputing `selectRegion(teeth, filters)`; 1 selected → `ToothPanel`, ≥ 2 → `SelectionCard`; bulk dialog wiring (toast `dental.tooth_panel.conditions_added`, reload, clear selection); clear selection and filters inside `load()`
+- [ ] T082 [P] [US5] Tests: `client/src/test/components/dental/Odontogram.test.tsx` — ctrl-click and ctrl+Enter call `onSelect(tooth, true)`, plain click `false`, several `aria-pressed="true"`; `ConditionDialog.test.tsx` — bulk mode posts `{ tooth_ids, condition: 'calculus', severity: 'mild' }` via `addConditionsBulk` and shows no surface picker; new `client/src/test/components/dental/DentalChartSection.test.tsx` (mock `api/dental`, `usePermissions`) — *Lower* + *Anterior* selects 6 teeth and shows the selection card; a missing tooth is skipped; *Clear* empties; reader sees no add action
+
+## Phase Q4: User Story 6 — whole-mouth summary (P3) FR-027
+
+**Goal**: counts at a glance. **Independent test**: quickstart step 14.
+
+- [ ] T083 [US6] Create `client/src/components/dental/DentalSummary.tsx` (kit `DetailCard` + `DetailRow` rows present / missing / implants / impacted-unerupted / teeth with open findings, then `Badge` chips `t('dental.condition.X') · n` or `dental.summary.no_open`) from `summarizeChart(teeth)`; render it in `DentalChartSection.tsx` between the odontogram and the panel/card
+- [ ] T084 [P] [US6] `DentalChartSection.test.tsx`: summary shows the counts for a seeded teeth list and updates after the teeth reload with a treated condition
+
+## Phase Q5: User Story 4 (extended) — Palmer label mode (P3) FR-026
+
+**Goal**: third label mode. **Independent test**: quickstart step 13.
+
+- [ ] T085 [US4] Use `toothLabel` in `Odontogram.tsx` (visible label + tooltip/aria), `ToothPanel.tsx` (title, new `labelMode` prop) and `SelectionCard.tsx`; in `DentalChartSection.tsx` `readLabelMode` accepts `universal|fdi|palmer` (else universal) and a kit `Select` (`dental.label_mode.label`, three options) replaces the two-state `Toggle`
+- [ ] T086 [P] [US4] Tests: `Odontogram.test.tsx` Palmer mode renders `6┘` for tooth 3 and `└6` for tooth 14 and keeps `dir="ltr"` in Arabic; `DentalChartSection.test.tsx` choosing Palmer writes `localStorage['dental.labelMode'] = 'palmer'` and a stored `palmer` is read back
+
+## Phase Q6: User Story 2 (extended) — v1.2 condition types FR-031
+
+- [ ] T087 [US2] `ConditionDialog.tsx` builds the type `Select` options from `CONDITION_TYPE_ORDER` (17 types, `dental.condition.*`); `server/tests/dental/conditions.test.ts` adds a case that `calculus` and `retained_root` are accepted and an unknown type is still 400; `ConditionDialog.test.tsx` asserts 17 options in the add mode
+
+## Phase Q7: Polish
+
+- [ ] T088 Run in `server/`: `npm test`, `npm run lint`, `npm run build`; in `client/`: `npm test`, `npm run lint`, `npm run build` — all green (incl. `tokens`, `design-system`, `architecture`, `locales`, §20 matrix)
+- [ ] T089 Walk quickstart steps 13–18 in the browser (EN and AR); record outcomes and new test totals in `docs/status-report.md` (feature log "010 amendment A: chart quick wins", owner checklist for steps 13–18); mark the Amendment A note in `phases.md` done; update the Status line in `spec.md` (FR-026–FR-031 implemented)
+- [ ] T090 Commit (Conventional Commits, server and client separately), merge `010-dental-chart` into `master` with `git merge --no-ff`, push both branches
+
+## Dependencies (Amendment A)
+
+- T063–T066 first (T065 ∥ T066; T064 before any server test). T067–T071 (all parallel) before any story.
+- US5: T072 → T073 → T074 → T075; T076 ∥ T077 after T075; T078 → T081; T079, T080 before T081; T082 after T081.
+- US6: T083 after T070 (and T081 for placement); T084 after T083.
+- US4-ext: T085 after T068 and T081; T086 after T085. US2-ext: T087 after T067/T068.
+- Polish T088–T090 last; T090 strictly after T088–T089.
+
+## Parallel opportunities (Amendment A)
+
+- T065 ∥ T066; T067 ∥ T068 ∥ T069 ∥ T070 ∥ T071; server US5 (T072–T077) ∥ client US5 (T078–T080); T076 ∥ T077; T084 ∥ T086 ∥ T087.
+
+## Implementation strategy (Amendment A)
+
+1. **MVP**: Q1–Q3 — multi-select, filters and the bulk add (the biggest time saver, SC-008).
+2. **+Summary** (Q4) and **+Palmer** (Q5) and **+types** (Q6), in any order.
+3. Polish, walk-through, merge (Q7).
