@@ -46,7 +46,7 @@ export function DentalChartSection({ patientId, encounterId }: DentalChartSectio
   const [teeth, setTeeth] = useState<dentalApi.Tooth[]>([]);
   const [selectedToothId, setSelectedToothId] = useState<string | null>(null);
   const [labelMode, setLabelMode] = useState<LabelMode>(readLabelMode);
-  const [conditionDialogOpen, setConditionDialogOpen] = useState(false);
+  const [conditionDialog, setConditionDialog] = useState<{ open: boolean; condition: dentalApi.ToothCondition | null }>({ open: false, condition: null });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -151,21 +151,22 @@ export function DentalChartSection({ patientId, encounterId }: DentalChartSectio
             tooth={selectedTooth}
             canWrite={canWrite}
             onUpdated={(updated) => setTeeth((prev) => prev.map((t2) => (t2.id === updated.id ? { ...t2, ...updated } : t2)))}
-            onAddCondition={() => setConditionDialogOpen(true)}
+            onAddCondition={() => setConditionDialog({ open: true, condition: null })}
+            onEditCondition={(condition) => setConditionDialog({ open: true, condition })}
           />
         </div>
       )}
 
       {selectedTooth && (
         <ConditionDialog
-          open={conditionDialogOpen}
-          toothId={selectedTooth.id}
-          validSurfaces={selectedTooth.valid_surfaces}
+          open={conditionDialog.open}
+          tooth={selectedTooth}
+          condition={conditionDialog.condition}
           encounterId={encounterId}
-          onClose={() => setConditionDialogOpen(false)}
+          onClose={() => setConditionDialog({ open: false, condition: null })}
           onSaved={() => {
-            setConditionDialogOpen(false);
-            show({ variant: 'success', message: t('dental.tooth_panel.condition_added') });
+            show({ variant: 'success', message: t(conditionDialog.condition ? 'dental.tooth_panel.condition_updated' : 'dental.tooth_panel.condition_added') });
+            setConditionDialog({ open: false, condition: null });
             load();
           }}
         />

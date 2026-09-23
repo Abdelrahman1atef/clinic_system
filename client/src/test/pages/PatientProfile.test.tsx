@@ -97,6 +97,36 @@ describe('<PatientProfile>', () => {
     expect(dentalApi.getChart).not.toHaveBeenCalled();
   });
 
+  const toothWithCondition: dentalApi.Tooth = {
+    id: 't14', dental_chart_id: 'chart1', tooth_number: 14, status: 'present', notes: null, dentition: 'permanent', type: 'molar',
+    universal_label: '14', fdi: 26, valid_surfaces: ['M', 'D', 'B', 'L', 'O'], procedure_count: 0,
+    conditions: [{
+      id: 'c1', tooth_record_id: 't14', encounter_id: null, condition: 'caries', surfaces: ['M', 'O'], severity: 'moderate',
+      description: null, status: 'active', diagnosed_at: '2026-09-23T10:00:00.000Z', resolved_at: null, encounter: null,
+    }],
+  };
+
+  const openToothPanel = async (user: typeof adminUser) => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(dentalApi.getChart).mockResolvedValue({ id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' });
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue([toothWithCondition]);
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    renderPage(<ToastProvider><PatientProfile /></ToastProvider>, { route: '/patients/p1', path: '/patients/:id', user });
+    await userEvent.click(await screen.findByRole('button', { name: /^Tooth 14,/ }));
+    await screen.findByText('Caries (M, O)');
+  };
+
+  it('offers Edit on each condition to a writer and opens the edit dialog', async () => {
+    await openToothPanel({ ...adminUser, roles: ['doctor'], permissions: [...adminUser.permissions, 'dental_chart:read', 'dental_chart:write'] });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(await screen.findByText('Edit condition')).toBeInTheDocument();
+  });
+
+  it('does not offer Edit to a reader', async () => {
+    await openToothPanel({ ...adminUser, roles: ['assistant'], permissions: ['patients:read', 'dental_chart:read'] });
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
   it('shows a read-only notice with no edit controls for a reader without dental_chart:write', async () => {
     vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
     vi.mocked(dentalApi.getChart).mockResolvedValue({ id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' });

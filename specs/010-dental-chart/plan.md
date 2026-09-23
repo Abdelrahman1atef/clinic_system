@@ -97,3 +97,61 @@ server module and one new client component folder, following the 009 layout.
 ## Complexity Tracking
 
 None — no new runtime dependency, no new UI primitive, no constitution deviation.
+
+---
+
+## Amendment — 2026-09-23: tooth-drawing surface picker and condition edit (FR-024, FR-025)
+
+**Source**: `/speckit-clarify` session 2026-09-23 (5 answers, spec § Clarifications). **Branch**:
+`010-dental-chart` (fast-forwarded to `master` after the feature merged). Decisions R13–R18 in
+[research.md](./research.md); contract [contracts/surface-picker.md](./contracts/surface-picker.md);
+validation steps 10–12 in [quickstart.md](./quickstart.md).
+
+### Summary
+
+Doctors pick surfaces by clicking zones on an enlarged drawing of the tooth's own anatomical crown
+instead of checkboxes, in *Add condition*, the encounter procedure form and a new *Edit condition*
+action in the tooth panel. The drawing is upright (B top, L bottom) with M toward the midline exactly
+as on the odontogram, offers only the tooth's valid surfaces, has an explicit *Whole tooth* button,
+and tints the tooth's existing open conditions beneath the selection.
+
+### Technical Context (delta)
+
+Client only — **no server, schema, migration or API change** (`PUT /tooth-conditions/:id` already
+accepts `surfaces`, `severity`, `description`, validates surfaces against the tooth and is audited).
+No new dependency. New: `components/dental/geometry.ts` (shared zone/quadrant geometry, extracted
+from `Odontogram.tsx`), `components/dental/SurfacePicker.tsx`. Changed: `ConditionDialog.tsx` (picker
++ edit mode), `ProcedureDialog.tsx` (picker when the tooth is valid), `ToothPanel.tsx` (*Edit*
+action), `DentalChartSection.tsx` (edit dialog state), en/ar locales. Tests: Vitest + RTL for the
+picker, the dialog's add/edit modes, the procedure form and the panel's *Edit* gating.
+
+### Constitution Check (amendment)
+
+| # | Gate | Result | Evidence |
+|---|---|---|---|
+| I | Spec is the source of truth | ✅ | FR-024/FR-025 + clarifications recorded in spec.md before planning; §10 data model untouched |
+| II | `phases.md` items identified | ✅ | Refines Phase 3 "Dental Chart UI (Odontogram)" / "Tooth conditions & procedures" (already ticked) — noted in status report, no new roadmap item |
+| III | en + ar for every string | ✅ | new keys `dental.surface_picker.*`, `dental.condition_dialog.edit_title`; surface names reuse `dental.surface.*` |
+| IV | Design system only | ✅ | zones are SVG `role="button"` (no raw `<button>`); *Whole tooth* and *Edit* use kit `Button`; dialogs use `Modal`, `Select`, `Textarea`; token fills only; picker is a domain feature component like `Odontogram`, not a generic primitive |
+| V | One API envelope | ✅ | unchanged; calls go through `api/dental.ts` |
+| VI | Layered backend | ✅ | no backend change |
+| VII | Secure by default | ✅ | *Edit* rendered only with `dental_chart:write`; API still enforces §20 and audits the update |
+| VIII | Multi-tenant data model | ✅ | unchanged |
+| IX | Test what the spec promises | ✅ | tests for FR-024 (valid zones per tooth, M side per quadrant, toggle, whole tooth, tint, keyboard) and FR-025 (edit submits the three fields, type read-only, writers only), US2 scenario 9 |
+
+**Gate result**: PASS (no Complexity Tracking entries). Re-checked after design — unchanged.
+
+### Project Structure (delta)
+
+```text
+client/src/components/dental/geometry.ts          # NEW — zonesFor, placement (quadrant/slot), severity helpers
+client/src/components/dental/SurfacePicker.tsx    # NEW — FR-024 picker
+client/src/components/dental/Odontogram.tsx       # imports geometry.ts (no visual change)
+client/src/components/dental/ConditionDialog.tsx  # picker + edit mode (FR-025)
+client/src/components/dental/ToothPanel.tsx       # Edit action per condition (writers)
+client/src/components/dental/DentalChartSection.tsx
+client/src/components/encounters/ProcedureDialog.tsx
+client/public/locales/{en,ar}/translation.json
+client/src/test/components/dental/{SurfacePicker,ConditionDialog}.test.tsx   # NEW
+client/src/test/pages/{Encounter,PatientProfile}.test.tsx                     # extended
+```

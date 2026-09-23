@@ -86,7 +86,7 @@ export interface ConditionInput {
 export interface ConditionUpdateInput {
   surfaces?: string[];
   severity?: ToothConditionSeverity;
-  description?: string;
+  description?: string | null;
   status?: ToothConditionStatus;
 }
 

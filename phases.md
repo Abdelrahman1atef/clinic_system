@@ -56,7 +56,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [X] Diagnosis management
 - [X] Procedure management
 - [X] Dental Chart backend — 4 tables, 5 enums, `shared/teeth.ts` numbering/anatomy, chart auto-created via `shared/clinical-hooks.ts` on first encounter, manual init, settings (feature 010)
-- [X] Dental Chart UI (Odontogram) — SVG odontogram (32 permanent / 20 deciduous), Universal/FDI toggle, patient profile section + encounter modal (feature 010)
+- [X] Dental Chart UI (Odontogram) — SVG odontogram (32 permanent / 20 deciduous), Universal/FDI toggle, patient profile section + encounter modal, tooth-drawing surface picker + condition edit (feature 010)
 - [X] Tooth conditions & procedures — status/condition state machines, encounter-linked diagnosis, procedures reconcile a `tooth_procedures` row and resolve conditions via *Resolves conditions* (feature 010)
 - [ ] Treatment Plan CRUD
 - [ ] Treatment phases & planned procedures

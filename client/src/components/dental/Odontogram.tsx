@@ -4,6 +4,7 @@ import type { Tooth } from '../../api/dental';
 import { cn } from '../ui';
 import type { ToothSurface } from './teeth';
 import { ARCH_HEIGHT, ARCH_WIDTH, CROWNS, type CrownShape, type Point } from './toothShapes';
+import { CROWN_BY_SLOT, ZONES, placementOf, pointOn, round, severityForSurface, toothSeverity, type Severity } from './geometry';
 
 export type LabelMode = 'universal' | 'fdi';
 
@@ -13,34 +14,6 @@ export interface OdontogramProps {
   onSelect: (tooth: Tooth) => void;
   labelMode: LabelMode;
 }
-
-type Severity = 'active' | 'monitoring';
-const RANK: Record<Severity, number> = { active: 2, monitoring: 1 };
-
-/** Most severe open (active/monitoring) condition covering a surface; an empty surface list means the whole tooth. */
-const severityForSurface = (tooth: Tooth, surface: ToothSurface): Severity | null => {
-  let best: Severity | null = null;
-  for (const c of tooth.conditions) {
-    if (c.status === 'treated') continue;
-    if (c.surfaces.length > 0 && !c.surfaces.includes(surface)) continue;
-    const severity = c.status as Severity;
-    if (!best || RANK[severity] > RANK[best]) best = severity;
-  }
-  return best;
-};
-
-const toothSeverity = (tooth: Tooth): Severity | null =>
-  tooth.conditions.reduce<Severity | null>((best, c) => {
-    if (c.status === 'treated') return best;
-    const severity = c.status as Severity;
-    return !best || RANK[severity] > RANK[best] ? severity : best;
-  }, null);
-
-/** Stored numbers carry their FDI code: quadrant 1–4 (deciduous 5–8 map onto 1–4) and slot 1–8 from the midline. */
-const placementOf = (tooth: Tooth) => {
-  const q = Math.floor(tooth.fdi / 10);
-  return { quadrant: q > 4 ? q - 4 : q, slot: tooth.fdi % 10 };
-};
 
 const QUADRANTS = [1, 2, 3, 4] as const;
 
@@ -69,34 +42,12 @@ const toInner = (p: Point): Point => ({ x: CENTER.x + (p.x - CENTER.x) * INNER_S
 
 const PAD_X = 36;
 const PAD_Y = 30;
-const round = (n: number) => Math.round(n * 10) / 10;
-
-/** Surface zones in the crown's own frame (B outward, L inward, M toward the midline, D away, O/I centre),
- * clipped to the crown outline when drawn so they read as regions of the tooth. */
-const zonesFor = (crown: CrownShape): Record<ToothSurface, string> => {
-  const { center: c, outward: u, mesial: m, radius: r } = crown;
-  const k = r * 0.4;
-  const at = (along: number, out: number) => `${round(c.x + m.x * along + u.x * out)},${round(c.y + m.y * along + u.y * out)}`;
-  const centre = [at(-k, -k), at(k, -k), at(k, k), at(-k, k)].join(' ');
-  return {
-    B: [at(-r, r), at(r, r), at(k, k), at(-k, k)].join(' '),
-    L: [at(-r, -r), at(r, -r), at(k, -k), at(-k, -k)].join(' '),
-    M: [at(r, -r), at(r, r), at(k, k), at(k, -k)].join(' '),
-    D: [at(-r, -r), at(-r, r), at(-k, k), at(-k, -k)].join(' '),
-    O: centre,
-    I: centre,
-  };
-};
-const ZONES = new Map(CROWNS.map((crown) => [crown.slot, zonesFor(crown)]));
-const CROWN_BY_SLOT = new Map(CROWNS.map((crown) => [crown.slot, crown]));
 
 const crossFor = (crown: CrownShape) => {
-  const { center: c, outward: u, mesial: m, radius: r } = crown;
-  const d = r * 0.5;
-  const at = (along: number, out: number): Point => ({ x: round(c.x + m.x * along + u.x * out), y: round(c.y + m.y * along + u.y * out) });
+  const d = crown.radius * 0.5;
   return [
-    [at(-d, -d), at(d, d)],
-    [at(-d, d), at(d, -d)],
+    [pointOn(crown, -d, -d), pointOn(crown, d, d)],
+    [pointOn(crown, -d, d), pointOn(crown, d, -d)],
   ];
 };
 
@@ -113,7 +64,7 @@ interface CrownProps {
 function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) {
   const { t } = useTranslation();
   const statusLabel = t(`dental.tooth_status.${tooth.status}`);
-  const severity = toothSeverity(tooth);
+  const severity = toothSeverity(tooth.conditions);
   const missing = tooth.status === 'missing';
   const dashed = missing || tooth.status === 'impacted' || tooth.status === 'unerupted';
   const implant = tooth.status === 'implant';
@@ -137,7 +88,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
   const coloured = missing
     ? []
     : (tooth.valid_surfaces as ToothSurface[])
-        .map((surface) => [surface, severityForSurface(tooth, surface)] as const)
+        .map((surface) => [surface, severityForSurface(tooth.conditions, surface)] as const)
         .filter((entry): entry is readonly [ToothSurface, Severity] => entry[1] !== null);
 
   const openConditions = tooth.conditions
@@ -234,7 +185,7 @@ export function Odontogram({ teeth, selectedToothId, onSelect, labelMode }: Odon
   const height = hasPermanent ? ARCH_HEIGHT : CHILD_ARCH_HEIGHT;
   const placed = teeth
     .map((tooth) => {
-      const { quadrant, slot } = placementOf(tooth);
+      const { quadrant, slot } = placementOf(tooth.fdi);
       const crown = CROWN_BY_SLOT.get(slot);
       const inner = tooth.dentition === 'deciduous' && hasPermanent;
       return crown && (QUADRANTS as readonly number[]).includes(quadrant) ? { tooth, quadrant, crown, inner } : null;

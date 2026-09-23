@@ -102,3 +102,11 @@ Indexes: unique `(procedure_id)`, `(tooth_record_id)`.
 - `Encounter`: `tooth_conditions ToothCondition[]` back-relation.
 - `Procedure`: `tooth_procedure ToothProcedure?` back-relation; detail include gains
   `tooth_procedure: { where: { deleted_at: null } }` → serialized as `dental`.
+
+## Amendment 2026-09-23 — surface picker & condition edit (FR-024, FR-025)
+
+No schema, migration or API change. The picker writes the existing `tooth_conditions.surfaces` /
+`procedures.tooth_surface` `String[]` (empty list = whole tooth, unchanged), and condition edits use
+the existing `PUT /tooth-conditions/:id` fields (`surfaces`, `severity`, `description`); `condition`,
+`encounter_id` and `tooth_record_id` stay immutable. Client-only derived data: per-crown geometry in
+`components/dental/toothShapes.ts` (research R13/R14).

@@ -4,7 +4,7 @@
 
 **Created**: 2026-09-23
 
-**Status**: Ready for implementation (analysis fixes applied 2026-09-23; MVP spec amended to v1.1 for §10)
+**Status**: Implemented and merged (analysis fixes applied 2026-09-23; MVP spec amended to v1.1 for §10). Amended by clarification 2026-09-23: FR-024 (tooth-drawing surface picker) and FR-025 (edit condition) implemented and merged 2026-09-23 (tasks T050–T062).
 
 **Input**: User description: "Dental module — implements Spec §10 Module 6 (DentalChart, ToothRecord, ToothCondition, ToothProcedure entities; Universal tooth numbering with optional FDI mapping; tooth surfaces M/O/D/B/L/I; business rules 1–7; all dental endpoints) as a plugin on the core clinical engine from §9; covers phases.md Phase 3 "Dental Chart backend", "Dental Chart UI (Odontogram)" and "Tooth conditions & procedures". Auto-create the chart with 32 present teeth on the first dental encounter, link dental procedures to teeth, and render an interactive odontogram in the patient profile."
 
@@ -13,6 +13,16 @@
 **phases.md items covered**: Phase 3 "Dental Chart backend", "Dental Chart UI (Odontogram)", "Tooth conditions & procedures". Retires the 009 hand-off note "dental chart updates from procedures (010)".
 
 **Deferred to later features**: planned procedures on teeth and treatment-plan status (011), X-ray documents tagged with a tooth (012), invoice line items per tooth (013), dental items on the unified patient timeline beyond the existing procedure entries (not required by §7/§10).
+
+## Clarifications
+
+### Session 2026-09-23
+
+- Q: When a doctor adds a condition, what should the surface picker look like? → A: The tooth's real crown (the same anatomical shape as on the odontogram), enlarged, with clickable zones clipped to its outline and the surface letter on each zone (full name on hover).
+- Q: In the enlarged tooth drawing, should M and D sit on the same sides as the tooth appears on the chart, or always in a fixed position? → A: Match the chart — M faces the midline as the tooth is shown on the odontogram (flipping between the patient's right- and left-hand teeth); B (cheek side) on top, L (tongue side) at the bottom.
+- Q: How should the doctor record a condition that affects the whole tooth rather than specific surfaces? → A: An explicit *Whole tooth* toggle next to the drawing — on whenever no zone is selected (the default) and the whole crown is highlighted; picking a zone switches it off; switching it on clears the zones. The stored value stays an empty surface list.
+- Q: Besides *Add condition*, where else should the tooth-drawing surface picker be used? → A: Everywhere surfaces are picked — adding a condition, the encounter procedure form (once a valid tooth number is entered), and a new *Edit* action on each condition in the tooth panel (surfaces, severity, description).
+- Q: While picking surfaces, should the drawing also show the tooth's current open conditions? → A: Yes — existing active/monitoring conditions appear as a faint red/amber tint (the chart's colours) beneath the current selection, which is drawn clearly on top.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -47,13 +57,14 @@ Selecting a tooth opens its detail panel: status, notes, the list of conditions 
 **Acceptance Scenarios**:
 
 1. **Given** a tooth record, **When** a doctor changes its status to *missing* with a note, **Then** the change is saved, audited, and the odontogram shows the tooth as missing.
-2. **Given** a tooth record, **When** a doctor adds a condition `{ caries, surfaces [M, O], severity moderate }`, **Then** it is stored with status *active* and the diagnosis time set to now; the odontogram highlights surfaces M and O of that tooth.
+2. **Given** a tooth record, **When** a doctor adds a condition `{ caries, surfaces [M, O], severity moderate }` by clicking the M and O zones on the tooth drawing (FR-024), **Then** it is stored with status *active* and the diagnosis time set to now; the odontogram highlights surfaces M and O of that tooth.
 3. **Given** a condition added from inside an open encounter for the same patient, **Then** it is linked to that encounter; a condition may also be added outside any encounter (the chart is a living document, rule 6).
 4. **Given** an encounter that belongs to another patient, is completed or is cancelled, **When** a condition is linked to it, **Then** it is refused with a translated message.
 5. **Given** an active condition, **When** its status is changed to *treated*, **Then** the resolved time is set; changing it back to *active* or *monitoring* clears the resolved time.
 6. **Given** a surface outside M/O/D/B/L/I, a surface that does not exist on that tooth (incisal on a molar, occlusal on an incisor), an unknown condition type or an unknown severity, **Then** the request is refused with field errors.
 7. **Given** an assistant, **When** they try to change a tooth or a condition, **Then** access is refused (read-only per §20); a doctor may chart any patient's teeth (the Dental Chart row carries no own-records qualifier).
 8. **Given** any tooth-status or condition change, **Then** it appears in the audit log with before/after values.
+9. **Given** a recorded condition, **When** a doctor edits it from the tooth panel, **Then** its surfaces (picked on the tooth drawing), severity and description can be changed and the odontogram updates; its type, tooth and encounter cannot.
 
 ---
 
@@ -102,7 +113,7 @@ The doctor can edit the chart's general dental notes and switch its type (adult 
 - **Inactive / soft-deleted patient**: the chart stays readable to authorised roles; new writes are refused like other clinical writes for inactive patients. Exception: a procedure recorded on an encounter that was already open when the patient became inactive (009 allows it) still lands in the tooth history — a performed procedure is never dropped — but it cannot resolve conditions (`dental.resolves_condition_ids` is refused as a conflict).
 - **Scoping**: charts, teeth and conditions of another organisation are never readable or writable (not-found, not forbidden).
 - **Deleted condition entered in error**: there is no delete in the §10 endpoints; the doctor corrects the condition's fields or sets it to *treated*/*monitoring* (see Assumptions).
-- **Surfaces**: duplicate surfaces in one request are collapsed; an empty surface list means the whole tooth.
+- **Surfaces**: duplicate surfaces in one request are collapsed; an empty surface list means the whole tooth, which every surface picker shows explicitly as the *Whole tooth* toggle (FR-024).
 
 ## Requirements *(mandatory)*
 
@@ -142,6 +153,8 @@ The doctor can edit the chart's general dental notes and switch its type (adult 
 - **FR-021**: The odontogram MUST offer Universal and FDI label modes, remembered per device.
 - **FR-022**: All new user-facing text MUST be available in English and Arabic; the tooth layout MUST keep anatomical orientation in both directions.
 - **FR-023**: The chart's last-updated time MUST move on any change to the chart, its teeth, conditions or tooth procedures.
+- **FR-024**: Every form where surfaces are picked — adding a condition, editing a condition (FR-025) and recording an encounter procedure on a tooth (FR-014, shown once a valid tooth number is entered) — MUST let the doctor pick surfaces on an enlarged drawing of the selected tooth's crown — the same anatomical shape used on the odontogram — split into clickable zones, one per surface valid for that tooth (FR-012), each labelled with its surface letter (full name on hover); a click toggles the zone and selected zones are highlighted. The drawing is shown upright — B (cheek side) on top, L (tongue side) at the bottom — with M facing the midline exactly as the tooth appears on the odontogram (M on the right for the patient's right-hand teeth, on the left for the left-hand teeth), in both languages. A *Whole tooth* toggle beside the drawing is on whenever no zone is selected (the default) and then highlights the entire crown; picking a zone switches it off, and switching it on clears every zone — saving with it on stores an empty surface list. Beneath the selection, the drawing shows the tooth's other open (active/monitoring) conditions as a faint tint in the odontogram's colours (red/amber); the current selection is drawn distinctly on top, and when editing a condition that condition itself is shown only as the selection.
+- **FR-025**: For writers, the tooth panel MUST offer an *Edit* action on each condition that changes its surfaces (with the FR-024 picker), severity and description (FR-011); the condition's type, tooth and encounter stay unchanged, and its status keeps its own inline control.
 
 ### Key Entities *(include if feature involves data)*
 
