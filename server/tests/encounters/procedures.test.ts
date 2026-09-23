@@ -63,6 +63,20 @@ describe('encounters: procedures', () => {
     expect(badSurface.status).toBe(400);
   });
 
+  it('rejects deciduous tooth numbers outside the FDI 51-55/61-65/71-75/81-85 quadrants (010 tightened range)', async () => {
+    for (const n of [56, 60, 86]) {
+      const res = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ name: 'X', unit_price: '10', tooth_number: n });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it('accepts valid deciduous tooth numbers (010 tightened range)', async () => {
+    for (const n of [55, 61, 85]) {
+      const res = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ name: 'X', unit_price: '10', tooth_number: n });
+      expect(res.status).toBe(201);
+    }
+  });
+
   it('rejects quantity below 1', async () => {
     const res = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ name: 'X', unit_price: '10', quantity: 0 });
     expect(res.status).toBe(400);
