@@ -4,10 +4,13 @@ import { Avatar } from './Avatar';
 
 // Table primitives (reference: .custom-table, .table-user, .table-actions, .table-empty).
 
+// The wrapper lets wide tables scroll inside their card instead of widening the page.
 export const Table = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableElement>) => (
-  <table className={cn('w-full border-collapse text-start', className)} {...props}>
-    {children}
-  </table>
+  <div className="w-full overflow-x-auto">
+    <table className={cn('w-full border-collapse text-start', className)} {...props}>
+      {children}
+    </table>
+  </div>
 );
 
 export const TableHead = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableSectionElement>) => (

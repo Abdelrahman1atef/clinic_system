@@ -16,8 +16,6 @@ export interface ToothInfo {
   universal_label: string;
   fdi: number;
   order: number;
-  /** 1 = central incisor … 8 = third molar (or 5 for a deciduous second molar) — picks the crown shape. */
-  positionFromMidline: number;
 }
 
 const permanentTypeByDistance = (d: number): ToothType => (d <= 2 ? 'incisor' : d === 3 ? 'canine' : d <= 5 ? 'premolar' : 'molar');
@@ -52,7 +50,6 @@ const buildPermanentTooth = (n: number): ToothInfo => {
     universal_label: String(n),
     fdi,
     order: n,
-    positionFromMidline: distance,
   };
 };
 
@@ -76,7 +73,6 @@ const buildDeciduousTooth = (label: string, fdi: number, order: number): ToothIn
     universal_label: label,
     fdi,
     order,
-    positionFromMidline: position,
   };
 };
 

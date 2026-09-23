@@ -13,7 +13,9 @@ export interface ToggleProps {
 
 // Switch built on a native checkbox (reference: .form-toggle). Space toggles; the thumb slides logically.
 export const Toggle = ({ checked, onChange, label, name, disabled, className = '', 'aria-label': ariaLabel }: ToggleProps) => (
-  <label className={cn('inline-flex select-none items-center gap-ds-2', disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer', className)}>
+  // `relative` contains the sr-only (absolutely positioned) input; without it the input anchors to <body>
+  // at its in-flow position inside the scrolling shell and stretches the document (a second, blank window scroll).
+  <label className={cn('relative inline-flex select-none items-center gap-ds-2', disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer', className)}>
     <input
       type="checkbox"
       name={name}
