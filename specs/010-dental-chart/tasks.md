@@ -269,7 +269,7 @@ quickstart steps 10–12. **Client only** — no server, schema or API change (d
 
 - [X] T088 Run in `server/`: `npm test`, `npm run lint`, `npm run build`; in `client/`: `npm test`, `npm run lint`, `npm run build` — all green (incl. `tokens`, `design-system`, `architecture`, `locales`, §20 matrix)
 - [X] T089 Walk quickstart steps 13–18 in the browser (EN and AR); record outcomes and new test totals in `docs/status-report.md` (feature log "010 amendment A: chart quick wins", owner checklist for steps 13–18); mark the Amendment A note in `phases.md` done; update the Status line in `spec.md` (FR-026–FR-031 implemented)
-- [ ] T090 Commit (Conventional Commits, server and client separately), merge `010-dental-chart` into `master` with `git merge --no-ff`, push both branches
+- [X] T090 Commit (Conventional Commits, server and client separately), merge `010-dental-chart` into `master` with `git merge --no-ff`, push both branches
 
 ## Dependencies (Amendment A)
 
