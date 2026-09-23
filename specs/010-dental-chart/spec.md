@@ -4,13 +4,13 @@
 
 **Created**: 2026-09-23
 
-**Status**: Implemented and merged (analysis fixes applied 2026-09-23; MVP spec amended to v1.1 for §10). Amended by clarification 2026-09-23: FR-024 (tooth-drawing surface picker) and FR-025 (edit condition) implemented and merged 2026-09-23 (tasks T050–T062).
+**Status**: Implemented and merged (analysis fixes applied 2026-09-23; MVP spec amended to v1.1 for §10). Amended by clarification 2026-09-23: FR-024 (tooth-drawing surface picker) and FR-025 (edit condition) implemented and merged 2026-09-23 (tasks T050–T062). **Amendment A** (2026-09-23, MVP spec v1.2 — chart quick wins): FR-026–FR-031, User Stories 5–6 — in progress.
 
 **Input**: User description: "Dental module — implements Spec §10 Module 6 (DentalChart, ToothRecord, ToothCondition, ToothProcedure entities; Universal tooth numbering with optional FDI mapping; tooth surfaces M/O/D/B/L/I; business rules 1–7; all dental endpoints) as a plugin on the core clinical engine from §9; covers phases.md Phase 3 "Dental Chart backend", "Dental Chart UI (Odontogram)" and "Tooth conditions & procedures". Auto-create the chart with 32 present teeth on the first dental encounter, link dental procedures to teeth, and render an interactive odontogram in the patient profile."
 
-**Spec sections implemented**: §10 Module 6 — DentalChart, ToothRecord, ToothCondition and ToothProcedure entities, the tooth-numbering and tooth-surface constants, business rules 1–7 and every endpoint listed in §10 (`/patients/:id/dental-chart` GET/POST, `/dental-charts/:id` PUT, `/dental-charts/:id/teeth` GET, `/teeth/:id` PUT, `/teeth/:id/conditions` POST, `/tooth-conditions/:id` PUT, `/teeth/:id/procedures` GET); §4 relations (Patient 1:1 DentalChart 1:N ToothRecord 1:N ToothCondition / ToothProcedure); §7 patient-profile "Dental Chart (if dental patient)" section; §9 flow step "Perform Procedures (updates Dental Chart if dental)"; §18 "Dental Chart Update" step of the primary workflow; §19 unique index `tooth_records (dental_chart_id, tooth_number)`; §20 Dental Chart rows (Read: Owner/Admin/Doctor/Assistant; Write: Owner/Admin/Doctor); §22 acceptance item 12 "Doctor views/updates dental chart" and the "Dental" acceptance row.
+**Spec sections implemented**: §10 Module 6 — DentalChart, ToothRecord, ToothCondition and ToothProcedure entities, the tooth-numbering and tooth-surface constants, business rules 1–7 and every endpoint listed in §10 (`/patients/:id/dental-chart` GET/POST, `/dental-charts/:id` PUT, `/dental-charts/:id/teeth` GET, `/teeth/:id` PUT, `/teeth/:id/conditions` POST, `/tooth-conditions/:id` PUT, `/teeth/:id/procedures` GET); §4 relations (Patient 1:1 DentalChart 1:N ToothRecord 1:N ToothCondition / ToothProcedure); §7 patient-profile "Dental Chart (if dental patient)" section; §9 flow step "Perform Procedures (updates Dental Chart if dental)"; §18 "Dental Chart Update" step of the primary workflow; §19 unique index `tooth_records (dental_chart_id, tooth_number)`; §20 Dental Chart rows (Read: Owner/Admin/Doctor/Assistant; Write: Owner/Admin/Doctor); §22 acceptance item 12 "Doctor views/updates dental chart" and the "Dental" acceptance row. *Amendment A (MVP spec v1.2)*: §10 Palmer display note, the extended `ToothConditionType` values, rule 9 and `POST /dental-charts/:id/conditions/bulk`.
 
-**phases.md items covered**: Phase 3 "Dental Chart backend", "Dental Chart UI (Odontogram)", "Tooth conditions & procedures". Retires the 009 hand-off note "dental chart updates from procedures (010)".
+**phases.md items covered**: Phase 3 "Dental Chart backend", "Dental Chart UI (Odontogram)", "Tooth conditions & procedures". Retires the 009 hand-off note "dental chart updates from procedures (010)". *Amendment A*: extensions of "Dental Chart UI (Odontogram)" and "Tooth conditions & procedures".
 
 **Deferred to later features**: planned procedures on teeth and treatment-plan status (011), X-ray documents tagged with a tooth (012), invoice line items per tooth (013), dental items on the unified patient timeline beyond the existing procedure entries (not required by §7/§10).
 
@@ -23,6 +23,12 @@
 - Q: How should the doctor record a condition that affects the whole tooth rather than specific surfaces? → A: An explicit *Whole tooth* toggle next to the drawing — on whenever no zone is selected (the default) and the whole crown is highlighted; picking a zone switches it off; switching it on clears the zones. The stored value stays an empty surface list.
 - Q: Besides *Add condition*, where else should the tooth-drawing surface picker be used? → A: Everywhere surfaces are picked — adding a condition, the encounter procedure form (once a valid tooth number is entered), and a new *Edit* action on each condition in the tooth panel (surfaces, severity, description).
 - Q: While picking surfaces, should the drawing also show the tooth's current open conditions? → A: Yes — existing active/monitoring conditions appear as a faint red/amber tint (the chart's colours) beneath the current selection, which is drawn clearly on top.
+
+### Amendment A — 2026-09-23 (owner review of `ZoliQua/React-Advanced-Odontogram`)
+
+- Q: Embed the React-Advanced-Odontogram package? → A: No — its engine keeps a single page-wide chart snapshot and its own styling/translations, which conflict with our audited per-condition data and the design-system and i18n rules. We adopt its ideas instead: Palmer numbering, a whole-mouth summary, selection filters with multi-select, and a richer clinical vocabulary.
+- Q: Which condition types are added? → A: The MVP spec v1.2 set — pulpitis, pulp necrosis, periapical lesion, root caries, attrition, abrasion, abfraction, calculus, discoloration, resorption, retained root.
+- Q: How are surfaces handled when one condition is added to several teeth? → A: Whole tooth only — surfaces differ between tooth types, so the bulk action stores an empty surface list (§10 rule 9); the doctor refines individual teeth afterwards with *Edit* (FR-025).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -101,8 +107,43 @@ The doctor can edit the chart's general dental notes and switch its type (adult 
 
 1. **Given** a chart, **When** its notes are updated, **Then** they are saved, audited and the chart's last-updated time moves.
 2. **Given** a child chart, **When** its type is changed to adult, **Then** any missing permanent tooth records (1–32) are added as *present*; existing deciduous records and all their conditions and procedures are kept and remain viewable.
-3. **Given** the odontogram, **When** the viewer switches between Universal and FDI labels, **Then** every tooth relabels without reloading and the choice is remembered on that device.
+3. **Given** the odontogram, **When** the viewer switches between Universal, FDI and Palmer labels (FR-026), **Then** every tooth relabels without reloading and the choice is remembered on that device.
 4. **Given** any change to a tooth, condition or tooth procedure, **Then** the chart's last-updated time reflects it.
+
+---
+
+### User Story 5 - The doctor charts one finding on several teeth at once (Priority: P2) — *Amendment A*
+
+Findings such as calculus, attrition or discoloration usually affect a whole region. The doctor selects several teeth on the odontogram — holding Ctrl (Cmd on a Mac) while clicking, or with quick filters (upper, lower, each quadrant, anterior, posterior) — and uses *Add condition to selected* to record one whole-tooth condition on all of them in a single step.
+
+**Why this priority**: removes the most repetitive charting task (the same finding tooth by tooth) without changing how single-tooth charting works.
+
+**Independent Test**: on an adult chart, press the *Lower* and *Anterior* filters, add "calculus, mild" to the selection inside an encounter, and confirm all six lower anterior teeth now carry an active calculus condition linked to the encounter, each with its own audit entry.
+
+**Acceptance Scenarios**:
+
+1. **Given** the odontogram, **When** the doctor clicks a tooth without a modifier, **Then** only that tooth is selected and its detail panel opens (unchanged behaviour); **when** they Ctrl/Cmd-click (or press Ctrl/Cmd+Enter / Ctrl/Cmd+Space on a focused tooth) further teeth, **Then** each toggles in or out of the selection and the chart shows every selected tooth as selected.
+2. **Given** the odontogram, **When** the doctor presses a quick filter (upper, lower, upper-right, upper-left, lower-left, lower-right, anterior, posterior), **Then** the selection becomes every non-missing tooth of the chart in that region (both dentitions on a mixed chart); pressing a second filter narrows to the teeth in both (e.g. upper + anterior = the upper anterior teeth); *Clear* empties the selection.
+3. **Given** two or more selected teeth, **Then** the tooth panel is replaced by a selection card naming the selected teeth (in the current label mode) and, for writers, an *Add condition to selected* action.
+4. **Given** the selection card, **When** the doctor adds a condition (type, severity, description, optionally within the open encounter), **Then** every selected tooth gets one active whole-tooth condition, the odontogram updates, the selection clears, and each condition appears in the audit log individually.
+5. **Given** a bulk request in which any tooth does not belong to the chart, the encounter is not an in-progress encounter of the same patient, or the patient is inactive, **Then** the whole request is refused and no condition is created (all-or-nothing, §10 rule 9).
+6. **Given** an assistant, **When** they select several teeth, **Then** they see the selection card without the add action, and the bulk request is refused if sent directly.
+
+---
+
+### User Story 6 - The doctor sees a whole-mouth summary (Priority: P3) — *Amendment A*
+
+Above the tooth panel, a compact summary tells the doctor at a glance how many teeth are present, missing, implants, impacted/unerupted, how many teeth carry open findings, and which finding types are open on how many teeth — without opening each tooth.
+
+**Why this priority**: a convenience for the examination and for explaining the chart to the patient; the chart is fully usable without it.
+
+**Independent Test**: on a chart with 2 missing teeth, 1 implant and active caries on 3 teeth, confirm the summary shows present 29, missing 2, implants 1, teeth with open findings 3, caries 3; mark one caries treated and see the counts update without a reload.
+
+**Acceptance Scenarios**:
+
+1. **Given** a chart, **Then** the summary shows counts of present, missing, implant and impacted/unerupted teeth, teeth with at least one open (active or monitoring) condition, and — per condition type that is open on at least one tooth — the number of teeth carrying it.
+2. **Given** any change to a tooth status or condition in the dental section, **Then** the summary reflects it immediately.
+3. **Given** a chart with no open conditions, **Then** the finding-type part of the summary states that there are no open findings.
 
 ### Edge Cases
 
@@ -114,6 +155,9 @@ The doctor can edit the chart's general dental notes and switch its type (adult 
 - **Scoping**: charts, teeth and conditions of another organisation are never readable or writable (not-found, not forbidden).
 - **Deleted condition entered in error**: there is no delete in the §10 endpoints; the doctor corrects the condition's fields or sets it to *treated*/*monitoring* (see Assumptions).
 - **Surfaces**: duplicate surfaces in one request are collapsed; an empty surface list means the whole tooth, which every surface picker shows explicitly as the *Whole tooth* toggle (FR-024).
+- **Bulk request shape** (*Amendment A*): duplicate tooth ids are collapsed; an empty list or more ids than teeth a chart can hold (52) is refused with a field error; ids of another chart or organisation refuse the whole request as not-found.
+- **Missing teeth in a selection** (*Amendment A*): quick filters never select missing teeth; a missing tooth added to the selection by Ctrl/Cmd-click is accepted (as for a single-tooth condition, e.g. a retained root).
+- **Selection vs. reload** (*Amendment A*): the selection is cleared whenever the chart is reloaded or a bulk add succeeds; switching the label mode keeps it.
 
 ## Requirements *(mandatory)*
 
@@ -132,7 +176,7 @@ The doctor can edit the chart's general dental notes and switch its type (adult 
 
 - **FR-007**: Authorised users MUST be able to list all tooth records of a chart, each with its status, notes, active and historical conditions, and a count/marker of performed procedures, plus its FDI equivalent number and Universal label.
 - **FR-008**: Users with write access MUST be able to update a tooth's status (present, missing, implant, impacted, unerupted) and notes.
-- **FR-009**: Users with write access MUST be able to add a condition to a tooth with a type (caries, fracture, abscess, periodontitis, erosion, other), optional surfaces, a severity (mild, moderate, severe), an optional description and an optional encounter; the condition starts *active* with the diagnosis time set to now.
+- **FR-009**: Users with write access MUST be able to add a condition to a tooth with a type (caries, fracture, abscess, periodontitis, erosion, other, plus the FR-031 types), optional surfaces, a severity (mild, moderate, severe), an optional description and an optional encounter; the condition starts *active* with the diagnosis time set to now.
 - **FR-010**: A condition's encounter, when given, MUST belong to the same patient and MUST be in progress; otherwise the request is refused.
 - **FR-011**: Users with write access MUST be able to update a condition's surfaces, severity, description and status (active, monitoring, treated); setting *treated* MUST stamp the resolved time and leaving *treated* MUST clear it.
 - **FR-012**: Surfaces MUST be limited to M, O, D, B, L, I, and MUST be valid for the tooth: incisal only on incisors and canines, occlusal only on premolars and molars (and deciduous molars).
@@ -150,17 +194,26 @@ The doctor can edit the chart's general dental notes and switch its type (adult 
 - **FR-018**: Access MUST follow §20: read for Owner, Admin, Doctor, Assistant; write for Owner, Admin, Doctor; Receptionist and Accountant have no access. Records of other organisations MUST be invisible.
 - **FR-019**: Every chart, tooth, condition and tooth-procedure write MUST be audited with before/after values.
 - **FR-020**: The patient profile MUST include a dental chart section with an interactive odontogram (tooth status, per-surface active conditions, procedure markers), a tooth detail panel for viewing and (for writers) editing, and an empty state with an *Initialise chart* action; the encounter screen MUST offer access to the patient's odontogram.
-- **FR-021**: The odontogram MUST offer Universal and FDI label modes, remembered per device.
+- **FR-021**: The odontogram MUST offer Universal and FDI label modes, remembered per device (Palmer added by FR-026).
 - **FR-022**: All new user-facing text MUST be available in English and Arabic; the tooth layout MUST keep anatomical orientation in both directions.
 - **FR-023**: The chart's last-updated time MUST move on any change to the chart, its teeth, conditions or tooth procedures.
 - **FR-024**: Every form where surfaces are picked — adding a condition, editing a condition (FR-025) and recording an encounter procedure on a tooth (FR-014, shown once a valid tooth number is entered) — MUST let the doctor pick surfaces on an enlarged drawing of the selected tooth's crown — the same anatomical shape used on the odontogram — split into clickable zones, one per surface valid for that tooth (FR-012), each labelled with its surface letter (full name on hover); a click toggles the zone and selected zones are highlighted. The drawing is shown upright — B (cheek side) on top, L (tongue side) at the bottom — with M facing the midline exactly as the tooth appears on the odontogram (M on the right for the patient's right-hand teeth, on the left for the left-hand teeth), in both languages. A *Whole tooth* toggle beside the drawing is on whenever no zone is selected (the default) and then highlights the entire crown; picking a zone switches it off, and switching it on clears every zone — saving with it on stores an empty surface list. Beneath the selection, the drawing shows the tooth's other open (active/monitoring) conditions as a faint tint in the odontogram's colours (red/amber); the current selection is drawn distinctly on top, and when editing a condition that condition itself is shown only as the selection.
 - **FR-025**: For writers, the tooth panel MUST offer an *Edit* action on each condition that changes its surfaces (with the FR-024 picker), severity and description (FR-011); the condition's type, tooth and encounter stay unchanged, and its status keeps its own inline control.
 
+**Amendment A — chart quick wins (MVP spec v1.2)**
+
+- **FR-026**: The odontogram MUST offer Palmer (Zsigmondy) notation as a third display-only label mode beside Universal and FDI, remembered per device: each tooth is labelled by its position in the quadrant (1–8 for permanent teeth, A–E for deciduous teeth) with the Palmer quadrant bracket (upper right `6┘`, upper left `└6`, lower right `6┐`, lower left `┌6`). The mode applies to the chart labels, tooltips, the tooth panel title and the selection card. Stored tooth numbers are unchanged.
+- **FR-027**: The dental section MUST show a whole-mouth summary derived from the chart's teeth — counts of present, missing, implant and impacted/unerupted teeth; the number of teeth with at least one open (active or monitoring) condition; and, for each condition type open on at least one tooth, the number of teeth carrying it — updated immediately after any tooth or condition change in the section.
+- **FR-028**: The odontogram MUST support selecting several teeth: a plain click (or Enter/Space) selects only that tooth; Ctrl/Cmd+click (or Ctrl/Cmd+Enter/Space on a focused tooth) toggles a tooth in or out of the selection. Quick filters — upper, lower, upper-right, upper-left, lower-left, lower-right, anterior (incisors and canines), posterior (premolars and molars) — replace the selection with the chart's non-missing teeth in that region, a second active filter narrows to the intersection, and *Clear* empties it. Every selected tooth MUST be shown as selected.
+- **FR-029**: With two or more teeth selected, the tooth panel MUST give way to a selection card listing the selected teeth in the current label mode; writers MUST get an *Add condition to selected* action that records one whole-tooth condition (type, severity, optional description, optionally linked to the open encounter) on every selected tooth; on success the chart and summary refresh and the selection clears.
+- **FR-030**: The system MUST accept a bulk condition request for one chart — 1 to 52 distinct teeth of that chart, one condition type, severity, optional description and optional encounter — validated like FR-009/FR-010 (the encounter must be in progress for the same patient; the patient must be active) and applied all-or-nothing; each created condition starts *active* with no surfaces, is audited individually, and moves the chart's last-updated time. Access is dental-chart write (§20).
+- **FR-031**: Condition types MUST additionally include pulpitis, pulp necrosis, periapical lesion, root caries, attrition, abrasion, abfraction, calculus, discoloration, resorption and retained root (MVP spec v1.2), available wherever a condition type is chosen or shown, in English and Arabic; they are displayed like existing conditions (surface or whole-tooth colouring by status).
+
 ### Key Entities *(include if feature involves data)*
 
 - **Dental Chart**: the patient's single living dental record — type (adult/child), general notes, last-updated time. Belongs to one patient; owns its tooth records.
 - **Tooth Record**: one tooth on a chart — number (1–32 permanent, 51–85 deciduous set), status, notes. Unique per chart and number; owns conditions and tooth procedures.
-- **Tooth Condition**: a finding on a tooth — type, affected surfaces, severity, description, status (active/monitoring/treated), diagnosed time, resolved time, optional encounter in which it was found.
+- **Tooth Condition**: a finding on a tooth — type (17 types after Amendment A, FR-031), affected surfaces, severity, description, status (active/monitoring/treated), diagnosed time, resolved time, optional encounter in which it was found.
 - **Tooth Procedure**: the dental extension of a core encounter procedure — which tooth, surfaces treated, material, shade, notes, performed time; exactly one per tooth-linked procedure.
 - **Procedure** (existing, §9): the core clinical record; its tooth number and surfaces drive the tooth-procedure entry.
 
@@ -175,6 +228,9 @@ The doctor can edit the chart's general dental notes and switch its type (adult 
 - **SC-005**: Every role in §20 gets exactly the allowed dental access — verified by replaying the Dental Chart rows for all six roles.
 - **SC-006**: Every dental write is traceable in the audit log with its before/after values.
 - **SC-007**: The dental section is fully usable in Arabic and English with no untranslated text.
+- **SC-008** (*Amendment A*): A doctor can record the same finding on a region of 6 teeth in under 20 seconds (select region → add condition → save), against about 3 minutes tooth by tooth.
+- **SC-009** (*Amendment A*): A bulk add either creates a condition on every selected tooth or on none — no partial results in any failure case.
+- **SC-010** (*Amendment A*): All 52 teeth (32 permanent, 20 deciduous) show the correct Palmer label, and the summary counts match the tooth panel data for every tooth.
 
 ## Assumptions
 
@@ -187,4 +243,7 @@ The doctor can edit the chart's general dental notes and switch its type (adult 
 - **Tooth procedures are created only through encounter procedures** (§10 rule 4); there is no standalone tooth-procedure write endpoint. Material and shade are captured with the procedure.
 - **Encounter-linked conditions** require an in-progress encounter of the same patient; conditions outside an encounter are allowed.
 - **Existing patients**: no backfill job is required; charts are created on each patient's next encounter, next tooth-linked procedure, or manual initialisation.
+- **Anterior / posterior** (*Amendment A*): anterior = incisors and canines (Universal 6–11 and 22–27, deciduous C–H and M–R); posterior = premolars and molars (all other permanent teeth, deciduous molars).
+- **Summary scope** (*Amendment A*): the summary counts teeth, not conditions (a tooth with two open caries counts once for caries) and is computed from the data already loaded in the section — no new report or endpoint.
+- **Palmer glyphs** (*Amendment A*): Palmer uses the standard quadrant bracket characters; they are notation, not words, so they are identical in both languages and always read left-to-right.
 - **Dependencies**: 009 encounters/procedures (tooth number and surface fields already exist), 003 RBAC `dental_chart:read/write` grants (already in the permission catalogue), 004 audit pipeline, 008 patient profile.

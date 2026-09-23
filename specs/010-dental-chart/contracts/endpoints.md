@@ -112,3 +112,51 @@ by the dental module when it creates one.
   `dental: { tooth_procedure_id, material, shade, notes } | null`.
 - Side effects: tooth-procedure row reconciled (created / moved / soft-removed); listed conditions set
   `treated`. Each side effect is audited by the dental module.
+
+---
+
+## Amendment A — 2026-09-23 (MVP spec v1.2)
+
+### `POST /api/v1/dental-charts/:id/conditions/bulk` — add one condition to several teeth (§10 rule 9)
+
+Permission `dental_chart:write`. Audited per created condition (`create tooth_condition`, R22).
+
+Request:
+
+```json
+{ "tooth_ids": ["uuid", "uuid"], "condition": "calculus", "severity": "mild",
+  "description": "Lower anterior", "encounter_id": "uuid" }
+```
+
+| Field | Rule |
+|---|---|
+| `tooth_ids` | required array, 1–52 uuids (duplicates collapsed); every id must be a tooth record of chart `:id` |
+| `condition` | required, one of the 17 `ToothConditionType` values (v1.2) |
+| `severity` | required, mild / moderate / severe |
+| `description` | optional string ≤ 2000 |
+| `encounter_id` | optional uuid; in-progress encounter of the chart's patient |
+
+`201`:
+
+```json
+{ "status": "success", "message": "Conditions added",
+  "data": { "items": [ { "id": "uuid", "tooth_record_id": "uuid", "condition": "calculus",
+    "severity": "mild", "surfaces": [], "status": "active", "encounter_id": "uuid",
+    "description": "Lower anterior", "diagnosed_at": "…", "resolved_at": null } ] } }
+```
+
+Errors (nothing is written in any error case):
+
+| Case | Status | Key |
+|---|---|---|
+| validation (missing/unknown enum, 0 or > 52 ids, non-uuid) | 400 | `errors.validation_error` (field errors) |
+| chart not in the caller's organisation | 404 | `errors.dental_chart_not_found` |
+| any tooth id not on this chart | 404 | `errors.tooth_not_found` |
+| encounter of another patient / not in progress | 400 | `errors.encounter_not_linkable` |
+| patient inactive | 409 | `errors.patient_inactive` |
+| no `dental_chart:write` | 403 | `errors.forbidden` |
+
+### Existing endpoints
+
+- `POST /teeth/:id/conditions`, `PUT /tooth-conditions/:id`, `GET /dental-charts/:id/teeth`: the
+  `condition` value set grows to the 17 v1.2 types; shapes unchanged.

@@ -110,3 +110,25 @@ No schema, migration or API change. The picker writes the existing `tooth_condit
 the existing `PUT /tooth-conditions/:id` fields (`surfaces`, `severity`, `description`); `condition`,
 `encounter_id` and `tooth_record_id` stay immutable. Client-only derived data: per-crown geometry in
 `components/dental/toothShapes.ts` (research R13/R14).
+
+## Amendment A — 2026-09-23 (FR-026–FR-031, MVP spec v1.2)
+
+**Enum change** — `ToothConditionType` gains 11 values (migration `<ts>_tooth_condition_types`,
+`ALTER TYPE … ADD VALUE`, no table change, no data change):
+
+| Existing | Added (v1.2) |
+|---|---|
+| caries, fracture, abscess, periodontitis, erosion, other | pulpitis, pulp_necrosis, periapical_lesion, root_caries, attrition, abrasion, abfraction, calculus, discoloration, resorption, retained_root |
+
+**Bulk write (FR-030)** — no new table. One request creates N `tooth_conditions` rows (one per
+distinct tooth of the chart) in one transaction:
+`{ tooth_record_id, encounter_id | null, condition, severity, surfaces: [], description | null,
+status: active, diagnosed_at: now }`; `dental_charts.last_updated_at` moves once. Validation:
+1 ≤ distinct ids ≤ 52; every id a tooth record of the path's chart (else 404, nothing written);
+encounter (if any) in progress for the chart's patient; patient active.
+
+**Client-only derived shapes**:
+- `LabelMode` = universal | fdi | palmer (device-local, key `dental.labelMode`).
+- `RegionFilter` = upper | lower | ur | ul | ll | lr | anterior | posterior.
+- `ChartSummary` = `{ present, missing, implant, impacted_unerupted, teeth_with_open,
+  by_type: { condition, teeth }[] }` computed from the loaded teeth (open = active | monitoring).

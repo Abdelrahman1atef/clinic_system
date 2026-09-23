@@ -251,3 +251,101 @@ question raised by the spec against the code shipped in 001–009.
   endpoint already accepts these fields, validates surfaces against the tooth and audits the update.
 - **Rationale**: reuses the add dialog and the existing, tested endpoint.
 - **Alternatives**: inline row editing (cramped with a drawing); a separate edit dialog (duplication).
+
+---
+
+# Amendment A — chart quick wins (FR-026–FR-031, MVP spec v1.2)
+
+Source: owner review of `ZoliQua/React-Advanced-Odontogram` (v2.6.0, MIT) on 2026-09-23. The package
+is **not** embedded (single page-wide engine state, DOM-driven rendering, own global CSS and
+machine-translated Arabic — incompatible with constitution III/IV and with our audited per-row data).
+Only ideas are adopted: Palmer labels, whole-mouth summary, selection filters, clinical vocabulary.
+
+## R19 — Palmer label mode (FR-026)
+
+- **Decision**: a pure `toothLabel(tooth, mode)` in `client/src/components/dental/teeth.ts` replaces the
+  inline Universal/FDI ternaries (`Odontogram.tsx` label + tooltip, `ToothPanel` title, selection card).
+  Palmer is derived from `tooth.fdi`: quadrant `q = ((fdi / 10) | 0)`, position `p = fdi % 10`;
+  deciduous quadrants 5–8 fold to 1–4 and `p` becomes `A`–`E`. Brackets: q1 upper-right `p┘`,
+  q2 upper-left `└p`, q3 lower-left `┌p`, q4 lower-right `p┐`.
+- `LabelMode` = `'universal' | 'fdi' | 'palmer'`; `readLabelMode` accepts all three (unknown → universal);
+  the two-state `Toggle` becomes a kit `Select` (three options, `dental.label_mode.*`).
+- **Rationale**: display-only (spec v1.2), no server change; the bracket glyphs are notation, rendered
+  inside the chart's `dir="ltr"` SVG and wrapped `dir="ltr"` in HTML so they never mirror in Arabic.
+- **Alternatives**: "UR6"-style text (needs translated quadrant words, not true Palmer) — rejected;
+  server-provided `palmer_label` — rejected, pure display concern.
+
+## R20 — Whole-mouth summary (FR-027)
+
+- **Decision**: pure `summarizeChart(teeth)` in `client/src/components/dental/summary.ts` returns
+  `{ present, missing, implant, impacted_unerupted, teeth_with_open, by_type: [{ condition, teeth }] }`
+  (open = active or monitoring; counts teeth, not conditions; `by_type` sorted by count desc then type).
+  `DentalSummary.tsx` renders it with kit `DetailCard`/`DetailRow` + `Badge` chips; an empty
+  `by_type` shows `dental.summary.no_open`. Recomputed from the section's `teeth` state, so every
+  reload after a write refreshes it (FR-027 "immediately").
+- **Alternatives**: extend `GET /patients/:id/dental-chart` `counts` — rejected (a second fetch path for
+  data the section already holds).
+
+## R21 — Multi-select and quick filters (FR-028)
+
+- **Decision**: the section owns `selectedIds: string[]` (single selection = one id) and
+  `filters: Set<RegionFilter>`. `Odontogram` props become `selectedToothIds: string[]` and
+  `onSelect(tooth, additive: boolean)`; `additive = e.ctrlKey || e.metaKey` on click and on Enter/Space.
+  A plain select clears filters; an additive click toggles the id and clears filters.
+- Regions (pure `inRegion(fdi, filter)` in `geometry.ts`, next to `placementOf`): `upper` q∈{1,2},
+  `lower` q∈{3,4}, `ur`/`ul`/`ll`/`lr` single quadrant, `anterior` position ≤ 3, `posterior` position ≥ 4 —
+  valid for both dentitions (deciduous 1–3 incisors/canine, 4–5 molars). Selection = non-missing teeth
+  matching **every** active filter; toggling a filter recomputes; *Clear* empties both.
+- Filter chips: kit `Button` (`variant` secondary/primary by `aria-pressed`) inside `FilterBar`, the
+  same toggle-button pattern as `SurfacePicker`'s *Whole tooth* — no new primitive.
+- **Alternatives**: rubber-band drag selection — rejected (poor keyboard/touch accessibility).
+
+## R22 — Bulk condition endpoint (FR-030, §10 rule 9)
+
+- **Decision**: `POST /api/v1/dental-charts/:id/conditions/bulk` on `dentalChartRoutes`,
+  `requirePermission('dental_chart','write')`. Body `{ tooth_ids: uuid[1..52], condition, severity,
+  description?, encounter_id? }` (no `surfaces` — whole tooth). Service `addConditionsBulk`:
+  chart scoped by organisation (404 `dental_chart_not_found`) with its patient → `assertPatientWritable`
+  → de-duplicate ids → `repo.findTeethInChart(ids, chart_id)`; any id not found in **this** chart → 404
+  `tooth_not_found` → encounter link check as FR-010 → `repo.createConditionsBulk` =
+  `prisma.toothCondition.createManyAndReturn` inside `$transaction` (Prisma 5.22) → `touchChart`.
+  Response `201 { items: ToothCondition[] }`, message `messages.conditions_added`.
+- **Audit**: the §17 middleware's path matcher (`/route/:id/sub`) does not match the four-segment
+  bulk path, so the middleware records nothing for it; the service records **one `create
+  tooth_condition` entry per created row** via `auditService.record` (with IP and user agent passed
+  from the controller) — exactly one entry per condition, as rule 9 requires. A test asserts
+  `resolveRoute('POST', '/api/v1/dental-charts/<id>/conditions/bulk')` is `null` so no double entry
+  can appear if the matcher changes.
+- **Alternatives**: client loops `POST /teeth/:id/conditions` — rejected (not all-or-nothing);
+  `/dental-charts/:id/conditions` without `/bulk` — rejected, the v1.2 spec names `/bulk`.
+
+## R23 — Extended condition types (FR-031)
+
+- **Decision**: one migration `<ts>_tooth_condition_types` with
+  `ALTER TYPE "ToothConditionType" ADD VALUE '<v>'` ×11 (first enum extension in the repo; PostgreSQL 15
+  allows it in a migration transaction because the new values are not used in the same transaction).
+  `TOOTH_CONDITION_TYPES` picks them up from `$Enums`. Client: `ToothConditionType` union +
+  `CONDITION_TYPE_ORDER` (clinical grouping: caries, root caries, fracture, attrition, abrasion,
+  abfraction, erosion, discoloration, calculus, pulpitis, pulp necrosis, periapical lesion, abscess,
+  periodontitis, resorption, retained root, other) used by `ConditionDialog`; labels
+  `dental.condition.*` en + ar.
+- **Rendering**: unchanged rule — surface zones or whole tooth, coloured by status (FR-031).
+
+## R24 — Selection card and bulk dialog (FR-029)
+
+- **Decision**: `SelectionCard.tsx` (kit `Card`, `Badge` per tooth label, `Button` *Add condition to
+  selected* for writers, *Clear selection*). `ConditionDialog` gains `bulk?: { chartId, teeth }`: title
+  names the count, the `SurfacePicker` is replaced by a whole-tooth note, submit calls
+  `dentalApi.addConditionsBulk`; success → section reloads the teeth, clears the selection.
+- Field errors from the bulk endpoint map through `useFieldErrors` like the single form.
+
+## R25 — Tests
+
+- Server: `tests/dental/conditions-bulk.test.ts` (happy path + encounter link, dedupe, 1..52 bounds,
+  foreign chart tooth → 404 all-or-nothing, inactive patient 409, not-linkable encounter 400, audit
+  rows = N, middleware `resolveRoute` null); `tests/rbac/matrix.test.ts` + bulk route;
+  `tests/dental/conditions.test.ts` accepts a v1.2 type (e.g. `calculus`).
+- Client: `teeth.test.ts`-style unit tests for `toothLabel` (all 52) and `inRegion`; `summary.test.ts`;
+  `Odontogram.test.tsx` (multi-select via ctrl-click/ctrl-Enter, several `aria-pressed`); new
+  `DentalChartSection.test.tsx` (filters, selection card, bulk dialog payload, label-mode Select
+  persistence); `ConditionDialog.test.tsx` bulk mode.

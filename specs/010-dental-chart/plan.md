@@ -155,3 +155,73 @@ client/public/locales/{en,ar}/translation.json
 client/src/test/components/dental/{SurfacePicker,ConditionDialog}.test.tsx   # NEW
 client/src/test/pages/{Encounter,PatientProfile}.test.tsx                     # extended
 ```
+
+---
+
+## Amendment A — 2026-09-23: chart quick wins (FR-026–FR-031, User Stories 5–6)
+
+**Source**: owner review of `ZoliQua/React-Advanced-Odontogram` (not embedded — R19 preamble); MVP spec
+amended to **v1.2** first (§10 condition types, Palmer display note, rule 9, bulk endpoint). **Branch**:
+`010-dental-chart` (fast-forwarded to `master`). Decisions R19–R25 in [research.md](./research.md);
+contracts in [contracts/endpoints.md](./contracts/endpoints.md) (bulk) and
+[contracts/odontogram-selection.md](./contracts/odontogram-selection.md) (UI); validation steps 13–18 in
+[quickstart.md](./quickstart.md).
+
+### Summary
+
+Palmer becomes a third label mode; a whole-mouth summary sits above the tooth panel; the odontogram
+supports Ctrl/Cmd multi-select and region filter chips, and a selection card adds one whole-tooth
+condition to every selected tooth through a new all-or-nothing bulk endpoint; eleven condition types
+are added.
+
+### Technical Context (delta)
+
+- **Server**: one migration (`ALTER TYPE "ToothConditionType" ADD VALUE` ×11); one new route
+  `POST /dental-charts/:id/conditions/bulk` (validator, controller, service `addConditionsBulk`,
+  repository `findChartWithPatient` / `findTeethInChart` / `createConditionsBulk` via
+  `createManyAndReturn` in a transaction); per-row audit records; locales `messages.conditions_added`.
+- **Client**: `teeth.ts` (`LabelMode`, `toothLabel`), `geometry.ts` (`inRegion`), new `summary.ts`,
+  `DentalSummary.tsx`, `SelectionCard.tsx`; `Odontogram.tsx` (multi-select props), `DentalChartSection.tsx`
+  (selection/filter state, label `Select`), `ConditionDialog.tsx` (bulk mode, type order),
+  `ToothPanel.tsx` (label mode), `api/dental.ts` (types + `addConditionsBulk`), en/ar locales.
+- **No new dependency**, no new UI primitive, no new permission, no §20 change.
+- Performance: bulk ≤ 52 rows in one statement; summary is O(teeth) on data already loaded.
+
+### Constitution Check (Amendment A)
+
+| # | Gate | Result | Evidence |
+|---|---|---|---|
+| I | Spec is the source of truth | ✅ | MVP spec v1.2 committed on `master` (6eb4922) **before** this plan; enum values, rule 9 and the endpoint path match it verbatim |
+| II | `phases.md` items identified | ✅ | extensions of Phase 3 "Dental Chart UI (Odontogram)" and "Tooth conditions & procedures" — recorded as a sub-note in `phases.md` |
+| III | en + ar for every string | ✅ | new keys `dental.label_mode.palmer`, `dental.condition.<11 types>`, `dental.summary.*`, `dental.selection.*`, `dental.filters.*`, `dental.condition_dialog.bulk_*`; server `messages.conditions_added`; Palmer brackets are notation (R19) |
+| IV | Design system only | ✅ | `Select`, `Button` (aria-pressed chips), `FilterBar`, `DetailCard`/`DetailRow`, `Badge`, `Card`, `Modal`; token utilities only; no new primitive |
+| V | One API envelope | ✅ | `createdResponse(res, { items }, 'messages.conditions_added')`; client via `api/dental.ts` |
+| VI | Layered backend | ✅ | route → validator → controller → service → repository; Prisma only in `dental.repository.ts`; migration via `prisma migrate dev`; enum stays typed |
+| VII | Secure by default | ✅ | `authenticate` + `requirePermission('dental_chart','write')`; §20 matrix replay gains the route; one audit entry per created condition (R22) |
+| VIII | Multi-tenant data model | ✅ | chart scoped through patient → branch → organisation; tooth ids must belong to that chart; no delete introduced |
+| IX | Test what the spec promises | ✅ | R25 test list covers US5/US6 scenarios, bulk edge cases, SC-009 all-or-nothing, SC-010 all 52 Palmer labels |
+
+**Gate result**: PASS (no Complexity Tracking entries). Re-checked after Phase 1 design — unchanged.
+
+### Project Structure (delta)
+
+```text
+server/prisma/schema.prisma                                        # ToothConditionType +11 values
+server/prisma/migrations/<ts>_tooth_condition_types/migration.sql
+server/src/modules/dental/dental.{routes,validator,controller,service,repository}.ts   # bulk
+server/src/config/locales/{en,ar}/translation.json                  # messages.conditions_added
+server/tests/dental/conditions-bulk.test.ts                          # NEW
+server/tests/dental/conditions.test.ts                               # v1.2 type accepted
+server/tests/rbac/matrix.test.ts                                     # + bulk route
+
+client/src/api/dental.ts                                             # types, addConditionsBulk
+client/src/components/dental/teeth.ts                                # LabelMode, toothLabel (Palmer)
+client/src/components/dental/geometry.ts                             # inRegion
+client/src/components/dental/summary.ts                              # NEW summarizeChart
+client/src/components/dental/DentalSummary.tsx                       # NEW
+client/src/components/dental/SelectionCard.tsx                       # NEW
+client/src/components/dental/{Odontogram,DentalChartSection,ConditionDialog,ToothPanel}.tsx
+client/public/locales/{en,ar}/translation.json
+client/src/test/components/dental/{labels,summary,DentalChartSection}.test.ts(x)    # NEW
+client/src/test/components/dental/{Odontogram,ConditionDialog}.test.tsx            # extended
+```
