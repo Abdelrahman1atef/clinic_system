@@ -8,6 +8,9 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
+import * as dentalApi from '../../api/dental';
+
+vi.mock('../../api/dental');
 
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
@@ -52,6 +55,8 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.reopen).mockReset();
     vi.mocked(encountersApi.addDiagnosis).mockReset();
     vi.mocked(encountersApi.addProcedure).mockReset();
+    vi.mocked(dentalApi.getChart).mockReset().mockResolvedValue(null);
+    vi.mocked(dentalApi.listTeeth).mockReset();
   });
 
   it('renders the open encounter with actions visible', async () => {
@@ -90,7 +95,7 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.addProcedure).mockResolvedValue({
       id: 'pr1', encounter_id: 'e1', patient_id: 'p1', service_id: 's1', provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
       name: 'Composite filling', description: null, tooth_number: null, tooth_surface: [], quantity: 1, unit_price: '350.00', discount: '0.00',
-      total_price: '350.00', status: 'completed', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '',
+      total_price: '350.00', status: 'completed', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '', dental: null,
     });
     renderEncounter();
     await user.click(await screen.findByText('Add procedure'));
@@ -150,5 +155,15 @@ describe('<Encounter>', () => {
     await switchLanguage('ar');
     renderEncounter();
     expect(await screen.findByText('التشخيصات')).toBeInTheDocument();
+  });
+
+  it('opens the Dental chart modal for a user with dental_chart:read', async () => {
+    const user = userEvent.setup();
+    const withDental = { ...doctorUser, permissions: [...doctorUser.permissions, 'dental_chart:read'] };
+    renderEncounter(withDental);
+    const btn = await screen.findByText('Dental chart');
+    await user.click(btn);
+    expect(await screen.findByText('No dental chart yet')).toBeInTheDocument();
+    expect(dentalApi.getChart).toHaveBeenCalledWith('p1');
   });
 });

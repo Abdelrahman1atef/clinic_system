@@ -3,10 +3,13 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PatientProfile from '../../pages/PatientProfile';
 import * as patientsApi from '../../api/patients';
+import * as dentalApi from '../../api/dental';
+import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { makeApiError } from '../mocks/api';
+import { makeApiError, adminUser } from '../mocks/api';
 
 vi.mock('../../api/patients');
+vi.mock('../../api/dental');
 
 const BASE_PATIENT: patientsApi.Patient = {
   id: 'p1',
@@ -35,6 +38,9 @@ describe('<PatientProfile>', () => {
     vi.mocked(patientsApi.balance).mockReset();
     vi.mocked(patientsApi.timeline).mockResolvedValue(BASE_TIMELINE);
     vi.mocked(patientsApi.balance).mockResolvedValue(BASE_BALANCE);
+    vi.mocked(dentalApi.getChart).mockReset();
+    vi.mocked(dentalApi.listTeeth).mockReset();
+    vi.mocked(dentalApi.initChart).mockReset();
   });
 
   it('renders demographics, tags and the timeline', async () => {
@@ -71,5 +77,32 @@ describe('<PatientProfile>', () => {
     const select = await screen.findByLabelText('Filter by type');
     await userEvent.selectOptions(select, 'appointment');
     expect(patientsApi.timeline).toHaveBeenCalledWith('p1', { types: ['appointment'] });
+  });
+
+  it('shows the dental chart empty state with an Initialise chart button for a writer', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(dentalApi.getChart).mockResolvedValue(null);
+    const writer = { ...adminUser, roles: ['doctor'], permissions: [...adminUser.permissions, 'dental_chart:read', 'dental_chart:write'] };
+    renderPage(<ToastProvider><PatientProfile /></ToastProvider>, { route: '/patients/p1', path: '/patients/:id', user: writer });
+    expect(await screen.findByText('No dental chart yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Initialise chart' })).toBeInTheDocument();
+  });
+
+  it('hides the dental section entirely for a receptionist without dental_chart:read', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    const receptionist = { ...adminUser, roles: ['receptionist'], permissions: ['patients:read', 'appointments:read'] };
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: receptionist });
+    await screen.findByText('Sara Ali');
+    expect(screen.queryByText('Dental Chart')).not.toBeInTheDocument();
+    expect(dentalApi.getChart).not.toHaveBeenCalled();
+  });
+
+  it('shows a read-only notice with no edit controls for a reader without dental_chart:write', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(dentalApi.getChart).mockResolvedValue({ id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' });
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue([]);
+    const reader = { ...adminUser, roles: ['assistant'], permissions: ['patients:read', 'dental_chart:read'] };
+    renderPage(<ToastProvider><PatientProfile /></ToastProvider>, { route: '/patients/p1', path: '/patients/:id', user: reader });
+    expect(await screen.findByText('You have read-only access to this dental chart.')).toBeInTheDocument();
   });
 });
