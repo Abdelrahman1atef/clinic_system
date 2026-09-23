@@ -355,7 +355,7 @@ quickstart steps 10–12. **Client only** — no server, schema or API change (d
 
 - [X] T115 Run in `server/`: `npm test`, `npm run lint`, `npm run build`; in `client/`: `npm test`, `npm run lint`, `npm run build` — all green (incl. `tokens`, `design-system`, `architecture`, `locales`, §20 matrix, migrations test); no second server suite running against the same Postgres
 - [X] T116 Run `cd server; npm run seed` twice (no duplicate services), restart the API dev server so it loads the regenerated Prisma client, then walk quickstart steps 19–25 in the browser (EN and AR); record outcomes and new test totals in `docs/status-report.md` (feature log "010 amendment B: procedure kinds on the chart", §3 server/client rows, §4 owner checklist M19 for steps 19–25, test totals); tick the Amendment B sub-note in `phases.md`; update the Status line in `specs/010-dental-chart/spec.md` (FR-032–FR-040 implemented and merged, tasks T091–T117); in `CLAUDE.md` update the schema line (enum count, `dental_procedure_kinds` migration) and add `work.ts` to the `components/dental/` list
-- [ ] T117 Commit (Conventional Commits — server, client and docs separately), merge `010-dental-chart` into `master` with `git merge --no-ff`, push both branches
+- [X] T117 Commit (Conventional Commits — server, client and docs separately), merge `010-dental-chart` into `master` with `git merge --no-ff`, push both branches
 
 ## Dependencies (Amendment B)
 
