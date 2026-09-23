@@ -132,3 +132,53 @@ encounter (if any) in progress for the chart's patient; patient active.
 - `RegionFilter` = upper | lower | ur | ul | ll | lr | anterior | posterior.
 - `ChartSummary` = `{ present, missing, implant, impacted_unerupted, teeth_with_open,
   by_type: { condition, teeth }[] }` computed from the loaded teeth (open = active | monitoring).
+
+## Amendment B — 2026-09-23 (FR-032–FR-040, MVP spec v1.2)
+
+**New enum** `DentalProcedureKind` (Prisma + Postgres type, spec order):
+`filling, sealant, crown, veneer, inlay_onlay, root_canal, post_core, extraction, implant,
+bridge_abutment, bridge_pontic, scaling, other`.
+
+**Column changes** (migration `<ts>_dental_procedure_kinds`):
+
+| Table | Column | Type | Rule |
+|---|---|---|---|
+| `tooth_procedures` | `kind` | `DentalProcedureKind` NOT NULL DEFAULT `'other'` | FR-032; set on every reconcile (R27) |
+| `services` | `dental_kind` | `DentalProcedureKind` NULL | FR-034; read-only in the API until 013 |
+
+No new index (`tooth_procedures` is read by `tooth_record_id`, already indexed).
+
+**Data steps in the same migration** (FR-040, R30): map the default services by name (scaling →
+scaling, composite filling → filling, both root-canal treatments → root_canal, both extractions →
+extraction) where `dental_kind IS NULL`; then set `tooth_procedures.kind` from the linked procedure's
+service kind where it has one. Tooth statuses are not touched.
+
+**Kind derivation** (FR-033, R27) on every tooth-linked procedure write:
+`dental.kind` → the row's stored kind → `services.dental_kind` of `procedure.service_id` → `other`.
+With no `dental` object in the request, `kind`, `material`, `shade` and `notes` are kept.
+
+**Tooth status effect** (FR-039, §10 rule 8, R28) — applied only when the entry *lands* (new row,
+restored row, tooth changed or kind changed) and the procedure is not cancelled:
+
+| Kind | `tooth_records.status` becomes | Audit |
+|---|---|---|
+| `extraction` | `missing` | `update tooth_record`, `changes.status {before, after}`, `description procedure:<id>` |
+| `implant` | `implant` | same |
+| any other | unchanged | — |
+
+Never written when the status already matches; never reverted by cancel/re-kind/move.
+
+**Default catalogue** (seed, R29): existing eight services gain kinds as above (consultation and X-ray
+none); new *Porcelain crown* (crown), *Bridge unit* (bridge_abutment), *Dental implant* (implant),
+*Fissure sealant* (sealant).
+
+**API shapes** (details in contracts/endpoints.md § Amendment B): `Tooth.procedures: { id, kind,
+surfaces }[]` (non-cancelled, not removed); history items `kind`; procedure `dental.kind`;
+`Service.dental_kind`.
+
+**Client-only derived shapes**:
+- `ToothWork` = `{ fill: Set<surface> | 'whole' | null, ring, veneer, pulp, pontic, bridge, generic,
+  kinds: DentalProcedureKind[] }` from `workOf(tooth)` (missing tooth → only pontic/bridge).
+- `BridgeConnector` = `[toothIdA, toothIdB]` for anatomically adjacent same-arch, same-dentition teeth
+  that both carry a bridge kind.
+- `ChartSummary.by_kind` = `{ kind, teeth }[]` over the drawn kinds.

@@ -225,3 +225,82 @@ client/public/locales/{en,ar}/translation.json
 client/src/test/components/dental/{labels,summary,DentalChartSection}.test.ts(x)    # NEW
 client/src/test/components/dental/{Odontogram,ConditionDialog}.test.tsx            # extended
 ```
+
+---
+
+## Amendment B — 2026-09-23: procedure kinds drawn on the chart (FR-032–FR-040, User Stories 7–9)
+
+**Source**: MVP spec **v1.2** (committed on `master`, 6eb4922) — §10 Dental Procedure Kinds,
+`ToothProcedure.kind`, `dental.kind`, rules 7–8; §12 `Service.dental_kind`. **Branch**:
+`010-dental-chart` (reused; amendment A merged as c096983). Decisions R26–R35 in
+[research.md](./research.md); contracts in [contracts/endpoints.md](./contracts/endpoints.md) (API deltas)
+and [contracts/odontogram-work.md](./contracts/odontogram-work.md) (drawing rules); validation steps
+19–25 in [quickstart.md](./quickstart.md).
+
+### Summary
+
+Every tooth procedure records what was done (13 kinds, default *other*), chosen in the encounter
+procedure form and pre-filled from the service's new `dental_kind`. The teeth list returns each tooth's
+live work `{ kind, surfaces }`; the odontogram draws it (restoration fill, crown ring, veneer arc, pulp
+mark, pontic, bridge connectors) with legend, tooltip and summary counts. A completed extraction marks
+the tooth missing and an implant marks it implant (audited, never auto-reverted). Existing rows are
+back-filled from their service's kind.
+
+### Technical Context (delta)
+
+- **Server**: one migration `<ts>_dental_procedure_kinds` — `CREATE TYPE "DentalProcedureKind"` (13),
+  `services.dental_kind` (nullable), `tooth_procedures.kind` (NOT NULL DEFAULT `other`), data steps that
+  map the default services by name and back-fill `tooth_procedures.kind` (R30). `dental.validator.ts`
+  (`dental.kind`), `dental.constants.ts` (`DENTAL_PROCEDURE_KINDS`, `STATUS_BY_KIND`),
+  `dental.repository.ts` (teeth include `procedures`, `findServiceKind`, history select `kind`),
+  `dental.service.ts` (`reconcileProcedure`: kind derivation, keep-when-absent, rule 8),
+  `shared/clinical-hooks.ts` (`ProcedureContext` + `service_id`, `status`), `encounter.service.ts`
+  (pass them; serialize `dental.kind`), `service.service.ts` (`dental_kind`), `scripts/seed.ts`.
+- **Client**: new `components/dental/work.ts` (pure: `workOf`, `bridgeConnectors`, kind order);
+  `Odontogram.tsx` (work layer in the crown frame, connectors at arch level, tooltip, legend);
+  `summary.ts` + `DentalSummary.tsx` (`by_kind`); `ToothPanel.tsx` (kind column);
+  `ProcedureDialog.tsx` (kind `Select` + extraction/implant hint); `api/{dental,services,encounters}.ts`
+  types; en/ar locales.
+- **No new dependency, route, permission, UI primitive or §20 change.** Colour: `accent` /
+  `accent-soft` tokens for existing work (R32).
+- Performance: the teeth query adds one filtered relation (≤ a few rows per tooth); drawing is
+  O(teeth + procedures); SC-004 unaffected.
+
+### Constitution Check (Amendment B)
+
+| # | Gate | Result | Evidence |
+|---|---|---|---|
+| I | Spec is the source of truth | ✅ | MVP spec v1.2 (§10 kinds, `ToothProcedure.kind`, `dental.kind`, rules 7–8; §12 `Service.dental_kind`) committed **before** this plan; enum values, field names and the rule text match it verbatim; FR-032–FR-040 in spec.md |
+| II | `phases.md` items identified | ✅ | the open sub-note "010 amendment B" under Phase 3 "Dental Chart UI (Odontogram)" / "Tooth conditions & procedures" — ticked when merged |
+| III | en + ar for every string | ✅ | `dental.procedure_kind.<13>`, `dental.procedure_fields.kind`, `dental.procedure_fields.kind_hint_{extraction,implant}`, `dental.procedure_columns.kind`, `dental.legend.{restoration,crown,veneer,pulp,pontic,bridge}`, `dental.summary.existing_work`, `dental.summary.no_work`; server reuses `validation.invalid_value` |
+| IV | Design system only | ✅ | kind picker = kit `Select`; legend swatches and SVG layers use token utilities (`fill-accent`, `stroke-accent`, `fill-accent-soft`, `bg-accent`, `border-accent`); no raw tags; no new primitive |
+| V | One API envelope | ✅ | no new route; existing responses gain fields; client via `api/*.ts` |
+| VI | Layered backend, migrations, typed enums | ✅ | Prisma enum `DentalProcedureKind`; migration via `prisma migrate dev` (hand-edited data steps, verified with `prisma migrate diff`); validator for `dental.kind`; service lookup in `dental.repository.ts` |
+| VII | Secure by default | ✅ | routes and §20 unchanged; `dental.kind` follows the procedure write's authorisation (FR-039); the rule-8 status change is audited with before/after (`update tooth_record`) |
+| VIII | Multi-tenant data model | ✅ | new columns only; no delete; service kind read by the procedure's already-validated `service_id` (branch-checked by 009) |
+| IX | Test what the spec promises | ✅ | R35: kind derivation/keep, cancel keeps dental fields, rule 8 edges (landing, same status, move, no revert, other kinds), teeth payload, history, services; client `work.ts` units (every kind, missing rule, connectors), odontogram layers/legend/tooltip, summary `by_kind`, dialog pre-fill and payload |
+
+**Gate result**: PASS (no Complexity Tracking entries). Re-checked after Phase 1 design — unchanged.
+
+### Project Structure (delta)
+
+```text
+server/prisma/schema.prisma                                         # enum DentalProcedureKind; ToothProcedure.kind; Service.dental_kind
+server/prisma/migrations/<ts>_dental_procedure_kinds/migration.sql  # type + 2 columns + default-service mapping + back-fill
+server/scripts/seed.ts                                              # kinds on default services; 4 new services; fill-missing-kind
+server/src/shared/clinical-hooks.ts                                 # ProcedureContext.service_id, .status
+server/src/modules/encounter/encounter.service.ts                   # pass service_id/status; dental.kind in serializeProcedure
+server/src/modules/service/service.service.ts                       # dental_kind in the list
+server/src/modules/dental/dental.{constants,validator,repository,service}.ts
+server/tests/dental/procedure-kinds.test.ts                         # NEW — kinds, keep-when-absent, teeth payload, history, services
+server/tests/dental/status-rule.test.ts                             # NEW — §10 rule 8
+
+client/src/api/{dental,services,encounters}.ts                      # DentalProcedureKind, Tooth.procedures, Service.dental_kind, dental.kind
+client/src/components/dental/work.ts                                # NEW — workOf, bridgeConnectors, DRAWN_KINDS
+client/src/components/dental/{Odontogram,ToothPanel,DentalSummary}.tsx, summary.ts
+client/src/components/encounters/ProcedureDialog.tsx                # kind picker + hint
+client/public/locales/{en,ar}/translation.json
+client/src/test/components/dental/work.test.ts                      # NEW
+client/src/test/components/dental/{Odontogram,summary,DentalChartSection}.test.ts(x)   # extended
+client/src/test/pages/Encounter.test.tsx                            # extended — kind picker pre-fill, payload, hint
+```

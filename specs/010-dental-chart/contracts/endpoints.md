@@ -160,3 +160,48 @@ Errors (nothing is written in any error case):
 
 - `POST /teeth/:id/conditions`, `PUT /tooth-conditions/:id`, `GET /dental-charts/:id/teeth`: the
   `condition` value set grows to the 17 v1.2 types; shapes unchanged.
+
+## Amendment B — 2026-09-23 (MVP spec v1.2) — no new route, no §20 change
+
+`DentalProcedureKind` = `filling | sealant | crown | veneer | inlay_onlay | root_canal | post_core |
+extraction | implant | bridge_abutment | bridge_pontic | scaling | other`.
+
+### `POST /encounters/:id/procedures`, `PUT /procedures/:id` (009, extended)
+
+Request `dental` object gains an optional `kind`:
+
+```json
+{ "tooth_number": 14, "tooth_surface": ["M", "O"], "service_id": "uuid",
+  "dental": { "kind": "filling", "material": "composite", "shade": "A2", "resolves_condition_ids": [] } }
+```
+
+| Rule | Behaviour |
+|---|---|
+| `dental.kind` | optional; one of the 13 kinds, else 400 `errors.validation_error` (field `dental.kind`) |
+| kind stored on the tooth entry | `dental.kind` → the entry's current kind → the service's `dental_kind` → `other` |
+| request without `dental` | the entry's `kind`, `material`, `shade`, `notes` are kept (a status-only cancel no longer clears them) |
+| extraction / implant lands on a tooth (new entry, restored entry, tooth changed or kind changed; procedure not cancelled) | tooth status → `missing` / `implant` if different; audited `update tooth_record` with `changes.status`; chart touched; never reverted |
+| authorisation | unchanged (encounter procedure permissions, provider-only); `kind` needs no `dental_chart:write` |
+
+Response `dental` gains `kind`:
+`"dental": { "tooth_procedure_id": "uuid", "kind": "filling", "material": "composite", "shade": "A2", "notes": null }`.
+
+### `GET /dental-charts/:id/teeth` (extended)
+
+Each tooth gains its live work (non-cancelled, not removed), oldest first:
+
+```json
+{ "id": "uuid", "tooth_number": 14, "status": "present", "conditions": [ … ],
+  "procedures": [ { "id": "uuid", "kind": "filling", "surfaces": ["M", "O"] } ],
+  "procedure_count": 1 }
+```
+
+`procedure_count` keeps its meaning (= `procedures.length`).
+
+### `GET /teeth/:id/procedures` (extended)
+
+Items gain `"kind": "filling"` (cancelled entries included, as before).
+
+### `GET /services` (extended)
+
+Items gain `"dental_kind": "filling" | … | null`.

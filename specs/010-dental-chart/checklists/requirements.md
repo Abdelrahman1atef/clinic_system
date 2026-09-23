@@ -40,3 +40,10 @@ All items above re-checked against FR-026–FR-031, User Stories 5–6, the new 
 
 - FR-026 names the Palmer quadrant brackets as notation (display content), not an implementation choice; FR-030 describes the bulk request by its rules (size, scope, all-or-nothing, audit), with the endpoint path only in the header for MVP-spec traceability.
 - No clarification markers: region definitions (anterior/posterior), missing teeth in filters, whole-tooth-only bulk and the summary's counting unit are settled in Assumptions/Edge Cases.
+
+## Amendment B re-validation (2026-09-23)
+
+All items above re-checked against FR-032–FR-040, User Stories 7–9, the new edge cases, SC-011–SC-014 and the new assumptions — all pass.
+
+- The header cites `ToothProcedure.kind`, `dental.kind` and `Service.dental_kind` for MVP-spec traceability only; the requirements describe kinds, drawing styles and the status rule in clinical terms (fill, ring, arc, pulp mark, connector), not rendering technology.
+- No clarification markers: the kind-derivation order (chosen → service → other), edit behaviour, the bridge-unit default, work on missing teeth, bridge neighbours, the no-revert rule, backfill without status changes and the inactive-patient case are settled in Requirements/Edge Cases/Assumptions. Planned work on the chart (§11 rule 11) is explicitly deferred to 011.
