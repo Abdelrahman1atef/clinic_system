@@ -5,12 +5,17 @@ export const TOOTH_STATUSES = Object.values($Enums.ToothStatus) as readonly $Enu
 export const TOOTH_CONDITION_TYPES = Object.values($Enums.ToothConditionType) as readonly $Enums.ToothConditionType[];
 export const TOOTH_CONDITION_SEVERITIES = Object.values($Enums.ToothConditionSeverity) as readonly $Enums.ToothConditionSeverity[];
 export const TOOTH_CONDITION_STATUSES = Object.values($Enums.ToothConditionStatus) as readonly $Enums.ToothConditionStatus[];
+export const DENTAL_PROCEDURE_KINDS = Object.values($Enums.DentalProcedureKind) as readonly $Enums.DentalProcedureKind[];
 
 export type DentalChartType = $Enums.DentalChartType;
 export type ToothStatus = $Enums.ToothStatus;
 export type ToothConditionType = $Enums.ToothConditionType;
 export type ToothConditionSeverity = $Enums.ToothConditionSeverity;
 export type ToothConditionStatus = $Enums.ToothConditionStatus;
+export type DentalProcedureKind = $Enums.DentalProcedureKind;
+
+/** Spec §10 rule 8 (v1.2): the tooth status a procedure of this kind leaves behind. */
+export const STATUS_BY_KIND: Partial<Record<DentalProcedureKind, ToothStatus>> = { extraction: 'missing', implant: 'implant' };
 
 /** Research R9: every edge among active/monitoring/treated is a valid transition. */
 export const CONDITION_TRANSITIONS: Record<ToothConditionStatus, readonly ToothConditionStatus[]> = {

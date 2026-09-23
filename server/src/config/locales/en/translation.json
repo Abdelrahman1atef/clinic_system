@@ -268,7 +268,8 @@
     "material": "Material",
     "shade": "Shade",
     "resolves_condition_ids": "Resolved conditions",
-    "tooth_ids": "Teeth"
+    "tooth_ids": "Teeth",
+    "kind": "Procedure kind"
   },
   "mail": {
     "reset_subject": "Reset your password",

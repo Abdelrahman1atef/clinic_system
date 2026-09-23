@@ -44,7 +44,9 @@ const serializePatient = (p: EncounterDetailRow['patient']) => ({
 });
 
 const serializeProcedure = (
-  proc: EncounterDetailRow['procedures'][number] & { tooth_procedure?: { id: string; material: string | null; shade: string | null; notes: string | null } | null },
+  proc: EncounterDetailRow['procedures'][number] & {
+    tooth_procedure?: { id: string; kind: string; material: string | null; shade: string | null; notes: string | null } | null;
+  },
 ) => {
   const { tooth_procedure, ...rest } = proc;
   return {
@@ -53,7 +55,13 @@ const serializeProcedure = (
     discount: toNumber(proc.discount).toFixed(2),
     total_price: toNumber(proc.total_price).toFixed(2),
     dental: tooth_procedure
-      ? { tooth_procedure_id: tooth_procedure.id, material: tooth_procedure.material, shade: tooth_procedure.shade, notes: tooth_procedure.notes }
+      ? {
+          tooth_procedure_id: tooth_procedure.id,
+          kind: tooth_procedure.kind,
+          material: tooth_procedure.material,
+          shade: tooth_procedure.shade,
+          notes: tooth_procedure.notes,
+        }
       : null,
   };
 };
@@ -386,7 +394,14 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
   await runProcedureSaved({
     actor: actorCtx,
     encounter: encounterCtx,
-    procedure: { id: created.id, tooth_number: created.tooth_number, tooth_surface: created.tooth_surface, performed_at: created.performed_at },
+    procedure: {
+      id: created.id,
+      service_id: created.service_id,
+      status: created.status,
+      tooth_number: created.tooth_number,
+      tooth_surface: created.tooth_surface,
+      performed_at: created.performed_at,
+    },
     dental,
   });
 
@@ -452,7 +467,14 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     dental,
     tooth_number,
     tooth_surface,
-    existingProcedure: { id: existing.id, tooth_number: existing.tooth_number ?? null, tooth_surface: existing.tooth_surface, performed_at: existing.performed_at },
+    existingProcedure: {
+      id: existing.id,
+      service_id: existing.service_id,
+      status: existing.status,
+      tooth_number: existing.tooth_number ?? null,
+      tooth_surface: existing.tooth_surface,
+      performed_at: existing.performed_at,
+    },
   });
 
   const updated = await repo.updateProcedure(procedureId, update);
@@ -461,7 +483,14 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   await runProcedureSaved({
     actor: actorCtx,
     encounter: encounterCtx,
-    procedure: { id: updated.id, tooth_number: updated.tooth_number, tooth_surface: updated.tooth_surface, performed_at: updated.performed_at },
+    procedure: {
+      id: updated.id,
+      service_id: updated.service_id,
+      status: updated.status,
+      tooth_number: updated.tooth_number,
+      tooth_surface: updated.tooth_surface,
+      performed_at: updated.performed_at,
+    },
     dental,
   });
 

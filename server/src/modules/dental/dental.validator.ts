@@ -2,7 +2,8 @@ import { body } from 'express-validator';
 import { enumIn, msg, optionalString, uuidArray, uuidBody, uuidParam } from '../../shared/validation';
 import { TOOTH_SURFACES } from '../../shared/teeth';
 import {
-  DENTAL_CHART_TYPES, MAX_BULK_TEETH, TOOTH_CONDITION_SEVERITIES, TOOTH_CONDITION_STATUSES, TOOTH_CONDITION_TYPES, TOOTH_STATUSES,
+  DENTAL_CHART_TYPES, DENTAL_PROCEDURE_KINDS, MAX_BULK_TEETH, TOOTH_CONDITION_SEVERITIES, TOOTH_CONDITION_STATUSES, TOOTH_CONDITION_TYPES,
+  TOOTH_STATUSES,
 } from './dental.constants';
 
 export { uuidParam };
@@ -74,6 +75,7 @@ export const validateProcedureDental = [
   body('dental.material').optional({ values: 'null' }).isString().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'material', { max: 100 })),
   body('dental.shade').optional({ values: 'null' }).isString().isLength({ max: 20 }).withMessage(msg('validation.max_length', 'shade', { max: 20 })),
   body('dental.notes').optional({ values: 'null' }).isString().isLength({ max: 2000 }).withMessage(msg('validation.max_length', 'notes', { max: 2000 })),
+  body('dental.kind').optional({ values: 'null' }).isIn([...DENTAL_PROCEDURE_KINDS]).withMessage(msg('validation.invalid_value', 'kind')),
   body('dental.resolves_condition_ids')
     .optional({ values: 'null' })
     .isArray()

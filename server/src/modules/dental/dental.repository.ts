@@ -76,7 +76,12 @@ const TEETH_LIST_INCLUDE = {
     orderBy: { diagnosed_at: 'desc' as const },
     include: { encounter: { select: { id: true, encounter_number: true } } },
   },
-  _count: { select: { procedures: { where: { deleted_at: null, procedure: { status: { not: 'cancelled' } } } } } },
+  // FR-036: the tooth's existing work — non-cancelled entries still linked to it, oldest first.
+  procedures: {
+    where: { deleted_at: null, procedure: { status: { not: 'cancelled' } } },
+    select: { id: true, kind: true, surfaces: true },
+    orderBy: { performed_at: 'asc' as const },
+  },
 } as const;
 
 export const listTeeth = (dental_chart_id: string) =>
@@ -98,6 +103,8 @@ export const findEncounterForLink = (encounter_id: string, patient_id: string) =
 // ---- tooth procedures -----------------------------------------------------------------------------
 
 export const findToothProcedureByProcedure = (procedure_id: string) => prisma.toothProcedure.findUnique({ where: { procedure_id } });
+
+export const findServiceKind = (id: string) => prisma.service.findUnique({ where: { id }, select: { dental_kind: true } });
 
 export const upsertToothProcedure = (procedure_id: string, tooth_record_id: string, data: Omit<Prisma.ToothProcedureUncheckedCreateInput, 'tooth_record_id' | 'procedure_id'>) =>
   prisma.toothProcedure.upsert({

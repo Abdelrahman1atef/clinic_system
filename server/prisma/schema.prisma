@@ -192,6 +192,23 @@ enum ToothConditionStatus {
   monitoring
 }
 
+/// Spec §10 Dental Procedure Kinds (MVP spec v1.2, 010 amendment B)
+enum DentalProcedureKind {
+  filling
+  sealant
+  crown
+  veneer
+  inlay_onlay
+  root_canal
+  post_core
+  extraction
+  implant
+  bridge_abutment
+  bridge_pontic
+  scaling
+  other
+}
+
 /// Spec §17 AuditLog.action
 enum AuditAction {
   create
@@ -415,13 +432,14 @@ model Holiday {
 }
 
 model Service {
-  id         String   @id @default(uuid()) @db.Uuid
-  branch_id  String   @db.Uuid
-  name       String
-  duration   Int      @default(30) // minutes
-  price      Decimal  @default(0.00) @db.Decimal(10, 2)
-  status     String   @default("active")
-  created_at DateTime @default(now())
+  id          String               @id @default(uuid()) @db.Uuid
+  branch_id   String               @db.Uuid
+  name        String
+  duration    Int                  @default(30) // minutes
+  price       Decimal              @default(0.00) @db.Decimal(10, 2)
+  status      String               @default("active")
+  dental_kind DentalProcedureKind?
+  created_at  DateTime             @default(now())
 
   branch           Branch          @relation(fields: [branch_id], references: [id])
   appointments     Appointment[]
@@ -597,13 +615,13 @@ model Encounter {
   created_at        DateTime        @default(now())
   updated_at        DateTime        @updatedAt
 
-  branch          Branch      @relation(fields: [branch_id], references: [id])
-  appointment     Appointment? @relation(fields: [appointment_id], references: [id])
-  patient         Patient     @relation(fields: [patient_id], references: [id])
-  provider        User        @relation("EncounterProvider", fields: [provider_id], references: [id])
-  creator         User        @relation("EncounterCreatedBy", fields: [created_by], references: [id])
-  diagnoses       Diagnosis[]
-  procedures      Procedure[]
+  branch           Branch           @relation(fields: [branch_id], references: [id])
+  appointment      Appointment?     @relation(fields: [appointment_id], references: [id])
+  patient          Patient          @relation(fields: [patient_id], references: [id])
+  provider         User             @relation("EncounterProvider", fields: [provider_id], references: [id])
+  creator          User             @relation("EncounterCreatedBy", fields: [created_by], references: [id])
+  diagnoses        Diagnosis[]
+  procedures       Procedure[]
   tooth_conditions ToothCondition[]
 
   @@index([patient_id, encounter_date])
@@ -639,31 +657,31 @@ model Diagnosis {
 /// Spec §9 rule 6: price snapshot at insert time. `treatment_plan_id`/`planned_procedure_id` are plain
 /// uuid columns reserved for 011 — no FK yet.
 model Procedure {
-  id                    String          @id @default(uuid()) @db.Uuid
-  encounter_id          String          @db.Uuid
-  patient_id            String          @db.Uuid
-  service_id            String?         @db.Uuid
-  provider_id           String          @db.Uuid
-  treatment_plan_id     String?         @db.Uuid
-  planned_procedure_id  String?         @db.Uuid
-  name                  String          @db.VarChar(255)
-  description           String?         @db.Text
-  tooth_number          Int?
-  tooth_surface         String[]
-  quantity              Int             @default(1)
-  unit_price            Decimal         @db.Decimal(10, 2)
-  discount              Decimal         @default(0.00) @db.Decimal(10, 2)
-  total_price           Decimal         @db.Decimal(10, 2)
-  status                ProcedureStatus @default(completed)
-  notes                 String?         @db.Text
-  performed_at          DateTime        @default(now())
-  created_at            DateTime        @default(now())
-  updated_at            DateTime        @updatedAt
+  id                   String          @id @default(uuid()) @db.Uuid
+  encounter_id         String          @db.Uuid
+  patient_id           String          @db.Uuid
+  service_id           String?         @db.Uuid
+  provider_id          String          @db.Uuid
+  treatment_plan_id    String?         @db.Uuid
+  planned_procedure_id String?         @db.Uuid
+  name                 String          @db.VarChar(255)
+  description          String?         @db.Text
+  tooth_number         Int?
+  tooth_surface        String[]
+  quantity             Int             @default(1)
+  unit_price           Decimal         @db.Decimal(10, 2)
+  discount             Decimal         @default(0.00) @db.Decimal(10, 2)
+  total_price          Decimal         @db.Decimal(10, 2)
+  status               ProcedureStatus @default(completed)
+  notes                String?         @db.Text
+  performed_at         DateTime        @default(now())
+  created_at           DateTime        @default(now())
+  updated_at           DateTime        @updatedAt
 
-  encounter     Encounter @relation(fields: [encounter_id], references: [id])
-  patient       Patient   @relation(fields: [patient_id], references: [id])
-  service       Service?  @relation(fields: [service_id], references: [id])
-  provider      User      @relation(fields: [provider_id], references: [id])
+  encounter       Encounter       @relation(fields: [encounter_id], references: [id])
+  patient         Patient         @relation(fields: [patient_id], references: [id])
+  service         Service?        @relation(fields: [service_id], references: [id])
+  provider        User            @relation(fields: [provider_id], references: [id])
   tooth_procedure ToothProcedure?
 
   @@index([encounter_id])
@@ -713,12 +731,12 @@ model SequenceCounter {
 
 /// Spec §10 Module 6 — Dental Chart. One per patient. Created on first encounter.
 model DentalChart {
-  id              String           @id @default(uuid()) @db.Uuid
-  patient_id      String           @unique @db.Uuid
-  chart_type      DentalChartType  @default(adult)
-  notes           String?          @db.Text
-  last_updated_at DateTime         @updatedAt
-  created_at      DateTime         @default(now())
+  id              String          @id @default(uuid()) @db.Uuid
+  patient_id      String          @unique @db.Uuid
+  chart_type      DentalChartType @default(adult)
+  notes           String?         @db.Text
+  last_updated_at DateTime        @updatedAt
+  created_at      DateTime        @default(now())
 
   patient Patient       @relation(fields: [patient_id], references: [id])
   teeth   ToothRecord[]
@@ -728,15 +746,15 @@ model DentalChart {
 
 /// Spec §10 Tooth record. Part of a dental chart; immutable once linked to a procedure.
 model ToothRecord {
-  id              String             @id @default(uuid()) @db.Uuid
-  dental_chart_id String             @db.Uuid
+  id              String      @id @default(uuid()) @db.Uuid
+  dental_chart_id String      @db.Uuid
   tooth_number    Int
-  status          ToothStatus        @default(present)
-  notes           String?            @db.Text
-  created_at      DateTime           @default(now())
-  updated_at      DateTime           @updatedAt
+  status          ToothStatus @default(present)
+  notes           String?     @db.Text
+  created_at      DateTime    @default(now())
+  updated_at      DateTime    @updatedAt
 
-  dental_chart DentalChart  @relation(fields: [dental_chart_id], references: [id])
+  dental_chart DentalChart      @relation(fields: [dental_chart_id], references: [id])
   conditions   ToothCondition[]
   procedures   ToothProcedure[]
 
@@ -747,18 +765,18 @@ model ToothRecord {
 
 /// Spec §10 Tooth condition (e.g., caries, fracture). Linked to encounter if diagnosed during that visit.
 model ToothCondition {
-  id              String                  @id @default(uuid()) @db.Uuid
-  tooth_record_id String                  @db.Uuid
-  encounter_id    String?                 @db.Uuid
+  id              String                 @id @default(uuid()) @db.Uuid
+  tooth_record_id String                 @db.Uuid
+  encounter_id    String?                @db.Uuid
   condition       ToothConditionType
-  surfaces        String[]                @default([])
+  surfaces        String[]               @default([])
   severity        ToothConditionSeverity
-  description     String?                 @db.Text
-  status          ToothConditionStatus    @default(active)
-  diagnosed_at    DateTime                @default(now())
+  description     String?                @db.Text
+  status          ToothConditionStatus   @default(active)
+  diagnosed_at    DateTime               @default(now())
   resolved_at     DateTime?
-  created_at      DateTime                @default(now())
-  updated_at      DateTime                @updatedAt
+  created_at      DateTime               @default(now())
+  updated_at      DateTime               @updatedAt
 
   tooth_record ToothRecord @relation(fields: [tooth_record_id], references: [id])
   encounter    Encounter?  @relation(fields: [encounter_id], references: [id])
@@ -770,17 +788,18 @@ model ToothCondition {
 
 /// Spec §10 Tooth procedure history entry. One per tooth-linked procedure. Soft-deleted with deleted_at.
 model ToothProcedure {
-  id              String    @id @default(uuid()) @db.Uuid
-  tooth_record_id String    @db.Uuid
-  procedure_id    String    @unique @db.Uuid
-  surfaces        String[]  @default([])
-  material        String?   @db.VarChar(100)
-  shade           String?   @db.VarChar(20)
-  notes           String?   @db.Text
+  id              String              @id @default(uuid()) @db.Uuid
+  tooth_record_id String              @db.Uuid
+  procedure_id    String              @unique @db.Uuid
+  kind            DentalProcedureKind @default(other)
+  surfaces        String[]            @default([])
+  material        String?             @db.VarChar(100)
+  shade           String?             @db.VarChar(20)
+  notes           String?             @db.Text
   performed_at    DateTime
   deleted_at      DateTime?
-  created_at      DateTime  @default(now())
-  updated_at      DateTime  @updatedAt
+  created_at      DateTime            @default(now())
+  updated_at      DateTime            @updatedAt
 
   tooth_record ToothRecord @relation(fields: [tooth_record_id], references: [id])
   procedure    Procedure   @relation(fields: [procedure_id], references: [id])

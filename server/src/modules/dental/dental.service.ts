@@ -1,6 +1,9 @@
 import { AppError, badRequest, conflict, notFound, validationError } from '../../shared/errors';
 import { DECIDUOUS_TEETH, PERMANENT_TEETH, TEETH, dedupeSurfaces, surfacesFor } from '../../shared/teeth';
-import { ADULT_AGE_THRESHOLD, CONDITION_TRANSITIONS, type DentalChartType, type ToothConditionStatus } from './dental.constants';
+import {
+  ADULT_AGE_THRESHOLD, CONDITION_TRANSITIONS, STATUS_BY_KIND,
+  type DentalChartType, type DentalProcedureKind, type ToothConditionStatus, type ToothStatus,
+} from './dental.constants';
 import { pick } from '../../shared/validation';
 import type { BeforeProcedureSaveContext, ProcedureSavedContext } from '../../shared/clinical-hooks';
 import * as repo from './dental.repository';
@@ -65,20 +68,20 @@ export const serializeChart = (chart: Awaited<ReturnType<typeof repo.findChartBy
 
 export const serializeTooth = (tooth: Awaited<ReturnType<typeof repo.listTeeth>>[number]) => {
   const info = TEETH.get(tooth.tooth_number);
-  const { _count, ...rest } = tooth;
   return {
-    ...rest,
+    ...tooth,
     dentition: info?.dentition ?? null,
     type: info?.type ?? null,
     universal_label: info?.universal_label ?? String(tooth.tooth_number),
     fdi: info?.fdi ?? tooth.tooth_number,
     valid_surfaces: surfacesFor(tooth.tooth_number),
-    procedure_count: _count.procedures,
+    procedure_count: tooth.procedures.length,
   };
 };
 
 export const serializeToothProcedure = (row: Awaited<ReturnType<typeof repo.listToothProcedures>>[number]) => ({
   id: row.id,
+  kind: row.kind,
   surfaces: row.surfaces,
   material: row.material,
   shade: row.shade,
@@ -321,6 +324,36 @@ export const validateBeforeProcedureSave = async (ctx: BeforeProcedureSaveContex
   if (found.length !== resolves.length) throw validationError([{ field: 'dental.resolves_condition_ids', key: 'errors.condition_not_resolvable' }]);
 };
 
+/** Spec §10 rule 8 (v1.2, research R28): an extraction leaves the tooth missing, an implant leaves it an
+ * implant — applied only when the entry *lands* (new, restored, moved or re-kinded), so re-saving an old
+ * extraction never undoes the dentist's manual correction; never reverted, never applied when cancelled. */
+const applyStatusRule = async ({
+  actor, procedure, tooth, existing, kind,
+}: {
+  actor: ProcedureSavedContext['actor'];
+  procedure: ProcedureSavedContext['procedure'];
+  tooth: { id: string; status: ToothStatus };
+  existing: Awaited<ReturnType<typeof repo.findToothProcedureByProcedure>>;
+  kind: DentalProcedureKind;
+}) => {
+  const target = STATUS_BY_KIND[kind];
+  if (!target || procedure.status === 'cancelled' || tooth.status === target) return;
+  const landed = !existing || existing.deleted_at !== null || existing.tooth_record_id !== tooth.id || existing.kind !== kind;
+  if (!landed) return;
+
+  await repo.updateTooth(tooth.id, { status: target });
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'tooth_record',
+    entity_id: tooth.id,
+    description: `procedure:${procedure.id}`,
+    changes: { status: { before: tooth.status, after: target } },
+  });
+};
+
 /** After-hook: runs against the already-committed procedure; reconciles the tooth_procedures row
  * idempotently by `procedure_id` (research R6). Never throws — errors are logged by the runner. */
 export const reconcileProcedure = async (ctx: ProcedureSavedContext) => {
@@ -335,11 +368,21 @@ export const reconcileProcedure = async (ctx: ProcedureSavedContext) => {
   const tooth = await repo.ensureToothRecord(chart.id, procedure.tooth_number);
   const existing = await repo.findToothProcedureByProcedure(procedure.id);
 
+  // Research R27: chosen kind → the entry's stored kind → the service's kind → other.
+  const kind =
+    (dental?.kind as DentalProcedureKind | undefined) ??
+    existing?.kind ??
+    (procedure.service_id ? (await repo.findServiceKind(procedure.service_id))?.dental_kind : null) ??
+    'other';
+  // A write without a `dental` object (e.g. a status-only cancel) keeps the stored dental fields.
+  const keepDental = !dental && existing;
+
   const row = await repo.upsertToothProcedure(procedure.id, tooth.id, {
+    kind,
     surfaces: dedupeSurfaces(procedure.tooth_surface),
-    material: (dental?.material as string | undefined) ?? null,
-    shade: (dental?.shade as string | undefined) ?? null,
-    notes: (dental?.notes as string | undefined) ?? null,
+    material: keepDental ? existing.material : ((dental?.material as string | undefined) ?? null),
+    shade: keepDental ? existing.shade : ((dental?.shade as string | undefined) ?? null),
+    notes: keepDental ? existing.notes : ((dental?.notes as string | undefined) ?? null),
     performed_at: procedure.performed_at,
   });
 
@@ -352,6 +395,8 @@ export const reconcileProcedure = async (ctx: ProcedureSavedContext) => {
     entity_id: row.id,
     description: `procedure:${procedure.id}`,
   });
+
+  await applyStatusRule({ actor, procedure, tooth, existing, kind });
 
   const resolves = (dental?.resolves_condition_ids as string[] | undefined) ?? [];
   if (resolves.length > 0) {
