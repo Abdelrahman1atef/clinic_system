@@ -67,6 +67,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/dental-charts/${(c as MatrixCtx).dentalChartId}/teeth`, permission: 'dental_chart:read' },
   { method: 'put', path: (c) => `/api/v1/teeth/${(c as MatrixCtx).toothId}`, permission: 'dental_chart:write', body: () => ({ notes: 'probe' }) },
   { method: 'post', path: (c) => `/api/v1/teeth/${(c as MatrixCtx).toothId}/conditions`, permission: 'dental_chart:write', body: () => ({ condition: 'caries', severity: 'mild' }) },
+  { method: 'post', path: (c) => `/api/v1/dental-charts/${(c as MatrixCtx).dentalChartId}/conditions/bulk`, permission: 'dental_chart:write', body: (c) => ({ tooth_ids: [(c as MatrixCtx).toothId], condition: 'calculus', severity: 'mild' }) },
   { method: 'get', path: (c) => `/api/v1/teeth/${(c as MatrixCtx).toothId}/procedures`, permission: 'dental_chart:read' },
   { method: 'put', path: (c) => `/api/v1/tooth-conditions/${(c as MatrixCtx).conditionId}`, permission: 'dental_chart:write', body: () => ({ severity: 'moderate' }) },
 ];

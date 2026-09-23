@@ -4,7 +4,7 @@
 
 **Created**: 2026-09-23
 
-**Status**: Implemented and merged (analysis fixes applied 2026-09-23; MVP spec amended to v1.1 for §10). Amended by clarification 2026-09-23: FR-024 (tooth-drawing surface picker) and FR-025 (edit condition) implemented and merged 2026-09-23 (tasks T050–T062). **Amendment A** (2026-09-23, MVP spec v1.2 — chart quick wins): FR-026–FR-031, User Stories 5–6 — in progress.
+**Status**: Implemented and merged (analysis fixes applied 2026-09-23; MVP spec amended to v1.1 for §10). Amended by clarification 2026-09-23: FR-024 (tooth-drawing surface picker) and FR-025 (edit condition) implemented and merged 2026-09-23 (tasks T050–T062). **Amendment A** (2026-09-23, MVP spec v1.2 — chart quick wins): FR-026–FR-031, User Stories 5–6 — implemented and merged 2026-09-23 (tasks T063–T090).
 
 **Input**: User description: "Dental module — implements Spec §10 Module 6 (DentalChart, ToothRecord, ToothCondition, ToothProcedure entities; Universal tooth numbering with optional FDI mapping; tooth surfaces M/O/D/B/L/I; business rules 1–7; all dental endpoints) as a plugin on the core clinical engine from §9; covers phases.md Phase 3 "Dental Chart backend", "Dental Chart UI (Odontogram)" and "Tooth conditions & procedures". Auto-create the chart with 32 present teeth on the first dental encounter, link dental procedures to teeth, and render an interactive odontogram in the patient profile."
 

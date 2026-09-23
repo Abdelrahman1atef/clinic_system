@@ -4,6 +4,8 @@
  * docs/mvp-specification-v1.md §10 Dental-Specific Constants, v1.1). Mirrors server/src/shared/teeth.ts.
  */
 
+import type { ToothConditionType } from '../../api/dental';
+
 export type Dentition = 'permanent' | 'deciduous';
 export type Arch = 'upper' | 'lower';
 export type ToothType = 'incisor' | 'canine' | 'premolar' | 'molar';
@@ -94,3 +96,32 @@ export const surfacesFor = (n: number): ToothSurface[] => {
   surfaces.push(tooth.type === 'incisor' || tooth.type === 'canine' ? 'I' : 'O');
   return surfaces;
 };
+
+/** How the odontogram labels teeth (FR-021, FR-026). Display only — stored numbers never change. */
+export type LabelMode = 'universal' | 'fdi' | 'palmer';
+export const LABEL_MODES: readonly LabelMode[] = ['universal', 'fdi', 'palmer'];
+
+const DECIDUOUS_POSITIONS = 'ABCDE';
+
+/** Palmer (Zsigmondy) notation from the FDI code: position 1–8 (deciduous A–E) with the quadrant
+ * bracket — upper right `6┘`, upper left `└6`, lower left `┌6`, lower right `6┐` (research R19). */
+const palmerLabel = (fdi: number): string => {
+  const q = Math.floor(fdi / 10);
+  const p = fdi % 10;
+  const position = q > 4 ? DECIDUOUS_POSITIONS[p - 1] : String(p);
+  switch (q > 4 ? q - 4 : q) {
+    case 1: return `${position}┘`;
+    case 2: return `└${position}`;
+    case 3: return `┌${position}`;
+    default: return `${position}┐`;
+  }
+};
+
+export const toothLabel = (tooth: { universal_label: string; fdi: number }, mode: LabelMode): string =>
+  mode === 'fdi' ? String(tooth.fdi) : mode === 'palmer' ? palmerLabel(tooth.fdi) : tooth.universal_label;
+
+/** Condition types in clinical grouping — hard tissue, pulp and periapex, then support (research R23). */
+export const CONDITION_TYPE_ORDER: readonly ToothConditionType[] = [
+  'caries', 'root_caries', 'fracture', 'attrition', 'abrasion', 'abfraction', 'erosion', 'discoloration', 'calculus',
+  'pulpitis', 'pulp_necrosis', 'periapical_lesion', 'abscess', 'periodontitis', 'resorption', 'retained_root', 'other',
+];

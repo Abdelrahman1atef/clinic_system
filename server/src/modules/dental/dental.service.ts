@@ -199,6 +199,61 @@ export const addCondition = async (toothId: string, body: Record<string, unknown
   return created;
 };
 
+export interface RequestMeta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+/** Spec §10 rule 9 (v1.2, research R22): one whole-tooth condition on several teeth of the chart,
+ * all-or-nothing. The audit middleware does not match this four-segment path, so each created
+ * condition is recorded here — exactly one entry per condition. */
+export const addConditionsBulk = async (chartId: string, body: Record<string, unknown>, actor: Actor, meta: RequestMeta) => {
+  const chart = await repo.findChartWithPatient(chartId, actor.organization_id);
+  if (!chart) throw notFound('errors.dental_chart_not_found');
+  assertPatientWritable(chart.patient);
+  const data = pick(body, ['tooth_ids', 'condition', 'severity', 'description', 'encounter_id']);
+
+  const ids = [...new Set(data.tooth_ids as string[])];
+  const teeth = await repo.findTeethInChart(ids, chart.id);
+  if (teeth.length !== ids.length) throw notFound('errors.tooth_not_found');
+
+  let encounter_id: string | null = null;
+  if (data.encounter_id) {
+    const encounter = await repo.findEncounterForLink(data.encounter_id as string, chart.patient_id);
+    if (!encounter || encounter.status !== 'in_progress') throw badRequest('errors.encounter_not_linkable');
+    encounter_id = encounter.id;
+  }
+
+  const created = await repo.createConditionsBulk(
+    sortTeeth(teeth).map((tooth) => ({
+      tooth_record_id: tooth.id,
+      encounter_id,
+      condition: data.condition as never,
+      severity: data.severity as never,
+      surfaces: [],
+      description: (data.description as string | undefined) ?? null,
+    })),
+  );
+  await repo.touchChart(chart.id);
+
+  for (const condition of created) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'create',
+      entity_type: 'tooth_condition',
+      entity_id: condition.id,
+      description: `bulk:${chart.id}`,
+      ip_address: meta.ip_address,
+      user_agent: meta.user_agent,
+    });
+  }
+
+  const order = new Map(sortTeeth(teeth).map((tooth, i) => [tooth.id, i]));
+  return [...created].sort((a, b) => (order.get(a.tooth_record_id) ?? 0) - (order.get(b.tooth_record_id) ?? 0));
+};
+
 export const updateConditionStatus = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const condition = await repo.findConditionScoped(id, actor.organization_id);
   if (!condition) throw notFound('errors.tooth_condition_not_found');

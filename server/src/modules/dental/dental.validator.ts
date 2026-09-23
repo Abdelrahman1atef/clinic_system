@@ -1,8 +1,8 @@
 import { body } from 'express-validator';
-import { enumIn, msg, optionalString, uuidBody, uuidParam } from '../../shared/validation';
+import { enumIn, msg, optionalString, uuidArray, uuidBody, uuidParam } from '../../shared/validation';
 import { TOOTH_SURFACES } from '../../shared/teeth';
 import {
-  DENTAL_CHART_TYPES, TOOTH_CONDITION_SEVERITIES, TOOTH_CONDITION_STATUSES, TOOTH_CONDITION_TYPES, TOOTH_STATUSES,
+  DENTAL_CHART_TYPES, MAX_BULK_TEETH, TOOTH_CONDITION_SEVERITIES, TOOTH_CONDITION_STATUSES, TOOTH_CONDITION_TYPES, TOOTH_STATUSES,
 } from './dental.constants';
 
 export { uuidParam };
@@ -43,6 +43,19 @@ export const validateCreateCondition = [
   enumIn('condition', TOOTH_CONDITION_TYPES, false),
   enumIn('severity', TOOTH_CONDITION_SEVERITIES, false),
   surfacesArray('surfaces'),
+  optionalString('description', 2000),
+  uuidBody('encounter_id', true),
+];
+
+/** Spec §10 rule 9 (v1.2): one whole-tooth condition for 1–52 teeth of the chart — no surfaces. */
+export const validateBulkConditions = [
+  uuidParam('id'),
+  uuidArray('tooth_ids', 1),
+  body('tooth_ids')
+    .custom((arr: unknown[]) => !Array.isArray(arr) || arr.length <= MAX_BULK_TEETH)
+    .withMessage(msg('validation.invalid_value', 'tooth_ids')),
+  enumIn('condition', TOOTH_CONDITION_TYPES, false),
+  enumIn('severity', TOOTH_CONDITION_SEVERITIES, false),
   optionalString('description', 2000),
   uuidBody('encounter_id', true),
 ];

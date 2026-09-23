@@ -4,23 +4,25 @@ import * as dentalApi from '../../api/dental';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { Alert, Button, Modal, Select, Textarea } from '../ui';
 import SurfacePicker from './SurfacePicker';
+import { CONDITION_TYPE_ORDER } from './teeth';
 
 export interface ConditionDialogProps {
   open: boolean;
-  tooth: dentalApi.Tooth;
+  /** The tooth for a single add or edit; not needed in bulk mode. */
+  tooth?: dentalApi.Tooth | null;
   /** When set the dialog edits this condition (FR-025); otherwise it adds a new one. */
   condition?: dentalApi.ToothCondition | null;
+  /** Bulk mode (FR-029/FR-030): one whole-tooth condition on every listed tooth of the chart. */
+  bulk?: { chartId: string; teeth: dentalApi.Tooth[] } | null;
   encounterId?: string;
   onClose: () => void;
-  onSaved: (condition: dentalApi.ToothCondition) => void;
+  onSaved: (saved: dentalApi.ToothCondition | dentalApi.ToothCondition[]) => void;
 }
-
-const CONDITION_TYPES: dentalApi.ToothConditionType[] = ['caries', 'fracture', 'abscess', 'periodontitis', 'erosion', 'other'];
 const SEVERITIES: dentalApi.ToothConditionSeverity[] = ['mild', 'moderate', 'severe'];
 
 const emptyDraft = () => ({ condition: 'caries' as dentalApi.ToothConditionType, severity: 'mild' as dentalApi.ToothConditionSeverity, surfaces: [] as string[], description: '' });
 
-export function ConditionDialog({ open, tooth, condition, encounterId, onClose, onSaved }: ConditionDialogProps) {
+export function ConditionDialog({ open, tooth, condition, bulk, encounterId, onClose, onSaved }: ConditionDialogProps) {
   const { t } = useTranslation();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
@@ -43,13 +45,21 @@ export function ConditionDialog({ open, tooth, condition, encounterId, onClose, 
     setSaving(true);
     form.reset();
     try {
-      const saved = condition
+      const saved = bulk
+        ? await dentalApi.addConditionsBulk(bulk.chartId, {
+            tooth_ids: bulk.teeth.map((t2) => t2.id),
+            condition: draft.condition,
+            severity: draft.severity,
+            description: draft.description || undefined,
+            encounter_id: encounterId,
+          })
+        : condition
         ? await dentalApi.updateCondition(condition.id, {
             surfaces: draft.surfaces,
             severity: draft.severity,
             description: draft.description || null,
           })
-        : await dentalApi.addCondition(tooth.id, {
+        : await dentalApi.addCondition(tooth!.id, {
             condition: draft.condition,
             severity: draft.severity,
             surfaces: draft.surfaces,
@@ -68,7 +78,13 @@ export function ConditionDialog({ open, tooth, condition, encounterId, onClose, 
     <Modal
       open={open}
       onClose={onClose}
-      title={editing ? t('dental.condition_dialog.edit_title') : t('dental.condition_dialog.title')}
+      title={
+        bulk
+          ? t('dental.condition_dialog.bulk_title', { count: bulk.teeth.length })
+          : editing
+            ? t('dental.condition_dialog.edit_title')
+            : t('dental.condition_dialog.title')
+      }
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
@@ -86,7 +102,7 @@ export function ConditionDialog({ open, tooth, condition, encounterId, onClose, 
             disabled={editing}
             error={form.fieldErrors.condition}
             onChange={(e) => setDraft({ ...draft, condition: e.target.value as dentalApi.ToothConditionType })}
-            options={CONDITION_TYPES.map((c) => ({ value: c, label: t(`dental.condition_type.${c}`) }))}
+            options={CONDITION_TYPE_ORDER.map((c) => ({ value: c, label: t(`dental.condition_type.${c}`) }))}
           />
           <Select
             name="severity"
@@ -97,15 +113,23 @@ export function ConditionDialog({ open, tooth, condition, encounterId, onClose, 
             options={SEVERITIES.map((s) => ({ value: s, label: t(`dental.condition_severity.${s}`) }))}
           />
         </div>
-        <SurfacePicker
-          toothNumber={tooth.tooth_number}
-          value={draft.surfaces}
-          onChange={(surfaces) => setDraft((d) => ({ ...d, surfaces }))}
-          conditions={tooth.conditions}
-          excludeConditionId={condition?.id}
-          label={t('dental.condition_dialog.surfaces')}
-          error={form.fieldErrors.surfaces}
-        />
+        {bulk ? (
+          <p className="text-md text-text-secondary" data-testid="bulk-whole-tooth">
+            {t('dental.condition_dialog.bulk_whole_tooth')}
+          </p>
+        ) : (
+          tooth && (
+            <SurfacePicker
+              toothNumber={tooth.tooth_number}
+              value={draft.surfaces}
+              onChange={(surfaces) => setDraft((d) => ({ ...d, surfaces }))}
+              conditions={tooth.conditions}
+              excludeConditionId={condition?.id}
+              label={t('dental.condition_dialog.surfaces')}
+              error={form.fieldErrors.surfaces}
+            />
+          )
+        )}
         <Textarea
           name="description"
           label={t('dental.condition_dialog.description')}

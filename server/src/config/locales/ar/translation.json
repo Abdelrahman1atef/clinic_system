@@ -132,7 +132,8 @@
     "dental_chart_updated": "تم تحديث مخطط الأسنان",
     "tooth_updated": "تم تحديث السن",
     "condition_added": "تمت إضافة الحالة",
-    "condition_updated": "تم تحديث الحالة"
+    "condition_updated": "تم تحديث الحالة",
+    "conditions_added": "تمت إضافة الحالات"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -266,7 +267,8 @@
     "encounter_id": "الزيارة",
     "material": "المادة",
     "shade": "درجة اللون",
-    "resolves_condition_ids": "الحالات المُعالجة"
+    "resolves_condition_ids": "الحالات المُعالجة",
+    "tooth_ids": "الأسنان"
   },
   "mail": {
     "reset_subject": "إعادة تعيين كلمة المرور",

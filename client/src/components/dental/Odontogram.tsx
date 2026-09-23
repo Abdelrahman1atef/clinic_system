@@ -1,17 +1,19 @@
-import { useId, type KeyboardEvent } from 'react';
+import { useId, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Tooth } from '../../api/dental';
 import { cn } from '../ui';
-import type { ToothSurface } from './teeth';
+import { toothLabel, type LabelMode, type ToothSurface } from './teeth';
 import { ARCH_HEIGHT, ARCH_WIDTH, CROWNS, type CrownShape, type Point } from './toothShapes';
 import { CROWN_BY_SLOT, ZONES, placementOf, pointOn, round, severityForSurface, toothSeverity, type Severity } from './geometry';
 
-export type LabelMode = 'universal' | 'fdi';
+export type { LabelMode };
 
 export interface OdontogramProps {
   teeth: Tooth[];
-  selectedToothId: string | null;
-  onSelect: (tooth: Tooth) => void;
+  /** Every selected tooth is drawn as selected (FR-028). */
+  selectedToothIds: readonly string[];
+  /** `additive` is true when Ctrl/Cmd was held — toggle the tooth instead of replacing the selection. */
+  onSelect: (tooth: Tooth, additive: boolean) => void;
   labelMode: LabelMode;
 }
 
@@ -57,7 +59,7 @@ interface CrownProps {
   clipId: string;
   label: string;
   selected: boolean;
-  onSelect: () => void;
+  onSelect: (additive: boolean) => void;
 }
 
 /** One tooth: react-odontogram's crown (fill, shading, outline, highlight lines) plus our status and surface layers. */
@@ -99,9 +101,10 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
   const handleKey = (e: KeyboardEvent<SVGGElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      onSelect();
+      onSelect(e.ctrlKey || e.metaKey);
     }
   };
+  const handleClick = (e: MouseEvent<SVGGElement>) => onSelect(e.ctrlKey || e.metaKey);
 
   return (
     <g
@@ -114,7 +117,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
         'group cursor-pointer outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         missing ? 'opacity-40' : dashed ? 'opacity-70' : '',
       )}
-      onClick={onSelect}
+      onClick={handleClick}
       onKeyDown={handleKey}
     >
       <title>{tooltip}</title>
@@ -176,9 +179,10 @@ function Legend() {
  * quadrants of anatomical crowns, patient's right on the viewer's left, always `dir="ltr"` (spec R12).
  * Mixed dentition draws the deciduous teeth on an inner ring.
  */
-export function Odontogram({ teeth, selectedToothId, onSelect, labelMode }: OdontogramProps) {
+export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode }: OdontogramProps) {
   const { t } = useTranslation();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const selectedIds = new Set(selectedToothIds);
   const clipIdFor = (slot: number) => `odontogram-${uid}-crown-${slot}`;
 
   const hasPermanent = teeth.some((tooth) => tooth.dentition === 'permanent');
@@ -204,9 +208,9 @@ export function Odontogram({ teeth, selectedToothId, onSelect, labelMode }: Odon
               tooth={tooth}
               crown={crown}
               clipId={clipIdFor(crown.slot)}
-              label={labelMode === 'universal' ? tooth.universal_label : String(tooth.fdi)}
-              selected={tooth.id === selectedToothId}
-              onSelect={() => onSelect(tooth)}
+              label={toothLabel(tooth, labelMode)}
+              selected={selectedIds.has(tooth.id)}
+              onSelect={(additive) => onSelect(tooth, additive)}
             />
           ))}
         </g>
@@ -243,7 +247,7 @@ export function Odontogram({ teeth, selectedToothId, onSelect, labelMode }: Odon
 
         {placed.map(({ tooth, quadrant, crown, inner }) => {
           const anchor = inner ? toInner(mirror(crown.innerLabel, quadrant, height)) : mirror(crown.label, quadrant, height);
-          const selected = tooth.id === selectedToothId;
+          const selected = selectedIds.has(tooth.id);
           return (
             <text
               key={`label-${tooth.id}`}
@@ -251,11 +255,11 @@ export function Odontogram({ teeth, selectedToothId, onSelect, labelMode }: Odon
               y={round(anchor.y)}
               textAnchor="middle"
               dominantBaseline="central"
-              fontSize={inner ? 12 : 15}
+              fontSize={inner ? (labelMode === 'palmer' ? 10 : 12) : 15}
               aria-hidden="true"
               className={cn('pointer-events-none', selected ? 'fill-primary font-semibold' : 'fill-text-secondary')}
             >
-              {labelMode === 'universal' ? tooth.universal_label : String(tooth.fdi)}
+              {toothLabel(tooth, labelMode)}
             </text>
           );
         })}

@@ -2,7 +2,11 @@ import api, { ApiError, isApiError } from './client';
 
 export type DentalChartType = 'adult' | 'child';
 export type ToothStatus = 'present' | 'missing' | 'implant' | 'impacted' | 'unerupted';
-export type ToothConditionType = 'caries' | 'fracture' | 'abscess' | 'periodontitis' | 'erosion' | 'other';
+export type ToothConditionType =
+  | 'caries' | 'fracture' | 'abscess' | 'periodontitis' | 'erosion' | 'other'
+  // MVP spec v1.2 (010 amendment A)
+  | 'pulpitis' | 'pulp_necrosis' | 'periapical_lesion' | 'root_caries' | 'attrition' | 'abrasion'
+  | 'abfraction' | 'calculus' | 'discoloration' | 'resorption' | 'retained_root';
 export type ToothConditionSeverity = 'mild' | 'moderate' | 'severe';
 export type ToothConditionStatus = 'active' | 'treated' | 'monitoring';
 
@@ -83,6 +87,15 @@ export interface ConditionInput {
   encounter_id?: string;
 }
 
+/** Spec §10 rule 9 (v1.2): one whole-tooth condition on several teeth of a chart, all-or-nothing. */
+export interface BulkConditionInput {
+  tooth_ids: string[];
+  condition: ToothConditionType;
+  severity: ToothConditionSeverity;
+  description?: string;
+  encounter_id?: string;
+}
+
 export interface ConditionUpdateInput {
   surfaces?: string[];
   severity?: ToothConditionSeverity;
@@ -111,6 +124,9 @@ export const updateTooth = async (id: string, body: UpdateToothInput): Promise<T
 
 export const addCondition = async (toothId: string, body: ConditionInput): Promise<ToothCondition> =>
   (await api.post<ToothCondition>(`/teeth/${toothId}/conditions`, body)).data;
+
+export const addConditionsBulk = async (chartId: string, body: BulkConditionInput): Promise<ToothCondition[]> =>
+  (await api.post<{ items: ToothCondition[] }>(`/dental-charts/${chartId}/conditions/bulk`, body)).data.items;
 
 export const updateCondition = async (id: string, body: ConditionUpdateInput): Promise<ToothCondition> =>
   (await api.put<ToothCondition>(`/tooth-conditions/${id}`, body)).data;

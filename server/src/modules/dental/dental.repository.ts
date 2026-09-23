@@ -35,9 +35,23 @@ export const createChartIfAbsent = async (input: CreateChartInput): Promise<{ cr
 export const addMissingTeeth = async (dental_chart_id: string, numbers: readonly number[]) =>
   prisma.toothRecord.createMany({ data: numbers.map((n) => ({ dental_chart_id, tooth_number: n })), skipDuplicates: true });
 
-export const touchChart = (id: string) => prisma.dentalChart.update({ where: { id }, data: {} });
+/** FR-023: an empty `data` is a no-op for Prisma (no UPDATE, so `@updatedAt` never fires) — set it explicitly. */
+export const touchChart = (id: string) => prisma.dentalChart.update({ where: { id }, data: { last_updated_at: new Date() } });
 
 export const updateChart = (id: string, data: Prisma.DentalChartUncheckedUpdateInput) => prisma.dentalChart.update({ where: { id }, data });
+
+export const findChartWithPatient = (id: string, organization_id: string) =>
+  prisma.dentalChart.findFirst({
+    where: { id, patient: { branch: { organization_id } } },
+    include: { patient: { select: { id: true, status: true } } },
+  });
+
+export const findTeethInChart = (ids: readonly string[], dental_chart_id: string) =>
+  prisma.toothRecord.findMany({ where: { id: { in: [...ids] }, dental_chart_id }, select: { id: true, tooth_number: true } });
+
+/** Spec §10 rule 9: every row or none. */
+export const createConditionsBulk = (rows: Prisma.ToothConditionCreateManyInput[]) =>
+  prisma.$transaction((tx) => tx.toothCondition.createManyAndReturn({ data: rows }));
 
 export const findToothById = (id: string) => prisma.toothRecord.findUnique({ where: { id }, include: { dental_chart: true } });
 
