@@ -111,7 +111,7 @@ export default function Encounter() {
       if (updated.warnings?.length) toast.show({ variant: 'warning', message: t(`encounter.warning_${updated.warnings[0]}`) });
       else toast.show({ variant: 'success', message: t('encounter.completed') });
     } catch (err) {
-      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       setBusy(false);
       setConfirmAction(null);
@@ -141,7 +141,7 @@ export default function Encounter() {
       setEncounter(updated);
       toast.show({ variant: 'success', message: t('encounter.reopened') });
     } catch (err) {
-      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       setBusy(false);
       setConfirmAction(null);
@@ -157,7 +157,7 @@ export default function Encounter() {
       load();
     } catch (err) {
       setRemoveDiagnosisId(null);
-      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }
   };
 

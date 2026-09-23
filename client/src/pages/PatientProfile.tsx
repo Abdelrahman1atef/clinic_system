@@ -52,6 +52,7 @@ export default function PatientProfile() {
   const { can } = usePermissions();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
   const [startingVisit, setStartingVisit] = useState(false);
+  const [visitError, setVisitError] = useState<string | null>(null);
   const [timeline, setTimelineData] = useState<patientsApi.Timeline | null>(null);
   const [balance, setBalance] = useState<patientsApi.Balance | null>(null);
   const [typeFilter, setTypeFilter] = useState('');
@@ -179,23 +180,32 @@ export default function PatientProfile() {
                 {t('patient_profile.book_appointment')}
               </Button>
               {can('encounters', 'create') && (
-                <Button
-                  variant="secondary"
-                  isLoading={startingVisit}
-                  onClick={async () => {
-                    if (!patient) return;
-                    setStartingVisit(true);
-                    try {
-                      const created = await encountersApi.create({ patient_id: patient.id });
-                      navigate(`/encounters/${created.id}`);
-                    } catch {
-                      setStartingVisit(false);
-                    }
-                  }}
-                >
-                  <FileText className="h-4 w-4" aria-hidden="true" />
-                  {t('patient_profile.new_encounter')}
-                </Button>
+                <>
+                  <Button
+                    variant="secondary"
+                    isLoading={startingVisit}
+                    onClick={async () => {
+                      if (!patient) return;
+                      setStartingVisit(true);
+                      setVisitError(null);
+                      try {
+                        const created = await encountersApi.create({ patient_id: patient.id });
+                        navigate(`/encounters/${created.id}`);
+                      } catch (err) {
+                        setVisitError(isApiError(err) ? err.message || t('errors.unexpected') : t('errors.unexpected'));
+                        setStartingVisit(false);
+                      }
+                    }}
+                  >
+                    <FileText className="h-4 w-4" aria-hidden="true" />
+                    {t('patient_profile.new_encounter')}
+                  </Button>
+                  {visitError && (
+                    <Alert variant="error" onDismiss={() => setVisitError(null)}>
+                      {visitError}
+                    </Alert>
+                  )}
+                </>
               )}
               <Button variant="secondary" disabled title={t('patient_profile.coming_soon', { module: t('patient_profile.module_billing') })}>
                 <Wallet className="h-4 w-4" aria-hidden="true" />
