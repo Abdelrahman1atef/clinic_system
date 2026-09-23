@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.1 (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.2 (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -983,7 +983,7 @@ PUT    /api/v1/procedures/:id                          # Update procedure
 | id                 | UUID      | PK                   |                                    |
 | tooth_record_id    | UUID      | FK → ToothRecord     |                                    |
 | encounter_id       | UUID      | FK → Encounter (opt.)| When this was diagnosed            |
-| condition          | Enum      | caries/fracture/abscess/periodontitis/erosion/other | Condition type |
+| condition          | Enum      | caries/fracture/abscess/periodontitis/erosion/other + *v1.2*: pulpitis/pulp_necrosis/periapical_lesion/root_caries/attrition/abrasion/abfraction/calculus/discoloration/resorption/retained_root | Condition type |
 | surfaces           | String[]  | Optional             | Affected surfaces (M,O,D,B,L,I)   |
 | severity           | Enum      | mild/moderate/severe |                                    |
 | description        | Text      | Optional             |                                    |
@@ -998,6 +998,7 @@ PUT    /api/v1/procedures/:id                          # Update procedure
 | id                 | UUID      | PK                   |                                    |
 | tooth_record_id    | UUID      | FK → ToothRecord     |                                    |
 | procedure_id       | UUID      | FK → Procedure       | Links to core procedure            |
+| kind               | Enum      | DentalProcedureKind, default `other` | What was done to the tooth — drives the odontogram drawing (*v1.2*) |
 | surfaces           | String[]  | Optional             | Surfaces treated                   |
 | material           | String    | Optional             | Material used (e.g., "composite")  |
 | shade              | String    | Optional             | Shade code                         |
@@ -1009,8 +1010,22 @@ PUT    /api/v1/procedures/:id                          # Update procedure
 > notes are captured on the encounter procedure write as an optional `dental` object
 > (`{ material, shade, notes, resolves_condition_ids }`) on `POST /encounters/:id/procedures` and
 > `PUT /procedures/:id`; the listed conditions become `treated` (rule 5).
+>
+> *v1.2*: the `dental` object also carries `kind` (a `DentalProcedureKind`); when omitted it is taken
+> from the procedure's service (`Service.dental_kind`, §12), else `other`.
 
 ### Dental-Specific Constants
+
+#### Dental Procedure Kinds (*v1.2*)
+
+```
+filling, sealant, crown, veneer, inlay_onlay, root_canal, post_core,
+extraction, implant, bridge_abutment, bridge_pontic, scaling, other
+```
+
+Existing work is drawn on the odontogram by kind (surface fill for filling / sealant / inlay_onlay,
+crown ring for crown / implant crown / pontic, buccal arc for veneer, pulp mark for root_canal /
+post_core, a connector between neighbouring teeth of the same arch that both carry a bridge kind).
 
 #### Tooth Numbering (Universal / FDI)
 
@@ -1025,6 +1040,10 @@ MVP uses Universal numbering with optional FDI mapping.
 > Universal 1–32; deciduous teeth, whose Universal labels A–T cannot be stored in an integer column,
 > are stored as their FDI numbers 51–55, 61–65, 71–75, 81–85 (the "51–85 child" range above) and
 > displayed as A–T in Universal mode. No other values are valid.
+
+> *v1.2 — Palmer display*: the odontogram may also label teeth in Palmer (Zsigmondy) notation —
+> quadrant + position 1–8 for permanent teeth, A–E for deciduous teeth. Palmer, like FDI, is a
+> display option only; storage is unchanged.
 
 #### Tooth Surfaces
 
@@ -1045,7 +1064,9 @@ I  = Incisal
 4. When a dental procedure is performed (via Encounter -> Procedure), a `ToothProcedure` record is created linking it to the relevant tooth.
 5. Conditions can be marked as "treated" when a corresponding procedure is completed.
 6. The Dental Chart is a **living document** — it accumulates all historical conditions and treatments.
-7. The Odontogram UI renders the visual tooth chart using the `ToothRecord`, `ToothCondition`, and `ToothProcedure` data.
+7. The Odontogram UI renders the visual tooth chart using the `ToothRecord`, `ToothCondition`, and `ToothProcedure` data — *v1.2*: existing work is drawn by `ToothProcedure.kind` (cancelled procedures are not drawn), and open `PlannedProcedure`s are drawn as *planned* (§11 rule 11).
+8. *v1.2*: when a **completed** procedure of kind `extraction` is recorded on a tooth, the tooth's status becomes `missing`; of kind `implant`, it becomes `implant`. The status change is audited. Cancelling the procedure later does not revert the status (the dentist corrects it by hand), mirroring rule 5.
+9. *v1.2*: one condition can be added to several teeth of the same chart in a single request (bulk add, whole-tooth — no surfaces); each created condition is audited individually and the request is all-or-nothing.
 
 ### API Endpoints
 
@@ -1057,6 +1078,7 @@ PUT    /api/v1/dental-charts/:id                      # Update dental chart meta
 GET    /api/v1/dental-charts/:id/teeth                # Get all teeth records
 PUT    /api/v1/teeth/:id                              # Update tooth status
 POST   /api/v1/teeth/:id/conditions                   # Add tooth condition
+POST   /api/v1/dental-charts/:id/conditions/bulk      # Add one condition to several teeth (v1.2)
 PUT    /api/v1/tooth-conditions/:id                    # Update tooth condition
 
 GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure history
@@ -1113,6 +1135,7 @@ GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure his
 | provider_id        | UUID      | FK → User (opt.)     | Assigned provider                  |
 | tooth_number       | Integer   | Optional             | For dental                         |
 | tooth_surfaces     | String[]  | Optional             |                                    |
+| dental_kind        | Enum      | DentalProcedureKind (opt.) | *v1.2* — pre-filled from `Service.dental_kind`; drives the planned drawing (§10) |
 | name               | String    | Required             | Procedure name                     |
 | estimated_price    | Decimal   | Required             |                                    |
 | discount           | Decimal   | Default: 0           |                                    |
@@ -1151,6 +1174,7 @@ GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure his
 8. Only Draft plans can have procedures added/removed freely. Accepted plans require Admin approval for modifications.
 9. Financial data from the treatment plan feeds into Invoice generation.
 10. A patient can have multiple active treatment plans.
+11. *v1.2*: the patient's odontogram shows open (`planned` / `scheduled`) planned procedures with a `tooth_number`, from plans that are neither `draft` nor `cancelled`, as **planned** work — drawn by `dental_kind` in a style distinct from existing work. Planned items are returned only to callers with `treatment_plans:read`. When the planned procedure is completed through an encounter procedure, its planned mark gives way to the drawn existing work.
 
 ### API Endpoints
 
@@ -1191,6 +1215,7 @@ POST   /api/v1/planned-procedures/:id/complete         # Mark as completed
 | name_ar            | String    | Optional             |                                    |
 | description        | Text      | Optional             |                                    |
 | specialty          | String    | Optional             | e.g., "dental", "general"          |
+| dental_kind        | Enum      | DentalProcedureKind (opt.) | *v1.2* — what a dental service does to a tooth (§10); pre-fills procedures and planned procedures |
 | default_price      | Decimal   | Required             |                                    |
 | duration           | Integer   | Optional             | Default duration in minutes        |
 | is_active          | Boolean   | Default: true        |                                    |

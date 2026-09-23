@@ -23,7 +23,9 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 008 | patient-timeline-duplicates ✅ *implemented 2026-09-22 (branch `008-patient-timeline-duplicates`)* | §7 | Phase 2: Patient profile (timeline), duplicate detection |
 | 009 | encounters ✅ *implemented 2026-09-22 (branch `009-encounters`)* | §9, §18, §21 (Encounter) | Phase 3: Encounter CRUD, diagnosis, procedure, clinical encounter UI, follow-up |
 | 010 | dental-chart ✅ *implemented 2026-09-23 (branch `010-dental-chart`)* | §10 | Phase 3: Dental Chart backend, Odontogram UI, tooth conditions & procedures |
-| 011 | treatment-plans | §11, §18, §21 (Treatment Plan) | Phase 3: Treatment Plan CRUD, phases, planned procedures, state machine, link to procedures |
+| 010a | dental-chart amendment A — chart quick wins *(on branch `010-dental-chart`)* | §10 v1.2 (Palmer display, condition types, rule 9, bulk endpoint) | Phase 3: Dental Chart UI (Odontogram), Tooth conditions & procedures (extensions) |
+| 010b | dental-chart amendment B — procedure kinds drawn on the chart *(on branch `010-dental-chart`)* | §10 v1.2 (`DentalProcedureKind`, `ToothProcedure.kind`, rules 7–8), §12 `Service.dental_kind` | Phase 3: Dental Chart UI (Odontogram), Tooth conditions & procedures (extensions) |
+| 011 | treatment-plans | §11 (v1.2: `dental_kind`, rule 11), §10 rule 7, §18, §21 (Treatment Plan) | Phase 3: Treatment Plan CRUD, phases, planned procedures, state machine, link to procedures |
 | 012 | documents | §16 | Phase 3: Document upload |
 | 013 | services-billing-payments | §12, §18, §21 (Billing) | Phase 4: all items |
 | 014 | communication-center | §13, §21 (Communication) | Phase 5: templates, manual send, history, WhatsApp, Bull jobs, reminders, notifications |
@@ -32,6 +34,12 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 
 Phase 6 (polish, security audit, seeding, deployment, pilot) is run as ordinary tasks once 001–016 are
 complete, or as a final `017-pilot-readiness` feature if it needs a spec.
+
+**Post-MVP (owner decision 2026-09-23):** `018-periodontal-charting` — gum charting (6-site pocket depth,
+gingival margin, bleeding, CAL, mobility, furcation, plaque, 2017 staging/grading). It needs its own MVP spec
+amendment (new §10 subsection) **before** `/speckit-specify`, and is built after 016 (create it with
+`-Number 18` so 017 stays free for pilot-readiness). Inspiration: `ZoliQua/React-Advanced-Odontogram` (MIT) —
+ideas, vocabulary and side-view tooth artwork only; the package itself is not embedded (see the 010a/010b notes).
 
 ---
 
@@ -96,10 +104,22 @@ complete, or as a final `017-pilot-readiness` feature if it needs a spec.
 /speckit-specify Dental module — implements Spec §10 Module 6 (DentalChart, ToothRecord, ToothCondition, ToothProcedure entities; Universal tooth numbering with optional FDI mapping; tooth surfaces M/O/D/B/L/I; business rules 1–7; all dental endpoints) as a plugin on the core clinical engine from §9; covers phases.md Phase 3 "Dental Chart backend", "Dental Chart UI (Odontogram)" and "Tooth conditions & procedures". Auto-create the chart with 32 present teeth on the first dental encounter, link dental procedures to teeth, and render an interactive odontogram in the patient profile.
 ```
 
+### 010a — dental-chart amendment A: chart quick wins (run on branch `010-dental-chart`)
+
+```
+/speckit-specify Dental chart amendment A — extends feature 010 per MVP Spec §10 v1.2: (1) Palmer (Zsigmondy) as a third display-only label mode next to Universal and FDI, remembered per device (quadrant + 1–8, A–E for deciduous teeth); (2) a whole-mouth summary panel derived from the loaded teeth (present, missing, implants, teeth with active conditions by type); (3) selecting several teeth on the odontogram (Ctrl/Cmd+click, keyboard) with quick filters (upper, lower, each quadrant, anterior, posterior, clear) and an "Add condition to selected" action; (4) POST /api/v1/dental-charts/:id/conditions/bulk (§10 rule 9: one whole-tooth condition for several teeth of the chart, all-or-nothing, one audit entry per condition, dental_chart:write); (5) the v1.2 ToothConditionType values pulpitis, pulp_necrosis, periapical_lesion, root_caries, attrition, abrasion, abfraction, calculus, discoloration, resorption, retained_root. Covers phases.md Phase 3 "Dental Chart UI (Odontogram)" and "Tooth conditions & procedures" (extensions). Add the requirements to specs/010-dental-chart/spec.md as new FRs after FR-025.
+```
+
+### 010b — dental-chart amendment B: procedure kinds drawn on the chart (run on branch `010-dental-chart`)
+
+```
+/speckit-specify Dental chart amendment B — extends feature 010 per MVP Spec §10 v1.2 and §12 v1.2: the DentalProcedureKind enum (filling, sealant, crown, veneer, inlay_onlay, root_canal, post_core, extraction, implant, bridge_abutment, bridge_pontic, scaling, other); ToothProcedure.kind (default other) set from the encounter procedure's `dental.kind`, else from the service's new optional Service.dental_kind; the read-only services catalogue returns dental_kind and the seed maps the default services and adds crown, bridge-unit, implant and fissure-sealant services; the teeth list returns each tooth's non-cancelled procedures {kind, surfaces}; §10 rule 8 — a completed extraction sets the tooth to missing and a completed implant sets it to implant (audited, not reverted on cancel); the odontogram draws existing work by kind on the occlusal view (surface fill, crown ring, veneer arc, pulp mark, pontic, bridge connector between neighbouring same-arch teeth), with legend, tooltip and summary-panel counts; the encounter procedure dialog offers a kind picker pre-filled from the service. Covers phases.md Phase 3 "Dental Chart UI (Odontogram)" and "Tooth conditions & procedures" (extensions). Add the requirements to specs/010-dental-chart/spec.md as new FRs after the 010a ones.
+```
+
 ### 011 — treatment-plans
 
 ```
-/speckit-specify Treatment plans — implements Spec §11 Module 7 (TreatmentPlan, TreatmentPhase, PlannedProcedure entities; status state machine Draft→Presented→Accepted→In Progress→Completed with Cancelled; business rules 1–10; all treatment-plan, phase and planned-procedure endpoints), the Treatment Plan and Planned Proc. rows of §18 and §21 Treatment Plan edge cases 1–4; covers phases.md Phase 3 "Treatment Plan CRUD", "Treatment phases & planned procedures", "Treatment plan state machine" and "Link procedures to planned procedures". Completing a procedure in an encounter must mark the linked planned procedure completed and advance the plan status.
+/speckit-specify Treatment plans — implements Spec §11 Module 7 (TreatmentPlan, TreatmentPhase, PlannedProcedure entities; status state machine Draft→Presented→Accepted→In Progress→Completed with Cancelled; business rules 1–10; all treatment-plan, phase and planned-procedure endpoints), the Treatment Plan and Planned Proc. rows of §18 and §21 Treatment Plan edge cases 1–4; covers phases.md Phase 3 "Treatment Plan CRUD", "Treatment phases & planned procedures", "Treatment plan state machine" and "Link procedures to planned procedures". Completing a procedure in an encounter must mark the linked planned procedure completed and advance the plan status. PlannedProcedure also carries `dental_kind` (§11 v1.2, pre-filled from the service). Per §10 rule 7 and §11 rule 11 (v1.2), the patient's odontogram shows open planned procedures of non-draft, non-cancelled plans as planned work — drawn by kind with a dashed primary outline and light fill, distinct from the neutral dashed outline of impacted/unerupted teeth — behind an Existing / Planned / Both view selector remembered per device, with a Planned legend entry; planned items are returned per tooth only to callers with `treatment_plans:read`. Optional P2: "Plan procedure for selected teeth" using the odontogram multi-select from 010a.
 ```
 
 ### 012 — documents
@@ -111,7 +131,7 @@ complete, or as a final `017-pilot-readiness` feature if it needs a spec.
 ### 013 — services-billing-payments
 
 ```
-/speckit-specify Billing and payments — implements Spec §12 Module 8 (Service, ServiceCategory, Invoice, InvoiceItem, Payment entities; invoice status state machine; business rules 1–11 including sequential yearly invoice numbers, 15% VAT default, price snapshots and partial payments; all service, invoice, item and payment endpoints), the Invoice row of §18 and §21 Billing edge cases 1–6; covers phases.md Phase 4 (all items). Invoices can be generated from an encounter or a treatment plan; the patient profile shows total billed, paid and outstanding balance.
+/speckit-specify Billing and payments — implements Spec §12 Module 8 (Service, ServiceCategory, Invoice, InvoiceItem, Payment entities; invoice status state machine; business rules 1–11 including sequential yearly invoice numbers, 15% VAT default, price snapshots and partial payments; all service, invoice, item and payment endpoints), the Invoice row of §18 and §21 Billing edge cases 1–6; covers phases.md Phase 4 (all items). Invoices can be generated from an encounter or a treatment plan; the patient profile shows total billed, paid and outstanding balance. Service create/update and the services admin UI include the optional `dental_kind` (§12 v1.2, added to the schema by 010b).
 ```
 
 ### 014 — communication-center
