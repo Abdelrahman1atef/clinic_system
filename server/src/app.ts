@@ -22,6 +22,7 @@ import waitlistRoutes from './modules/waitlist/waitlist.routes';
 import providerRoutes from './modules/provider/provider.routes';
 import encounterRoutes, { diagnosisRoutes, procedureRoutes } from './modules/encounter/encounter.routes';
 import serviceRoutes from './modules/service/service.routes';
+import { patientDentalChartRoutes, dentalChartRoutes, teethRoutes, toothConditionRoutes } from './modules/dental/dental.routes';
 
 const app = express();
 
@@ -54,11 +55,15 @@ app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/roles', roleRoutes);
 app.use('/api/v1/permissions', permissionRoutes);
 app.use('/api/v1/audit-logs', auditRoutes);
+app.use('/api/v1/patients/:patientId/dental-chart', patientDentalChartRoutes);
 app.use('/api/v1/patients', patientRoutes);
 app.use('/api/v1/encounters', encounterRoutes);
 app.use('/api/v1/diagnoses', diagnosisRoutes);
 app.use('/api/v1/procedures', procedureRoutes);
 app.use('/api/v1/services', serviceRoutes);
+app.use('/api/v1/dental-charts', dentalChartRoutes);
+app.use('/api/v1/teeth', teethRoutes);
+app.use('/api/v1/tooth-conditions', toothConditionRoutes);
 
 // Unknown routes and errors always answer with the standard envelope
 app.use(notFoundHandler);

@@ -5,6 +5,7 @@ import {
   validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate,
   validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateUpdateEncounter,
 } from './encounter.validator';
+import { validateProcedureDental } from '../dental/dental.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
@@ -23,7 +24,7 @@ encounters.post('/:id/reopen', requirePermission('encounters', 'update'), valida
 
 encounters.post('/:id/diagnoses', requirePermission('encounters', 'update'), [...validateEncounterId, ...validateDiagnosis], validateRequest, c.addDiagnosis);
 encounters.get('/:id/diagnoses', requirePermission('encounters', 'read'), validateEncounterId, validateRequest, c.listDiagnoses);
-encounters.post('/:id/procedures', requirePermission('encounters', 'update'), [...validateEncounterId, ...validateProcedure], validateRequest, c.addProcedure);
+encounters.post('/:id/procedures', requirePermission('encounters', 'update'), [...validateEncounterId, ...validateProcedure, ...validateProcedureDental], validateRequest, c.addProcedure);
 encounters.get('/:id/procedures', requirePermission('encounters', 'read'), validateEncounterId, validateRequest, c.listProcedures);
 
 export default encounters;
@@ -39,6 +40,6 @@ export const diagnosisRoutes = (() => {
 export const procedureRoutes = (() => {
   const router = Router();
   router.use(authenticate);
-  router.put('/:id', requirePermission('encounters', 'update'), validateProcedureUpdate, validateRequest, c.updateProcedure);
+  router.put('/:id', requirePermission('encounters', 'update'), [...validateProcedureUpdate, ...validateProcedureDental], validateRequest, c.updateProcedure);
   return router;
 })();

@@ -24,7 +24,13 @@ export const DETAIL_INCLUDE = {
   provider: { select: PROVIDER_SELECT },
   appointment: { select: APPOINTMENT_SELECT },
   diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const } },
-  procedures: { orderBy: { created_at: 'asc' as const }, include: { provider: { select: { id: true, first_name: true, last_name: true } } } },
+  procedures: {
+    orderBy: { created_at: 'asc' as const },
+    include: {
+      provider: { select: { id: true, first_name: true, last_name: true } },
+      tooth_procedure: { where: { deleted_at: null } },
+    },
+  },
 } as const;
 
 export const create = (data: Prisma.EncounterUncheckedCreateInput) => prisma.encounter.create({ data, include: DETAIL_INCLUDE });
@@ -99,20 +105,27 @@ export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ whe
 
 // ---- procedures -----------------------------------------------------------------------------------
 
+const PROCEDURE_INCLUDE = {
+  provider: { select: { id: true, first_name: true, last_name: true } },
+  tooth_procedure: { where: { deleted_at: null } },
+} as const;
+
 export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>
-  prisma.procedure.create({ data, include: { provider: { select: { id: true, first_name: true, last_name: true } } } });
+  prisma.procedure.create({ data, include: PROCEDURE_INCLUDE });
 
 export const findProcedureById = (id: string) => prisma.procedure.findUnique({ where: { id } });
+
+export const findProcedureDetail = (id: string) => prisma.procedure.findUnique({ where: { id }, include: PROCEDURE_INCLUDE });
 
 export const findProceduresByEncounter = (encounter_id: string) =>
   prisma.procedure.findMany({
     where: { encounter_id },
     orderBy: { created_at: 'asc' },
-    include: { provider: { select: { id: true, first_name: true, last_name: true } } },
+    include: PROCEDURE_INCLUDE,
   });
 
 export const updateProcedure = (id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>
-  prisma.procedure.update({ where: { id }, data, include: { provider: { select: { id: true, first_name: true, last_name: true } } } });
+  prisma.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
 
 export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id } });
 

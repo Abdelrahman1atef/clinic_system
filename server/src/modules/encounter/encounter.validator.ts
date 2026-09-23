@@ -1,8 +1,9 @@
 import { body, query } from 'express-validator';
 import { enumIn, msg, optionalBoolean, optionalString, pagination, requiredString, uuidBody, uuidParam } from '../../shared/validation';
 import {
-  DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_STATUSES, PROCEDURE_STATUSES, TOOTH_SURFACES, isValidToothNumber,
+  DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_STATUSES, PROCEDURE_STATUSES,
 } from './encounter.constants';
+import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
 
 const isoDate = (field: string, optional: boolean) => {
   const chain = body(field);

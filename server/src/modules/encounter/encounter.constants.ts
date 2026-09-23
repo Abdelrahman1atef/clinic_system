@@ -20,15 +20,6 @@ export const ENCOUNTER_TRANSITIONS: Record<EncounterStatus, readonly EncounterSt
 export const ENCOUNTER_NUMBER_PREFIX = 'ENC-';
 export const ENCOUNTER_NUMBER_WIDTH = 5;
 
-/** Spec §10 dental numbering (permanent 1–32, primary/deciduous 51–85 in the universal system used here). */
-export const TOOTH_NUMBER_RANGES: readonly [number, number][] = [
-  [1, 32],
-  [51, 85],
-];
-
-export const TOOTH_SURFACES = ['M', 'O', 'D', 'B', 'L', 'I'] as const;
-export type ToothSurface = (typeof TOOTH_SURFACES)[number];
-
 /** Spec §9 rule 1: an encounter may only be opened from these appointment states. */
 export const OPENABLE_APPOINTMENT_STATUSES = ['checked_in', 'in_progress'] as const;
 
@@ -44,5 +35,3 @@ export const PROCEDURE_CREATE_FIELDS = [
 ] as const;
 
 export const PROCEDURE_UPDATE_FIELDS = [...PROCEDURE_CREATE_FIELDS, 'status', 'provider_id'] as const;
-
-export const isValidToothNumber = (n: number) => TOOTH_NUMBER_RANGES.some(([min, max]) => n >= min && n <= max);

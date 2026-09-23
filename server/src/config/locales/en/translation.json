@@ -67,7 +67,14 @@
     "encounter_empty": "Record at least a complaint, note, diagnosis or procedure before completing",
     "providers_only": "Only providers can perform this action",
     "discount_exceeds_total": "The discount cannot exceed the procedure total",
-    "invalid_encounter_transition": "Cannot move from {{from}} to {{to}}"
+    "invalid_encounter_transition": "Cannot move from {{from}} to {{to}}",
+    "dental_chart_not_found": "This patient does not have a dental chart yet",
+    "dental_chart_exists": "This patient already has a dental chart",
+    "tooth_not_found": "Tooth record not found",
+    "tooth_condition_not_found": "Tooth condition not found",
+    "surface_not_on_tooth": "This surface does not exist on the selected tooth",
+    "encounter_not_linkable": "This encounter cannot be linked (must belong to the same patient and be in progress)",
+    "condition_not_resolvable": "This condition cannot be resolved (must belong to the tooth and not already be treated)"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -120,7 +127,12 @@
     "diagnosis_removed": "Diagnosis removed",
     "procedure_added": "Procedure added",
     "procedure_updated": "Procedure updated",
-    "schedule_updated": "Schedule saved"
+    "schedule_updated": "Schedule saved",
+    "dental_chart_created": "Dental chart created",
+    "dental_chart_updated": "Dental chart updated",
+    "tooth_updated": "Tooth updated",
+    "condition_added": "Condition added",
+    "condition_updated": "Condition updated"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -247,7 +259,14 @@
     "discount": "Discount",
     "tooth_number": "Tooth number",
     "tooth_surface": "Tooth surface",
-    "severity": "Severity"
+    "severity": "Severity",
+    "chart_type": "Chart type",
+    "condition": "Condition",
+    "surfaces": "Surfaces",
+    "encounter_id": "Encounter",
+    "material": "Material",
+    "shade": "Shade",
+    "resolves_condition_ids": "Resolved conditions"
   },
   "mail": {
     "reset_subject": "Reset your password",

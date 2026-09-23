@@ -6,6 +6,7 @@ import * as repo from './encounter.repository';
 import * as appointmentService from '../appointment/appointment.service';
 import * as permissionService from '../permission/permission.service';
 import { invalidatePatient } from '../patient/patient.service';
+import { runBeforeProcedureSave, runEncounterOpened, runProcedureSaved } from '../../shared/clinical-hooks';
 import {
   DIAGNOSIS_FIELDS, ENCOUNTER_CREATE_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, OPENABLE_APPOINTMENT_STATUSES,
   PROCEDURE_CREATE_FIELDS, PROCEDURE_UPDATE_FIELDS, type EncounterStatus,
@@ -42,12 +43,20 @@ const serializePatient = (p: EncounterDetailRow['patient']) => ({
   },
 });
 
-const serializeProcedure = (proc: EncounterDetailRow['procedures'][number]) => ({
-  ...proc,
-  unit_price: toNumber(proc.unit_price).toFixed(2),
-  discount: toNumber(proc.discount).toFixed(2),
-  total_price: toNumber(proc.total_price).toFixed(2),
-});
+const serializeProcedure = (
+  proc: EncounterDetailRow['procedures'][number] & { tooth_procedure?: { id: string; material: string | null; shade: string | null; notes: string | null } | null },
+) => {
+  const { tooth_procedure, ...rest } = proc;
+  return {
+    ...rest,
+    unit_price: toNumber(proc.unit_price).toFixed(2),
+    discount: toNumber(proc.discount).toFixed(2),
+    total_price: toNumber(proc.total_price).toFixed(2),
+    dental: tooth_procedure
+      ? { tooth_procedure_id: tooth_procedure.id, material: tooth_procedure.material, shade: tooth_procedure.shade, notes: tooth_procedure.notes }
+      : null,
+  };
+};
 
 export const serializeDetail = (row: EncounterDetailRow) => ({
   ...row,
@@ -151,6 +160,12 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   if (appointment_id) await appointmentService.applyEncounterTransition(appointment_id, 'in_progress', actor);
 
   await invalidatePatient(patient_id, branch_id);
+
+  await runEncounterOpened({
+    actor,
+    encounter: { id: created.id, patient_id: created.patient_id, branch_id: created.branch_id, status: created.status },
+  });
+
   return serializeDetail(created);
 };
 
@@ -341,6 +356,14 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
   const discount = data.discount !== undefined ? Number(data.discount) : 0;
   const total_price = computeTotal(unit_price, quantity, discount);
 
+  const tooth_number = (data.tooth_number as number | undefined) ?? null;
+  const tooth_surface = (data.tooth_surface as string[] | undefined) ?? [];
+  const dental = (body.dental as Record<string, unknown> | undefined) ?? null;
+  const actorCtx = { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id };
+  const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status };
+
+  await runBeforeProcedureSave({ actor: actorCtx, encounter: encounterCtx, dental, tooth_number, tooth_surface, existingProcedure: null });
+
   const created = await repo.createProcedure({
     encounter_id: encounterId,
     patient_id: encounter.patient_id,
@@ -350,8 +373,8 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     planned_procedure_id: (data.planned_procedure_id as string | undefined) ?? null,
     name,
     description: (data.description as string | undefined) ?? null,
-    tooth_number: (data.tooth_number as number | undefined) ?? null,
-    tooth_surface: (data.tooth_surface as string[] | undefined) ?? [],
+    tooth_number,
+    tooth_surface,
     quantity,
     unit_price,
     discount,
@@ -359,7 +382,21 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     notes: (data.notes as string | undefined) ?? null,
   });
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
-  return serializeProcedure(created);
+
+  await runProcedureSaved({
+    actor: actorCtx,
+    encounter: encounterCtx,
+    procedure: { id: created.id, tooth_number: created.tooth_number, tooth_surface: created.tooth_surface, performed_at: created.performed_at },
+    dental,
+  });
+
+  return serializeProcedure(await refetchProcedure(created.id));
+};
+
+const refetchProcedure = async (id: string) => {
+  const row = await repo.findProcedureDetail(id);
+  if (!row) throw notFound('errors.procedure_not_found');
+  return row;
 };
 
 export const listProcedures = async (encounterId: string, actor: Actor, scope: Scope) => {
@@ -403,7 +440,30 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     total_price,
   };
 
+  const tooth_number = data.tooth_number !== undefined ? (data.tooth_number as number | null) : (existing.tooth_number ?? null);
+  const tooth_surface = data.tooth_surface !== undefined ? (data.tooth_surface as string[]) : existing.tooth_surface;
+  const dental = (body.dental as Record<string, unknown> | undefined) ?? null;
+  const actorCtx = { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id };
+  const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status };
+
+  await runBeforeProcedureSave({
+    actor: actorCtx,
+    encounter: encounterCtx,
+    dental,
+    tooth_number,
+    tooth_surface,
+    existingProcedure: { id: existing.id, tooth_number: existing.tooth_number ?? null, tooth_surface: existing.tooth_surface, performed_at: existing.performed_at },
+  });
+
   const updated = await repo.updateProcedure(procedureId, update);
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
-  return serializeProcedure(updated);
+
+  await runProcedureSaved({
+    actor: actorCtx,
+    encounter: encounterCtx,
+    procedure: { id: updated.id, tooth_number: updated.tooth_number, tooth_surface: updated.tooth_surface, performed_at: updated.performed_at },
+    dental,
+  });
+
+  return serializeProcedure(await refetchProcedure(updated.id));
 };
