@@ -19,7 +19,9 @@ const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in
 export default function Encounter() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { timeZone: 'UTC' });
   const { can } = usePermissions();
   const toast = useToast();
   const form = useFieldErrors();
@@ -47,7 +49,7 @@ export default function Encounter() {
       .then((data) => {
         setEncounter(data);
         setNotes({ chief_complaint: data.chief_complaint ?? '', clinical_notes: data.clinical_notes ?? '', examination_notes: data.examination_notes ?? '' });
-        setFollowUp({ follow_up_needed: data.follow_up_needed, follow_up_date: data.follow_up_date ?? '', follow_up_notes: data.follow_up_notes ?? '' });
+        setFollowUp({ follow_up_needed: data.follow_up_needed, follow_up_date: data.follow_up_date?.slice(0, 10) ?? '', follow_up_notes: data.follow_up_notes ?? '' });
         setError(null);
       })
       .catch((err: unknown) => setError(isApiError(err) ? err.message : t('errors.unexpected')))
@@ -208,7 +210,7 @@ export default function Encounter() {
           <DetailCard title={t('encounter.patient')}>
             <DetailRow label={t('encounters.patient')} value={patientName} full />
             <DetailRow label={t('add_patient.phone')} value={<span dir="ltr">{encounter.patient.phone}</span>} />
-            <DetailRow label={t('encounters.date')} value={<span dir="ltr">{encounter.encounter_date}</span>} />
+            <DetailRow label={t('encounters.date')} value={<span dir="ltr">{dateFmt(encounter.encounter_date)}</span>} />
             <DetailRow label={t('encounter.provider')} value={`${encounter.provider.first_name} ${encounter.provider.last_name}`} full />
             <DetailRow label={t('encounter.appointment')} value={encounter.appointment ? encounter.appointment.appointment_number : t('encounter.no_appointment')} full />
           </DetailCard>
