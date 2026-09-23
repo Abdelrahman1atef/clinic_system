@@ -172,3 +172,82 @@ question raised by the spec against the code shipped in 001–009.
   `tokens.test.ts`.
 - **Alternatives**: a third-party odontogram library (new dependency, no RTL/token control); a CSS grid
   of `Button`s (cannot draw per-surface state).
+- **Superseded in part by R13** (odontogram drawing) — layout, markers and accessibility above still hold.
+
+## R13 — Odontogram drawing adopted from react-odontogram (post-merge redesign)
+
+- **Decision**: `Odontogram.tsx` ports react-odontogram 0.6.0's occlusal-view arch (MIT © biomathcode):
+  one quadrant of eight anatomical crowns (outline, shading, highlight lines) in
+  `components/dental/toothShapes.ts`, mirrored into four quadrants on a 409×694 arch. Each crown
+  carries derived geometry — centre, `outward` (buccal) and `mesial` unit vectors, `bounds`, a zone
+  `radius` — so the five surface zones (`zonesFor`) are oriented along the arch and clipped to the
+  crown outline. Deciduous teeth use slots 1–5 (inner ring on mixed charts, compact arch on child charts).
+- **Rationale**: the library's crowns are what users recognise as a dental chart; installing it was
+  rejected because it colours only whole teeth (FR-020 needs per-surface state) and keeps selection
+  internal (our panel needs controlled selection).
+- **Alternatives**: `npm install react-odontogram` (see above); hand-drawn schematic squares (the
+  first implementation — rejected by users as not tooth-like).
+
+## R14 — Surface picker drawing and orientation (FR-024, clarifications 1–2)
+
+- **Decision**: new feature component `components/dental/SurfacePicker.tsx` renders the tooth's own
+  crown from `toothShapes.ts`, enlarged (≈200 px), with one clickable zone per surface valid for the
+  tooth (`surfacesFor`), zones built by the same `zonesFor` used on the odontogram and clipped to the
+  outline. The crown is rotated so `outward` points up (B on top, L at the bottom); for quadrants 2
+  and 3 it is then mirrored horizontally. Because every quadrant is a mirror of quadrant 1, this puts
+  M toward the midline exactly as on the chart: right for the patient's right-hand teeth (Q1/Q4),
+  left for the left-hand teeth (Q2/Q3). Lower teeth are shown upright (not flipped), keeping their
+  mesial side. Letters are drawn outside the transformed group (never mirrored) at fixed display
+  positions; each zone has a `<title>` with the translated full name. Shared geometry (`zonesFor`,
+  quadrant/slot from the FDI code) moves from `Odontogram.tsx` to `components/dental/geometry.ts`.
+- **Rationale**: one geometry source guarantees the picked zone is the one that lights up on the
+  chart; the rotation is computed from data (`atan2` of `outward`), not per-tooth constants.
+- **Alternatives**: a generic square surface map (rejected in clarification 1); fixed M-left layout
+  (rejected in clarification 2 — wrong-side risk).
+
+## R15 — Zone interaction, whole tooth and accessibility
+
+- **Decision**: each zone is `<polygon role="button" tabIndex={0} aria-pressed aria-label={full name}>`
+  toggled by click, Enter or Space (as on the odontogram — no raw `<button>`, constitution IV). A kit
+  `<Button variant="secondary" aria-pressed>` labelled *Whole tooth* sits beside the drawing: pressed
+  whenever the value is `[]` (then the whole crown is highlighted), clicking it clears the value, and
+  it is inert while already pressed. A one-line summary under the drawing names the selection
+  ("Selected: Mesial, Occlusal" / "Whole tooth"). Selection colour is `primary`; the value is emitted
+  in canonical order (M, O, D, B, L, I) so requests stay stable.
+- **Rationale**: the stored contract is unchanged (empty list = whole tooth, R5); the button makes
+  that meaning visible (clarification 3) without a switch that could be "off" with nothing selected.
+- **Alternatives**: kit `Toggle` (a switch that cannot be turned off is confusing); implicit empty
+  selection with a hint (rejected in clarification 3).
+
+## R16 — Existing conditions under the selection (clarification 5)
+
+- **Decision**: the picker takes the tooth's conditions and tints, beneath the selection, every zone
+  covered by an open (active/monitoring) condition — `fill-danger` / `fill-warning` at low opacity,
+  whole-tooth conditions tinting every zone — using the odontogram's `severityForSurface` rule. When
+  editing, the condition being edited is excluded from the tint (it is the selection). A small legend
+  line ("Tinted = already charted") explains the tint.
+- **Rationale**: prevents charting the same finding twice; same colours as the chart, distinct from
+  the primary selection.
+- **Alternatives**: no context (clarification option B); a text list only (option C).
+
+## R17 — Where the picker is used (FR-024, clarification 4)
+
+- **Decision**: (1) `ConditionDialog` replaces its surface checkboxes with the picker; (2)
+  `ProcedureDialog` replaces its six surface checkboxes with the picker, shown only when the tooth
+  number is valid (`isValidToothNumber`); changing the tooth drops surfaces that are not valid on the
+  new tooth, clearing it clears the surfaces; the tint uses the tooth's conditions already loaded for
+  *Resolves conditions* (none shown when the chart is not loaded); (3) `ConditionDialog` gains an edit
+  mode (FR-025, R18).
+- **Rationale**: one component, one behaviour; the server already refuses surfaces not on the tooth
+  (`errors.surface_not_on_tooth`), so pruning on tooth change avoids a guaranteed 400.
+- **Alternatives**: picker in *Add condition* only (clarification option B).
+
+## R18 — Editing a condition (FR-025)
+
+- **Decision**: `ToothPanel` shows an *Edit* action (kit `Button`, writers only) on each condition row;
+  `DentalChartSection` opens `ConditionDialog` with `condition` set: type shown read-only, severity,
+  description and surfaces (picker) editable, submit → `PUT /tooth-conditions/:id` with
+  `{ surfaces, severity, description }` (status keeps its inline select). No server change — the
+  endpoint already accepts these fields, validates surfaces against the tooth and audits the update.
+- **Rationale**: reuses the add dialog and the existing, tested endpoint.
+- **Alternatives**: inline row editing (cramped with a drawing); a separate edit dialog (duplication).

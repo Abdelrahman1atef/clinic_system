@@ -144,3 +144,63 @@
 3. **+US3** (T035–T041): procedures flow onto teeth; closes the §10 rule 4/5 loop with 009.
 4. **+US4** (T042–T045): settings and FDI display.
 5. Polish, docs, merge (T046–T049).
+
+---
+
+# Amendment — 2026-09-23: tooth-drawing surface picker (FR-024) and condition edit (FR-025)
+
+**Input**: spec § Clarifications (session 2026-09-23), FR-024, FR-025, US2 scenarios 2 and 9; plan
+§ Amendment; research R13–R18; [contracts/surface-picker.md](./contracts/surface-picker.md);
+quickstart steps 10–12. **Client only** — no server, schema or API change (data-model § Amendment:
+"empty list = whole tooth" unchanged; `condition`, `encounter_id`, `tooth_record_id` stay immutable).
+**Tests**: required (constitution IX).
+
+## Phase A1: Setup
+
+- [X] T050 [P] Add locale keys to `client/public/locales/{en,ar}/translation.json` in lockstep: `dental.surface_picker.whole_tooth` ("Whole tooth" / "السن كاملة"), `dental.surface_picker.hint` ("Click the tooth to pick the affected surfaces" / "انقر على السن لاختيار الأسطح المصابة"), `dental.surface_picker.selected` ("Selected: {{surfaces}}" / "المحدد: {{surfaces}}"), `dental.surface_picker.existing` ("Tinted areas are already charted" / "المناطق الملوّنة مسجلة مسبقًا"), `dental.condition_dialog.edit_title` ("Edit condition" / "تعديل الحالة"); reuse `dental.surface.*` for full names and `common.edit` for the row action
+
+## Phase A2: Foundational (blocks both stories)
+
+- [X] T051 Extract the shared geometry from `client/src/components/dental/Odontogram.tsx` into `client/src/components/dental/geometry.ts` (R14): `Severity`, `severityForSurface`, `toothSeverity`, `placementOf` (quadrant 1–4 and slot 1–8 from the FDI code, deciduous 5–8 → 1–4), `zonesFor(crown)` with the `CROWN_BY_SLOT`/`ZONES` maps, and a new `crownForToothNumber(n)` returning `{ crown, quadrant, mirrored: quadrant === 2 || quadrant === 3 }` via `TEETH`; `Odontogram.tsx` imports them — no visual change (`Odontogram.test.tsx` must stay green)
+- [X] T052 Create `client/src/components/dental/SurfacePicker.tsx` per the contract: props `toothNumber`, `value`, `onChange`, `conditions?`, `excludeConditionId?`, `label?`, `error?`; SVG (`dir="ltr"`, about 200 px wide) drawing the crown from `crownForToothNumber` inside `scale(mirrored ? -1 : 1, 1) rotate(θ) translate(-cx, -cy)` with θ = −90° − atan2(outward.y, outward.x) so B points up and M faces the midline (right for Q1/Q4, left for Q2/Q3); base crown `fill-surface stroke-text-faint`, shade and highlight lines as on the chart; one zone per `surfacesFor(toothNumber)` from `zonesFor`, clipped to the outline (clip id from `useId`), each `role="button" tabIndex={0} aria-pressed aria-label={t('dental.surface.X')} data-surface="X"` with a `<title>` and click/Enter/Space toggle, hover `fill-primary-soft`, selected `fill-primary` at about 0.55 opacity; a tint beneath for zones covered by open conditions other than `excludeConditionId` (`data-existing="active"` → `fill-danger`, `"monitoring"` → `fill-warning`, about 0.25 opacity; a condition with no surfaces tints every zone; treated never); when `value` is empty highlight the whole crown; upright letters drawn outside the transformed group — B top, L bottom, M/D on the sides by `mirrored`, O/I centre — with `data-letter` and `data-side` (`top|bottom|left|right|centre`); a kit `Button` (`variant="secondary" size="sm" aria-pressed={value.length === 0}`) *Whole tooth* that emits `[]` and is inert when already pressed; a summary line (`dental.surface_picker.selected` with translated names, or the whole-tooth label), the hint, and the `existing` note when a tint is shown; emit values in canonical order M, O, D, B, L, I
+- [X] T053 [P] `client/src/test/components/dental/SurfacePicker.test.tsx`: tooth 8 offers M, D, B, L, I and no O; tooth 14 offers O and no I; clicking M then O emits `["M"]` then `["M","O"]` (controlled re-render) and clicking M again removes it; Enter on a focused zone toggles; *Whole tooth* is pressed for `[]` and clicking it on a selection emits `[]`; the M letter's `data-side` is `right` for teeth 3 (Q1) and 30 (Q4) and `left` for teeth 14 (Q2) and 19 (Q3); an active caries on M, O tints exactly those zones `data-existing="active"`, a monitoring whole-tooth condition tints every zone, a treated one tints nothing, and `excludeConditionId` removes its tint; deciduous tooth 55 renders; the SVG keeps `dir="ltr"` in Arabic
+
+**Checkpoint**: picker works in isolation; odontogram unchanged.
+
+## Phase A3: User Story 2 — pick surfaces on the tooth; edit a condition (FR-024, FR-025) 🎯
+
+**Goal**: *Add condition* uses the picker; each condition row gets *Edit* (writers). **Independent test**: quickstart steps 10 and 12.
+
+- [X] T054 [US2] In `client/src/components/dental/ConditionDialog.tsx` replace the surface `Checkbox` group with `SurfacePicker`; change props to `tooth: dentalApi.Tooth` (drop `toothId`/`validSurfaces`) plus optional `condition?: dentalApi.ToothCondition`; pass `tooth.conditions` for the tint; update the call site in `client/src/components/dental/DentalChartSection.tsx`
+- [X] T055 [US2] Add edit mode to `ConditionDialog.tsx` (FR-025, R18): when `condition` is set use title `dental.condition_dialog.edit_title`, prefill severity, description and surfaces, show the condition type as a disabled `Select`, pass `excludeConditionId={condition.id}`, and submit `dentalApi.updateCondition(condition.id, { surfaces, severity, description })` — never `condition`, `encounter_id` or `status`; add mode unchanged (`addCondition`, with `encounter_id` when given)
+- [X] T056 [US2] In `client/src/components/dental/ToothPanel.tsx` add an actions column with a kit `Button` (`variant="ghost" size="sm"`, label `common.edit`) per condition row, rendered only when `canWrite`, calling a new `onEditCondition(condition)` prop; in `DentalChartSection.tsx` replace `conditionDialogOpen` with `{ open, condition: ToothCondition | null }`, open add (`null`) and edit modes, toast `dental.tooth_panel.condition_added` / `condition_updated`, reload teeth after save
+- [X] T057 [P] [US2] `client/src/test/components/dental/ConditionDialog.test.tsx` (mock `api/dental`): add mode — clicking zones M and O on tooth 14 and saving posts `{ condition, severity, surfaces: ["M","O"] }` (with `encounter_id` when given); with nothing picked it posts `surfaces: []`; edit mode — prefilled, type select disabled, changing surfaces to D and severity to severe calls `updateCondition(id, { surfaces: ["D"], severity: "severe", description })` and not `addCondition`; extend `client/src/test/pages/PatientProfile.test.tsx`: with a chart and a selected tooth that has a condition, *Edit* is shown to a writer and absent for a reader
+
+## Phase A4: User Story 3 — procedure surfaces on the tooth (FR-024)
+
+**Goal**: the procedure form picks `tooth_surface` on the drawing. **Independent test**: quickstart step 11.
+
+- [X] T058 [US3] In `client/src/components/encounters/ProcedureDialog.tsx` replace the six surface checkboxes with `SurfacePicker` (`toothNumber`, `value={draft.tooth_surface}`, `conditions` of the loaded tooth) rendered only when `isValidToothNumber(n)` (from `components/dental/teeth.ts`); when the tooth number changes keep only surfaces in `surfacesFor(newTooth)`, when it is cleared or invalid set `tooth_surface` to `[]`; submit unchanged (`tooth_surface`)
+- [X] T059 [P] [US3] Extend `client/src/test/pages/Encounter.test.tsx`: no surface picker before a tooth number; typing 14 shows zones including O; picking M then O and saving posts `tooth_surface: ["M","O"]`; switching the tooth from 8 (with I picked) to 14 drops I
+
+## Phase A5: Polish
+
+- [X] T060 Run `npm test`, `npm run lint`, `npm run build` in `client/` (all green, incl. `tokens`, `design-system`, `architecture`, `locales` guards); server untouched — run `npx jest tests/dental` as a regression smoke
+- [X] T061 Walk quickstart steps 10–12 in the browser (EN and AR) and record the outcome in `docs/status-report.md` (Dental chart UI row, client test count, feature-log line "010 amendment: surface picker & condition edit"); update the Status line in `spec.md` (FR-024/FR-025 implemented)
+- [X] T062 Commit (Conventional Commits), merge `010-dental-chart` into `master` with `git merge --no-ff`, push both branches
+
+## Dependencies (amendment)
+
+- T050 and T051 first (parallel); T052 needs T051; T053 needs T052.
+- US2 (T054–T057) and US3 (T058–T059) both need T052 and are independent of each other; T055 needs T054; T056 needs T055's `condition` prop.
+- Polish (T060–T062) last; T062 strictly after T060–T061.
+
+## Parallel opportunities (amendment)
+
+- T050 ∥ T051; T053 ∥ T054 once T052 lands; T057 ∥ T058; T059 ∥ T056.
+
+## Implementation strategy (amendment)
+
+1. **MVP**: T050–T054 — *Add condition* picks surfaces on the tooth drawing.
+2. **+Edit** (T055–T057) and **+Procedure form** (T058–T059), in either order.
+3. Polish, walk-through, merge (T060–T062).

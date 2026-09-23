@@ -46,3 +46,15 @@ Expected: all green; `tests/rbac/matrix.test.ts` replays the two Dental Chart ro
 8. **Arabic** — switch to العربية: all dental text translated; page chrome mirrors, tooth layout does not.
 9. **Audit** — Admin → Audit log, filter `tooth_condition` / `dental_chart` / `tooth_procedure`: entries
    from steps 1–6 with before/after values.
+10. **Surface picker (FR-024)** — *Add condition* on tooth 14: the dialog shows tooth 14's crown enlarged,
+    B on top, L at the bottom, M on the **left** (tooth 14 is on the patient's left); click M and O →
+    both zones highlight, *Whole tooth* un-presses; save → the odontogram colours M and O. Repeat on
+    tooth 3 (patient's right) → M is on the **right**. Tooth 8 offers I (incisal) instead of O. With an
+    active caries already on tooth 14, its zones show a faint red tint under the selection. Click
+    *Whole tooth* → zones clear and the whole crown highlights; save → the whole tooth is coloured.
+11. **Procedure form** — in an open encounter, *Add procedure*: no picker until a tooth number is typed;
+    type 8 → incisor crown with I; pick I, change the tooth to 14 → I is dropped (not valid on a molar);
+    pick M/O and save → tooth 14's history shows surfaces M, O.
+12. **Edit condition (FR-025)** — tooth panel → *Edit* on the caries: type is read-only; change the
+    surfaces to D only and severity to severe → the chart moves the colour to D; audit shows the diff.
+    As an assistant the *Edit* action is absent.
