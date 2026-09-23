@@ -8,7 +8,9 @@ export interface AuditedResource {
   /** Stored as `entity_type` (singular). */
   entityType: string;
   /** Prisma delegate used to snapshot the record before an update/delete. */
-  model: 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday' | 'appointment' | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure';
+  model:
+    | 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday' | 'appointment'
+    | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -41,8 +43,13 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true },
   { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', sensitiveRead: false },
   { route: 'procedures', entityType: 'procedure', model: 'procedure', sensitiveRead: false },
+  { route: 'dental-chart', entityType: 'dental_chart', model: 'dentalChart', sensitiveRead: false },
+  { route: 'dental-charts', entityType: 'dental_chart', model: 'dentalChart', sensitiveRead: false },
+  { route: 'teeth', entityType: 'tooth_record', model: 'toothRecord', sensitiveRead: false },
+  { route: 'conditions', entityType: 'tooth_condition', model: 'toothCondition', sensitiveRead: false },
+  { route: 'tooth-conditions', entityType: 'tooth_condition', model: 'toothCondition', sensitiveRead: false },
 ];
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);
 
-export const ENTITY_TYPES = AUDITED_RESOURCES.map((r) => r.entityType);
+export const ENTITY_TYPES = [...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure'])];

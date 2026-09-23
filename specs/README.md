@@ -22,7 +22,7 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 007 | appointments ✅ *implemented 2026-09-22 (branch `007-appointments`)* | §8, §18, §21 (Appointment), §6 ProviderSchedule | Phase 2: Appointment CRUD, state machine, calendar views, slots, conflict detection, check-in, waitlist |
 | 008 | patient-timeline-duplicates ✅ *implemented 2026-09-22 (branch `008-patient-timeline-duplicates`)* | §7 | Phase 2: Patient profile (timeline), duplicate detection |
 | 009 | encounters ✅ *implemented 2026-09-22 (branch `009-encounters`)* | §9, §18, §21 (Encounter) | Phase 3: Encounter CRUD, diagnosis, procedure, clinical encounter UI, follow-up |
-| 010 | dental-chart | §10 | Phase 3: Dental Chart backend, Odontogram UI, tooth conditions & procedures |
+| 010 | dental-chart ✅ *implemented 2026-09-23 (branch `010-dental-chart`)* | §10 | Phase 3: Dental Chart backend, Odontogram UI, tooth conditions & procedures |
 | 011 | treatment-plans | §11, §18, §21 (Treatment Plan) | Phase 3: Treatment Plan CRUD, phases, planned procedures, state machine, link to procedures |
 | 012 | documents | §16 | Phase 3: Document upload |
 | 013 | services-billing-payments | §12, §18, §21 (Billing) | Phase 4: all items |

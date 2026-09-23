@@ -16,7 +16,10 @@ interface GuardedRoute {
   body?: (ctx: SeededContext) => Record<string, unknown>;
 }
 
-type MatrixCtx = SeededContext & { patientId: string; customRoleId: string; encounterId: string; diagnosisId: string; procedureId: string };
+type MatrixCtx = SeededContext & {
+  patientId: string; customRoleId: string; encounterId: string; diagnosisId: string; procedureId: string;
+  dentalChartId: string; toothId: string; conditionId: string;
+};
 
 const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:read' },
@@ -58,6 +61,14 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/procedures`, permission: 'encounters:read' },
   { method: 'put', path: (c) => `/api/v1/procedures/${c.procedureId}`, permission: 'encounters:update', body: () => ({ notes: 'probe' }) },
   { method: 'get', path: () => '/api/v1/services', permission: 'services:read' },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/dental-chart`, permission: 'dental_chart:read' },
+  { method: 'post', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/dental-chart`, permission: 'dental_chart:write', body: () => ({}) },
+  { method: 'put', path: (c) => `/api/v1/dental-charts/${(c as MatrixCtx).dentalChartId}`, permission: 'dental_chart:write', body: () => ({ notes: 'probe' }) },
+  { method: 'get', path: (c) => `/api/v1/dental-charts/${(c as MatrixCtx).dentalChartId}/teeth`, permission: 'dental_chart:read' },
+  { method: 'put', path: (c) => `/api/v1/teeth/${(c as MatrixCtx).toothId}`, permission: 'dental_chart:write', body: () => ({ notes: 'probe' }) },
+  { method: 'post', path: (c) => `/api/v1/teeth/${(c as MatrixCtx).toothId}/conditions`, permission: 'dental_chart:write', body: () => ({ condition: 'caries', severity: 'mild' }) },
+  { method: 'get', path: (c) => `/api/v1/teeth/${(c as MatrixCtx).toothId}/procedures`, permission: 'dental_chart:read' },
+  { method: 'put', path: (c) => `/api/v1/tooth-conditions/${(c as MatrixCtx).conditionId}`, permission: 'dental_chart:write', body: () => ({ severity: 'moderate' }) },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -73,7 +84,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '' };
     for (const slug of SYSTEM_ROLE_SLUGS) {
       tokens[slug] = (await createUserWithRoles(app, ctx, [slug])).token;
     }
@@ -95,6 +106,13 @@ describe('spec §20 permission matrix', () => {
     ctx.encounterId = encounter.id;
     ctx.diagnosisId = diagnosis.id;
     ctx.procedureId = procedure.id;
+
+    const dentalChart = await prisma.dentalChart.create({ data: { patient_id: patient.id, chart_type: 'adult' } });
+    const tooth = await prisma.toothRecord.create({ data: { dental_chart_id: dentalChart.id, tooth_number: 14 } });
+    const condition = await prisma.toothCondition.create({ data: { tooth_record_id: tooth.id, condition: 'caries', severity: 'mild' } });
+    ctx.dentalChartId = dentalChart.id;
+    ctx.toothId = tooth.id;
+    ctx.conditionId = condition.id;
   });
   afterAll(disconnectDb);
 

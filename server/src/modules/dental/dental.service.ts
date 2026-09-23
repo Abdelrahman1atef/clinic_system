@@ -1,0 +1,322 @@
+import { AppError, badRequest, conflict, notFound, validationError } from '../../shared/errors';
+import { DECIDUOUS_TEETH, PERMANENT_TEETH, TEETH, dedupeSurfaces, surfacesFor } from '../../shared/teeth';
+import { ADULT_AGE_THRESHOLD, CONDITION_TRANSITIONS, type DentalChartType, type ToothConditionStatus } from './dental.constants';
+import { pick } from '../../shared/validation';
+import type { BeforeProcedureSaveContext, ProcedureSavedContext } from '../../shared/clinical-hooks';
+import * as repo from './dental.repository';
+import * as auditService from '../audit/audit.service';
+
+export interface Actor {
+  id: string;
+  organization_id: string;
+  branch_id: string;
+}
+
+/** Spec §10 rule 2: adult iff age ≥ 12 on the creation date, or no date_of_birth recorded. */
+export const defaultChartType = (date_of_birth: Date | null, today: Date): DentalChartType => {
+  if (!date_of_birth) return 'adult';
+  let age = today.getFullYear() - date_of_birth.getFullYear();
+  const monthDiff = today.getMonth() - date_of_birth.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < date_of_birth.getDate())) age -= 1;
+  return age >= ADULT_AGE_THRESHOLD ? 'adult' : 'child';
+};
+
+export const assertPatientWritable = (patient: { status: string }) => {
+  if (patient.status !== 'active') throw conflict('errors.patient_inactive');
+};
+
+export interface EnsureChartOptions {
+  source: 'http' | 'hook';
+  reason: string;
+  chart_type?: DentalChartType;
+}
+
+/** Research R11: the manual HTTP path is audited by the middleware alone; the hook path records its
+ * own single entry here (only when it actually created the chart), so each creation yields exactly
+ * one audit entry either way. */
+export const ensureChart = async (patient_id: string, actor: Actor, opts: EnsureChartOptions) => {
+  const patient = await repo.findPatient(patient_id, actor.organization_id);
+  const chart_type = opts.chart_type ?? defaultChartType(patient?.date_of_birth ?? null, new Date());
+  const { created, chart } = await repo.createChartIfAbsent({ patient_id, chart_type });
+
+  if (opts.source === 'hook' && created) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'create',
+      entity_type: 'dental_chart',
+      entity_id: chart.id,
+      description: opts.reason,
+    });
+  }
+
+  return { created, chart };
+};
+
+export const serializeChart = (chart: Awaited<ReturnType<typeof repo.findChartByPatient>> & { _counts?: { teeth: number; active_conditions: number } }) => ({
+  id: chart!.id,
+  patient_id: chart!.patient_id,
+  chart_type: chart!.chart_type,
+  notes: chart!.notes,
+  last_updated_at: chart!.last_updated_at,
+  created_at: chart!.created_at,
+});
+
+export const serializeTooth = (tooth: Awaited<ReturnType<typeof repo.listTeeth>>[number]) => {
+  const info = TEETH.get(tooth.tooth_number);
+  const { _count, ...rest } = tooth;
+  return {
+    ...rest,
+    dentition: info?.dentition ?? null,
+    type: info?.type ?? null,
+    universal_label: info?.universal_label ?? String(tooth.tooth_number),
+    fdi: info?.fdi ?? tooth.tooth_number,
+    valid_surfaces: surfacesFor(tooth.tooth_number),
+    procedure_count: _count.procedures,
+  };
+};
+
+export const serializeToothProcedure = (row: Awaited<ReturnType<typeof repo.listToothProcedures>>[number]) => ({
+  id: row.id,
+  surfaces: row.surfaces,
+  material: row.material,
+  shade: row.shade,
+  notes: row.notes,
+  performed_at: row.performed_at,
+  procedure: row.procedure,
+});
+
+/** Spec §10: upper right → upper left → lower left → lower right, permanent before deciduous. */
+const orderKey = (tooth_number: number): [number, number] => {
+  const info = TEETH.get(tooth_number);
+  if (!info) return [1, tooth_number];
+  return [info.dentition === 'permanent' ? 0 : 1, info.order];
+};
+
+const sortTeeth = <T extends { tooth_number: number }>(teeth: T[]): T[] =>
+  [...teeth].sort((a, b) => {
+    const [da, oa] = orderKey(a.tooth_number);
+    const [db, ob] = orderKey(b.tooth_number);
+    return da - db || oa - ob;
+  });
+
+// ---- endpoints --------------------------------------------------------------------------------------
+
+export const getChartByPatient = async (patient_id: string, actor: Actor) => {
+  const patient = await repo.findPatient(patient_id, actor.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  const chart = await repo.findChartByPatient(patient_id);
+  if (!chart) throw notFound('errors.dental_chart_not_found');
+  const teeth = await repo.listTeeth(chart.id);
+  const active_conditions = teeth.reduce((sum, t) => sum + t.conditions.filter((c) => c.status === 'active').length, 0);
+  return { ...serializeChart(chart), counts: { teeth: teeth.length, active_conditions } };
+};
+
+export const createChart = async (patient_id: string, body: Record<string, unknown>, actor: Actor) => {
+  const patient = await repo.findPatient(patient_id, actor.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  assertPatientWritable(patient);
+  const existing = await repo.findChartByPatient(patient_id);
+  if (existing) throw new AppError(409, 'errors.dental_chart_exists', { dental_chart_id: existing.id });
+
+  const chart_type = body.chart_type as DentalChartType | undefined;
+  const { chart } = await ensureChart(patient_id, actor, { source: 'http', reason: 'manual', chart_type });
+  return serializeChart(chart);
+};
+
+export const listTeethForChart = async (chart_id: string, actor: Actor) => {
+  const chart = await repo.findChartById(chart_id, actor.organization_id);
+  if (!chart) throw notFound('errors.dental_chart_not_found');
+  const teeth = await repo.listTeeth(chart_id);
+  return sortTeeth(teeth).map(serializeTooth);
+};
+
+export const updateChartSettings = async (id: string, body: Record<string, unknown>, actor: Actor) => {
+  const chart = await repo.findChartById(id, actor.organization_id);
+  if (!chart) throw notFound('errors.dental_chart_not_found');
+  const data = pick(body, ['notes', 'chart_type']);
+
+  const updated = await repo.updateChart(id, {
+    ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
+    ...(data.chart_type !== undefined ? { chart_type: data.chart_type as DentalChartType } : {}),
+  });
+
+  if (data.chart_type !== undefined && data.chart_type !== chart.chart_type) {
+    const teeth = data.chart_type === 'adult' ? PERMANENT_TEETH : DECIDUOUS_TEETH;
+    await repo.addMissingTeeth(id, teeth.map((t) => t.number));
+  }
+
+  return serializeChart(updated);
+};
+
+const loadToothScoped = async (id: string, actor: Actor) => {
+  const tooth = await repo.findToothScoped(id, actor.organization_id);
+  if (!tooth) throw notFound('errors.tooth_not_found');
+  return tooth;
+};
+
+export const updateToothStatus = async (id: string, body: Record<string, unknown>, actor: Actor) => {
+  const tooth = await loadToothScoped(id, actor);
+  assertPatientWritable(tooth.dental_chart.patient);
+  const data = pick(body, ['status', 'notes']);
+
+  const updated = await repo.updateTooth(id, {
+    ...(data.status !== undefined ? { status: data.status as never } : {}),
+    ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
+  });
+  await repo.touchChart(tooth.dental_chart_id);
+
+  const info = TEETH.get(updated.tooth_number);
+  return { ...updated, universal_label: info?.universal_label ?? String(updated.tooth_number), fdi: info?.fdi ?? updated.tooth_number };
+};
+
+export const addCondition = async (toothId: string, body: Record<string, unknown>, actor: Actor) => {
+  const tooth = await loadToothScoped(toothId, actor);
+  assertPatientWritable(tooth.dental_chart.patient);
+  const data = pick(body, ['condition', 'severity', 'surfaces', 'description', 'encounter_id']);
+
+  const validSurfaces = new Set(surfacesFor(tooth.tooth_number));
+  const surfaces = [...new Set((data.surfaces as string[] | undefined) ?? [])];
+  if (surfaces.some((s) => !validSurfaces.has(s as never))) throw badRequest('errors.surface_not_on_tooth');
+
+  let encounter_id: string | null = null;
+  if (data.encounter_id) {
+    const encounter = await repo.findEncounterForLink(data.encounter_id as string, tooth.dental_chart.patient_id);
+    if (!encounter || encounter.status !== 'in_progress') throw badRequest('errors.encounter_not_linkable');
+    encounter_id = encounter.id;
+  }
+
+  const created = await repo.createCondition({
+    tooth_record_id: toothId,
+    encounter_id,
+    condition: data.condition as never,
+    severity: data.severity as never,
+    surfaces,
+    description: (data.description as string | undefined) ?? null,
+  });
+  await repo.touchChart(tooth.dental_chart_id);
+  return created;
+};
+
+export const updateConditionStatus = async (id: string, body: Record<string, unknown>, actor: Actor) => {
+  const condition = await repo.findConditionScoped(id, actor.organization_id);
+  if (!condition) throw notFound('errors.tooth_condition_not_found');
+  assertPatientWritable(condition.tooth_record.dental_chart.patient);
+  const data = pick(body, ['surfaces', 'severity', 'description', 'status']);
+
+  if (data.surfaces !== undefined) {
+    const validSurfaces = new Set(surfacesFor(condition.tooth_record.tooth_number));
+    const surfaces = [...new Set(data.surfaces as string[])];
+    if (surfaces.some((s) => !validSurfaces.has(s as never))) throw badRequest('errors.surface_not_on_tooth');
+    data.surfaces = surfaces;
+  }
+
+  if (data.status !== undefined && data.status !== condition.status) {
+    const allowed = CONDITION_TRANSITIONS[condition.status as ToothConditionStatus];
+    if (!allowed.includes(data.status as ToothConditionStatus)) {
+      throw new AppError(409, 'errors.invalid_transition', { from: condition.status, to: data.status });
+    }
+  }
+
+  const enteringTreated = data.status === 'treated' && condition.status !== 'treated';
+  const leavingTreated = condition.status === 'treated' && data.status !== undefined && data.status !== 'treated';
+
+  const updated = await repo.updateCondition(id, {
+    ...(data.surfaces !== undefined ? { surfaces: data.surfaces as string[] } : {}),
+    ...(data.severity !== undefined ? { severity: data.severity as never } : {}),
+    ...(data.description !== undefined ? { description: data.description as string | null } : {}),
+    ...(data.status !== undefined ? { status: data.status as never } : {}),
+    ...(enteringTreated ? { resolved_at: new Date() } : {}),
+    ...(leavingTreated ? { resolved_at: null } : {}),
+  });
+  await repo.touchChart(condition.tooth_record.dental_chart_id);
+  return updated;
+};
+
+export const listToothProcedureHistory = async (toothId: string, actor: Actor) => {
+  const tooth = await loadToothScoped(toothId, actor);
+  const rows = await repo.listToothProcedures(tooth.id);
+  return rows.map(serializeToothProcedure);
+};
+
+// ---- clinical hooks (research R6/R7/R8) --------------------------------------------------------------
+
+/** Before-hook: throws propagate and abort the procedure write — nothing has been persisted yet. */
+export const validateBeforeProcedureSave = async (ctx: BeforeProcedureSaveContext) => {
+  const { tooth_number, tooth_surface, dental, encounter, actor } = ctx;
+
+  if (tooth_number != null) {
+    const valid = new Set(surfacesFor(tooth_number));
+    if (tooth_surface.some((s) => !valid.has(s as never))) throw badRequest('errors.surface_not_on_tooth');
+  }
+
+  const resolves = (dental?.resolves_condition_ids as string[] | undefined) ?? [];
+  if (resolves.length === 0) return;
+
+  const patient = await repo.findPatient(encounter.patient_id, actor.organization_id);
+  if (patient && patient.status !== 'active') throw conflict('errors.patient_inactive');
+
+  if (tooth_number == null) throw validationError([{ field: 'dental.resolves_condition_ids', key: 'errors.condition_not_resolvable' }]);
+  const chart = await repo.findChartByPatient(encounter.patient_id);
+  const tooth = chart ? await repo.findToothByChartAndNumber(chart.id, tooth_number) : null;
+  if (!tooth) throw validationError([{ field: 'dental.resolves_condition_ids', key: 'errors.condition_not_resolvable' }]);
+
+  const found = await repo.findConditionsForResolve(resolves, tooth.id);
+  if (found.length !== resolves.length) throw validationError([{ field: 'dental.resolves_condition_ids', key: 'errors.condition_not_resolvable' }]);
+};
+
+/** After-hook: runs against the already-committed procedure; reconciles the tooth_procedures row
+ * idempotently by `procedure_id` (research R6). Never throws — errors are logged by the runner. */
+export const reconcileProcedure = async (ctx: ProcedureSavedContext) => {
+  const { actor, encounter, procedure, dental } = ctx;
+
+  if (procedure.tooth_number == null) {
+    await repo.softRemoveToothProcedure(procedure.id);
+    return;
+  }
+
+  const { chart } = await ensureChart(encounter.patient_id, actor, { source: 'hook', reason: `procedure:${procedure.id}` });
+  const tooth = await repo.ensureToothRecord(chart.id, procedure.tooth_number);
+  const existing = await repo.findToothProcedureByProcedure(procedure.id);
+
+  const row = await repo.upsertToothProcedure(procedure.id, tooth.id, {
+    surfaces: dedupeSurfaces(procedure.tooth_surface),
+    material: (dental?.material as string | undefined) ?? null,
+    shade: (dental?.shade as string | undefined) ?? null,
+    notes: (dental?.notes as string | undefined) ?? null,
+    performed_at: procedure.performed_at,
+  });
+
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    action: existing ? 'update' : 'create',
+    entity_type: 'tooth_procedure',
+    entity_id: row.id,
+    description: `procedure:${procedure.id}`,
+  });
+
+  const resolves = (dental?.resolves_condition_ids as string[] | undefined) ?? [];
+  if (resolves.length > 0) {
+    const found = await repo.findConditionsForResolve(resolves, tooth.id);
+    if (found.length > 0) {
+      const now = new Date();
+      await repo.resolveConditions(found.map((c) => c.id), now);
+      for (const condition of found) {
+        await auditService.record({
+          organization_id: actor.organization_id,
+          branch_id: actor.branch_id,
+          user_id: actor.id,
+          action: 'update',
+          entity_type: 'tooth_condition',
+          entity_id: condition.id,
+          description: `procedure:${procedure.id}`,
+        });
+      }
+    }
+  }
+
+  await repo.touchChart(chart.id);
+};

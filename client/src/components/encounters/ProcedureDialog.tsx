@@ -2,25 +2,31 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
+import * as dentalApi from '../../api/dental';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
 
 export interface ProcedureDialogProps {
   open: boolean;
   encounterId: string;
+  patientId: string;
   procedure: encountersApi.Procedure | null;
   onClose: () => void;
   onSaved: (procedure: encountersApi.Procedure) => void;
 }
 
 /** Spec §9 rule 6: pick a service to snapshot name/price (overridable) or go fully custom. */
-export function ProcedureDialog({ open, encounterId, procedure, onClose, onSaved }: ProcedureDialogProps) {
+export function ProcedureDialog({ open, encounterId, patientId, procedure, onClose, onSaved }: ProcedureDialogProps) {
   const { t } = useTranslation();
+  const { can } = usePermissions();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
   const [services, setServices] = useState<servicesApi.Service[]>([]);
+  const [teeth, setTeeth] = useState<dentalApi.Tooth[]>([]);
   const [draft, setDraft] = useState({
     service_id: '', name: '', description: '', tooth_number: '', tooth_surface: [] as string[], quantity: 1, unit_price: '', discount: '0', notes: '',
+    material: '', shade: '', resolves_condition_ids: [] as string[],
   });
 
   useEffect(() => {
@@ -35,11 +41,36 @@ export function ProcedureDialog({ open, encounterId, procedure, onClose, onSaved
             service_id: procedure.service_id ?? '', name: procedure.name, description: procedure.description ?? '',
             tooth_number: procedure.tooth_number != null ? String(procedure.tooth_number) : '', tooth_surface: procedure.tooth_surface ?? [],
             quantity: procedure.quantity, unit_price: procedure.unit_price, discount: procedure.discount, notes: procedure.notes ?? '',
+            material: procedure.dental?.material ?? '', shade: procedure.dental?.shade ?? '', resolves_condition_ids: [],
           }
-        : { service_id: '', name: '', description: '', tooth_number: '', tooth_surface: [], quantity: 1, unit_price: '', discount: '0', notes: '' }
+        : {
+            service_id: '', name: '', description: '', tooth_number: '', tooth_surface: [], quantity: 1, unit_price: '', discount: '0', notes: '',
+            material: '', shade: '', resolves_condition_ids: [],
+          }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [procedure, open]);
+
+  const canResolveConditions = open && can('dental_chart', 'write') && draft.tooth_number !== '';
+
+  useEffect(() => {
+    if (!canResolveConditions) {
+      setTeeth([]);
+      return;
+    }
+    dentalApi
+      .getChart(patientId)
+      .then((chart) => (chart ? dentalApi.listTeeth(chart.id) : []))
+      .then(setTeeth)
+      .catch(() => setTeeth([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canResolveConditions, patientId]);
+
+  const selectedTooth = teeth.find((tooth) => String(tooth.tooth_number) === draft.tooth_number);
+  const resolvableConditions = selectedTooth?.conditions.filter((c) => c.status !== 'treated') ?? [];
+
+  const toggleResolveCondition = (id: string) =>
+    setDraft((d) => ({ ...d, resolves_condition_ids: d.resolves_condition_ids.includes(id) ? d.resolves_condition_ids.filter((x) => x !== id) : [...d.resolves_condition_ids, id] }));
 
   const total = useMemo(() => {
     const subtotal = (Number(draft.unit_price) || 0) * (Number(draft.quantity) || 0);
@@ -60,6 +91,7 @@ export function ProcedureDialog({ open, encounterId, procedure, onClose, onSaved
     setSaving(true);
     form.reset();
     try {
+      const hasDental = draft.tooth_number !== '' && (draft.material || draft.shade || draft.resolves_condition_ids.length > 0);
       const input: encountersApi.ProcedureInput = {
         service_id: draft.service_id || undefined,
         name: draft.name || undefined,
@@ -70,6 +102,15 @@ export function ProcedureDialog({ open, encounterId, procedure, onClose, onSaved
         unit_price: draft.unit_price,
         discount: draft.discount,
         notes: draft.notes || undefined,
+        ...(hasDental
+          ? {
+              dental: {
+                material: draft.material || undefined,
+                shade: draft.shade || undefined,
+                resolves_condition_ids: draft.resolves_condition_ids.length ? draft.resolves_condition_ids : undefined,
+              },
+            }
+          : {}),
       };
       const saved = procedure ? await encountersApi.updateProcedure(procedure.id, input) : await encountersApi.addProcedure(encounterId, input);
       onSaved(saved);
@@ -117,6 +158,27 @@ export function ProcedureDialog({ open, encounterId, procedure, onClose, onSaved
             ))}
           </div>
         </div>
+        {draft.tooth_number !== '' && (
+          <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
+            <Input name="material" label={t('dental.procedure_fields.material')} value={draft.material} onChange={(e) => setDraft({ ...draft, material: e.target.value })} />
+            <Input name="shade" dir="ltr" label={t('dental.procedure_fields.shade')} value={draft.shade} onChange={(e) => setDraft({ ...draft, shade: e.target.value })} />
+          </div>
+        )}
+        {canResolveConditions && resolvableConditions.length > 0 && (
+          <div>
+            <p className="mb-ds-1 text-sm font-medium text-text">{t('dental.procedure_fields.resolves_conditions')}</p>
+            <div className="flex flex-col gap-ds-2">
+              {resolvableConditions.map((c) => (
+                <Checkbox
+                  key={c.id}
+                  label={`${t(`dental.condition_type.${c.condition}`)} (${t(`dental.condition_status.${c.status}`)})`}
+                  checked={draft.resolves_condition_ids.includes(c.id)}
+                  onChange={() => toggleResolveCondition(c.id)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
         <Textarea name="description" label={t('encounter.procedure.description')} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} rows={2} />
         <Textarea name="notes" label={t('encounter.procedure.notes')} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={2} />
         <p className="text-md font-semibold text-text" data-testid="procedure-total">

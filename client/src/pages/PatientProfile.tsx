@@ -6,6 +6,7 @@ import * as patientsApi from '../api/patients';
 import * as encountersApi from '../api/encounters';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
+import DentalChartSection from '../components/dental/DentalChartSection';
 import {
   Alert,
   Avatar,
@@ -260,6 +261,12 @@ export default function PatientProfile() {
           </DetailCard>
         </div>
       </div>
+
+      {can('dental_chart', 'read') && (
+        <div className="mt-ds-6">
+          <DentalChartSection patientId={patient.id} />
+        </div>
+      )}
     </div>
   );
 }

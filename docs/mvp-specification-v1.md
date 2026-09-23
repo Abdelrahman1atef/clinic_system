@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.0
+> **Document Version:** 1.1 (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -1003,6 +1003,12 @@ PUT    /api/v1/procedures/:id                          # Update procedure
 | shade              | String    | Optional             | Shade code                         |
 | notes              | Text      | Optional             |                                    |
 | performed_at       | Timestamp | Auto                 |                                    |
+| deleted_at         | Timestamp | Optional             | Set when the linked procedure's tooth number is cleared (soft delete; *v1.1*) |
+
+> *v1.1 (feature 010)*: exactly one `ToothProcedure` per `procedure_id` (unique). Material, shade and
+> notes are captured on the encounter procedure write as an optional `dental` object
+> (`{ material, shade, notes, resolves_condition_ids }`) on `POST /encounters/:id/procedures` and
+> `PUT /procedures/:id`; the listed conditions become `treated` (rule 5).
 
 ### Dental-Specific Constants
 
@@ -1014,6 +1020,11 @@ Child (Deciduous):  A-T  (Universal) / 51-85 (FDI)
 ```
 
 MVP uses Universal numbering with optional FDI mapping.
+
+> *v1.1 (feature 010) — storage of `ToothRecord.tooth_number` (Integer)*: permanent teeth are stored as
+> Universal 1–32; deciduous teeth, whose Universal labels A–T cannot be stored in an integer column,
+> are stored as their FDI numbers 51–55, 61–65, 71–75, 81–85 (the "51–85 child" range above) and
+> displayed as A–T in Universal mode. No other values are valid.
 
 #### Tooth Surfaces
 

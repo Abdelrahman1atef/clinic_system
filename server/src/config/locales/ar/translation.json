@@ -67,7 +67,14 @@
     "encounter_empty": "سجّل الشكوى أو ملاحظة أو تشخيصًا أو إجراءً واحدًا على الأقل قبل الإكمال",
     "providers_only": "هذا الإجراء متاح لمقدمي الخدمة فقط",
     "discount_exceeds_total": "لا يمكن أن يتجاوز الخصم إجمالي الإجراء",
-    "invalid_encounter_transition": "لا يمكن التحول من {{from}} إلى {{to}}"
+    "invalid_encounter_transition": "لا يمكن التحول من {{from}} إلى {{to}}",
+    "dental_chart_not_found": "لا يوجد مخطط أسنان لهذا المريض بعد",
+    "dental_chart_exists": "يوجد بالفعل مخطط أسنان لهذا المريض",
+    "tooth_not_found": "سجل السن غير موجود",
+    "tooth_condition_not_found": "حالة السن غير موجودة",
+    "surface_not_on_tooth": "هذا السطح غير موجود على السن المحدد",
+    "encounter_not_linkable": "لا يمكن ربط هذه الزيارة (يجب أن تخص نفس المريض وتكون قيد التنفيذ)",
+    "condition_not_resolvable": "لا يمكن حل هذه الحالة (يجب أن تخص هذا السن وألا تكون معالجة بالفعل)"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -120,7 +127,12 @@
     "diagnosis_removed": "تم حذف التشخيص",
     "procedure_added": "تمت إضافة الإجراء",
     "procedure_updated": "تم تحديث الإجراء",
-    "schedule_updated": "تم حفظ الجدول"
+    "schedule_updated": "تم حفظ الجدول",
+    "dental_chart_created": "تم إنشاء مخطط الأسنان",
+    "dental_chart_updated": "تم تحديث مخطط الأسنان",
+    "tooth_updated": "تم تحديث السن",
+    "condition_added": "تمت إضافة الحالة",
+    "condition_updated": "تم تحديث الحالة"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -247,7 +259,14 @@
     "discount": "الخصم",
     "tooth_number": "رقم السن",
     "tooth_surface": "سطح السن",
-    "severity": "الشدة"
+    "severity": "الشدة",
+    "chart_type": "نوع المخطط",
+    "condition": "الحالة",
+    "surfaces": "الأسطح",
+    "encounter_id": "الزيارة",
+    "material": "المادة",
+    "shade": "درجة اللون",
+    "resolves_condition_ids": "الحالات المُعالجة"
   },
   "mail": {
     "reset_subject": "إعادة تعيين كلمة المرور",
