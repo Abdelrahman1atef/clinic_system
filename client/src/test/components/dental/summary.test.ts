@@ -1,6 +1,29 @@
 import { describe, it, expect } from 'vitest';
 import { summarizeChart } from '../../../components/dental/summary';
-import { adultTeeth, conditionFor } from './fixtures';
+import { adultTeeth, conditionFor, workFor } from './fixtures';
+
+describe('summarizeChart — existing work (FR-038)', () => {
+  it('counts teeth per drawn kind, most frequent first, with the missing-tooth rule', () => {
+    const teeth = adultTeeth({
+      3: { procedures: [workFor('crown'), workFor('root_canal')] },
+      14: { procedures: [workFor('filling', ['M'], 'a'), workFor('filling', ['O'], 'b')] },
+      19: { procedures: [workFor('crown')] },
+      2: { status: 'missing', procedures: [workFor('filling', ['O'])] },
+      30: { status: 'missing', procedures: [workFor('bridge_pontic')] },
+      8: { procedures: [workFor('other')] },
+    });
+    expect(summarizeChart(teeth).by_kind).toEqual([
+      { kind: 'crown', teeth: 2 },
+      { kind: 'filling', teeth: 1 },
+      { kind: 'root_canal', teeth: 1 },
+      { kind: 'bridge_pontic', teeth: 1 },
+    ]);
+  });
+
+  it('is empty for a chart without work', () => {
+    expect(summarizeChart(adultTeeth()).by_kind).toEqual([]);
+  });
+});
 
 describe('summarizeChart (FR-027)', () => {
   it('counts teeth by status and open findings by type (spec US6 example)', () => {

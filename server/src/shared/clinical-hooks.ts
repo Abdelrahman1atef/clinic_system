@@ -19,6 +19,8 @@ export interface EncounterContext {
 
 export interface ProcedureContext {
   id: string;
+  service_id: string | null;
+  status: string;
   tooth_number: number | null;
   tooth_surface: string[];
   performed_at: Date;

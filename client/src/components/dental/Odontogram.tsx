@@ -5,6 +5,7 @@ import { cn } from '../ui';
 import { toothLabel, type LabelMode, type ToothSurface } from './teeth';
 import { ARCH_HEIGHT, ARCH_WIDTH, CROWNS, type CrownShape, type Point } from './toothShapes';
 import { CROWN_BY_SLOT, ZONES, placementOf, pointOn, round, severityForSurface, toothSeverity, type Severity } from './geometry';
+import { bridgeConnectors, workOf } from './work';
 
 export type { LabelMode };
 
@@ -53,6 +54,18 @@ const crossFor = (crown: CrownShape) => {
   ];
 };
 
+/** Existing-work shapes in the crown's own frame (research R32): a ring just outside the outline and a
+ * veneer arc along the buccal (cheek) edge — both follow the quadrant mirror like the zones do. */
+const ringTransform = (crown: CrownShape) =>
+  `translate(${crown.center.x} ${crown.center.y}) scale(1.14) translate(${-crown.center.x} ${-crown.center.y})`;
+const veneerArc = (crown: CrownShape) => {
+  const r = crown.radius;
+  const from = pointOn(crown, -0.7 * r, 0.95 * r);
+  const control = pointOn(crown, 0, 1.2 * r);
+  const to = pointOn(crown, 0.7 * r, 0.95 * r);
+  return `M ${from.x} ${from.y} Q ${control.x} ${control.y} ${to.x} ${to.y}`;
+};
+
 interface CrownProps {
   tooth: Tooth;
   crown: CrownShape;
@@ -67,7 +80,9 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
   const { t } = useTranslation();
   const statusLabel = t(`dental.tooth_status.${tooth.status}`);
   const severity = toothSeverity(tooth.conditions);
-  const missing = tooth.status === 'missing';
+  const work = workOf(tooth);
+  // A pontic stands in for the missing tooth: drawn solid, without the missing cross (contract odontogram-work.md).
+  const missing = tooth.status === 'missing' && !work.pontic;
   const dashed = missing || tooth.status === 'impacted' || tooth.status === 'unerupted';
   const implant = tooth.status === 'implant';
 
@@ -87,7 +102,8 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
       : 'fill-primary-soft opacity-0 group-hover:opacity-100';
 
   const zones = ZONES.get(crown.slot)!;
-  const coloured = missing
+  const fillSurfaces: ToothSurface[] = work.fill && work.fill !== 'whole' ? [...work.fill].filter((surface) => surface in zones) : [];
+  const coloured = tooth.status === 'missing'
     ? []
     : (tooth.valid_surfaces as ToothSurface[])
         .map((surface) => [surface, severityForSurface(tooth.conditions, surface)] as const)
@@ -96,7 +112,8 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
   const openConditions = tooth.conditions
     .filter((c) => c.status !== 'treated')
     .map((c) => `${t(`dental.condition_type.${c.condition}`)}${c.surfaces.length ? ` (${c.surfaces.join(', ')})` : ''}`);
-  const tooltip = [t('dental.tooth_panel.title', { label }), statusLabel, ...openConditions].join(' · ');
+  const workLabels = work.kinds.map((kind) => t(`dental.procedure_kind.${kind}`));
+  const tooltip = [t('dental.tooth_panel.title', { label }), statusLabel, ...openConditions, ...workLabels].join(' · ');
 
   const handleKey = (e: KeyboardEvent<SVGGElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -121,8 +138,16 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
       onKeyDown={handleKey}
     >
       <title>{tooltip}</title>
-      <path d={crown.outline} className="fill-surface" />
+      <path d={crown.outline} className={work.pontic ? 'fill-accent-soft' : 'fill-surface'} data-work={work.pontic ? 'pontic' : undefined} />
       <path d={crown.shade} className={cn('transition-opacity duration-fast ease-ds', shadeClass)} />
+      {work.fill === 'whole' && <path d={crown.outline} data-work="fill" data-fill-surface="whole" opacity={0.55} className="fill-accent" />}
+      {fillSurfaces.length > 0 && (
+        <g clipPath={`url(#${clipId})`}>
+          {fillSurfaces.map((surface) => (
+            <polygon key={surface} data-work="fill" data-fill-surface={surface} points={zones[surface]} opacity={0.55} className="fill-accent" />
+          ))}
+        </g>
+      )}
       {coloured.length > 0 && (
         <g clipPath={`url(#${clipId})`}>
           {coloured.map(([surface, sev]) => (
@@ -141,11 +166,14 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
       {crown.highlights.map((d) => (
         <path key={d} d={d} className={cn('fill-none transition-colors duration-fast ease-ds', lineClass)} strokeWidth={selected ? 1.75 : 1.25} strokeLinecap="round" strokeLinejoin="round" />
       ))}
+      {work.ring && <path d={crown.outline} data-work="ring" transform={ringTransform(crown)} className="fill-none stroke-accent" strokeWidth={2} />}
+      {work.veneer && <path d={veneerArc(crown)} data-work="veneer" className="fill-none stroke-accent" strokeWidth={3} strokeLinecap="round" />}
+      {work.pulp && <circle data-work="pulp" cx={crown.center.x} cy={crown.center.y} r={5} className="fill-surface stroke-accent" strokeWidth={2} />}
       {missing &&
         crossFor(crown).map(([from, to]) => (
           <line key={`${from.x}-${from.y}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} className="stroke-text-secondary" strokeWidth={3} strokeLinecap="round" />
         ))}
-      {tooth.procedure_count > 0 && (
+      {work.generic && (
         <circle data-marker="procedure" cx={crown.center.x} cy={crown.center.y} r={5.5} className="fill-primary stroke-surface" strokeWidth={2} />
       )}
     </g>
@@ -155,18 +183,25 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
 function Legend() {
   const { t } = useTranslation();
   const items = [
-    { key: 'active', swatch: 'rounded-sm bg-danger', label: t('dental.condition_status.active') },
-    { key: 'monitoring', swatch: 'rounded-sm bg-warning', label: t('dental.condition_status.monitoring') },
-    { key: 'procedure', swatch: 'rounded-full bg-primary', label: t('dental.legend.procedure') },
-    { key: 'implant', swatch: 'rounded-sm border border-info bg-info-bg', label: t('dental.tooth_status.implant') },
-    { key: 'missing', swatch: 'rounded-sm border border-dashed border-text-faint opacity-60', label: t('dental.tooth_status.missing') },
-    { key: 'dashed', swatch: 'rounded-sm border-2 border-dashed border-text-faint', label: `${t('dental.tooth_status.impacted')} / ${t('dental.tooth_status.unerupted')}` },
+    { key: 'active', swatch: 'h-3 w-3 rounded-sm bg-danger', label: t('dental.condition_status.active') },
+    { key: 'monitoring', swatch: 'h-3 w-3 rounded-sm bg-warning', label: t('dental.condition_status.monitoring') },
+    { key: 'procedure', swatch: 'h-3 w-3 rounded-full bg-primary', label: t('dental.legend.procedure') },
+    { key: 'implant', swatch: 'h-3 w-3 rounded-sm border border-info bg-info-bg', label: t('dental.tooth_status.implant') },
+    { key: 'missing', swatch: 'h-3 w-3 rounded-sm border border-dashed border-text-faint opacity-60', label: t('dental.tooth_status.missing') },
+    { key: 'dashed', swatch: 'h-3 w-3 rounded-sm border-2 border-dashed border-text-faint', label: `${t('dental.tooth_status.impacted')} / ${t('dental.tooth_status.unerupted')}` },
+    // Existing work (010 amendment B, contract odontogram-work.md).
+    { key: 'restoration', swatch: 'h-3 w-3 rounded-sm bg-accent opacity-60', label: t('dental.legend.restoration') },
+    { key: 'crown', swatch: 'h-3 w-3 rounded-full border-2 border-accent', label: t('dental.legend.crown') },
+    { key: 'veneer', swatch: 'h-3 w-3 rounded-t-full border-t-2 border-accent', label: t('dental.legend.veneer') },
+    { key: 'pulp', swatch: 'h-2 w-2 rounded-full border-2 border-accent', label: t('dental.legend.pulp') },
+    { key: 'pontic', swatch: 'h-3 w-3 rounded-sm border border-accent bg-accent-soft', label: t('dental.legend.pontic') },
+    { key: 'bridge', swatch: 'h-1 w-4 rounded-full bg-accent', label: t('dental.legend.bridge') },
   ];
   return (
     <ul className="flex flex-wrap justify-center gap-x-ds-4 gap-y-ds-1 text-sm text-text-secondary" aria-label={t('dental.legend.title')}>
       {items.map((item) => (
-        <li key={item.key} className="flex items-center gap-ds-1">
-          <span aria-hidden="true" className={cn('inline-block h-3 w-3 shrink-0', item.swatch)} />
+        <li key={item.key} className="flex items-center gap-ds-1" data-legend={item.key}>
+          <span aria-hidden="true" className={cn('inline-block shrink-0', item.swatch)} />
           {item.label}
         </li>
       ))}
@@ -219,6 +254,22 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode }: Odo
 
   const innerTeeth = placed.some((p) => p.inner);
 
+  // Bridge connectors: neighbouring crowns touch, so a bar under them would be hidden — draw a short bar
+  // across the contact point instead (the middle half of the segment between the two crown centres).
+  const centreOf = new Map(
+    placed.map(({ tooth, quadrant, crown, inner }) => {
+      const centre = mirror(crown.center, quadrant, height);
+      return [tooth.id, inner ? toInner(centre) : centre] as const;
+    }),
+  );
+  const connectors = bridgeConnectors(placed.map((p) => p.tooth)).flatMap(([a, b]) => {
+    const p = centreOf.get(a.id);
+    const q = centreOf.get(b.id);
+    if (!p || !q) return [];
+    const at = (k: number): Point => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
+    return [{ key: `${a.fdi}-${b.fdi}`, from: at(0.25), to: at(0.75) }];
+  });
+
   return (
     <div dir="ltr" className="flex w-full flex-col items-center gap-ds-3" data-testid="odontogram">
       <svg
@@ -244,6 +295,19 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode }: Odo
 
         {renderRing(false)}
         {innerTeeth && <g transform={INNER_TRANSFORM}>{renderRing(true)}</g>}
+        {connectors.map(({ key, from, to }) => (
+          <line
+            key={key}
+            data-connector={key}
+            x1={round(from.x)}
+            y1={round(from.y)}
+            x2={round(to.x)}
+            y2={round(to.y)}
+            className="pointer-events-none stroke-accent"
+            strokeWidth={5}
+            strokeLinecap="round"
+          />
+        ))}
 
         {placed.map(({ tooth, quadrant, crown, inner }) => {
           const anchor = inner ? toInner(mirror(crown.innerLabel, quadrant, height)) : mirror(crown.label, quadrant, height);

@@ -268,7 +268,8 @@
     "material": "المادة",
     "shade": "درجة اللون",
     "resolves_condition_ids": "الحالات المُعالجة",
-    "tooth_ids": "الأسنان"
+    "tooth_ids": "الأسنان",
+    "kind": "نوع الإجراء"
   },
   "mail": {
     "reset_subject": "إعادة تعيين كلمة المرور",

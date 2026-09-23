@@ -349,3 +349,146 @@ Only ideas are adopted: Palmer labels, whole-mouth summary, selection filters, c
   `Odontogram.test.tsx` (multi-select via ctrl-click/ctrl-Enter, several `aria-pressed`); new
   `DentalChartSection.test.tsx` (filters, selection card, bulk dialog payload, label-mode Select
   persistence); `ConditionDialog.test.tsx` bulk mode.
+
+# Amendment B — procedure kinds drawn on the chart (FR-032–FR-040, MVP spec v1.2)
+
+Source: MVP spec v1.2 (§10 Dental Procedure Kinds, `ToothProcedure.kind`, `dental.kind`, rules 7–8;
+§12 `Service.dental_kind`), already on `master`. Planned work on the chart (§11 rule 11) stays with 011.
+
+## R26 — Kind storage (FR-032)
+
+- **Decision**: Prisma enum `DentalProcedureKind` with the 13 v1.2 values in spec order; column
+  `tooth_procedures.kind DentalProcedureKind NOT NULL DEFAULT 'other'` and nullable
+  `services.dental_kind DentalProcedureKind`. Constants `DENTAL_PROCEDURE_KINDS` in
+  `dental.constants.ts` (server) and in `components/dental/work.ts` (client, same order).
+- **Rationale**: typed enum per constitution VI; the kind belongs to the tooth entry as §10 says (a
+  procedure without a tooth has none); NOT NULL + default keeps every existing row valid.
+- **Alternatives**: a `kind` column on `procedures` — rejected (not in §10; meaningless without a tooth);
+  free-text — rejected (drawing and rule 8 need a closed set).
+
+## R27 — Kind derivation and the `dental` object (FR-033)
+
+- **Decision**: in `reconcileProcedure`, `kind = dental.kind ?? existing?.kind ?? serviceKind ?? 'other'`,
+  where `existing` is the procedure's tooth-procedure row (also when soft-removed — restoring keeps its
+  kind) and `serviceKind` is `services.dental_kind` of `procedure.service_id` (new
+  `repo.findServiceKind`). `ProcedureContext` gains `service_id` and `status` so the dental module never
+  reads the procedures table itself.
+- **Keep-when-absent**: when the request carries no `dental` object at all, the stored `kind`,
+  `material`, `shade` and `notes` are kept (today they are overwritten with null — e.g. a status-only
+  `PUT /procedures/:id { status: 'cancelled' }` wipes material/shade). When `dental` is present,
+  material/shade/notes keep their v1.1 meaning (absent key → null) and `kind` is optional (absent →
+  keep/derive as above).
+- **Client**: the procedure dialog always sends `dental` (with `kind`) whenever a tooth number is set,
+  so clearing material/shade from the form still works.
+- **Alternatives**: re-derive the kind from the service on every save — rejected (overwrites the doctor's
+  choice on unrelated edits); require `dental.kind` — rejected (breaks API clients and the §10 fallback).
+
+## R28 — Extraction / implant status rule (FR-039, §10 rule 8)
+
+- **Decision**: after the upsert, the entry has **landed** when there was no row before, the row was
+  soft-removed, its tooth changed, or its kind changed. If it landed, the procedure is not `cancelled`
+  and `STATUS_BY_KIND[kind]` exists (`extraction → missing`, `implant → implant`), and the tooth's
+  status differs, then `repo.updateTooth(tooth.id, { status })` and `auditService.record({ action:
+  'update', entity_type: 'tooth_record', entity_id: tooth.id, description: 'procedure:<id>', changes:
+  { status: { before, after } } })`; the chart is touched as for every reconcile.
+- **Why "landed"**: re-saving an extraction to fix its notes must not flip a tooth the dentist has
+  since corrected by hand (spec: never reverted automatically, and never re-applied by unrelated edits).
+- **No revert**: cancelling, re-kinding or moving never restores the old status (mirrors rule 5).
+- **Authorisation**: part of the procedure write (provider-only per 009); no `dental_chart:write` check
+  (FR-039) — unlike `resolves_condition_ids`, the doctor is recording a performed act, not editing the chart.
+- **Inactive patient**: applied as well (edge case: the procedure was performed on an already-open encounter).
+- **Alternatives**: apply in the before-hook — rejected (would change the tooth before the procedure
+  commits); a DB trigger — rejected (audit trail and layering).
+
+## R29 — Service catalogue and seed (FR-034)
+
+- **Decision**: `GET /services` items gain `dental_kind` (kind or `null`); no write route (013).
+  `scripts/seed.ts` `DEFAULT_SERVICES` gain `dental_kind`: *Dental cleaning (scaling)* → scaling,
+  *Composite filling* → filling, both *Root canal treatment* → root_canal, *Tooth extraction (simple)* and
+  *Surgical extraction* → extraction, *Consultation* / *Periapical X-ray* → none; new services *Porcelain
+  crown* (crown, 90 min, 1500.00), *Bridge unit* (bridge_abutment, 90 min, 1400.00), *Dental implant*
+  (implant, 120 min, 5000.00), *Fissure sealant* (sealant, 15 min, 150.00). Existing rows found by
+  name get `dental_kind` only when it is null (idempotent, never overwrites, never duplicates).
+- **Rationale**: pre-fill needs catalogue data before 013 exists; name matching is how the seed already
+  finds its services.
+
+## R30 — Migration and back-fill (FR-040)
+
+- **Decision**: `<ts>_dental_procedure_kinds/migration.sql` generated by `prisma migrate dev
+  --create-only`, then hand-extended with two data steps:
+  1. `UPDATE services SET dental_kind = … WHERE dental_kind IS NULL AND name IN (…)` — the R29 mapping
+     for the default services already present on existing databases;
+  2. `UPDATE tooth_procedures tp SET kind = s.dental_kind FROM procedures p JOIN services s ON
+     s.id = p.service_id WHERE tp.procedure_id = p.id AND s.dental_kind IS NOT NULL AND tp.kind = 'other'`.
+  No tooth status is touched (FR-040). Fresh databases: both steps are no-ops and the seed sets kinds.
+- **Verification**: `prisma migrate diff` against the shadow DB (no drift), row counts before/after on
+  the dev DB, and P-00001's existing *Composite filling* on tooth 14 reads `filling`.
+- **Alternatives**: back-fill in the seed — rejected (seed is optional in production; the data fix
+  belongs to the schema change that introduces it).
+
+## R31 — Teeth payload and history (FR-036)
+
+- **Decision**: `listTeeth` includes `procedures: { where: { deleted_at: null, procedure: { status:
+  { not: 'cancelled' } } }, select: { id, kind, surfaces }, orderBy: { performed_at: 'asc' } }`;
+  `procedure_count` becomes `procedures.length` (same meaning, `_count` dropped). History items and the
+  procedure response's `dental` object gain `kind`.
+- **Alternatives**: a separate `/dental-charts/:id/work` endpoint — rejected (a second fetch for data the
+  teeth list already joins; §10 lists no such endpoint).
+
+## R32 — Drawing existing work (FR-037, contract odontogram-work.md)
+
+- **Decision**: pure `workOf(tooth)` in `components/dental/work.ts` folds `tooth.procedures` into
+  `{ fill: Set<surface> | 'whole' | null, ring, veneer, pulp, pontic, bridge, generic, kinds }`, applying
+  the missing-tooth rule (missing → only `pontic`/`bridge` and the pontic's `ring`); `ring` ← crown,
+  implant, bridge_abutment **and** bridge_pontic (MVP §10); `generic` only when the tooth has work but
+  no drawn kind. `Crown` draws, in the crown's own frame (so every quadrant mirror orients it):
+  restoration fill = the surface zones (`ZONES`) clipped to the outline, `fill-accent` at 0.55 opacity,
+  **under** the condition zones; ring = the outline scaled ×1.14 about the centre, `stroke-accent`;
+  veneer = a quadratic arc along the buccal edge (`pointOn(±0.7r, 0.95r)` via `pointOn(0, 1.2r)`),
+  `stroke-accent` width 3; pulp = a hollow circle r 5 at the centre, `stroke-accent`; pontic = the
+  outline filled `fill-accent-soft` + `stroke-accent`, no missing cross, full opacity, plus the ring; `generic` keeps
+  today's `fill-primary` dot.
+- **Connectors**: `bridgeConnectors(teeth)` pairs anatomically adjacent teeth of the same arch and ring
+  (upper: 1-8…1-1 then 2-1…2-8; lower: 4-8…4-1 then 3-1…3-8; deciduous positions 1–5 likewise) when
+  both carry a bridge kind; drawn at arch level **on top of** the crowns as a round-capped `stroke-accent`
+  bar (width 5, `pointer-events-none`) over the middle half of the segment between the two centres
+  (`mirror`/`toInner` as for labels). The first design drew a full line *under* the crowns, but
+  neighbouring crowns touch, so it was invisible — found in the quickstart walk-through.
+- **Tooltip / legend**: the `<title>` appends the tooth's kinds in kind order (`dental.procedure_kind.*`);
+  the legend adds restoration, crown, veneer, root canal, pontic and bridge swatches (token utilities).
+- **Colour**: `accent` (slate) — distinct from danger/warning (findings), primary (selection/generic
+  marker) and info (implant status); the conventional grey of restorations.
+- **Alternatives**: side/root view for canals — rejected (occlusal chart only, spec assumption);
+  `procedure_count` marker kept for everything — rejected (FR-037).
+
+## R33 — Procedure dialog (FR-035)
+
+- **Decision**: draft gains `kind` (new: `other`; edit: `procedure.dental?.kind ?? 'other'`); choosing a
+  service sets `kind = service.dental_kind ?? 'other'` alongside name/price; a kit `Select`
+  (`dental.procedure_fields.kind`, 13 options in kind order) sits with material/shade once a **valid**
+  tooth is entered; a one-line hint appears for extraction ("the tooth will be marked missing") and
+  implant. Submit sends `dental: { kind, material, shade, resolves_condition_ids }` whenever a tooth
+  number is set.
+
+## R34 — Summary by kind (FR-038)
+
+- **Decision**: `summarizeChart` adds `by_kind: { kind, teeth }[]` over `DRAWN_KINDS` (filling, sealant,
+  inlay_onlay, crown, veneer, root_canal, post_core, implant, bridge_abutment, bridge_pontic) using
+  `workOf` (so the missing-tooth rule matches the drawing), counting teeth, sorted by count then kind
+  order; `DentalSummary` shows an *Existing work* row of `Badge` chips (`dental.summary.no_work` when empty).
+
+## R35 — Tests
+
+- Server `tests/dental/procedure-kinds.test.ts`: `dental.kind` stored; service kind used when omitted;
+  `other` fallback; edit without kind keeps it, with kind replaces it; status-only cancel keeps
+  kind/material/shade; invalid kind 400; teeth list `procedures` excludes cancelled and cleared entries;
+  history and procedure response carry `kind`; `GET /services` returns `dental_kind`.
+- Server `tests/dental/status-rule.test.ts`: extraction → missing with one `update tooth_record` audit
+  entry (before/after); implant from missing → implant; already missing → no entry; move to another
+  tooth updates only the new tooth; re-kind other → extraction applies; cancel does not revert; a
+  notes-only re-save after a manual status reset does not re-apply; other kinds never change status.
+- Client `work.test.ts`: every kind's flags, whole-tooth fill, missing rule, generic marker rule,
+  connectors (same quadrant, across the midline, never across arches or dentitions, gap breaks).
+  `Odontogram.test.tsx`: `data-work` layers per kind, connector count, legend entries, tooltip kinds.
+  `summary.test.ts`: `by_kind`. `Encounter.test.tsx`: kind pre-filled from the service, sent as
+  `dental.kind`, hint for extraction. `DentalChartSection.test.tsx`: summary shows existing work.

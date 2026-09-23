@@ -697,7 +697,13 @@
     "patient_left": "يسار",
     "legend": {
       "title": "دليل المخطط",
-      "procedure": "تم تسجيل إجراء"
+      "procedure": "تم تسجيل إجراء",
+      "restoration": "حشوة / ترميم",
+      "crown": "تاج",
+      "veneer": "قشرة",
+      "pulp": "علاج العصب",
+      "pontic": "سن جسر معلّق",
+      "bridge": "جسر"
     },
     "label_mode": {
       "universal": "عالمي",
@@ -731,7 +737,8 @@
       "provider": "مقدم الخدمة",
       "surfaces": "الأسطح",
       "material": "المادة",
-      "shade": "درجة اللون"
+      "shade": "درجة اللون",
+      "kind": "النوع"
     },
     "surface_picker": {
       "whole_tooth": "السن كاملة",
@@ -760,7 +767,25 @@
     "procedure_fields": {
       "material": "المادة",
       "shade": "درجة اللون",
-      "resolves_conditions": "الحالات المُعالجة"
+      "resolves_conditions": "الحالات المُعالجة",
+      "kind": "نوع العمل",
+      "kind_hint_extraction": "عند الحفظ يُسجَّل السن كمفقود.",
+      "kind_hint_implant": "عند الحفظ يُسجَّل السن كزرعة."
+    },
+    "procedure_kind": {
+      "filling": "حشوة",
+      "sealant": "سادّ الشقوق",
+      "crown": "تاج",
+      "veneer": "قشرة تجميلية",
+      "inlay_onlay": "حشوة مصبوبة (إنلاي/أونلاي)",
+      "root_canal": "علاج العصب",
+      "post_core": "وتد وقلب",
+      "extraction": "خلع",
+      "implant": "زرعة",
+      "bridge_abutment": "دعامة جسر",
+      "bridge_pontic": "سن جسر معلّق",
+      "scaling": "إزالة الجير",
+      "other": "أخرى"
     },
     "summary": {
       "title": "ملخص المخطط",
@@ -771,7 +796,9 @@
       "teeth_with_open": "أسنان بها حالات مفتوحة",
       "open_by_type": "الحالات المفتوحة",
       "no_open": "لا توجد حالات مفتوحة",
-      "type_count": "{{label}} · {{count}}"
+      "type_count": "{{label}} · {{count}}",
+      "existing_work": "الأعمال المنجزة",
+      "no_work": "لا توجد أعمال مسجلة"
     },
     "filters": {
       "label": "تحديد سريع",

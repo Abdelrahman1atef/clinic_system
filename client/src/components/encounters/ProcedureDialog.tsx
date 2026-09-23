@@ -8,6 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
 import SurfacePicker from '../dental/SurfacePicker';
 import { isValidToothNumber, surfacesFor } from '../dental/teeth';
+import { DENTAL_PROCEDURE_KINDS } from '../dental/work';
 
 export interface ProcedureDialogProps {
   open: boolean;
@@ -28,7 +29,7 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
   const [teeth, setTeeth] = useState<dentalApi.Tooth[]>([]);
   const [draft, setDraft] = useState({
     service_id: '', name: '', description: '', tooth_number: '', tooth_surface: [] as string[], quantity: 1, unit_price: '', discount: '0', notes: '',
-    material: '', shade: '', resolves_condition_ids: [] as string[],
+    kind: 'other' as dentalApi.DentalProcedureKind, material: '', shade: '', resolves_condition_ids: [] as string[],
   });
 
   useEffect(() => {
@@ -43,11 +44,11 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
             service_id: procedure.service_id ?? '', name: procedure.name, description: procedure.description ?? '',
             tooth_number: procedure.tooth_number != null ? String(procedure.tooth_number) : '', tooth_surface: procedure.tooth_surface ?? [],
             quantity: procedure.quantity, unit_price: procedure.unit_price, discount: procedure.discount, notes: procedure.notes ?? '',
-            material: procedure.dental?.material ?? '', shade: procedure.dental?.shade ?? '', resolves_condition_ids: [],
+            kind: procedure.dental?.kind ?? 'other', material: procedure.dental?.material ?? '', shade: procedure.dental?.shade ?? '', resolves_condition_ids: [],
           }
         : {
             service_id: '', name: '', description: '', tooth_number: '', tooth_surface: [], quantity: 1, unit_price: '', discount: '0', notes: '',
-            material: '', shade: '', resolves_condition_ids: [],
+            kind: 'other', material: '', shade: '', resolves_condition_ids: [],
           }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -82,7 +83,13 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
 
   const pickService = (id: string) => {
     const service = services.find((s) => s.id === id);
-    setDraft((d) => ({ ...d, service_id: id, name: service ? service.name : d.name, unit_price: service ? service.price : d.unit_price }));
+    setDraft((d) => ({
+      ...d,
+      service_id: id,
+      name: service ? service.name : d.name,
+      unit_price: service ? service.price : d.unit_price,
+      kind: service ? (service.dental_kind ?? 'other') : d.kind,
+    }));
   };
 
   const toothNumber = Number(draft.tooth_number);
@@ -102,7 +109,8 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
     setSaving(true);
     form.reset();
     try {
-      const hasDental = draft.tooth_number !== '' && (draft.material || draft.shade || draft.resolves_condition_ids.length > 0);
+      // Always sent with a tooth: the server keeps stored dental fields when `dental` is absent (research R27).
+      const hasDental = draft.tooth_number !== '';
       const input: encountersApi.ProcedureInput = {
         service_id: draft.service_id || undefined,
         name: draft.name || undefined,
@@ -116,6 +124,7 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
         ...(hasDental
           ? {
               dental: {
+                kind: draft.kind,
                 material: draft.material || undefined,
                 shade: draft.shade || undefined,
                 resolves_condition_ids: draft.resolves_condition_ids.length ? draft.resolves_condition_ids : undefined,
@@ -170,6 +179,23 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
             label={t('encounter.procedure.tooth_surface')}
             error={form.fieldErrors.tooth_surface}
           />
+        )}
+        {validTooth && (
+          <div>
+            <Select
+              name="kind"
+              label={t('dental.procedure_fields.kind')}
+              value={draft.kind}
+              error={form.fieldErrors['dental.kind']}
+              onChange={(e) => setDraft({ ...draft, kind: e.target.value as dentalApi.DentalProcedureKind })}
+              options={DENTAL_PROCEDURE_KINDS.map((kind) => ({ value: kind, label: t(`dental.procedure_kind.${kind}`) }))}
+            />
+            {(draft.kind === 'extraction' || draft.kind === 'implant') && (
+              <p className="mt-ds-1 text-sm text-text-secondary" data-testid="procedure-kind-hint">
+                {t(`dental.procedure_fields.kind_hint_${draft.kind}`)}
+              </p>
+            )}
+          </div>
         )}
         {draft.tooth_number !== '' && (
           <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">

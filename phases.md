@@ -59,7 +59,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [X] Dental Chart UI (Odontogram) — SVG odontogram (32 permanent / 20 deciduous), Universal/FDI toggle, patient profile section + encounter modal, tooth-drawing surface picker + condition edit (feature 010)
 - [X] Tooth conditions & procedures — status/condition state machines, encounter-linked diagnosis, procedures reconcile a `tooth_procedures` row and resolve conditions via *Resolves conditions* (feature 010)
   - [X] 010 amendment A (MVP spec v1.2) — Palmer labels, whole-mouth summary, multi-select + bulk conditions (`POST /dental-charts/:id/conditions/bulk`), 11 new condition types (feature 010, 2026-09-23)
-  - [ ] 010 amendment B — procedure kinds drawn on the odontogram, extraction/implant status rules (next)
+  - [X] 010 amendment B (MVP spec v1.2) — procedure kinds on tooth procedures and services, existing work drawn on the odontogram (fills, crown rings, veneers, pulp marks, pontics, bridge connectors), extraction → missing / implant → implant (feature 010, 2026-09-23)
 - [ ] Treatment Plan CRUD
 - [ ] Treatment phases & planned procedures
 - [ ] Treatment plan state machine

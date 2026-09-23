@@ -99,7 +99,7 @@ describe('<PatientProfile>', () => {
 
   const toothWithCondition: dentalApi.Tooth = {
     id: 't14', dental_chart_id: 'chart1', tooth_number: 14, status: 'present', notes: null, dentition: 'permanent', type: 'molar',
-    universal_label: '14', fdi: 26, valid_surfaces: ['M', 'D', 'B', 'L', 'O'], procedure_count: 0,
+    universal_label: '14', fdi: 26, valid_surfaces: ['M', 'D', 'B', 'L', 'O'], procedures: [], procedure_count: 0,
     conditions: [{
       id: 'c1', tooth_record_id: 't14', encounter_id: null, condition: 'caries', surfaces: ['M', 'O'], severity: 'moderate',
       description: null, status: 'active', diagnosed_at: '2026-09-23T10:00:00.000Z', resolved_at: null, encounter: null,

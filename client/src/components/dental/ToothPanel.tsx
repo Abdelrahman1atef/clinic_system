@@ -167,6 +167,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
                 <TableRow>
                   <TableHeaderCell>{t('dental.procedure_columns.date')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.procedure_columns.name')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.procedure_columns.kind')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.procedure_columns.status')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.procedure_columns.encounter')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.procedure_columns.provider')}</TableHeaderCell>
@@ -180,6 +181,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
                   <TableRow key={p.id}>
                     <TableCell>{dateFmt(p.performed_at)}</TableCell>
                     <TableCell>{p.procedure.name}</TableCell>
+                    <TableCell>{t(`dental.procedure_kind.${p.kind}`)}</TableCell>
                     <TableCell><Badge variant={procedureBadgeVariant(p.procedure.status)}>{t(`encounter.procedure.status_${p.procedure.status}`)}</Badge></TableCell>
                     <TableCell>{p.procedure.encounter?.encounter_number ?? '—'}</TableCell>
                     <TableCell>{p.procedure.provider ? `${p.procedure.provider.first_name} ${p.procedure.provider.last_name}` : '—'}</TableCell>

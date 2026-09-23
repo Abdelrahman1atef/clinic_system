@@ -100,7 +100,7 @@ server/src/
   shared/teeth.ts                    # tooth numbering/anatomy: Universal 1-32 permanent, FDI 51-85 deciduous, surfacesFor, dedupeSurfaces
   shared/clinical-hooks.ts           # plugin seam between the 009 clinical engine and feature modules (dental registers here, no reverse import)
   utils/response.ts                  # successResponse / createdResponse / errorResponse (the only res.json)
-server/prisma/schema.prisma          # 24 models (snake_case plural via @@map) + 26 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs, branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types)
+server/prisma/schema.prisma          # 24 models (snake_case plural via @@map) + 27 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs, branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types, dental_procedure_kinds)
 server/scripts/{seed.ts,copy-locales.cjs}
 server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay), audit/ + auth/ + appointments/ + encounters/ + dental/ (need Redis, REDIS_DB=1), locales/, config/, setup/
 
@@ -116,7 +116,8 @@ client/src/
   components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog (+ Start visit), ProviderScheduleDialog (kit-only feature components)
   components/encounters/             # DiagnosisDialog, ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set)
   components/dental/                 # teeth.ts (mirrors shared/teeth.ts; toothLabel Universal/FDI/Palmer), geometry.ts (zones, region filters), summary.ts, toothShapes.ts (react-odontogram crowns, MIT — generated),
-                                     # Odontogram (occlusal arch, per-surface overlays, Ctrl/Cmd multi-select), ToothPanel, ConditionDialog (single/edit/bulk), SelectionCard, DentalSummary,
+                                     # work.ts (existing work by procedure kind: workOf, bridgeConnectors),
+                                     # Odontogram (occlusal arch, per-surface overlays, existing-work layers + bridge connectors, Ctrl/Cmd multi-select), ToothPanel, ConditionDialog (single/edit/bulk), SelectionCard, DentalSummary,
                                      # ChartSettingsDialog, DentalChartSection (patient-profile section + encounter modal; label mode in localStorage, region quick-select)
   hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20)

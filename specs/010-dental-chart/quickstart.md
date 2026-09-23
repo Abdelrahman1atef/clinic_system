@@ -82,3 +82,34 @@ Prerequisites as above; run `npm run prisma:deploy` (or `prisma:migrate`) in `se
 18. **New condition types (FR-031)** — *Add condition* lists pulpitis, pulp necrosis, periapical lesion,
     root caries, attrition, abrasion, abfraction, calculus, discoloration, resorption, retained root, in
     English and Arabic; saving *Abfraction* on surface B of tooth 12 colours B.
+
+## Amendment B — procedure kinds drawn on the chart (FR-032–FR-040)
+
+Prerequisites as above; in `server/` run `npm run prisma:deploy` (applies
+`<ts>_dental_procedure_kinds`) and `npm run seed` (kinds on the default services + 4 new services).
+Contracts: [endpoints § Amendment B](./contracts/endpoints.md), [odontogram-work.md](./contracts/odontogram-work.md).
+
+19. **Back-fill and catalogue (FR-034, FR-040)** — `GET /services` lists `dental_kind` (composite filling
+    → `filling`, consultation → `null`) and the four new services; re-running the seed adds no
+    duplicates. A tooth procedure recorded *before* the migration with the composite-filling service now
+    reads kind *Filling* in the tooth history, and no tooth status changed.
+20. **Kind picker (FR-033, FR-035)** — open visit → *Add procedure*: no kind picker until a valid tooth is
+    typed; pick *Composite filling*, tooth 14 → kind *Filling*; switch to *Porcelain crown* → *Crown*;
+    back to *Composite filling*, surfaces M+O, save → tooth 14's history shows *Filling*. Edit the
+    procedure's notes only → kind unchanged.
+21. **Drawing (FR-037)** — record *Porcelain crown* on 3, *Root canal treatment (molar)* on 19, a custom
+    procedure with kind *Veneer* on 8; open *Dental chart*: 14 shows grey M+O fill under any red caries,
+    3 a ring, 19 a pulp circle, 8 a buccal arc; hover 3 → tooltip ends with *Crown*; legend lists the
+    new styles; a tooth with only a *Consultation*-type procedure (kind *Other*) keeps the blue dot.
+22. **Bridge (FR-037)** — tooth 30 missing; record *Bridge unit* on 29 (abutment), on 30 with kind
+    *Bridge pontic*, on 31 (abutment) → connectors 29–30 and 30–31, pontic drawn solid on 30 without the
+    cross; 28 is not joined; nothing joins 16 and 17 (different arches).
+23. **Extraction / implant (FR-039)** — record *Tooth extraction (simple)* on 2 → tooth 2 missing, Audit
+    log shows `update tooth_record` with status present → missing; `PUT /procedures/:id
+    { "status": "cancelled" }` → tooth 2 stays missing and the procedure's material/shade/kind are kept;
+    set tooth 2 back to present by hand, edit that extraction's notes → it stays present. Record
+    *Dental implant* on 2 → status implant, ring drawn. A filling never changes a status.
+24. **Summary (FR-038)** — the summary's *Existing work* row matches the teeth (e.g. *Filling · 1*,
+    *Crown · 1*, *Root canal · 1*, *Veneer · 1*, *Bridge abutment · 2*, *Bridge pontic · 1*, *Implant · 1*).
+25. **Arabic** — kind names, picker, hints, legend and summary translated; the drawing, connectors and
+    labels are not mirrored.

@@ -1,5 +1,8 @@
 import { PERMANENT_TEETH, TEETH, surfacesFor } from '../../../components/dental/teeth';
-import type { Tooth, ToothCondition } from '../../../api/dental';
+import type { DentalProcedureKind, Tooth, ToothCondition, ToothWorkItem } from '../../../api/dental';
+
+/** One item of a tooth's existing work (amendment B). */
+export const workFor = (kind: DentalProcedureKind, surfaces: string[] = [], id = `w-${kind}-${surfaces.join('')}`): ToothWorkItem => ({ id, kind, surfaces });
 
 /** Shared builders for the dental tests (amendment A). */
 export const toothFor = (number: number, overrides: Partial<Tooth> = {}): Tooth => {
@@ -16,6 +19,7 @@ export const toothFor = (number: number, overrides: Partial<Tooth> = {}): Tooth 
     fdi: info.fdi,
     valid_surfaces: surfacesFor(number),
     conditions: [],
+    procedures: [],
     procedure_count: 0,
     ...overrides,
   };

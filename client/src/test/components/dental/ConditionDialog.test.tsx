@@ -19,6 +19,7 @@ const tooth: dentalApi.Tooth = {
   fdi: 26,
   valid_surfaces: surfacesFor(14),
   conditions: [],
+  procedures: [],
   procedure_count: 0,
 };
 

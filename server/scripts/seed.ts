@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
+import type { DentalProcedureKind } from '@prisma/client';
 
 dotenv.config();
 
@@ -58,20 +59,29 @@ async function main() {
     create: { user_id: user.id, role_id: owner.id },
   });
 
-  // Spec §9 research R9: default dental catalogue so procedures have something to pick from before 013.
-  const DEFAULT_SERVICES: { name: string; duration: number; price: number }[] = [
+  // Spec §9 research R9: default dental catalogue so procedures have something to pick from before 013;
+  // 010 amendment B (R29): each dental service carries the kind that pre-fills procedures.
+  const DEFAULT_SERVICES: { name: string; duration: number; price: number; dental_kind?: DentalProcedureKind }[] = [
     { name: 'Consultation', duration: 20, price: 100 },
-    { name: 'Dental cleaning (scaling)', duration: 30, price: 200 },
-    { name: 'Composite filling', duration: 45, price: 350 },
-    { name: 'Root canal treatment (anterior)', duration: 60, price: 900 },
-    { name: 'Root canal treatment (molar)', duration: 90, price: 1200 },
-    { name: 'Tooth extraction (simple)', duration: 30, price: 250 },
-    { name: 'Surgical extraction', duration: 60, price: 600 },
+    { name: 'Dental cleaning (scaling)', duration: 30, price: 200, dental_kind: 'scaling' },
+    { name: 'Composite filling', duration: 45, price: 350, dental_kind: 'filling' },
+    { name: 'Root canal treatment (anterior)', duration: 60, price: 900, dental_kind: 'root_canal' },
+    { name: 'Root canal treatment (molar)', duration: 90, price: 1200, dental_kind: 'root_canal' },
+    { name: 'Tooth extraction (simple)', duration: 30, price: 250, dental_kind: 'extraction' },
+    { name: 'Surgical extraction', duration: 60, price: 600, dental_kind: 'extraction' },
     { name: 'Periapical X-ray', duration: 10, price: 80 },
+    { name: 'Porcelain crown', duration: 90, price: 1500, dental_kind: 'crown' },
+    { name: 'Bridge unit', duration: 90, price: 1400, dental_kind: 'bridge_abutment' },
+    { name: 'Dental implant', duration: 120, price: 5000, dental_kind: 'implant' },
+    { name: 'Fissure sealant', duration: 15, price: 150, dental_kind: 'sealant' },
   ];
   for (const svc of DEFAULT_SERVICES) {
     const existing = await prisma.service.findFirst({ where: { branch_id: branch.id, name: svc.name } });
-    if (!existing) await prisma.service.create({ data: { branch_id: branch.id, name: svc.name, duration: svc.duration, price: svc.price } });
+    if (!existing) {
+      await prisma.service.create({ data: { branch_id: branch.id, ...svc } });
+    } else if (svc.dental_kind && !existing.dental_kind) {
+      await prisma.service.update({ where: { id: existing.id }, data: { dental_kind: svc.dental_kind } });
+    }
   }
 
   const roles = await prisma.role.count({ where: { organization_id: org.id, is_system: true } });

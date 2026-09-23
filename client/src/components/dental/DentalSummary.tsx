@@ -31,6 +31,23 @@ export function DentalSummary({ teeth }: { teeth: Tooth[] }) {
           )
         }
       />
+      <DetailRow
+        full
+        label={t('dental.summary.existing_work')}
+        value={
+          summary.by_kind.length === 0 ? (
+            <span className="text-text-secondary">{t('dental.summary.no_work')}</span>
+          ) : (
+            <ul className="flex flex-wrap gap-ds-2" data-testid="summary-by-kind">
+              {summary.by_kind.map(({ kind, teeth: count }) => (
+                <li key={kind}>
+                  <Badge variant="secondary">{t('dental.summary.type_count', { label: t(`dental.procedure_kind.${kind}`), count })}</Badge>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      />
     </DetailCard>
   );
 }
