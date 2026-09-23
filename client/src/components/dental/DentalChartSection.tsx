@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as dentalApi from '../../api/dental';
 import { isApiError } from '../../api/client';
@@ -48,6 +48,13 @@ export function DentalChartSection({ patientId, encounterId }: DentalChartSectio
   const [labelMode, setLabelMode] = useState<LabelMode>(readLabelMode);
   const [conditionDialogOpen, setConditionDialogOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  const selectTooth = (tooth: dentalApi.Tooth) => {
+    setSelectedToothId(tooth.id);
+    // The arch is tall; bring the detail panel into view once it has rendered.
+    requestAnimationFrame(() => panelRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }));
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -134,10 +141,12 @@ export function DentalChartSection({ patientId, encounterId }: DentalChartSectio
     >
       {!canWrite && <p className="mb-ds-3 text-md text-text-secondary">{t('dental.read_only_notice')}</p>}
 
-      <Odontogram teeth={teeth} selectedToothId={selectedToothId} onSelect={(tooth) => setSelectedToothId(tooth.id)} labelMode={labelMode} />
+      <Odontogram teeth={teeth} selectedToothId={selectedToothId} onSelect={selectTooth} labelMode={labelMode} />
+
+      {!selectedTooth && <p className="mt-ds-4 text-center text-md text-text-secondary">{t('dental.select_hint')}</p>}
 
       {selectedTooth && (
-        <div className="mt-ds-5">
+        <div className="mt-ds-5" ref={panelRef}>
           <ToothPanel
             tooth={selectedTooth}
             canWrite={canWrite}

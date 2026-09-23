@@ -20,7 +20,8 @@ const conditionBadgeVariant = (status: dentalApi.ToothConditionStatus) => (statu
 const procedureBadgeVariant = (status: string) => (status === 'cancelled' ? 'secondary' : 'success');
 
 export function ToothPanel({ tooth, canWrite, onUpdated, onAddCondition }: ToothPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
   const { show } = useToast();
   const form = useFieldErrors();
   const [status, setStatus] = useState(tooth.status);
@@ -129,7 +130,7 @@ export function ToothPanel({ tooth, canWrite, onUpdated, onAddCondition }: Tooth
                         <Badge variant={conditionBadgeVariant(c.status)}>{t(`dental.condition_status.${c.status}`)}</Badge>
                       )}
                     </TableCell>
-                    <TableCell>{new Date(c.diagnosed_at).toLocaleDateString()}</TableCell>
+                    <TableCell>{dateFmt(c.diagnosed_at)}</TableCell>
                     <TableCell>{c.encounter ? t('dental.tooth_panel.encounter', { number: c.encounter.encounter_number }) : '—'}</TableCell>
                   </TableRow>
                 ))}
@@ -160,9 +161,9 @@ export function ToothPanel({ tooth, canWrite, onUpdated, onAddCondition }: Tooth
               <TableBody>
                 {procedures.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell>{new Date(p.performed_at).toLocaleDateString()}</TableCell>
+                    <TableCell>{dateFmt(p.performed_at)}</TableCell>
                     <TableCell>{p.procedure.name}</TableCell>
-                    <TableCell><Badge variant={procedureBadgeVariant(p.procedure.status)}>{p.procedure.status}</Badge></TableCell>
+                    <TableCell><Badge variant={procedureBadgeVariant(p.procedure.status)}>{t(`encounter.procedure.status_${p.procedure.status}`)}</Badge></TableCell>
                     <TableCell>{p.procedure.encounter?.encounter_number ?? '—'}</TableCell>
                     <TableCell>{p.procedure.provider ? `${p.procedure.provider.first_name} ${p.procedure.provider.last_name}` : '—'}</TableCell>
                     <TableCell>{p.surfaces.join(', ') || '—'}</TableCell>

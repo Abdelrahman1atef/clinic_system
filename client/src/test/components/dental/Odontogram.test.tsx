@@ -3,61 +3,124 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from '../../../i18n';
 import Odontogram from '../../../components/dental/Odontogram';
-import { PERMANENT_TEETH, DECIDUOUS_TEETH } from '../../../components/dental/teeth';
-import type { Tooth } from '../../../api/dental';
+import { PERMANENT_TEETH, DECIDUOUS_TEETH, TEETH, surfacesFor } from '../../../components/dental/teeth';
+import type { Tooth, ToothCondition } from '../../../api/dental';
 
-const toothFrom = (id: string, number: number, overrides: Partial<Tooth> = {}): Tooth => ({
-  id,
-  dental_chart_id: 'chart1',
-  tooth_number: number,
-  status: 'present',
-  notes: null,
-  dentition: number <= 32 ? 'permanent' : 'deciduous',
-  type: 'incisor',
-  universal_label: String(number),
-  fdi: number,
-  valid_surfaces: ['M', 'O', 'D', 'B', 'L'],
-  conditions: [],
-  procedure_count: 0,
+const toothFor = (number: number, overrides: Partial<Tooth> = {}): Tooth => {
+  const info = TEETH.get(number)!;
+  return {
+    id: `t${number}`,
+    dental_chart_id: 'chart1',
+    tooth_number: number,
+    status: 'present',
+    notes: null,
+    dentition: info.dentition,
+    type: info.type,
+    universal_label: info.universal_label,
+    fdi: info.fdi,
+    valid_surfaces: surfacesFor(number),
+    conditions: [],
+    procedure_count: 0,
+    ...overrides,
+  };
+};
+
+const condition = (overrides: Partial<ToothCondition>): ToothCondition => ({
+  id: 'c1',
+  tooth_record_id: 't14',
+  encounter_id: null,
+  condition: 'caries',
+  surfaces: [],
+  severity: 'moderate',
+  description: null,
+  status: 'active',
+  diagnosed_at: '2026-09-23T10:00:00.000Z',
+  resolved_at: null,
+  encounter: null,
   ...overrides,
 });
 
+const adult = () => PERMANENT_TEETH.map((info) => toothFor(info.number));
+const child = () => DECIDUOUS_TEETH.map((info) => toothFor(info.number));
+const renderChart = (teeth: Tooth[], props: Partial<Parameters<typeof Odontogram>[0]> = {}) =>
+  render(<Odontogram teeth={teeth} selectedToothId={null} onSelect={() => {}} labelMode="universal" {...props} />);
+const toothButton = (container: HTMLElement, number: number) => container.querySelector(`g[data-tooth-number="${number}"]`) as SVGGElement;
+
 describe('<Odontogram>', () => {
-  it('renders 32 teeth for an adult chart with Universal labels', () => {
-    const teeth = PERMANENT_TEETH.map((info) => toothFrom(`t${info.number}`, info.number, { universal_label: info.universal_label }));
-    render(<Odontogram teeth={teeth} selectedToothId={null} onSelect={() => {}} labelMode="universal" />);
+  it('renders the 32 permanent crowns with Universal labels', () => {
+    renderChart(adult());
     expect(screen.getAllByRole('button')).toHaveLength(32);
     expect(screen.getByText('1')).toBeInTheDocument();
     expect(screen.getByText('32')).toBeInTheDocument();
   });
 
-  it('renders 20 teeth for a child chart', () => {
-    const teeth = DECIDUOUS_TEETH.map((info) => toothFrom(`t${info.number}`, info.number, { universal_label: info.universal_label }));
-    render(<Odontogram teeth={teeth} selectedToothId={null} onSelect={() => {}} labelMode="universal" />);
+  it('renders the 20 deciduous crowns of a child chart', () => {
+    renderChart(child());
     expect(screen.getAllByRole('button')).toHaveLength(20);
+    expect(screen.getByText('A')).toBeInTheDocument();
+    expect(screen.getByText('T')).toBeInTheDocument();
   });
 
-  it('keyboard Enter selects a tooth', async () => {
+  it('draws both dentitions on a mixed chart', () => {
+    renderChart([...adult(), ...child()]);
+    expect(screen.getAllByRole('button')).toHaveLength(52);
+  });
+
+  it('relabels in FDI mode', () => {
+    renderChart(adult(), { labelMode: 'fdi' });
+    expect(screen.getByText('18')).toBeInTheDocument();
+    expect(screen.getByText('48')).toBeInTheDocument();
+    expect(screen.queryByText('1')).not.toBeInTheDocument();
+  });
+
+  it('selects a tooth with the keyboard', async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    const teeth = [toothFrom('t1', 1)];
-    render(<Odontogram teeth={teeth} selectedToothId={null} onSelect={onSelect} labelMode="universal" />);
-    const button = screen.getByRole('button');
-    button.focus();
+    const { container } = renderChart([toothFor(1)], { onSelect });
+    toothButton(container, 1).focus();
     await user.keyboard('{Enter}');
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }));
   });
 
-  it('gives a missing tooth the missing status in its aria label', () => {
-    const teeth = [toothFrom('t1', 1, { status: 'missing' })];
-    render(<Odontogram teeth={teeth} selectedToothId={null} onSelect={() => {}} labelMode="universal" />);
-    expect(screen.getByRole('button')).toHaveAttribute('aria-label', expect.stringContaining('Missing'));
+  it('marks the selected tooth as pressed', () => {
+    const { container } = renderChart(adult(), { selectedToothId: 't14' });
+    expect(toothButton(container, 14)).toHaveAttribute('aria-pressed', 'true');
+    expect(toothButton(container, 13)).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('keeps the SVG root dir="ltr" even when the i18n language is ar', async () => {
+  it('announces a missing tooth and crosses it out', () => {
+    const { container } = renderChart([toothFor(30, { status: 'missing' })]);
+    expect(screen.getByRole('button')).toHaveAttribute('aria-label', expect.stringContaining('Missing'));
+    expect(toothButton(container, 30).querySelectorAll('line')).toHaveLength(2);
+  });
+
+  it('colours exactly the surfaces of an active condition (caries on M and O)', () => {
+    const { container } = renderChart([toothFor(14, { conditions: [condition({ surfaces: ['M', 'O'] })] })]);
+    const coloured = Array.from(toothButton(container, 14).querySelectorAll('[data-surface]'));
+    expect(coloured.map((el) => el.getAttribute('data-surface')).sort()).toEqual(['M', 'O']);
+    coloured.forEach((el) => expect(el.getAttribute('class')).toContain('fill-danger'));
+  });
+
+  it('colours the whole tooth for a condition without surfaces, and ignores treated ones', () => {
+    const { container } = renderChart([
+      toothFor(8, { conditions: [condition({ status: 'monitoring', surfaces: [] })] }),
+      toothFor(9, { conditions: [condition({ status: 'treated', surfaces: ['M'] })] }),
+    ]);
+    const tooth8 = Array.from(toothButton(container, 8).querySelectorAll('[data-surface]'));
+    expect(tooth8.map((el) => el.getAttribute('data-surface')).sort()).toEqual([...surfacesFor(8)].sort());
+    tooth8.forEach((el) => expect(el.getAttribute('class')).toContain('fill-warning'));
+    expect(toothButton(container, 9).querySelectorAll('[data-surface]')).toHaveLength(0);
+  });
+
+  it('shows a marker on teeth with recorded procedures', () => {
+    const { container } = renderChart([toothFor(19, { procedure_count: 2 }), toothFor(20)]);
+    expect(toothButton(container, 19).querySelector('[data-marker="procedure"]')).not.toBeNull();
+    expect(toothButton(container, 20).querySelector('[data-marker="procedure"]')).toBeNull();
+  });
+
+  it('keeps the chart left-to-right when the app language is Arabic', async () => {
     await i18n.changeLanguage('ar');
-    const teeth = [toothFrom('t1', 1)];
-    render(<Odontogram teeth={teeth} selectedToothId={null} onSelect={() => {}} labelMode="universal" />);
+    renderChart([toothFor(1)]);
     expect(screen.getByTestId('odontogram')).toHaveAttribute('dir', 'ltr');
     await i18n.changeLanguage('en');
   });

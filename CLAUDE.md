@@ -115,7 +115,7 @@ client/src/
   components/RequirePermission.tsx   # route guard → /dashboard when the grant is missing
   components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog (+ Start visit), ProviderScheduleDialog (kit-only feature components)
   components/encounters/             # DiagnosisDialog, ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set)
-  components/dental/                 # teeth.ts (mirrors shared/teeth.ts), Odontogram (SVG, keyboard-accessible), ToothPanel, ConditionDialog,
+  components/dental/                 # teeth.ts (mirrors shared/teeth.ts), toothShapes.ts (react-odontogram crowns, MIT — generated), Odontogram (occlusal arch, per-surface overlays), ToothPanel, ConditionDialog,
                                      # ChartSettingsDialog, DentalChartSection (patient-profile section + encounter modal; Universal/FDI toggle in localStorage)
   hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20)

@@ -1,7 +1,9 @@
+import { useId, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Tooth, ToothStatus } from '../../api/dental';
-import { PERMANENT_TEETH, DECIDUOUS_TEETH, type ToothSurface } from './teeth';
-import { shapeForPosition } from './toothShapes';
+import type { Tooth } from '../../api/dental';
+import { cn } from '../ui';
+import type { ToothSurface } from './teeth';
+import { ARCH_HEIGHT, ARCH_WIDTH, CROWNS, type CrownShape, type Point } from './toothShapes';
 
 export type LabelMode = 'universal' | 'fdi';
 
@@ -12,58 +14,138 @@ export interface OdontogramProps {
   labelMode: LabelMode;
 }
 
-const SURFACE_SEVERITY_RANK: Record<string, number> = { active: 2, monitoring: 1, treated: 0 };
+type Severity = 'active' | 'monitoring';
+const RANK: Record<Severity, number> = { active: 2, monitoring: 1 };
 
-/** Most severe *active-or-monitoring* condition covering a surface (empty surfaces list = whole tooth). */
-const severityForSurface = (tooth: Tooth, surface: ToothSurface): 'active' | 'monitoring' | null => {
-  let best: 'active' | 'monitoring' | null = null;
-  let bestRank = -1;
+/** Most severe open (active/monitoring) condition covering a surface; an empty surface list means the whole tooth. */
+const severityForSurface = (tooth: Tooth, surface: ToothSurface): Severity | null => {
+  let best: Severity | null = null;
   for (const c of tooth.conditions) {
     if (c.status === 'treated') continue;
-    const covers = c.surfaces.length === 0 || c.surfaces.includes(surface);
-    if (!covers) continue;
-    const rank = SURFACE_SEVERITY_RANK[c.status] ?? 0;
-    if (rank > bestRank) {
-      bestRank = rank;
-      best = c.status as 'active' | 'monitoring';
-    }
+    if (c.surfaces.length > 0 && !c.surfaces.includes(surface)) continue;
+    const severity = c.status as Severity;
+    if (!best || RANK[severity] > RANK[best]) best = severity;
   }
   return best;
 };
 
-const fillFor = (severity: 'active' | 'monitoring' | null) =>
-  severity === 'active' ? 'fill-danger' : severity === 'monitoring' ? 'fill-warning' : 'fill-surface';
+const toothSeverity = (tooth: Tooth): Severity | null =>
+  tooth.conditions.reduce<Severity | null>((best, c) => {
+    if (c.status === 'treated') return best;
+    const severity = c.status as Severity;
+    return !best || RANK[severity] > RANK[best] ? severity : best;
+  }, null);
 
-const STATUS_GLYPH: Partial<Record<ToothStatus, string>> = { missing: '×', implant: 'I', impacted: '◆', unerupted: '…' };
+/** Stored numbers carry their FDI code: quadrant 1–4 (deciduous 5–8 map onto 1–4) and slot 1–8 from the midline. */
+const placementOf = (tooth: Tooth) => {
+  const q = Math.floor(tooth.fdi / 10);
+  return { quadrant: q > 4 ? q - 4 : q, slot: tooth.fdi % 10 };
+};
 
-/** Anatomical tooth crown (adapted from react-odontogram, MIT — see toothShapes.ts), centred at the
- * origin and rotated to sit radially on the arch: B toward the crown tip (outward), L toward the root
- * (inward), M/D to the sides, O/I in the middle. The real crown outline clips the surface fills. */
-function ToothGlyph({
-  tooth, mirrored, selected, onSelect, rotation, positionFromMidline, isDeciduous,
-}: {
-  tooth: Tooth; mirrored: boolean; selected: boolean; onSelect: () => void; rotation: number; positionFromMidline: number; isDeciduous: boolean;
-}) {
+const QUADRANTS = [1, 2, 3, 4] as const;
+
+/** Quadrant 1 is drawn as-is; the others are its mirror images (patient's right on the viewer's left).
+ * `height` is the arch height: the lower quadrants are reflected across its midline. */
+const quadrantTransform = (quadrant: number, height: number) =>
+  ({
+    1: undefined,
+    2: `scale(-1, 1) translate(${-ARCH_WIDTH}, 0)`,
+    3: `scale(-1, -1) translate(${-ARCH_WIDTH}, ${-height})`,
+    4: `scale(1, -1) translate(0, ${-height})`,
+  })[quadrant];
+const mirror = (p: Point, quadrant: number, height: number): Point => ({
+  x: quadrant === 2 || quadrant === 3 ? ARCH_WIDTH - p.x : p.x,
+  y: quadrant === 3 || quadrant === 4 ? height - p.y : p.y,
+});
+
+/** A deciduous-only chart uses the five front slots, so the arches are drawn closer together. */
+const CHILD_ARCH_HEIGHT = 2 * Math.max(...CROWNS.filter((c) => c.slot <= 5).map((c) => c.bounds.y + c.bounds.height)) + 90;
+
+/** Deciduous teeth on a mixed-dentition chart sit on an inner ring, scaled toward the centre. */
+const INNER_SCALE = 0.6;
+const CENTER: Point = { x: ARCH_WIDTH / 2, y: ARCH_HEIGHT / 2 };
+const INNER_TRANSFORM = `translate(${CENTER.x}, ${CENTER.y}) scale(${INNER_SCALE}) translate(${-CENTER.x}, ${-CENTER.y})`;
+const toInner = (p: Point): Point => ({ x: CENTER.x + (p.x - CENTER.x) * INNER_SCALE, y: CENTER.y + (p.y - CENTER.y) * INNER_SCALE });
+
+const PAD_X = 36;
+const PAD_Y = 30;
+const round = (n: number) => Math.round(n * 10) / 10;
+
+/** Surface zones in the crown's own frame (B outward, L inward, M toward the midline, D away, O/I centre),
+ * clipped to the crown outline when drawn so they read as regions of the tooth. */
+const zonesFor = (crown: CrownShape): Record<ToothSurface, string> => {
+  const { center: c, outward: u, mesial: m, radius: r } = crown;
+  const k = r * 0.4;
+  const at = (along: number, out: number) => `${round(c.x + m.x * along + u.x * out)},${round(c.y + m.y * along + u.y * out)}`;
+  const centre = [at(-k, -k), at(k, -k), at(k, k), at(-k, k)].join(' ');
+  return {
+    B: [at(-r, r), at(r, r), at(k, k), at(-k, k)].join(' '),
+    L: [at(-r, -r), at(r, -r), at(k, -k), at(-k, -k)].join(' '),
+    M: [at(r, -r), at(r, r), at(k, k), at(k, -k)].join(' '),
+    D: [at(-r, -r), at(-r, r), at(-k, k), at(-k, -k)].join(' '),
+    O: centre,
+    I: centre,
+  };
+};
+const ZONES = new Map(CROWNS.map((crown) => [crown.slot, zonesFor(crown)]));
+const CROWN_BY_SLOT = new Map(CROWNS.map((crown) => [crown.slot, crown]));
+
+const crossFor = (crown: CrownShape) => {
+  const { center: c, outward: u, mesial: m, radius: r } = crown;
+  const d = r * 0.5;
+  const at = (along: number, out: number): Point => ({ x: round(c.x + m.x * along + u.x * out), y: round(c.y + m.y * along + u.y * out) });
+  return [
+    [at(-d, -d), at(d, d)],
+    [at(-d, d), at(d, -d)],
+  ];
+};
+
+interface CrownProps {
+  tooth: Tooth;
+  crown: CrownShape;
+  clipId: string;
+  label: string;
+  selected: boolean;
+  onSelect: () => void;
+}
+
+/** One tooth: react-odontogram's crown (fill, shading, outline, highlight lines) plus our status and surface layers. */
+function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) {
   const { t } = useTranslation();
-  const s = 26; // half-size of the box the crown is fit into
-  const hasCenter = tooth.valid_surfaces.includes('O') || tooth.valid_surfaces.includes('I');
-  const centerSurface: ToothSurface | null = tooth.valid_surfaces.includes('O') ? 'O' : tooth.valid_surfaces.includes('I') ? 'I' : null;
-  const mesialSide: ToothSurface = mirrored ? 'D' : 'M';
-  const distalSide: ToothSurface = mirrored ? 'M' : 'D';
-  const isMissing = tooth.status === 'missing';
-  const glyph = STATUS_GLYPH[tooth.status];
-  const label = tooth.universal_label;
   const statusLabel = t(`dental.tooth_status.${tooth.status}`);
-  const inset = s * 0.32;
+  const severity = toothSeverity(tooth);
+  const missing = tooth.status === 'missing';
+  const dashed = missing || tooth.status === 'impacted' || tooth.status === 'unerupted';
+  const implant = tooth.status === 'implant';
 
-  const shape = shapeForPosition(positionFromMidline, isDeciduous);
-  const scale = Math.min((s * 2) / shape.bbox.width, (s * 2.3) / shape.bbox.height);
-  const cx = shape.bbox.x + shape.bbox.width / 2;
-  const cy = shape.bbox.y + shape.bbox.height / 2;
-  const shapeTransform = `translate(${-scale * cx}, ${-scale * cy}) scale(${scale})`;
-  const clipId = `dental-tooth-clip-${tooth.id}`;
+  const lineClass = selected
+    ? 'stroke-primary'
+    : severity === 'active'
+      ? 'stroke-danger'
+      : severity === 'monitoring'
+        ? 'stroke-warning'
+        : implant
+          ? 'stroke-info'
+          : 'stroke-text-faint group-hover:stroke-primary';
+  const shadeClass = selected
+    ? 'fill-primary-soft opacity-100'
+    : implant
+      ? 'fill-info-bg opacity-100'
+      : 'fill-primary-soft opacity-0 group-hover:opacity-100';
 
-  const handleKey = (e: React.KeyboardEvent) => {
+  const zones = ZONES.get(crown.slot)!;
+  const coloured = missing
+    ? []
+    : (tooth.valid_surfaces as ToothSurface[])
+        .map((surface) => [surface, severityForSurface(tooth, surface)] as const)
+        .filter((entry): entry is readonly [ToothSurface, Severity] => entry[1] !== null);
+
+  const openConditions = tooth.conditions
+    .filter((c) => c.status !== 'treated')
+    .map((c) => `${t(`dental.condition_type.${c.condition}`)}${c.surfaces.length ? ` (${c.surfaces.join(', ')})` : ''}`);
+  const tooltip = [t('dental.tooth_panel.title', { label }), statusLabel, ...openConditions].join(' · ');
+
+  const handleKey = (e: KeyboardEvent<SVGGElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       onSelect();
@@ -74,130 +156,160 @@ function ToothGlyph({
     <g
       role="button"
       tabIndex={0}
+      aria-pressed={selected}
+      aria-label={t('dental.tooth_aria', { label, status: statusLabel })}
+      data-tooth-number={tooth.tooth_number}
+      className={cn(
+        'group cursor-pointer outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        missing ? 'opacity-40' : dashed ? 'opacity-70' : '',
+      )}
       onClick={onSelect}
       onKeyDown={handleKey}
-      aria-label={t('dental.tooth_aria', { label, status: statusLabel })}
-      aria-pressed={selected}
-      className="cursor-pointer outline-none focus-visible:opacity-80"
-      data-tooth-number={tooth.tooth_number}
-      transform={`rotate(${rotation})`}
     >
-      <defs>
-        <clipPath id={clipId}>
-          <path d={shape.d} transform={shapeTransform} />
-        </clipPath>
-      </defs>
-      <path
-        d={shape.d}
-        transform={shapeTransform}
-        className={selected ? 'fill-primary-light stroke-primary' : 'fill-surface stroke-border'}
-        strokeWidth={selected ? 2.25 : 1}
-      />
-      {!isMissing && (
+      <title>{tooltip}</title>
+      <path d={crown.outline} className="fill-surface" />
+      <path d={crown.shade} className={cn('transition-opacity duration-fast ease-ds', shadeClass)} />
+      {coloured.length > 0 && (
         <g clipPath={`url(#${clipId})`}>
-          <polygon points={`${-s},${-s} ${s},${-s} ${s - inset},${-s + inset} ${-s + inset},${-s + inset}`} className={`${fillFor(severityForSurface(tooth, 'B'))} stroke-border`} strokeWidth={0.5} />
-          <polygon points={`${-s},${s} ${s},${s} ${s - inset},${s - inset} ${-s + inset},${s - inset}`} className={`${fillFor(severityForSurface(tooth, 'L'))} stroke-border`} strokeWidth={0.5} />
-          <polygon points={`${-s},${-s} ${-s + inset},${-s + inset} ${-s + inset},${s - inset} ${-s},${s}`} className={`${fillFor(severityForSurface(tooth, mesialSide))} stroke-border`} strokeWidth={0.5} />
-          <polygon points={`${s},${-s} ${s - inset},${-s + inset} ${s - inset},${s - inset} ${s},${s}`} className={`${fillFor(severityForSurface(tooth, distalSide))} stroke-border`} strokeWidth={0.5} />
-          {hasCenter && centerSurface && (
-            <rect x={-s + inset} y={-s + inset} width={(s - inset) * 2} height={(s - inset) * 2} className={fillFor(severityForSurface(tooth, centerSurface))} />
-          )}
+          {coloured.map(([surface, sev]) => (
+            <polygon key={surface} data-surface={surface} points={zones[surface]} opacity={0.7} className={sev === 'active' ? 'fill-danger' : 'fill-warning'} />
+          ))}
         </g>
       )}
-      {isMissing && (
-        <>
-          <line x1={-s + 4} y1={-s + 4} x2={s - 4} y2={s - 4} className="stroke-text-secondary" strokeWidth={2} />
-          <line x1={s - 4} y1={-s + 4} x2={-s + 4} y2={s - 4} className="stroke-text-secondary" strokeWidth={2} />
-        </>
+      <path
+        d={crown.outline}
+        className={cn('fill-none transition-colors duration-fast ease-ds', lineClass)}
+        strokeWidth={selected ? 3 : 2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeDasharray={dashed ? '6 5' : undefined}
+      />
+      {crown.highlights.map((d) => (
+        <path key={d} d={d} className={cn('fill-none transition-colors duration-fast ease-ds', lineClass)} strokeWidth={selected ? 1.75 : 1.25} strokeLinecap="round" strokeLinejoin="round" />
+      ))}
+      {missing &&
+        crossFor(crown).map(([from, to]) => (
+          <line key={`${from.x}-${from.y}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} className="stroke-text-secondary" strokeWidth={3} strokeLinecap="round" />
+        ))}
+      {tooth.procedure_count > 0 && (
+        <circle data-marker="procedure" cx={crown.center.x} cy={crown.center.y} r={5.5} className="fill-primary stroke-surface" strokeWidth={2} />
       )}
-      {glyph && !isMissing && (
-        <text textAnchor="middle" dominantBaseline="central" className="fill-text-secondary text-[11px] font-semibold" transform={`rotate(${-rotation})`}>{glyph}</text>
-      )}
-      {tooth.procedure_count > 0 && <circle cx={s - 6} cy={-s + 6} r={3.5} className="fill-primary" />}
     </g>
   );
 }
 
-interface Placement {
-  x: number;
-  y: number;
-  /** Angle (deg) the glyph is rotated by, so its crown (B) points outward along the arch. */
-  rotation: number;
-  /** Unit vector pointing outward from the arch centreline — used to place the label past the crown. */
-  ux: number;
-  uy: number;
-  mirrored: boolean;
+function Legend() {
+  const { t } = useTranslation();
+  const items = [
+    { key: 'active', swatch: 'rounded-sm bg-danger', label: t('dental.condition_status.active') },
+    { key: 'monitoring', swatch: 'rounded-sm bg-warning', label: t('dental.condition_status.monitoring') },
+    { key: 'procedure', swatch: 'rounded-full bg-primary', label: t('dental.legend.procedure') },
+    { key: 'implant', swatch: 'rounded-sm border border-info bg-info-bg', label: t('dental.tooth_status.implant') },
+    { key: 'missing', swatch: 'rounded-sm border border-dashed border-text-faint opacity-60', label: t('dental.tooth_status.missing') },
+    { key: 'dashed', swatch: 'rounded-sm border-2 border-dashed border-text-faint', label: `${t('dental.tooth_status.impacted')} / ${t('dental.tooth_status.unerupted')}` },
+  ];
+  return (
+    <ul className="flex flex-wrap justify-center gap-x-ds-4 gap-y-ds-1 text-sm text-text-secondary" aria-label={t('dental.legend.title')}>
+      {items.map((item) => (
+        <li key={item.key} className="flex items-center gap-ds-1">
+          <span aria-hidden="true" className={cn('inline-block h-3 w-3 shrink-0', item.swatch)} />
+          {item.label}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-/** Places `count` teeth along an elliptical arc so the chart reads as a dental arch rather than a flat
- * row: upper arch bows upward (crowns point down, toward the lower arch), lower arch bows downward
- * (crowns point up). `startDeg`→`endDeg` sweep left→right on screen. */
-const arcPlacements = (count: number, cx: number, cy: number, rx: number, ry: number, startDeg: number, endDeg: number, crownRotationOffset: number): Placement[] =>
-  Array.from({ length: count }, (_, i) => {
-    const t = count === 1 ? 0.5 : i / (count - 1);
-    const deg = startDeg + t * (endDeg - startDeg);
-    const rad = (deg * Math.PI) / 180;
-    const ux = Math.cos(rad);
-    const uy = Math.sin(rad);
-    return { x: cx + rx * ux, y: cy + ry * uy, rotation: deg + crownRotationOffset, ux, uy, mirrored: t >= 0.5 };
-  });
-
-const CX = 320;
-const CY_UPPER = 175;
-const CY_LOWER = 275;
-const RX = 250;
-const RY = 100;
-const VIEW_W = 640;
-const VIEW_H = 440;
-const LABEL_GAP = 40;
-
-/** Spec R12: two arches, patient's right on the viewer's left; keyboard-accessible; always `dir="ltr"`. */
+/**
+ * Occlusal-view odontogram modelled on react-odontogram's arch (MIT, see toothShapes.ts): four mirrored
+ * quadrants of anatomical crowns, patient's right on the viewer's left, always `dir="ltr"` (spec R12).
+ * Mixed dentition draws the deciduous teeth on an inner ring.
+ */
 export function Odontogram({ teeth, selectedToothId, onSelect, labelMode }: OdontogramProps) {
-  const byNumber = new Map(teeth.map((t) => [t.tooth_number, t]));
-  const isAdultChart = teeth.some((t) => t.dentition === 'permanent') && !teeth.some((t) => t.dentition === 'deciduous');
-  const info = isAdultChart ? PERMANENT_TEETH : teeth.some((t) => t.dentition === 'deciduous') && !teeth.some((t) => t.dentition === 'permanent') ? DECIDUOUS_TEETH : PERMANENT_TEETH;
+  const { t } = useTranslation();
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const clipIdFor = (slot: number) => `odontogram-${uid}-crown-${slot}`;
 
-  const upper = info.filter((i) => i.arch === 'upper').sort((a, b) => a.order - b.order);
-  const lower = info.filter((i) => i.arch === 'lower').sort((a, b) => a.order - b.order);
+  const hasPermanent = teeth.some((tooth) => tooth.dentition === 'permanent');
+  const height = hasPermanent ? ARCH_HEIGHT : CHILD_ARCH_HEIGHT;
+  const placed = teeth
+    .map((tooth) => {
+      const { quadrant, slot } = placementOf(tooth);
+      const crown = CROWN_BY_SLOT.get(slot);
+      const inner = tooth.dentition === 'deciduous' && hasPermanent;
+      return crown && (QUADRANTS as readonly number[]).includes(quadrant) ? { tooth, quadrant, crown, inner } : null;
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-  // Upper arch sweeps the top of the ellipse (∩, concave down — crowns point into the mouth cavity).
-  const upperPlacements = arcPlacements(upper.length, CX, CY_UPPER, RX, RY, 200, 340, 90);
-  // Lower arch sweeps the bottom of the ellipse (∪, concave up).
-  const lowerPlacements = arcPlacements(lower.length, CX, CY_LOWER, RX, RY, 160, 20, -90);
-
-  const renderArch = (row: typeof upper, placements: Placement[]) =>
-    row.map((info2, idx) => {
-      const tooth = byNumber.get(info2.number);
-      if (!tooth) return null;
-      const p = placements[idx];
-      const label = labelMode === 'universal' ? tooth.universal_label : String(tooth.fdi);
+  const renderRing = (inner: boolean) =>
+    QUADRANTS.map((quadrant) => {
+      const members = placed.filter((p) => p.inner === inner && p.quadrant === quadrant);
+      if (members.length === 0) return null;
       return (
-        <g key={tooth.id}>
-          <g transform={`translate(${p.x}, ${p.y})`}>
-            <ToothGlyph
+        <g key={quadrant} transform={quadrantTransform(quadrant, height)}>
+          {members.map(({ tooth, crown }) => (
+            <Crown
+              key={tooth.id}
               tooth={tooth}
-              mirrored={p.mirrored}
+              crown={crown}
+              clipId={clipIdFor(crown.slot)}
+              label={labelMode === 'universal' ? tooth.universal_label : String(tooth.fdi)}
               selected={tooth.id === selectedToothId}
               onSelect={() => onSelect(tooth)}
-              rotation={p.rotation}
-              positionFromMidline={info2.positionFromMidline}
-              isDeciduous={info2.dentition === 'deciduous'}
             />
-          </g>
-          <text x={p.x + p.ux * LABEL_GAP} y={p.y + p.uy * LABEL_GAP} textAnchor="middle" dominantBaseline="central" className="fill-text-secondary text-[11px] font-medium">
-            {label}
-          </text>
+          ))}
         </g>
       );
     });
 
+  const innerTeeth = placed.some((p) => p.inner);
+
   return (
-    <div dir="ltr" className="flex justify-center overflow-x-auto py-ds-2" data-testid="odontogram">
-      <svg width={VIEW_W} height={VIEW_H} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="img" aria-hidden={false}>
-        <line x1={CX} y1={CY_UPPER - RY * 0.15} x2={CX} y2={CY_LOWER + RY * 0.15} className="stroke-border" strokeDasharray="3 3" strokeWidth={1} />
-        {renderArch(upper, upperPlacements)}
-        {renderArch(lower, lowerPlacements)}
+    <div dir="ltr" className="flex w-full flex-col items-center gap-ds-3" data-testid="odontogram">
+      <svg
+        viewBox={`${-PAD_X} ${-PAD_Y} ${ARCH_WIDTH + PAD_X * 2} ${height + PAD_Y * 2}`}
+        className="h-auto w-full max-w-sm select-none"
+        role="group"
+        aria-label={t('dental.section_title')}
+      >
+        <defs>
+          {CROWNS.map((crown) => (
+            <clipPath key={crown.slot} id={clipIdFor(crown.slot)}>
+              <path d={crown.outline} />
+            </clipPath>
+          ))}
+        </defs>
+
+        <text x={6} y={height / 2} dominantBaseline="central" fontSize={13} className="fill-text-faint">
+          {t('dental.patient_right')}
+        </text>
+        <text x={ARCH_WIDTH - 6} y={height / 2} textAnchor="end" dominantBaseline="central" fontSize={13} className="fill-text-faint">
+          {t('dental.patient_left')}
+        </text>
+
+        {renderRing(false)}
+        {innerTeeth && <g transform={INNER_TRANSFORM}>{renderRing(true)}</g>}
+
+        {placed.map(({ tooth, quadrant, crown, inner }) => {
+          const anchor = inner ? toInner(mirror(crown.innerLabel, quadrant, height)) : mirror(crown.label, quadrant, height);
+          const selected = tooth.id === selectedToothId;
+          return (
+            <text
+              key={`label-${tooth.id}`}
+              x={round(anchor.x)}
+              y={round(anchor.y)}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={inner ? 12 : 15}
+              aria-hidden="true"
+              className={cn('pointer-events-none', selected ? 'fill-primary font-semibold' : 'fill-text-secondary')}
+            >
+              {labelMode === 'universal' ? tooth.universal_label : String(tooth.fdi)}
+            </text>
+          );
+        })}
       </svg>
+      <Legend />
     </div>
   );
 }

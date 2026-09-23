@@ -681,6 +681,13 @@
       "I": "قاطع"
     },
     "tooth_aria": "السن {{label}}، الحالة: {{status}}",
+    "select_hint": "اختر سنًا لعرض تفاصيله وتسجيل حالاته.",
+    "patient_right": "يمين",
+    "patient_left": "يسار",
+    "legend": {
+      "title": "دليل المخطط",
+      "procedure": "تم تسجيل إجراء"
+    },
     "label_mode": {
       "universal": "عالمي",
       "fdi": "FDI"
