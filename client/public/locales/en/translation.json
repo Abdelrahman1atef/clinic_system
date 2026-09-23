@@ -255,6 +255,14 @@
       "receptionist": "Receptionist",
       "accountant": "Accountant"
     },
+    "system_description": {
+      "owner": "Full access to everything",
+      "admin": "Full access except organization-level settings",
+      "doctor": "Clinical work, treatment plans, own schedule",
+      "assistant": "Read patients and clinical data, assist",
+      "receptionist": "Patients, appointments, front-desk billing",
+      "accountant": "Billing and financial reports"
+    },
     "users_count": "{{count}} users",
     "owner_locked": "The owner role always has every permission and cannot be edited.",
     "saved": "Permissions saved",

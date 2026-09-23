@@ -8,6 +8,11 @@ export const SYSTEM_ROLE_SLUGS = ['owner', 'admin', 'doctor', 'assistant', 'rece
 export const roleDisplayName = (slug: string, t: (key: string) => string) =>
   (SYSTEM_ROLE_SLUGS as readonly string[]).includes(slug) ? t(`roles.system.${slug}`) : slug.replace(/_/g, ' ');
 
+/** System role descriptions are seeded English-only in the DB; translate them client-side.
+ * Custom roles keep whatever description the creator gave them. */
+export const roleDescription = (slug: string, serverDescription: string | null | undefined, t: (key: string) => string) =>
+  (SYSTEM_ROLE_SLUGS as readonly string[]).includes(slug) ? t(`roles.system_description.${slug}`) : (serverDescription ?? undefined);
+
 /**
  * Client-side view of the signed-in user's grants (fed by the login payload). Purely cosmetic —
  * the API enforces the matrix on every request (spec §20).

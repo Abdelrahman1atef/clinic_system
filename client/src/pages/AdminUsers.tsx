@@ -3,7 +3,7 @@ import { CalendarClock, Inbox, ShieldCheck, UserCog, UserPlus } from 'lucide-rea
 import ProviderScheduleDialog from '../components/appointments/ProviderScheduleDialog';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
-import { usePermissions, roleDisplayName } from '../hooks/usePermissions';
+import { usePermissions, roleDisplayName, roleDescription } from '../hooks/usePermissions';
 import * as usersApi from '../api/users';
 import * as rolesApi from '../api/roles';
 import { isApiError } from '../api/client';
@@ -50,7 +50,7 @@ function RolePicker({
             name="role_ids"
             value={role.id}
             label={roleDisplayName(role.slug, t)}
-            hint={role.description ?? undefined}
+            hint={roleDescription(role.slug, role.description, t)}
             checked={selected.includes(role.id)}
             disabled={disabledSlugs.includes(role.slug)}
             onChange={(e) => toggle(role.id, e.target.checked)}
