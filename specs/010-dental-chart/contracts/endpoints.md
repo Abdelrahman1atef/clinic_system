@@ -188,7 +188,7 @@ Response `dental` gains `kind`:
 
 ### `GET /dental-charts/:id/teeth` (extended)
 
-Each tooth gains its live work (non-cancelled, not removed), oldest first:
+Each tooth gains its existing work (non-cancelled, not removed), oldest first:
 
 ```json
 { "id": "uuid", "tooth_number": 14, "status": "present", "conditions": [ … ],

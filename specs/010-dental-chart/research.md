@@ -439,13 +439,14 @@ Source: MVP spec v1.2 (§10 Dental Procedure Kinds, `ToothProcedure.kind`, `dent
 
 - **Decision**: pure `workOf(tooth)` in `components/dental/work.ts` folds `tooth.procedures` into
   `{ fill: Set<surface> | 'whole' | null, ring, veneer, pulp, pontic, bridge, generic, kinds }`, applying
-  the missing-tooth rule (missing → only `pontic`/`bridge`); `generic` only when the tooth has work but
+  the missing-tooth rule (missing → only `pontic`/`bridge` and the pontic's `ring`); `ring` ← crown,
+  implant, bridge_abutment **and** bridge_pontic (MVP §10); `generic` only when the tooth has work but
   no drawn kind. `Crown` draws, in the crown's own frame (so every quadrant mirror orients it):
   restoration fill = the surface zones (`ZONES`) clipped to the outline, `fill-accent` at 0.55 opacity,
   **under** the condition zones; ring = the outline scaled ×1.14 about the centre, `stroke-accent`;
   veneer = a quadratic arc along the buccal edge (`pointOn(±0.7r, 0.95r)` via `pointOn(0, 1.2r)`),
   `stroke-accent` width 3; pulp = a hollow circle r 5 at the centre, `stroke-accent`; pontic = the
-  outline filled `fill-accent-soft` + `stroke-accent`, no missing cross, full opacity; `generic` keeps
+  outline filled `fill-accent-soft` + `stroke-accent`, no missing cross, full opacity, plus the ring; `generic` keeps
   today's `fill-primary` dot.
 - **Connectors**: `bridgeConnectors(teeth)` pairs anatomically adjacent teeth of the same arch and ring
   (upper: 1-8…1-1 then 2-1…2-8; lower: 4-8…4-1 then 3-1…3-8; deciduous positions 1–5 likewise) when

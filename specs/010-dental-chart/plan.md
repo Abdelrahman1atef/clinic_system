@@ -241,7 +241,7 @@ and [contracts/odontogram-work.md](./contracts/odontogram-work.md) (drawing rule
 
 Every tooth procedure records what was done (13 kinds, default *other*), chosen in the encounter
 procedure form and pre-filled from the service's new `dental_kind`. The teeth list returns each tooth's
-live work `{ kind, surfaces }`; the odontogram draws it (restoration fill, crown ring, veneer arc, pulp
+existing work `{ kind, surfaces }`; the odontogram draws it (restoration fill, crown ring, veneer arc, pulp
 mark, pontic, bridge connectors) with legend, tooltip and summary counts. A completed extraction marks
 the tooth missing and an implant marks it implant (audited, never auto-reverted). Existing rows are
 back-filled from their service's kind.

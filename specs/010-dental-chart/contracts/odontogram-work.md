@@ -14,10 +14,10 @@ Drawn bottom → top: crown fill/shade → **restoration fill** → condition zo
 | crown, implant, bridge_abutment | ring | the outline scaled ×1.14 about the centre | `stroke-accent`, `fill-none` | `ring` |
 | veneer | arc | quadratic arc along the buccal edge | `stroke-accent`, width 3 | `veneer` |
 | root_canal, post_core | pulp mark | hollow circle r 5 at the centre | `stroke-accent`, `fill-surface` | `pulp` |
-| bridge_pontic | pontic | outline filled, solid, full opacity, no missing cross | `fill-accent-soft`, `stroke-accent` | `pontic` |
+| bridge_pontic | pontic + ring | outline filled, solid, full opacity, no missing cross, **plus** the crown ring above (MVP §10 "crown ring for … pontic") | `fill-accent-soft`, `stroke-accent` | `pontic` and `ring` |
 | extraction, scaling, other | generic marker | today's dot — only when the tooth has no drawn kind | `fill-primary` | (`data-marker="procedure"`) |
 
-**Missing tooth**: only `pontic` (and its bridge connectors) is drawn; other work stays in the history.
+**Missing tooth**: only the pontic (with its ring and bridge connectors) is drawn; other work stays in the history.
 **Several entries**: layers combine; fill surfaces union (any whole-tooth fill → whole crown).
 
 ## Bridge connectors (arch level, drawn before the crowns)

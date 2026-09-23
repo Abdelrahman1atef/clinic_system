@@ -178,7 +178,8 @@ surfaces }[]` (non-cancelled, not removed); history items `kind`; procedure `den
 
 **Client-only derived shapes**:
 - `ToothWork` = `{ fill: Set<surface> | 'whole' | null, ring, veneer, pulp, pontic, bridge, generic,
-  kinds: DentalProcedureKind[] }` from `workOf(tooth)` (missing tooth → only pontic/bridge).
+  kinds: DentalProcedureKind[] }` from `workOf(tooth)` (`ring` also for a pontic; missing tooth → only
+  the pontic, its ring and bridge).
 - `BridgeConnector` = `[toothIdA, toothIdB]` for anatomically adjacent same-arch, same-dentition teeth
   that both carry a bridge kind.
 - `ChartSummary.by_kind` = `{ kind, teeth }[]` over the drawn kinds.
