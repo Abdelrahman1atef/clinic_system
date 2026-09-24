@@ -52,6 +52,20 @@ export interface Tooth {
   /** Existing work: non-cancelled tooth procedures still linked to the tooth, oldest first (FR-036). */
   procedures: ToothWorkItem[];
   procedure_count: number;
+  /** 011 FR-024/rule 11: open planned procedures on this tooth, present only for `treatment_plans:read`. */
+  planned?: PlannedToothItem[];
+}
+
+/** 011 research R12 — one open planned procedure on a tooth, from a presented/accepted/in-progress plan. */
+export interface PlannedToothItem {
+  id: string;
+  plan_id: string;
+  plan_number: string;
+  name: string;
+  dental_kind: DentalProcedureKind | null;
+  surfaces: string[];
+  status: 'planned' | 'scheduled';
+  scheduled_date: string | null;
 }
 
 export interface ToothWorkItem {

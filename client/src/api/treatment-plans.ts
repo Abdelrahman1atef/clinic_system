@@ -1,0 +1,204 @@
+import api from './client';
+import type { DentalProcedureKind } from './dental';
+
+export type TreatmentPlanStatus = 'draft' | 'presented' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
+export type TreatmentPhaseStatus = 'pending' | 'in_progress' | 'completed';
+export type PlannedProcedureStatus = 'planned' | 'scheduled' | 'completed' | 'cancelled';
+export type AcknowledgmentMethod = 'verbal' | 'signed';
+
+export const TREATMENT_PLAN_STATUSES: TreatmentPlanStatus[] = ['draft', 'presented', 'accepted', 'in_progress', 'completed', 'cancelled'];
+export const TREATMENT_PHASE_STATUSES: TreatmentPhaseStatus[] = ['pending', 'in_progress', 'completed'];
+export const PLANNED_PROCEDURE_STATUSES: PlannedProcedureStatus[] = ['planned', 'scheduled', 'completed', 'cancelled'];
+export const ACKNOWLEDGMENT_METHODS: AcknowledgmentMethod[] = ['verbal', 'signed'];
+
+export interface NameRef {
+  id: string;
+  first_name: string;
+  last_name: string;
+}
+
+export interface PlanTotals {
+  total_estimated: string;
+  total_discount: string;
+  total_final: string;
+}
+
+export interface PlanSummary extends PlanTotals {
+  id: string;
+  plan_number: string;
+  title: string;
+  status: TreatmentPlanStatus;
+  patient: { id: string; first_name: string; last_name: string; patient_number: string };
+  provider: NameRef;
+  progress: { completed: number; total: number };
+  created_at: string;
+  presented_at: string | null;
+  accepted_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  amends_plan_id: string | null;
+}
+
+export interface PlannedProcedureView {
+  id: string;
+  treatment_phase_id: string;
+  service_id: string | null;
+  service: { id: string; name: string } | null;
+  provider_id: string | null;
+  provider: NameRef | null;
+  tooth_number: number | null;
+  tooth_surfaces: string[];
+  dental_kind: DentalProcedureKind | null;
+  name: string;
+  estimated_price: string;
+  discount: string;
+  final_price: string;
+  status: PlannedProcedureStatus;
+  scheduled_date: string | null;
+  completed_date: string | null;
+  procedure: { id: string; encounter_id: string; encounter_number: string } | null;
+  notes: string | null;
+  sort_order: number;
+  source_planned_procedure_id: string | null;
+}
+
+export interface TreatmentPhase {
+  id: string;
+  treatment_plan_id: string;
+  phase_number: number;
+  name: string;
+  description: string | null;
+  status: TreatmentPhaseStatus;
+  sort_order: number;
+  procedures: PlannedProcedureView[];
+}
+
+export interface PlanAmendmentRef {
+  id: string;
+  plan_number: string;
+  status: TreatmentPlanStatus;
+  accepted_at: string | null;
+}
+
+export interface PlanDetail extends PlanSummary {
+  description: string | null;
+  notes: string | null;
+  acknowledgment_method: AcknowledgmentMethod | null;
+  acknowledgment_note: string | null;
+  cancel_reason: string | null;
+  encounter: { id: string; encounter_number: string } | null;
+  amends: PlanAmendmentRef | null;
+  amended_by: PlanAmendmentRef | null;
+  phases: TreatmentPhase[];
+  superseded_items: string[];
+}
+
+export interface ItemResult {
+  id: string;
+  plan: { id: string; status: TreatmentPlanStatus } & PlanTotals;
+  item: PlannedProcedureView;
+}
+
+export interface LinkablePlan extends PlanSummary {
+  open_items: PlannedProcedureView[];
+}
+
+export interface ListResult<T> {
+  items: T[];
+  total: number;
+  skip: number;
+  take: number;
+}
+
+export interface PlanCreateInput {
+  patient_id: string;
+  title: string;
+  description?: string;
+  notes?: string;
+  encounter_id?: string;
+  provider_id?: string;
+  total_discount?: number;
+}
+
+export type PlanUpdateInput = Partial<Omit<PlanCreateInput, 'patient_id' | 'encounter_id'>>;
+
+export interface AcceptInput {
+  acknowledgment_method: AcknowledgmentMethod;
+  acknowledgment_note?: string;
+}
+
+export interface PhaseInput {
+  name: string;
+  description?: string;
+  sort_order?: number;
+}
+
+export interface ItemInput {
+  service_id?: string;
+  provider_id?: string | null;
+  tooth_number?: number | null;
+  tooth_surfaces?: string[];
+  dental_kind?: DentalProcedureKind | null;
+  name?: string;
+  estimated_price?: number;
+  discount?: number;
+  scheduled_date?: string | null;
+  notes?: string;
+  sort_order?: number;
+  status?: 'cancelled';
+}
+
+export interface BulkItemInput {
+  service_id: string;
+  tooth_numbers: number[];
+  discount?: number;
+  notes?: string;
+  provider_id?: string;
+}
+
+export interface ListQuery {
+  status?: string;
+  patient_id?: string;
+  provider_id?: string;
+  from?: string;
+  to?: string;
+  skip?: number;
+  take?: number;
+}
+
+export const list = async (query: ListQuery = {}): Promise<ListResult<PlanSummary>> => (await api.get<ListResult<PlanSummary>>('/treatment-plans', { params: query })).data;
+
+export const get = async (id: string): Promise<PlanDetail> => (await api.get<PlanDetail>(`/treatment-plans/${id}`)).data;
+
+export const create = async (input: PlanCreateInput): Promise<PlanDetail> => (await api.post<PlanDetail>('/treatment-plans', input)).data;
+
+export const update = async (id: string, input: PlanUpdateInput): Promise<PlanDetail> => (await api.put<PlanDetail>(`/treatment-plans/${id}`, input)).data;
+
+export const present = async (id: string): Promise<PlanDetail> => (await api.post<PlanDetail>(`/treatment-plans/${id}/present`)).data;
+
+export const accept = async (id: string, input: AcceptInput): Promise<PlanDetail> => (await api.post<PlanDetail>(`/treatment-plans/${id}/accept`, input)).data;
+
+export const cancel = async (id: string, reason: string): Promise<PlanDetail> => (await api.post<PlanDetail>(`/treatment-plans/${id}/cancel`, { reason })).data;
+
+export const amend = async (id: string): Promise<PlanDetail> => (await api.post<PlanDetail>(`/treatment-plans/${id}/amend`)).data;
+
+export const listForPatient = async (patientId: string, opts: { linkable?: boolean } = {}): Promise<ListResult<PlanSummary | LinkablePlan>> =>
+  (await api.get<ListResult<PlanSummary | LinkablePlan>>(`/patients/${patientId}/treatment-plans`, { params: opts })).data;
+
+export const addPhase = async (planId: string, input: PhaseInput): Promise<TreatmentPhase> => (await api.post<TreatmentPhase>(`/treatment-plans/${planId}/phases`, input)).data;
+
+export const updatePhase = async (phaseId: string, input: Partial<PhaseInput>): Promise<TreatmentPhase> => (await api.put<TreatmentPhase>(`/treatment-phases/${phaseId}`, input)).data;
+
+export const removePhase = async (phaseId: string): Promise<{ id: string }> => (await api.delete<{ id: string }>(`/treatment-phases/${phaseId}`)).data;
+
+export const addItem = async (phaseId: string, input: ItemInput): Promise<ItemResult> => (await api.post<ItemResult>(`/treatment-phases/${phaseId}/procedures`, input)).data;
+
+export const addItemsForTeeth = async (phaseId: string, input: BulkItemInput): Promise<PlannedProcedureView[]> =>
+  (await api.post<PlannedProcedureView[]>(`/treatment-phases/${phaseId}/procedures/bulk`, input)).data;
+
+export const updateItem = async (itemId: string, input: Partial<ItemInput>): Promise<ItemResult> => (await api.put<ItemResult>(`/planned-procedures/${itemId}`, input)).data;
+
+export const removeItem = async (itemId: string): Promise<{ id: string }> => (await api.delete<{ id: string }>(`/planned-procedures/${itemId}`)).data;
+
+export const completeItem = async (itemId: string, input: { completed_date?: string; procedure_id?: string } = {}): Promise<ItemResult> =>
+  (await api.post<ItemResult>(`/planned-procedures/${itemId}/complete`, input)).data;
