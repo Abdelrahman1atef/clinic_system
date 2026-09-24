@@ -294,7 +294,7 @@ tests, and SC-008 by the locale parity guards.
 
 ### Tests
 
-- [ ] T029 [P] [US2] `server/tests/treatment-plans/lifecycle.test.ts`:
+- [X] T029 [P] [US2] `server/tests/treatment-plans/lifecycle.test.ts`:
   - **Transitions**:
     - Present: needs ≥1 non-cancelled item (409 `errors.plan_empty`), stamps `presented_at`.
     - Accept: `acknowledgment_method` required (400); stores method/note; stamps `accepted_at`.
@@ -322,12 +322,12 @@ tests, and SC-008 by the locale parity guards.
 
 ### Implementation
 
-- [ ] T030 [US2] Implement `POST /treatment-plans/:id/present|accept|cancel` in `treatment-plan.service.ts`:
+- [X] T030 [US2] Implement `POST /treatment-plans/:id/present|accept|cancel` in `treatment-plan.service.ts`:
   - Guard with `assertPlanTransition`; `errors.invalid_plan_transition` carries `{from,to}` params.
   - Cancel cascades open items to `cancelled` (through `assertItemTransition`) inside `withPlanLock`, with `recompute(…, { clampDiscount: true })` and one `auditService.record` per cascaded item (entity `planned_procedure`, description `plan-cancel:<planId>`) plus one for a clamped discount.
   - Each transition calls `invalidatePatient`.
   - Accept leaves a hook point for the US6 closure. Leave a clearly named no-op `closeAmendedOriginal(tx, plan)` called when `amends_plan_id` is set.
-- [ ] T031 [US2] Enforce `editPolicy` on every write path in `treatment-plan.service.ts` (plan update, phase add/update/remove, item add/update/remove/cancel):
+- [X] T031 [US2] Enforce `editPolicy` on every write path in `treatment-plan.service.ts` (plan update, phase add/update/remove, item add/update/remove/cancel):
   - Compute the groups touched by the body (field→group map from T008) and check them against `editPolicy(plan.status, await permissionService.isApprover(actor.id), op)`. `op` is `create` for `POST /treatment-phases/:id/procedures` and `update` otherwise. The first disallowed group is refused with `refusalFor(group, status, isApprover, op)`: 403 `errors.plan_change_needs_approval` / 409 `errors.plan_prices_locked` / 409 `errors.plan_not_editable` with `{{status}}` (R6 mapping).
   - Item status **changes** go through `assertItemTransition`; same-status writes (rescheduling) skip it. `PUT { status: 'cancelled' }` on an open item is allowed (approver outside draft; any writer in draft); on a completed/cancelled item → 409 `errors.planned_procedure_not_open`.
   - `DELETE /planned-procedures/:id` = group `removeItem`: draft only.
@@ -337,8 +337,8 @@ tests, and SC-008 by the locale parity guards.
     - completed/cancelled → 409 `errors.plan_not_editable`.
   - Discount bound (R8): draft/presented cancellations and price edits use `assertDiscountBound`; accepted/in_progress cancellations call `recompute(…, { clampDiscount: true })` and audit the clamp.
   - An item cancellation can complete an in-progress plan via `recompute`, audited as automatic.
-- [ ] T032 [P] [US2] Create `client/src/components/treatment-plans/AcceptPlanDialog.tsx` (acknowledgment method `Select` verbal/signed + note `Textarea`) and `CancelPlanDialog.tsx` (reason `Textarea`, 3–500).
-- [ ] T033 [US2] Extend `client/src/pages/TreatmentPlan.tsx`:
+- [X] T032 [P] [US2] Create `client/src/components/treatment-plans/AcceptPlanDialog.tsx` (acknowledgment method `Select` verbal/signed + note `Textarea`) and `CancelPlanDialog.tsx` (reason `Textarea`, 3–500).
+- [X] T033 [US2] Extend `client/src/pages/TreatmentPlan.tsx`:
   - Status actions (*Present*, *Accept…*, *Cancel plan…*) by status and permission via `planActions`.
   - Edit controls per R6 through `planActions`:
     - On accepted/in_progress plans, price fields are read-only when **editing** an existing item or the plan discount, with a "prices locked" hint.
@@ -347,7 +347,7 @@ tests, and SC-008 by the locale parity guards.
   - *Cancel item* on open items (approver outside draft).
   - Acknowledgment and cancel reason shown in the header.
   - Fully read-only when completed/cancelled.
-- [ ] T034 [P] [US2] Extend `client/src/test/pages/TreatmentPlan.test.tsx`:
+- [X] T034 [P] [US2] Extend `client/src/test/pages/TreatmentPlan.test.tsx`:
   - The present → accept dialog flow sends the acknowledgment.
   - Cancel requires a reason.
   - A doctor sees no *Add procedure* on an accepted plan and sees the approval hint.
