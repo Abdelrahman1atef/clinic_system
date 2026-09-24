@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.2 (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.3 (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -1109,7 +1109,12 @@ GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure his
 | notes              | Text      | Optional             |                                    |
 | presented_at       | Timestamp | Optional             | When presented to patient          |
 | accepted_at        | Timestamp | Optional             | When patient accepted              |
+| acknowledgment_method | Enum   | verbal/signed (opt.) | *v1.3* — how the patient acknowledged the plan (rule 3); set on accept |
+| acknowledgment_note | Text     | Optional             | *v1.3* — e.g. who witnessed a verbal acceptance |
 | completed_at       | Timestamp | Optional             | When all procedures done           |
+| cancelled_at       | Timestamp | Optional             | *v1.3* — when the plan was cancelled |
+| cancel_reason      | Text      | Optional             | *v1.3* — required when cancelling  |
+| amends_plan_id     | UUID      | FK → TreatmentPlan (opt.) | *v1.3* — the plan this one amends (§21 Treatment Plan edge case 2, rule 14) |
 | created_at         | Timestamp | Auto                 |                                    |
 | updated_at         | Timestamp | Auto                 |                                    |
 
@@ -1122,8 +1127,11 @@ GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure his
 | phase_number       | Integer   | Required             | Order (1, 2, 3...)                 |
 | name               | String    | Required             | e.g., "Phase 1 — Initial"         |
 | description        | Text      | Optional             |                                    |
-| status             | Enum      | pending/in_progress/completed |                           |
+| status             | Enum      | pending/in_progress/completed | *v1.3*: derived from its planned procedures |
 | sort_order         | Integer   | Required             | Display order                      |
+| created_at         | Timestamp | Auto                 | *v1.3*                             |
+| updated_at         | Timestamp | Auto                 | *v1.3*                             |
+| deleted_at         | Timestamp | Optional             | *v1.3* — soft delete (removal from a draft plan) |
 
 #### PlannedProcedure
 
@@ -1131,7 +1139,7 @@ GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure his
 | ------------------ | --------- | -------------------- | ---------------------------------- |
 | id                 | UUID      | PK                   |                                    |
 | treatment_phase_id | UUID      | FK → TreatmentPhase  |                                    |
-| service_id         | UUID      | FK → Service         |                                    |
+| service_id         | UUID      | FK → Service (opt.)  | *v1.3*: optional — a standalone item needs `name` and `estimated_price` (as procedures, §9) |
 | provider_id        | UUID      | FK → User (opt.)     | Assigned provider                  |
 | tooth_number       | Integer   | Optional             | For dental                         |
 | tooth_surfaces     | String[]  | Optional             |                                    |
@@ -1146,8 +1154,10 @@ GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure his
 | procedure_id       | UUID      | FK → Procedure (opt.)| Link to actual procedure record    |
 | notes              | Text      | Optional             |                                    |
 | sort_order         | Integer   | Required             | Display order within phase         |
+| source_planned_procedure_id | UUID | FK → PlannedProcedure (opt.) | *v1.3* — on an amendment's copy, the original item it was copied from (rule 14) |
 | created_at         | Timestamp | Auto                 |                                    |
 | updated_at         | Timestamp | Auto                 |                                    |
+| deleted_at         | Timestamp | Optional             | *v1.3* — soft delete (removal from a draft plan) |
 
 ### Treatment Plan Status State Machine
 
@@ -1162,19 +1172,32 @@ GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure his
 └───────────┘  └───────────┘  └───────────┘     └───────────┘
 ```
 
+> *v1.3*: **Completed → In Progress** is allowed only as the automatic correction of rule 15 (the
+> procedure that completed a planned procedure is cancelled or unlinked). No other transition leaves
+> Completed or Cancelled.
+>
+> Planned procedure: Planned → Scheduled (a `scheduled_date` is set) → Completed; Scheduled → Planned
+> when the date is cleared; Planned/Scheduled → Cancelled; *v1.3*: Completed → Scheduled/Planned (or
+> → Cancelled in a closed plan) only through rule 15.
+
 ### Business Rules
 
 1. A Treatment Plan starts as "Draft".
-2. Moving to "Presented" records the `presented_at` timestamp.
-3. Moving to "Accepted" records the `accepted_at` timestamp and requires patient acknowledgment (verbal or signed).
+2. Moving to "Presented" records the `presented_at` timestamp. *v1.3*: requires at least one non-cancelled planned procedure.
+3. Moving to "Accepted" records the `accepted_at` timestamp and requires patient acknowledgment (verbal or signed). *v1.3*: stored as `acknowledgment_method` (+ optional `acknowledgment_note`); a signed form is uploaded through Documents (§16).
 4. A plan moves to "In Progress" when the first planned procedure is scheduled or completed.
-5. A plan moves to "Completed" when all non-cancelled planned procedures are completed.
-6. `total_estimated` is always the sum of all `PlannedProcedure.final_price`.
+5. A plan moves to "Completed" when all non-cancelled planned procedures are completed. *v1.3*: at least one must be completed — a plan whose items were all cancelled is never completed automatically.
+6. `total_estimated` is always the sum of all `PlannedProcedure.final_price`. *v1.3*: of all **non-cancelled** planned procedures; `final_price = estimated_price − discount` (0 ≤ discount ≤ estimated_price) and 0 ≤ `total_discount` ≤ `total_estimated`, so `total_final` is never negative. An explicit edit that would break the bound is refused; when cancelling items lowers `total_estimated` below a locked (rule 12) or cascaded discount, `total_discount` is reduced to `total_estimated` automatically (audited).
 7. When a PlannedProcedure is completed (via a Procedure in an Encounter), its `procedure_id` is set and status updated.
-8. Only Draft plans can have procedures added/removed freely. Accepted plans require Admin approval for modifications.
+8. Only Draft plans can have procedures added/removed freely. Accepted plans require Admin approval for modifications. *v1.3*: "Admin approval" means the change is made by an Owner or Admin (as the §21 Appointment double-booking override); it applies to Presented, Accepted and In Progress plans (content: adding, cancelling or re-targeting planned procedures; adding, renaming, re-ordering or removing phases). Outside Draft, planned procedures are cancelled, never removed, and a phase can be removed only while empty. Any writer may still change plan title/description/notes and item notes, and — on Accepted/In Progress plans — an item's assigned provider and `scheduled_date`. Completed and Cancelled plans are read-only.
 9. Financial data from the treatment plan feeds into Invoice generation.
 10. A patient can have multiple active treatment plans.
 11. *v1.2*: the patient's odontogram shows open (`planned` / `scheduled`) planned procedures with a `tooth_number`, from plans that are neither `draft` nor `cancelled`, as **planned** work — drawn by `dental_kind` in a style distinct from existing work. Planned items are returned only to callers with `treatment_plans:read`. When the planned procedure is completed through an encounter procedure, its planned mark gives way to the drawn existing work.
+12. *v1.3*: on Accepted and In Progress plans, `estimated_price` and `discount` of every planned procedure and the plan's `total_discount` are locked for everyone (§21 Treatment Plan edge case 1); an item an Owner/Admin adds after acceptance is priced when added and locked from then on. The only automatic exception is the discount reduction of rule 6.
+13. *v1.3*: an encounter procedure may name a `planned_procedure_id` only when the planned procedure belongs to the same patient, its plan is Accepted or In Progress, and it is open (planned/scheduled — a completed one is already linked), and only for callers who also hold `treatment_plans:write` (clearing an existing link needs it too; a save that leaves the link unchanged — including cancelling or re-completing the procedure — or has none, needs no plan permission and is never refused because of the plan: if the item can no longer be completed, the link completes nothing); a procedure of a cancelled encounter never completes one. The procedure's `treatment_plan_id` is taken from the planned procedure; the planned procedure becomes Completed with `completed_date` = the encounter date. When the procedure creates a `ToothProcedure`, its kind is the chosen kind, else the planned procedure's `dental_kind`, else the service's, else `other`.
+14. *v1.3* — amendment (§21 Treatment Plan edge case 2): a writer may amend a Presented, Accepted or In Progress plan. The amendment is a new Draft plan (`amends_plan_id` = original) copying the original's title, phases and open planned procedures without their `scheduled_date` (each copy records `source_planned_procedure_id`); completed and cancelled items are not copied. A plan has at most one pending (not Accepted, not Cancelled) amendment. The original stays fully usable until the amendment is accepted; then, if the original is still Presented, Accepted or In Progress, its open items are cancelled and it becomes Completed if it has at least one completed item, otherwise Cancelled (an original already Completed or Cancelled is left as it is). The amendment lists its copies whose originals were completed meanwhile (`superseded_items`).
+15. *v1.3* — correction: when a procedure linked to a planned procedure is cancelled, unlinked or re-linked, or its open encounter is cancelled, the planned procedure returns to Scheduled (if it has a `scheduled_date`) or Planned and loses `procedure_id` and `completed_date`; its phase is recomputed and a Completed plan returns to In Progress (clearing `completed_at`). **Exception**: in a Cancelled plan, or an original whose amendment has been accepted (rule 14 — at any time, whatever the amendment's status now), the planned procedure becomes Cancelled instead and the plan's status does not change. Reopening a completed encounter changes nothing, and procedures of a cancelled encounter never (re)complete a planned procedure.
+16. *v1.3*: the Receptionist's (b) *summary* read of Treatment Plans (§20) is a full read — no plan fields are hidden.
 
 ### API Endpoints
 
@@ -1195,6 +1218,9 @@ POST   /api/v1/treatment-phases/:id/procedures        # Add planned procedure
 PUT    /api/v1/planned-procedures/:id                  # Update planned procedure
 DELETE /api/v1/planned-procedures/:id                  # Remove planned procedure
 POST   /api/v1/planned-procedures/:id/complete         # Mark as completed
+
+POST   /api/v1/treatment-plans/:id/amend              # Create an amended version (v1.3, rule 14)
+POST   /api/v1/treatment-phases/:id/procedures/bulk   # One planned procedure per selected tooth, all-or-nothing (v1.3)
 ```
 
 ---
@@ -1811,7 +1837,9 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | Encounter      | In-progress -> Completed -> (Cancelled)                        |
 | Treatment Plan | Draft -> Presented -> Accepted -> In Progress -> Completed    |
 |                | Any -> Cancelled                                               |
+|                | *v1.3*: Completed -> In Progress (correction only, §11 rule 15) |
 | Planned Proc.  | Planned -> Scheduled -> Completed -> (Cancelled)              |
+|                | *v1.3*: Scheduled -> Planned; Completed -> Scheduled/Planned, or -> Cancelled in a closed plan (correction only, §11 rule 15) |
 | Invoice        | Draft -> Issued -> Partially Paid -> Paid                    |
 |                | Draft/Issued -> Cancelled; Issued -> Overdue                  |
 | Message        | Queued -> Sent -> Delivered -> Read; Queued -> Failed          |
@@ -1849,6 +1877,10 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | audit_logs      | (user_id, created_at)                          | B-Tree     |
 | messages        | (patient_id, created_at)                       | B-Tree     |
 | tooth_records   | (dental_chart_id, tooth_number)                | Unique     |
+| treatment_plans | (patient_id, status)                           | B-Tree (*v1.3*) |
+| treatment_plans | (branch_id, status, created_at)                | B-Tree (*v1.3*) |
+| planned_procedures | (treatment_phase_id, sort_order)            | B-Tree (*v1.3*) |
+| planned_procedures | (procedure_id)                              | Unique (*v1.3*) |
 
 ### Migrations
 
@@ -1924,6 +1956,7 @@ migrations/
 - (a) = Own records only (their own appointments/encounters)
 - (b) = Limited view (summary only, not detailed financial data)
 - (c) = Financial reports only
+- *v1.3*: for Treatment Plans, the Receptionist's (b) is a full read — no plan fields are hidden (§11 rule 16).
 
 ---
 
