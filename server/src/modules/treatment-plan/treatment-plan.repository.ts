@@ -99,6 +99,13 @@ export const findProcedureForLink = (id: string, organization_id: string) =>
 export const updateProcedureLink = (tx: Tx, id: string, data: { planned_procedure_id: string; treatment_plan_id: string }) =>
   tx.procedure.update({ where: { id }, data });
 
+/** 011 US4 (T046) — light projection for the patient timeline (no phases/items). */
+export const findPlansForTimeline = (patient_id: string, organization_id: string) =>
+  prisma.treatmentPlan.findMany({
+    where: { patient_id, branch: { organization_id } },
+    select: { id: true, plan_number: true, title: true, status: true, created_at: true },
+  });
+
 export const findPlansForPatient = (patient_id: string, organization_id: string) =>
   prisma.treatmentPlan.findMany({
     where: { patient_id, branch: { organization_id } },

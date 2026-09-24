@@ -1,6 +1,6 @@
 import { body, query } from 'express-validator';
 import {
-  enumIn, msg, optionalBoolean, optionalString, pagination, requiredString, uuidBody, uuidParam,
+  enumIn, msg, optionalString, pagination, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
 import { ACKNOWLEDGMENT_METHODS, DENTAL_KINDS, ITEM_STATUSES, PLAN_STATUSES } from './treatment-plan.constants';
@@ -152,7 +152,8 @@ export const validateListPlans = [
 
 export const validatePatientPlans = [
   uuidParam('patientId'),
-  optionalBoolean('linkable'),
+  // Query, not body (T043 fix) — `optionalBoolean` validates `body()`, which a GET request never carries.
+  query('linkable').optional({ values: 'null' }).isBoolean().withMessage(msg('validation.invalid_value', 'linkable')).toBoolean(),
 ];
 
 // Re-exported for other modules that need the item-status set (e.g. contract tests).

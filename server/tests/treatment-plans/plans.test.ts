@@ -154,4 +154,71 @@ describe('treatment-plans: plans', () => {
     const readsAfterList = await expectNoAudit({ entity_type: 'treatment_plan', entity_id: planId, action: 'read' }, 300);
     expect(readsAfterList).toBe(1);
   });
+
+  // ---- US4 list / patient-list (T043) ------------------------------------------------------------
+
+  it('lists only the caller branch, newest first, with filters and pagination', async () => {
+    const other = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-TPL-1', first_name: 'Lst', last_name: 'One', phone: '+966500011000' } });
+    const a = await request(app).post('/api/v1/treatment-plans').set(bearer(token)).send({ patient_id: patientId, title: 'List A' });
+    await request(app).post('/api/v1/treatment-plans').set(bearer(token)).send({ patient_id: other.id, title: 'List B' });
+    expect(a.status).toBe(201);
+
+    const all = await request(app).get('/api/v1/treatment-plans').set(bearer(token));
+    expect(all.status).toBe(200);
+    expect(all.body.data.total).toBeGreaterThanOrEqual(2);
+    const dates = all.body.data.items.map((p: { created_at: string }) => new Date(p.created_at).getTime());
+    expect([...dates]).toEqual([...dates].sort((x: number, y: number) => y - x));
+
+    const byPatient = await request(app).get('/api/v1/treatment-plans').query({ patient_id: patientId }).set(bearer(token));
+    expect(byPatient.body.data.items.every((p: { patient: { id: string } }) => p.patient.id === patientId)).toBe(true);
+    expect(byPatient.body.data.items.some((p: { patient: { id: string } }) => p.patient.id === other.id)).toBe(false);
+
+    const byStatus = await request(app).get('/api/v1/treatment-plans').query({ status: 'draft' }).set(bearer(token));
+    expect(byStatus.body.data.items.every((p: { status: string }) => p.status === 'draft')).toBe(true);
+
+    const paged = await request(app).get('/api/v1/treatment-plans').query({ skip: 0, take: 1 }).set(bearer(token));
+    expect(paged.body.data.items).toHaveLength(1);
+    expect(paged.body.data.skip).toBe(0);
+    expect(paged.body.data.take).toBe(1);
+  });
+
+  it('orders the patient plan list and reports progress; the linkable variant restricts to open items', async () => {
+    const patient = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-TPL-2', first_name: 'Lst', last_name: 'Two', phone: '+966500012000' } });
+    const draft = await request(app).post('/api/v1/treatment-plans').set(bearer(token)).send({ patient_id: patient.id, title: 'Draft plan' });
+    const phase = await request(app).post(`/api/v1/treatment-plans/${draft.body.data.id}/phases`).set(bearer(token)).send({ name: 'Phase 1' });
+    await request(app).post(`/api/v1/treatment-phases/${phase.body.data.id}/procedures`).set(bearer(token)).send({ name: 'Item', estimated_price: 100 });
+
+    const acceptedPlan = await request(app).post('/api/v1/treatment-plans').set(bearer(token)).send({ patient_id: patient.id, title: 'Accepted plan' });
+    const acceptedPhase = await request(app).post(`/api/v1/treatment-plans/${acceptedPlan.body.data.id}/phases`).set(bearer(token)).send({ name: 'Phase 1' });
+    await request(app).post(`/api/v1/treatment-phases/${acceptedPhase.body.data.id}/procedures`).set(bearer(token)).send({ name: 'Item', estimated_price: 100 });
+    await request(app).post(`/api/v1/treatment-plans/${acceptedPlan.body.data.id}/present`).set(bearer(token));
+    await request(app).post(`/api/v1/treatment-plans/${acceptedPlan.body.data.id}/accept`).set(bearer(token)).send({ acknowledgment_method: 'verbal' });
+
+    const res = await request(app).get(`/api/v1/patients/${patient.id}/treatment-plans`).set(bearer(token));
+    expect(res.status).toBe(200);
+    expect(res.body.data.items).toHaveLength(2);
+    expect(res.body.data.items[0].status).toBe('accepted');
+    expect(res.body.data.items[1].status).toBe('draft');
+    for (const p of res.body.data.items) expect(p.progress).toEqual(expect.objectContaining({ completed: expect.any(Number), total: expect.any(Number) }));
+
+    const linkable = await request(app).get(`/api/v1/patients/${patient.id}/treatment-plans`).query({ linkable: true }).set(bearer(token));
+    expect(linkable.status).toBe(200);
+    expect(linkable.body.data.items).toHaveLength(1);
+    expect(linkable.body.data.items[0].status).toBe('accepted');
+    expect(linkable.body.data.items[0].open_items.length).toBeGreaterThan(0);
+  });
+
+  it('gives a receptionist the same payload as an owner, prices included, and 403s a caller without the grant', async () => {
+    await request(app).post('/api/v1/treatment-plans').set(bearer(token)).send({ patient_id: patientId, title: 'Receptionist-visible plan' });
+
+    const receptionist = await createUserWithRoles(app, ctx, ['receptionist'], 'recept-tp-list@test.clinic');
+    const res = await request(app).get('/api/v1/treatment-plans').set(bearer(receptionist.token));
+    expect(res.status).toBe(200);
+    expect(res.body.data.items.length).toBeGreaterThan(0);
+    expect(res.body.data.items[0]).toEqual(expect.objectContaining({ total_estimated: expect.any(String), total_final: expect.any(String) }));
+
+    const noGrant = await createUserWithRoles(app, ctx, [], 'no-tp-grant@test.clinic');
+    const denied = await request(app).get('/api/v1/treatment-plans').set(bearer(noGrant.token));
+    expect(denied.status).toBe(403);
+  });
 });
