@@ -368,10 +368,12 @@ export const reconcileProcedure = async (ctx: ProcedureSavedContext) => {
   const tooth = await repo.ensureToothRecord(chart.id, procedure.tooth_number);
   const existing = await repo.findToothProcedureByProcedure(procedure.id);
 
-  // Research R27: chosen kind → the entry's stored kind → the service's kind → other.
+  // Research R27 / 011 FR-018: chosen kind → the entry's stored kind → the planned item's kind
+  // (ctx.derived.planned_kind, 011 research R2) → the service's kind → other.
   const kind =
     (dental?.kind as DentalProcedureKind | undefined) ??
     existing?.kind ??
+    (ctx.derived?.planned_kind as DentalProcedureKind | undefined) ??
     (procedure.service_id ? (await repo.findServiceKind(procedure.service_id))?.dental_kind : null) ??
     'other';
   // A write without a `dental` object (e.g. a status-only cancel) keeps the stored dental fields.

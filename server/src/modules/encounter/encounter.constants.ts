@@ -29,9 +29,11 @@ export const ENCOUNTER_UPDATE_FIELDS = ['chief_complaint', 'clinical_notes', 'ex
 
 export const DIAGNOSIS_FIELDS = ['name', 'code', 'type', 'severity', 'description', 'notes'] as const;
 
+/** 011 research R2: `treatment_plan_id` is derived from the planned-item link, never client-supplied —
+ * it is deliberately absent here (the validator still accepts it on the wire so old clients don't 400). */
 export const PROCEDURE_CREATE_FIELDS = [
   'service_id', 'name', 'description', 'tooth_number', 'tooth_surface', 'quantity', 'unit_price', 'discount',
-  'treatment_plan_id', 'planned_procedure_id', 'notes',
+  'planned_procedure_id', 'notes',
 ] as const;
 
 export const PROCEDURE_UPDATE_FIELDS = [...PROCEDURE_CREATE_FIELDS, 'status', 'provider_id'] as const;

@@ -1,8 +1,11 @@
+import type { $Enums } from '@prisma/client';
 import { logger } from '../config/logger';
 
-/** Spec research R1 — plugin seam between the 009 clinical engine and feature modules (e.g. dental)
- * without either importing the other. Before-hooks may reject the write (nothing persisted yet);
- * after-hooks run against already-committed state and must never fail the parent request. */
+/** Spec research R1 — plugin seam between the 009 clinical engine and feature modules (e.g. dental,
+ * treatment-plan) without either importing the other. Before-hooks may reject the write (nothing
+ * persisted yet); after-hooks run against already-committed state and must never fail the parent
+ * request. Extended by 011 (research R2) without breaking 010: every new field is optional for
+ * existing handlers. */
 
 export interface ActorContext {
   id: string;
@@ -15,6 +18,8 @@ export interface EncounterContext {
   patient_id: string;
   branch_id: string;
   status: string;
+  /** 011: the completion date passed to a linked planned item (spec US3-1). */
+  encounter_date: Date;
 }
 
 export interface ProcedureContext {
@@ -24,6 +29,10 @@ export interface ProcedureContext {
   tooth_number: number | null;
   tooth_surface: string[];
   performed_at: Date;
+  /** As stored on the procedure — the doctor's requested link (011 research R3). */
+  planned_procedure_id: string | null;
+  /** As derived — never client-supplied (011 research R2). */
+  treatment_plan_id: string | null;
 }
 
 export interface EncounterOpenedContext {
@@ -38,6 +47,18 @@ export interface BeforeProcedureSaveContext {
   tooth_number: number | null;
   tooth_surface: string[];
   existingProcedure?: ProcedureContext | null;
+  /** Requested value after this write (unchanged -> the existing value) — 011 research R2/R3. */
+  planned_procedure_id: string | null;
+  /** Status after this write — 011 research R3 (a cancelled encounter never completes an item). */
+  status: 'completed' | 'cancelled';
+}
+
+/** What a `beforeProcedureSave` handler may return to steer the write (011 research R2). */
+export interface ProcedureDerivations {
+  /** Written to `procedures.treatment_plan_id`. */
+  treatment_plan_id?: string | null;
+  /** FR-018 fallback for the tooth-procedure kind. */
+  planned_kind?: $Enums.DentalProcedureKind | null;
 }
 
 export interface ProcedureSavedContext {
@@ -45,12 +66,23 @@ export interface ProcedureSavedContext {
   encounter: EncounterContext;
   procedure: ProcedureContext;
   dental?: Record<string, unknown> | null;
+  /** Row before an update (011 research R2); null on create. */
+  previous?: ProcedureContext | null;
+  /** Merged result of every `beforeProcedureSave` handler (011 research R2); `{}` when none returned one. */
+  derived: ProcedureDerivations;
+}
+
+export interface EncounterCancelledContext {
+  actor: ActorContext;
+  encounter: EncounterContext;
 }
 
 export interface ClinicalHooks {
   onEncounterOpened?: (ctx: EncounterOpenedContext) => Promise<void>;
-  beforeProcedureSave?: (ctx: BeforeProcedureSaveContext) => Promise<void>;
+  beforeProcedureSave?: (ctx: BeforeProcedureSaveContext) => Promise<void | ProcedureDerivations>;
   onProcedureSaved?: (ctx: ProcedureSavedContext) => Promise<void>;
+  /** 011 research R2 — reverts planned-item links on cancel (spec US3-6, M3). */
+  onEncounterCancelled?: (ctx: EncounterCancelledContext) => Promise<void>;
 }
 
 const registered: ClinicalHooks[] = [];
@@ -72,13 +104,17 @@ export const runEncounterOpened = async (ctx: EncounterOpenedContext): Promise<v
   }
 };
 
-/** Before-hook: an AppError thrown here propagates and aborts the procedure write. */
-export const runBeforeProcedureSave = async (ctx: BeforeProcedureSaveContext): Promise<void> => {
+/** Before-hook: an AppError thrown here propagates and aborts the procedure write. Returns the merged
+ * derivations of every handler (later keys win; none registered -> `{}`) — 011 research R2. */
+export const runBeforeProcedureSave = async (ctx: BeforeProcedureSaveContext): Promise<ProcedureDerivations> => {
+  let derived: ProcedureDerivations = {};
   for (const hooks of registered) {
     if (hooks.beforeProcedureSave) {
-      await hooks.beforeProcedureSave(ctx);
+      const result = await hooks.beforeProcedureSave(ctx);
+      if (result) derived = { ...derived, ...result };
     }
   }
+  return derived;
 };
 
 /** After-hook: runs against already-committed state; never rethrows (self-healing on next write). */
@@ -89,6 +125,19 @@ export const runProcedureSaved = async (ctx: ProcedureSavedContext): Promise<voi
         await hooks.onProcedureSaved(ctx);
       } catch (error) {
         logger.error('clinical-hook:onProcedureSaved failed', { procedure_id: ctx.procedure.id, error });
+      }
+    }
+  }
+};
+
+/** After-hook: never rethrows — 011 research R2. */
+export const runEncounterCancelled = async (ctx: EncounterCancelledContext): Promise<void> => {
+  for (const hooks of registered) {
+    if (hooks.onEncounterCancelled) {
+      try {
+        await hooks.onEncounterCancelled(ctx);
+      } catch (error) {
+        logger.error('clinical-hook:onEncounterCancelled failed', { encounter_id: ctx.encounter.id, error });
       }
     }
   }

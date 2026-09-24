@@ -23,8 +23,6 @@ export type Scope = 'all' | 'own';
 
 type AppointmentRow = NonNullable<Awaited<ReturnType<typeof repo.findById>>>;
 
-const OVERRIDE_ROLES = ['owner', 'admin'];
-
 /** Adds the §21 edge-case-4 flag so the UI can warn the receptionist about repeat no-shows. */
 export const serialize = <T extends { patient: { no_show_count: number } }>(row: T) => ({
   ...row,
@@ -131,7 +129,7 @@ const conflictKey = async (ctx: BookingContext, date: string, candidate: Interva
   return null;
 };
 
-const canOverride = async (actorId: string) => (await permissionService.rolesOfUser(actorId)).some((r) => OVERRIDE_ROLES.includes(r));
+const canOverride = (actorId: string) => permissionService.isApprover(actorId);
 
 // ---- booking -----------------------------------------------------------------------------------
 

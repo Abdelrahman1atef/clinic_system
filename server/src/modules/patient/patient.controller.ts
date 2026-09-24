@@ -3,6 +3,7 @@ import { matchedData } from 'express-validator';
 import * as patientService from './patient.service';
 import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
+import * as permissionService from '../permission/permission.service';
 
 const pageOf = (req: Request) => {
   const q = matchedData(req, { locations: ['query'] }) as { skip?: number; take?: number };
@@ -57,7 +58,12 @@ export const deletePatient = async (req: Request, res: Response) => {
 export const getTimeline = async (req: Request, res: Response) => {
   const q = matchedData(req, { locations: ['query'] }) as { types?: string; take?: number };
   const types = q.types ? q.types.split(',').map((t) => t.trim()).filter(Boolean) : undefined;
-  return successResponse(res, await patientService.patientTimeline(req.params.id as string, currentUser(req).organization_id, types, q.take ?? 50));
+  const permissions = await permissionService.effectivePermissions(currentUser(req).id);
+  const permissionSet = new Set(permissionService.permissionKeys(permissions ?? []));
+  return successResponse(
+    res,
+    await patientService.patientTimeline(req.params.id as string, currentUser(req).organization_id, types, q.take ?? 50, permissionSet),
+  );
 };
 
 export const getPatientAppointments = async (req: Request, res: Response) => {

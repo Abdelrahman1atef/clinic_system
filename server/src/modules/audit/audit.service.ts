@@ -20,15 +20,36 @@ export interface AuditEntry {
 
 export const snapshot = (resource: AuditedResource, id: string) => auditRepository.snapshot(resource, id);
 
+const isDecimalLike = (value: unknown): value is { toString: () => string } =>
+  !!value && typeof value === 'object' && 'toFixed' in (value as object) && typeof (value as { toString: () => string }).toString === 'function';
+
 const normalise = (value: unknown): unknown => {
   if (value instanceof Date) return value.toISOString();
-  if (value && typeof value === 'object' && 'toFixed' in (value as object) && typeof (value as { toString: () => string }).toString === 'function') {
-    return (value as { toString: () => string }).toString(); // Prisma Decimal
-  }
+  if (isDecimalLike(value)) return value.toString(); // Prisma Decimal
   return value;
 };
 
-const same = (a: unknown, b: unknown) => JSON.stringify(normalise(a)) === JSON.stringify(normalise(b));
+const DATE_STRING = /^\d{4}-\d{2}-\d{2}/;
+
+/**
+ * Value-aware comparison (011 research R11, H4): a Prisma Decimal against a number/numeric string
+ * compares numerically (`"350"` equals `"350.00"`), and a Date against a `YYYY-MM-DD` string compares
+ * only the date part — both would otherwise report an unchanged value as a spurious change. The
+ * stored `before`/`after` values are unaffected (only used for the equality check).
+ */
+const same = (a: unknown, b: unknown): boolean => {
+  if (isDecimalLike(a) || isDecimalLike(b)) {
+    const an = Number(isDecimalLike(a) ? a.toString() : a);
+    const bn = Number(isDecimalLike(b) ? b.toString() : b);
+    if (!Number.isNaN(an) && !Number.isNaN(bn)) return an === bn;
+  }
+  const aDateStr = a instanceof Date ? a.toISOString().slice(0, 10) : typeof a === 'string' && DATE_STRING.test(a) ? a.slice(0, 10) : null;
+  const bDateStr = b instanceof Date ? b.toISOString().slice(0, 10) : typeof b === 'string' && DATE_STRING.test(b) ? b.slice(0, 10) : null;
+  if ((a instanceof Date && bDateStr) || (b instanceof Date && aDateStr)) {
+    return aDateStr === bDateStr;
+  }
+  return JSON.stringify(normalise(a)) === JSON.stringify(normalise(b));
+};
 
 /**
  * Spec §17 "Changes JSON Structure": top-level fields whose value differs between the record before

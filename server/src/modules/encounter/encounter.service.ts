@@ -2,11 +2,12 @@ import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { parseDate } from '../../shared/time';
+import { money, roundMoney } from '../../shared/money';
 import * as repo from './encounter.repository';
 import * as appointmentService from '../appointment/appointment.service';
 import * as permissionService from '../permission/permission.service';
 import { invalidatePatient } from '../patient/patient.service';
-import { runBeforeProcedureSave, runEncounterOpened, runProcedureSaved } from '../../shared/clinical-hooks';
+import { runBeforeProcedureSave, runEncounterCancelled, runEncounterOpened, runProcedureSaved } from '../../shared/clinical-hooks';
 import {
   DIAGNOSIS_FIELDS, ENCOUNTER_CREATE_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, OPENABLE_APPOINTMENT_STATUSES,
   PROCEDURE_CREATE_FIELDS, PROCEDURE_UPDATE_FIELDS, type EncounterStatus,
@@ -51,9 +52,9 @@ const serializeProcedure = (
   const { tooth_procedure, ...rest } = proc;
   return {
     ...rest,
-    unit_price: toNumber(proc.unit_price).toFixed(2),
-    discount: toNumber(proc.discount).toFixed(2),
-    total_price: toNumber(proc.total_price).toFixed(2),
+    unit_price: money(toNumber(proc.unit_price)),
+    discount: money(toNumber(proc.discount)),
+    total_price: money(toNumber(proc.total_price)),
     dental: tooth_procedure
       ? {
           tooth_procedure_id: tooth_procedure.id,
@@ -171,7 +172,7 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
 
   await runEncounterOpened({
     actor,
-    encounter: { id: created.id, patient_id: created.patient_id, branch_id: created.branch_id, status: created.status },
+    encounter: { id: created.id, patient_id: created.patient_id, branch_id: created.branch_id, status: created.status, encounter_date: created.encounter_date },
   });
 
   return serializeDetail(created);
@@ -268,6 +269,12 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
 
   const updated = await repo.update(id, { status: 'cancelled', cancel_reason: reason });
   await invalidatePatient(existing.patient_id, existing.branch_id);
+
+  await runEncounterCancelled({
+    actor,
+    encounter: { id: updated.id, patient_id: updated.patient_id, branch_id: updated.branch_id, status: updated.status, encounter_date: updated.encounter_date },
+  });
+
   return serializeDetail(updated);
 };
 
@@ -338,7 +345,7 @@ export const removeDiagnosis = async (diagnosisId: string, actor: Actor, scope: 
 const computeTotal = (unit_price: number, quantity: number, discount: number) => {
   const subtotal = unit_price * quantity;
   if (discount > subtotal) throw new AppError(400, 'errors.discount_exceeds_total');
-  return Math.round((subtotal - discount) * 100) / 100;
+  return roundMoney(subtotal - discount);
 };
 
 export const addProcedure = async (encounterId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
@@ -367,18 +374,22 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
   const tooth_number = (data.tooth_number as number | undefined) ?? null;
   const tooth_surface = (data.tooth_surface as string[] | undefined) ?? [];
   const dental = (body.dental as Record<string, unknown> | undefined) ?? null;
+  const planned_procedure_id = (data.planned_procedure_id as string | undefined) ?? null;
   const actorCtx = { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id };
-  const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status };
+  const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status, encounter_date: encounter.encounter_date };
 
-  await runBeforeProcedureSave({ actor: actorCtx, encounter: encounterCtx, dental, tooth_number, tooth_surface, existingProcedure: null });
+  const derived = await runBeforeProcedureSave({
+    actor: actorCtx, encounter: encounterCtx, dental, tooth_number, tooth_surface, existingProcedure: null,
+    planned_procedure_id, status: 'completed',
+  });
 
   const created = await repo.createProcedure({
     encounter_id: encounterId,
     patient_id: encounter.patient_id,
     service_id: service_id ?? null,
     provider_id: encounter.provider_id,
-    treatment_plan_id: (data.treatment_plan_id as string | undefined) ?? null,
-    planned_procedure_id: (data.planned_procedure_id as string | undefined) ?? null,
+    treatment_plan_id: derived.treatment_plan_id ?? null,
+    planned_procedure_id,
     name,
     description: (data.description as string | undefined) ?? null,
     tooth_number,
@@ -401,7 +412,11 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
       tooth_number: created.tooth_number,
       tooth_surface: created.tooth_surface,
       performed_at: created.performed_at,
+      planned_procedure_id: created.planned_procedure_id,
+      treatment_plan_id: created.treatment_plan_id,
     },
+    previous: null,
+    derived,
     dental,
   });
 
@@ -445,8 +460,6 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     ...(data.tooth_number !== undefined ? { tooth_number: data.tooth_number as number | null } : {}),
     ...(data.tooth_surface !== undefined ? { tooth_surface: data.tooth_surface as string[] } : {}),
     ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
-    ...(data.treatment_plan_id !== undefined ? { treatment_plan_id: data.treatment_plan_id as string | null } : {}),
-    ...(data.planned_procedure_id !== undefined ? { planned_procedure_id: data.planned_procedure_id as string | null } : {}),
     ...(data.status !== undefined ? { status: data.status as never } : {}),
     ...(data.provider_id !== undefined ? { provider_id: data.provider_id as string } : {}),
     quantity,
@@ -458,24 +471,34 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   const tooth_number = data.tooth_number !== undefined ? (data.tooth_number as number | null) : (existing.tooth_number ?? null);
   const tooth_surface = data.tooth_surface !== undefined ? (data.tooth_surface as string[]) : existing.tooth_surface;
   const dental = (body.dental as Record<string, unknown> | undefined) ?? null;
+  const planned_procedure_id = data.planned_procedure_id !== undefined ? (data.planned_procedure_id as string | null) : existing.planned_procedure_id;
+  const resultingStatus = (data.status !== undefined ? (data.status as string) : existing.status) as 'completed' | 'cancelled';
   const actorCtx = { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id };
-  const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status };
+  const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status, encounter_date: encounter.encounter_date };
+  const previous = {
+    id: existing.id,
+    service_id: existing.service_id,
+    status: existing.status,
+    tooth_number: existing.tooth_number ?? null,
+    tooth_surface: existing.tooth_surface,
+    performed_at: existing.performed_at,
+    planned_procedure_id: existing.planned_procedure_id,
+    treatment_plan_id: existing.treatment_plan_id,
+  };
 
-  await runBeforeProcedureSave({
+  const derived = await runBeforeProcedureSave({
     actor: actorCtx,
     encounter: encounterCtx,
     dental,
     tooth_number,
     tooth_surface,
-    existingProcedure: {
-      id: existing.id,
-      service_id: existing.service_id,
-      status: existing.status,
-      tooth_number: existing.tooth_number ?? null,
-      tooth_surface: existing.tooth_surface,
-      performed_at: existing.performed_at,
-    },
+    existingProcedure: previous,
+    planned_procedure_id,
+    status: resultingStatus,
   });
+
+  update.treatment_plan_id = derived.treatment_plan_id ?? null;
+  update.planned_procedure_id = planned_procedure_id;
 
   const updated = await repo.updateProcedure(procedureId, update);
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
@@ -490,7 +513,11 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
       tooth_number: updated.tooth_number,
       tooth_surface: updated.tooth_surface,
       performed_at: updated.performed_at,
+      planned_procedure_id: updated.planned_procedure_id,
+      treatment_plan_id: updated.treatment_plan_id,
     },
+    previous,
+    derived,
     dental,
   });
 
