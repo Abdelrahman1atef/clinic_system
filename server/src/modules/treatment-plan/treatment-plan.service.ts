@@ -1,10 +1,599 @@
-/**
- * Spec §11 Module 7 — business logic for treatment plans, phases and planned procedures. Endpoint
- * implementations land incrementally with each user story (T023 onward); this file exists now so the
- * module has its five mandated layers (constitution VI) before any route calls into it.
- */
+import type { Prisma } from '@prisma/client';
+import { AppError, badRequest, forbidden, notFound, validationError } from '../../shared/errors';
+import { pick } from '../../shared/validation';
+import { money, roundMoney } from '../../shared/money';
+import prisma from '../../config/db';
+import { surfacesFor, dedupeSurfaces } from '../../shared/teeth';
+import * as repo from './treatment-plan.repository';
+import * as auditService from '../audit/audit.service';
+import * as permissionService from '../permission/permission.service';
+import { invalidatePatient } from '../patient/patient.service';
+import {
+  assertDiscountBound, assertItemTransition, editPolicy, refusalFor,
+  FIELD_GROUPS, ITEM_FIELDS, PHASE_FIELDS, PLAN_CREATE_FIELDS, PLAN_UPDATE_FIELDS,
+  type EditGroup, type EditOp, type PlanStatus,
+} from './treatment-plan.constants';
+
 export interface Actor {
   id: string;
   organization_id: string;
   branch_id: string;
 }
+
+type PlanDetailRow = NonNullable<Awaited<ReturnType<typeof repo.findPlan>>>;
+type PhaseRow = PlanDetailRow['phases'][number];
+type ItemRow = PhaseRow['procedures'][number];
+
+const toNumber = (value: Prisma.Decimal | number | string): number => Number(value);
+
+// ---- serialization --------------------------------------------------------------------------------
+
+const serializeItem = (item: ItemRow) => ({
+  id: item.id,
+  treatment_phase_id: item.treatment_phase_id,
+  service: item.service,
+  provider: item.provider,
+  tooth_number: item.tooth_number,
+  tooth_surfaces: item.tooth_surfaces,
+  dental_kind: item.dental_kind,
+  name: item.name,
+  estimated_price: money(toNumber(item.estimated_price)),
+  discount: money(toNumber(item.discount)),
+  final_price: money(toNumber(item.final_price)),
+  status: item.status,
+  scheduled_date: item.scheduled_date,
+  completed_date: item.completed_date,
+  procedure: item.procedure,
+  source_planned_procedure_id: item.source_planned_procedure_id,
+  notes: item.notes,
+  sort_order: item.sort_order,
+});
+
+const serializePhase = (phase: PhaseRow) => ({
+  id: phase.id,
+  treatment_plan_id: phase.treatment_plan_id,
+  phase_number: phase.phase_number,
+  name: phase.name,
+  description: phase.description,
+  status: phase.status,
+  sort_order: phase.sort_order,
+  procedures: phase.procedures.map(serializeItem),
+});
+
+/** Spec research R10 — open copies (of an amendment) whose source item is completed on the original. */
+const supersededItems = (plan: PlanDetailRow) => {
+  const items = plan.phases.flatMap((ph) => ph.procedures);
+  return items.filter((i) => i.source_planned_procedure_id && i.source?.status === 'completed').map((i) => i.id);
+};
+
+export const serializeDetail = (plan: PlanDetailRow) => {
+  const superseded = supersededItems(plan);
+  return {
+    id: plan.id,
+    branch_id: plan.branch_id,
+    plan_number: plan.plan_number,
+    title: plan.title,
+    description: plan.description,
+    status: plan.status,
+    notes: plan.notes,
+    patient: plan.patient,
+    provider: plan.provider,
+    encounter: plan.encounter,
+    total_estimated: money(toNumber(plan.total_estimated)),
+    total_discount: money(toNumber(plan.total_discount)),
+    total_final: money(toNumber(plan.total_final)),
+    presented_at: plan.presented_at,
+    accepted_at: plan.accepted_at,
+    acknowledgment_method: plan.acknowledgment_method,
+    acknowledgment_note: plan.acknowledgment_note,
+    completed_at: plan.completed_at,
+    cancelled_at: plan.cancelled_at,
+    cancel_reason: plan.cancel_reason,
+    amends: plan.amends,
+    amendments: plan.amendments,
+    superseded_items: superseded,
+    phases: plan.phases.map(serializePhase),
+    created_at: plan.created_at,
+    updated_at: plan.updated_at,
+  };
+};
+
+const planSummaryOf = (plan: { id: string; status: PlanStatus; total_estimated: Prisma.Decimal | number | string; total_discount: Prisma.Decimal | number | string; total_final: Prisma.Decimal | number | string }) => ({
+  id: plan.id,
+  status: plan.status,
+  total_estimated: money(toNumber(plan.total_estimated)),
+  total_discount: money(toNumber(plan.total_discount)),
+  total_final: money(toNumber(plan.total_final)),
+});
+
+// ---- guards -----------------------------------------------------------------------------------------
+
+const loadPlan = async (id: string, organization_id: string): Promise<PlanDetailRow> => {
+  const plan = await repo.findPlan(id, organization_id);
+  if (!plan) throw notFound('errors.treatment_plan_not_found');
+  return plan;
+};
+
+const loadPhase = async (id: string, organization_id: string) => {
+  const phase = await repo.findPhase(id, organization_id);
+  if (!phase) throw notFound('errors.treatment_phase_not_found');
+  return phase;
+};
+
+const loadItem = async (id: string, organization_id: string) => {
+  const item = await repo.findItem(id, organization_id);
+  if (!item) throw notFound('errors.planned_procedure_not_found');
+  return item;
+};
+
+/** Resolves the provider for a plan/item — spec research R15. */
+const resolveProvider = async (
+  bodyProviderId: string | undefined | null,
+  actor: Actor,
+  field = 'provider_id',
+): Promise<string> => {
+  if (bodyProviderId) {
+    const target = await repo.findProvider(bodyProviderId, actor.organization_id);
+    if (!target || !target.is_provider) throw validationError([{ field, key: 'errors.providers_only' }]);
+    return bodyProviderId;
+  }
+  const actorUser = await repo.findProvider(actor.id, actor.organization_id);
+  if (!actorUser?.is_provider) throw validationError([{ field, key: 'validation.required' }]);
+  return actor.id;
+};
+
+/** Checks the touched field groups against `editPolicy` — first disallowed group refuses (research R6). */
+const assertGroupsAllowed = async (
+  status: PlanStatus,
+  actor: Actor,
+  op: EditOp,
+  groups: readonly EditGroup[],
+): Promise<void> => {
+  const approver = await permissionService.isApprover(actor.id);
+  const allowed = editPolicy(status, approver, op);
+  for (const group of groups) {
+    if (!allowed.has(group)) throw refusalFor(group, status, approver, op);
+  }
+};
+
+const groupsForFields = (fields: Record<string, unknown>, mapOverride: Record<string, EditGroup> = {}): EditGroup[] => {
+  const groups = new Set<EditGroup>();
+  for (const key of Object.keys(fields)) {
+    const group = mapOverride[key] ?? FIELD_GROUPS[key];
+    if (group) groups.add(group);
+  }
+  return [...groups];
+};
+
+// ---- plans --------------------------------------------------------------------------------------
+
+export const createPlan = async (body: Record<string, unknown>, actor: Actor) => {
+  const data = pick(body, PLAN_CREATE_FIELDS) as Record<string, unknown>;
+  const patient = await repo.findPatient(data.patient_id as string, actor.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  if (patient.status !== 'active') throw new AppError(409, 'errors.patient_inactive');
+
+  const provider_id = await resolveProvider(data.provider_id as string | undefined, actor);
+
+  let encounter_id: string | null = null;
+  if (data.encounter_id) {
+    const encounter = await repo.findEncounter(data.encounter_id as string, actor.organization_id);
+    if (!encounter) throw notFound('errors.encounter_not_found');
+    if (encounter.patient_id !== patient.id) {
+      throw new AppError(400, 'errors.encounter_patient_mismatch');
+    }
+    encounter_id = encounter.id;
+  }
+
+  const total_discount = data.total_discount !== undefined ? roundMoney(Number(data.total_discount)) : 0;
+  if (total_discount > 0) {
+    // A brand-new plan has no items yet, so any positive discount exceeds the (zero) total.
+    throw new AppError(409, 'errors.plan_discount_exceeds_total');
+  }
+
+  const plan_number = await repo.nextPlanNumber(actor.organization_id);
+  const created = await prisma.treatmentPlan.create({
+    data: {
+      branch_id: actor.branch_id,
+      patient_id: patient.id,
+      provider_id,
+      encounter_id,
+      plan_number,
+      title: data.title as string,
+      description: (data.description as string | undefined) ?? null,
+      notes: (data.notes as string | undefined) ?? null,
+      total_discount,
+    },
+  });
+
+  await invalidatePatient(patient.id, actor.branch_id);
+  return serializeDetail(await loadPlan(created.id, actor.organization_id));
+};
+
+export const getPlan = async (id: string, actor: Actor) => serializeDetail(await loadPlan(id, actor.organization_id));
+
+export interface ListQuery {
+  status?: string;
+  patient_id?: string;
+  provider_id?: string;
+  from?: string;
+  to?: string;
+  skip?: number;
+  take?: number;
+}
+
+export const listPlans = async (q: ListQuery, actor: Actor) => {
+  const where: Prisma.TreatmentPlanWhereInput = { branch_id: actor.branch_id };
+  if (q.status) where.status = { in: q.status.split(',').map((s) => s.trim()) as PlanStatus[] };
+  if (q.patient_id) where.patient_id = q.patient_id;
+  if (q.provider_id) where.provider_id = q.provider_id;
+  if (q.from || q.to) {
+    where.created_at = {
+      ...(q.from ? { gte: new Date(`${q.from}T00:00:00.000Z`) } : {}),
+      ...(q.to ? { lte: new Date(`${q.to}T23:59:59.999Z`) } : {}),
+    };
+  }
+  const skip = q.skip ?? 0;
+  const take = q.take ?? 20;
+  const [rows, total] = await Promise.all([
+    prisma.treatmentPlan.findMany({
+      where,
+      orderBy: { created_at: 'desc' },
+      skip,
+      take,
+      include: { patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } }, provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } },
+    }),
+    prisma.treatmentPlan.count({ where }),
+  ]);
+  const items = rows.map((r) => ({ ...planSummaryOf(r), plan_number: r.plan_number, title: r.title, patient: r.patient, provider: r.provider, created_at: r.created_at }));
+  return { items, total, skip, take };
+};
+
+export const updatePlan = async (id: string, body: Record<string, unknown>, actor: Actor) => {
+  const existing = await loadPlan(id, actor.organization_id);
+  const data = pick(body, PLAN_UPDATE_FIELDS) as Record<string, unknown>;
+
+  const groups = groupsForFields(data);
+  await assertGroupsAllowed(existing.status as PlanStatus, actor, 'update', groups);
+
+  let provider_id: string | undefined;
+  if (data.provider_id !== undefined) {
+    provider_id = await resolveProvider(data.provider_id as string, actor);
+  }
+
+  await repo.withPlanLock(id, async (tx) => {
+    const update: Prisma.TreatmentPlanUncheckedUpdateInput = {
+      ...(data.title !== undefined ? { title: data.title as string } : {}),
+      ...(data.description !== undefined ? { description: data.description as string | null } : {}),
+      ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
+      ...(provider_id !== undefined ? { provider_id } : {}),
+    };
+    if (Object.keys(update).length) await tx.treatmentPlan.update({ where: { id }, data: update });
+
+    if (data.total_discount !== undefined) {
+      const newDiscount = roundMoney(Number(data.total_discount));
+      const totalEstimated = toNumber(existing.total_estimated);
+      const clamp = existing.status === 'accepted' || existing.status === 'in_progress';
+      if (!clamp) assertDiscountBound(totalEstimated, newDiscount);
+      await tx.treatmentPlan.update({ where: { id }, data: { total_discount: clamp ? Math.min(newDiscount, totalEstimated) : newDiscount } });
+    }
+    await repo.recompute(tx, id, { clampDiscount: true });
+  });
+
+  await invalidatePatient(existing.patient_id, existing.branch_id);
+  return serializeDetail(await loadPlan(id, actor.organization_id));
+};
+
+// ---- phases -------------------------------------------------------------------------------------
+
+export const addPhase = async (planId: string, body: Record<string, unknown>, actor: Actor) => {
+  const plan = await loadPlan(planId, actor.organization_id);
+  await assertGroupsAllowed(plan.status as PlanStatus, actor, 'create', ['content']);
+  const data = pick(body, PHASE_FIELDS) as Record<string, unknown>;
+
+  const maxNumber = await prisma.treatmentPhase.aggregate({ where: { treatment_plan_id: planId }, _max: { phase_number: true, sort_order: true } });
+  const phase_number = (maxNumber._max.phase_number ?? 0) + 1;
+  const sort_order = (data.sort_order as number | undefined) ?? (maxNumber._max.sort_order ?? 0) + 1;
+
+  const created = await prisma.treatmentPhase.create({
+    data: {
+      treatment_plan_id: planId,
+      phase_number,
+      name: data.name as string,
+      description: (data.description as string | undefined) ?? null,
+      sort_order,
+    },
+  });
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  return serializePhase({ ...created, procedures: [] } as unknown as PhaseRow);
+};
+
+export const updatePhase = async (id: string, body: Record<string, unknown>, actor: Actor) => {
+  const phase = await loadPhase(id, actor.organization_id);
+  const plan = phase.treatment_plan;
+  await assertGroupsAllowed(plan.status as PlanStatus, actor, 'update', ['content']);
+  const data = pick(body, PHASE_FIELDS) as Record<string, unknown>;
+
+  const updated = await prisma.treatmentPhase.update({
+    where: { id },
+    data: {
+      ...(data.name !== undefined ? { name: data.name as string } : {}),
+      ...(data.description !== undefined ? { description: data.description as string | null } : {}),
+      ...(data.sort_order !== undefined ? { sort_order: data.sort_order as number } : {}),
+    },
+  });
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  const full = await prisma.treatmentPhase.findUniqueOrThrow({ where: { id }, include: { procedures: { where: { deleted_at: null }, include: { service: { select: { id: true, name: true } }, provider: true, procedure: true, source: true } } } });
+  return serializePhase(updated.id === full.id ? (full as unknown as PhaseRow) : (full as unknown as PhaseRow));
+};
+
+export const removePhase = async (id: string, actor: Actor) => {
+  const phase = await loadPhase(id, actor.organization_id);
+  const plan = phase.treatment_plan;
+  const approver = await permissionService.isApprover(actor.id);
+  const status = plan.status as PlanStatus;
+
+  if (status === 'completed' || status === 'cancelled') throw new AppError(409, 'errors.plan_not_editable', undefined, { status });
+
+  if (status === 'draft') {
+    // any writer may remove; cascade items.
+  } else {
+    if (!approver) throw forbidden('errors.plan_change_needs_approval');
+    const itemCount = await prisma.plannedProcedure.count({ where: { treatment_phase_id: id, deleted_at: null } });
+    if (itemCount > 0) throw new AppError(409, 'errors.phase_not_empty');
+  }
+
+  const items = await prisma.plannedProcedure.findMany({ where: { treatment_phase_id: id, deleted_at: null }, select: { id: true } });
+
+  await repo.withPlanLock(plan.id, async (tx) => {
+    const now = new Date();
+    if (items.length) {
+      await tx.plannedProcedure.updateMany({ where: { id: { in: items.map((i) => i.id) } }, data: { deleted_at: now } });
+    }
+    await tx.treatmentPhase.update({ where: { id }, data: { deleted_at: now } });
+    await repo.recompute(tx, plan.id, { clampDiscount: true });
+  });
+
+  for (const item of items) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'delete',
+      entity_type: 'planned_procedure',
+      entity_id: item.id,
+      description: `phase-remove:${id}`,
+      changes: null,
+      ip_address: null,
+      user_agent: null,
+    });
+  }
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  return { id };
+};
+
+// ---- planned procedures ---------------------------------------------------------------------------
+
+const computeFinal = (estimated: number, discount: number): number => {
+  if (discount > estimated) throw badRequest('errors.discount_exceeds_price');
+  return roundMoney(estimated - discount);
+};
+
+export const addItem = async (phaseId: string, body: Record<string, unknown>, actor: Actor) => {
+  const phase = await loadPhase(phaseId, actor.organization_id);
+  const plan = phase.treatment_plan;
+  const status = plan.status as PlanStatus;
+  await assertGroupsAllowed(status, actor, 'create', ['content']);
+
+  const data = pick(body, ITEM_FIELDS) as Record<string, unknown>;
+  let name = data.name as string | undefined;
+  let estimated = data.estimated_price !== undefined ? Number(data.estimated_price) : undefined;
+  let dental_kind = (data.dental_kind as string | undefined) ?? null;
+  let service_id: string | null = null;
+
+  if (data.service_id) {
+    const service = await repo.findService(data.service_id as string, plan.branch_id);
+    if (!service) throw validationError([{ field: 'service_id', key: 'errors.service_not_found' }]);
+    service_id = service.id;
+    name = name ?? service.name;
+    estimated = estimated ?? Number(service.price);
+    dental_kind = dental_kind ?? service.dental_kind ?? null;
+  }
+
+  if (!name) throw validationError([{ field: 'name', key: 'validation.required' }]);
+  if (estimated === undefined) throw validationError([{ field: 'estimated_price', key: 'validation.required' }]);
+
+  // Because prices are a locked group on accepted/in_progress plans, a new item's prices are only
+  // reachable here when the caller passed the `prices` group check above (approver, op = create).
+  if (data.estimated_price !== undefined || data.discount !== undefined) {
+    await assertGroupsAllowed(status, actor, 'create', ['prices']);
+  }
+
+  const discount = data.discount !== undefined ? Number(data.discount) : 0;
+
+  const tooth_number = (data.tooth_number as number | undefined) ?? null;
+  let tooth_surfaces = dedupeSurfaces((data.tooth_surfaces as string[] | undefined) ?? []);
+  if (tooth_number) {
+    const allowed = surfacesFor(tooth_number);
+    const invalid = tooth_surfaces.some((s) => !allowed.includes(s));
+    if (invalid) throw badRequest('errors.surface_not_on_tooth');
+  } else {
+    tooth_surfaces = [];
+    dental_kind = null;
+  }
+
+  let provider_id: string | null = null;
+  if (data.provider_id) {
+    const target = await repo.findProvider(data.provider_id as string, actor.organization_id);
+    if (!target || !target.is_provider) throw validationError([{ field: 'provider_id', key: 'errors.providers_only' }]);
+    provider_id = data.provider_id as string;
+  }
+
+  const final_price = computeFinal(estimated, discount);
+
+  const maxSort = await prisma.plannedProcedure.aggregate({ where: { treatment_phase_id: phaseId }, _max: { sort_order: true } });
+  const sort_order = (data.sort_order as number | undefined) ?? (maxSort._max.sort_order ?? 0) + 1;
+
+  let created: { id: string } | undefined;
+  await repo.withPlanLock(plan.id, async (tx) => {
+    created = await tx.plannedProcedure.create({
+      data: {
+        treatment_phase_id: phaseId,
+        service_id,
+        provider_id,
+        tooth_number,
+        tooth_surfaces,
+        dental_kind: dental_kind as never,
+        name,
+        estimated_price: estimated,
+        discount,
+        final_price,
+        notes: (data.notes as string | undefined) ?? null,
+        sort_order,
+      },
+    });
+    await repo.recompute(tx, plan.id, {});
+  });
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  return itemResult(created!.id, actor.organization_id);
+};
+
+const itemResult = async (itemId: string, organization_id: string) => {
+  const item = await loadItem(itemId, organization_id);
+  const plan = item.treatment_phase.treatment_plan;
+  return { ...serializeItem(item as unknown as ItemRow), plan: planSummaryOf(plan) };
+};
+
+export const updateItem = async (id: string, body: Record<string, unknown>, actor: Actor) => {
+  const item = await loadItem(id, actor.organization_id);
+  const phase = item.treatment_phase;
+  const plan = phase.treatment_plan;
+  const status = plan.status as PlanStatus;
+
+  const data = pick(body, ITEM_FIELDS) as Record<string, unknown>;
+
+  const mapOverride: Record<string, EditGroup> = { provider_id: 'itemProvider', notes: 'itemNotes' };
+  // `status: cancelled` is a `content` change per the field table (an open->cancelled transition).
+  const fieldsForGroups = { ...data };
+  const groups = groupsForFields(fieldsForGroups, mapOverride);
+  await assertGroupsAllowed(status, actor, 'update', groups);
+
+  if (status === 'completed' || status === 'cancelled') throw new AppError(409, 'errors.plan_not_editable', undefined, { status });
+
+  const willChangeStatus = data.status !== undefined && data.status !== item.status;
+  if (willChangeStatus) {
+    assertItemTransition(item.status, data.status as never);
+  }
+
+  let service_id = item.service_id;
+  let name = data.name !== undefined ? (data.name as string) : item.name;
+  let dental_kind = data.dental_kind !== undefined ? (data.dental_kind as string | null) : item.dental_kind;
+  if (data.service_id !== undefined) {
+    if (data.service_id === null) {
+      service_id = null;
+    } else {
+      const service = await repo.findService(data.service_id as string, plan.branch_id);
+      if (!service) throw validationError([{ field: 'service_id', key: 'errors.service_not_found' }]);
+      service_id = service.id;
+    }
+  }
+
+  const estimated = data.estimated_price !== undefined ? Number(data.estimated_price) : toNumber(item.estimated_price);
+  const discount = data.discount !== undefined ? Number(data.discount) : toNumber(item.discount);
+  const final_price = computeFinal(estimated, discount);
+
+  const tooth_number = data.tooth_number !== undefined ? (data.tooth_number as number | null) : item.tooth_number;
+  let tooth_surfaces = data.tooth_surfaces !== undefined ? dedupeSurfaces(data.tooth_surfaces as string[]) : item.tooth_surfaces;
+  if (tooth_number) {
+    const allowed = surfacesFor(tooth_number);
+    const invalid = tooth_surfaces.some((s) => !(allowed as readonly string[]).includes(s));
+    if (invalid) throw badRequest('errors.surface_not_on_tooth');
+  } else {
+    tooth_surfaces = [];
+    dental_kind = null;
+  }
+
+  let provider_id = item.provider_id;
+  if (data.provider_id !== undefined) {
+    if (data.provider_id === null) {
+      provider_id = null;
+    } else {
+      const target = await repo.findProvider(data.provider_id as string, actor.organization_id);
+      if (!target || !target.is_provider) throw validationError([{ field: 'provider_id', key: 'errors.providers_only' }]);
+      provider_id = data.provider_id as string;
+    }
+  }
+
+  if (data.scheduled_date !== undefined && status !== 'accepted' && status !== 'in_progress') {
+    throw new AppError(409, 'errors.plan_not_editable', undefined, { status });
+  }
+  let scheduled_date = item.scheduled_date;
+  let newStatus = item.status;
+  if (data.scheduled_date !== undefined) {
+    if (['completed', 'cancelled'].includes(item.status)) throw new AppError(409, 'errors.planned_procedure_not_open');
+    if (data.scheduled_date === null) {
+      scheduled_date = null;
+      newStatus = 'planned';
+    } else {
+      scheduled_date = new Date(`${data.scheduled_date as string}T00:00:00.000Z`);
+      newStatus = 'scheduled';
+    }
+  }
+  if (willChangeStatus) newStatus = data.status as never;
+
+  await repo.withPlanLock(plan.id, async (tx) => {
+    await tx.plannedProcedure.update({
+      where: { id },
+      data: {
+        service_id,
+        name,
+        dental_kind: dental_kind as never,
+        estimated_price: estimated,
+        discount,
+        final_price,
+        tooth_number,
+        tooth_surfaces,
+        provider_id,
+        scheduled_date,
+        status: newStatus,
+        ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
+        ...(data.sort_order !== undefined ? { sort_order: data.sort_order as number } : {}),
+      },
+    });
+    const clamp = status === 'accepted' || status === 'in_progress';
+    if (!clamp) {
+      const nonCancelledEstimated = await estimatedTotalExcluding(tx as unknown as typeof prisma, plan.id, newStatus === 'cancelled' ? id : undefined);
+      assertDiscountBound(nonCancelledEstimated, toNumber(plan.total_discount));
+    }
+    await repo.recompute(tx, plan.id, { clampDiscount: clamp });
+  });
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  return itemResult(id, actor.organization_id);
+};
+
+const estimatedTotalExcluding = async (tx: typeof prisma, planId: string, excludeItemId?: string) => {
+  const phases = await tx.treatmentPhase.findMany({ where: { treatment_plan_id: planId, deleted_at: null }, include: { procedures: { where: { deleted_at: null } } } });
+  const items = phases.flatMap((p) => p.procedures).filter((i) => i.status !== 'cancelled' && i.id !== excludeItemId);
+  return roundMoney(items.reduce((sum, i) => sum + Number(i.final_price), 0));
+};
+
+export const removeItem = async (id: string, actor: Actor) => {
+  const item = await loadItem(id, actor.organization_id);
+  const phase = item.treatment_phase;
+  const plan = phase.treatment_plan;
+  const status = plan.status as PlanStatus;
+  await assertGroupsAllowed(status, actor, 'update', ['removeItem']);
+
+  await repo.withPlanLock(plan.id, async (tx) => {
+    const totalEstimated = await estimatedTotalExcluding(tx as unknown as typeof prisma, plan.id, id);
+    assertDiscountBound(totalEstimated, toNumber(plan.total_discount));
+    await tx.plannedProcedure.update({ where: { id }, data: { deleted_at: new Date() } });
+    await repo.recompute(tx, plan.id, {});
+  });
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  return { id };
+};

@@ -203,7 +203,7 @@ tests, and SC-008 by the locale parity guards.
 
 ### Tests (write first, expect red)
 
-- [ ] T021 [P] [US1] `server/tests/treatment-plans/plans.test.ts`:
+- [X] T021 [P] [US1] `server/tests/treatment-plans/plans.test.ts`:
   - Create → 201 `draft`, `TP-00001` then `TP-00002`.
   - **Ten concurrent** creates → ten distinct numbers.
   - Provider defaults to a provider caller. A non-provider owner without `provider_id` → 400 field error. `provider_id` of a non-provider → field `errors.providers_only`.
@@ -213,7 +213,7 @@ tests, and SC-008 by the locale parity guards.
   - Assistant, receptionist and accountant `POST` → 403 (US1-8).
   - Exactly one audit `create treatment_plan` per creation.
   - `GET /treatment-plans/:id` records exactly one `read treatment_plan` audit entry (sensitive read, spec §17). The list and patient-list routes record none.
-- [ ] T022 [P] [US1] `server/tests/treatment-plans/items.test.ts`:
+- [X] T022 [P] [US1] `server/tests/treatment-plans/items.test.ts`:
   - **Phases**: numbered 1, 2, renamed, re-ordered via `sort_order`.
   - **Service item** "Composite filling" 350 / kind `filling`, tooth 14 `['M','O']`, discount 50 → `planned`, name and price copied, `final_price "300.00"`, plan `total_estimated "300.00"`, `total_final` = estimated − plan discount (US1-4).
   - **Standalone item** needs `name` + `estimated_price` (US1-5).
@@ -229,7 +229,7 @@ tests, and SC-008 by the locale parity guards.
 
 ### Implementation
 
-- [ ] T023 [US1] Implement in `server/src/modules/treatment-plan/treatment-plan.service.ts` + controller + routes:
+- [X] T023 [US1] Implement in `server/src/modules/treatment-plan/treatment-plan.service.ts` + controller + routes:
   - **`POST /treatment-plans`**:
     - Patient active in org.
     - Provider rule (R15).
@@ -238,7 +238,7 @@ tests, and SC-008 by the locale parity guards.
     - `invalidatePatient`.
   - **`GET /treatment-plans/:id`** (serialize PlanDetail with money strings through `shared/money.ts`).
   - **`PUT /treatment-plans/:id`** for draft plans (header, `provider_id`, `total_discount` with the bound).
-- [ ] T024 [US1] Implement phase and item writes for **draft** plans in `treatment-plan.service.ts`:
+- [X] T024 [US1] Implement phase and item writes for **draft** plans in `treatment-plan.service.ts`:
   - **Phases**: `POST /treatment-plans/:id/phases` (`phase_number` = max incl. deleted + 1, `sort_order` default = number); `PUT /treatment-phases/:id`; `DELETE /treatment-phases/:id` (soft-delete phase + items).
   - **`POST /treatment-phases/:id/procedures`**:
     - Service defaults (name, `estimated_price`, `dental_kind`) from the same-branch service.

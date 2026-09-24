@@ -2,23 +2,45 @@ import { Router } from 'express';
 import './treatment-plan.hooks';
 import './treatment-plan.timeline';
 import { authenticate } from '../../middleware/auth.middleware';
+import { requirePermission } from '../../middleware/role.middleware';
+import { validateRequest } from '../../middleware/validate.middleware';
+import * as c from './treatment-plan.controller';
+import {
+  validateCreateItem, validateCreatePhase, validateCreatePlan, validateListPlans,
+  validatePlanId, validateUpdateItem, validateUpdatePhase, validateUpdatePlan,
+} from './treatment-plan.validator';
+import { uuidParam } from '../../shared/validation';
 
 /**
  * Spec §11 endpoints (research R1) — four routers mounted in `app.ts` with literal prefixes:
  * `planRoutes` -> `/treatment-plans`, `phaseRoutes` -> `/treatment-phases`,
  * `plannedProcedureRoutes` -> `/planned-procedures`, `patientPlanRoutes` -> `/patients/:patientId/treatment-plans`.
- * Endpoints are added incrementally as each user story lands (T023 onward); every route will be
+ * Endpoints are added incrementally as each user story lands (T023 onward); every route is
  * `authenticate` + `requirePermission('treatment_plans', 'read'|'write')` + validator + `validateRequest`,
  * responding through `successResponse`/`createdResponse` only.
  */
 export const planRoutes = Router();
 planRoutes.use(authenticate);
 
+planRoutes.post('/', requirePermission('treatment_plans', 'write'), validateCreatePlan, validateRequest, c.createPlan);
+planRoutes.get('/', requirePermission('treatment_plans', 'read'), validateListPlans, validateRequest, c.listPlans);
+planRoutes.get('/:id', requirePermission('treatment_plans', 'read'), validatePlanId, validateRequest, c.getPlan);
+planRoutes.put('/:id', requirePermission('treatment_plans', 'write'), validateUpdatePlan, validateRequest, c.updatePlan);
+planRoutes.post('/:id/phases', requirePermission('treatment_plans', 'write'), validateCreatePhase, validateRequest, c.addPhase);
+
 export const phaseRoutes = Router();
 phaseRoutes.use(authenticate);
+
+phaseRoutes.put('/:id', requirePermission('treatment_plans', 'write'), validateUpdatePhase, validateRequest, c.updatePhase);
+phaseRoutes.delete('/:id', requirePermission('treatment_plans', 'write'), uuidParam('id'), validateRequest, c.removePhase);
+phaseRoutes.post('/:id/procedures', requirePermission('treatment_plans', 'write'), validateCreateItem, validateRequest, c.addItem);
 
 export const plannedProcedureRoutes = Router();
 plannedProcedureRoutes.use(authenticate);
 
+plannedProcedureRoutes.put('/:id', requirePermission('treatment_plans', 'write'), validateUpdateItem, validateRequest, c.updateItem);
+plannedProcedureRoutes.delete('/:id', requirePermission('treatment_plans', 'write'), uuidParam('id'), validateRequest, c.removeItem);
+
 export const patientPlanRoutes = Router({ mergeParams: true });
 patientPlanRoutes.use(authenticate);
+// GET / (list, with ?linkable) is implemented in User Story 3/4 (T038/T045) — out of Phase 3 scope.
