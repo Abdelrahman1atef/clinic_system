@@ -11,6 +11,9 @@ export interface PlannedToothItem {
   surfaces: string[];
   status: string;
   scheduled_date: Date | null;
+  /** Internal only — used by `dental.service.listTeethForChart` to group by tooth; stripped before
+   * the item is attached to its tooth (the client shape has no `tooth_number`, research R12). */
+  tooth_number: number;
 }
 
 export type PlannedWorkLoader = (patientId: string, organizationId: string) => Promise<PlannedToothItem[]>;

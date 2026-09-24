@@ -7,6 +7,7 @@ import * as repo from './treatment-plan.repository';
 import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
 import { invalidatePatient } from '../patient/patient.service';
+import type { PlannedToothItem } from '../../shared/planned-work';
 import type {
   BeforeProcedureSaveContext, EncounterCancelledContext, ProcedureDerivations, ProcedureSavedContext,
 } from '../../shared/clinical-hooks';
@@ -768,6 +769,24 @@ export const removeItem = async (id: string, actor: Actor) => {
 
   await invalidatePatient(plan.patient_id, plan.branch_id);
   return { id };
+};
+
+// ---- planned work source (US5, T051, research R12) -------------------------------------------------
+
+/** `registerPlannedWorkSource` handler — open tooth items for the odontogram planned layer. */
+export const loadPlannedWork = async (patientId: string, organization_id: string): Promise<PlannedToothItem[]> => {
+  const rows = await repo.findPlannedToothItems(patientId, organization_id);
+  return rows.map((row) => ({
+    id: row.id,
+    plan_id: row.treatment_phase.treatment_plan.id,
+    plan_number: row.treatment_phase.treatment_plan.plan_number,
+    name: row.name,
+    dental_kind: row.dental_kind as PlannedToothItem['dental_kind'],
+    surfaces: row.tooth_surfaces,
+    status: row.status,
+    scheduled_date: row.scheduled_date,
+    tooth_number: row.tooth_number!,
+  }));
 };
 
 // ---- linking visit procedures to planned items (US3, T036) ----------------------------------------

@@ -3,6 +3,7 @@ import prisma from '../../config/db';
 import { nextSequence } from '../../shared/sequence';
 import { roundMoney } from '../../shared/money';
 import {
+  DRAWN_PLAN_STATUSES, OPEN_ITEM_STATUSES,
   PLAN_NUMBER_PREFIX, PLAN_NUMBER_WIDTH, SEQUENCE_NAME,
   derivePhaseStatus, derivePlanStatus, isClosedPlan,
   type ItemStatus, type PlanStatus,
@@ -104,6 +105,40 @@ export const findPlansForTimeline = (patient_id: string, organization_id: string
   prisma.treatmentPlan.findMany({
     where: { patient_id, branch: { organization_id } },
     select: { id: true, plan_number: true, title: true, status: true, created_at: true },
+  });
+
+/** 011 US5 (T051, research R12) — open items with a tooth, of the patient's presented/accepted/
+ * in_progress plans, for the odontogram planned layer. */
+export const findPlannedToothItems = (patient_id: string, organization_id: string) =>
+  prisma.plannedProcedure.findMany({
+    where: {
+      deleted_at: null,
+      tooth_number: { not: null },
+      status: { in: OPEN_ITEM_STATUSES as unknown as ItemStatus[] },
+      treatment_phase: {
+        deleted_at: null,
+        treatment_plan: {
+          patient_id,
+          branch: { organization_id },
+          status: { in: DRAWN_PLAN_STATUSES as unknown as PlanStatus[] },
+        },
+      },
+    },
+    orderBy: [
+      { treatment_phase: { treatment_plan: { created_at: 'asc' as const } } },
+      { treatment_phase: { sort_order: 'asc' as const } },
+      { sort_order: 'asc' as const },
+    ],
+    select: {
+      id: true,
+      tooth_number: true,
+      tooth_surfaces: true,
+      dental_kind: true,
+      name: true,
+      status: true,
+      scheduled_date: true,
+      treatment_phase: { select: { treatment_plan: { select: { id: true, plan_number: true } } } },
+    },
   });
 
 export const findPlansForPatient = (patient_id: string, organization_id: string) =>

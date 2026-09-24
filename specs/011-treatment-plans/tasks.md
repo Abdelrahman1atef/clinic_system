@@ -517,7 +517,7 @@ tests, and SC-008 by the locale parity guards.
 
 ### Tests
 
-- [ ] T050 [P] [US5] `server/tests/treatment-plans/chart.test.ts`:
+- [X] T050 [P] [US5] `server/tests/treatment-plans/chart.test.ts`:
   - `GET /dental-charts/:id/teeth` for a doctor includes `planned` on teeth 3 (crown) and 14 (filling M,O) from a presented/accepted/in_progress plan.
   - Items of draft/cancelled plans, completed/cancelled items and tooth-less items are absent.
   - After completing the filling through a visit procedure on tooth 14, the tooth has existing work and no planned item (US5-7). After completing another item **by hand**, its planned item is gone and no existing work is added (SC-005 wording).
@@ -526,8 +526,8 @@ tests, and SC-008 by the locale parity guards.
 
 ### Implementation
 
-- [ ] T051 [US5] In `server/src/modules/treatment-plan/treatment-plan.{repository,service}.ts`, implement `loadPlannedWork(patientId, org)`: open items with a tooth, of the patient's presented/accepted/in_progress plans, mapped to `PlannedToothItem`. Register it with `registerPlannedWorkSource` from `treatment-plan.hooks.ts`, **adding to** whatever that file already registers (the T037 clinical hooks, if US3 ran first) — never replacing it.
-- [ ] T052 [US5] In `server/src/modules/dental/dental.service.ts` `listTeethForChart` (it already receives the actor from the controller), when `permissionService.effectivePermissions(actor.id)` contains `treatment_plans:read`, call `loadPlannedWork(chart.patient_id, org)` and attach `planned` (grouped by `tooth_number`, stable order) to each serialized tooth; otherwise omit the key (R12).
+- [X] T051 [US5] In `server/src/modules/treatment-plan/treatment-plan.{repository,service}.ts`, implement `loadPlannedWork(patientId, org)`: open items with a tooth, of the patient's presented/accepted/in_progress plans, mapped to `PlannedToothItem`. Register it with `registerPlannedWorkSource` from `treatment-plan.hooks.ts`, **adding to** whatever that file already registers (the T037 clinical hooks, if US3 ran first) — never replacing it.
+- [X] T052 [US5] In `server/src/modules/dental/dental.service.ts` `listTeethForChart` (it already receives the actor from the controller), when `permissionService.effectivePermissions(actor.id)` contains `treatment_plans:read`, call `loadPlannedWork(chart.patient_id, org)` and attach `planned` (grouped by `tooth_number`, stable order) to each serialized tooth; otherwise omit the key (R12).
 - [ ] T053 [US5] Extend `client/src/components/dental/Odontogram.tsx` per [contracts/odontogram-planned.md](./contracts/odontogram-planned.md):
   - First add the pure helper `plannedWorkOf({ status, planned })` to `client/src/components/dental/work.ts` exactly as the contract's *Drawing* section:
     - On a missing tooth it returns only ring (implant or pontic) and pontic/bridge (pontic).

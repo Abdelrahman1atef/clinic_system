@@ -8,6 +8,8 @@ import { pick } from '../../shared/validation';
 import type { BeforeProcedureSaveContext, ProcedureSavedContext } from '../../shared/clinical-hooks';
 import * as repo from './dental.repository';
 import * as auditService from '../audit/audit.service';
+import * as permissionService from '../permission/permission.service';
+import { loadPlannedWork, type PlannedToothItem } from '../../shared/planned-work';
 
 export interface Actor {
   id: string;
@@ -128,11 +130,33 @@ export const createChart = async (patient_id: string, body: Record<string, unkno
   return serializeChart(chart);
 };
 
+/** 011 US5 (T052, research R12) — groups a caller's open planned tooth items by `tooth_number` (the
+ * `tooth_number` key itself is internal to `loadPlannedWork` and never leaves this function). */
+const plannedByTooth = (items: PlannedToothItem[]): Map<number, Omit<PlannedToothItem, 'tooth_number'>[]> => {
+  const byTooth = new Map<number, Omit<PlannedToothItem, 'tooth_number'>[]>();
+  for (const { tooth_number, ...rest } of items) {
+    const list = byTooth.get(tooth_number) ?? [];
+    list.push(rest);
+    byTooth.set(tooth_number, list);
+  }
+  return byTooth;
+};
+
 export const listTeethForChart = async (chart_id: string, actor: Actor) => {
   const chart = await repo.findChartById(chart_id, actor.organization_id);
   if (!chart) throw notFound('errors.dental_chart_not_found');
-  const teeth = await repo.listTeeth(chart_id);
-  return sortTeeth(teeth).map(serializeTooth);
+  const teeth = sortTeeth(await repo.listTeeth(chart_id));
+
+  const perms = await permissionService.effectivePermissions(actor.id);
+  const canReadPlans = !!perms?.some((p) => p.resource === 'treatment_plans' && p.action === 'read');
+  if (!canReadPlans) return teeth.map(serializeTooth);
+
+  const planned = plannedByTooth(await loadPlannedWork(chart.patient_id, actor.organization_id));
+  return teeth.map((tooth) => {
+    const serialized = serializeTooth(tooth);
+    const items = planned.get(tooth.tooth_number);
+    return items ? { ...serialized, planned: items } : serialized;
+  });
 };
 
 export const updateChartSettings = async (id: string, body: Record<string, unknown>, actor: Actor) => {
