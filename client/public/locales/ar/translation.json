@@ -130,7 +130,14 @@
     "type_appointment": "المواعيد",
     "type_audit": "النشاط",
     "type_encounter": "الزيارات",
-    "no_timeline": "لا يوجد نشاط بعد."
+    "no_timeline": "لا يوجد نشاط بعد.",
+    "treatment_plans": {
+      "title": "خطط العلاج",
+      "new_plan": "خطة جديدة",
+      "no_plans": "لا توجد خطط علاج بعد.",
+      "progress": "{{completed}}/{{total}}"
+    },
+    "type_treatment_plan": "خطة علاج"
   },
   "appointments": {
     "title": "المواعيد",
@@ -312,7 +319,8 @@
   "nav": {
     "main": "الرئيسية",
     "administration": "الإدارة",
-    "visits": "الزيارات"
+    "visits": "الزيارات",
+    "treatment_plans": "خطط العلاج"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -632,9 +640,15 @@
       "notes": "ملاحظات",
       "status": "الحالة",
       "status_completed": "مكتمل",
-      "status_cancelled": "ملغى"
+      "status_cancelled": "ملغى",
+      "from_plan": "من خطة العلاج",
+      "from_plan_none": "بدون"
     },
-    "dental_chart": "مخطط الأسنان"
+    "dental_chart": "مخطط الأسنان",
+    "plans": {
+      "title": "خطط العلاج",
+      "no_plans": "لا توجد خطط نشطة."
+    }
   },
   "dental": {
     "section_title": "مخطط الأسنان",
@@ -703,7 +717,8 @@
       "veneer": "قشرة",
       "pulp": "علاج العصب",
       "pontic": "سن جسر معلّق",
-      "bridge": "جسر"
+      "bridge": "جسر",
+      "planned": "مخطط"
     },
     "label_mode": {
       "universal": "عالمي",
@@ -818,6 +833,25 @@
       "add_condition": "إضافة حالة للأسنان المحددة",
       "clear": "إلغاء التحديد",
       "hint": "اضغط Ctrl (⌘ على ماك) مع النقر لتحديد عدة أسنان."
+    },
+    "work_view": {
+      "existing": "الحالي",
+      "planned": "المخطط",
+      "both": "كلاهما"
+    },
+    "planned": {
+      "title": "العمل المخطط",
+      "tooltip": "مخطط: {{kinds}}",
+      "columns": {
+        "plan": "الخطة",
+        "name": "الاسم",
+        "kind": "النوع",
+        "surfaces": "الأسطح",
+        "status": "الحالة",
+        "scheduled_date": "الجدولة"
+      },
+      "plan_procedure": "تخطيط إجراء",
+      "draft_hint": "مسودة أو خطة جديدة"
     }
   },
   "timeline": {
@@ -830,6 +864,120 @@
     "audit_login": "تم تسجيل الدخول",
     "audit_logout": "تم تسجيل الخروج",
     "audit_export": "تم تصدير السجل",
-    "audit_print": "تمت طباعة السجل"
+    "audit_print": "تمت طباعة السجل",
+    "treatment_plan": "خطة العلاج {{number}} - {{title}}"
+  },
+  "treatment_plans": {
+    "title": "خطط العلاج",
+    "filters": {
+      "status": "الحالة",
+      "patient": "المريض",
+      "provider": "مقدم الخدمة",
+      "from": "من",
+      "to": "إلى"
+    },
+    "columns": {
+      "number": "الرقم",
+      "patient": "المريض",
+      "provider": "مقدم الخدمة",
+      "status": "الحالة",
+      "total_final": "الإجمالي",
+      "created_at": "تاريخ الإنشاء"
+    },
+    "empty": "لا توجد خطط علاج بعد."
+  },
+  "treatment_plan": {
+    "status": {
+      "draft": "مسودة",
+      "presented": "معروضة",
+      "accepted": "مقبولة",
+      "in_progress": "قيد التنفيذ",
+      "completed": "مكتملة",
+      "cancelled": "ملغاة"
+    },
+    "phase_status": {
+      "pending": "معلقة",
+      "in_progress": "قيد التنفيذ",
+      "completed": "مكتملة"
+    },
+    "item_status": {
+      "planned": "مخطط",
+      "scheduled": "مجدول",
+      "completed": "مكتمل",
+      "cancelled": "ملغى"
+    },
+    "acknowledgment_method": {
+      "verbal": "شفهي",
+      "signed": "موقع"
+    },
+    "number": "رقم الخطة",
+    "title_label": "العنوان",
+    "description": "الوصف",
+    "notes": "ملاحظات",
+    "patient": "المريض",
+    "provider": "مقدم الخدمة",
+    "origin_visit": "الزيارة الأصلية",
+    "presented_at": "تاريخ العرض",
+    "accepted_at": "تاريخ القبول",
+    "completed_at": "تاريخ الاكتمال",
+    "cancelled_at": "تاريخ الإلغاء",
+    "cancel_reason": "سبب الإلغاء",
+    "acknowledgment": "الإقرار",
+    "totals": {
+      "estimated": "الإجمالي التقديري",
+      "discount": "خصم الخطة",
+      "final": "الإجمالي النهائي"
+    },
+    "phase": "المرحلة",
+    "phases": "المراحل",
+    "no_phases": "لا توجد مراحل بعد.",
+    "actions": {
+      "new": "خطة علاج جديدة",
+      "present": "عرض",
+      "accept": "قبول...",
+      "cancel": "إلغاء الخطة...",
+      "amend": "تعديل...",
+      "add_phase": "إضافة مرحلة",
+      "add_procedure": "إضافة إجراء",
+      "schedule": "جدولة",
+      "complete": "إكمال...",
+      "cancel_item": "إلغاء العنصر",
+      "remove": "إزالة"
+    },
+    "dialog": {
+      "new_title": "خطة علاج جديدة",
+      "edit_title": "تعديل خطة العلاج",
+      "phase_new_title": "مرحلة جديدة",
+      "phase_edit_title": "تعديل المرحلة",
+      "phase_name": "اسم المرحلة",
+      "item_new_title": "إجراء مخطط جديد",
+      "item_edit_title": "تعديل الإجراء المخطط",
+      "service": "الخدمة",
+      "custom": "مخصص",
+      "tooth_number": "رقم السن",
+      "final_price": "السعر النهائي",
+      "discount": "الخصم",
+      "accept_title": "قبول الخطة",
+      "cancel_title": "إلغاء الخطة",
+      "complete_title": "إكمال العنصر"
+    },
+    "hints": {
+      "approval_needed": "يلزم موافقة المالك/المسؤول",
+      "prices_locked": "الأسعار مقفلة",
+      "read_only": "هذه الخطة للقراءة فقط"
+    },
+    "amends": "تعدل {{number}}",
+    "amended_by": "معدلة بواسطة {{number}}",
+    "superseded_warning": "تم إكمال بعض العناصر المنسوخة على الخطة الأصلية منذ ذلك الحين.",
+    "confirm_remove_item": "إزالة هذا الإجراء المخطط له؟",
+    "confirm_remove_phase": "إزالة هذه المرحلة وعناصرها؟",
+    "toast": {
+      "created": "تم إنشاء خطة العلاج",
+      "updated": "تم تحديث خطة العلاج",
+      "presented": "تم عرض خطة العلاج",
+      "accepted": "تم قبول خطة العلاج",
+      "cancelled": "تم إلغاء خطة العلاج",
+      "amended": "تم تعديل خطة العلاج"
+    }
   }
 }

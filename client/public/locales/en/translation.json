@@ -130,7 +130,14 @@
     "type_appointment": "Appointments",
     "type_audit": "Activity",
     "type_encounter": "Visits",
-    "no_timeline": "No activity yet."
+    "no_timeline": "No activity yet.",
+    "treatment_plans": {
+      "title": "Treatment plans",
+      "new_plan": "New plan",
+      "no_plans": "No treatment plans yet.",
+      "progress": "{{completed}}/{{total}}"
+    },
+    "type_treatment_plan": "Treatment plan"
   },
   "appointments": {
     "title": "Appointments",
@@ -312,7 +319,8 @@
   "nav": {
     "main": "Main",
     "administration": "Administration",
-    "visits": "Visits"
+    "visits": "Visits",
+    "treatment_plans": "Treatment plans"
   },
   "gallery": {
     "title": "Component gallery",
@@ -632,9 +640,15 @@
       "notes": "Notes",
       "status": "Status",
       "status_completed": "Completed",
-      "status_cancelled": "Cancelled"
+      "status_cancelled": "Cancelled",
+      "from_plan": "From treatment plan",
+      "from_plan_none": "None"
     },
-    "dental_chart": "Dental chart"
+    "dental_chart": "Dental chart",
+    "plans": {
+      "title": "Treatment plans",
+      "no_plans": "No active plans."
+    }
   },
   "dental": {
     "section_title": "Dental Chart",
@@ -703,7 +717,8 @@
       "veneer": "Veneer",
       "pulp": "Root canal",
       "pontic": "Pontic",
-      "bridge": "Bridge"
+      "bridge": "Bridge",
+      "planned": "Planned"
     },
     "label_mode": {
       "universal": "Universal",
@@ -818,6 +833,25 @@
       "add_condition": "Add condition to selected",
       "clear": "Clear selection",
       "hint": "Hold Ctrl (⌘ on a Mac) and click to select several teeth."
+    },
+    "work_view": {
+      "existing": "Existing",
+      "planned": "Planned",
+      "both": "Both"
+    },
+    "planned": {
+      "title": "Planned work",
+      "tooltip": "Planned: {{kinds}}",
+      "columns": {
+        "plan": "Plan",
+        "name": "Name",
+        "kind": "Kind",
+        "surfaces": "Surfaces",
+        "status": "Status",
+        "scheduled_date": "Scheduled"
+      },
+      "plan_procedure": "Plan procedure",
+      "draft_hint": "A draft or new plan"
     }
   },
   "timeline": {
@@ -830,6 +864,120 @@
     "audit_login": "Signed in",
     "audit_logout": "Signed out",
     "audit_export": "Record exported",
-    "audit_print": "Record printed"
+    "audit_print": "Record printed",
+    "treatment_plan": "Treatment plan {{number}} - {{title}}"
+  },
+  "treatment_plans": {
+    "title": "Treatment plans",
+    "filters": {
+      "status": "Status",
+      "patient": "Patient",
+      "provider": "Provider",
+      "from": "From",
+      "to": "To"
+    },
+    "columns": {
+      "number": "Number",
+      "patient": "Patient",
+      "provider": "Provider",
+      "status": "Status",
+      "total_final": "Total",
+      "created_at": "Created"
+    },
+    "empty": "No treatment plans yet."
+  },
+  "treatment_plan": {
+    "status": {
+      "draft": "Draft",
+      "presented": "Presented",
+      "accepted": "Accepted",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "phase_status": {
+      "pending": "Pending",
+      "in_progress": "In progress",
+      "completed": "Completed"
+    },
+    "item_status": {
+      "planned": "Planned",
+      "scheduled": "Scheduled",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "acknowledgment_method": {
+      "verbal": "Verbal",
+      "signed": "Signed"
+    },
+    "number": "Plan number",
+    "title_label": "Title",
+    "description": "Description",
+    "notes": "Notes",
+    "patient": "Patient",
+    "provider": "Provider",
+    "origin_visit": "Origin visit",
+    "presented_at": "Presented",
+    "accepted_at": "Accepted",
+    "completed_at": "Completed",
+    "cancelled_at": "Cancelled",
+    "cancel_reason": "Cancellation reason",
+    "acknowledgment": "Acknowledgment",
+    "totals": {
+      "estimated": "Estimated total",
+      "discount": "Plan discount",
+      "final": "Final total"
+    },
+    "phase": "Phase",
+    "phases": "Phases",
+    "no_phases": "No phases yet.",
+    "actions": {
+      "new": "New treatment plan",
+      "present": "Present",
+      "accept": "Accept...",
+      "cancel": "Cancel plan...",
+      "amend": "Amend...",
+      "add_phase": "Add phase",
+      "add_procedure": "Add procedure",
+      "schedule": "Schedule",
+      "complete": "Complete...",
+      "cancel_item": "Cancel item",
+      "remove": "Remove"
+    },
+    "dialog": {
+      "new_title": "New treatment plan",
+      "edit_title": "Edit treatment plan",
+      "phase_new_title": "New phase",
+      "phase_edit_title": "Edit phase",
+      "phase_name": "Phase name",
+      "item_new_title": "New planned procedure",
+      "item_edit_title": "Edit planned procedure",
+      "service": "Service",
+      "custom": "Custom",
+      "tooth_number": "Tooth number",
+      "final_price": "Final price",
+      "discount": "Discount",
+      "accept_title": "Accept plan",
+      "cancel_title": "Cancel plan",
+      "complete_title": "Complete item"
+    },
+    "hints": {
+      "approval_needed": "Owner/Admin approval needed",
+      "prices_locked": "Prices are locked",
+      "read_only": "This plan is read-only"
+    },
+    "amends": "Amends {{number}}",
+    "amended_by": "Amended by {{number}}",
+    "superseded_warning": "Some copied items have since been completed on the original plan.",
+    "confirm_remove_item": "Remove this planned procedure?",
+    "confirm_remove_phase": "Remove this phase and its items?",
+    "toast": {
+      "created": "Treatment plan created",
+      "updated": "Treatment plan updated",
+      "presented": "Treatment plan presented",
+      "accepted": "Treatment plan accepted",
+      "cancelled": "Treatment plan cancelled",
+      "amended": "Treatment plan amended"
+    }
   }
 }
