@@ -6,8 +6,9 @@ import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import * as c from './treatment-plan.controller';
 import {
-  validateAcceptPlan, validateCancelPlan, validateCreateItem, validateCreatePhase, validateCreatePlan,
-  validateListPlans, validatePlanId, validateUpdateItem, validateUpdatePhase, validateUpdatePlan,
+  validateAcceptPlan, validateCancelPlan, validateCompleteItem, validateCreateItem, validateCreatePhase,
+  validateCreatePlan, validateListPlans, validatePatientPlans, validatePlanId, validateUpdateItem,
+  validateUpdatePhase, validateUpdatePlan,
 } from './treatment-plan.validator';
 import { uuidParam } from '../../shared/validation';
 
@@ -43,7 +44,8 @@ plannedProcedureRoutes.use(authenticate);
 
 plannedProcedureRoutes.put('/:id', requirePermission('treatment_plans', 'write'), validateUpdateItem, validateRequest, c.updateItem);
 plannedProcedureRoutes.delete('/:id', requirePermission('treatment_plans', 'write'), uuidParam('id'), validateRequest, c.removeItem);
+plannedProcedureRoutes.post('/:id/complete', requirePermission('treatment_plans', 'write'), validateCompleteItem, validateRequest, c.completeItem);
 
 export const patientPlanRoutes = Router({ mergeParams: true });
 patientPlanRoutes.use(authenticate);
-// GET / (list, with ?linkable) is implemented in User Story 3/4 (T038/T045) — out of Phase 3 scope.
+patientPlanRoutes.get('/', requirePermission('treatment_plans', 'read'), validatePatientPlans, validateRequest, c.listPlansForPatient);

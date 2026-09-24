@@ -1,6 +1,10 @@
 import { registerClinicalHooks } from '../../shared/clinical-hooks';
+import * as service from './treatment-plan.service';
 
-/** Spec research R2-R4 — filled in by User Story 3 (link procedures to planned procedures) and
- * User Story 5 (planned work on the odontogram, `registerPlannedWorkSource`). Registering an empty
- * object now keeps the side-effect import in `treatment-plan.routes.ts` valid before those stories land. */
-registerClinicalHooks({});
+/** Spec research R2-R4 — links visit procedures to planned items (US3). User Story 5 additionally
+ * registers `registerPlannedWorkSource` here (odontogram planned layer), alongside these handlers. */
+registerClinicalHooks({
+  beforeProcedureSave: (ctx) => service.validatePlannedLink(ctx),
+  onProcedureSaved: (ctx) => service.reconcileProcedureLink(ctx),
+  onEncounterCancelled: (ctx) => service.revertForEncounter(ctx),
+});

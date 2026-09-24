@@ -69,7 +69,41 @@ export const findPhase = (id: string, organization_id: string) =>
 export const findItem = (id: string, organization_id: string) =>
   prisma.plannedProcedure.findFirst({
     where: { id, deleted_at: null, treatment_phase: { treatment_plan: { branch: { organization_id } } } },
+    include: {
+      treatment_phase: { include: { treatment_plan: true } },
+      procedure: { select: { id: true, encounter_id: true, encounter: { select: { encounter_number: true } } } },
+    },
+  });
+
+/** 011 US3 (R3/R4) — the item currently marked complete by this procedure, if any. */
+export const findItemByProcedureId = (procedure_id: string, organization_id: string) =>
+  prisma.plannedProcedure.findFirst({
+    where: { procedure_id, deleted_at: null, treatment_phase: { treatment_plan: { branch: { organization_id } } } },
     include: { treatment_phase: { include: { treatment_plan: true } } },
+  });
+
+/** 011 US3 — every item completed by a procedure of this encounter (`onEncounterCancelled`). */
+export const findItemsByEncounter = (encounter_id: string) =>
+  prisma.plannedProcedure.findMany({
+    where: { deleted_at: null, procedure: { encounter_id } },
+    include: { treatment_phase: { include: { treatment_plan: true } } },
+  });
+
+/** 011 US3 — the procedure a manual completion wants to link, with just enough to validate it. */
+export const findProcedureForLink = (id: string, organization_id: string) =>
+  prisma.procedure.findFirst({
+    where: { id, encounter: { branch: { organization_id } } },
+    include: { encounter: { select: { id: true, status: true } } },
+  });
+
+export const updateProcedureLink = (tx: Tx, id: string, data: { planned_procedure_id: string; treatment_plan_id: string }) =>
+  tx.procedure.update({ where: { id }, data });
+
+export const findPlansForPatient = (patient_id: string, organization_id: string) =>
+  prisma.treatmentPlan.findMany({
+    where: { patient_id, branch: { organization_id } },
+    orderBy: { created_at: 'desc' as const },
+    include: PLAN_DETAIL_INCLUDE,
   });
 
 export interface PlanCreateData {

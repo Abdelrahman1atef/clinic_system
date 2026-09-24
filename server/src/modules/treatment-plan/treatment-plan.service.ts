@@ -7,10 +7,13 @@ import * as repo from './treatment-plan.repository';
 import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
 import { invalidatePatient } from '../patient/patient.service';
+import type {
+  BeforeProcedureSaveContext, EncounterCancelledContext, ProcedureDerivations, ProcedureSavedContext,
+} from '../../shared/clinical-hooks';
 import {
-  assertDiscountBound, assertItemTransition, assertPlanTransition, editPolicy, refusalFor,
+  assertDiscountBound, assertItemTransition, assertPlanTransition, editPolicy, isClosedPlan, refusalFor,
   FIELD_GROUPS, ITEM_FIELDS, PHASE_FIELDS, PLAN_CREATE_FIELDS, PLAN_UPDATE_FIELDS,
-  OPEN_ITEM_STATUSES,
+  OPEN_ITEM_STATUSES, LINKABLE_PLAN_STATUSES,
   type EditGroup, type EditOp, type ItemStatus, type PlanStatus,
 } from './treatment-plan.constants';
 
@@ -109,6 +112,32 @@ const planSummaryOf = (plan: { id: string; status: PlanStatus; total_estimated: 
   total_discount: money(toNumber(plan.total_discount)),
   total_final: money(toNumber(plan.total_final)),
 });
+
+/** Spec §11 patient list (T038) — one entry per plan, patient/provider + progress counts. */
+const serializeSummary = (plan: PlanDetailRow) => {
+  const allItems = plan.phases.flatMap((ph) => ph.procedures);
+  const nonCancelled = allItems.filter((i) => i.status !== 'cancelled');
+  const completed = nonCancelled.filter((i) => i.status === 'completed').length;
+  return {
+    ...planSummaryOf(plan),
+    plan_number: plan.plan_number,
+    title: plan.title,
+    patient: plan.patient,
+    provider: plan.provider,
+    progress: { completed, total: nonCancelled.length },
+    created_at: plan.created_at,
+    presented_at: plan.presented_at,
+    accepted_at: plan.accepted_at,
+    completed_at: plan.completed_at,
+    cancelled_at: plan.cancelled_at,
+    amends_plan_id: plan.amends_plan_id,
+  };
+};
+
+/** Spec §11 US4 ordering (T038/T045): in_progress, accepted, presented, draft, then completed, cancelled. */
+const PATIENT_LIST_STATUS_ORDER: Record<PlanStatus, number> = {
+  in_progress: 0, accepted: 1, presented: 2, draft: 3, completed: 4, cancelled: 5,
+};
 
 // ---- guards -----------------------------------------------------------------------------------------
 
@@ -240,6 +269,36 @@ export const listPlans = async (q: ListQuery, actor: Actor) => {
   const [rows, total] = await Promise.all([repo.listPlans(where, skip, take), repo.countPlans(where)]);
   const items = rows.map((r) => ({ ...planSummaryOf(r), plan_number: r.plan_number, title: r.title, patient: r.patient, provider: r.provider, created_at: r.created_at }));
   return { items, total, skip, take };
+};
+
+/** `GET /patients/:patientId/treatment-plans` (T038): default list ordered per US4, or `linkable=true`
+ * (accepted/in_progress plans with >=1 open item) for the encounter procedure picker (T040). */
+export const listPlansForPatient = async (patientId: string, actor: Actor, opts: { linkable?: boolean } = {}) => {
+  const patient = await repo.findPatient(patientId, actor.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+
+  const plans = (await repo.findPlansForPatient(patientId, actor.organization_id)) as unknown as PlanDetailRow[];
+
+  if (opts.linkable) {
+    const items = plans
+      .filter((p) => (LINKABLE_PLAN_STATUSES as readonly string[]).includes(p.status))
+      .map((p) => ({
+        ...serializeSummary(p),
+        open_items: p.phases
+          .flatMap((ph) => ph.procedures)
+          .filter((i) => (OPEN_ITEM_STATUSES as readonly string[]).includes(i.status))
+          .map(serializeItem),
+      }))
+      .filter((p) => p.open_items.length > 0);
+    return { items };
+  }
+
+  const sorted = [...plans].sort((a, b) => {
+    const byStatus = PATIENT_LIST_STATUS_ORDER[a.status as PlanStatus] - PATIENT_LIST_STATUS_ORDER[b.status as PlanStatus];
+    if (byStatus !== 0) return byStatus;
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
+  return { items: sorted.map(serializeSummary) };
 };
 
 export const updatePlan = async (id: string, body: Record<string, unknown>, actor: Actor) => {
@@ -633,6 +692,7 @@ export const updateItem = async (id: string, body: Record<string, unknown>, acto
   if (willChangeStatus) newStatus = data.status as never;
 
   let discountClamped = false;
+  let recomputeResult: repo.RecomputeResult | undefined;
   await repo.withPlanLock(plan.id, async (tx) => {
     await repo.updateItemFields(tx, id, {
       service_id,
@@ -654,9 +714,24 @@ export const updateItem = async (id: string, body: Record<string, unknown>, acto
       const nonCancelledEstimated = await repo.estimatedTotalExcluding(tx, plan.id, newStatus === 'cancelled' ? id : undefined);
       assertDiscountBound(nonCancelledEstimated, toNumber(plan.total_discount));
     }
-    const result = await repo.recompute(tx, plan.id, { clampDiscount: clamp });
-    discountClamped = result.discountClamped;
+    recomputeResult = await repo.recompute(tx, plan.id, { clampDiscount: clamp });
+    discountClamped = recomputeResult.discountClamped;
   });
+
+  if (data.scheduled_date !== undefined && recomputeResult && recomputeResult.before !== recomputeResult.after) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'update',
+      entity_type: 'treatment_plan',
+      entity_id: plan.id,
+      description: `schedule:${id}`,
+      changes: { status: { before: recomputeResult.before, after: recomputeResult.after } },
+      ip_address: null,
+      user_agent: null,
+    });
+  }
 
   if (discountClamped) {
     await auditService.record({
@@ -693,4 +768,205 @@ export const removeItem = async (id: string, actor: Actor) => {
 
   await invalidatePatient(plan.patient_id, plan.branch_id);
   return { id };
+};
+
+// ---- linking visit procedures to planned items (US3, T036) ----------------------------------------
+
+type LinkItem = NonNullable<Awaited<ReturnType<typeof repo.findItemByProcedureId>>>;
+
+const hasPlanWrite = async (userId: string): Promise<boolean> => {
+  const perms = await permissionService.effectivePermissions(userId);
+  return !!perms?.some((p) => p.resource === 'treatment_plans' && p.action === 'write');
+};
+
+const isPlanClosed = async (planId: string, organization_id: string): Promise<boolean> => {
+  const plan = await loadPlan(planId, organization_id);
+  return isClosedPlan({ status: plan.status as PlanStatus, amendments: plan.amendments });
+};
+
+/**
+ * `beforeProcedureSave` handler (contracts/clinical-hooks.md) — validates a requested
+ * `planned_procedure_id` link before anything is persisted. Four branches, first match wins.
+ */
+export const validatePlannedLink = async (ctx: BeforeProcedureSaveContext): Promise<ProcedureDerivations> => {
+  const previousLink = ctx.existingProcedure?.planned_procedure_id ?? null;
+  const requested = ctx.planned_procedure_id;
+
+  // 1. A cancelled visit never completes an item — no checks, keep the stored value.
+  if (ctx.encounter.status === 'cancelled') {
+    return { treatment_plan_id: ctx.existingProcedure?.treatment_plan_id ?? null };
+  }
+
+  // 2. Clearing a link (requested === null).
+  if (requested === null) {
+    if (previousLink !== null && !(await hasPlanWrite(ctx.actor.id))) {
+      throw forbidden('errors.plan_link_forbidden');
+    }
+    return { treatment_plan_id: null };
+  }
+
+  // 3. Unchanged link — no permission check, no refusal; whether it completes is decided at reconcile.
+  if (requested === previousLink) {
+    const item = await repo.findItem(requested, ctx.actor.organization_id);
+    if (!item) return { treatment_plan_id: null };
+    return { treatment_plan_id: item.treatment_phase.treatment_plan_id, planned_kind: item.dental_kind as ProcedureDerivations['planned_kind'] };
+  }
+
+  // 4. A new or different link.
+  if (!(await hasPlanWrite(ctx.actor.id))) throw forbidden('errors.plan_link_forbidden');
+  const item = await repo.findItem(requested, ctx.actor.organization_id);
+  if (!item) throw notFound('errors.planned_procedure_not_found');
+  const plan = item.treatment_phase.treatment_plan;
+  if (plan.patient_id !== ctx.encounter.patient_id) {
+    throw new AppError(409, 'errors.planned_procedure_not_linkable', { reason: 'other_patient' });
+  }
+  if (!(LINKABLE_PLAN_STATUSES as readonly string[]).includes(plan.status)) {
+    throw new AppError(409, 'errors.planned_procedure_not_linkable', { reason: 'plan_state' });
+  }
+  if (!(OPEN_ITEM_STATUSES as readonly string[]).includes(item.status)) {
+    throw new AppError(409, 'errors.planned_procedure_not_linkable', { reason: 'not_open' });
+  }
+  return { treatment_plan_id: plan.id, planned_kind: item.dental_kind as ProcedureDerivations['planned_kind'] };
+};
+
+/** Reopens (or, in a closed plan, cancels — FR-015) the item this procedure used to complete. */
+const revertItem = async (
+  item: LinkItem,
+  actorCtx: { id: string; organization_id: string; branch_id: string },
+  description: string,
+): Promise<void> => {
+  const plan = item.treatment_phase.treatment_plan;
+  const closed = await isPlanClosed(plan.id, actorCtx.organization_id);
+  const newStatus: ItemStatus = closed ? 'cancelled' : item.scheduled_date ? 'scheduled' : 'planned';
+  assertItemTransition(item.status as ItemStatus, newStatus, { correction: true });
+
+  await repo.withPlanLock(plan.id, async (tx) => {
+    await repo.updateItemFields(tx, item.id, { status: newStatus, procedure_id: null, completed_date: null });
+    await repo.recompute(tx, plan.id, { clampDiscount: true });
+  });
+
+  await auditService.record({
+    organization_id: actorCtx.organization_id,
+    branch_id: actorCtx.branch_id,
+    user_id: actorCtx.id,
+    action: 'update',
+    entity_type: 'planned_procedure',
+    entity_id: item.id,
+    description,
+    changes: { status: { before: item.status, after: newStatus } },
+    ip_address: null,
+    user_agent: null,
+  });
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+};
+
+/** Completes the named item from a saved procedure — only when it is still open and its plan is
+ * accepted/in_progress; otherwise the caller leaves the link inert. */
+const completeItemFromProcedure = async (item: LinkItem, ctx: ProcedureSavedContext): Promise<void> => {
+  const plan = item.treatment_phase.treatment_plan;
+  assertItemTransition(item.status as ItemStatus, 'completed');
+
+  await repo.withPlanLock(plan.id, async (tx) => {
+    await repo.updateItemFields(tx, item.id, { status: 'completed', procedure_id: ctx.procedure.id, completed_date: ctx.encounter.encounter_date });
+    await repo.recompute(tx, plan.id, {});
+  });
+
+  await auditService.record({
+    organization_id: ctx.actor.organization_id,
+    branch_id: ctx.actor.branch_id,
+    user_id: ctx.actor.id,
+    action: 'update',
+    entity_type: 'planned_procedure',
+    entity_id: item.id,
+    description: `procedure:${ctx.procedure.id}`,
+    changes: { status: { before: item.status, after: 'completed' } },
+    ip_address: null,
+    user_agent: null,
+  });
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+};
+
+/** `onProcedureSaved` handler (research R3/R4) — idempotent reconcile after every procedure write. */
+export const reconcileProcedureLink = async (ctx: ProcedureSavedContext): Promise<void> => {
+  const linkedByThis = await repo.findItemByProcedureId(ctx.procedure.id, ctx.actor.organization_id);
+  if (linkedByThis && (ctx.procedure.status === 'cancelled' || linkedByThis.id !== ctx.procedure.planned_procedure_id)) {
+    await revertItem(linkedByThis, ctx.actor, `correction:procedure:${ctx.procedure.id}`);
+  }
+
+  const newLink = ctx.procedure.planned_procedure_id;
+  if (newLink && ctx.procedure.status === 'completed' && ctx.encounter.status !== 'cancelled') {
+    const item = (await repo.findItem(newLink, ctx.actor.organization_id)) as unknown as LinkItem | null;
+    if (
+      item &&
+      item.procedure_id !== ctx.procedure.id &&
+      (OPEN_ITEM_STATUSES as readonly string[]).includes(item.status) &&
+      (LINKABLE_PLAN_STATUSES as readonly string[]).includes(item.treatment_phase.treatment_plan.status)
+    ) {
+      await completeItemFromProcedure(item, ctx);
+    }
+  }
+};
+
+/** `onEncounterCancelled` handler — reverts every item completed by a procedure of that encounter. */
+export const revertForEncounter = async (ctx: EncounterCancelledContext): Promise<void> => {
+  const items = (await repo.findItemsByEncounter(ctx.encounter.id)) as unknown as LinkItem[];
+  for (const item of items) {
+    await revertItem(item, ctx.actor, `correction:encounter:${ctx.encounter.id}`);
+  }
+};
+
+// ---- manual completion (US3, T036) -----------------------------------------------------------------
+
+const assertProcedureLinkable = async (procedureId: string, itemId: string, patientId: string, organization_id: string): Promise<void> => {
+  const procedure = await repo.findProcedureForLink(procedureId, organization_id);
+  if (!procedure) throw badRequest('errors.procedure_not_linkable');
+  if (procedure.patient_id !== patientId) throw badRequest('errors.procedure_not_linkable');
+  if (procedure.status !== 'completed') throw badRequest('errors.procedure_not_linkable');
+  if (procedure.encounter.status === 'cancelled') throw badRequest('errors.procedure_not_linkable');
+  const linkedItem = await repo.findItemByProcedureId(procedureId, organization_id);
+  if (linkedItem && linkedItem.id !== itemId) throw badRequest('errors.procedure_not_linkable');
+};
+
+const todayIso = (): string => new Date().toISOString().slice(0, 10);
+
+export const completeItem = async (id: string, body: Record<string, unknown>, actor: Actor) => {
+  const item = await loadItem(id, actor.organization_id);
+  const phase = item.treatment_phase;
+  const plan = phase.treatment_plan;
+  const status = plan.status as PlanStatus;
+  if (status !== 'accepted' && status !== 'in_progress') throw new AppError(409, 'errors.plan_not_editable', undefined, { status });
+  assertItemTransition(item.status as ItemStatus, 'completed');
+
+  const data = pick(body, ['completed_date', 'procedure_id']) as Record<string, unknown>;
+
+  const completedDateStr = (data.completed_date as string | undefined) ?? todayIso();
+  if (completedDateStr > todayIso()) throw validationError([{ field: 'completed_date', key: 'validation.future_date' }]);
+  const completed_date = new Date(`${completedDateStr}T00:00:00.000Z`);
+
+  const procedure_id = (data.procedure_id as string | undefined) ?? null;
+  if (procedure_id) await assertProcedureLinkable(procedure_id, id, plan.patient_id, actor.organization_id);
+
+  await repo.withPlanLock(plan.id, async (tx) => {
+    await repo.updateItemFields(tx, id, { status: 'completed', completed_date, procedure_id });
+    if (procedure_id) await repo.updateProcedureLink(tx, procedure_id, { planned_procedure_id: id, treatment_plan_id: plan.id });
+    await repo.recompute(tx, plan.id, {});
+  });
+
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'planned_procedure',
+    entity_id: id,
+    description: `manual-complete:${id}`,
+    changes: { status: { before: item.status, after: 'completed' } },
+    ip_address: null,
+    user_agent: null,
+  });
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  return itemResult(id, actor.organization_id);
 };

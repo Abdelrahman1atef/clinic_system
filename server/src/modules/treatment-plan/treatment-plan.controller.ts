@@ -87,3 +87,15 @@ export const removeItem = async (req: Request, res: Response) => {
   const result = await service.removeItem(req.params.id as string, actorOf(req));
   return successResponse(res, result, 'messages.planned_procedure_removed');
 };
+
+export const completeItem = async (req: Request, res: Response) => {
+  const item = await service.completeItem(req.params.id as string, req.body, actorOf(req));
+  return successResponse(res, item, 'messages.planned_procedure_completed');
+};
+
+// ---- patient list (US3/US4) ------------------------------------------------------------------------
+
+export const listPlansForPatient = async (req: Request, res: Response) => {
+  const { linkable } = queryOf<{ linkable?: boolean }>(req);
+  return successResponse(res, await service.listPlansForPatient(req.params.patientId as string, actorOf(req), { linkable }));
+};

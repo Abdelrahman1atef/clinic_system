@@ -365,7 +365,7 @@ tests, and SC-008 by the locale parity guards.
 
 ### Tests
 
-- [ ] T035 [P] [US3] `server/tests/treatment-plans/link.test.ts`. Setup: accepted plan with items A (tooth 14 filling M,O) and B.
+- [X] T035 [P] [US3] `server/tests/treatment-plans/link.test.ts`. Setup: accepted plan with items A (tooth 14 filling M,O) and B.
   - **Link A** (US3-1, US3-2):
     - `POST /encounters/:id/procedures { planned_procedure_id: A, … }` → procedure `treatment_plan_id` = plan (a client-sent `treatment_plan_id` is ignored).
     - A becomes `completed` with `completed_date` = encounter date and `procedure_id` set.
@@ -405,7 +405,7 @@ tests, and SC-008 by the locale parity guards.
 
 ### Implementation
 
-- [ ] T036 [US3] Implement in `treatment-plan.service.ts` + repository (created before the hooks that call it, T037):
+- [X] T036 [US3] Implement in `treatment-plan.service.ts` + repository (created before the hooks that call it, T037):
   - **`validatePlannedLink(ctx)`**, used by the before-hook. Implement the **four branches of [contracts/clinical-hooks.md](./contracts/clinical-hooks.md#treatment-plan-handlers-treatment-planhooksts) in that exact order** (first match wins):
     1. Cancelled encounter → `{ treatment_plan_id: existing }`, no checks.
     2. `requested` null → `{ treatment_plan_id: null }`. Clearing a previous link needs `treatment_plans:write` (403 `errors.plan_link_forbidden`). A procedure that never had a link needs **no permission**, so standalone saves by any encounter writer keep working (FR-031).
@@ -433,28 +433,28 @@ tests, and SC-008 by the locale parity guards.
     - Writes `planned_procedures.procedure_id` and `procedures.planned_procedure_id`/`treatment_plan_id` in one transaction.
     - Audit records: the procedure-side write, plus the phase/plan changes from `recompute` (description `manual-complete:<itemId>`).
     - Returns **ItemResult**. Scheduling through `PUT` also returns ItemResult.
-- [ ] T037 [US3] Fill in `server/src/modules/treatment-plan/treatment-plan.hooks.ts` (the T017 stub; if US5's T051 already added the planned-work registration there, keep it alongside) per [contracts/clinical-hooks.md](./contracts/clinical-hooks.md#treatment-plan-handlers-treatment-planhooksts):
+- [X] T037 [US3] Fill in `server/src/modules/treatment-plan/treatment-plan.hooks.ts` (the T017 stub; if US5's T051 already added the planned-work registration there, keep it alongside) per [contracts/clinical-hooks.md](./contracts/clinical-hooks.md#treatment-plan-handlers-treatment-planhooksts):
   - **`beforeProcedureSave`** → `treatmentPlanService.validatePlannedLink(ctx)`.
   - **`onProcedureSaved`** → `treatmentPlanService.reconcileProcedureLink(ctx)`.
   - **`onEncounterCancelled`** → `treatmentPlanService.revertForEncounter(ctx)`.
-- [ ] T038 [US3] Implement `GET /patients/:patientId/treatment-plans` (both the summary list, ordered in_progress, accepted, presented, draft, completed, cancelled, and `?linkable=true` with `open_items`) in the service/controller/`patientPlanRoutes`. Summaries carry `progress { completed, total }`.
-- [ ] T039 [US3] Create `client/src/components/treatment-plans/CompleteItemDialog.tsx`: completion date `Input type="date"`, default today, `max` today. The UI completes by date only; linking an existing procedure stays API-only (contract), and visit procedures link through the procedure form (T040).
+- [X] T038 [US3] Implement `GET /patients/:patientId/treatment-plans` (both the summary list, ordered in_progress, accepted, presented, draft, completed, cancelled, and `?linkable=true` with `open_items`) in the service/controller/`patientPlanRoutes`. Summaries carry `progress { completed, total }`.
+- [X] T039 [US3] Create `client/src/components/treatment-plans/CompleteItemDialog.tsx`: completion date `Input type="date"`, default today, `max` today. The UI completes by date only; linking an existing procedure stays API-only (contract), and visit procedures link through the procedure form (T040).
 
   Wire the item actions into `client/src/pages/TreatmentPlan.tsx` (sequential with T026/T033, same file). On open items of accepted/in_progress plans:
   - *Complete…* opens `CompleteItemDialog`;
   - *Schedule* is an inline `Input type="date"` with *Clear*, shown per `planActions`.
 
   Each calls `updateItem`/`completeItem` and then reloads the plan.
-- [ ] T040 [US3] Extend `client/src/components/encounters/ProcedureDialog.tsx` with an inline *From treatment plan* `Select`, shown only when `can('treatment_plans','write')`.
+- [X] T040 [US3] Extend `client/src/components/encounters/ProcedureDialog.tsx` with an inline *From treatment plan* `Select`, shown only when `can('treatment_plans','write')`.
   - Options come from `listForPatient(patientId, { linkable: true })`, labelled `TP-00001 · Composite filling · #14 (M, O)` and grouped by plan in option order. A "None" option comes first.
   - When editing a procedure that is already linked, its (completed) item is not in the linkable list, so add it as an **extra option**. Label it with the plan number from the patient's plans (`listForPatient(patientId)`, already loaded for T041's card; map `treatment_plan_id` → `plan_number`) plus the procedure's own name and tooth, e.g. `TP-00001 · Composite filling · #14`. Never fetch `GET /treatment-plans/:id` for it (that is an audited sensitive read). Pre-select it.
   - Picking an item pre-fills `service_id`, name, `unit_price` = estimated price, discount, quantity 1, tooth, surfaces and kind. The fields stay editable.
   - Send `planned_procedure_id` **only when the picker is shown and its value changed**. Without the picker (no `treatment_plans:write`) or with an unchanged value, omit the field, so the server keeps the stored link and no plan permission is needed. Choosing "None" on a linked procedure sends `null` (clearing — server requires plan write).
   - Show server 409/403 in the banner.
-- [ ] T041 [US3] Create `client/src/components/treatment-plans/EncounterPlansCard.tsx`: the patient's active plans with progress and links, from `listForPatient(patientId)`. Render it in the right column of `client/src/pages/Encounter.tsx` after Procedures, **only when `can('treatment_plans','read')`** (SC-006).
+- [X] T041 [US3] Create `client/src/components/treatment-plans/EncounterPlansCard.tsx`: the patient's active plans with progress and links, from `listForPatient(patientId)`. Render it in the right column of `client/src/pages/Encounter.tsx` after Procedures, **only when `can('treatment_plans','read')`** (SC-006).
 
   Linked procedure rows get a small plan-number badge. The number comes from the card's `listForPatient` data (map `treatment_plan_id` → `plan_number`), and the badge is shown only with read access; without it the procedures table is unchanged.
-- [ ] T042 [P] [US3] Extend `client/src/test/pages/Encounter.test.tsx`:
+- [X] T042 [P] [US3] Extend `client/src/test/pages/Encounter.test.tsx`:
   - The picker is listed for writers only.
   - Picking an item pre-fills the fields and submits `planned_procedure_id`.
   - Editing a linked procedure pre-selects its current item (extra option) and, when only the notes change, submits **no** `planned_procedure_id`.
