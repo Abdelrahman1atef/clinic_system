@@ -135,4 +135,18 @@ describe('<PatientProfile>', () => {
     renderPage(<ToastProvider><PatientProfile /></ToastProvider>, { route: '/patients/p1', path: '/patients/:id', user: reader });
     expect(await screen.findByText('You have read-only access to this dental chart.')).toBeInTheDocument();
   });
+
+  it('shows the "New treatment plan" quick action only to a treatment_plans writer', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    const writer = { ...adminUser, permissions: [...adminUser.permissions, 'treatment_plans:read', 'treatment_plans:write'] };
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: writer });
+    expect(await screen.findByText('New treatment plan')).toBeInTheDocument();
+  });
+
+  it('hides the "New treatment plan" quick action without treatment_plans:write', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: adminUser });
+    await screen.findByText('Sara Ali');
+    expect(screen.queryByText('New treatment plan')).not.toBeInTheDocument();
+  });
 });

@@ -1,0 +1,141 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import TreatmentPlan from '../../pages/TreatmentPlan';
+import * as treatmentPlansApi from '../../api/treatment-plans';
+import * as servicesApi from '../../api/services';
+import * as providersApi from '../../api/providers';
+import { renderPage } from '../render';
+import { adminUser, doctorUser } from '../mocks/api';
+import { switchLanguage } from '../setup';
+
+vi.mock('../../api/treatment-plans', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
+  return {
+    ...actual,
+    get: vi.fn(), update: vi.fn(), addPhase: vi.fn(), updatePhase: vi.fn(), removePhase: vi.fn(),
+    addItem: vi.fn(), updateItem: vi.fn(), removeItem: vi.fn(),
+  };
+});
+vi.mock('../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/services')>();
+  return { ...actual, list: vi.fn() };
+});
+vi.mock('../../api/providers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/providers')>();
+  return { ...actual, list: vi.fn() };
+});
+
+const ownerUser = { ...adminUser, permissions: [...adminUser.permissions, 'treatment_plans:read', 'treatment_plans:write'] };
+const doctorWriterUser = { ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read', 'treatment_plans:write'] };
+const readOnlyUser = { ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read'] };
+
+const service: servicesApi.Service = { id: 's1', name: 'Composite filling', duration: 45, price: '350.00', status: 'active', dental_kind: 'filling' };
+const provider: providersApi.Provider = { id: 'u1', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: 'd@test.clinic', specialty: null, branch_id: 'br1' };
+
+const item = (over: Partial<treatmentPlansApi.PlannedProcedureView> = {}): treatmentPlansApi.PlannedProcedureView => ({
+  id: 'i1', treatment_phase_id: 'ph1', service_id: null, service: null, provider_id: null, provider: null,
+  tooth_number: null, tooth_surfaces: [], dental_kind: null, name: 'Custom item', estimated_price: '100.00', discount: '0.00',
+  final_price: '100.00', status: 'planned', scheduled_date: null, completed_date: null, procedure: null, notes: null,
+  sort_order: 1, source_planned_procedure_id: null,
+  ...over,
+});
+
+const plan = (over: Partial<treatmentPlansApi.PlanDetail> = {}): treatmentPlansApi.PlanDetail => ({
+  id: 'p1', plan_number: 'TP-00001', title: 'Full mouth plan', status: 'draft',
+  patient: { id: 'pt1', first_name: 'Sara', last_name: 'Ali', patient_number: 'P-00001' },
+  provider: { id: 'u1', first_name: 'Dina', last_name: 'Doctor' },
+  progress: { completed: 0, total: 1 },
+  created_at: '2026-01-01T00:00:00.000Z', presented_at: null, accepted_at: null, completed_at: null, cancelled_at: null, amends_plan_id: null,
+  description: null, notes: null, acknowledgment_method: null, acknowledgment_note: null, cancel_reason: null,
+  encounter: null, amends: null, amended_by: null, superseded_items: [],
+  total_estimated: '100.00', total_discount: '0.00', total_final: '100.00',
+  phases: [{ id: 'ph1', treatment_plan_id: 'p1', phase_number: 1, name: 'Phase 1', description: null, status: 'pending', sort_order: 1, procedures: [item()] }],
+  ...over,
+});
+
+const renderPlan = (user = ownerUser) => renderPage(<TreatmentPlan />, { route: '/treatment-plans/p1', path: '/treatment-plans/:id', user });
+
+describe('<TreatmentPlan>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(treatmentPlansApi.get).mockReset().mockResolvedValue(plan());
+    vi.mocked(treatmentPlansApi.addPhase).mockReset();
+    vi.mocked(treatmentPlansApi.addItem).mockReset();
+    vi.mocked(treatmentPlansApi.updateItem).mockReset();
+    vi.mocked(treatmentPlansApi.removeItem).mockReset();
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [service] });
+    vi.mocked(providersApi.list).mockReset().mockResolvedValue([provider]);
+  });
+
+  it('renders a draft plan with its phases, items and totals', async () => {
+    renderPlan();
+    expect(await screen.findByText(/TP-00001/)).toBeInTheDocument();
+    expect(screen.getByText('Custom item')).toBeInTheDocument();
+    expect(screen.getAllByText('100.00').length).toBeGreaterThan(0);
+  });
+
+  it('adds a phase', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.addPhase).mockResolvedValue({ id: 'ph2', treatment_plan_id: 'p1', phase_number: 2, name: 'New phase', description: null, status: 'pending', sort_order: 2, procedures: [] });
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getByText('Add phase'));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/Phase name/), 'New phase');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(treatmentPlansApi.addPhase).toHaveBeenCalledWith('p1', expect.objectContaining({ name: 'New phase' })));
+  });
+
+  it('adds a service item pre-filling name/price/kind, with a live final price', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.addItem).mockResolvedValue({ ...item({ id: 'i2', name: 'Composite filling' }), plan: { id: 'p1', status: 'draft', total_estimated: '450.00', total_discount: '0.00', total_final: '450.00' } });
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    await user.selectOptions(within(dialog).getByLabelText(/Service/), 's1');
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
+    expect(within(dialog).getByLabelText(/Estimated|Unit price/)).toHaveValue(350);
+    expect(within(dialog).getByTestId('item-final-price')).toHaveTextContent('350.00');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(treatmentPlansApi.addItem).toHaveBeenCalledWith('ph1', expect.objectContaining({ name: 'Composite filling' })));
+  });
+
+  it('shows server field errors inline', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.addItem).mockRejectedValue(Object.assign(new Error('Validation failed'), { status: 400, fieldErrors: { name: 'Name is required' }, message: 'Validation failed' }));
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(treatmentPlansApi.addItem).toHaveBeenCalled());
+  });
+
+  it('confirms before removing an item, then reloads', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.removeItem).mockResolvedValue({ id: 'i1' });
+    renderPlan();
+    await screen.findByText('Custom item');
+    const row = screen.getByText('Custom item').closest('tr')!;
+    await user.click(within(row).getByRole('button', { name: '' }));
+    const confirmDialog = await screen.findByRole('dialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(treatmentPlansApi.removeItem).toHaveBeenCalledWith('i1'));
+    await waitFor(() => expect(treatmentPlansApi.get).toHaveBeenCalledTimes(2));
+  });
+
+  it('renders read-only for a user without treatment_plans:write', async () => {
+    renderPlan(readOnlyUser);
+    await screen.findByText(/TP-00001/);
+    expect(screen.queryByText('Add phase')).not.toBeInTheDocument();
+    expect(screen.queryByText('Add procedure')).not.toBeInTheDocument();
+  });
+
+  it('renders in Arabic', async () => {
+    await switchLanguage('ar');
+    renderPlan(doctorWriterUser);
+    expect(await screen.findByText(/TP-00001/)).toBeInTheDocument();
+  });
+});

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, FileText, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, Trash2, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, ClipboardList, FileText, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, Trash2, XCircle } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
@@ -9,6 +9,7 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import { DiagnosisDialog } from '../components/encounters/DiagnosisDialog';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
 import DentalChartSection from '../components/dental/DentalChartSection';
+import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import {
   Alert, Badge, Button, Card, Checkbox, DetailCard, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
   TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
@@ -40,6 +41,7 @@ export default function Encounter() {
   const [cancelReason, setCancelReason] = useState('');
   const [confirmAction, setConfirmAction] = useState<'complete' | 'reopen' | null>(null);
   const [removeDiagnosisId, setRemoveDiagnosisId] = useState<string | null>(null);
+  const [planDialogOpen, setPlanDialogOpen] = useState(false);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -238,6 +240,12 @@ export default function Encounter() {
                     {t('encounter.actions.reopen')}
                   </Button>
                 )}
+                {isOpen && can('treatment_plans', 'write') && (
+                  <Button variant="secondary" onClick={() => setPlanDialogOpen(true)}>
+                    <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                    {t('encounter.plans.new_from_visit')}
+                  </Button>
+                )}
               </div>
             </DetailCard>
           )}
@@ -434,6 +442,14 @@ export default function Encounter() {
       >
         <p className="text-md text-text">{confirmAction === 'complete' ? t('encounter.complete_confirm') : t('encounter.reopen_confirm')}</p>
       </Modal>
+
+      <PlanFormDialog
+        open={planDialogOpen}
+        patientId={encounter.patient.id}
+        encounterId={encounter.id}
+        onClose={() => setPlanDialogOpen(false)}
+        onSaved={() => setPlanDialogOpen(false)}
+      />
 
       <Modal
         open={removeDiagnosisId !== null}

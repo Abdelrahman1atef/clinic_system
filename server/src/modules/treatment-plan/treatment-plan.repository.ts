@@ -72,6 +72,100 @@ export const findItem = (id: string, organization_id: string) =>
     include: { treatment_phase: { include: { treatment_plan: true } } },
   });
 
+export interface PlanCreateData {
+  branch_id: string;
+  patient_id: string;
+  provider_id: string;
+  encounter_id: string | null;
+  plan_number: string;
+  title: string;
+  description: string | null;
+  notes: string | null;
+  total_discount: number;
+}
+
+export const createPlan = (data: PlanCreateData) => prisma.treatmentPlan.create({ data });
+
+const PLAN_LIST_INCLUDE = {
+  patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+  provider: { select: NAME_SELECT },
+} as const;
+
+export const listPlans = (where: Prisma.TreatmentPlanWhereInput, skip: number, take: number) =>
+  prisma.treatmentPlan.findMany({ where, orderBy: { created_at: 'desc' as const }, skip, take, include: PLAN_LIST_INCLUDE });
+
+export const countPlans = (where: Prisma.TreatmentPlanWhereInput) => prisma.treatmentPlan.count({ where });
+
+export const updatePlanFields = (tx: Tx, id: string, data: Prisma.TreatmentPlanUncheckedUpdateInput) => tx.treatmentPlan.update({ where: { id }, data });
+
+// ---- phases -------------------------------------------------------------------------------------
+
+export const maxPhaseNumberAndSort = (planId: string) =>
+  prisma.treatmentPhase.aggregate({ where: { treatment_plan_id: planId }, _max: { phase_number: true, sort_order: true } });
+
+export interface PhaseCreateData {
+  treatment_plan_id: string;
+  phase_number: number;
+  name: string;
+  description: string | null;
+  sort_order: number;
+}
+
+export const createPhase = (data: PhaseCreateData) => prisma.treatmentPhase.create({ data });
+
+export const updatePhaseFields = (id: string, data: Prisma.TreatmentPhaseUncheckedUpdateInput) => prisma.treatmentPhase.update({ where: { id }, data });
+
+const PHASE_WITH_ITEMS_INCLUDE = {
+  procedures: {
+    where: { deleted_at: null },
+    orderBy: { sort_order: 'asc' as const },
+    include: { service: { select: { id: true, name: true } }, provider: { select: NAME_SELECT }, procedure: { select: { id: true, encounter_id: true, encounter: { select: { encounter_number: true } } } }, source: { select: { id: true, status: true } } },
+  },
+} as const;
+
+export const findPhaseWithItems = (id: string) => prisma.treatmentPhase.findUniqueOrThrow({ where: { id }, include: PHASE_WITH_ITEMS_INCLUDE });
+
+export const countOpenItemsInPhase = (phaseId: string) => prisma.plannedProcedure.count({ where: { treatment_phase_id: phaseId, deleted_at: null } });
+
+export const findItemIdsInPhase = (phaseId: string) => prisma.plannedProcedure.findMany({ where: { treatment_phase_id: phaseId, deleted_at: null }, select: { id: true } });
+
+export const softDeleteItems = (tx: Tx, ids: string[], when: Date) => tx.plannedProcedure.updateMany({ where: { id: { in: ids } }, data: { deleted_at: when } });
+
+export const softDeletePhase = (tx: Tx, id: string, when: Date) => tx.treatmentPhase.update({ where: { id }, data: { deleted_at: when } });
+
+// ---- planned procedures ---------------------------------------------------------------------------
+
+export const maxItemSortOrder = (phaseId: string) => prisma.plannedProcedure.aggregate({ where: { treatment_phase_id: phaseId }, _max: { sort_order: true } });
+
+export interface ItemCreateData {
+  treatment_phase_id: string;
+  service_id: string | null;
+  provider_id: string | null;
+  tooth_number: number | null;
+  tooth_surfaces: string[];
+  dental_kind: string | null;
+  name: string;
+  estimated_price: number;
+  discount: number;
+  final_price: number;
+  notes: string | null;
+  sort_order: number;
+}
+
+export const createItem = (tx: Tx, data: ItemCreateData) => tx.plannedProcedure.create({ data: data as Prisma.PlannedProcedureUncheckedCreateInput });
+
+export const updateItemFields = (tx: Tx, id: string, data: Prisma.PlannedProcedureUncheckedUpdateInput) => tx.plannedProcedure.update({ where: { id }, data });
+
+export const softDeleteItem = (tx: Tx, id: string, when: Date) => tx.plannedProcedure.update({ where: { id }, data: { deleted_at: when } });
+
+/** Spec research R8 — the plan's estimated total from persisted, non-deleted items, optionally
+ * excluding one item (a pending removal/cancellation) or treating one as if already cancelled. */
+export const estimatedTotalExcluding = async (tx: Tx, planId: string, excludeItemId?: string): Promise<number> => {
+  const phases = await tx.treatmentPhase.findMany({ where: { treatment_plan_id: planId, deleted_at: null }, include: { procedures: { where: { deleted_at: null } } } });
+  const items = phases.flatMap((p) => p.procedures).filter((i) => i.status !== 'cancelled' && i.id !== excludeItemId);
+  return roundMoney(items.reduce((sum, i) => sum + Number(i.final_price), 0));
+};
+
 /** Spec research R9 — `TP-` + 5-digit zero-padded, per-organisation counter (patient/encounter pattern). */
 export const nextPlanNumber = async (organization_id: string): Promise<string> => {
   const value = await nextSequence(organization_id, SEQUENCE_NAME);

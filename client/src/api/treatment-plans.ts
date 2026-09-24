@@ -93,10 +93,10 @@ export interface PlanDetail extends PlanSummary {
   superseded_items: string[];
 }
 
-export interface ItemResult {
-  id: string;
+/** The server spreads the item's own fields at the top level (so the audit middleware records the
+ * item's id, not the plan's) plus a `plan` summary — contracts/endpoints.md "Response shapes". */
+export interface ItemResult extends PlannedProcedureView {
   plan: { id: string; status: TreatmentPlanStatus } & PlanTotals;
-  item: PlannedProcedureView;
 }
 
 export interface LinkablePlan extends PlanSummary {

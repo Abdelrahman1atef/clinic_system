@@ -255,7 +255,7 @@ tests, and SC-008 by the locale parity guards.
   - phase routes return the phase;
   - item create/update return **ItemResult** (PlannedProcedureView + `plan { id, status, total_estimated, total_discount, total_final }`), so the audit middleware records the item's id and diffs item fields (R11);
   - deletes return `{ id }`.
-- [ ] T025 [P] [US1] Create the `client/src/components/treatment-plans/` dialogs:
+- [X] T025 [P] [US1] Create the `client/src/components/treatment-plans/` dialogs:
   - **`PlanFormDialog.tsx`**: title, description, notes, provider `Select` (providers list from the existing users/providers API), optional origin encounter id passed by caller. Create → navigate to `/treatment-plans/:id`; edit mode for header fields.
   - **`PhaseDialog.tsx`**: name, description.
   - **`PlannedProcedureDialog.tsx`**:
@@ -264,16 +264,16 @@ tests, and SC-008 by the locale parity guards.
     - Discount, final price shown live, provider, notes.
     - Server field errors via `useFieldErrors`.
   - Kit components only; inline pickers, no stacked modals.
-- [ ] T026 [US1] Create `client/src/pages/TreatmentPlan.tsx`:
+- [X] T026 [US1] Create `client/src/pages/TreatmentPlan.tsx`:
   - `PageHeader` (plan number, title, status `Badge`), a header `DetailCard` (patient link, provider, origin visit link, dates) and a totals `StatCard` row.
   - One `Card` per phase (by `sort_order`) with an items `Table`: name, tooth/surfaces, kind, estimated, discount, final, status badge, scheduled/completed date, actions.
   - Draft actions: *Add phase*, *Add procedure*, edit, remove (with confirm).
   - `EmptyState` when there are no phases.
-- [ ] T027 [US1] Wire routes and entry points:
+- [X] T027 [US1] Wire routes and entry points:
   - `client/src/App.tsx`: `treatment-plans/:id` guarded by `RequirePermission permission="treatment_plans:read"`.
   - `client/src/pages/PatientProfile.tsx`: quick action *New treatment plan* when `can('treatment_plans','write')`, opening `PlanFormDialog` with the patient.
   - `client/src/pages/Encounter.tsx`: *New plan from this visit* in the Actions card when the encounter is open and `can('treatment_plans','write')`, passing `encounter_id`.
-- [ ] T028 [P] [US1] `client/src/test/pages/TreatmentPlan.test.tsx` (mock `api/treatment-plans`):
+- [X] T028 [P] [US1] `client/src/test/pages/TreatmentPlan.test.tsx` (mock `api/treatment-plans`):
   - Draft plan renders phases/items/totals.
   - Adding a phase and a service item pre-fills name/price/kind, and the final price updates live.
   - Server field errors show inline.

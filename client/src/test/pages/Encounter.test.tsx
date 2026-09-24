@@ -9,8 +9,18 @@ import { renderPage } from '../render';
 import { doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import * as dentalApi from '../../api/dental';
+import * as treatmentPlansApi from '../../api/treatment-plans';
+import * as providersApi from '../../api/providers';
 
 vi.mock('../../api/dental');
+vi.mock('../../api/treatment-plans', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
+  return { ...actual, create: vi.fn() };
+});
+vi.mock('../../api/providers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/providers')>();
+  return { ...actual, list: vi.fn() };
+});
 
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
@@ -57,6 +67,8 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.addProcedure).mockReset();
     vi.mocked(dentalApi.getChart).mockReset().mockResolvedValue(null);
     vi.mocked(dentalApi.listTeeth).mockReset();
+    vi.mocked(treatmentPlansApi.create).mockReset().mockResolvedValue({ id: 'tp1' } as never);
+    vi.mocked(providersApi.list).mockReset().mockResolvedValue([]);
   });
 
   it('renders the open encounter with actions visible', async () => {
@@ -237,5 +249,23 @@ describe('<Encounter>', () => {
     await user.click(btn);
     expect(await screen.findByText('No dental chart yet')).toBeInTheDocument();
     expect(dentalApi.getChart).toHaveBeenCalledWith('p1');
+  });
+
+  it('opens "New plan from this visit" for a treatment_plans writer and passes encounter_id on create', async () => {
+    const user = userEvent.setup();
+    const withPlans = { ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read', 'treatment_plans:write'] };
+    renderEncounter(withPlans);
+    const btn = await screen.findByText('New treatment plan');
+    await user.click(btn);
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/Title/), 'From visit');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(treatmentPlansApi.create).toHaveBeenCalledWith(expect.objectContaining({ encounter_id: 'e1', patient_id: 'p1' })));
+  });
+
+  it('hides "New plan from this visit" without treatment_plans:write', async () => {
+    renderEncounter();
+    await screen.findByText('Visit ENC-00001');
+    expect(screen.queryByText('New treatment plan')).not.toBeInTheDocument();
   });
 });

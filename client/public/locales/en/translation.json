@@ -647,7 +647,8 @@
     "dental_chart": "Dental chart",
     "plans": {
       "title": "Treatment plans",
-      "no_plans": "No active plans."
+      "no_plans": "No active plans.",
+      "new_from_visit": "New treatment plan"
     }
   },
   "dental": {

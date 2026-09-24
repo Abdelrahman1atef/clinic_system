@@ -19,6 +19,7 @@ import Appointments from './pages/Appointments';
 import Waitlist from './pages/Waitlist';
 import Encounters from './pages/Encounters';
 import Encounter from './pages/Encounter';
+import TreatmentPlan from './pages/TreatmentPlan';
 import Gallery from './pages/dev/Gallery';
 import RequirePermission from './components/RequirePermission';
 
@@ -52,6 +53,7 @@ export function AppRoutes() {
         <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
         <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />
         <Route path="encounters/:id" element={<RequirePermission permission="encounters:read"><Encounter /></RequirePermission>} />
+        <Route path="treatment-plans/:id" element={<RequirePermission permission="treatment_plans:read"><TreatmentPlan /></RequirePermission>} />
         <Route path="admin/users" element={<RequirePermission permission="users:read"><AdminUsers /></RequirePermission>} />
         <Route path="admin/roles" element={<RequirePermission permission="roles:read"><AdminRoles /></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><AdminOrg /></RequirePermission>} />
