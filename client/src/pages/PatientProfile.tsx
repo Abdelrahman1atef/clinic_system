@@ -8,6 +8,7 @@ import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
+import { PatientPlansSection } from '../components/treatment-plans/PatientPlansSection';
 import {
   Alert,
   Avatar,
@@ -254,6 +255,10 @@ export default function PatientProfile() {
                           <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/encounters/${item.ref!.id}`)}>
                             {item.description || titleText}
                           </Button>
+                        ) : item.type === 'treatment_plan' && item.ref ? (
+                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/treatment-plans/${item.ref!.id}`)}>
+                            {t('patient_profile.open')}
+                          </Button>
                         ) : (
                           item.description && <span>{item.description}</span>
                         )}
@@ -269,6 +274,12 @@ export default function PatientProfile() {
           </DetailCard>
         </div>
       </div>
+
+      {can('treatment_plans', 'read') && (
+        <div className="mt-ds-6">
+          <PatientPlansSection patientId={patient.id} onNewPlan={() => setPlanDialogOpen(true)} />
+        </div>
+      )}
 
       {can('dental_chart', 'read') && (
         <div className="mt-ds-6">

@@ -136,9 +136,12 @@
       "title": "Treatment plans",
       "new_plan": "New plan",
       "no_plans": "No treatment plans yet.",
-      "progress": "{{completed}}/{{total}}"
+      "progress": "{{completed}}/{{total}}",
+      "show_closed": "Show completed/cancelled ({{count}})",
+      "hide_closed": "Hide completed/cancelled ({{count}})"
     },
-    "type_treatment_plan": "Treatment plan"
+    "type_treatment_plan": "Treatment plan",
+    "open": "Open"
   },
   "appointments": {
     "title": "Appointments",

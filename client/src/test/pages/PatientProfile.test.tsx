@@ -1,15 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route } from 'react-router-dom';
 import PatientProfile from '../../pages/PatientProfile';
 import * as patientsApi from '../../api/patients';
 import * as dentalApi from '../../api/dental';
+import * as treatmentPlansApi from '../../api/treatment-plans';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { makeApiError, adminUser } from '../mocks/api';
 
 vi.mock('../../api/patients');
 vi.mock('../../api/dental');
+vi.mock('../../api/treatment-plans', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
+  return { ...actual, listForPatient: vi.fn() };
+});
 
 const BASE_PATIENT: patientsApi.Patient = {
   id: 'p1',
@@ -41,6 +47,7 @@ describe('<PatientProfile>', () => {
     vi.mocked(dentalApi.getChart).mockReset();
     vi.mocked(dentalApi.listTeeth).mockReset();
     vi.mocked(dentalApi.initChart).mockReset();
+    vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
   });
 
   it('renders demographics, tags and the timeline', async () => {
@@ -148,5 +155,55 @@ describe('<PatientProfile>', () => {
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: adminUser });
     await screen.findByText('Sara Ali');
     expect(screen.queryByText('New treatment plan')).not.toBeInTheDocument();
+  });
+
+  const planSummary = (over: Partial<treatmentPlansApi.PlanSummary> = {}): treatmentPlansApi.PlanSummary => ({
+    id: 'tp1', plan_number: 'TP-00001', title: 'Full mouth plan', status: 'in_progress',
+    patient: { id: 'p1', first_name: 'Sara', last_name: 'Ali', patient_number: 'P-00001' },
+    provider: { id: 'u1', first_name: 'Dina', last_name: 'Doctor' },
+    progress: { completed: 1, total: 2 },
+    created_at: '2026-01-01T00:00:00.000Z', presented_at: null, accepted_at: null, completed_at: null, cancelled_at: null, amends_plan_id: null,
+    total_estimated: '350.00', total_discount: '0.00', total_final: '350.00',
+    ...over,
+  });
+
+  const readerWithPlans = { ...adminUser, permissions: [...adminUser.permissions, 'treatment_plans:read'] };
+
+  it('shows the treatment plans section with active plans first and closed ones collapsed', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({
+      items: [planSummary({ id: 'closed1', status: 'completed', title: 'Old plan' }), planSummary({ id: 'active1', status: 'in_progress', title: 'Active plan' })],
+      total: 2, skip: 0, take: 20,
+    });
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: readerWithPlans });
+    expect(await screen.findByText(/Active plan/)).toBeInTheDocument();
+    expect(screen.queryByText(/Old plan/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Show completed\/cancelled/ }));
+    expect(await screen.findByText(/Old plan/)).toBeInTheDocument();
+  });
+
+  it('hides the treatment plans section without treatment_plans:read', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: adminUser });
+    await screen.findByText('Sara Ali');
+    expect(treatmentPlansApi.listForPatient).not.toHaveBeenCalled();
+    expect(screen.queryByText('Treatment plans')).not.toBeInTheDocument();
+  });
+
+  it('opens the plan from a treatment_plan timeline item', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(patientsApi.timeline).mockResolvedValue({
+      items: [{ id: 'tp1', type: 'treatment_plan', date: '2026-09-20T09:00:00.000Z', title_key: 'timeline.treatment_plan', title_params: { number: 'TP-00001', title: 'Full mouth plan' }, status: 'draft', ref: { entity_type: 'treatment_plan', id: 'tp1' } }],
+      total: 1,
+      types: ['treatment_plan'],
+    });
+    renderPage(<PatientProfile />, {
+      route: '/patients/p1',
+      path: '/patients/:id',
+      user: readerWithPlans,
+      extraRoutes: <Route path="/treatment-plans/:id" element={<div>Plan detail page</div>} />,
+    });
+    await userEvent.click(await screen.findByText('Open'));
+    expect(await screen.findByText('Plan detail page')).toBeInTheDocument();
   });
 });

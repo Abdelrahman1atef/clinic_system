@@ -136,9 +136,12 @@
       "title": "خطط العلاج",
       "new_plan": "خطة جديدة",
       "no_plans": "لا توجد خطط علاج بعد.",
-      "progress": "{{completed}}/{{total}}"
+      "progress": "{{completed}}/{{total}}",
+      "show_closed": "إظهار المكتملة/الملغاة ({{count}})",
+      "hide_closed": "إخفاء المكتملة/الملغاة ({{count}})"
     },
-    "type_treatment_plan": "خطة علاج"
+    "type_treatment_plan": "خطة علاج",
+    "open": "فتح"
   },
   "appointments": {
     "title": "المواعيد",

@@ -475,12 +475,12 @@ tests, and SC-008 by the locale parity guards.
 
 ### Tests
 
-- [ ] T043 [P] [US4] Extend `server/tests/treatment-plans/plans.test.ts`:
+- [X] T043 [P] [US4] Extend `server/tests/treatment-plans/plans.test.ts`:
   - `GET /treatment-plans` returns only the caller's branch, newest first, with filters `status` (comma list), `patient_id`, `provider_id`, `from`/`to`, and `skip`/`take` with `total`.
   - `GET /patients/:id/treatment-plans` ordering, progress counts, and the `linkable` variant.
   - A **receptionist** (summary scope) gets the same payload as an owner, prices included (US4-5, rule 16).
   - A user without the grant → 403 (US4-6).
-- [ ] T044 [P] [US4] `server/tests/treatment-plans/timeline.test.ts`:
+- [X] T044 [P] [US4] `server/tests/treatment-plans/timeline.test.ts`:
   - A plan yields a `treatment_plan` timeline item (`timeline.treatment_plan`, `{number,title}`, status, `ref`); `?types=treatment_plan` filters.
   - A custom role with `patients:read` but no `treatment_plans:read` sees neither the items nor the type in `types`.
   - Existing appointment/encounter items are unchanged.
@@ -488,20 +488,20 @@ tests, and SC-008 by the locale parity guards.
 
 ### Implementation
 
-- [ ] T045 [US4] Implement `GET /treatment-plans` (branch-scoped list, filters, pagination via `pagination()`) in the service/controller/`planRoutes`.
-- [ ] T046 [US4] Implement `server/src/modules/treatment-plan/treatment-plan.timeline.ts`: `registerTimelineSource({ type: 'treatment_plan', permission: 'treatment_plans:read', load })`, one item per plan (date `created_at`), replacing the stub.
-- [ ] T047 [P] [US4] Create `client/src/pages/TreatmentPlans.tsx` (list):
+- [X] T045 [US4] Implement `GET /treatment-plans` (branch-scoped list, filters, pagination via `pagination()`) in the service/controller/`planRoutes`.
+- [X] T046 [US4] Implement `server/src/modules/treatment-plan/treatment-plan.timeline.ts`: `registerTimelineSource({ type: 'treatment_plan', permission: 'treatment_plans:read', load })`, one item per plan (date `created_at`), replacing the stub.
+- [X] T047 [P] [US4] Create `client/src/pages/TreatmentPlans.tsx` (list):
   - `FilterBar` with status `Select`, date `Input`s and the patient filter from the query string, plus a provider `Select` from `GET /providers` shown **only when `can('appointments','read')`**. That endpoint requires it, so accountants and similar roles don't see the provider filter (research R16).
   - `TableCard` + `Table` + `Pagination` (`TAKE = 20`), rows linking to the plan.
   - Status badges from `status.ts`.
 
   Add the sidebar entry in `client/src/layout/navigation.ts` (`{ to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] }`) and the route in `client/src/App.tsx` (`RequirePermission permission="treatment_plans:read"`).
-- [ ] T048 [P] [US4] Create `client/src/components/treatment-plans/PatientPlansSection.tsx`:
+- [X] T048 [P] [US4] Create `client/src/components/treatment-plans/PatientPlansSection.tsx`:
   - A `DetailCard` listing active plans first and completed/cancelled ones collapsed, each with number, title, status badge, progress `completed/total` and final total.
   - *New plan* for writers (reuses `PlanFormDialog`).
 
   Mount it in `client/src/pages/PatientProfile.tsx` when `can('treatment_plans','read')`. Keep the T027 quick action: both it and the section's *New plan* open the same `PlanFormDialog` instance (one dialog state in the page, so modals never stack). Timeline items of type `treatment_plan` get a ghost *Open* button navigating to `/treatment-plans/:id` (like encounters).
-- [ ] T049 [P] [US4] Client tests:
+- [X] T049 [P] [US4] Client tests:
   - `client/src/test/pages/TreatmentPlans.test.tsx`: filters call `list` with params, pagination, row navigation, hidden without permission; an **accountant** (`treatment_plans:read` without `appointments:read`) sees the list with no provider filter and no `GET /providers` call.
   - Extend `PatientProfile.test.tsx`: section ordering, collapsed closed plans, timeline plan item opens the plan.
   - Extend `client/src/test/layout/*`: sidebar entry visible only with `treatment_plans:read`.
