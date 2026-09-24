@@ -14,7 +14,7 @@ vi.mock('../../api/treatment-plans', async (importOriginal) => {
   return {
     ...actual,
     get: vi.fn(), update: vi.fn(), addPhase: vi.fn(), updatePhase: vi.fn(), removePhase: vi.fn(),
-    addItem: vi.fn(), updateItem: vi.fn(), removeItem: vi.fn(),
+    addItem: vi.fn(), updateItem: vi.fn(), removeItem: vi.fn(), completeItem: vi.fn(),
     present: vi.fn(), accept: vi.fn(), cancel: vi.fn(),
   };
 });
@@ -65,6 +65,7 @@ describe('<TreatmentPlan>', () => {
     vi.mocked(treatmentPlansApi.addItem).mockReset();
     vi.mocked(treatmentPlansApi.updateItem).mockReset();
     vi.mocked(treatmentPlansApi.removeItem).mockReset();
+    vi.mocked(treatmentPlansApi.completeItem).mockReset();
     vi.mocked(treatmentPlansApi.present).mockReset();
     vi.mocked(treatmentPlansApi.accept).mockReset();
     vi.mocked(treatmentPlansApi.cancel).mockReset();
@@ -195,6 +196,40 @@ describe('<TreatmentPlan>', () => {
     await user.click(within(row).getByRole('button', { name: 'Edit' }));
     const editDialog = await screen.findByRole('dialog');
     expect(within(editDialog).getByLabelText(/Estimated|Unit price/)).toBeDisabled();
+  });
+
+  // ---- schedule / complete (011 US3, T042) ------------------------------------------------------
+
+  it('schedules and clears a planned item on an accepted plan', async () => {
+    const user = userEvent.setup();
+    const acceptedPlan = plan({ status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z' });
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(acceptedPlan);
+    vi.mocked(treatmentPlansApi.updateItem).mockResolvedValue({
+      ...item({ status: 'scheduled', scheduled_date: '2030-01-10' }),
+      plan: { id: 'p1', status: 'in_progress', total_estimated: '100.00', total_discount: '0.00', total_final: '100.00' },
+    });
+    renderPlan(ownerUser);
+    await screen.findByText(/TP-00001/);
+    const row = screen.getByText('Custom item').closest('tr')!;
+    const dateInput = within(row).getByLabelText('Scheduled date');
+    await user.type(dateInput, '2030-01-10');
+    await waitFor(() => expect(treatmentPlansApi.updateItem).toHaveBeenCalledWith('i1', { scheduled_date: '2030-01-10' }));
+  });
+
+  it('opens the complete dialog and completes an item by date', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z' }));
+    vi.mocked(treatmentPlansApi.completeItem).mockResolvedValue({
+      ...item({ status: 'completed', completed_date: '2026-03-01' }),
+      plan: { id: 'p1', status: 'completed', total_estimated: '100.00', total_discount: '0.00', total_final: '100.00' },
+    });
+    renderPlan(ownerUser);
+    await screen.findByText(/TP-00001/);
+    const row = screen.getByText('Custom item').closest('tr')!;
+    await user.click(within(row).getByText('Complete...'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(treatmentPlansApi.completeItem).toHaveBeenCalledWith('i1', expect.objectContaining({ completed_date: expect.any(String) })));
   });
 
   it('is fully read-only when completed', async () => {

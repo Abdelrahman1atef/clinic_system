@@ -11,8 +11,9 @@ import { PhaseDialog } from '../components/treatment-plans/PhaseDialog';
 import { PlannedProcedureDialog } from '../components/treatment-plans/PlannedProcedureDialog';
 import { AcceptPlanDialog } from '../components/treatment-plans/AcceptPlanDialog';
 import { CancelPlanDialog } from '../components/treatment-plans/CancelPlanDialog';
+import { CompleteItemDialog } from '../components/treatment-plans/CompleteItemDialog';
 import {
-  Alert, Badge, Button, Card, DetailCard, DetailRow, EmptyState, Modal, Skeleton, StatCard, StatsGrid, Table, TableActions,
+  Alert, Badge, Button, Card, DetailCard, DetailRow, EmptyState, Input, Modal, Skeleton, StatCard, StatsGrid, Table, TableActions,
   TableBody, TableCell, TableHead, TableHeaderCell, TableRow, PageHeader,
 } from '../components/ui';
 
@@ -38,6 +39,8 @@ export default function TreatmentPlan() {
   const [acceptOpen, setAcceptOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
+  const [completeItemId, setCompleteItemId] = useState<string | null>(null);
+  const [schedulingId, setSchedulingId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -92,6 +95,18 @@ export default function TreatmentPlan() {
     } catch (err) {
       setRemoveItemId(null);
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    }
+  };
+
+  const setSchedule = async (itemId: string, date: string | null) => {
+    setSchedulingId(itemId);
+    try {
+      await treatmentPlansApi.updateItem(itemId, { scheduled_date: date });
+      load();
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setSchedulingId(null);
     }
   };
 
@@ -226,6 +241,7 @@ export default function TreatmentPlan() {
                           <TableHeaderCell>{t('treatment_plan.dialog.discount')}</TableHeaderCell>
                           <TableHeaderCell>{t('treatment_plan.dialog.final_price')}</TableHeaderCell>
                           <TableHeaderCell>{t('encounter.procedure.status')}</TableHeaderCell>
+                          <TableHeaderCell>{t('treatment_plan.dialog.scheduled_date')}</TableHeaderCell>
                           <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
                         </TableRow>
                       </TableHead>
@@ -238,8 +254,29 @@ export default function TreatmentPlan() {
                             <TableCell><span dir="ltr">{item.discount}</span></TableCell>
                             <TableCell><span dir="ltr">{item.final_price}</span></TableCell>
                             <TableCell><Badge variant={ITEM_STATUS_VARIANT[item.status]}>{t(`treatment_plan.item_status.${item.status}`)}</Badge></TableCell>
+                            <TableCell>
+                              {actions.canSchedule && (item.status === 'planned' || item.status === 'scheduled') ? (
+                                <div className="flex items-center gap-ds-2">
+                                  <Input
+                                    type="date"
+                                    aria-label={t('treatment_plan.dialog.scheduled_date')}
+                                    value={item.scheduled_date ?? ''}
+                                    disabled={schedulingId === item.id}
+                                    onChange={(e) => setSchedule(item.id, e.target.value || null)}
+                                  />
+                                  {item.scheduled_date && (
+                                    <Button variant="ghost" size="sm" onClick={() => setSchedule(item.id, null)}>{t('common.clear')}</Button>
+                                  )}
+                                </div>
+                              ) : (
+                                item.scheduled_date ?? item.completed_date ?? '—'
+                              )}
+                            </TableCell>
                             <TableCell align="end">
                               <TableActions>
+                                {actions.canSchedule && (item.status === 'planned' || item.status === 'scheduled') && (
+                                  <Button variant="ghost" size="sm" onClick={() => setCompleteItemId(item.id)}>{t('treatment_plan.actions.complete')}</Button>
+                                )}
                                 {(actions.canEditItemNotes || actions.canEditPrices) && (
                                   <Button variant="ghost" size="sm" onClick={() => setItemDialog({ open: true, phaseId: phase.id, item })}>{t('common.edit')}</Button>
                                 )}
@@ -281,6 +318,14 @@ export default function TreatmentPlan() {
         onClose={() => setCancelOpen(false)}
         onSaved={() => { setCancelOpen(false); load(); }}
       />
+      {completeItemId && (
+        <CompleteItemDialog
+          open={completeItemId !== null}
+          itemId={completeItemId}
+          onClose={() => setCompleteItemId(null)}
+          onSaved={() => { setCompleteItemId(null); load(); }}
+        />
+      )}
       <PhaseDialog
         open={phaseDialog.open}
         planId={plan.id}

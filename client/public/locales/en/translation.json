@@ -44,6 +44,7 @@
     "roles_management": "Roles",
     "apply": "Apply",
     "reset": "Reset",
+    "clear": "Clear",
     "audit_log": "Audit log",
     "branch_settings": "Branch settings"
   },
@@ -962,7 +963,9 @@
       "acknowledgment_note": "Note (optional)",
       "cancel_title": "Cancel plan",
       "cancel_reason": "Reason",
-      "complete_title": "Complete item"
+      "complete_title": "Complete item",
+      "scheduled_date": "Scheduled date",
+      "completed_date": "Completed date"
     },
     "hints": {
       "approval_needed": "Owner/Admin approval needed",

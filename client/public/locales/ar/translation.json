@@ -44,6 +44,7 @@
     "roles_management": "الأدوار",
     "apply": "تطبيق",
     "reset": "إعادة تعيين",
+    "clear": "مسح",
     "audit_log": "سجل التدقيق",
     "branch_settings": "إعدادات الفرع"
   },
@@ -962,7 +963,9 @@
       "acknowledgment_note": "ملاحظة (اختياري)",
       "cancel_title": "إلغاء الخطة",
       "cancel_reason": "السبب",
-      "complete_title": "إكمال العنصر"
+      "complete_title": "إكمال العنصر",
+      "scheduled_date": "تاريخ الجدولة",
+      "completed_date": "تاريخ الإكمال"
     },
     "hints": {
       "approval_needed": "يلزم موافقة المالك/المسؤول",

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, ClipboardList, FileText, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, Trash2, XCircle } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
+import * as treatmentPlansApi from '../api/treatment-plans';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -10,6 +11,7 @@ import { DiagnosisDialog } from '../components/encounters/DiagnosisDialog';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
+import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlansCard';
 import {
   Alert, Badge, Button, Card, Checkbox, DetailCard, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
   TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
@@ -42,6 +44,7 @@ export default function Encounter() {
   const [confirmAction, setConfirmAction] = useState<'complete' | 'reopen' | null>(null);
   const [removeDiagnosisId, setRemoveDiagnosisId] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
+  const [plans, setPlans] = useState<treatmentPlansApi.PlanSummary[]>([]);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -61,6 +64,20 @@ export default function Encounter() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const canReadPlans = can('treatment_plans', 'read');
+
+  useEffect(() => {
+    if (!canReadPlans || !encounter) {
+      setPlans([]);
+      return;
+    }
+    treatmentPlansApi
+      .listForPatient(encounter.patient.id)
+      .then((r) => setPlans(r.items as treatmentPlansApi.PlanSummary[]))
+      .catch(() => setPlans([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canReadPlans, encounter?.patient.id, encounter?.procedures.length]);
 
   if (loading) {
     return (
@@ -367,7 +384,14 @@ export default function Encounter() {
                   <TableBody>
                     {encounter.procedures.map((p) => (
                       <TableRow key={p.id}>
-                        <TableCell>{p.name}</TableCell>
+                        <TableCell>
+                          {p.name}
+                          {canReadPlans && p.treatment_plan_id && (
+                            <Badge variant="info" className="ms-ds-2">
+                              {plans.find((plan) => plan.id === p.treatment_plan_id)?.plan_number ?? ''}
+                            </Badge>
+                          )}
+                        </TableCell>
                         <TableCell className="tabular-nums">{p.quantity}</TableCell>
                         <TableCell><span dir="ltr">{p.total_price}</span></TableCell>
                         <TableCell><Badge variant={p.status === 'cancelled' ? 'danger' : 'success'}>{t(`encounter.procedure.status_${p.status}`)}</Badge></TableCell>
@@ -385,6 +409,8 @@ export default function Encounter() {
               )}
             </div>
           </Card>
+
+          {canReadPlans && <EncounterPlansCard plans={plans} />}
         </div>
       </div>
 
