@@ -9,6 +9,8 @@ import { PLAN_STATUS_VARIANT, ITEM_STATUS_VARIANT, planActions } from '../compon
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PhaseDialog } from '../components/treatment-plans/PhaseDialog';
 import { PlannedProcedureDialog } from '../components/treatment-plans/PlannedProcedureDialog';
+import { AcceptPlanDialog } from '../components/treatment-plans/AcceptPlanDialog';
+import { CancelPlanDialog } from '../components/treatment-plans/CancelPlanDialog';
 import {
   Alert, Badge, Button, Card, DetailCard, DetailRow, EmptyState, Modal, Skeleton, StatCard, StatsGrid, Table, TableActions,
   TableBody, TableCell, TableHead, TableHeaderCell, TableRow, PageHeader,
@@ -33,6 +35,9 @@ export default function TreatmentPlan() {
   const [itemDialog, setItemDialog] = useState<{ open: boolean; phaseId: string; item: treatmentPlansApi.PlannedProcedureView | null } | null>(null);
   const [removePhaseId, setRemovePhaseId] = useState<string | null>(null);
   const [removeItemId, setRemoveItemId] = useState<string | null>(null);
+  const [acceptOpen, setAcceptOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [presenting, setPresenting] = useState(false);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -90,6 +95,18 @@ export default function TreatmentPlan() {
     }
   };
 
+  const present = async () => {
+    setPresenting(true);
+    try {
+      await treatmentPlansApi.present(plan.id);
+      load();
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setPresenting(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -99,6 +116,15 @@ export default function TreatmentPlan() {
         actions={
           <div className="flex items-center gap-ds-2">
             <Badge variant={PLAN_STATUS_VARIANT[plan.status]} size="lg">{t(`treatment_plan.status.${plan.status}`)}</Badge>
+            {actions.canPresent && (
+              <Button size="sm" isLoading={presenting} onClick={present}>{t('treatment_plan.actions.present')}</Button>
+            )}
+            {actions.canAccept && (
+              <Button size="sm" onClick={() => setAcceptOpen(true)}>{t('treatment_plan.actions.accept')}</Button>
+            )}
+            {actions.canCancel && (
+              <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>{t('treatment_plan.actions.cancel')}</Button>
+            )}
             <Button variant="secondary" size="sm" onClick={() => navigate(-1)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {t('encounter.back')}
@@ -145,12 +171,14 @@ export default function TreatmentPlan() {
           {!actions.isReadOnly && (
             <DetailCard title={t('common.actions')}>
               <div className="flex flex-col gap-ds-2 md:col-span-2">
-                {createActions.canAddPhase && (
+                {createActions.canAddPhase ? (
                   <Button size="sm" onClick={() => setPhaseDialog({ open: true, item: null })}>
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     {t('treatment_plan.actions.add_phase')}
                   </Button>
-                )}
+                ) : can('treatment_plans', 'write') && plan.status !== 'draft' ? (
+                  <p className="text-sm text-text-muted">{t('treatment_plan.hints.approval_needed')}</p>
+                ) : null}
               </div>
             </DetailCard>
           )}
@@ -166,12 +194,14 @@ export default function TreatmentPlan() {
                 title={`${t('treatment_plan.phase')} ${phase.phase_number}: ${phase.name}`}
                 actions={
                   <div className="flex items-center gap-ds-2">
-                    {createActions.canAddItem && (
+                    {createActions.canAddItem ? (
                       <Button size="sm" onClick={() => setItemDialog({ open: true, phaseId: phase.id, item: null })}>
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         {t('treatment_plan.actions.add_procedure')}
                       </Button>
-                    )}
+                    ) : can('treatment_plans', 'write') && !actions.isReadOnly ? (
+                      <span className="text-sm text-text-muted">{t('treatment_plan.hints.approval_needed')}</span>
+                    ) : null}
                     {actions.canEditHeader && (
                       <Button variant="ghost" size="sm" onClick={() => setPhaseDialog({ open: true, item: phase })}>{t('common.edit')}</Button>
                     )}
@@ -238,6 +268,18 @@ export default function TreatmentPlan() {
         plan={plan}
         onClose={() => setEditPlanOpen(false)}
         onSaved={() => { setEditPlanOpen(false); load(); }}
+      />
+      <AcceptPlanDialog
+        open={acceptOpen}
+        planId={plan.id}
+        onClose={() => setAcceptOpen(false)}
+        onSaved={() => { setAcceptOpen(false); load(); }}
+      />
+      <CancelPlanDialog
+        open={cancelOpen}
+        planId={plan.id}
+        onClose={() => setCancelOpen(false)}
+        onSaved={() => { setCancelOpen(false); load(); }}
       />
       <PhaseDialog
         open={phaseDialog.open}

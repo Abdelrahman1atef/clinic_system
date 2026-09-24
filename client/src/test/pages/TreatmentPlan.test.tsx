@@ -15,6 +15,7 @@ vi.mock('../../api/treatment-plans', async (importOriginal) => {
     ...actual,
     get: vi.fn(), update: vi.fn(), addPhase: vi.fn(), updatePhase: vi.fn(), removePhase: vi.fn(),
     addItem: vi.fn(), updateItem: vi.fn(), removeItem: vi.fn(),
+    present: vi.fn(), accept: vi.fn(), cancel: vi.fn(),
   };
 });
 vi.mock('../../api/services', async (importOriginal) => {
@@ -64,6 +65,9 @@ describe('<TreatmentPlan>', () => {
     vi.mocked(treatmentPlansApi.addItem).mockReset();
     vi.mocked(treatmentPlansApi.updateItem).mockReset();
     vi.mocked(treatmentPlansApi.removeItem).mockReset();
+    vi.mocked(treatmentPlansApi.present).mockReset();
+    vi.mocked(treatmentPlansApi.accept).mockReset();
+    vi.mocked(treatmentPlansApi.cancel).mockReset();
     vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [service] });
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([provider]);
   });
@@ -137,5 +141,70 @@ describe('<TreatmentPlan>', () => {
     await switchLanguage('ar');
     renderPlan(doctorWriterUser);
     expect(await screen.findByText(/TP-00001/)).toBeInTheDocument();
+  });
+
+  it('presents a draft plan, then accepts it with an acknowledgment', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ status: 'presented', presented_at: '2026-02-01T00:00:00.000Z' }));
+    vi.mocked(treatmentPlansApi.accept).mockResolvedValue(plan({ status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z', acknowledgment_method: 'verbal' }));
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getByText('Accept...'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(treatmentPlansApi.accept).toHaveBeenCalledWith('p1', expect.objectContaining({ acknowledgment_method: 'verbal' })));
+  });
+
+  it('requires a reason to cancel a plan', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.cancel).mockRejectedValue(Object.assign(new Error('Validation failed'), { status: 400, fieldErrors: { reason: 'Reason is required' } }));
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getByText('Cancel plan...'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel plan...' }));
+    await waitFor(() => expect(treatmentPlansApi.cancel).toHaveBeenCalled());
+  });
+
+  it('a doctor sees no Add procedure on an accepted plan and sees the approval hint', async () => {
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z' }));
+    renderPlan(doctorWriterUser);
+    await screen.findByText(/TP-00001/);
+    expect(screen.queryByText('Add procedure')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Owner/Admin approval needed').length).toBeGreaterThan(0);
+  });
+
+  it('an owner sees Add procedure on an accepted plan', async () => {
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z' }));
+    renderPlan(ownerUser);
+    expect((await screen.findAllByText('Add procedure')).length).toBeGreaterThan(0);
+  });
+
+  it('enables price inputs when an approver adds a procedure to an accepted plan, and disables them when editing an existing one', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z' }));
+    renderPlan(ownerUser);
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getAllByText('Add procedure')[0]);
+    const addDialog = await screen.findByRole('dialog');
+    expect(within(addDialog).getByLabelText(/Estimated|Unit price/)).not.toBeDisabled();
+    await user.click(within(addDialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    const row = screen.getByText('Custom item').closest('tr')!;
+    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    const editDialog = await screen.findByRole('dialog');
+    expect(within(editDialog).getByLabelText(/Estimated|Unit price/)).toBeDisabled();
+  });
+
+  it('is fully read-only when completed', async () => {
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ status: 'completed', completed_at: '2026-02-03T00:00:00.000Z' }));
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    expect(screen.queryByText('Add phase')).not.toBeInTheDocument();
+    expect(screen.queryByText('Add procedure')).not.toBeInTheDocument();
+    expect(screen.queryByText('Present')).not.toBeInTheDocument();
+    expect(screen.queryByText('Accept...')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cancel plan...')).not.toBeInTheDocument();
   });
 });

@@ -959,7 +959,9 @@
       "final_price": "Final price",
       "discount": "Discount",
       "accept_title": "Accept plan",
+      "acknowledgment_note": "Note (optional)",
       "cancel_title": "Cancel plan",
+      "cancel_reason": "Reason",
       "complete_title": "Complete item"
     },
     "hints": {

@@ -959,7 +959,9 @@
       "final_price": "السعر النهائي",
       "discount": "الخصم",
       "accept_title": "قبول الخطة",
+      "acknowledgment_note": "ملاحظة (اختياري)",
       "cancel_title": "إلغاء الخطة",
+      "cancel_reason": "السبب",
       "complete_title": "إكمال العنصر"
     },
     "hints": {

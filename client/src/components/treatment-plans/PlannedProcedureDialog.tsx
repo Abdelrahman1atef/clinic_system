@@ -121,6 +121,7 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
     >
       <form id="planned-procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
+        {pricesLocked && <Alert variant="info">{t('treatment_plan.hints.prices_locked')}</Alert>}
         <Select
           name="service_id"
           label={t('treatment_plan.dialog.service')}
