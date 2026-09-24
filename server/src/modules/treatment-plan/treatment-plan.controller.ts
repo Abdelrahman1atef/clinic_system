@@ -37,6 +37,23 @@ export const updatePlan = async (req: Request, res: Response) => {
   return successResponse(res, plan, 'messages.treatment_plan_updated');
 };
 
+// ---- lifecycle (US2) ------------------------------------------------------------------------------
+
+export const presentPlan = async (req: Request, res: Response) => {
+  const plan = await service.presentPlan(req.params.id as string, actorOf(req));
+  return successResponse(res, plan, 'messages.treatment_plan_presented');
+};
+
+export const acceptPlan = async (req: Request, res: Response) => {
+  const plan = await service.acceptPlan(req.params.id as string, req.body, actorOf(req));
+  return successResponse(res, plan, 'messages.treatment_plan_accepted');
+};
+
+export const cancelPlan = async (req: Request, res: Response) => {
+  const plan = await service.cancelPlan(req.params.id as string, req.body, actorOf(req));
+  return successResponse(res, plan, 'messages.treatment_plan_cancelled');
+};
+
 // ---- phases -------------------------------------------------------------------------------------
 
 export const addPhase = async (req: Request, res: Response) => {

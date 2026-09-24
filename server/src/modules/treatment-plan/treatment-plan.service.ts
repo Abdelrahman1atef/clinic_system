@@ -8,9 +8,10 @@ import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
 import { invalidatePatient } from '../patient/patient.service';
 import {
-  assertDiscountBound, assertItemTransition, editPolicy, refusalFor,
+  assertDiscountBound, assertItemTransition, assertPlanTransition, editPolicy, refusalFor,
   FIELD_GROUPS, ITEM_FIELDS, PHASE_FIELDS, PLAN_CREATE_FIELDS, PLAN_UPDATE_FIELDS,
-  type EditGroup, type EditOp, type PlanStatus,
+  OPEN_ITEM_STATUSES,
+  type EditGroup, type EditOp, type ItemStatus, type PlanStatus,
 } from './treatment-plan.constants';
 
 export interface Actor {
@@ -276,6 +277,109 @@ export const updatePlan = async (id: string, body: Record<string, unknown>, acto
   return serializeDetail(await loadPlan(id, actor.organization_id));
 };
 
+// ---- lifecycle (US2, T030) ------------------------------------------------------------------------
+
+export const presentPlan = async (id: string, actor: Actor) => {
+  const plan = await loadPlan(id, actor.organization_id);
+  const status = plan.status as PlanStatus;
+  assertPlanTransition(status, 'presented');
+
+  const nonCancelled = plan.phases.flatMap((p) => p.procedures).filter((i) => i.status !== 'cancelled');
+  if (nonCancelled.length === 0) throw new AppError(409, 'errors.plan_empty');
+
+  await repo.withPlanLock(id, async (tx) => {
+    await repo.updatePlanFields(tx, id, { status: 'presented', presented_at: new Date() });
+  });
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  return serializeDetail(await loadPlan(id, actor.organization_id));
+};
+
+/**
+ * No-op hook point for the US6 closure (research R10): when this plan amends another, accepting it
+ * should close the amended original in the same transaction. Replaced by T059 in Phase 8; kept as an
+ * explicit call so accept's shape does not change when that lands.
+ */
+const closeAmendedOriginal = async (_tx: Prisma.TransactionClient, _plan: PlanDetailRow): Promise<void> => {
+  // Implemented in Phase 8 (US6, T059).
+};
+
+export const acceptPlan = async (id: string, body: Record<string, unknown>, actor: Actor) => {
+  const plan = await loadPlan(id, actor.organization_id);
+  const status = plan.status as PlanStatus;
+  assertPlanTransition(status, 'accepted');
+
+  const data = pick(body, ['acknowledgment_method', 'acknowledgment_note']) as Record<string, unknown>;
+
+  await repo.withPlanLock(id, async (tx) => {
+    await repo.updatePlanFields(tx, id, {
+      status: 'accepted',
+      accepted_at: new Date(),
+      acknowledgment_method: data.acknowledgment_method as never,
+      acknowledgment_note: (data.acknowledgment_note as string | undefined) ?? null,
+    });
+    if (plan.amends_plan_id) await closeAmendedOriginal(tx, plan);
+  });
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  return serializeDetail(await loadPlan(id, actor.organization_id));
+};
+
+export const cancelPlan = async (id: string, body: Record<string, unknown>, actor: Actor) => {
+  const plan = await loadPlan(id, actor.organization_id);
+  const status = plan.status as PlanStatus;
+  assertPlanTransition(status, 'cancelled');
+
+  const data = pick(body, ['reason']) as Record<string, unknown>;
+  const reason = data.reason as string;
+
+  const openItems = plan.phases.flatMap((p) => p.procedures).filter((i) => (OPEN_ITEM_STATUSES as readonly string[]).includes(i.status));
+
+  let discountClamped = false;
+  await repo.withPlanLock(id, async (tx) => {
+    await repo.updatePlanFields(tx, id, { status: 'cancelled', cancelled_at: new Date(), cancel_reason: reason });
+    for (const item of openItems) {
+      assertItemTransition(item.status as ItemStatus, 'cancelled');
+      await repo.updateItemFields(tx, item.id, { status: 'cancelled' });
+    }
+    const result = await repo.recompute(tx, id, { clampDiscount: true });
+    discountClamped = result.discountClamped;
+  });
+
+  if (discountClamped) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'update',
+      entity_type: 'treatment_plan',
+      entity_id: id,
+      description: 'discount-clamped',
+      changes: null,
+      ip_address: null,
+      user_agent: null,
+    });
+  }
+
+  for (const item of openItems) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'update',
+      entity_type: 'planned_procedure',
+      entity_id: item.id,
+      description: `plan-cancel:${id}`,
+      changes: { status: { before: item.status, after: 'cancelled' } },
+      ip_address: null,
+      user_agent: null,
+    });
+  }
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  return serializeDetail(await loadPlan(id, actor.organization_id));
+};
+
 // ---- phases -------------------------------------------------------------------------------------
 
 export const addPhase = async (planId: string, body: Record<string, unknown>, actor: Actor) => {
@@ -528,6 +632,7 @@ export const updateItem = async (id: string, body: Record<string, unknown>, acto
   }
   if (willChangeStatus) newStatus = data.status as never;
 
+  let discountClamped = false;
   await repo.withPlanLock(plan.id, async (tx) => {
     await repo.updateItemFields(tx, id, {
       service_id,
@@ -549,8 +654,24 @@ export const updateItem = async (id: string, body: Record<string, unknown>, acto
       const nonCancelledEstimated = await repo.estimatedTotalExcluding(tx, plan.id, newStatus === 'cancelled' ? id : undefined);
       assertDiscountBound(nonCancelledEstimated, toNumber(plan.total_discount));
     }
-    await repo.recompute(tx, plan.id, { clampDiscount: clamp });
+    const result = await repo.recompute(tx, plan.id, { clampDiscount: clamp });
+    discountClamped = result.discountClamped;
   });
+
+  if (discountClamped) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'update',
+      entity_type: 'treatment_plan',
+      entity_id: plan.id,
+      description: 'discount-clamped',
+      changes: null,
+      ip_address: null,
+      user_agent: null,
+    });
+  }
 
   await invalidatePatient(plan.patient_id, plan.branch_id);
   return itemResult(id, actor.organization_id);
