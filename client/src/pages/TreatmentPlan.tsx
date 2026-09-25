@@ -41,6 +41,8 @@ export default function TreatmentPlan() {
   const [presenting, setPresenting] = useState(false);
   const [completeItemId, setCompleteItemId] = useState<string | null>(null);
   const [schedulingId, setSchedulingId] = useState<string | null>(null);
+  const [amendConfirmOpen, setAmendConfirmOpen] = useState(false);
+  const [amending, setAmending] = useState(false);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -122,6 +124,33 @@ export default function TreatmentPlan() {
     }
   };
 
+  const doAmend = async () => {
+    setAmending(true);
+    try {
+      const created = await treatmentPlansApi.amend(plan.id);
+      setAmendConfirmOpen(false);
+      navigate(`/treatment-plans/${created.id}`);
+    } catch (err) {
+      setAmendConfirmOpen(false);
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setAmending(false);
+    }
+  };
+
+  const cancelSupersededItem = async (itemId: string) => {
+    try {
+      await treatmentPlansApi.updateItem(itemId, { status: 'cancelled' });
+      load();
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    }
+  };
+
+  const supersededItems = plan.superseded_items
+    .map((itemId) => plan.phases.flatMap((p) => p.procedures).find((i) => i.id === itemId))
+    .filter((i): i is treatmentPlansApi.PlannedProcedureView => !!i);
+
   return (
     <div>
       <PageHeader
@@ -140,6 +169,9 @@ export default function TreatmentPlan() {
             {actions.canCancel && (
               <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>{t('treatment_plan.actions.cancel')}</Button>
             )}
+            {actions.canAmend && (
+              <Button variant="secondary" size="sm" onClick={() => setAmendConfirmOpen(true)}>{t('treatment_plan.actions.amend')}</Button>
+            )}
             <Button variant="secondary" size="sm" onClick={() => navigate(-1)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {t('encounter.back')}
@@ -150,6 +182,34 @@ export default function TreatmentPlan() {
 
       {actions.isReadOnly && (
         <Alert variant="info" className="mb-ds-5">{t('treatment_plan.hints.read_only')}</Alert>
+      )}
+
+      {(plan.amends || plan.amended_by) && (
+        <div className="mb-ds-5 flex flex-wrap gap-ds-2 text-md text-text-secondary">
+          {plan.amends && (
+            <Link to={`/treatment-plans/${plan.amends.id}`}>{t('treatment_plan.amends', { number: plan.amends.plan_number })}</Link>
+          )}
+          {plan.amended_by && (
+            <Link to={`/treatment-plans/${plan.amended_by.id}`}>{t('treatment_plan.amended_by', { number: plan.amended_by.plan_number })}</Link>
+          )}
+        </div>
+      )}
+
+      {supersededItems.length > 0 && (
+        <Alert variant="warning" className="mb-ds-5">
+          <p>{t('treatment_plan.superseded_warning')}</p>
+          <p className="mt-ds-2 font-semibold">{t('treatment_plan.superseded_items_title')}</p>
+          <ul className="mt-ds-1 space-y-ds-1">
+            {supersededItems.map((item) => (
+              <li key={item.id} className="flex items-center justify-between gap-ds-2">
+                <span>{item.name}</span>
+                {isApprover && (
+                  <Button variant="ghost" size="sm" onClick={() => cancelSupersededItem(item.id)}>{t('treatment_plan.actions.cancel_item')}</Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Alert>
       )}
 
       <StatsGrid className="mb-ds-5">
@@ -372,6 +432,21 @@ export default function TreatmentPlan() {
         }
       >
         <p className="text-md text-text">{t('treatment_plan.confirm_remove_item')}</p>
+      </Modal>
+
+      <Modal
+        open={amendConfirmOpen}
+        onClose={() => setAmendConfirmOpen(false)}
+        title={t('treatment_plan.actions.amend')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAmendConfirmOpen(false)}>{t('common.cancel')}</Button>
+            <Button isLoading={amending} onClick={doAmend}>{t('common.confirm')}</Button>
+          </>
+        }
+      >
+        <p className="text-md text-text">{t('treatment_plan.confirm_amend')}</p>
       </Modal>
     </div>
   );

@@ -1,4 +1,4 @@
-import type { DentalProcedureKind, Tooth } from '../../api/dental';
+import type { DentalProcedureKind, PlannedToothItem, Tooth } from '../../api/dental';
 import type { ToothSurface } from './teeth';
 import { placementOf } from './geometry';
 
@@ -78,11 +78,14 @@ const archPosition = (tooth: Pick<Tooth, 'fdi' | 'dentition'>) => {
   };
 };
 
-/** Pairs of neighbouring teeth that both carry a bridge kind — each pair gets a connector. */
-export const bridgeConnectors = <T extends Pick<Tooth, 'id' | 'fdi' | 'dentition' | 'status' | 'procedures'>>(teeth: readonly T[]): [T, T][] => {
+/** Pairs of neighbouring teeth (same arch, same dentition) satisfying `hasBridge` — each pair gets a connector. */
+const connectorPairs = <T extends Pick<Tooth, 'id' | 'fdi' | 'dentition' | 'status'>>(
+  teeth: readonly T[],
+  hasBridge: (tooth: T) => boolean,
+): [T, T][] => {
   const byLine = new Map<string, { tooth: T; index: number }[]>();
   for (const tooth of teeth) {
-    if (!workOf(tooth).bridge) continue;
+    if (!hasBridge(tooth)) continue;
     const { line, index } = archPosition(tooth);
     byLine.set(line, [...(byLine.get(line) ?? []), { tooth, index }]);
   }
@@ -94,4 +97,64 @@ export const bridgeConnectors = <T extends Pick<Tooth, 'id' | 'fdi' | 'dentition
     }
   }
   return pairs;
+};
+
+/** Pairs of neighbouring teeth that both carry a bridge kind — each pair gets a connector. */
+export const bridgeConnectors = <T extends Pick<Tooth, 'id' | 'fdi' | 'dentition' | 'status' | 'procedures'>>(teeth: readonly T[]): [T, T][] =>
+  connectorPairs(teeth, (tooth) => workOf(tooth).bridge);
+
+/** 011 US5 (research R17) — same, for the planned layer's dashed connectors. */
+export const plannedBridgeConnectors = <T extends Pick<Tooth, 'id' | 'fdi' | 'dentition' | 'status' | 'planned'>>(teeth: readonly T[]): [T, T][] =>
+  connectorPairs(teeth, (tooth) => plannedWorkOf(tooth).bridge);
+
+/** 011 US5 (FR-024–FR-027, contract odontogram-planned.md) — the planned-layer counterpart of `workOf`,
+ * drawn dashed over the existing work. Unlike `workOf`, `marker` fires whenever *any* item has no shape
+ * (scaling, other, or a null kind), even alongside shaped items (crown + scaling → ring and marker); an
+ * extraction is a flag of its own and never sets `marker` by itself. */
+export interface PlannedWork {
+  fill: ReadonlySet<ToothSurface> | 'whole' | null;
+  ring: boolean;
+  veneer: boolean;
+  pulp: boolean;
+  pontic: boolean;
+  bridge: boolean;
+  extraction: boolean;
+  marker: boolean;
+  kinds: DentalProcedureKind[];
+}
+
+const NO_PLANNED_WORK: PlannedWork = {
+  fill: null, ring: false, veneer: false, pulp: false, pontic: false, bridge: false, extraction: false, marker: false, kinds: [],
+};
+
+const hasNoShape = (kind: DentalProcedureKind | null): boolean => kind === null || kind === 'scaling' || kind === 'other';
+
+export const plannedWorkOf = (tooth: { status: Tooth['status']; planned?: readonly Pick<PlannedToothItem, 'dental_kind' | 'surfaces'>[] }): PlannedWork => {
+  const items = tooth.planned ?? [];
+  if (items.length === 0) return NO_PLANNED_WORK;
+  const present = (kind: DentalProcedureKind) => items.some((i) => i.dental_kind === kind);
+  const kinds = DENTAL_PROCEDURE_KINDS.filter(present);
+
+  // On a missing tooth only a planned implant (ring) or pontic (silhouette + ring) is drawn.
+  if (tooth.status === 'missing') {
+    const pontic = present('bridge_pontic');
+    const ring = pontic || present('implant');
+    return { ...NO_PLANNED_WORK, ring, pontic, bridge: pontic, kinds: kinds.filter((k) => k === 'implant' || k === 'bridge_pontic') };
+  }
+
+  const fills = items.filter((i) => i.dental_kind && FILL.has(i.dental_kind));
+  const fill: PlannedWork['fill'] =
+    fills.length === 0 ? null : fills.some((i) => i.surfaces.length === 0) ? 'whole' : new Set(fills.flatMap((i) => i.surfaces as ToothSurface[]));
+
+  return {
+    fill,
+    ring: items.some((i) => i.dental_kind && RING.has(i.dental_kind)),
+    veneer: present('veneer'),
+    pulp: items.some((i) => i.dental_kind && PULP.has(i.dental_kind)),
+    pontic: present('bridge_pontic'),
+    bridge: items.some((i) => i.dental_kind && BRIDGE.has(i.dental_kind)),
+    extraction: present('extraction'),
+    marker: items.some((i) => hasNoShape(i.dental_kind)),
+    kinds,
+  };
 };

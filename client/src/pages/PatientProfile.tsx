@@ -283,7 +283,7 @@ export default function PatientProfile() {
 
       {can('dental_chart', 'read') && (
         <div className="mt-ds-6">
-          <DentalChartSection patientId={patient.id} />
+          <DentalChartSection patientId={patient.id} allowPlan />
         </div>
       )}
 

@@ -840,6 +840,7 @@
       "hint": "Hold Ctrl (⌘ on a Mac) and click to select several teeth."
     },
     "work_view": {
+      "title": "Work view",
       "existing": "Existing",
       "planned": "Planned",
       "both": "Both"
@@ -856,7 +857,22 @@
         "scheduled_date": "Scheduled"
       },
       "plan_procedure": "Plan procedure",
-      "draft_hint": "A draft or new plan"
+      "draft_hint": "A draft or new plan",
+      "dialog": {
+        "title": "Plan procedure for {{count}} teeth",
+        "plan": "Plan",
+        "new_plan": "New plan...",
+        "new_plan_title": "New plan title",
+        "phase": "Phase",
+        "new_phase": "New phase...",
+        "new_phase_name": "New phase name",
+        "service": "Service",
+        "discount": "Discount",
+        "notes": "Notes",
+        "hint": "Planned marks appear on the chart once the plan is presented.",
+        "submit": "Add",
+        "added_toast": "Planned procedure added for {{count}} teeth"
+      }
     }
   },
   "timeline": {
@@ -980,6 +996,8 @@
     "superseded_warning": "Some copied items have since been completed on the original plan.",
     "confirm_remove_item": "Remove this planned procedure?",
     "confirm_remove_phase": "Remove this phase and its items?",
+    "confirm_amend": "Create an amendment draft copying this plan's open items? The original stays usable until the amendment is accepted.",
+    "superseded_items_title": "Items completed on the original since this amendment was created:",
     "toast": {
       "created": "Treatment plan created",
       "updated": "Treatment plan updated",

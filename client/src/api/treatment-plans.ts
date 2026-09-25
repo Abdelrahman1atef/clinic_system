@@ -91,6 +91,9 @@ export interface PlanDetail extends PlanSummary {
   amended_by: PlanAmendmentRef | null;
   phases: TreatmentPhase[];
   superseded_items: string[];
+  /** Present only on the accept response, when this amendment supersedes items completed on the
+   * original after the copy was made (research R10). */
+  warnings?: string[];
 }
 
 /** The server spreads the item's own fields at the top level (so the audit middleware records the
@@ -193,8 +196,8 @@ export const removePhase = async (phaseId: string): Promise<{ id: string }> => (
 
 export const addItem = async (phaseId: string, input: ItemInput): Promise<ItemResult> => (await api.post<ItemResult>(`/treatment-phases/${phaseId}/procedures`, input)).data;
 
-export const addItemsForTeeth = async (phaseId: string, input: BulkItemInput): Promise<PlannedProcedureView[]> =>
-  (await api.post<PlannedProcedureView[]>(`/treatment-phases/${phaseId}/procedures/bulk`, input)).data;
+export const addItemsForTeeth = async (phaseId: string, input: BulkItemInput): Promise<PlanDetail> =>
+  (await api.post<PlanDetail>(`/treatment-phases/${phaseId}/procedures/bulk`, input)).data;
 
 export const updateItem = async (itemId: string, input: Partial<ItemInput>): Promise<ItemResult> => (await api.put<ItemResult>(`/planned-procedures/${itemId}`, input)).data;
 
