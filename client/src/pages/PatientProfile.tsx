@@ -245,7 +245,7 @@ export default function PatientProfile() {
               {!timeline?.items.length ? (
                 <EmptyState icon={<Calendar />} title={t('patient_profile.no_timeline')} className="py-ds-6" />
               ) : (
-                <Timeline>
+                <Timeline className="max-h-[420px] overflow-y-auto pe-ds-2">
                   {timeline.items.map((item) => {
                     const marker = markerFor(item.status);
                     const titleText = t(item.title_key, item.title_params ?? {});
