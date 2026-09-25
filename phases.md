@@ -60,10 +60,10 @@ This document tracks the progress of the Clinic Management System project based 
 - [X] Tooth conditions & procedures — status/condition state machines, encounter-linked diagnosis, procedures reconcile a `tooth_procedures` row and resolve conditions via *Resolves conditions* (feature 010)
   - [X] 010 amendment A (MVP spec v1.2) — Palmer labels, whole-mouth summary, multi-select + bulk conditions (`POST /dental-charts/:id/conditions/bulk`), 11 new condition types (feature 010, 2026-09-23)
   - [X] 010 amendment B (MVP spec v1.2) — procedure kinds on tooth procedures and services, existing work drawn on the odontogram (fills, crown rings, veneers, pulp marks, pontics, bridge connectors), extraction → missing / implant → implant (feature 010, 2026-09-23)
-- [ ] Treatment Plan CRUD
-- [ ] Treatment phases & planned procedures
-- [ ] Treatment plan state machine
-- [ ] Link procedures to planned procedures
+- [X] Treatment Plan CRUD — `specs/011-treatment-plans/`: plans, phases, planned procedures, list/summary/detail (feature 011, 2026-09-25)
+- [X] Treatment phases & planned procedures — bulk whole-tooth planning (`POST /treatment-phases/:id/procedures/bulk`, FR-027) added (feature 011)
+- [X] Treatment plan state machine — draft → presented → accepted → in_progress → completed/cancelled, plus amendment (`POST /treatment-plans/:id/amend`) that closes the original on acceptance (feature 011)
+- [X] Link procedures to planned procedures — clinical-hooks v2 (`beforeProcedureSave`/`onProcedureSaved`/`onEncounterCancelled`), odontogram planned layer, patient timeline entries (feature 011)
 - [ ] Document upload
 - [X] Clinical encounter UI
 - [X] Follow-up scheduling

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../components/ui';
@@ -76,6 +76,16 @@ describe('<AppShell>', () => {
     expect(screen.queryByRole('link', { name: /Roles/ })).toBeNull();
     expect(screen.getByRole('link', { name: /Patients/ })).toBeInTheDocument();
     expect(screen.getByText('Doctor')).toBeInTheDocument();
+  });
+
+  it('shows the treatment plans sidebar entry only with treatment_plans:read (T049)', () => {
+    renderShell('/dashboard', doctorUser);
+    expect(screen.queryByRole('link', { name: /Treatment plans/ })).toBeNull();
+    cleanup();
+
+    const withGrant = { ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read'] };
+    renderShell('/dashboard', withGrant);
+    expect(screen.getByRole('link', { name: /Treatment plans/ })).toBeInTheDocument();
   });
 
   it('uses the layout tokens for sidebar width and header height', () => {

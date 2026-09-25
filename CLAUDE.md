@@ -94,21 +94,29 @@ server/src/
                                      # appointment (+ appointment.availability.ts: slots/refusals), waitlist, provider (schedules),
                                      # role, user, patient, permission, audit (+ audit.queue.ts, audit.registry.ts),
                                      # encounter (+ encounter.timeline.ts: patient-timeline source), service (read-only catalogue for procedures),
-                                     # dental (+ dental.hooks.ts: registers onEncounterOpened/beforeProcedureSave/onProcedureSaved)
+                                     # dental (+ dental.hooks.ts: registers onEncounterOpened/beforeProcedureSave/onProcedureSaved),
+                                     # treatment-plan (+ treatment-plan.hooks.ts: registers the clinical-hooks v2 link/complete/revert handlers,
+                                     #   treatment-plan.timeline.ts: patient-timeline source) — plans, phases, planned procedures, amend, bulk tooth planning
   shared/{errors,guards,validation,queue,mailer,time,cache,sequence}.ts   # AppError factories, denyAll, validator chains, BullMQ, mailer, HH:mm/date helpers,
                                      # Redis read-through cache, nextSequence (per-org counters — patient/encounter numbering)
   shared/teeth.ts                    # tooth numbering/anatomy: Universal 1-32 permanent, FDI 51-85 deciduous, surfacesFor, dedupeSurfaces
-  shared/clinical-hooks.ts           # plugin seam between the 009 clinical engine and feature modules (dental registers here, no reverse import)
+  shared/{planned-work,money}.ts     # PlannedToothItem shape for the odontogram planned layer; money() / roundMoney() 2-decimal formatting (011)
+  shared/clinical-hooks.ts           # plugin seam (v2, 011) between the 009 clinical engine and feature modules — beforeProcedureSave/onProcedureSaved/
+                                     # onEncounterCancelled/registerPlannedWorkSource; dental and treatment-plan both register here, no reverse import
   utils/response.ts                  # successResponse / createdResponse / errorResponse (the only res.json)
-server/prisma/schema.prisma          # 24 models (snake_case plural via @@map) + 27 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs, branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types, dental_procedure_kinds)
+server/prisma/schema.prisma          # 27 models (snake_case plural via @@map) + 31 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
+                                     # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
+                                     # dental_procedure_kinds, treatment_plans)
 server/scripts/{seed.ts,copy-locales.cjs}
-server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay), audit/ + auth/ + appointments/ + encounters/ + dental/ (need Redis, REDIS_DB=1), locales/, config/, setup/
+server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay), audit/ + auth/ + appointments/ + encounters/ +
+                                     # dental/ + treatment-plans/ (plans, lifecycle, state-machine, items, chart, link, timeline, amend, bulk — need Redis,
+                                     # REDIS_DB=1), locales/, config/, setup/
 
 client/src/
   main.tsx, App.tsx, i18n.ts         # ErrorBoundary → ToastProvider → Router; i18n skips the HTTP backend under Vitest
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
-  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental}.ts   # endpoint helpers — pages never import axios
+  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans}.ts   # endpoint helpers — pages never import axios
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
                                      # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton
@@ -116,15 +124,23 @@ client/src/
   components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog (+ Start visit), ProviderScheduleDialog (kit-only feature components)
   components/encounters/             # DiagnosisDialog, ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set)
   components/dental/                 # teeth.ts (mirrors shared/teeth.ts; toothLabel Universal/FDI/Palmer), geometry.ts (zones, region filters), summary.ts, toothShapes.ts (react-odontogram crowns, MIT — generated),
-                                     # work.ts (existing work by procedure kind: workOf, bridgeConnectors),
-                                     # Odontogram (occlusal arch, per-surface overlays, existing-work layers + bridge connectors, Ctrl/Cmd multi-select), ToothPanel, ConditionDialog (single/edit/bulk), SelectionCard, DentalSummary,
-                                     # ChartSettingsDialog, DentalChartSection (patient-profile section + encounter modal; label mode in localStorage, region quick-select)
+                                     # work.ts (existing + planned work by procedure kind: workOf, bridgeConnectors, plannedWorkOf, plannedBridgeConnectors),
+                                     # Odontogram (occlusal arch, per-surface overlays, existing/planned work layers (Existing/Planned/Both view) + bridge
+                                     #   connectors, Ctrl/Cmd multi-select), ToothPanel (+ Planned work card), ConditionDialog (single/edit/bulk),
+                                     # SelectionCard (+ Plan procedure action, 011), DentalSummary,
+                                     # ChartSettingsDialog, DentalChartSection (patient-profile section + encounter modal; label mode + work-view in
+                                     #   localStorage, region quick-select, allowPlan prop for the profile's Plan procedure dialog)
+  components/treatment-plans/        # PlanFormDialog, PhaseDialog, PlannedProcedureDialog, AcceptPlanDialog, CancelPlanDialog, CompleteItemDialog,
+                                     # PlanTeethDialog (011 US7 bulk tooth planning), EncounterPlansCard, PatientPlansSection, status.ts (badge variants,
+                                     # client editPolicy/planActions mirror of the server's research R6 policy)
   hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20)
   context/AuthContext.tsx            # token/refresh_token/user in localStorage; logout revokes on the API; listens for auth:session-expired
   layout/{AppShell,Sidebar,TopHeader,AuthLayout}.tsx, navigation.ts   # 264px sidebar + 64px header shell; auth ticket card
-  pages/*.tsx, pages/dev/Gallery.tsx # 16 screens (Appointments, Waitlist, Encounters, Encounter, AdminRoles, AdminAuditLog, AdminBranchSettings, …) + gallery (/dev/gallery) in en/ar
-  test/                              # Vitest: ui/, pages/ (incl. Encounter, Encounters), layout/, components/, components/dental/, api/, locales, design-system, tokens, gallery, fonts
+  pages/*.tsx, pages/dev/Gallery.tsx # 18 screens (Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, AdminRoles, AdminAuditLog,
+                                     # AdminBranchSettings, …) + gallery (/dev/gallery) in en/ar
+  test/                              # Vitest: ui/, pages/ (incl. Encounter, Encounters, TreatmentPlans, TreatmentPlan), layout/, components/,
+                                     # components/dental/, components/treatment-plans/, api/, locales, design-system, tokens, gallery, fonts
 client/public/fonts/cairo/           # Cairo 400/500/600/700 (OFL)
 client/public/locales/{en,ar}/translation.json
 ```

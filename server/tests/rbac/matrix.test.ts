@@ -19,6 +19,7 @@ interface GuardedRoute {
 type MatrixCtx = SeededContext & {
   patientId: string; customRoleId: string; encounterId: string; diagnosisId: string; procedureId: string;
   dentalChartId: string; toothId: string; conditionId: string;
+  serviceId: string; planId: string; phaseId: string; itemId: string; presentedPlanId: string;
 };
 
 const ROUTES: GuardedRoute[] = [
@@ -70,6 +71,24 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/dental-charts/${(c as MatrixCtx).dentalChartId}/conditions/bulk`, permission: 'dental_chart:write', body: (c) => ({ tooth_ids: [(c as MatrixCtx).toothId], condition: 'calculus', severity: 'mild' }) },
   { method: 'get', path: (c) => `/api/v1/teeth/${(c as MatrixCtx).toothId}/procedures`, permission: 'dental_chart:read' },
   { method: 'put', path: (c) => `/api/v1/tooth-conditions/${(c as MatrixCtx).conditionId}`, permission: 'dental_chart:write', body: () => ({ severity: 'moderate' }) },
+  // 011 §11 (T065) — 17 treatment-plan routes.
+  { method: 'post', path: () => '/api/v1/treatment-plans', permission: 'treatment_plans:write', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, title: 'Matrix probe' }) },
+  { method: 'get', path: () => '/api/v1/treatment-plans', permission: 'treatment_plans:read' },
+  { method: 'get', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}`, permission: 'treatment_plans:read' },
+  { method: 'put', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}`, permission: 'treatment_plans:write', body: () => ({ notes: 'probe' }) },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/treatment-plans`, permission: 'treatment_plans:read' },
+  { method: 'post', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/phases`, permission: 'treatment_plans:write', body: () => ({ name: 'Probe phase' }) },
+  { method: 'put', path: (c) => `/api/v1/treatment-phases/${(c as MatrixCtx).phaseId}`, permission: 'treatment_plans:write', body: () => ({ description: 'probe' }) },
+  { method: 'post', path: (c) => `/api/v1/treatment-phases/${(c as MatrixCtx).phaseId}/procedures`, permission: 'treatment_plans:write', body: (c) => ({ service_id: (c as MatrixCtx).serviceId, name: 'Probe item' }) },
+  { method: 'post', path: (c) => `/api/v1/treatment-phases/${(c as MatrixCtx).phaseId}/procedures/bulk`, permission: 'treatment_plans:write', body: (c) => ({ service_id: (c as MatrixCtx).serviceId, tooth_numbers: [3] }) },
+  { method: 'put', path: (c) => `/api/v1/planned-procedures/${(c as MatrixCtx).itemId}`, permission: 'treatment_plans:write', body: () => ({ notes: 'probe' }) },
+  { method: 'post', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/present`, permission: 'treatment_plans:write' },
+  { method: 'post', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).presentedPlanId}/accept`, permission: 'treatment_plans:write', body: () => ({ acknowledgment_method: 'verbal' }) },
+  { method: 'post', path: (c) => `/api/v1/planned-procedures/${(c as MatrixCtx).itemId}/complete`, permission: 'treatment_plans:write' },
+  { method: 'post', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).presentedPlanId}/amend`, permission: 'treatment_plans:write' },
+  { method: 'post', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/cancel`, permission: 'treatment_plans:write', body: () => ({ reason: 'matrix probe cleanup' }) },
+  { method: 'delete', path: (c) => `/api/v1/planned-procedures/${(c as MatrixCtx).itemId}`, permission: 'treatment_plans:write' },
+  { method: 'delete', path: (c) => `/api/v1/treatment-phases/${(c as MatrixCtx).phaseId}`, permission: 'treatment_plans:write' },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -85,7 +104,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '' };
     for (const slug of SYSTEM_ROLE_SLUGS) {
       tokens[slug] = (await createUserWithRoles(app, ctx, [slug])).token;
     }
@@ -114,6 +133,32 @@ describe('spec §20 permission matrix', () => {
     ctx.dentalChartId = dentalChart.id;
     ctx.toothId = tooth.id;
     ctx.conditionId = condition.id;
+
+    // 011 §11 (T065) — one draft plan with a phase and an item, plus a presented plan for amend/accept.
+    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Matrix service', duration: 30, price: 80 } });
+    ctx.serviceId = service.id;
+    const plan = await prisma.treatmentPlan.create({
+      data: { branch_id: ctx.branchId, patient_id: patient.id, provider_id: ctx.userId, plan_number: 'TP-MATRIX-1', title: 'Matrix plan' },
+    });
+    const phase = await prisma.treatmentPhase.create({ data: { treatment_plan_id: plan.id, phase_number: 1, name: 'Matrix phase', sort_order: 1 } });
+    const item = await prisma.plannedProcedure.create({
+      data: { treatment_phase_id: phase.id, service_id: service.id, name: 'Matrix item', estimated_price: 80, discount: 0, final_price: 80, sort_order: 1 },
+    });
+    ctx.planId = plan.id;
+    ctx.phaseId = phase.id;
+    ctx.itemId = item.id;
+
+    const presentedPlan = await prisma.treatmentPlan.create({
+      data: {
+        branch_id: ctx.branchId, patient_id: patient.id, provider_id: ctx.userId, plan_number: 'TP-MATRIX-2', title: 'Matrix presented plan',
+        status: 'presented', presented_at: new Date(), total_estimated: 80, total_final: 80,
+      },
+    });
+    const presentedPhase = await prisma.treatmentPhase.create({ data: { treatment_plan_id: presentedPlan.id, phase_number: 1, name: 'Presented phase', sort_order: 1 } });
+    await prisma.plannedProcedure.create({
+      data: { treatment_phase_id: presentedPhase.id, service_id: service.id, name: 'Presented item', estimated_price: 80, discount: 0, final_price: 80, sort_order: 1 },
+    });
+    ctx.presentedPlanId = presentedPlan.id;
   });
   afterAll(disconnectDb);
 

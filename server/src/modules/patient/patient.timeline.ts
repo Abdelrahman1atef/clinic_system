@@ -20,6 +20,8 @@ export interface TimelineItem {
 export interface TimelineSource {
   type: string;
   load: (patientId: string, organizationId: string) => Promise<TimelineItem[]>;
+  /** 011 research R13 (FR-023): source is skipped for callers without this grant (`resource:action`). */
+  permission?: string;
 }
 
 const sources = new Map<string, TimelineSource>();
@@ -28,10 +30,12 @@ export const registerTimelineSource = (source: TimelineSource) => {
   sources.set(source.type, source);
 };
 
-export const timelineTypes = () => [...sources.keys()];
+const visible = (source: TimelineSource, permissions?: Set<string>) => !source.permission || !permissions || permissions.has(source.permission);
 
-export const loadTimeline = async (patientId: string, organizationId: string, types?: string[]) => {
-  const selected = [...sources.values()].filter((s) => !types || types.length === 0 || types.includes(s.type));
+export const timelineTypes = (permissions?: Set<string>) => [...sources.values()].filter((s) => visible(s, permissions)).map((s) => s.type);
+
+export const loadTimeline = async (patientId: string, organizationId: string, types?: string[], permissions?: Set<string>) => {
+  const selected = [...sources.values()].filter((s) => visible(s, permissions) && (!types || types.length === 0 || types.includes(s.type)));
   const batches = await Promise.all(selected.map((s) => s.load(patientId, organizationId)));
   return batches.flat().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 };

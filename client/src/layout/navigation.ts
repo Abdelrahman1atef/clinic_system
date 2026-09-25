@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Building2, CalendarDays, History, LayoutDashboard, ListOrdered, Settings, ShieldCheck, Stethoscope, UserCog, Users } from 'lucide-react';
+import { Building2, CalendarDays, ClipboardList, History, LayoutDashboard, ListOrdered, Settings, ShieldCheck, Stethoscope, UserCog, Users } from 'lucide-react';
 
 export interface NavItem {
   to: string;
@@ -25,6 +25,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/appointments', labelKey: 'appointments.title', icon: CalendarDays, permissions: ['appointments:read'] },
       { to: '/waitlist', labelKey: 'waitlist.title', icon: ListOrdered, permissions: ['appointments:read'] },
       { to: '/encounters', labelKey: 'nav.visits', icon: Stethoscope, permissions: ['encounters:read'] },
+      { to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] },
     ],
   },
   {

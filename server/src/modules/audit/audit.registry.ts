@@ -10,11 +10,15 @@ export interface AuditedResource {
   /** Prisma delegate used to snapshot the record before an update/delete. */
   model:
     | 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday' | 'appointment'
-    | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition';
+    | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
+    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
   sensitiveRead: boolean;
+  /** 011 research R11: parent-scoped sub-route -> route, consulted before the global lookup
+   * (e.g. `treatment-plans/:id/phases` creates a `treatment_phase`, not a `treatment_plan` update). */
+  nested?: Record<string, string>;
 }
 
 export const AUDITED_RESOURCES: readonly AuditedResource[] = [
@@ -48,6 +52,21 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'teeth', entityType: 'tooth_record', model: 'toothRecord', sensitiveRead: false },
   { route: 'conditions', entityType: 'tooth_condition', model: 'toothCondition', sensitiveRead: false },
   { route: 'tooth-conditions', entityType: 'tooth_condition', model: 'toothCondition', sensitiveRead: false },
+  {
+    route: 'treatment-plans',
+    entityType: 'treatment_plan',
+    model: 'treatmentPlan',
+    sensitiveRead: true, // spec §17 / constitution VII — patient record carrying financial data
+    nested: { phases: 'treatment-phases', amend: 'treatment-plans' },
+  },
+  {
+    route: 'treatment-phases',
+    entityType: 'treatment_phase',
+    model: 'treatmentPhase',
+    sensitiveRead: false,
+    nested: { procedures: 'planned-procedures' },
+  },
+  { route: 'planned-procedures', entityType: 'planned_procedure', model: 'plannedProcedure', sensitiveRead: false },
 ];
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);

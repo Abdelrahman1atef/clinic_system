@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
 import * as dentalApi from '../../api/dental';
+import * as treatmentPlansApi from '../../api/treatment-plans';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
@@ -32,9 +33,35 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
     kind: 'other' as dentalApi.DentalProcedureKind, material: '', shade: '', resolves_condition_ids: [] as string[],
   });
 
+  // ---- treatment-plan link (011 US3, T040) -----------------------------------------------------
+  const canLinkPlan = can('treatment_plans', 'write');
+  const [linkablePlans, setLinkablePlans] = useState<treatmentPlansApi.LinkablePlan[]>([]);
+  const [allPlans, setAllPlans] = useState<treatmentPlansApi.PlanSummary[]>([]);
+  const [plannedProcedureId, setPlannedProcedureId] = useState('');
+  const initialPlannedProcedureId = procedure?.planned_procedure_id ?? '';
+
   useEffect(() => {
     servicesApi.list().then((r) => setServices(r.items)).catch(() => setServices([]));
   }, []);
+
+  useEffect(() => {
+    if (!canLinkPlan || !open) {
+      setLinkablePlans([]);
+      setAllPlans([]);
+      return;
+    }
+    treatmentPlansApi
+      .listForPatient(patientId, { linkable: true })
+      .then((r) => setLinkablePlans(r.items as treatmentPlansApi.LinkablePlan[]))
+      .catch(() => setLinkablePlans([]));
+    // Only needed to label an already-linked (completed) item that fell out of the linkable list.
+    if (procedure?.planned_procedure_id) {
+      treatmentPlansApi.listForPatient(patientId).then((r) => setAllPlans(r.items as treatmentPlansApi.PlanSummary[])).catch(() => setAllPlans([]));
+    } else {
+      setAllPlans([]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canLinkPlan, open, patientId]);
 
   useEffect(() => {
     form.reset();
@@ -51,8 +78,43 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
             kind: 'other', material: '', shade: '', resolves_condition_ids: [],
           }
     );
+    setPlannedProcedureId(procedure?.planned_procedure_id ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [procedure, open]);
+
+  const plannedItemOptions = useMemo(() => {
+    const opts = [{ value: '', label: t('encounter.procedure.from_plan_none') }];
+    for (const plan of linkablePlans) {
+      for (const item of plan.open_items) {
+        const tooth = item.tooth_number ? ` · #${item.tooth_number}${item.tooth_surfaces.length ? ` (${item.tooth_surfaces.join(', ')})` : ''}` : '';
+        opts.push({ value: item.id, label: `${plan.plan_number} · ${item.name}${tooth}` });
+      }
+    }
+    if (initialPlannedProcedureId && !opts.some((o) => o.value === initialPlannedProcedureId)) {
+      const planNumber = allPlans.find((p) => p.id === procedure?.treatment_plan_id)?.plan_number ?? '';
+      const tooth = procedure?.tooth_number ? ` · #${procedure.tooth_number}` : '';
+      opts.push({ value: initialPlannedProcedureId, label: `${planNumber} · ${procedure?.name ?? ''}${tooth}` });
+    }
+    return opts;
+  }, [linkablePlans, allPlans, initialPlannedProcedureId, procedure, t]);
+
+  const pickPlannedItem = (id: string) => {
+    setPlannedProcedureId(id);
+    if (!id) return;
+    const item = linkablePlans.flatMap((p) => p.open_items).find((i) => i.id === id);
+    if (!item) return;
+    setDraft((d) => ({
+      ...d,
+      service_id: item.service_id ?? '',
+      name: item.name,
+      unit_price: item.estimated_price,
+      discount: item.discount,
+      quantity: 1,
+      tooth_number: item.tooth_number != null ? String(item.tooth_number) : '',
+      tooth_surface: item.tooth_surfaces,
+      kind: item.dental_kind ?? 'other',
+    }));
+  };
 
   const canResolveConditions = open && can('dental_chart', 'write') && draft.tooth_number !== '';
 
@@ -121,6 +183,9 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
         unit_price: draft.unit_price,
         discount: draft.discount,
         notes: draft.notes || undefined,
+        ...(canLinkPlan && plannedProcedureId !== initialPlannedProcedureId
+          ? { planned_procedure_id: plannedProcedureId || null }
+          : {}),
         ...(hasDental
           ? {
               dental: {
@@ -156,6 +221,16 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
     >
       <form id="procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
+        {canLinkPlan && (
+          <Select
+            name="planned_procedure_id"
+            label={t('encounter.procedure.from_plan')}
+            value={plannedProcedureId}
+            error={form.fieldErrors.planned_procedure_id}
+            onChange={(e) => pickPlannedItem(e.target.value)}
+            options={plannedItemOptions}
+          />
+        )}
         <Select
           name="service_id"
           label={t('encounter.procedure.service')}

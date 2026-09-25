@@ -31,13 +31,13 @@ const translate = (res: Response, key: string | undefined, params?: Record<strin
   return t ? t(key, { defaultValue: key, ...(params ?? {}) }) : key;
 };
 
-export const successResponse = <T>(res: Response, data: T, messageKey?: string) => {
-  const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey), data };
+export const successResponse = <T>(res: Response, data: T, messageKey?: string, params?: Record<string, string | number>) => {
+  const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey, params), data };
   return res.status(200).json(body);
 };
 
-export const createdResponse = <T>(res: Response, data: T, messageKey?: string) => {
-  const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey), data };
+export const createdResponse = <T>(res: Response, data: T, messageKey?: string, params?: Record<string, string | number>) => {
+  const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey, params), data };
   return res.status(201).json(body);
 };
 

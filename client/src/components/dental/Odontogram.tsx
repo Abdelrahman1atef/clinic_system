@@ -5,9 +5,12 @@ import { cn } from '../ui';
 import { toothLabel, type LabelMode, type ToothSurface } from './teeth';
 import { ARCH_HEIGHT, ARCH_WIDTH, CROWNS, type CrownShape, type Point } from './toothShapes';
 import { CROWN_BY_SLOT, ZONES, placementOf, pointOn, round, severityForSurface, toothSeverity, type Severity } from './geometry';
-import { bridgeConnectors, workOf } from './work';
+import { bridgeConnectors, plannedBridgeConnectors, plannedWorkOf, workOf } from './work';
 
 export type { LabelMode };
+
+/** 011 US5 (contract odontogram-planned.md) — existing work, planned work, or both. */
+export type WorkView = 'existing' | 'planned' | 'both';
 
 export interface OdontogramProps {
   teeth: Tooth[];
@@ -16,6 +19,10 @@ export interface OdontogramProps {
   /** `additive` is true when Ctrl/Cmd was held — toggle the tooth instead of replacing the selection. */
   onSelect: (tooth: Tooth, additive: boolean) => void;
   labelMode: LabelMode;
+  /** 011 US5 — which work layer(s) to draw; default keeps 010 callers/tests unchanged. */
+  view?: WorkView;
+  /** 011 US5 — draws the planned layer (gated by the caller on `can('treatment_plans','read')`) and its legend entry. */
+  showPlanned?: boolean;
 }
 
 const QUADRANTS = [1, 2, 3, 4] as const;
@@ -73,14 +80,20 @@ interface CrownProps {
   label: string;
   selected: boolean;
   onSelect: (additive: boolean) => void;
+  showExisting: boolean;
+  showPlanned: boolean;
 }
 
+const NO_WORK = workOf({ status: 'present', procedures: [] });
+const NO_PLANNED = plannedWorkOf({ status: 'present', planned: [] });
+
 /** One tooth: react-odontogram's crown (fill, shading, outline, highlight lines) plus our status and surface layers. */
-function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) {
+function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned }: CrownProps) {
   const { t } = useTranslation();
   const statusLabel = t(`dental.tooth_status.${tooth.status}`);
   const severity = toothSeverity(tooth.conditions);
-  const work = workOf(tooth);
+  const work = showExisting ? workOf(tooth) : NO_WORK;
+  const planned = showPlanned ? plannedWorkOf(tooth) : NO_PLANNED;
   // A pontic stands in for the missing tooth: drawn solid, without the missing cross (contract odontogram-work.md).
   const missing = tooth.status === 'missing' && !work.pontic;
   const dashed = missing || tooth.status === 'impacted' || tooth.status === 'unerupted';
@@ -103,6 +116,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
 
   const zones = ZONES.get(crown.slot)!;
   const fillSurfaces: ToothSurface[] = work.fill && work.fill !== 'whole' ? [...work.fill].filter((surface) => surface in zones) : [];
+  const plannedFillSurfaces: ToothSurface[] = planned.fill && planned.fill !== 'whole' ? [...planned.fill].filter((surface) => surface in zones) : [];
   const coloured = tooth.status === 'missing'
     ? []
     : (tooth.valid_surfaces as ToothSurface[])
@@ -113,7 +127,8 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
     .filter((c) => c.status !== 'treated')
     .map((c) => `${t(`dental.condition_type.${c.condition}`)}${c.surfaces.length ? ` (${c.surfaces.join(', ')})` : ''}`);
   const workLabels = work.kinds.map((kind) => t(`dental.procedure_kind.${kind}`));
-  const tooltip = [t('dental.tooth_panel.title', { label }), statusLabel, ...openConditions, ...workLabels].join(' · ');
+  const plannedLabels = planned.kinds.length > 0 ? [t('dental.planned.tooltip', { kinds: planned.kinds.map((kind) => t(`dental.procedure_kind.${kind}`)).join(', ') })] : [];
+  const tooltip = [t('dental.tooth_panel.title', { label }), statusLabel, ...openConditions, ...workLabels, ...plannedLabels].join(' · ');
 
   const handleKey = (e: KeyboardEvent<SVGGElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -176,11 +191,46 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect }: CrownProps) 
       {work.generic && (
         <circle data-marker="procedure" cx={crown.center.x} cy={crown.center.y} r={5.5} className="fill-primary stroke-surface" strokeWidth={2} />
       )}
+
+      {/* 011 US5 (contract odontogram-planned.md) — the planned layer, dashed primary over existing work. */}
+      {planned.fill === 'whole' && (
+        <path d={crown.outline} data-planned="fill" data-fill-surface="whole" className="fill-primary-light stroke-primary" strokeWidth={1.5} strokeDasharray="4 3" />
+      )}
+      {plannedFillSurfaces.length > 0 && (
+        <g clipPath={`url(#${clipId})`}>
+          {plannedFillSurfaces.map((surface) => (
+            <polygon key={surface} data-planned="fill" data-fill-surface={surface} points={zones[surface]} className="fill-primary-light stroke-primary" strokeWidth={1.5} strokeDasharray="4 3" />
+          ))}
+        </g>
+      )}
+      {planned.ring && (
+        <path d={crown.outline} data-planned="ring" transform={ringTransform(crown)} className="fill-none stroke-primary" strokeWidth={2} strokeDasharray="4 3" />
+      )}
+      {planned.pontic && (
+        <path d={crown.outline} data-planned="pontic" className="fill-primary-light stroke-primary" strokeWidth={1.5} strokeDasharray="4 3" />
+      )}
+      {planned.veneer && <path d={veneerArc(crown)} data-planned="veneer" className="fill-none stroke-primary" strokeWidth={3} strokeLinecap="round" strokeDasharray="4 3" />}
+      {planned.pulp && <circle data-planned="pulp" cx={crown.center.x} cy={crown.center.y} r={5} className="fill-surface stroke-primary" strokeWidth={2} strokeDasharray="3 2" />}
+      {planned.extraction &&
+        crossFor(crown).map(([from, to]) => (
+          <line key={`planned-${from.x}-${from.y}`} data-planned="extraction" x1={from.x} y1={from.y} x2={to.x} y2={to.y} className="stroke-primary" strokeWidth={2.5} strokeLinecap="round" strokeDasharray="4 3" />
+        ))}
+      {planned.marker && (
+        <circle
+          data-planned="marker"
+          cx={pointOn(crown, crown.radius * 0.6, -crown.radius * 0.6).x}
+          cy={pointOn(crown, crown.radius * 0.6, -crown.radius * 0.6).y}
+          r={4}
+          className="fill-surface stroke-primary"
+          strokeWidth={1.5}
+          strokeDasharray="2 2"
+        />
+      )}
     </g>
   );
 }
 
-function Legend() {
+function Legend({ showPlanned }: { showPlanned: boolean }) {
   const { t } = useTranslation();
   const items = [
     { key: 'active', swatch: 'h-3 w-3 rounded-sm bg-danger', label: t('dental.condition_status.active') },
@@ -196,6 +246,8 @@ function Legend() {
     { key: 'pulp', swatch: 'h-2 w-2 rounded-full border-2 border-accent', label: t('dental.legend.pulp') },
     { key: 'pontic', swatch: 'h-3 w-3 rounded-sm border border-accent bg-accent-soft', label: t('dental.legend.pontic') },
     { key: 'bridge', swatch: 'h-1 w-4 rounded-full bg-accent', label: t('dental.legend.bridge') },
+    // 011 US5 — the planned layer (contract odontogram-planned.md), shown only when the caller draws it.
+    ...(showPlanned ? [{ key: 'planned', swatch: 'h-3 w-3 rounded-sm border-2 border-dashed border-primary bg-primary-light', label: t('dental.legend.planned') }] : []),
   ];
   return (
     <ul className="flex flex-wrap justify-center gap-x-ds-4 gap-y-ds-1 text-sm text-text-secondary" aria-label={t('dental.legend.title')}>
@@ -214,11 +266,13 @@ function Legend() {
  * quadrants of anatomical crowns, patient's right on the viewer's left, always `dir="ltr"` (spec R12).
  * Mixed dentition draws the deciduous teeth on an inner ring.
  */
-export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode }: OdontogramProps) {
+export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false }: OdontogramProps) {
   const { t } = useTranslation();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const selectedIds = new Set(selectedToothIds);
   const clipIdFor = (slot: number) => `odontogram-${uid}-crown-${slot}`;
+  const showExisting = view !== 'planned';
+  const drawPlanned = showPlanned && view !== 'existing';
 
   const hasPermanent = teeth.some((tooth) => tooth.dentition === 'permanent');
   const height = hasPermanent ? ARCH_HEIGHT : CHILD_ARCH_HEIGHT;
@@ -246,6 +300,8 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode }: Odo
               label={toothLabel(tooth, labelMode)}
               selected={selectedIds.has(tooth.id)}
               onSelect={(additive) => onSelect(tooth, additive)}
+              showExisting={showExisting}
+              showPlanned={drawPlanned}
             />
           ))}
         </g>
@@ -262,13 +318,25 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode }: Odo
       return [tooth.id, inner ? toInner(centre) : centre] as const;
     }),
   );
-  const connectors = bridgeConnectors(placed.map((p) => p.tooth)).flatMap(([a, b]) => {
+  const segmentOf = (a: { id: string; fdi: number }, b: { id: string; fdi: number }) => {
     const p = centreOf.get(a.id);
     const q = centreOf.get(b.id);
-    if (!p || !q) return [];
+    if (!p || !q) return null;
     const at = (k: number): Point => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
-    return [{ key: `${a.fdi}-${b.fdi}`, from: at(0.25), to: at(0.75) }];
-  });
+    return { key: `${a.fdi}-${b.fdi}`, from: at(0.25), to: at(0.75) };
+  };
+  const connectors = showExisting
+    ? bridgeConnectors(placed.map((p) => p.tooth)).flatMap(([a, b]) => {
+        const seg = segmentOf(a, b);
+        return seg ? [seg] : [];
+      })
+    : [];
+  const plannedConnectors = drawPlanned
+    ? plannedBridgeConnectors(placed.map((p) => p.tooth)).flatMap(([a, b]) => {
+        const seg = segmentOf(a, b);
+        return seg ? [{ ...seg, key: `planned-${seg.key}` }] : [];
+      })
+    : [];
 
   return (
     <div dir="ltr" className="flex w-full flex-col items-center gap-ds-3" data-testid="odontogram">
@@ -308,6 +376,20 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode }: Odo
             strokeLinecap="round"
           />
         ))}
+        {plannedConnectors.map(({ key, from, to }) => (
+          <line
+            key={key}
+            data-planned-connector={key}
+            x1={round(from.x)}
+            y1={round(from.y)}
+            x2={round(to.x)}
+            y2={round(to.y)}
+            className="pointer-events-none stroke-primary"
+            strokeWidth={4}
+            strokeLinecap="round"
+            strokeDasharray="4 3"
+          />
+        ))}
 
         {placed.map(({ tooth, quadrant, crown, inner }) => {
           const anchor = inner ? toInner(mirror(crown.innerLabel, quadrant, height)) : mirror(crown.label, quadrant, height);
@@ -328,7 +410,7 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode }: Odo
           );
         })}
       </svg>
-      <Legend />
+      <Legend showPlanned={showPlanned} />
     </div>
   );
 }

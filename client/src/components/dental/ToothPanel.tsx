@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import * as dentalApi from '../../api/dental';
 import { toothLabel, type LabelMode } from './teeth';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
@@ -156,6 +157,41 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
           )}
         </div>
       </DetailCard>
+
+      {tooth.planned && tooth.planned.length > 0 && (
+        <DetailCard title={t('dental.planned.title')}>
+          <div className="md:col-span-2">
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>{t('dental.planned.columns.plan')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.planned.columns.name')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.planned.columns.kind')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.planned.columns.surfaces')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.planned.columns.status')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.planned.columns.scheduled_date')}</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {tooth.planned.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell>
+                      <Link to={`/treatment-plans/${item.plan_id}`} className="text-primary hover:underline">
+                        {item.plan_number}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{item.name}</TableCell>
+                    <TableCell>{item.dental_kind ? t(`dental.procedure_kind.${item.dental_kind}`) : '—'}</TableCell>
+                    <TableCell>{item.surfaces.join(', ') || '—'}</TableCell>
+                    <TableCell><Badge variant="secondary">{t(`treatment_plan.item_status.${item.status}`)}</Badge></TableCell>
+                    <TableCell>{item.scheduled_date ? dateFmt(item.scheduled_date) : '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </DetailCard>
+      )}
 
       <DetailCard title={t('dental.tooth_panel.procedure_history')}>
         <div className="md:col-span-2">

@@ -9,8 +9,18 @@ import { renderPage } from '../render';
 import { doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import * as dentalApi from '../../api/dental';
+import * as treatmentPlansApi from '../../api/treatment-plans';
+import * as providersApi from '../../api/providers';
 
 vi.mock('../../api/dental');
+vi.mock('../../api/treatment-plans', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
+  return { ...actual, create: vi.fn(), listForPatient: vi.fn() };
+});
+vi.mock('../../api/providers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/providers')>();
+  return { ...actual, list: vi.fn() };
+});
 
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
@@ -57,6 +67,9 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.addProcedure).mockReset();
     vi.mocked(dentalApi.getChart).mockReset().mockResolvedValue(null);
     vi.mocked(dentalApi.listTeeth).mockReset();
+    vi.mocked(treatmentPlansApi.create).mockReset().mockResolvedValue({ id: 'tp1' } as never);
+    vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [] } as never);
+    vi.mocked(providersApi.list).mockReset().mockResolvedValue([]);
   });
 
   it('renders the open encounter with actions visible', async () => {
@@ -238,4 +251,141 @@ describe('<Encounter>', () => {
     expect(await screen.findByText('No dental chart yet')).toBeInTheDocument();
     expect(dentalApi.getChart).toHaveBeenCalledWith('p1');
   });
+
+  it('opens "New plan from this visit" for a treatment_plans writer and passes encounter_id on create', async () => {
+    const user = userEvent.setup();
+    const withPlans = { ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read', 'treatment_plans:write'] };
+    renderEncounter(withPlans);
+    const btn = await screen.findByText('New treatment plan');
+    await user.click(btn);
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/Title/), 'From visit');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(treatmentPlansApi.create).toHaveBeenCalledWith(expect.objectContaining({ encounter_id: 'e1', patient_id: 'p1' })));
+  });
+
+  it('hides "New plan from this visit" without treatment_plans:write', async () => {
+    renderEncounter();
+    await screen.findByText('Visit ENC-00001');
+    expect(screen.queryByText('New treatment plan')).not.toBeInTheDocument();
+  });
+
+  // ---- treatment-plan link picker (011 US3, T042) ----------------------------------------------
+
+  const linkablePlan = (): treatmentPlansApi.LinkablePlan =>
+    ({
+      id: 'tp1', plan_number: 'TP-00001', title: 'Plan', status: 'accepted',
+      patient: { id: 'p1', first_name: 'Sara', last_name: 'Ali', patient_number: 'P-00001' },
+      provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      progress: { completed: 0, total: 1 }, created_at: '', presented_at: null, accepted_at: null,
+      completed_at: null, cancelled_at: null, amends_plan_id: null,
+      total_estimated: '350.00', total_discount: '0.00', total_final: '350.00',
+      open_items: [{
+        id: 'item1', treatment_phase_id: 'ph1', service_id: 's1', service: { id: 's1', name: 'Composite filling' },
+        provider_id: null, provider: null, tooth_number: 14, tooth_surfaces: ['M', 'O'], dental_kind: 'filling',
+        name: 'Composite filling', estimated_price: '350.00', discount: '0.00', final_price: '350.00',
+        status: 'planned', scheduled_date: null, completed_date: null, procedure: null, notes: null, sort_order: 1,
+        source_planned_procedure_id: null,
+      }],
+    }) as treatmentPlansApi.LinkablePlan;
+
+  const withPlanWrite = { ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read', 'treatment_plans:write'] };
+
+  it('hides the "from treatment plan" picker for a caller without treatment_plans:write', async () => {
+    renderEncounter();
+    await user_click_add_procedure();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText(/From treatment plan/)).toBeNull();
+  });
+
+  it('shows the "from treatment plan" picker for a treatment_plans writer', async () => {
+    renderEncounter(withPlanWrite);
+    await user_click_add_procedure();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/From treatment plan/)).toBeInTheDocument();
+  });
+
+  it('picking a planned item pre-fills the fields and submits planned_procedure_id', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.listForPatient).mockImplementation(async (_id, opts) =>
+      (opts?.linkable ? { items: [linkablePlan()] } : { items: [] }) as never);
+    vi.mocked(encountersApi.addProcedure).mockResolvedValue({
+      id: 'pr9', encounter_id: 'e1', patient_id: 'p1', service_id: 's1', provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Composite filling', description: null, tooth_number: 14, tooth_surface: ['M', 'O'], quantity: 1, unit_price: '350.00', discount: '0.00',
+      total_price: '350.00', status: 'completed', treatment_plan_id: 'tp1', planned_procedure_id: 'item1', notes: null, performed_at: '', dental: null,
+    });
+    renderEncounter(withPlanWrite);
+    await user.click(await screen.findByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    const picker = await within(dialog).findByLabelText(/From treatment plan/);
+    await waitFor(() => expect(within(picker).getAllByRole('option').length).toBeGreaterThan(1));
+    await user.selectOptions(picker, 'item1');
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
+    expect(within(dialog).getByLabelText(/^Unit price/)).toHaveValue(350);
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1' })));
+  });
+
+  it('choosing "None" on a linked procedure submits a null link', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.listForPatient).mockImplementation(async (_id, opts) =>
+      (opts?.linkable ? { items: [] } : { items: [linkablePlan()] }) as never);
+    const linkedProcedure: encountersApi.Procedure = {
+      id: 'pr10', encounter_id: 'e1', patient_id: 'p1', service_id: 's1', provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Composite filling', description: null, tooth_number: 14, tooth_surface: ['M', 'O'], quantity: 1, unit_price: '350.00', discount: '0.00',
+      total_price: '350.00', status: 'completed', treatment_plan_id: 'tp1', planned_procedure_id: 'item1', notes: null, performed_at: '', dental: null,
+    };
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ procedures: [linkedProcedure] }));
+    vi.mocked(encountersApi.updateProcedure).mockResolvedValue({ ...linkedProcedure, planned_procedure_id: null, treatment_plan_id: null });
+    renderEncounter(withPlanWrite);
+    await screen.findByText('Composite filling');
+    await user.click(screen.getAllByText('Edit')[0]);
+    const dialog = await screen.findByRole('dialog');
+    const picker = await within(dialog).findByLabelText(/From treatment plan/) as HTMLSelectElement;
+    await waitFor(() => expect(picker.value).toBe('item1'));
+    await user.selectOptions(picker, '');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(encountersApi.updateProcedure).toHaveBeenCalledWith('pr10', expect.objectContaining({ planned_procedure_id: null })));
+  });
+
+  it('shows a 409 link error in the dialog banner', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.listForPatient).mockImplementation(async (_id, opts) =>
+      (opts?.linkable ? { items: [linkablePlan()] } : { items: [] }) as never);
+    vi.mocked(encountersApi.addProcedure).mockRejectedValue(makeApiError(409, 'This planned procedure cannot be linked.'));
+    renderEncounter(withPlanWrite);
+    await user.click(await screen.findByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    const picker = await within(dialog).findByLabelText(/From treatment plan/);
+    await waitFor(() => expect(within(picker).getAllByRole('option').length).toBeGreaterThan(1));
+    await user.selectOptions(picker, 'item1');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('This planned procedure cannot be linked.')).toBeInTheDocument();
+  });
+
+  it('renders the plans card and procedure plan badges with treatment_plans:read', async () => {
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [linkablePlan()] } as never);
+    const linkedProcedure: encountersApi.Procedure = {
+      id: 'pr11', encounter_id: 'e1', patient_id: 'p1', service_id: 's1', provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Composite filling', description: null, tooth_number: 14, tooth_surface: ['M', 'O'], quantity: 1, unit_price: '350.00', discount: '0.00',
+      total_price: '350.00', status: 'completed', treatment_plan_id: 'tp1', planned_procedure_id: 'item1', notes: null, performed_at: '', dental: null,
+    };
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ procedures: [linkedProcedure] }));
+    renderEncounter(withPlanWrite);
+    expect(await screen.findByText('Treatment plans')).toBeInTheDocument();
+    expect(await screen.findByText('TP-00001')).toBeInTheDocument();
+  });
+
+  it('hides the plans card and procedure plan badges without treatment_plans:read', async () => {
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [] } as never);
+    renderEncounter();
+    await screen.findByText('Visit ENC-00001');
+    expect(screen.queryByText('Treatment plans')).not.toBeInTheDocument();
+    expect(screen.queryByText('TP-00001')).not.toBeInTheDocument();
+  });
 });
+
+async function user_click_add_procedure() {
+  const user = userEvent.setup();
+  await user.click(await screen.findByText('Add procedure'));
+}

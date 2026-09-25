@@ -49,6 +49,11 @@ export const permissionKeys = (permissions: EffectivePermission[]) =>
 
 export const rolesOfUser = (userId: string) => permissionRepository.findRoleSlugsOfUser(userId);
 
+/** Research R6/007 booking-override rule: "Owner or Admin" — shared by appointments and treatment plans. */
+const APPROVER_ROLES = ['owner', 'admin'];
+export const isApprover = async (userId: string): Promise<boolean> =>
+  (await rolesOfUser(userId)).some((r) => APPROVER_ROLES.includes(r));
+
 /** Spec §6 rule 1: every organisation owns the six system roles with their §20 grants (idempotent). */
 export const provisionDefaultRoles = async (organization_id: string) => {
   for (const role of SYSTEM_ROLES) {

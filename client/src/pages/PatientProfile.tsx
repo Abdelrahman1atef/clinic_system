@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, Calendar, CalendarPlus, FileText, Mail, Phone, Pill, ShieldAlert, Tag, User, Wallet } from 'lucide-react';
+import { AlertTriangle, Calendar, CalendarPlus, ClipboardList, FileText, Mail, Phone, Pill, ShieldAlert, Tag, User, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
 import * as encountersApi from '../api/encounters';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import DentalChartSection from '../components/dental/DentalChartSection';
+import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
+import { PatientPlansSection } from '../components/treatment-plans/PatientPlansSection';
 import {
   Alert,
   Avatar,
@@ -54,6 +56,7 @@ export default function PatientProfile() {
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
   const [startingVisit, setStartingVisit] = useState(false);
   const [visitError, setVisitError] = useState<string | null>(null);
+  const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [timeline, setTimelineData] = useState<patientsApi.Timeline | null>(null);
   const [balance, setBalance] = useState<patientsApi.Balance | null>(null);
   const [typeFilter, setTypeFilter] = useState('');
@@ -208,6 +211,12 @@ export default function PatientProfile() {
                   )}
                 </>
               )}
+              {can('treatment_plans', 'write') && (
+                <Button variant="secondary" onClick={() => setPlanDialogOpen(true)}>
+                  <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                  {t('treatment_plan.actions.new')}
+                </Button>
+              )}
               <Button variant="secondary" disabled title={t('patient_profile.coming_soon', { module: t('patient_profile.module_billing') })}>
                 <Wallet className="h-4 w-4" aria-hidden="true" />
                 {t('patient_profile.record_payment')}
@@ -246,6 +255,10 @@ export default function PatientProfile() {
                           <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/encounters/${item.ref!.id}`)}>
                             {item.description || titleText}
                           </Button>
+                        ) : item.type === 'treatment_plan' && item.ref ? (
+                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/treatment-plans/${item.ref!.id}`)}>
+                            {t('patient_profile.open')}
+                          </Button>
                         ) : (
                           item.description && <span>{item.description}</span>
                         )}
@@ -262,11 +275,24 @@ export default function PatientProfile() {
         </div>
       </div>
 
-      {can('dental_chart', 'read') && (
+      {can('treatment_plans', 'read') && (
         <div className="mt-ds-6">
-          <DentalChartSection patientId={patient.id} />
+          <PatientPlansSection patientId={patient.id} onNewPlan={() => setPlanDialogOpen(true)} />
         </div>
       )}
+
+      {can('dental_chart', 'read') && (
+        <div className="mt-ds-6">
+          <DentalChartSection patientId={patient.id} allowPlan />
+        </div>
+      )}
+
+      <PlanFormDialog
+        open={planDialogOpen}
+        patientId={patient.id}
+        onClose={() => setPlanDialogOpen(false)}
+        onSaved={() => setPlanDialogOpen(false)}
+      />
     </div>
   );
 }

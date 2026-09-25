@@ -4,9 +4,13 @@ import userEvent from '@testing-library/user-event';
 import i18n from '../../../i18n';
 import Odontogram from '../../../components/dental/Odontogram';
 import { PERMANENT_TEETH, DECIDUOUS_TEETH, TEETH, surfacesFor } from '../../../components/dental/teeth';
-import type { DentalProcedureKind, Tooth, ToothCondition, ToothWorkItem } from '../../../api/dental';
+import type { DentalProcedureKind, PlannedToothItem, Tooth, ToothCondition, ToothWorkItem } from '../../../api/dental';
 
 const work = (kind: DentalProcedureKind, surfaces: string[] = [], id = 'w1'): ToothWorkItem => ({ id, kind, surfaces });
+
+const planned = (kind: DentalProcedureKind | null, surfaces: string[] = [], id = 'p1'): PlannedToothItem => ({
+  id, plan_id: 'plan1', plan_number: 'TP-00001', name: 'Item', dental_kind: kind, surfaces, status: 'planned', scheduled_date: null,
+});
 
 const toothFor = (number: number, overrides: Partial<Tooth> = {}): Tooth => {
   const info = TEETH.get(number)!;
@@ -226,5 +230,99 @@ describe('<Odontogram>', () => {
     renderChart([toothFor(1)]);
     expect(screen.getByTestId('odontogram')).toHaveAttribute('dir', 'ltr');
     await i18n.changeLanguage('en');
+  });
+
+  // ---- 011 US5 planned layer (T056, contract odontogram-planned.md) ----------------------------
+
+  it('draws a planned crown as a dashed ring, and planned fills on the given surfaces', () => {
+    const { container } = renderChart(
+      [
+        toothFor(3, { planned: [planned('crown', [])] }),
+        toothFor(14, { planned: [planned('filling', ['M', 'O'])] }),
+      ],
+      { view: 'both', showPlanned: true },
+    );
+    const ring = toothButton(container, 3).querySelector('[data-planned="ring"]');
+    expect(ring).not.toBeNull();
+    expect(ring?.getAttribute('stroke-dasharray')).toBe('4 3');
+    expect(ring?.getAttribute('class')).toContain('stroke-primary');
+
+    const fills = Array.from(toothButton(container, 14).querySelectorAll('[data-planned="fill"]'));
+    expect(fills.map((el) => el.getAttribute('data-fill-surface')).sort()).toEqual(['M', 'O']);
+  });
+
+  it('draws a planned extraction cross with a marker for scaling, and a dashed connector between planned bridge units', () => {
+    const { container } = renderChart(
+      [
+        toothFor(19, { planned: [planned('extraction', [])] }),
+        toothFor(4, { planned: [planned('scaling', [])] }),
+        toothFor(29, { planned: [planned('bridge_abutment', [])] }),
+        toothFor(30, { status: 'missing', planned: [planned('bridge_pontic', [])] }),
+      ],
+      { view: 'both', showPlanned: true },
+    );
+    expect(toothButton(container, 19).querySelector('[data-planned="extraction"]')).not.toBeNull();
+    expect(toothButton(container, 4).querySelector('[data-planned="marker"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-planned-connector]').length).toBeGreaterThan(0);
+  });
+
+  it('view="existing" hides the planned layer, and view="planned" hides existing work', () => {
+    const teeth = [toothFor(14, { procedures: [work('filling', ['O'])], procedure_count: 1, planned: [planned('crown', [])] })];
+    const existingOnly = renderChart(teeth, { view: 'existing', showPlanned: true });
+    expect(toothButton(existingOnly.container, 14).querySelector('[data-planned]')).toBeNull();
+    expect(toothButton(existingOnly.container, 14).querySelector('[data-work]')).not.toBeNull();
+    existingOnly.unmount();
+
+    const plannedOnly = renderChart(teeth, { view: 'planned', showPlanned: true });
+    expect(toothButton(plannedOnly.container, 14).querySelector('[data-work]')).toBeNull();
+    expect(toothButton(plannedOnly.container, 14).querySelector('[data-planned]')).not.toBeNull();
+  });
+
+  it('keeps an impacted tooth’s dashed outline distinct from the planned dash style', () => {
+    const { container } = renderChart([toothFor(17, { status: 'impacted', planned: [planned('crown', [])] })], { view: 'both', showPlanned: true });
+    const tooth = toothButton(container, 17);
+    const outline = tooth.querySelector('path[stroke-dasharray="6 5"]');
+    expect(outline?.getAttribute('class')).toContain('stroke-text-faint');
+    expect(tooth.querySelector('[data-planned="ring"]')).not.toBeNull();
+  });
+
+  it('on a missing tooth, only a planned implant or pontic is drawn — a planned filling/crown there draws nothing', () => {
+    const implant = renderChart([toothFor(2, { status: 'missing', planned: [planned('implant', [])] })], { view: 'both', showPlanned: true });
+    expect(toothButton(implant.container, 2).querySelector('[data-planned="ring"]')).not.toBeNull();
+    implant.unmount();
+
+    const pontic = renderChart([toothFor(30, { status: 'missing', planned: [planned('bridge_pontic', [])] })], { view: 'both', showPlanned: true });
+    expect(toothButton(pontic.container, 30).querySelector('[data-planned="pontic"]')).not.toBeNull();
+    expect(toothButton(pontic.container, 30).querySelector('[data-planned="ring"]')).not.toBeNull();
+    pontic.unmount();
+
+    const crownOnMissing = renderChart([toothFor(19, { status: 'missing', planned: [planned('crown', [])] })], { view: 'both', showPlanned: true });
+    expect(toothButton(crownOnMissing.container, 19).querySelector('[data-planned]')).toBeNull();
+  });
+
+  it('a planned extraction draws the cross and no marker', () => {
+    const { container } = renderChart([toothFor(19, { planned: [planned('extraction', [])] })], { view: 'both', showPlanned: true });
+    const tooth = toothButton(container, 19);
+    expect(tooth.querySelector('[data-planned="extraction"]')).not.toBeNull();
+    expect(tooth.querySelector('[data-planned="marker"]')).toBeNull();
+  });
+
+  it('shows a `planned` legend entry only with showPlanned', () => {
+    const withPlanned = renderChart([toothFor(3)], { showPlanned: true });
+    expect(withPlanned.container.querySelector('[data-legend="planned"]')).not.toBeNull();
+    withPlanned.unmount();
+
+    const withoutPlanned = renderChart([toothFor(3)], { showPlanned: false });
+    expect(withoutPlanned.container.querySelector('[data-legend="planned"]')).toBeNull();
+  });
+
+  it('stays dir="ltr" in Arabic with the planned layer drawn', async () => {
+    await i18n.changeLanguage('ar');
+    try {
+      renderChart([toothFor(3, { planned: [planned('crown', [])] })], { view: 'both', showPlanned: true });
+      expect(screen.getByTestId('odontogram')).toHaveAttribute('dir', 'ltr');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 });

@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { DENTAL_PROCEDURE_KINDS, bridgeConnectors, workOf } from '../../../components/dental/work';
-import type { DentalProcedureKind } from '../../../api/dental';
+import { DENTAL_PROCEDURE_KINDS, bridgeConnectors, plannedWorkOf, workOf } from '../../../components/dental/work';
+import type { DentalProcedureKind, PlannedToothItem } from '../../../api/dental';
 import { toothFor, workFor } from './fixtures';
+
+const plannedFor = (kind: DentalProcedureKind | null, surfaces: string[] = [], id = `p-${kind}-${surfaces.join('')}`): Pick<PlannedToothItem, 'dental_kind' | 'surfaces'> & { id: string } => ({
+  id, dental_kind: kind, surfaces,
+});
 
 const withWork = (number: number, ...items: ReturnType<typeof workFor>[]) => toothFor(number, { procedures: items, procedure_count: items.length });
 /** Connector pairs as "low-high" tooth numbers, sorted — the arch order itself is an implementation detail. */
@@ -56,6 +60,49 @@ describe('workOf (FR-037, contract odontogram-work.md)', () => {
     expect(extracted).toMatchObject({ fill: null, ring: false, generic: false, kinds: [] });
     const pontic = workOf({ ...withWork(30, workFor('bridge_pontic')), status: 'missing' });
     expect(pontic).toMatchObject({ pontic: true, ring: true, bridge: true, kinds: ['bridge_pontic'] });
+  });
+});
+
+describe('plannedWorkOf (011 US5, contract odontogram-planned.md)', () => {
+  it('draws an implant on a missing tooth as a ring, and a pontic as pontic + ring', () => {
+    const implant = plannedWorkOf({ status: 'missing', planned: [plannedFor('implant')] });
+    expect(implant).toMatchObject({ ring: true, pontic: false });
+
+    const pontic = plannedWorkOf({ status: 'missing', planned: [plannedFor('bridge_pontic')] });
+    expect(pontic).toMatchObject({ ring: true, pontic: true, bridge: true });
+  });
+
+  it('draws nothing for a planned filling on a missing tooth', () => {
+    const filling = plannedWorkOf({ status: 'missing', planned: [plannedFor('filling', ['O'])] });
+    expect(filling).toMatchObject({ fill: null, ring: false, pontic: false, kinds: [] });
+  });
+
+  it('sets extraction without marker', () => {
+    const w = plannedWorkOf({ status: 'present', planned: [plannedFor('extraction')] });
+    expect(w.extraction).toBe(true);
+    expect(w.marker).toBe(false);
+  });
+
+  it('sets marker for scaling or a null kind', () => {
+    expect(plannedWorkOf({ status: 'present', planned: [plannedFor('scaling')] }).marker).toBe(true);
+    expect(plannedWorkOf({ status: 'present', planned: [plannedFor(null)] }).marker).toBe(true);
+  });
+
+  it('crown + scaling gives both a ring and a marker', () => {
+    const w = plannedWorkOf({ status: 'present', planned: [plannedFor('crown', [], 'a'), plannedFor('scaling', [], 'b')] });
+    expect(w.ring).toBe(true);
+    expect(w.marker).toBe(true);
+  });
+
+  it('matches workOf\'s fill/ring rules on a present tooth', () => {
+    const filling = plannedWorkOf({ status: 'present', planned: [plannedFor('filling', ['M', 'O'])] });
+    expect([...(filling.fill as Set<string>)].sort()).toEqual(['M', 'O']);
+    const crown = plannedWorkOf({ status: 'present', planned: [plannedFor('crown')] });
+    expect(crown.ring).toBe(true);
+    const veneer = plannedWorkOf({ status: 'present', planned: [plannedFor('veneer')] });
+    expect(veneer.veneer).toBe(true);
+    const pulp = plannedWorkOf({ status: 'present', planned: [plannedFor('root_canal')] });
+    expect(pulp.pulp).toBe(true);
   });
 });
 

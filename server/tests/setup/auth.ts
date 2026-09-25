@@ -86,7 +86,7 @@ export const createUserWithRoles = async (app: Express, ctx: SeededContext, slug
       branch_id: ctx.branchId,
       email: address,
       password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4),
-      first_name: slugs[0],
+      first_name: slugs[0] ?? 'NoRole',
       last_name: 'User',
       user_roles: { create: slugs.map((slug) => ({ role_id: ctx.roles[slug] })) },
     },

@@ -1,0 +1,181 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import * as treatmentPlansApi from '../../api/treatment-plans';
+import * as servicesApi from '../../api/services';
+import * as providersApi from '../../api/providers';
+import { providerName } from '../../api/providers';
+import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { Alert, Button, Input, Modal, Select, Textarea } from '../ui';
+import SurfacePicker from '../dental/SurfacePicker';
+import { isValidToothNumber, surfacesFor } from '../dental/teeth';
+import { DENTAL_PROCEDURE_KINDS } from '../dental/work';
+
+export interface PlannedProcedureDialogProps {
+  open: boolean;
+  phaseId: string;
+  item: treatmentPlansApi.PlannedProcedureView | null;
+  /** Prices are locked (research R6): shown disabled with a hint. */
+  pricesLocked?: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+/** T025 — add or edit a planned procedure: service picker, tooth/surfaces, kind, pricing. */
+export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = false, onClose, onSaved }: PlannedProcedureDialogProps) {
+  const { t, i18n } = useTranslation();
+  const form = useFieldErrors();
+  const [saving, setSaving] = useState(false);
+  const [services, setServices] = useState<servicesApi.Service[]>([]);
+  const [providers, setProviders] = useState<providersApi.Provider[]>([]);
+  const [draft, setDraft] = useState({
+    service_id: '', name: '', tooth_number: '', tooth_surfaces: [] as string[],
+    dental_kind: '' as treatmentPlansApi.PlannedProcedureView['dental_kind'] | '',
+    estimated_price: '', discount: '0', provider_id: '', notes: '',
+  });
+
+  useEffect(() => {
+    servicesApi.list().then((r) => setServices(r.items)).catch(() => setServices([]));
+    providersApi.list().then(setProviders).catch(() => setProviders([]));
+  }, []);
+
+  useEffect(() => {
+    form.reset();
+    setDraft(
+      item
+        ? {
+            service_id: item.service_id ?? '', name: item.name, tooth_number: item.tooth_number != null ? String(item.tooth_number) : '',
+            tooth_surfaces: item.tooth_surfaces, dental_kind: item.dental_kind ?? '', estimated_price: item.estimated_price, discount: item.discount,
+            provider_id: item.provider_id ?? '', notes: item.notes ?? '',
+          }
+        : { service_id: '', name: '', tooth_number: '', tooth_surfaces: [], dental_kind: '', estimated_price: '', discount: '0', provider_id: '', notes: '' }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item, open]);
+
+  const pickService = (id: string) => {
+    const service = services.find((s) => s.id === id);
+    setDraft((d) => ({
+      ...d,
+      service_id: id,
+      name: service ? service.name : d.name,
+      estimated_price: service ? service.price : d.estimated_price,
+      dental_kind: service ? (service.dental_kind ?? '') : d.dental_kind,
+    }));
+  };
+
+  const toothNumber = Number(draft.tooth_number);
+  const validTooth = draft.tooth_number !== '' && isValidToothNumber(toothNumber);
+
+  const changeTooth = (value: string) => {
+    const next = Number(value);
+    setDraft((d) => {
+      const allowed = value !== '' && isValidToothNumber(next) ? new Set<string>(surfacesFor(next)) : new Set<string>();
+      return { ...d, tooth_number: value, tooth_surfaces: d.tooth_surfaces.filter((s) => allowed.has(s)) };
+    });
+  };
+
+  const finalPrice = useMemo(() => {
+    const estimated = Number(draft.estimated_price) || 0;
+    const discount = Number(draft.discount) || 0;
+    return Math.max(estimated - discount, 0).toFixed(2);
+  }, [draft.estimated_price, draft.discount]);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    form.reset();
+    try {
+      const input: treatmentPlansApi.ItemInput = {
+        service_id: draft.service_id || undefined,
+        name: draft.name || undefined,
+        tooth_number: draft.tooth_number ? Number(draft.tooth_number) : null,
+        tooth_surfaces: validTooth ? draft.tooth_surfaces : [],
+        dental_kind: validTooth && draft.dental_kind ? draft.dental_kind : null,
+        estimated_price: draft.estimated_price !== '' ? Number(draft.estimated_price) : undefined,
+        discount: draft.discount !== '' ? Number(draft.discount) : undefined,
+        provider_id: draft.provider_id || null,
+        notes: draft.notes || undefined,
+      };
+      if (item) await treatmentPlansApi.updateItem(item.id, input);
+      else await treatmentPlansApi.addItem(phaseId, input);
+      onSaved();
+    } catch (err) {
+      form.setFromError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={item ? t('treatment_plan.dialog.item_edit_title') : t('treatment_plan.dialog.item_new_title')}
+      size="lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" form="planned-procedure-form" isLoading={saving}>{t('common.save')}</Button>
+        </>
+      }
+    >
+      <form id="planned-procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
+        {form.banner && <Alert variant="error">{form.banner}</Alert>}
+        {pricesLocked && <Alert variant="info">{t('treatment_plan.hints.prices_locked')}</Alert>}
+        <Select
+          name="service_id"
+          label={t('treatment_plan.dialog.service')}
+          value={draft.service_id}
+          onChange={(e) => pickService(e.target.value)}
+          options={[{ value: '', label: t('treatment_plan.dialog.custom') }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.price})` }))]}
+        />
+        <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
+          <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          <Input type="number" name="tooth_number" dir="ltr" label={t('treatment_plan.dialog.tooth_number')} value={draft.tooth_number} error={form.fieldErrors.tooth_number} onChange={(e) => changeTooth(e.target.value)} />
+          <Input
+            type="number" name="estimated_price" dir="ltr" min={0} step="0.01" disabled={pricesLocked}
+            label={t('encounter.procedure.unit_price')} value={draft.estimated_price} error={form.fieldErrors.estimated_price}
+            onChange={(e) => setDraft({ ...draft, estimated_price: e.target.value })}
+          />
+          <Input
+            type="number" name="discount" dir="ltr" min={0} step="0.01" disabled={pricesLocked}
+            label={t('treatment_plan.dialog.discount')} value={draft.discount} error={form.fieldErrors.discount}
+            onChange={(e) => setDraft({ ...draft, discount: e.target.value })}
+          />
+        </div>
+        {validTooth && (
+          <SurfacePicker
+            toothNumber={toothNumber}
+            value={draft.tooth_surfaces}
+            onChange={(tooth_surfaces) => setDraft((d) => ({ ...d, tooth_surfaces }))}
+            label={t('encounter.procedure.tooth_surface')}
+            error={form.fieldErrors.tooth_surfaces}
+          />
+        )}
+        {validTooth && (
+          <Select
+            name="dental_kind"
+            label={t('dental.procedure_fields.kind')}
+            value={draft.dental_kind ?? ''}
+            onChange={(e) => setDraft({ ...draft, dental_kind: e.target.value as treatmentPlansApi.PlannedProcedureView['dental_kind'] })}
+            options={DENTAL_PROCEDURE_KINDS.map((kind) => ({ value: kind, label: t(`dental.procedure_kind.${kind}`) }))}
+          />
+        )}
+        <Select
+          name="provider_id"
+          label={t('treatment_plan.provider')}
+          value={draft.provider_id}
+          error={form.fieldErrors.provider_id}
+          onChange={(e) => setDraft({ ...draft, provider_id: e.target.value })}
+          options={[{ value: '', label: '—' }, ...providers.map((p) => ({ value: p.id, label: providerName(p, i18n.language) }))]}
+        />
+        <Textarea name="notes" label={t('treatment_plan.notes')} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={2} />
+        <p className="text-md font-semibold text-text" data-testid="item-final-price">
+          {t('treatment_plan.dialog.final_price')}: <span dir="ltr">{finalPrice}</span>
+        </p>
+      </form>
+    </Modal>
+  );
+}
+
+export default PlannedProcedureDialog;

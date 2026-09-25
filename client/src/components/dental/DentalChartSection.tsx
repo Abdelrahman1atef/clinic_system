@@ -9,16 +9,23 @@ import ToothPanel from './ToothPanel';
 import ConditionDialog from './ConditionDialog';
 import ChartSettingsDialog from './ChartSettingsDialog';
 import SelectionCard from './SelectionCard';
+import PlanTeethDialog from '../treatment-plans/PlanTeethDialog';
 import DentalSummary from './DentalSummary';
 import { LABEL_MODES, type LabelMode } from './teeth';
 import { REGION_FILTERS, selectRegion, type RegionFilter } from './geometry';
+import type { WorkView } from './Odontogram';
 
 export interface DentalChartSectionProps {
   patientId: string;
   encounterId?: string;
+  /** 011 US5 (T054) — whether *Plan procedure* may be offered from the selection card (PatientProfile
+   * passes `true`; the encounter's chart modal never does — modals do not stack). */
+  allowPlan?: boolean;
 }
 
 const LABEL_MODE_KEY = 'dental.labelMode';
+const WORK_VIEW_KEY = 'dental.workView';
+const WORK_VIEWS: readonly WorkView[] = ['existing', 'planned', 'both'];
 
 const readLabelMode = (): LabelMode => {
   try {
@@ -37,12 +44,31 @@ const writeLabelMode = (mode: LabelMode) => {
   }
 };
 
-export function DentalChartSection({ patientId, encounterId }: DentalChartSectionProps) {
+/** 011 US5 (contract odontogram-planned.md) — persisted per device; unknown/corrupt values fall back to `both`. */
+const readWorkView = (): WorkView => {
+  try {
+    const stored = localStorage.getItem(WORK_VIEW_KEY);
+    return (WORK_VIEWS as readonly string[]).includes(stored ?? '') ? (stored as WorkView) : 'both';
+  } catch {
+    return 'both';
+  }
+};
+
+const writeWorkView = (view: WorkView) => {
+  try {
+    localStorage.setItem(WORK_VIEW_KEY, view);
+  } catch {
+    // ignore — per-viewer convenience only
+  }
+};
+
+export function DentalChartSection({ patientId, encounterId, allowPlan = false }: DentalChartSectionProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const { show } = useToast();
   const canWrite = can('dental_chart', 'write');
   const canRead = can('dental_chart', 'read');
+  const canReadPlans = can('treatment_plans', 'read');
 
   const [loading, setLoading] = useState(true);
   const [initialising, setInitialising] = useState(false);
@@ -52,8 +78,10 @@ export function DentalChartSection({ patientId, encounterId }: DentalChartSectio
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<ReadonlySet<RegionFilter>>(new Set());
   const [labelMode, setLabelMode] = useState<LabelMode>(readLabelMode);
+  const [workView, setWorkView] = useState<WorkView>(readWorkView);
   const [conditionDialog, setConditionDialog] = useState<{ open: boolean; condition: dentalApi.ToothCondition | null; bulk: boolean }>({ open: false, condition: null, bulk: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [planTeethOpen, setPlanTeethOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const selectTooth = (tooth: dentalApi.Tooth, additive: boolean) => {
@@ -118,6 +146,11 @@ export function DentalChartSection({ patientId, encounterId }: DentalChartSectio
     writeLabelMode(next);
   };
 
+  const changeWorkView = (next: WorkView) => {
+    setWorkView(next);
+    writeWorkView(next);
+  };
+
   const selectedTeeth = teeth.filter((t2) => selectedIds.includes(t2.id));
   const selectedTooth = selectedTeeth.length === 1 ? selectedTeeth[0] : null;
   const closeConditionDialog = () => setConditionDialog({ open: false, condition: null, bulk: false });
@@ -152,7 +185,22 @@ export function DentalChartSection({ patientId, encounterId }: DentalChartSectio
     <Card
       title={t('dental.section_title')}
       actions={
-        <div className="flex items-center gap-ds-3">
+        <div className="flex flex-wrap items-center gap-ds-3">
+          {canReadPlans && (
+            <div className="flex items-center gap-ds-1" role="group" aria-label={t('dental.work_view.title')}>
+              {WORK_VIEWS.map((view) => (
+                <Button
+                  key={view}
+                  size="sm"
+                  variant={workView === view ? 'primary' : 'secondary'}
+                  aria-pressed={workView === view}
+                  onClick={() => changeWorkView(view)}
+                >
+                  {t(`dental.work_view.${view}`)}
+                </Button>
+              ))}
+            </div>
+          )}
           <Select
             name="label_mode"
             aria-label={t('dental.toggle_label_mode')}
@@ -188,7 +236,14 @@ export function DentalChartSection({ patientId, encounterId }: DentalChartSectio
         </Button>
       </FilterBar>
 
-      <Odontogram teeth={teeth} selectedToothIds={selectedIds} onSelect={selectTooth} labelMode={labelMode} />
+      <Odontogram
+        teeth={teeth}
+        selectedToothIds={selectedIds}
+        onSelect={selectTooth}
+        labelMode={labelMode}
+        view={canReadPlans ? workView : 'existing'}
+        showPlanned={canReadPlans}
+      />
 
       {selectedTeeth.length === 0 && (
         <p className="mt-ds-4 text-center text-md text-text-secondary">
@@ -219,7 +274,9 @@ export function DentalChartSection({ patientId, encounterId }: DentalChartSectio
             teeth={selectedTeeth}
             labelMode={labelMode}
             canWrite={canWrite}
+            allowPlan={allowPlan}
             onAddCondition={() => setConditionDialog({ open: true, condition: null, bulk: true })}
+            onPlanProcedure={() => setPlanTeethOpen(true)}
             onClear={clearSelection}
           />
         </div>
@@ -239,6 +296,21 @@ export function DentalChartSection({ patientId, encounterId }: DentalChartSectio
               : t(conditionDialog.condition ? 'dental.tooth_panel.condition_updated' : 'dental.tooth_panel.condition_added');
             show({ variant: 'success', message });
             closeConditionDialog();
+            load();
+          }}
+        />
+      )}
+
+      {allowPlan && selectedTeeth.length > 1 && (
+        <PlanTeethDialog
+          open={planTeethOpen}
+          patientId={patientId}
+          teeth={selectedTeeth}
+          onClose={() => setPlanTeethOpen(false)}
+          onSaved={() => {
+            setPlanTeethOpen(false);
+            show({ variant: 'success', message: t('dental.planned.dialog.added_toast', { count: selectedTeeth.length }) });
+            clearSelection();
             load();
           }}
         />

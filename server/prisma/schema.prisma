@@ -209,6 +209,37 @@ enum DentalProcedureKind {
   other
 }
 
+/// Spec §11 (v1.3)
+enum TreatmentPlanStatus {
+  draft
+  presented
+  accepted
+  in_progress
+  completed
+  cancelled
+}
+
+/// Spec §11 (v1.3)
+enum TreatmentPhaseStatus {
+  pending
+  in_progress
+  completed
+}
+
+/// Spec §11 (v1.3)
+enum PlannedProcedureStatus {
+  planned
+  scheduled
+  completed
+  cancelled
+}
+
+/// Spec §11 (v1.3)
+enum AcknowledgmentMethod {
+  verbal
+  signed
+}
+
 /// Spec §17 AuditLog.action
 enum AuditAction {
   create
@@ -280,6 +311,7 @@ model Branch {
   provider_schedules ProviderSchedule[]
   waitlist_entries   WaitlistEntry[]
   encounters         Encounter[]
+  treatment_plans    TreatmentPlan[]
 
   @@unique([organization_id, code])
   @@map("branches")
@@ -315,6 +347,8 @@ model User {
   encounters         Encounter[]        @relation("EncounterProvider")
   encounters_created Encounter[]        @relation("EncounterCreatedBy")
   procedures         Procedure[]
+  treatment_plans          TreatmentPlan[]    @relation("TreatmentPlanProvider")
+  planned_procedures       PlannedProcedure[] @relation("PlannedProcedureProvider")
 
   @@map("users")
 }
@@ -441,10 +475,11 @@ model Service {
   dental_kind DentalProcedureKind?
   created_at  DateTime             @default(now())
 
-  branch           Branch          @relation(fields: [branch_id], references: [id])
-  appointments     Appointment[]
-  waitlist_entries WaitlistEntry[]
-  procedures       Procedure[]
+  branch             Branch             @relation(fields: [branch_id], references: [id])
+  appointments       Appointment[]
+  waitlist_entries   WaitlistEntry[]
+  procedures         Procedure[]
+  planned_procedures PlannedProcedure[]
 
   @@map("services")
 }
@@ -495,6 +530,7 @@ model Patient {
   diagnoses        Diagnosis[]
   procedures       Procedure[]
   dental_chart     DentalChart?
+  treatment_plans  TreatmentPlan[]
 
   @@index([branch_id, status])
   @@index([phone])
@@ -623,6 +659,7 @@ model Encounter {
   diagnoses        Diagnosis[]
   procedures       Procedure[]
   tooth_conditions ToothCondition[]
+  treatment_plans  TreatmentPlan[]
 
   @@index([patient_id, encounter_date])
   @@index([branch_id, encounter_date])
@@ -654,8 +691,8 @@ model Diagnosis {
   @@map("diagnoses")
 }
 
-/// Spec §9 rule 6: price snapshot at insert time. `treatment_plan_id`/`planned_procedure_id` are plain
-/// uuid columns reserved for 011 — no FK yet.
+/// Spec §9 rule 6: price snapshot at insert time. `treatment_plan_id` is derived (never client-supplied,
+/// see clinical-hooks v2); `planned_procedure_id` records the doctor's requested link (history — 011 R3).
 model Procedure {
   id                   String          @id @default(uuid()) @db.Uuid
   encounter_id         String          @db.Uuid
@@ -678,15 +715,20 @@ model Procedure {
   created_at           DateTime        @default(now())
   updated_at           DateTime        @updatedAt
 
-  encounter       Encounter       @relation(fields: [encounter_id], references: [id])
-  patient         Patient         @relation(fields: [patient_id], references: [id])
-  service         Service?        @relation(fields: [service_id], references: [id])
-  provider        User            @relation(fields: [provider_id], references: [id])
-  tooth_procedure ToothProcedure?
+  encounter        Encounter         @relation(fields: [encounter_id], references: [id])
+  patient          Patient           @relation(fields: [patient_id], references: [id])
+  service          Service?          @relation(fields: [service_id], references: [id])
+  provider         User              @relation(fields: [provider_id], references: [id])
+  tooth_procedure  ToothProcedure?
+  treatment_plan   TreatmentPlan?    @relation(fields: [treatment_plan_id], references: [id], onDelete: SetNull)
+  planned_procedure PlannedProcedure? @relation("ProcedurePlannedRequest", fields: [planned_procedure_id], references: [id], onDelete: SetNull)
+  completes_planned PlannedProcedure? @relation("PlannedProcedureCompletedBy")
 
   @@index([encounter_id])
   @@index([patient_id])
   @@index([service_id])
+  @@index([treatment_plan_id])
+  @@index([planned_procedure_id])
   @@map("procedures")
 }
 
@@ -806,4 +848,104 @@ model ToothProcedure {
 
   @@index([tooth_record_id])
   @@map("tooth_procedures")
+}
+
+/// Spec §11 Module 7 (v1.3) — TreatmentPlan. No `created_by`: `provider_id` is "Created by" and the
+/// creating user is in the audit log (research R1/R9).
+model TreatmentPlan {
+  id                     String                @id @default(uuid()) @db.Uuid
+  branch_id              String                @db.Uuid
+  patient_id             String                @db.Uuid
+  provider_id            String                @db.Uuid
+  encounter_id           String?               @db.Uuid
+  plan_number            String                @unique @db.VarChar(20)
+  title                  String                @db.VarChar(255)
+  description            String?               @db.Text
+  status                 TreatmentPlanStatus   @default(draft)
+  total_estimated        Decimal               @default(0.00) @db.Decimal(10, 2)
+  total_discount         Decimal               @default(0.00) @db.Decimal(10, 2)
+  total_final            Decimal               @default(0.00) @db.Decimal(10, 2)
+  notes                  String?               @db.Text
+  presented_at           DateTime?
+  accepted_at            DateTime?
+  acknowledgment_method  AcknowledgmentMethod?
+  acknowledgment_note    String?               @db.Text
+  completed_at           DateTime?
+  cancelled_at           DateTime?
+  cancel_reason          String?               @db.Text
+  amends_plan_id         String?               @db.Uuid
+  created_at             DateTime              @default(now())
+  updated_at             DateTime              @updatedAt
+
+  branch      Branch          @relation(fields: [branch_id], references: [id])
+  patient     Patient         @relation(fields: [patient_id], references: [id])
+  provider    User            @relation("TreatmentPlanProvider", fields: [provider_id], references: [id])
+  encounter   Encounter?      @relation(fields: [encounter_id], references: [id])
+  amends      TreatmentPlan?  @relation("TreatmentPlanAmendment", fields: [amends_plan_id], references: [id], onDelete: Restrict)
+  amendments  TreatmentPlan[] @relation("TreatmentPlanAmendment")
+  phases      TreatmentPhase[]
+  procedures  Procedure[]
+
+  @@index([patient_id, status])
+  @@index([branch_id, status, created_at])
+  @@index([amends_plan_id])
+  @@index([provider_id])
+  @@map("treatment_plans")
+}
+
+/// Spec §11 Module 7 (v1.3) — TreatmentPhase. Status is derived (FR-007), never written by clients.
+model TreatmentPhase {
+  id                String               @id @default(uuid()) @db.Uuid
+  treatment_plan_id String               @db.Uuid
+  phase_number      Int
+  name              String               @db.VarChar(255)
+  description       String?              @db.Text
+  status            TreatmentPhaseStatus @default(pending)
+  sort_order        Int
+  created_at        DateTime             @default(now())
+  updated_at        DateTime             @updatedAt
+  deleted_at        DateTime?
+
+  treatment_plan TreatmentPlan      @relation(fields: [treatment_plan_id], references: [id])
+  procedures     PlannedProcedure[]
+
+  @@index([treatment_plan_id, sort_order])
+  @@map("treatment_phases")
+}
+
+/// Spec §11 Module 7 (v1.3) — PlannedProcedure ("item"). `procedure_id` is authoritative for
+/// "completed by this procedure" (research R3); `source_planned_procedure_id` links amendment copies.
+model PlannedProcedure {
+  id                           String                 @id @default(uuid()) @db.Uuid
+  treatment_phase_id           String                 @db.Uuid
+  service_id                   String?                @db.Uuid
+  provider_id                  String?                @db.Uuid
+  tooth_number                 Int?
+  tooth_surfaces               String[]               @default([])
+  dental_kind                  DentalProcedureKind?
+  name                         String                 @db.VarChar(255)
+  estimated_price              Decimal                @db.Decimal(10, 2)
+  discount                     Decimal                @default(0.00) @db.Decimal(10, 2)
+  final_price                  Decimal                @db.Decimal(10, 2)
+  status                       PlannedProcedureStatus @default(planned)
+  scheduled_date               DateTime?              @db.Date
+  completed_date               DateTime?              @db.Date
+  procedure_id                 String?                @unique @db.Uuid
+  notes                        String?                @db.Text
+  sort_order                   Int
+  source_planned_procedure_id  String?                @db.Uuid
+  created_at                   DateTime               @default(now())
+  updated_at                   DateTime               @updatedAt
+  deleted_at                   DateTime?
+
+  treatment_phase TreatmentPhase     @relation(fields: [treatment_phase_id], references: [id])
+  service         Service?           @relation(fields: [service_id], references: [id])
+  provider        User?              @relation("PlannedProcedureProvider", fields: [provider_id], references: [id])
+  procedure       Procedure?         @relation("PlannedProcedureCompletedBy", fields: [procedure_id], references: [id], onDelete: SetNull)
+  requested_by    Procedure[]        @relation("ProcedurePlannedRequest")
+  source          PlannedProcedure?  @relation("PlannedProcedureSource", fields: [source_planned_procedure_id], references: [id])
+  copies          PlannedProcedure[] @relation("PlannedProcedureSource")
+
+  @@index([treatment_phase_id, sort_order])
+  @@map("planned_procedures")
 }

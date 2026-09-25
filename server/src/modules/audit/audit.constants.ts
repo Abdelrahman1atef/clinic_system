@@ -41,7 +41,10 @@ export const resolveRoute = (method: string, path: string): AuditPlan | null => 
   if (!resource) return null;
 
   // Nested collections (e.g. POST /branches/:id/rooms) create the sub-resource, not update the parent.
-  const nested = sub ? findResource(sub) : undefined;
+  // 011 research R11: a parent-scoped `nested` map is consulted first, so e.g.
+  // `POST /treatment-phases/:id/procedures` records a `planned_procedure`, not the global `procedures` entry.
+  const nestedRoute = sub ? resource.nested?.[sub] : undefined;
+  const nested = nestedRoute ? findResource(nestedRoute) : sub ? findResource(sub) : undefined;
   if (nested && id && method === 'POST') {
     return { action: 'create', resource: nested, entityType: nested.entityType, needsBefore: false };
   }

@@ -1,0 +1,160 @@
+import { body, query } from 'express-validator';
+import {
+  enumIn, msg, optionalString, pagination, requiredString, uuidBody, uuidParam,
+} from '../../shared/validation';
+import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
+import { ACKNOWLEDGMENT_METHODS, DENTAL_KINDS, ITEM_STATUSES, PLAN_STATUSES } from './treatment-plan.constants';
+
+const isoDate = (field: string, optional: boolean) => {
+  const chain = body(field);
+  return (optional ? chain.optional({ values: 'null' }) : chain.notEmpty().withMessage(msg('validation.required', field)).bail())
+    .matches(/^\d{4}-\d{2}-\d{2}$/)
+    .withMessage(msg('validation.invalid_date', field));
+};
+
+const optionalMoney = (field: string) =>
+  body(field).optional({ values: 'null' }).isFloat({ min: 0 }).withMessage(msg('validation.invalid_value', field)).toFloat();
+
+const toothNumberBody = (field = 'tooth_number') =>
+  body(field)
+    .optional({ values: 'null' })
+    .isInt()
+    .withMessage(msg('validation.invalid_value', field))
+    .bail()
+    .toInt()
+    .custom((value: number) => isValidToothNumber(value))
+    .withMessage(msg('validation.invalid_value', field));
+
+const toothSurfacesBody = (field = 'tooth_surfaces') =>
+  body(field)
+    .optional({ values: 'null' })
+    .isArray()
+    .withMessage(msg('validation.invalid_value', field))
+    .bail()
+    .custom((arr: unknown[]) => arr.every((s) => (TOOTH_SURFACES as readonly string[]).includes(s as string)))
+    .withMessage(msg('validation.invalid_value', field));
+
+export const validatePlanId = [uuidParam('id')];
+export const validatePatientIdParam = [uuidParam('patientId')];
+
+export const validateCreatePlan = [
+  uuidBody('patient_id'),
+  requiredString('title', 255),
+  optionalString('description', 5000),
+  optionalString('notes', 5000),
+  uuidBody('encounter_id', true),
+  uuidBody('provider_id', true),
+  optionalMoney('total_discount'),
+];
+
+export const validateUpdatePlan = [
+  uuidParam('id'),
+  optionalString('title', 255),
+  optionalString('description', 5000),
+  optionalString('notes', 5000),
+  uuidBody('provider_id', true),
+  optionalMoney('total_discount'),
+];
+
+export const validateAcceptPlan = [
+  uuidParam('id'),
+  enumIn('acknowledgment_method', ACKNOWLEDGMENT_METHODS, false),
+  optionalString('acknowledgment_note', 500),
+];
+
+export const validateCancelPlan = [
+  uuidParam('id'),
+  body('reason').trim().isLength({ min: 3, max: 500 }).withMessage(msg('validation.max_length', 'reason', { max: 500 })),
+];
+
+export const validateCreatePhase = [
+  uuidParam('id'),
+  requiredString('name', 255),
+  optionalString('description', 5000),
+  body('sort_order').optional({ values: 'null' }).isInt({ min: 1 }).withMessage(msg('validation.invalid_value', 'sort_order')).toInt(),
+];
+
+export const validateUpdatePhase = [
+  uuidParam('id'),
+  optionalString('name', 255),
+  optionalString('description', 5000),
+  body('sort_order').optional({ values: 'null' }).isInt({ min: 1 }).withMessage(msg('validation.invalid_value', 'sort_order')).toInt(),
+];
+
+export const validateCreateItem = [
+  uuidParam('id'),
+  uuidBody('service_id', true),
+  optionalString('name', 255),
+  optionalMoney('estimated_price'),
+  optionalMoney('discount'),
+  toothNumberBody(),
+  toothSurfacesBody(),
+  enumIn('dental_kind', DENTAL_KINDS),
+  uuidBody('provider_id', true),
+  isoDate('scheduled_date', true),
+  optionalString('notes', 5000),
+  body('sort_order').optional({ values: 'null' }).isInt({ min: 1 }).withMessage(msg('validation.invalid_value', 'sort_order')).toInt(),
+];
+
+export const validateUpdateItem = [
+  uuidParam('id'),
+  uuidBody('service_id', true),
+  optionalString('name', 255),
+  optionalMoney('estimated_price'),
+  optionalMoney('discount'),
+  toothNumberBody(),
+  toothSurfacesBody(),
+  enumIn('dental_kind', DENTAL_KINDS),
+  uuidBody('provider_id', true),
+  isoDate('scheduled_date', true),
+  optionalString('notes', 5000),
+  body('sort_order').optional({ values: 'null' }).isInt({ min: 1 }).withMessage(msg('validation.invalid_value', 'sort_order')).toInt(),
+  body('status').optional({ values: 'null' }).equals('cancelled').withMessage(msg('validation.invalid_value', 'status')),
+];
+
+export const validateBulkItems = [
+  uuidParam('id'),
+  uuidBody('service_id'),
+  body('tooth_numbers')
+    .isArray({ min: 1 })
+    .withMessage(msg('validation.required', 'tooth_numbers'))
+    .bail()
+    .custom((arr: unknown[]) => {
+      const nums = arr.map(Number);
+      return nums.every((n) => isValidToothNumber(n)) && new Set(nums).size === nums.length;
+    })
+    .withMessage(msg('validation.invalid_value', 'tooth_numbers')),
+  optionalMoney('discount'),
+  optionalString('notes', 5000),
+  uuidBody('provider_id', true),
+];
+
+export const validateCompleteItem = [
+  uuidParam('id'),
+  isoDate('completed_date', true),
+  uuidBody('procedure_id', true),
+];
+
+const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));
+const optionalDateQuery = (field: string) => query(field).optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', field));
+
+export const validateListPlans = [
+  query('status')
+    .optional({ values: 'null' })
+    .custom((value: string) => value.split(',').every((s) => (PLAN_STATUSES as readonly string[]).includes(s.trim())))
+    .withMessage(msg('validation.invalid_value', 'status')),
+  optionalUuidQuery('patient_id'),
+  optionalUuidQuery('provider_id'),
+  optionalDateQuery('from'),
+  optionalDateQuery('to'),
+  ...pagination(),
+];
+
+export const validatePatientPlans = [
+  uuidParam('patientId'),
+  // Query, not body (T043 fix) — `optionalBoolean` validates `body()`, which a GET request never carries.
+  query('linkable').optional({ values: 'null' }).isBoolean().withMessage(msg('validation.invalid_value', 'linkable')).toBoolean(),
+];
+
+// Re-exported for other modules that need the item-status set (e.g. contract tests).
+export const ITEM_STATUS_VALUES = ITEM_STATUSES;
