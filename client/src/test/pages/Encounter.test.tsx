@@ -11,8 +11,13 @@ import { switchLanguage } from '../setup';
 import * as dentalApi from '../../api/dental';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as providersApi from '../../api/providers';
+import * as documentsApi from '../../api/documents';
 
 vi.mock('../../api/dental');
+vi.mock('../../api/documents', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/documents')>();
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn() };
+});
 vi.mock('../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
   return { ...actual, create: vi.fn(), listForPatient: vi.fn() };
@@ -70,6 +75,7 @@ describe('<Encounter>', () => {
     vi.mocked(treatmentPlansApi.create).mockReset().mockResolvedValue({ id: 'tp1' } as never);
     vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [] } as never);
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
   });
 
   it('renders the open encounter with actions visible', async () => {
@@ -77,6 +83,15 @@ describe('<Encounter>', () => {
     expect(await screen.findByText('Visit ENC-00001')).toBeInTheDocument();
     expect(screen.getByText('Complete visit')).toBeInTheDocument();
     expect(screen.getByText('Cancel visit')).toBeInTheDocument();
+  });
+
+  it('hides the documents upload action on a cancelled visit', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'cancelled' }));
+    renderEncounter();
+    await screen.findByText('Visit ENC-00001');
+    await waitFor(() => expect(documentsApi.list).toHaveBeenCalled());
+    const documentsCard = screen.getByText('Documents').closest('section') ?? document.body;
+    expect(within(documentsCard as HTMLElement).queryByText('Upload')).toBeNull();
   });
 
   it('renders read-only when the encounter is not in progress and hides edit actions', async () => {
@@ -382,6 +397,28 @@ describe('<Encounter>', () => {
     await screen.findByText('Visit ENC-00001');
     expect(screen.queryByText('Treatment plans')).not.toBeInTheDocument();
     expect(screen.queryByText('TP-00001')).not.toBeInTheDocument();
+  });
+
+  it('renders the documents card for readers and lists the visit documents', async () => {
+    vi.mocked(documentsApi.list).mockResolvedValue({
+      items: [
+        {
+          id: 'd1', patient_id: 'p1', branch_id: 'b1', encounter_id: 'e1', uploaded_by: 'u2',
+          file_name: 'xray.jpg', file_size: 100, mime_type: 'image/jpeg', category: 'xray', title: 'X-ray',
+          description: null, tooth_numbers: [], is_private: false, archived_at: null, archived_by: null,
+          created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+          uploader: { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null },
+          archiver: null, encounter: { id: 'e1', encounter_number: 'ENC-00001', encounter_date: '2026-10-04', status: 'in_progress' },
+          previewable: true,
+        },
+      ],
+      total: 1,
+      skip: 0,
+      take: 20,
+    });
+    renderEncounter();
+    expect(await screen.findByText('X-ray')).toBeInTheDocument();
+    expect(documentsApi.list).toHaveBeenCalledWith('p1', { encounter_id: 'e1' });
   });
 });
 

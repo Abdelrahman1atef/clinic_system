@@ -6,6 +6,7 @@ import PatientProfile from '../../pages/PatientProfile';
 import * as patientsApi from '../../api/patients';
 import * as dentalApi from '../../api/dental';
 import * as treatmentPlansApi from '../../api/treatment-plans';
+import * as documentsApi from '../../api/documents';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { makeApiError, adminUser } from '../mocks/api';
@@ -15,6 +16,10 @@ vi.mock('../../api/dental');
 vi.mock('../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
   return { ...actual, listForPatient: vi.fn() };
+});
+vi.mock('../../api/documents', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/documents')>();
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn() };
 });
 
 const BASE_PATIENT: patientsApi.Patient = {
@@ -48,6 +53,9 @@ describe('<PatientProfile>', () => {
     vi.mocked(dentalApi.listTeeth).mockReset();
     vi.mocked(dentalApi.initChart).mockReset();
     vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(documentsApi.get).mockReset();
+    vi.mocked(documentsApi.fetchFile).mockReset();
   });
 
   it('renders demographics, tags and the timeline', async () => {
@@ -205,5 +213,42 @@ describe('<PatientProfile>', () => {
     });
     await userEvent.click(await screen.findByText('Open'));
     expect(await screen.findByText('Plan detail page')).toBeInTheDocument();
+  });
+
+  it('renders a document timeline item with its translated category badge and opens the viewer', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(patientsApi.timeline).mockResolvedValue({
+      items: [
+        {
+          id: 'd1',
+          type: 'document',
+          date: '2026-09-20T09:00:00.000Z',
+          title_key: 'timeline.document',
+          title_params: { title: 'X-ray scan' },
+          status: 'xray',
+          ref: { entity_type: 'document', id: 'd1' },
+        },
+      ],
+      total: 1,
+      types: ['document'],
+    });
+    vi.mocked(documentsApi.get).mockResolvedValue({
+      id: 'd1', patient_id: 'p1', branch_id: 'b1', encounter_id: null, uploaded_by: 'u1',
+      file_name: 'xray.jpg', file_size: 100, mime_type: 'image/jpeg', category: 'xray', title: 'X-ray scan',
+      description: null, tooth_numbers: [], is_private: false, archived_at: null, archived_by: null,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      uploader: { id: 'u1', first_name: 'Admin', last_name: 'User', first_name_ar: null, last_name_ar: null },
+      archiver: null, encounter: null, previewable: true,
+    });
+    vi.mocked(documentsApi.fetchFile).mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }));
+
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+
+    await screen.findByText('Document uploaded: X-ray scan');
+    expect(screen.getAllByText('X-ray').length).toBeGreaterThan(0);
+    expect(screen.getByRole('option', { name: 'Document' })).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Open'));
+    await screen.findByText('X-ray scan');
+    expect(documentsApi.get).toHaveBeenCalledWith('d1');
   });
 });

@@ -17,6 +17,7 @@ export const adminUser = {
     'patients:read', 'patients:create', 'patients:update', 'patients:delete', 'audit_logs:read',
     'appointments:read', 'appointments:create', 'appointments:update', 'appointments:delete',
     'encounters:read', 'encounters:create', 'encounters:update', 'services:read',
+    'documents:read', 'documents:upload',
   ],
   is_provider: true,
 };
@@ -30,5 +31,17 @@ export const doctorUser = {
   last_name: 'Doctor',
   is_provider: true,
   roles: ['doctor'],
-  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'encounters:read', 'encounters:create', 'encounters:update', 'services:read'],
+  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'encounters:read', 'encounters:create', 'encounters:update', 'services:read', 'documents:read', 'documents:upload'],
+};
+
+/** A receptionist: uploads documents but cannot read them back (spec v1.4 note). */
+export const receptionistUser = {
+  ...adminUser,
+  id: 'u3',
+  email: 'reception@clinic.com',
+  first_name: 'Rana',
+  last_name: 'Reception',
+  is_provider: false,
+  roles: ['receptionist'],
+  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'documents:upload'],
 };
