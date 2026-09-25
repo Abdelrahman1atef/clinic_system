@@ -191,9 +191,16 @@ export const patientBalance = async (id: string, organization_id: string) => {
   return { total_billed: 0, total_paid: 0, outstanding: 0, currency: null as string | null, pending_module: 'billing' as string | null };
 };
 
-export const patientTimeline = async (id: string, organization_id: string, types?: string[], take = 50, permissions?: Set<string>) => {
+export const patientTimeline = async (
+  id: string,
+  organization_id: string,
+  types?: string[],
+  take = 50,
+  permissions?: Set<string>,
+  viewer?: import('./patient.timeline').TimelineViewer
+) => {
   await assertPatient(id, organization_id);
-  const items = await loadTimeline(id, organization_id, types, permissions);
+  const items = await loadTimeline(id, organization_id, types, permissions, viewer);
   return { items: items.slice(0, take), total: items.length, types: timelineTypes(permissions) };
 };
 

@@ -1,0 +1,110 @@
+import bcrypt from 'bcryptjs';
+import request from 'supertest';
+import type { Express } from 'express';
+import { prisma } from '../setup/db';
+import { seedOrgBranchAdmin, ADMIN_PASSWORD, loginAs, type SeededContext } from '../setup/auth';
+
+// ---- minimal valid file buffers (research R18) -----------------------------------------------
+
+export const jpeg = () => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 2, 3, 4, 5]);
+export const png = () => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1, 2, 3]);
+export const pdf = () => Buffer.from('%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF');
+export const tiff = () => Buffer.from([0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0, 1, 2, 3, 4]);
+export const dicom = () => Buffer.concat([Buffer.alloc(128), Buffer.from('DICM'), Buffer.from([1, 2, 3, 4, 5])]);
+export const gif = () => Buffer.from('GIF89a', 'ascii');
+export const exe = () => Buffer.from([0x4d, 0x5a, 0x90, 0x00, 3, 0, 0, 0]);
+export const empty = () => Buffer.alloc(0);
+export const big = (bytes: number) => Buffer.alloc(bytes, 1);
+
+// ---- seeded context ----------------------------------------------------------------------------
+
+export interface DocumentsContext extends SeededContext {
+  ownerToken: string;
+  activePatientId: string;
+  inactivePatientId: string;
+  deceasedPatientId: string;
+  doctorToken: string;
+  doctorUserId: string;
+  assistantToken: string;
+  assistantUserId: string;
+  receptionistToken: string;
+  accountantToken: string;
+}
+
+const createUser = async (
+  app: Express,
+  ctx: SeededContext,
+  opts: { slug: keyof SeededContext['roles']; is_provider?: boolean; email: string }
+) => {
+  const user = await prisma.user.create({
+    data: {
+      organization_id: ctx.organizationId,
+      branch_id: ctx.branchId,
+      email: opts.email,
+      password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4),
+      first_name: opts.slug,
+      last_name: 'User',
+      is_provider: opts.is_provider ?? false,
+      user_roles: { create: [{ role_id: ctx.roles[opts.slug] }] },
+    },
+  });
+  const token = await loginAs(app, opts.email);
+  return { userId: user.id, token };
+};
+
+export const seedDocumentsContext = async (app: Express): Promise<DocumentsContext> => {
+  const ctx = await seedOrgBranchAdmin();
+  const ownerToken = await loginAs(app);
+
+  const activePatient = await prisma.patient.create({
+    data: { branch_id: ctx.branchId, patient_number: 'P-DOC-ACTIVE', first_name: 'Active', last_name: 'Patient', phone: '+966500001001' },
+  });
+  const inactivePatient = await prisma.patient.create({
+    data: { branch_id: ctx.branchId, patient_number: 'P-DOC-INACTIVE', first_name: 'Inactive', last_name: 'Patient', phone: '+966500001002', status: 'inactive' },
+  });
+  const deceasedPatient = await prisma.patient.create({
+    data: { branch_id: ctx.branchId, patient_number: 'P-DOC-DECEASED', first_name: 'Deceased', last_name: 'Patient', phone: '+966500001003', status: 'deceased' },
+  });
+
+  const doctor = await createUser(app, ctx, { slug: 'doctor', is_provider: true, email: 'doctor-doc@test.clinic' });
+  const assistant = await createUser(app, ctx, { slug: 'assistant', is_provider: false, email: 'assistant-doc@test.clinic' });
+  const receptionist = await createUser(app, ctx, { slug: 'receptionist', email: 'receptionist-doc@test.clinic' });
+  const accountant = await createUser(app, ctx, { slug: 'accountant', email: 'accountant-doc@test.clinic' });
+
+  return {
+    ...ctx,
+    ownerToken,
+    activePatientId: activePatient.id,
+    inactivePatientId: inactivePatient.id,
+    deceasedPatientId: deceasedPatient.id,
+    doctorToken: doctor.token,
+    doctorUserId: doctor.userId,
+    assistantToken: assistant.token,
+    assistantUserId: assistant.userId,
+    receptionistToken: receptionist.token,
+    accountantToken: accountant.token,
+  };
+};
+
+// ---- multipart request builder -----------------------------------------------------------------
+
+export const uploadAs = (
+  app: Express,
+  token: string,
+  fields: Record<string, string | number | boolean | (string | number)[] | undefined>,
+  file?: { buffer: Buffer; name: string }
+) => {
+  let req = request(app).post('/api/v1/documents/upload').set('Authorization', `Bearer ${token}`);
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const v of value) req = req.field(key, String(v));
+    } else {
+      req = req.field(key, String(value));
+    }
+  }
+  if (file) {
+    req = req.attach('file', file.buffer, file.name);
+  }
+  return req;
+};
