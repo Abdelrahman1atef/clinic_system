@@ -26,7 +26,7 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 010a | dental-chart amendment A — chart quick wins *(on branch `010-dental-chart`)* | §10 v1.2 (Palmer display, condition types, rule 9, bulk endpoint) | Phase 3: Dental Chart UI (Odontogram), Tooth conditions & procedures (extensions) |
 | 010b | dental-chart amendment B — procedure kinds drawn on the chart *(on branch `010-dental-chart`)* | §10 v1.2 (`DentalProcedureKind`, `ToothProcedure.kind`, rules 7–8), §12 `Service.dental_kind` | Phase 3: Dental Chart UI (Odontogram), Tooth conditions & procedures (extensions) |
 | 011 | treatment-plans ✅ *implemented 2026-09-25 (branch `011-treatment-plans`)* | §11 (v1.2: `dental_kind`, rule 11), §10 rule 7, §18, §21 (Treatment Plan) | Phase 3: Treatment Plan CRUD, phases, planned procedures, state machine, link to procedures |
-| 012 | documents | §16 | Phase 3: Document upload |
+| 012 | documents ✅ *implemented 2026-09-25 (branch `012-documents`)* | §16 (v1.4) | Phase 3: Document upload |
 | 013 | services-billing-payments | §12, §18, §21 (Billing) | Phase 4: all items |
 | 014 | communication-center | §13, §21 (Communication) | Phase 5: templates, manual send, history, WhatsApp, Bull jobs, reminders, notifications |
 | 015 | segmentation-consent | §14 | Phase 5: Marketing consent, segmentation engine |

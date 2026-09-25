@@ -85,10 +85,13 @@ Health check: `GET http://localhost:5000/health`. API base: `http://localhost:50
 ```
 server/src/
   app.ts, server.ts                  # Express app / entry (Prisma connect, Redis ping)
-  config/{db,redis,i18n,env,logger}.ts   # Prisma client, ioredis, i18next (sync-loaded locales), validated env, winston
+  config/{db,redis,i18n,env,logger}.ts   # Prisma client, ioredis, i18next (sync-loaded locales), validated env (+ UPLOAD_DIR/MAX_FILE_SIZE/
+                                     #   STORAGE_DRIVER since 012 — STORAGE_DRIVER throws at import when it is not 'local'), winston
   config/permissions.ts              # SPEC §20 IN CODE: catalogue + default grants per system role (synced to DB at boot)
-  middleware/{auth,role,audit,error,validate}.middleware.ts   # role: requirePermission(resource, action) DB-resolved per request;
+  middleware/{auth,role,audit,error,validate}.middleware.ts   # role: requirePermission(resource, action) DB-resolved per request, requirePermissions(...pairs)
+                                     #   for routes needing several grants at once (012, one effectivePermissions lookup);
                                      # audit: spec §17 capture (snapshot → response → diff → queue) driven by modules/audit/audit.registry.ts
+                                     #   (readSubs: sub-paths that count as a sensitive read e.g. /download; softDelete: DELETE takes a before-snapshot, 012)
   modules/<m>/<m>.{routes,controller,service,repository,validator,constants}.ts
                                      # existing: auth (Redis refresh tokens, lockout, reset), organization, branch, room, working-hours, holiday,
                                      # appointment (+ appointment.availability.ts: slots/refusals), waitlist, provider (schedules),
@@ -97,29 +100,37 @@ server/src/
                                      # dental (+ dental.hooks.ts: registers onEncounterOpened/beforeProcedureSave/onProcedureSaved),
                                      # treatment-plan (+ treatment-plan.hooks.ts: registers the clinical-hooks v2 link/complete/revert handlers,
                                      #   treatment-plan.timeline.ts: patient-timeline source) — plans, phases, planned procedures, amend, bulk tooth planning
+                                     # document (+ document.timeline.ts: patient-timeline source, document.upload.ts: multer middleware) — upload,
+                                     #   list/detail/download, update, archive/restore (012); two routers: documentRoutes, patientDocumentRoutes
   shared/{errors,guards,validation,queue,mailer,time,cache,sequence}.ts   # AppError factories, denyAll, validator chains, BullMQ, mailer, HH:mm/date helpers,
                                      # Redis read-through cache, nextSequence (per-org counters — patient/encounter numbering)
   shared/teeth.ts                    # tooth numbering/anatomy: Universal 1-32 permanent, FDI 51-85 deciduous, surfacesFor, dedupeSurfaces
   shared/{planned-work,money}.ts     # PlannedToothItem shape for the odontogram planned layer; money() / roundMoney() 2-decimal formatting (011)
   shared/clinical-hooks.ts           # plugin seam (v2, 011) between the 009 clinical engine and feature modules — beforeProcedureSave/onProcedureSaved/
                                      # onEncounterCancelled/registerPlannedWorkSource; dental and treatment-plan both register here, no reverse import
-  utils/response.ts                  # successResponse / createdResponse / errorResponse (the only res.json)
-server/prisma/schema.prisma          # 27 models (snake_case plural via @@map) + 31 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
+  shared/{file-signature,storage}.ts # 012: detectFileType (JPEG/PNG/PDF/TIFF/DICOM by magic bytes, no dependency), FileStorage port +
+                                     # LocalFileStorage (documentKey, atomic .part+rename writes) — S3-compatible driver later, same interface
+  utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
+server/prisma/schema.prisma          # 28 models (snake_case plural via @@map) + 32 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
-                                     # dental_procedure_kinds, treatment_plans)
+                                     # dental_procedure_kinds, treatment_plans, documents)
 server/scripts/{seed.ts,copy-locales.cjs}
-server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay), audit/ + auth/ + appointments/ + encounters/ +
-                                     # dental/ + treatment-plans/ (plans, lifecycle, state-machine, items, chart, link, timeline, amend, bulk — need Redis,
-                                     # REDIS_DB=1), locales/, config/, setup/
+server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay, permission arrays + per-role document
+                                     # ownership fixtures since 012), audit/ + auth/ + appointments/ + encounters/ + dental/ + treatment-plans/
+                                     # (plans, lifecycle, state-machine, items, chart, link, timeline, amend, bulk — need Redis, REDIS_DB=1) +
+                                     # documents/ (signature, storage, upload, read, privacy, update, archive, encounter-link, timeline, audit —
+                                     # UPLOAD_DIR points at an OS temp dir, emptied by global-setup), locales/, config/, setup/
 
 client/src/
   main.tsx, App.tsx, i18n.ts         # ErrorBoundary → ToastProvider → Router; i18n skips the HTTP backend under Vitest
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
-  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans}.ts   # endpoint helpers — pages never import axios
+  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents}.ts   # endpoint helpers — pages never import axios;
+                                     # documents.ts: FormData upload with progress, fetchFile (blob, for preview/download)
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
-                                     # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton
+                                     # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton, FilePicker
+                                     #   (012: hidden <input type=file> + Button + drop zone — the only such input outside this folder)
   components/RequirePermission.tsx   # route guard → /dashboard when the grant is missing
   components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog (+ Start visit), ProviderScheduleDialog (kit-only feature components)
   components/encounters/             # DiagnosisDialog, ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set)
@@ -133,6 +144,10 @@ client/src/
   components/treatment-plans/        # PlanFormDialog, PhaseDialog, PlannedProcedureDialog, AcceptPlanDialog, CancelPlanDialog, CompleteItemDialog,
                                      # PlanTeethDialog (011 US7 bulk tooth planning), EncounterPlansCard, PatientPlansSection, status.ts (badge variants,
                                      # client editPolicy/planActions mirror of the server's research R6 policy)
+  components/documents/              # 012: documents.ts (canSeePrivate/canArchive/isPreviewable/formatSize/precheck, mirrors the server's rules),
+                                     # TeethPicker, DocumentUploadDialog (per-file queue, 2 at a time, Retry failed), DocumentViewer (image/PDF
+                                     #   preview via object URL, TIFF/DICOM download-only, Edit/Archive/Restore), DocumentEditDialog,
+                                     # PatientDocumentsSection (profile), EncounterDocumentsCard, ToothDocumentsCard (dental chart, one tooth selected)
   hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20)
   context/AuthContext.tsx            # token/refresh_token/user in localStorage; logout revokes on the API; listens for auth:session-expired
