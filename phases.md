@@ -64,7 +64,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [X] Treatment phases & planned procedures — bulk whole-tooth planning (`POST /treatment-phases/:id/procedures/bulk`, FR-027) added (feature 011)
 - [X] Treatment plan state machine — draft → presented → accepted → in_progress → completed/cancelled, plus amendment (`POST /treatment-plans/:id/amend`) that closes the original on acceptance (feature 011)
 - [X] Link procedures to planned procedures — clinical-hooks v2 (`beforeProcedureSave`/`onProcedureSaved`/`onEncounterCancelled`), odontogram planned layer, patient timeline entries (feature 011)
-- [ ] Document upload
+- [X] Document upload — upload/list/detail/download/edit/archive/restore, privacy (provider/Owner-Admin only), encounter link, patient timeline, dental-chart tooth documents, local storage abstraction (feature 012, `specs/012-documents/`, MVP spec v1.4). ⚠ no DICOM/TIFF preview (download only), no orphan-file sweep, no S3 driver yet
 - [X] Clinical encounter UI
 - [X] Follow-up scheduling
 
