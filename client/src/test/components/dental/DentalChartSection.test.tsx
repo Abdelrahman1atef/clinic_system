@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DentalChartSection from '../../../components/dental/DentalChartSection';
 import * as dentalApi from '../../../api/dental';
@@ -151,6 +151,35 @@ describe('<DentalChartSection> — amendment B', () => {
   it('says so when no work is recorded', async () => {
     await renderSection(adultTeeth());
     expect(screen.getByText('No recorded work')).toBeInTheDocument();
+  });
+
+  it('hides the work-view selector without treatment_plans:read (011 US5, T056)', async () => {
+    const noPlanRead = { ...writer, permissions: ['dental_chart:read', 'dental_chart:write'] };
+    await renderSection(adultTeeth(), noPlanRead);
+    expect(screen.queryByRole('group', { name: 'Work view' })).not.toBeInTheDocument();
+  });
+
+  it('persists the chosen work view and restores it on remount (011 US5, T056)', async () => {
+    const user = userEvent.setup();
+    const withPlanRead = { ...writer, permissions: [...writer.permissions, 'treatment_plans:read'] };
+    await renderSection(adultTeeth(), withPlanRead);
+    const group = screen.getByRole('group', { name: 'Work view' });
+    await user.click(within(group).getByRole('button', { name: 'Planned' }));
+    expect(localStorage.getItem('dental.workView')).toBe('planned');
+    expect(within(group).getByRole('button', { name: 'Planned' })).toHaveAttribute('aria-pressed', 'true');
+
+    cleanup();
+    await renderSection(adultTeeth(), withPlanRead);
+    const group2 = screen.getByRole('group', { name: 'Work view' });
+    expect(within(group2).getByRole('button', { name: 'Planned' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('falls back to Both on a corrupt stored work view (011 US5, T056)', async () => {
+    const withPlanRead = { ...writer, permissions: [...writer.permissions, 'treatment_plans:read'] };
+    localStorage.setItem('dental.workView', 'not-a-real-view');
+    await renderSection(adultTeeth(), withPlanRead);
+    const group = screen.getByRole('group', { name: 'Work view' });
+    expect(within(group).getByRole('button', { name: 'Both' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('shows the kind of each entry in the tooth procedure history (FR-036)', async () => {

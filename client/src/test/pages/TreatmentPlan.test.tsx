@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TreatmentPlan from '../../pages/TreatmentPlan';
 import * as treatmentPlansApi from '../../api/treatment-plans';
@@ -15,7 +15,7 @@ vi.mock('../../api/treatment-plans', async (importOriginal) => {
     ...actual,
     get: vi.fn(), update: vi.fn(), addPhase: vi.fn(), updatePhase: vi.fn(), removePhase: vi.fn(),
     addItem: vi.fn(), updateItem: vi.fn(), removeItem: vi.fn(), completeItem: vi.fn(),
-    present: vi.fn(), accept: vi.fn(), cancel: vi.fn(),
+    present: vi.fn(), accept: vi.fn(), cancel: vi.fn(), amend: vi.fn(),
   };
 });
 vi.mock('../../api/services', async (importOriginal) => {
@@ -69,6 +69,7 @@ describe('<TreatmentPlan>', () => {
     vi.mocked(treatmentPlansApi.present).mockReset();
     vi.mocked(treatmentPlansApi.accept).mockReset();
     vi.mocked(treatmentPlansApi.cancel).mockReset();
+    vi.mocked(treatmentPlansApi.amend).mockReset();
     vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [service] });
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([provider]);
   });
@@ -165,6 +166,41 @@ describe('<TreatmentPlan>', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Cancel plan...' }));
     await waitFor(() => expect(treatmentPlansApi.cancel).toHaveBeenCalled());
+  });
+
+  it('amends a presented plan and navigates to the new draft (011 US6, T060)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ status: 'presented', presented_at: '2026-02-01T00:00:00.000Z' }));
+    vi.mocked(treatmentPlansApi.amend).mockResolvedValue(plan({ id: 'p2', plan_number: 'TP-00002', status: 'draft', amends: { id: 'p1', plan_number: 'TP-00001', status: 'presented', accepted_at: null } }));
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getByText('Amend...'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(treatmentPlansApi.amend).toHaveBeenCalledWith('p1'));
+  });
+
+  it('shows amends/amended-by links', async () => {
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(
+      plan({ amends: { id: 'p0', plan_number: 'TP-00000', status: 'completed', accepted_at: null }, amended_by: { id: 'p2', plan_number: 'TP-00002', status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z' } }),
+    );
+    renderPlan();
+    expect(await screen.findByText('Amends TP-00000')).toBeInTheDocument();
+    expect(screen.getByText('Amended by TP-00002')).toBeInTheDocument();
+  });
+
+  it('warns about superseded items and lets only an approver cancel them', async () => {
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ superseded_items: ['i1'] }));
+    renderPlan(ownerUser);
+    expect(await screen.findByText('Some copied items have since been completed on the original plan.')).toBeInTheDocument();
+    expect(screen.getAllByText('Custom item').length).toBeGreaterThan(0);
+    expect(screen.getByText('Cancel item')).toBeInTheDocument();
+    cleanup();
+
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ superseded_items: ['i1'] }));
+    renderPlan(readOnlyUser);
+    await screen.findByText('Some copied items have since been completed on the original plan.');
+    expect(screen.queryByText('Cancel item')).not.toBeInTheDocument();
   });
 
   it('a doctor sees no Add procedure on an accepted plan and sees the approval hint', async () => {
