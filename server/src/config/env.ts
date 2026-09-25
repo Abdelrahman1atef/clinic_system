@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import path from 'path';
 
 dotenv.config();
 
@@ -48,7 +49,17 @@ export const env = {
   LOG_LEVEL: optional('LOG_LEVEL', 'info'),
   /** Parallel jobs the in-process audit worker handles (spec §17: non-blocking queued writes). */
   AUDIT_QUEUE_CONCURRENCY: parseInt(optional('AUDIT_QUEUE_CONCURRENCY', '5'), 10),
+  /** Spec §16 Module 12 / Appendix B: root directory for stored document files (resolved absolute). */
+  UPLOAD_DIR: path.resolve(optional('UPLOAD_DIR', './uploads')),
+  /** Spec Appendix B: max upload size in bytes (default 20 MiB = 20971520, shown to users as "20 MB"). */
+  MAX_FILE_SIZE: parseInt(optional('MAX_FILE_SIZE', '20971520'), 10),
+  /** Spec Appendix B: storage backend. Only 'local' is implemented; anything else fails fast. */
+  STORAGE_DRIVER: optional('STORAGE_DRIVER', 'local'),
 } as const;
+
+if (env.STORAGE_DRIVER !== 'local') {
+  throw new Error(`Unsupported STORAGE_DRIVER: ${env.STORAGE_DRIVER} (only 'local' is implemented)`);
+}
 
 export const isDevelopment = env.NODE_ENV === 'development';
 export const isTest = env.NODE_ENV === 'test';

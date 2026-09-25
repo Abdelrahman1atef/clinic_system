@@ -4,6 +4,8 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { msg } from '../setup/i18n';
+import { requirePermissions, type PermissionRequest } from '../../src/middleware/role.middleware';
+import * as permissionService from '../../src/modules/permission/permission.service';
 
 /** FR-006 / SC-002 / SC-003: grants are resolved per request; deactivation and role changes apply immediately. */
 describe('requirePermission middleware', () => {
@@ -73,5 +75,68 @@ describe('requirePermission middleware', () => {
     expect(login.body.data.user.permissions).not.toContain('users:read');
     const decoded = jwt.decode(token) as { roles: string[] };
     expect(decoded.roles.sort()).toEqual(['accountant', 'doctor']);
+  });
+});
+
+describe('requirePermissions (multi-grant gate, 012-documents)', () => {
+  const mockRes = () => {
+    const res: { statusCode?: number; body?: unknown; status: jest.Mock; json: jest.Mock } = {
+      status: jest.fn(function (this: typeof res, code: number) {
+        this.statusCode = code;
+        return this;
+      }),
+      json: jest.fn(function (this: typeof res, body: unknown) {
+        this.body = body;
+        return this;
+      }),
+    };
+    (res as unknown as { req: { t: (k: string) => string } }).req = { t: (k: string) => k };
+    return res as unknown as import('express').Response & { statusCode?: number; body?: unknown };
+  };
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('calls next when both grants are held (one effectivePermissions lookup)', async () => {
+    const spy = jest
+      .spyOn(permissionService, 'effectivePermissions')
+      .mockResolvedValue([
+        { resource: 'documents', action: 'read', scope: 'all' },
+        { resource: 'documents', action: 'upload', scope: 'all' },
+      ] as never);
+    const req = { user: { id: 'u1' } } as unknown as PermissionRequest;
+    const res = mockRes();
+    const next = jest.fn();
+
+    await requirePermissions(['documents', 'read'], ['documents', 'upload'])(req, res, next);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalled();
+    expect(req.permission).toEqual({ resource: 'documents', action: 'read', scope: 'all' });
+  });
+
+  it('refuses with 403 when one grant is missing', async () => {
+    jest
+      .spyOn(permissionService, 'effectivePermissions')
+      .mockResolvedValue([{ resource: 'documents', action: 'read', scope: 'all' }] as never);
+    const req = { user: { id: 'u1' } } as unknown as PermissionRequest;
+    const res = mockRes();
+    const next = jest.fn();
+
+    await requirePermissions(['documents', 'read'], ['documents', 'upload'])(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(403);
+  });
+
+  it('refuses with 401 when the user is inactive', async () => {
+    jest.spyOn(permissionService, 'effectivePermissions').mockResolvedValue(null as never);
+    const req = { user: { id: 'u1' } } as unknown as PermissionRequest;
+    const res = mockRes();
+    const next = jest.fn();
+
+    await requirePermissions(['documents', 'read'], ['documents', 'upload'])(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(401);
   });
 });

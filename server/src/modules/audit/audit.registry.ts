@@ -11,7 +11,7 @@ export interface AuditedResource {
   model:
     | 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday' | 'appointment'
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
-    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure';
+    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -19,6 +19,10 @@ export interface AuditedResource {
   /** 011 research R11: parent-scoped sub-route -> route, consulted before the global lookup
    * (e.g. `treatment-plans/:id/phases` creates a `treatment_phase`, not a `treatment_plan` update). */
   nested?: Record<string, string>;
+  /** 012-documents research R9: sub-paths under GET /:id that also count as a sensitive read (e.g. `download`). */
+  readSubs?: string[];
+  /** 012-documents research R9: DELETE on this resource archives (soft-deletes); take a before-snapshot and diff. */
+  softDelete?: boolean;
 }
 
 export const AUDITED_RESOURCES: readonly AuditedResource[] = [
@@ -67,6 +71,14 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     nested: { procedures: 'planned-procedures' },
   },
   { route: 'planned-procedures', entityType: 'planned_procedure', model: 'plannedProcedure', sensitiveRead: false },
+  {
+    route: 'documents',
+    entityType: 'document',
+    model: 'document',
+    sensitiveRead: true,
+    readSubs: ['download'],
+    softDelete: true,
+  },
 ];
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);
