@@ -414,7 +414,7 @@ offers an upload pre-tagged with that tooth.
   - mark 012 implemented in `specs/README.md`;
   - update the `CLAUDE.md` project-structure block (new `document` module, `shared/{file-signature,storage}.ts`, `fileResponse`, `requirePermissions`, audit `readSubs`/`softDelete`, timeline viewer, `components/documents/`, `ui/FilePicker`, `api/documents.ts`, migration list, 28 models / 32 enums, `UPLOAD_DIR`/`MAX_FILE_SIZE`/`STORAGE_DRIVER`, `multer`);
   - set `spec.md` status to implemented.
-- [ ] T071 Commit in Conventional Commits groups:
+- [X] T071 Commit in Conventional Commits groups:
   - `docs(012)` — spec, plan, tasks, MVP v1.4 amendment, phases (if not yet committed);
   - `feat(server)` — deps, env, schema/migration, shared file-signature/storage, response/middleware/audit seams;
   - `feat(server)` — the document module and timeline source;
