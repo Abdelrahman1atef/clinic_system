@@ -4,7 +4,7 @@
 
 **Created**: 2026-09-24
 
-**Status**: Clarified 2026-09-24 (5 questions) — ready for planning
+**Status**: Implemented 2026-09-25 — all tasks (T001–T072) complete; server + client tests/lint/build green; merged to `master`.
 
 **Input**: User description: "Treatment plans — implements Spec §11 Module 7 (TreatmentPlan, TreatmentPhase, PlannedProcedure entities; status state machine Draft→Presented→Accepted→In Progress→Completed with Cancelled; business rules 1–10; all treatment-plan, phase and planned-procedure endpoints), the Treatment Plan and Planned Proc. rows of §18 and §21 Treatment Plan edge cases 1–4; covers phases.md Phase 3 "Treatment Plan CRUD", "Treatment phases & planned procedures", "Treatment plan state machine" and "Link procedures to planned procedures". Completing a procedure in an encounter must mark the linked planned procedure completed and advance the plan status. PlannedProcedure also carries `dental_kind` (§11 v1.2, pre-filled from the service). Per §10 rule 7 and §11 rule 11 (v1.2), the patient's odontogram shows open planned procedures of non-draft, non-cancelled plans as planned work — drawn by kind with a dashed primary outline and light fill, distinct from the neutral dashed outline of impacted/unerupted teeth — behind an Existing / Planned / Both view selector remembered per device, with a Planned legend entry; planned items are returned per tooth only to callers with `treatment_plans:read`. Optional P2: "Plan procedure for selected teeth" using the odontogram multi-select from 010a."
 

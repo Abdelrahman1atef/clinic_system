@@ -528,7 +528,7 @@ tests, and SC-008 by the locale parity guards.
 
 - [X] T051 [US5] In `server/src/modules/treatment-plan/treatment-plan.{repository,service}.ts`, implement `loadPlannedWork(patientId, org)`: open items with a tooth, of the patient's presented/accepted/in_progress plans, mapped to `PlannedToothItem`. Register it with `registerPlannedWorkSource` from `treatment-plan.hooks.ts`, **adding to** whatever that file already registers (the T037 clinical hooks, if US3 ran first) — never replacing it.
 - [X] T052 [US5] In `server/src/modules/dental/dental.service.ts` `listTeethForChart` (it already receives the actor from the controller), when `permissionService.effectivePermissions(actor.id)` contains `treatment_plans:read`, call `loadPlannedWork(chart.patient_id, org)` and attach `planned` (grouped by `tooth_number`, stable order) to each serialized tooth; otherwise omit the key (R12).
-- [ ] T053 [US5] Extend `client/src/components/dental/Odontogram.tsx` per [contracts/odontogram-planned.md](./contracts/odontogram-planned.md):
+- [X] T053 [US5] Extend `client/src/components/dental/Odontogram.tsx` per [contracts/odontogram-planned.md](./contracts/odontogram-planned.md):
   - First add the pure helper `plannedWorkOf({ status, planned })` to `client/src/components/dental/work.ts` exactly as the contract's *Drawing* section:
     - On a missing tooth it returns only ring (implant or pontic) and pontic/bridge (pontic).
     - `extraction` is a flag of its own and never sets `marker` by itself.
@@ -539,12 +539,12 @@ tests, and SC-008 by the locale parity guards.
   - `view` filtering of the existing and planned layers.
   - Legend item `data-legend="planned"` rendered **only when `showPlanned`**. The `<title>` tooltip appends the planned kinds as text; the linked list lives in the panel (T055).
   - Impacted/unerupted styling unchanged. Token utilities only.
-- [ ] T054 [US5] Extend `client/src/components/dental/DentalChartSection.tsx`:
+- [X] T054 [US5] Extend `client/src/components/dental/DentalChartSection.tsx`:
   - An *Existing / Planned / Both* button group in the card actions (`Button size="sm"`, primary/secondary, `aria-pressed`), shown only when `can('treatment_plans','read')`.
   - State persisted under `localStorage` key `dental.workView` with try/catch helpers like `dental.labelMode`; default `both`, invalid → `both`; passed to `Odontogram` together with `showPlanned = can('treatment_plans','read')`.
   - New `allowPlan` prop (default `false`), forwarded to `SelectionCard` for T063. **Also edit `client/src/pages/PatientProfile.tsx`** to pass `allowPlan` (after T048, which edits the same file). `Encounter.tsx`'s chart modal never passes it.
-- [ ] T055 [P] [US5] Extend `client/src/components/dental/ToothPanel.tsx` with a *Planned work* `DetailCard` (only when the tooth has planned items). Its `Table` shows plan number (link to `/treatment-plans/:plan_id`), name, kind, surfaces, status badge and scheduled date.
-- [ ] T056 [P] [US5] Client tests:
+- [X] T055 [P] [US5] Extend `client/src/components/dental/ToothPanel.tsx` with a *Planned work* `DetailCard` (only when the tooth has planned items). Its `Table` shows plan number (link to `/treatment-plans/:plan_id`), name, kind, surfaces, status badge and scheduled date.
+- [X] T056 [P] [US5] Client tests:
   - Extend `client/src/test/components/dental/Odontogram.test.tsx`:
     - planned crown on 3 → `data-planned="ring"` with the dashed primary class;
     - filling M,O on 14 → planned fills on those zones;
@@ -577,7 +577,7 @@ tests, and SC-008 by the locale parity guards.
 
 ### Tests
 
-- [ ] T057 [P] [US6] `server/tests/treatment-plans/amend.test.ts`:
+- [X] T057 [P] [US6] `server/tests/treatment-plans/amend.test.ts`:
   - **Amend** a presented, an accepted and an in-progress plan → 201 draft with a new number and `amends_plan_id`.
     - It copies title, phases and open items (prices, discount, tooth, surfaces, kind, provider, notes, `source_planned_procedure_id`). It does **not** copy `scheduled_date`: copies are `planned`.
     - It does not copy completed or cancelled items.
@@ -597,18 +597,18 @@ tests, and SC-008 by the locale parity guards.
 
 ### Implementation
 
-- [ ] T058 [US6] Implement `POST /treatment-plans/:id/amend` in `treatment-plan.service.ts` + repository:
+- [X] T058 [US6] Implement `POST /treatment-plans/:id/amend` in `treatment-plan.service.ts` + repository:
   - Checks: source status, pending amendment, patient active.
   - One transaction copies the plan, its phases and open items, **without `scheduled_date`** (copies are `planned`), setting `source_planned_procedure_id`.
   - Registry `nested.amend` already audits the create.
   - Calls `invalidatePatient` after the amend and after the T059 closure (FR-023).
-- [ ] T059 [US6] Replace the T030 no-op `closeAmendedOriginal(tx, plan)`:
+- [X] T059 [US6] Replace the T030 no-op `closeAmendedOriginal(tx, plan)`:
   - Lock the original. If it is **not** presented/accepted/in_progress (already completed or cancelled), do nothing.
   - Otherwise cancel its open items (`assertItemTransition`), run `recompute(…, { clampDiscount: true })`, then set `completed` (≥1 completed item, `completed_at`) or `cancelled` (`cancelled_at`, `cancel_reason` null).
   - Audit each automatic change, including a clamped discount.
   - Serialise `superseded_items` in **every** PlanDetail of an amendment: open copies whose `source` item is completed, using the T015 include. The accept response adds the warning when that list is non-empty.
   - Include `amended_by` in the original's detail: the amendment with `accepted_at` set, if any (kept even if that amendment is later cancelled — the original stays closed because of it); otherwise the newest pending amendment.
-- [ ] T060 [P] [US6] Client:
+- [X] T060 [P] [US6] Client:
   - *Amend* action on presented/accepted/in-progress plans in `client/src/pages/TreatmentPlan.tsx` (confirm, then navigate to the new plan).
   - "Amends TP-…" / "Replaced by TP-…" links in the header.
   - Whenever an amendment's PlanDetail has a non-empty `superseded_items` (on every load, not only right after accepting), show a warning `Alert` naming those items. The *Cancel item* shortcuts appear **only for approvers** (`isApprover`, since cancelling items on an accepted plan needs Owner/Admin); others see the names only.
@@ -625,7 +625,7 @@ tests, and SC-008 by the locale parity guards.
 
 ### Tests
 
-- [ ] T061 [P] [US7] `server/tests/treatment-plans/bulk.test.ts`:
+- [X] T061 [P] [US7] `server/tests/treatment-plans/bulk.test.ts`:
   - `POST /treatment-phases/:id/procedures/bulk { service_id: <Fissure sealant>, tooth_numbers: [2,3,14,15] }` → four whole-tooth items with the service name, price and kind `sealant`; totals recomputed; four audit entries (4-segment path).
   - Any invalid tooth, a duplicate, or an empty list → 400 and nothing added (all-or-nothing).
   - A non-draft plan → 409 `errors.plan_not_editable`.
@@ -633,14 +633,14 @@ tests, and SC-008 by the locale parity guards.
 
 ### Implementation
 
-- [ ] T062 [US7] Implement the bulk endpoint in `treatment-plan.service.ts`/controller/`phaseRoutes`: one `withPlanLock` transaction, per-item `auditService.record`, returns PlanDetail with `messages.planned_procedures_added` (`{{count}}`).
-- [ ] T063 [US7] Create `client/src/components/treatment-plans/PlanTeethDialog.tsx`:
+- [X] T062 [US7] Implement the bulk endpoint in `treatment-plan.service.ts`/controller/`phaseRoutes`: one `withPlanLock` transaction, per-item `auditService.record`, returns PlanDetail with `messages.planned_procedures_added` (`{{count}}`).
+- [X] T063 [US7] Create `client/src/components/treatment-plans/PlanTeethDialog.tsx`:
   - Fields: target plan (patient's draft plans + *New plan…* with title), phase (+ *New phase…* with name), service (required), discount, notes.
   - Submit chains create plan → add phase → `addItemsForTeeth`. The dialog **stores the ids of any plan/phase it created**, so a retry after a failed bulk call reuses them and never creates a second plan or phase.
   - Hint: planned marks appear once the plan is presented.
 
   Add *Plan procedure* to `client/src/components/dental/SelectionCard.tsx`, shown only when `DentalChartSection`'s `allowPlan` (T054) is true **and** `can('treatment_plans','write')`. Reload the chart after success.
-- [ ] T064 [P] [US7] Client tests:
+- [X] T064 [P] [US7] Client tests:
   - `client/src/test/components/treatment-plans/PlanTeethDialog.test.tsx`:
     - new plan + new phase chain;
     - existing draft plan;
@@ -653,24 +653,24 @@ tests, and SC-008 by the locale parity guards.
 
 ## Phase 10: Polish & cross-cutting concerns
 
-- [ ] T065 Extend `server/tests/rbac/matrix.test.ts` with the **17** routes from [contracts/endpoints.md § RBAC replay additions](./contracts/endpoints.md):
+- [X] T065 Extend `server/tests/rbac/matrix.test.ts` with the **17** routes from [contracts/endpoints.md § RBAC replay additions](./contracts/endpoints.md):
   - Read routes allowed for owner/admin/doctor/assistant/accountant and the receptionist (`summary`).
   - Write routes allowed for owner/admin/doctor; assistant/receptionist/accountant get 403.
   - Fixtures: one draft plan with a phase and an item, plus a fresh plan per state-changing route. Destructive routes run last.
-- [ ] T066 [P] Update `server/tests/dental/registry.test.ts` (and any `ENTITY_TYPES` expectation) for `treatment_plan`, `treatment_phase` and `planned_procedure`. Optionally add the new routes to the `CONTRACT` list of `server/tests/architecture/auth-matrix.test.ts`.
-- [ ] T067 [P] Add a performance case to `server/tests/treatment-plans/plans.test.ts`: a plan with 5 phases × 10 items; `GET /treatment-plans/:id` answers within 2000 ms using one aggregate query (SC-007).
-- [ ] T068 [P] Add a server locale parity check for the new keys (`server/tests/locales/parity.test.ts` passes). Add client `test/locales.test.ts` coverage for new `t()` keys, with en/ar parity and no empty strings (SC-008).
-- [ ] T069 Run everything and fix until green:
+- [X] T066 [P] Update `server/tests/dental/registry.test.ts` (and any `ENTITY_TYPES` expectation) for `treatment_plan`, `treatment_phase` and `planned_procedure`. Optionally add the new routes to the `CONTRACT` list of `server/tests/architecture/auth-matrix.test.ts`.
+- [X] T067 [P] Add a performance case to `server/tests/treatment-plans/plans.test.ts`: a plan with 5 phases × 10 items; `GET /treatment-plans/:id` answers within 2000 ms using one aggregate query (SC-007).
+- [X] T068 [P] Add a server locale parity check for the new keys (`server/tests/locales/parity.test.ts` passes). Add client `test/locales.test.ts` coverage for new `t()` keys, with en/ar parity and no empty strings (SC-008).
+- [X] T069 Run everything and fix until green:
   - Server: `npm test`, `npm run lint`, `npm run build`.
   - Client: `npm test`, `npm run lint`, `npm run build` (tokens/design-system/gallery guards included).
-- [ ] T070 Validate [quickstart.md](./quickstart.md) manual scenarios 1–9 against a dev database (`prisma:deploy` + `seed`). Record anything the owner must test manually.
-- [ ] T071 Docs (constitution II, CLAUDE.md feature checklist):
+- [X] T070 Validate [quickstart.md](./quickstart.md) manual scenarios 1–9 against a dev database (`prisma:deploy` + `seed`). Record anything the owner must test manually.
+- [X] T071 Docs (constitution II, CLAUDE.md feature checklist):
   - Tick `phases.md` lines 63–66 honestly (⚠ note if anything is partial).
   - Add the 011 row, verification results, manual checks and feature-log entry to `docs/status-report.md`. Record SC-001 (3-minute build and present) as a manual owner check. Under §5 *Known limitations*, record that patient, encounter and plan numbers use per-organisation counters over globally unique columns and would collide once a second organisation exists (research R9).
   - Mark 011 implemented in `specs/README.md`.
   - Update the `CLAUDE.md` project-structure block (new `treatment-plan` module, `shared/{planned-work,money}.ts`, clinical-hooks v2, `components/treatment-plans/`, pages, api file, migration list).
   - Set `spec.md` status to implemented.
-- [ ] T072 Commit in Conventional Commits groups:
+- [X] T072 Commit in Conventional Commits groups:
   - `docs(011)` for the spec, plan and v1.3 amendment, if not yet committed.
   - `feat(server)` for the schema/migration and module.
   - `feat(server)` for the hooks v2 and dental/timeline integration.
