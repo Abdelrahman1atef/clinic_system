@@ -1,9 +1,11 @@
 import request from 'supertest';
+import { randomUUID } from 'crypto';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, bearer, SeededContext } from '../setup/auth';
 import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SYSTEM_ROLE_SLUGS } from '../../src/config/permissions';
 import type { SystemRoleSlug } from '../../src/config/permissions';
+import { storage, documentKey } from '../../src/shared/storage';
 
 /**
  * SC-001 / SC-004: every system role is driven against every guarded route and must match the
@@ -12,7 +14,7 @@ import type { SystemRoleSlug } from '../../src/config/permissions';
 interface GuardedRoute {
   method: 'get' | 'post' | 'put' | 'delete';
   path: (ctx: MatrixCtx) => string;
-  permission: `${string}:${string}`;
+  permission: `${string}:${string}` | `${string}:${string}`[];
   body?: (ctx: SeededContext) => Record<string, unknown>;
 }
 
@@ -20,6 +22,7 @@ type MatrixCtx = SeededContext & {
   patientId: string; customRoleId: string; encounterId: string; diagnosisId: string; procedureId: string;
   dentalChartId: string; toothId: string; conditionId: string;
   serviceId: string; planId: string; phaseId: string; itemId: string; presentedPlanId: string;
+  documentId: string;
 };
 
 const ROUTES: GuardedRoute[] = [
@@ -89,13 +92,22 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/cancel`, permission: 'treatment_plans:write', body: () => ({ reason: 'matrix probe cleanup' }) },
   { method: 'delete', path: (c) => `/api/v1/planned-procedures/${(c as MatrixCtx).itemId}`, permission: 'treatment_plans:write' },
   { method: 'delete', path: (c) => `/api/v1/treatment-phases/${(c as MatrixCtx).phaseId}`, permission: 'treatment_plans:write' },
+  // 012-documents contracts/endpoints.md § RBAC replay additions
+  { method: 'post', path: () => '/api/v1/documents/upload', permission: 'documents:upload', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, category: 'other' }) },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/documents`, permission: 'documents:read' },
+  { method: 'get', path: (c) => `/api/v1/documents/${(c as MatrixCtx).documentId}`, permission: 'documents:read' },
+  { method: 'get', path: (c) => `/api/v1/documents/${(c as MatrixCtx).documentId}/download`, permission: 'documents:read' },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
 
+let documentsByRole: Record<SystemRoleSlug, { activeId: string; archivedId: string; deleteId: string }>;
+let matrixTokens: Record<SystemRoleSlug, string>;
+
 describe('spec §20 permission matrix', () => {
   let ctx: MatrixCtx;
   const tokens = {} as Record<SystemRoleSlug, string>;
+  matrixTokens = tokens;
 
   beforeAll(async () => {
     await resetDb();
@@ -104,9 +116,12 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '' };
+    const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
-      tokens[slug] = (await createUserWithRoles(app, ctx, [slug])).token;
+      const created = await createUserWithRoles(app, ctx, [slug]);
+      tokens[slug] = created.token;
+      userIds[slug] = created.userId;
     }
     // Spec §9 rule 8 / research R3: every replay fixture must be a provider, or the providers-only
     // gate would mask the matrix cell before the permission check runs (the dedicated 403 cases for
@@ -159,6 +174,59 @@ describe('spec §20 permission matrix', () => {
       data: { treatment_phase_id: presentedPhase.id, service_id: service.id, name: 'Presented item', estimated_price: 80, discount: 0, final_price: 80, sort_order: 1 },
     });
     ctx.presentedPlanId = presentedPlan.id;
+
+    // 012-documents (T063) — one shared public document, uploaded by the seeded owner, for the
+    // read/detail/download probes (read-permission cells don't depend on who uploaded it).
+    const documentId = randomUUID();
+    const key = documentKey({ organizationId: ctx.organizationId, patientId: patient.id, documentId, ext: '.pdf' });
+    await storage().put(key, Buffer.from('%PDF-1.4 matrix probe'), 'application/pdf');
+    await prisma.document.create({
+      data: {
+        id: documentId, branch_id: ctx.branchId, patient_id: patient.id, uploaded_by: ctx.userId,
+        file_name: 'matrix.pdf', file_path: key, file_size: 20, mime_type: 'application/pdf', category: 'other',
+      },
+    });
+    ctx.documentId = documentId;
+
+    // One active + one archived document per role, uploaded by that role's own user, so the
+    // uploader-or-approver rule never masks the grant-level matrix cell for PUT/DELETE/restore.
+    const perRoleDocs = {} as Record<SystemRoleSlug, { activeId: string; archivedId: string; deleteId: string }>;
+    for (const slug of SYSTEM_ROLE_SLUGS) {
+      const activeId = randomUUID();
+      const activeKey = documentKey({ organizationId: ctx.organizationId, patientId: patient.id, documentId: activeId, ext: '.pdf' });
+      await storage().put(activeKey, Buffer.from(`%PDF-1.4 ${slug} active`), 'application/pdf');
+      await prisma.document.create({
+        data: {
+          id: activeId, branch_id: ctx.branchId, patient_id: patient.id, uploaded_by: userIds[slug],
+          file_name: `${slug}-active.pdf`, file_path: activeKey, file_size: 20, mime_type: 'application/pdf', category: 'other',
+        },
+      });
+
+      const archivedId = randomUUID();
+      const archivedKey = documentKey({ organizationId: ctx.organizationId, patientId: patient.id, documentId: archivedId, ext: '.pdf' });
+      await storage().put(archivedKey, Buffer.from(`%PDF-1.4 ${slug} archived`), 'application/pdf');
+      await prisma.document.create({
+        data: {
+          id: archivedId, branch_id: ctx.branchId, patient_id: patient.id, uploaded_by: userIds[slug],
+          file_name: `${slug}-archived.pdf`, file_path: archivedKey, file_size: 20, mime_type: 'application/pdf', category: 'other',
+          archived_at: new Date(), archived_by: userIds[slug],
+        },
+      });
+
+      // A third document per role, untouched by the PUT probe, so the DELETE probe archives a
+      // document that is still active regardless of test execution order.
+      const deleteId = randomUUID();
+      const deleteKey = documentKey({ organizationId: ctx.organizationId, patientId: patient.id, documentId: deleteId, ext: '.pdf' });
+      await storage().put(deleteKey, Buffer.from(`%PDF-1.4 ${slug} delete`), 'application/pdf');
+      await prisma.document.create({
+        data: {
+          id: deleteId, branch_id: ctx.branchId, patient_id: patient.id, uploaded_by: userIds[slug],
+          file_name: `${slug}-delete.pdf`, file_path: deleteKey, file_size: 20, mime_type: 'application/pdf', category: 'other',
+        },
+      });
+      perRoleDocs[slug] = { activeId, archivedId, deleteId };
+    }
+    documentsByRole = perRoleDocs;
   });
   afterAll(disconnectDb);
 
@@ -184,7 +252,8 @@ describe('spec §20 permission matrix', () => {
 
   describe.each(SYSTEM_ROLE_SLUGS)('as %s', (slug) => {
     it.each(ordered.map((r) => [r.method.toUpperCase(), r.permission, r] as const))('%s needing %s', async (_m, permission, route) => {
-      const allowed = grants(slug).has(permission);
+      const required = Array.isArray(permission) ? permission : [permission];
+      const allowed = required.every((p) => grants(slug).has(p));
       const req = request(app)[route.method](route.path(ctx)).set(bearer(tokens[slug]));
       const res = route.body ? await req.send(route.body(ctx)) : await req;
       if (allowed) {
@@ -193,6 +262,52 @@ describe('spec §20 permission matrix', () => {
       } else {
         expect(res.status).toBe(403);
         expect(res.body.status).toBe('error');
+      }
+    });
+  });
+});
+
+/**
+ * 012-documents (T063) — PUT/restore/DELETE need `documents:read` + `documents:upload` *and* the
+ * uploader-or-approver rule; each role probes its own upload so the ownership check never masks
+ * the grant-level cell. Expected: owner/admin/doctor/assistant pass; receptionist and accountant
+ * refused (receptionist holds only `documents:upload`, never both).
+ */
+describe('spec §20 permission matrix — document ownership routes (PUT/DELETE/restore)', () => {
+  describe.each(SYSTEM_ROLE_SLUGS)('as %s', (slug) => {
+    const required: `${string}:${string}`[] = ['documents:read', 'documents:upload'];
+    const allowed = required.every((p) => grants(slug).has(p));
+
+    it('PUT /documents/:id', async () => {
+      const { activeId } = documentsByRole[slug];
+      const res = await request(app).put(`/api/v1/documents/${activeId}`).set(bearer(matrixTokens[slug])).send({ title: 'probe' });
+      if (allowed) {
+        expect(res.status).not.toBe(403);
+        expect(res.status).toBeLessThan(500);
+      } else {
+        expect(res.status).toBe(403);
+      }
+    });
+
+    it('POST /documents/:id/restore', async () => {
+      const { archivedId } = documentsByRole[slug];
+      const res = await request(app).post(`/api/v1/documents/${archivedId}/restore`).set(bearer(matrixTokens[slug]));
+      if (allowed) {
+        expect(res.status).not.toBe(403);
+        expect(res.status).toBeLessThan(500);
+      } else {
+        expect(res.status).toBe(403);
+      }
+    });
+
+    it('DELETE /documents/:id', async () => {
+      const { deleteId } = documentsByRole[slug];
+      const res = await request(app).delete(`/api/v1/documents/${deleteId}`).set(bearer(matrixTokens[slug]));
+      if (allowed) {
+        expect(res.status).not.toBe(403);
+        expect(res.status).toBeLessThan(500);
+      } else {
+        expect(res.status).toBe(403);
       }
     });
   });

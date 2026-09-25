@@ -1,0 +1,41 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { TeethPicker } from '../../../components/documents/TeethPicker';
+
+describe('<TeethPicker>', () => {
+  it('renders 32 permanent toggles in chart order', () => {
+    render(<TeethPicker value={[]} onChange={() => undefined} name="teeth" />);
+    const buttons = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') !== null);
+    expect(buttons.length).toBe(32);
+  });
+
+  it('toggling calls onChange with a sorted, unique list', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<TeethPicker value={[3]} onChange={onChange} name="teeth" />);
+    await user.click(screen.getByRole('button', { name: '1' }));
+    expect(onChange).toHaveBeenCalledWith([1, 3]);
+  });
+
+  it('the deciduous toggle reveals 51–85', async () => {
+    const user = userEvent.setup();
+    render(<TeethPicker value={[]} onChange={() => undefined} name="teeth" />);
+    expect(screen.queryByRole('button', { name: 'A' })).toBeNull();
+    await user.click(screen.getByRole('checkbox'));
+    expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
+  });
+
+  it('labels follow labelMode (Universal 14 vs FDI 24)', () => {
+    const { rerender } = render(<TeethPicker value={[]} onChange={() => undefined} name="teeth" labelMode="universal" />);
+    expect(screen.getByRole('button', { name: '14' })).toBeInTheDocument();
+    rerender(<TeethPicker value={[]} onChange={() => undefined} name="teeth" labelMode="fdi" />);
+    expect(screen.getByRole('button', { name: '24' })).toBeInTheDocument();
+  });
+
+  it('aria-pressed reflects the value', () => {
+    render(<TeethPicker value={[7]} onChange={() => undefined} name="teeth" />);
+    expect(screen.getByRole('button', { name: '7' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '8' })).toHaveAttribute('aria-pressed', 'false');
+  });
+});

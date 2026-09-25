@@ -1,4 +1,5 @@
 import path from 'path';
+import os from 'os';
 import dotenv from 'dotenv';
 
 /**
@@ -8,6 +9,11 @@ import dotenv from 'dotenv';
  */
 dotenv.config({ path: path.resolve(__dirname, '../../.env.test'), override: true });
 process.env.NODE_ENV = 'test';
+
+// 012-documents: keep test uploads out of the development UPLOAD_DIR.
+if (!process.env.UPLOAD_DIR) {
+  process.env.UPLOAD_DIR = path.join(os.tmpdir(), 'clinic-system-test-uploads');
+}
 
 export const assertTestDatabase = (url: string | undefined): string => {
   if (!url) {

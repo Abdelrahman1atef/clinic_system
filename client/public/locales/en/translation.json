@@ -141,6 +141,7 @@
       "hide_closed": "Hide completed/cancelled ({{count}})"
     },
     "type_treatment_plan": "Treatment plan",
+    "type_document": "Document",
     "open": "Open"
   },
   "appointments": {
@@ -653,6 +654,11 @@
       "title": "Treatment plans",
       "no_plans": "No active plans.",
       "new_from_visit": "New treatment plan"
+    },
+    "documents": {
+      "title": "Documents",
+      "empty": "No documents for this visit.",
+      "upload": "Upload"
     }
   },
   "dental": {
@@ -873,6 +879,11 @@
         "submit": "Add",
         "added_toast": "Planned procedure added for {{count}} teeth"
       }
+    },
+    "tooth_documents": {
+      "title": "X-rays & photos",
+      "empty": "No X-rays or photos tagged to this tooth.",
+      "upload": "Upload X-ray or photo"
     }
   },
   "timeline": {
@@ -886,7 +897,8 @@
     "audit_logout": "Signed out",
     "audit_export": "Record exported",
     "audit_print": "Record printed",
-    "treatment_plan": "Treatment plan {{number}} - {{title}}"
+    "treatment_plan": "Treatment plan {{number}} - {{title}}",
+    "document": "Document uploaded: {{title}}"
   },
   "treatment_plans": {
     "title": "Treatment plans",
@@ -1006,6 +1018,95 @@
       "accepted": "Treatment plan accepted",
       "cancelled": "Treatment plan cancelled",
       "amended": "Treatment plan amended"
+    }
+  },
+  "ui": {
+    "file_picker": {
+      "choose": "Choose files",
+      "drop_here": "or drop files here",
+      "selected_one": "{{count}} file selected",
+      "selected_other": "{{count}} files selected"
+    }
+  },
+  "documents": {
+    "title": "Documents",
+    "upload": "Upload",
+    "upload_only_note": "You can upload documents but not view them.",
+    "empty": "No documents yet.",
+    "no_access": "You do not have access to documents.",
+    "filters": {
+      "category": "Category",
+      "all_categories": "All categories",
+      "show_archived": "Show archived"
+    },
+    "categories": {
+      "xray": "X-ray",
+      "lab_report": "Lab report",
+      "prescription": "Prescription",
+      "consent_form": "Consent form",
+      "photo": "Photo",
+      "scan": "Scan",
+      "other": "Other"
+    },
+    "columns": {
+      "category": "Category",
+      "name": "Name",
+      "type": "Type",
+      "size": "Size",
+      "date": "Date",
+      "uploaded_by": "Uploaded by",
+      "teeth": "Teeth"
+    },
+    "not_previewable": "This file type cannot be previewed. Download it to view.",
+    "viewer": {
+      "title": "Document",
+      "category": "Category",
+      "file_name": "File name",
+      "size": "Size",
+      "uploaded": "Uploaded {{date}} by {{name}}",
+      "visit": "Visit",
+      "teeth": "Teeth",
+      "no_teeth": "None",
+      "private": "Private",
+      "archived": "Archived"
+    },
+    "actions": {
+      "upload": "Upload",
+      "download": "Download",
+      "edit": "Edit",
+      "archive": "Archive",
+      "restore": "Restore",
+      "retry_failed": "Retry failed",
+      "done": "Done",
+      "cancel": "Cancel"
+    },
+    "confirm_archive": "Archive this document? It will be hidden from the default list but can still be downloaded and restored.",
+    "confirm_restore": "Restore this document?",
+    "results": {
+      "success": "Uploaded",
+      "failed": "Failed"
+    },
+    "private_field": "Private",
+    "private_hint": "Only providers and administrators can see private documents.",
+    "errors": {
+      "too_large": "File is larger than 20 MB",
+      "unsupported": "Unsupported file type",
+      "max_files": "You can upload up to 20 files at a time"
+    },
+    "upload_dialog": {
+      "title": "Upload documents",
+      "category": "Category",
+      "description": "Description",
+      "file_title": "Title",
+      "visit": "Visit",
+      "no_visit": "No visit",
+      "private": "Private"
+    },
+    "edit_dialog": {
+      "title": "Edit document"
+    },
+    "teeth_picker": {
+      "deciduous": "Deciduous"
     }
   }
 }

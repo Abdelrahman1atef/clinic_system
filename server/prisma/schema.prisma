@@ -240,6 +240,17 @@ enum AcknowledgmentMethod {
   signed
 }
 
+/// Spec §16 Module 12 — Document.category
+enum DocumentCategory {
+  xray
+  lab_report
+  prescription
+  consent_form
+  photo
+  scan
+  other
+}
+
 /// Spec §17 AuditLog.action
 enum AuditAction {
   create
@@ -312,6 +323,7 @@ model Branch {
   waitlist_entries   WaitlistEntry[]
   encounters         Encounter[]
   treatment_plans    TreatmentPlan[]
+  documents          Document[]
 
   @@unique([organization_id, code])
   @@map("branches")
@@ -349,6 +361,8 @@ model User {
   procedures         Procedure[]
   treatment_plans          TreatmentPlan[]    @relation("TreatmentPlanProvider")
   planned_procedures       PlannedProcedure[] @relation("PlannedProcedureProvider")
+  documents_uploaded       Document[]         @relation("DocumentUploadedBy")
+  documents_archived       Document[]         @relation("DocumentArchivedBy")
 
   @@map("users")
 }
@@ -531,6 +545,7 @@ model Patient {
   procedures       Procedure[]
   dental_chart     DentalChart?
   treatment_plans  TreatmentPlan[]
+  documents        Document[]
 
   @@index([branch_id, status])
   @@index([phone])
@@ -660,6 +675,7 @@ model Encounter {
   procedures       Procedure[]
   tooth_conditions ToothCondition[]
   treatment_plans  TreatmentPlan[]
+  documents        Document[]
 
   @@index([patient_id, encounter_date])
   @@index([branch_id, encounter_date])
@@ -948,4 +964,36 @@ model PlannedProcedure {
 
   @@index([treatment_phase_id, sort_order])
   @@map("planned_procedures")
+}
+
+/// Spec §16 Module 12 (v1.4)
+model Document {
+  id            String           @id @default(uuid()) @db.Uuid
+  branch_id     String           @db.Uuid
+  patient_id    String           @db.Uuid
+  encounter_id  String?          @db.Uuid
+  uploaded_by   String           @db.Uuid
+  file_name     String           @db.VarChar(255)
+  file_path     String           @db.VarChar(500)
+  file_size     Int
+  mime_type     String           @db.VarChar(100)
+  category      DocumentCategory
+  title         String?          @db.VarChar(255)
+  description   String?          @db.Text
+  tooth_numbers Int[]            @default([])
+  is_private    Boolean          @default(false)
+  archived_at   DateTime?
+  archived_by   String?          @db.Uuid
+  created_at    DateTime         @default(now())
+  updated_at    DateTime         @updatedAt
+
+  branch    Branch     @relation(fields: [branch_id], references: [id])
+  patient   Patient    @relation(fields: [patient_id], references: [id])
+  encounter Encounter? @relation(fields: [encounter_id], references: [id])
+  uploader  User       @relation("DocumentUploadedBy", fields: [uploaded_by], references: [id])
+  archiver  User?      @relation("DocumentArchivedBy", fields: [archived_by], references: [id])
+
+  @@index([patient_id, created_at])
+  @@index([encounter_id])
+  @@map("documents")
 }

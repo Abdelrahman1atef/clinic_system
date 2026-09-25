@@ -1,4 +1,7 @@
 import { Request, Response } from 'express';
+import type { Readable } from 'stream';
+import { PREVIEWABLE_MIME } from '../shared/file-signature';
+import { logger } from '../config/logger';
 
 /**
  * The single response envelope used by every endpoint and middleware.
@@ -54,4 +57,39 @@ export const errorResponse = <E = unknown>(
     error: errorDetails,
   };
   return res.status(status).json(body);
+};
+
+/**
+ * Serves a stored file (research R10). The only place outside a JSON envelope allowed to touch
+ * `res` — `tests/architecture/envelope.test.ts` keeps every other `res.*` call confined here.
+ */
+export const fileResponse = (
+  res: Response,
+  opts: {
+    stream: Readable;
+    size: number;
+    mimeType: string;
+    fileName: string;
+    inline?: boolean;
+  }
+) => {
+  const { stream, size, mimeType, fileName, inline } = opts;
+  const asciiFallback = fileName.replace(/[^\x20-\x7E]/g, '_').replace(/"/g, '');
+  const disposition = inline && PREVIEWABLE_MIME.includes(mimeType) ? 'inline' : 'attachment';
+
+  res.setHeader('Content-Type', mimeType);
+  res.setHeader('Content-Length', size);
+  res.setHeader(
+    'Content-Disposition',
+    `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`
+  );
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Security-Policy', 'sandbox');
+
+  stream.on('error', (err) => {
+    logger.error('document file stream error', { error: (err as Error).message });
+    res.destroy(err);
+  });
+  stream.pipe(res);
 };

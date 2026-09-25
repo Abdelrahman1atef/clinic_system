@@ -1,0 +1,244 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import * as documentsApi from '../../api/documents';
+import * as encountersApi from '../../api/encounters';
+import { isApiError } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../hooks/usePermissions';
+import { canSeePrivate, precheck, ACCEPT, MAX_FILES, TOOTH_CATEGORIES } from './documents';
+import { TeethPicker } from './TeethPicker';
+import type { LabelMode } from '../dental/teeth';
+import { Alert, Button, Checkbox, FilePicker, Input, Modal, Select, Textarea } from '../ui';
+
+export interface DocumentUploadDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onUploaded: (docs: documentsApi.DocumentDto[]) => void;
+  patientId: string;
+  encounterId?: string;
+  defaultCategory?: documentsApi.DocumentCategory;
+  defaultTeeth?: number[];
+  labelMode?: LabelMode;
+}
+
+interface FileRow {
+  file: File;
+  title: string;
+  status: 'pending' | 'uploading' | 'success' | 'error';
+  error?: string;
+  progress: number;
+}
+
+const CONCURRENCY = 2;
+
+export function DocumentUploadDialog({
+  open,
+  onClose,
+  onUploaded,
+  patientId,
+  encounterId,
+  defaultCategory,
+  defaultTeeth,
+  labelMode,
+}: DocumentUploadDialogProps) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  const [rows, setRows] = useState<FileRow[]>([]);
+  const [category, setCategory] = useState<documentsApi.DocumentCategory>(defaultCategory ?? 'other');
+  const [description, setDescription] = useState('');
+  const [teeth, setTeeth] = useState<number[]>(defaultTeeth ?? []);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [visitId, setVisitId] = useState('');
+  const [visits, setVisits] = useState<encountersApi.EncounterListItem[]>([]);
+  const [listError, setListError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const showVisitPicker = !encounterId && can('encounters', 'read');
+
+  useEffect(() => {
+    if (!open) return;
+    setRows([]);
+    setCategory(defaultCategory ?? 'other');
+    setDescription('');
+    setTeeth(defaultTeeth ?? []);
+    setIsPrivate(false);
+    setVisitId('');
+    setListError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !showVisitPicker) return;
+    encountersApi
+      .list({ patient_id: patientId })
+      .then((res) => setVisits(res.items.filter((e) => e.status !== 'cancelled')))
+      .catch(() => setVisits([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, showVisitPicker, patientId]);
+
+  const showTeeth = TOOTH_CATEGORIES.includes(category);
+  const seePrivate = canSeePrivate(user);
+
+  const addFiles = (files: File[]) => {
+    setListError(null);
+    if (rows.length + files.length > MAX_FILES) {
+      setListError(t('documents.errors.max_files'));
+      return;
+    }
+    const added: FileRow[] = files.map((file) => {
+      const err = precheck(file);
+      return {
+        file,
+        title: '',
+        status: err ? 'error' : 'pending',
+        error: err ? t(`documents.errors.${err}`) : undefined,
+        progress: 0,
+      };
+    });
+    setRows((prev) => [...prev, ...added]);
+  };
+
+  const updateRow = (index: number, patch: Partial<FileRow>) =>
+    setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+
+  const uploadOne = async (index: number, row: FileRow) => {
+    updateRow(index, { status: 'uploading', progress: 0, error: undefined });
+    const form = new FormData();
+    form.append('file', row.file, row.file.name);
+    form.append('patient_id', patientId);
+    form.append('category', category);
+    if (row.title) form.append('title', row.title);
+    if (description) form.append('description', description);
+    const effectiveEncounterId = encounterId ?? (visitId || undefined);
+    if (effectiveEncounterId) form.append('encounter_id', effectiveEncounterId);
+    if (isPrivate) form.append('is_private', 'true');
+    for (const n of teeth) form.append('tooth_numbers', String(n));
+
+    try {
+      const dto = await documentsApi.upload(form, (fraction) => updateRow(index, { progress: fraction }));
+      updateRow(index, { status: 'success', progress: 1 });
+      return dto;
+    } catch (err) {
+      updateRow(index, { status: 'error', error: isApiError(err) ? err.message : t('errors.unexpected') });
+      return null;
+    }
+  };
+
+  const runQueue = async (indices: number[]) => {
+    setSubmitting(true);
+    const results: documentsApi.DocumentDto[] = [];
+    const queue = [...indices];
+    const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
+      while (queue.length > 0) {
+        const idx = queue.shift();
+        if (idx === undefined) return;
+        const dto = await uploadOne(idx, rows[idx]);
+        if (dto) results.push(dto);
+      }
+    });
+    await Promise.all(workers);
+    setSubmitting(false);
+    return results;
+  };
+
+  const handleUpload = async () => {
+    const pendingIndices = rows.map((r, i) => [r, i] as const).filter(([r]) => r.status === 'pending').map(([, i]) => i);
+    if (pendingIndices.length === 0) return;
+    const results = await runQueue(pendingIndices);
+    if (results.length > 0) onUploaded(results);
+  };
+
+  const handleRetry = async () => {
+    const failedIndices = rows.map((r, i) => [r, i] as const).filter(([r]) => r.status === 'error' && !r.error?.startsWith('documents.errors')).map(([, i]) => i);
+    if (failedIndices.length === 0) return;
+    const results = await runQueue(failedIndices);
+    if (results.length > 0) onUploaded(results);
+  };
+
+  const hasFailed = rows.some((r) => r.status === 'error');
+  const allDone = rows.length > 0 && rows.every((r) => r.status === 'success' || r.status === 'error');
+
+  return (
+    <Modal open={open} onClose={onClose} title={t('documents.upload_dialog.title')} size="lg">
+      <div className="flex flex-col gap-ds-4">
+        {listError && <Alert variant="error">{listError}</Alert>}
+        <FilePicker name="document-files" accept={ACCEPT} multiple onFiles={addFiles} />
+
+        {rows.length > 0 && (
+          <ul className="flex flex-col gap-ds-2">
+            {rows.map((row, i) => (
+              <li key={i} className="flex items-center gap-ds-3 border-b border-border pb-ds-2">
+                <span className="min-w-0 flex-1 truncate text-sm">{row.file.name}</span>
+                <Input
+                  name={`title-${i}`}
+                  placeholder={t('documents.upload_dialog.file_title')}
+                  value={row.title}
+                  disabled={row.status !== 'pending'}
+                  onChange={(e) => updateRow(i, { title: e.target.value })}
+                />
+                {row.status === 'success' && <span data-testid={`result-${i}`}>{t('documents.results.success')}</span>}
+                {row.status === 'error' && (
+                  <span data-testid={`result-${i}`} className="text-danger">
+                    {row.error ?? t('documents.results.failed')}
+                  </span>
+                )}
+                {row.status === 'uploading' && <span>{Math.round(row.progress * 100)}%</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <Select
+          name="category"
+          label={t('documents.upload_dialog.category')}
+          required
+          value={category}
+          onChange={(e) => setCategory(e.target.value as documentsApi.DocumentCategory)}
+          options={documentsApi.DOCUMENT_CATEGORIES.map((c) => ({ value: c, label: t(`documents.categories.${c}`) }))}
+        />
+        <Textarea
+          name="description"
+          label={t('documents.upload_dialog.description')}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+        {showTeeth && <TeethPicker name="teeth" value={teeth} onChange={setTeeth} labelMode={labelMode} />}
+        {showVisitPicker && (
+          <Select
+            name="visit"
+            label={t('documents.upload_dialog.visit')}
+            value={visitId}
+            onChange={(e) => setVisitId(e.target.value)}
+            placeholder={t('documents.upload_dialog.no_visit')}
+            options={visits.map((v) => ({ value: v.id, label: v.encounter_number }))}
+          />
+        )}
+        {seePrivate && (
+          <Checkbox
+            label={t('documents.upload_dialog.private')}
+            checked={isPrivate}
+            onChange={(e) => setIsPrivate(e.target.checked)}
+          />
+        )}
+
+        <div className="flex justify-end gap-ds-2">
+          {hasFailed && (
+            <Button type="button" variant="secondary" onClick={handleRetry} disabled={submitting}>
+              {t('documents.actions.retry_failed')}
+            </Button>
+          )}
+          {allDone ? (
+            <Button type="button" variant="primary" onClick={onClose}>
+              {t('documents.actions.done')}
+            </Button>
+          ) : (
+            <Button type="button" variant="primary" onClick={handleUpload} disabled={submitting || rows.every((r) => r.status !== 'pending')}>
+              {t('documents.actions.upload')}
+            </Button>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}

@@ -12,6 +12,7 @@ import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlansCard';
+import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import {
   Alert, Badge, Button, Card, Checkbox, DetailCard, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
   TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
@@ -411,6 +412,10 @@ export default function Encounter() {
           </Card>
 
           {canReadPlans && <EncounterPlansCard plans={plans} />}
+
+          {(can('documents', 'read') || can('documents', 'upload')) && (
+            <EncounterDocumentsCard patientId={encounter.patient.id} encounterId={encounter.id} encounterStatus={encounter.status} />
+          )}
         </div>
       </div>
 

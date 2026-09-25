@@ -9,6 +9,8 @@ import { usePermissions } from '../hooks/usePermissions';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PatientPlansSection } from '../components/treatment-plans/PatientPlansSection';
+import { PatientDocumentsSection } from '../components/documents/PatientDocumentsSection';
+import { DocumentViewer } from '../components/documents/DocumentViewer';
 import {
   Alert,
   Avatar,
@@ -53,6 +55,7 @@ const STATUS_NAMESPACE: Record<string, string> = {
   encounter: 'encounters.statuses',
   treatment_plan: 'treatment_plan.status',
   audit: 'audit.actions',
+  document: 'documents.categories',
 };
 
 const statusLabel = (t: (key: string, options?: Record<string, unknown>) => string, type: string, status: string) => {
@@ -69,6 +72,7 @@ export default function PatientProfile() {
   const [startingVisit, setStartingVisit] = useState(false);
   const [visitError, setVisitError] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
+  const [documentViewerId, setDocumentViewerId] = useState<string | null>(null);
   const [timeline, setTimelineData] = useState<patientsApi.Timeline | null>(null);
   const [balance, setBalance] = useState<patientsApi.Balance | null>(null);
   const [typeFilter, setTypeFilter] = useState('');
@@ -271,6 +275,10 @@ export default function PatientProfile() {
                           <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/treatment-plans/${item.ref!.id}`)}>
                             {t('patient_profile.open')}
                           </Button>
+                        ) : item.type === 'document' && item.ref ? (
+                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => setDocumentViewerId(item.ref!.id)}>
+                            {t('patient_profile.open')}
+                          </Button>
                         ) : (
                           item.description && <span>{item.description}</span>
                         )}
@@ -298,6 +306,18 @@ export default function PatientProfile() {
           <DentalChartSection patientId={patient.id} allowPlan />
         </div>
       )}
+
+      {(can('documents', 'read') || can('documents', 'upload')) && (
+        <div className="mt-ds-6">
+          <PatientDocumentsSection patientId={patient.id} onChanged={() => loadTimeline(typeFilter || undefined)} />
+        </div>
+      )}
+
+      <DocumentViewer
+        documentId={documentViewerId}
+        onClose={() => setDocumentViewerId(null)}
+        onChanged={() => loadTimeline(typeFilter || undefined)}
+      />
 
       <PlanFormDialog
         open={planDialogOpen}

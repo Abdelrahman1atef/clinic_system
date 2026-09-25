@@ -24,3 +24,4 @@ export { Timeline, TimelineItem, type TimelineItemProps, type TimelineMarker } f
 export { DetailCard, DetailRow, type DetailCardProps, type DetailRowProps } from './DetailCard';
 export { ToastProvider, useToast, type ToastOptions, type ToastVariant, MAX_TOASTS, DEFAULT_TOAST_DURATION } from './Toast';
 export { EmptyState, Skeleton, type EmptyStateProps, type SkeletonProps } from './EmptyState';
+export { FilePicker, type FilePickerProps } from './FilePicker';

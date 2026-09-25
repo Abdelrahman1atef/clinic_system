@@ -62,7 +62,10 @@ export const getTimeline = async (req: Request, res: Response) => {
   const permissionSet = new Set(permissionService.permissionKeys(permissions ?? []));
   return successResponse(
     res,
-    await patientService.patientTimeline(req.params.id as string, currentUser(req).organization_id, types, q.take ?? 50, permissionSet),
+    await patientService.patientTimeline(req.params.id as string, currentUser(req).organization_id, types, q.take ?? 50, permissionSet, {
+      id: currentUser(req).id,
+      permissions: permissionSet,
+    }),
   );
 };
 

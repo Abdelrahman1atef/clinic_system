@@ -1,0 +1,87 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { renderPage } from '../../render';
+import { adminUser, doctorUser } from '../../mocks/api';
+import { ToothDocumentsCard } from '../../../components/documents/ToothDocumentsCard';
+import * as documentsApi from '../../../api/documents';
+
+vi.mock('../../../api/documents', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/documents')>();
+  return { ...actual, list: vi.fn(), get: vi.fn(), upload: vi.fn() };
+});
+
+const noDocsUser = { ...doctorUser, roles: ['accountant'], permissions: ['patients:read', 'dental_chart:read'] };
+
+const doc = (over: Partial<documentsApi.DocumentDto> = {}): documentsApi.DocumentDto => ({
+  id: 'd1',
+  patient_id: 'p1',
+  branch_id: 'b1',
+  encounter_id: null,
+  uploaded_by: 'u1',
+  file_name: 'xray.jpg',
+  file_size: 2048,
+  mime_type: 'image/jpeg',
+  category: 'xray',
+  title: null,
+  description: null,
+  tooth_numbers: [14],
+  is_private: false,
+  archived_at: null,
+  archived_by: null,
+  created_at: new Date('2026-02-01').toISOString(),
+  updated_at: new Date('2026-02-01').toISOString(),
+  uploader: { id: 'u1', first_name: 'Admin', last_name: 'User', first_name_ar: null, last_name_ar: null },
+  archiver: null,
+  encounter: null,
+  previewable: true,
+  ...over,
+});
+
+describe('<ToothDocumentsCard>', () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it('lists the tooth\'s documents for readers, calling list with tooth', async () => {
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [doc()], total: 1, skip: 0, take: 20 });
+
+    renderPage(<ToothDocumentsCard patientId="p1" toothNumber={14} labelMode="universal" />, { user: adminUser });
+
+    await waitFor(() =>
+      expect(documentsApi.list).toHaveBeenCalledWith('p1', expect.objectContaining({ tooth: 14 }))
+    );
+    expect(screen.getByText('xray.jpg')).toBeInTheDocument();
+  });
+
+  it('Upload X-ray or photo opens the dialog pre-set to category xray and the selected tooth', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(documentsApi.upload).mockImplementation(async (form: FormData) => doc({ file_name: (form.get('file') as File).name }));
+
+    renderPage(<ToothDocumentsCard patientId="p1" toothNumber={14} labelMode="universal" />, { user: adminUser });
+
+    await waitFor(() => expect(documentsApi.list).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: 'Upload X-ray or photo' }));
+
+    const dialog = screen.getByRole('dialog');
+    const categorySelect = within(dialog).getByLabelText(/^Category/) as HTMLSelectElement;
+    expect(categorySelect.value).toBe('xray');
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['x'], 'photo.jpg', { type: 'image/jpeg' });
+    await user.upload(input, file);
+    await user.click(within(dialog).getByRole('button', { name: 'Upload' }));
+
+    await waitFor(() => expect(documentsApi.upload).toHaveBeenCalledTimes(1));
+    const sentForm = vi.mocked(documentsApi.upload).mock.calls[0][0] as FormData;
+    expect(sentForm.getAll('tooth_numbers')).toEqual(['14']);
+  });
+
+  it('hidden without documents grants', () => {
+    const { container } = renderPage(
+      <ToothDocumentsCard patientId="p1" toothNumber={14} labelMode="universal" />,
+      { user: noDocsUser }
+    );
+    expect(container.textContent).toBe('');
+    expect(documentsApi.list).not.toHaveBeenCalled();
+  });
+});

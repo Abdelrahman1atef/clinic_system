@@ -168,7 +168,17 @@ api.interceptors.response.use(
       }
     }
     if (error.response) {
-      const body = error.response.data;
+      let body = error.response.data as ErrorEnvelope | undefined;
+      // 012-documents research R16: a failed blob download (responseType: 'blob') still carries the
+      // JSON error envelope, just wrapped in a Blob — unwrap it so the message is translated.
+      if (typeof Blob !== 'undefined' && body instanceof Blob && (body as Blob).type.includes('json')) {
+        try {
+          const text = await (body as Blob).text();
+          body = JSON.parse(text) as ErrorEnvelope;
+        } catch {
+          body = undefined;
+        }
+      }
       const message = body?.message || i18n.t('errors.unexpected');
       return Promise.reject(new ApiError(error.response.status, message, toFieldErrors(body?.error)));
     }

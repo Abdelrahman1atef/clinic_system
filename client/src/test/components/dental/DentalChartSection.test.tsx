@@ -7,8 +7,13 @@ import { ToastProvider } from '../../../components/ui/Toast';
 import { renderPage } from '../../render';
 import { adminUser } from '../../mocks/api';
 import { adultTeeth, conditionFor, workFor } from './fixtures';
+import * as documentsApi from '../../../api/documents';
 
 vi.mock('../../../api/dental');
+vi.mock('../../../api/documents', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/documents')>();
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn() };
+});
 
 const CHART: dentalApi.DentalChart = { id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' };
 const writer = { ...adminUser, roles: ['doctor'], permissions: [...adminUser.permissions, 'dental_chart:read', 'dental_chart:write'] };
@@ -21,6 +26,9 @@ const renderSection = async (teeth: dentalApi.Tooth[], user = writer) => {
   vi.mocked(dentalApi.getChart).mockResolvedValue(CHART);
   vi.mocked(dentalApi.listTeeth).mockResolvedValue(teeth);
   vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+  if (vi.mocked(documentsApi.list).mock.calls.length === 0 && !vi.mocked(documentsApi.list).getMockImplementation()) {
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+  }
   renderPage(<ToastProvider><DentalChartSection patientId="p1" encounterId="e1" /></ToastProvider>, { user });
   await screen.findByTestId('odontogram');
 };
@@ -195,5 +203,62 @@ describe('<DentalChartSection> — amendment B', () => {
     const history = (await screen.findByText('Porcelain crown')).closest('tr')!;
     expect(within(history).getByText('Crown')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Kind' })).toBeInTheDocument();
+  });
+});
+
+describe('<DentalChartSection> — tooth documents (012 US6)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(dentalApi.getChart).mockReset();
+    vi.mocked(dentalApi.listTeeth).mockReset();
+    vi.mocked(documentsApi.list).mockReset();
+  });
+
+  it('shows the tooth documents card with one tooth selected and calls list with the tooth number', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.list).mockResolvedValue({
+      items: [{
+        id: 'd1', patient_id: 'p1', branch_id: 'b1', encounter_id: null, uploaded_by: 'u1',
+        file_name: 'xray.jpg', file_size: 2048, mime_type: 'image/jpeg', category: 'xray',
+        title: null, description: null, tooth_numbers: [3], is_private: false,
+        archived_at: null, archived_by: null,
+        created_at: new Date('2026-02-01').toISOString(), updated_at: new Date('2026-02-01').toISOString(),
+        uploader: { id: 'u1', first_name: 'Admin', last_name: 'User', first_name_ar: null, last_name_ar: null },
+        archiver: null, encounter: null, previewable: true,
+      }],
+      total: 1, skip: 0, take: 20,
+    });
+    await renderSection(adultTeeth());
+
+    await user.click(toothButton(3));
+
+    expect(await screen.findByText('X-rays & photos')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(documentsApi.list).toHaveBeenCalledWith('p1', expect.objectContaining({ tooth: 3 }))
+    );
+    expect(await screen.findByText('xray.jpg')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload X-ray or photo' })).toBeInTheDocument();
+  });
+
+  it('is absent when several teeth are selected', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    await renderSection(adultTeeth());
+
+    await user.click(screen.getByRole('button', { name: 'Upper' }));
+    expect(screen.getByTestId('selection-card')).toBeInTheDocument();
+    expect(screen.queryByText('X-rays & photos')).not.toBeInTheDocument();
+  });
+
+  it('is absent without documents grants', async () => {
+    const user = userEvent.setup();
+    const noDocs = { ...writer, permissions: ['dental_chart:read', 'dental_chart:write'] };
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    await renderSection(adultTeeth(), noDocs);
+
+    await user.click(toothButton(3));
+
+    expect(screen.queryByText('X-rays & photos')).not.toBeInTheDocument();
+    expect(documentsApi.list).not.toHaveBeenCalled();
   });
 });

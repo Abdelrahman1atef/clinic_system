@@ -40,7 +40,7 @@ export const auditLog = (req: AuthRequest, res: Response, next: NextFunction) =>
         plan.action === 'login' || plan.action === 'logout'
           ? actor.id
           : plan.id ?? (typeof data?.id === 'string' ? data.id : actor.id);
-      const changes = plan.action === 'update' ? auditService.diff(auditService.sanitize(snapshot), auditService.sanitize(data)) : null;
+      const changes = plan.needsBefore ? auditService.diff(auditService.sanitize(snapshot), auditService.sanitize(data)) : null;
 
       void auditService.record({
         organization_id: actor.organization_id,

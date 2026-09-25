@@ -54,5 +54,34 @@ export const requirePermission = (resource: string, action: string) => {
   };
 };
 
+/**
+ * Multi-grant gate (research R7, 012-documents): checks several `resource:action` pairs with one
+ * `effectivePermissions` lookup. All pairs must be held; `req.permission` carries the first pair's
+ * resolved grant. Same 401/403 semantics as `requirePermission`.
+ */
+export const requirePermissions = (...pairs: [resource: string, action: string][]) => {
+  return async (req: PermissionRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return errorResponse(res, 401, 'errors.unauthorized');
+    }
+    const permissions = await permissionService.effectivePermissions(req.user.id);
+    if (!permissions) {
+      return errorResponse(res, 401, 'errors.account_inactive');
+    }
+    let first: ResolvedPermission | undefined;
+    for (const [resource, action] of pairs) {
+      const grant = permissions.find((p) => p.resource === resource && p.action === action);
+      if (!grant) {
+        return errorResponse(res, 403, 'errors.forbidden');
+      }
+      if (!first) {
+        first = { resource, action, scope: grant.scope };
+      }
+    }
+    req.permission = first;
+    return next();
+  };
+};
+
 /** Narrow helper for controllers: the permission the gate resolved (routes always run `requirePermission` first). */
 export const resolvedPermission = (req: PermissionRequest): ResolvedPermission | undefined => req.permission;
