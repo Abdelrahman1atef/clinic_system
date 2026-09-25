@@ -6,7 +6,7 @@ import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import * as c from './treatment-plan.controller';
 import {
-  validateAcceptPlan, validateCancelPlan, validateCompleteItem, validateCreateItem, validateCreatePhase,
+  validateAcceptPlan, validateBulkItems, validateCancelPlan, validateCompleteItem, validateCreateItem, validateCreatePhase,
   validateCreatePlan, validateListPlans, validatePatientPlans, validatePlanId, validateUpdateItem,
   validateUpdatePhase, validateUpdatePlan,
 } from './treatment-plan.validator';
@@ -30,6 +30,7 @@ planRoutes.put('/:id', requirePermission('treatment_plans', 'write'), validateUp
 planRoutes.post('/:id/present', requirePermission('treatment_plans', 'write'), validatePlanId, validateRequest, c.presentPlan);
 planRoutes.post('/:id/accept', requirePermission('treatment_plans', 'write'), validateAcceptPlan, validateRequest, c.acceptPlan);
 planRoutes.post('/:id/cancel', requirePermission('treatment_plans', 'write'), validateCancelPlan, validateRequest, c.cancelPlan);
+planRoutes.post('/:id/amend', requirePermission('treatment_plans', 'write'), validatePlanId, validateRequest, c.amendPlan);
 planRoutes.post('/:id/phases', requirePermission('treatment_plans', 'write'), validateCreatePhase, validateRequest, c.addPhase);
 
 export const phaseRoutes = Router();
@@ -37,6 +38,7 @@ phaseRoutes.use(authenticate);
 
 phaseRoutes.put('/:id', requirePermission('treatment_plans', 'write'), validateUpdatePhase, validateRequest, c.updatePhase);
 phaseRoutes.delete('/:id', requirePermission('treatment_plans', 'write'), uuidParam('id'), validateRequest, c.removePhase);
+phaseRoutes.post('/:id/procedures/bulk', requirePermission('treatment_plans', 'write'), validateBulkItems, validateRequest, c.addItemsForTeeth);
 phaseRoutes.post('/:id/procedures', requirePermission('treatment_plans', 'write'), validateCreateItem, validateRequest, c.addItem);
 
 export const plannedProcedureRoutes = Router();

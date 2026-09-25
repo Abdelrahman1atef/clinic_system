@@ -54,6 +54,11 @@ export const cancelPlan = async (req: Request, res: Response) => {
   return successResponse(res, plan, 'messages.treatment_plan_cancelled');
 };
 
+export const amendPlan = async (req: Request, res: Response) => {
+  const plan = await service.amendPlan(req.params.id as string, actorOf(req));
+  return createdResponse(res, plan, 'messages.treatment_plan_amended');
+};
+
 // ---- phases -------------------------------------------------------------------------------------
 
 export const addPhase = async (req: Request, res: Response) => {
@@ -76,6 +81,11 @@ export const removePhase = async (req: Request, res: Response) => {
 export const addItem = async (req: Request, res: Response) => {
   const item = await service.addItem(req.params.id as string, req.body, actorOf(req));
   return createdResponse(res, item, 'messages.planned_procedure_added');
+};
+
+export const addItemsForTeeth = async (req: Request, res: Response) => {
+  const { detail, count } = await service.addItemsForTeeth(req.params.id as string, req.body, actorOf(req));
+  return createdResponse(res, detail, 'messages.planned_procedures_added', { count });
 };
 
 export const updateItem = async (req: Request, res: Response) => {

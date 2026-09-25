@@ -355,13 +355,45 @@ export const presentPlan = async (id: string, actor: Actor) => {
   return serializeDetail(await loadPlan(id, actor.organization_id));
 };
 
+interface ClosureResult {
+  originalId: string;
+  cancelledItemIds: string[];
+  discountClamped: boolean;
+  outcome: 'completed' | 'cancelled';
+}
+
 /**
- * No-op hook point for the US6 closure (research R10): when this plan amends another, accepting it
- * should close the amended original in the same transaction. Replaced by T059 in Phase 8; kept as an
- * explicit call so accept's shape does not change when that lands.
+ * Spec §21 TP edge case 2 / research R10 — when this plan amends another, accepting it closes the
+ * amended original in the same transaction: an original still presented/accepted/in_progress is
+ * cancelled (no completed items) or completed (>=1 completed item), its open items cancelled first.
+ * An original already completed/cancelled (closed by something else while the amendment was pending,
+ * US6-8) is left untouched. Audit entries are written by the caller once the transaction commits.
  */
-const closeAmendedOriginal = async (_tx: Prisma.TransactionClient, _plan: PlanDetailRow): Promise<void> => {
-  // Implemented in Phase 8 (US6, T059).
+const closeAmendedOriginal = async (tx: Prisma.TransactionClient, plan: PlanDetailRow): Promise<ClosureResult | null> => {
+  if (!plan.amends_plan_id) return null;
+  const original = await repo.lockPlanForClose(tx, plan.amends_plan_id);
+  if (!original) return null;
+  const origStatus = original.status as PlanStatus;
+  if (!(['presented', 'accepted', 'in_progress'] as PlanStatus[]).includes(origStatus)) return null;
+
+  const items = original.phases.flatMap((p) => p.procedures);
+  const openItems = items.filter((i) => (OPEN_ITEM_STATUSES as readonly string[]).includes(i.status as ItemStatus));
+  for (const item of openItems) {
+    assertItemTransition(item.status as ItemStatus, 'cancelled');
+    await repo.setItemCancelled(tx, item.id);
+  }
+
+  const { discountClamped } = await repo.recompute(tx, original.id, { clampDiscount: true });
+
+  const hasCompleted = items.some((i) => i.status === 'completed');
+  const now = new Date();
+  if (hasCompleted) {
+    await repo.setPlanClosedStatus(tx, original.id, { status: 'completed', completed_at: now });
+  } else {
+    await repo.setPlanClosedStatus(tx, original.id, { status: 'cancelled', cancelled_at: now, cancel_reason: null });
+  }
+
+  return { originalId: original.id, cancelledItemIds: openItems.map((i) => i.id), discountClamped, outcome: hasCompleted ? 'completed' : 'cancelled' };
 };
 
 export const acceptPlan = async (id: string, body: Record<string, unknown>, actor: Actor) => {
@@ -371,6 +403,7 @@ export const acceptPlan = async (id: string, body: Record<string, unknown>, acto
 
   const data = pick(body, ['acknowledgment_method', 'acknowledgment_note']) as Record<string, unknown>;
 
+  let closure: ClosureResult | null = null;
   await repo.withPlanLock(id, async (tx) => {
     await repo.updatePlanFields(tx, id, {
       status: 'accepted',
@@ -378,11 +411,124 @@ export const acceptPlan = async (id: string, body: Record<string, unknown>, acto
       acknowledgment_method: data.acknowledgment_method as never,
       acknowledgment_note: (data.acknowledgment_note as string | undefined) ?? null,
     });
-    if (plan.amends_plan_id) await closeAmendedOriginal(tx, plan);
+    if (plan.amends_plan_id) closure = await closeAmendedOriginal(tx, plan);
   });
 
+  if (closure) {
+    const c: ClosureResult = closure;
+    for (const itemId of c.cancelledItemIds) {
+      await auditService.record({
+        organization_id: actor.organization_id,
+        branch_id: actor.branch_id,
+        user_id: actor.id,
+        action: 'update',
+        entity_type: 'planned_procedure',
+        entity_id: itemId,
+        description: `amend-close:${id}`,
+        changes: { status: { before: 'open', after: 'cancelled' } },
+        ip_address: null,
+        user_agent: null,
+      });
+    }
+    if (c.discountClamped) {
+      await auditService.record({
+        organization_id: actor.organization_id,
+        branch_id: actor.branch_id,
+        user_id: actor.id,
+        action: 'update',
+        entity_type: 'treatment_plan',
+        entity_id: c.originalId,
+        description: 'discount-clamped',
+        changes: null,
+        ip_address: null,
+        user_agent: null,
+      });
+    }
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'update',
+      entity_type: 'treatment_plan',
+      entity_id: c.originalId,
+      description: `amend-${c.outcome}:${id}`,
+      changes: { status: { before: 'open', after: c.outcome } },
+      ip_address: null,
+      user_agent: null,
+    });
+  }
+
   await invalidatePatient(plan.patient_id, plan.branch_id);
-  return serializeDetail(await loadPlan(id, actor.organization_id));
+  const detail = serializeDetail(await loadPlan(id, actor.organization_id));
+  return detail.superseded_items.length > 0 ? { ...detail, warnings: ['amendment_items_completed_on_original'] } : detail;
+};
+
+// ---- amendment (US6, T058) -------------------------------------------------------------------------
+
+const PENDING_AMEND_SOURCE_STATUSES: readonly PlanStatus[] = ['presented', 'accepted', 'in_progress'];
+
+export const amendPlan = async (id: string, actor: Actor) => {
+  const plan = await loadPlan(id, actor.organization_id);
+  const status = plan.status as PlanStatus;
+  if (!PENDING_AMEND_SOURCE_STATUSES.includes(status)) {
+    throw new AppError(409, 'errors.invalid_plan_transition', undefined, { from: status, to: 'draft' });
+  }
+
+  const pending = plan.amendments.find((a) => a.status !== 'cancelled' && a.accepted_at == null);
+  if (pending) throw new AppError(409, 'errors.plan_amendment_pending', undefined, { amendment_id: pending.id });
+
+  if (plan.patient.status !== 'active') throw new AppError(409, 'errors.patient_inactive');
+
+  const plan_number = await repo.nextPlanNumber(actor.organization_id);
+
+  let newPlanId = '';
+  await repo.withPlanLock(id, async (tx) => {
+    const created = await repo.createPlanTx(tx, {
+      branch_id: plan.branch_id,
+      patient_id: plan.patient.id,
+      provider_id: plan.provider.id,
+      encounter_id: plan.encounter?.id ?? null,
+      plan_number,
+      title: plan.title,
+      description: plan.description,
+      notes: plan.notes,
+      total_discount: toNumber(plan.total_discount),
+      amends_plan_id: plan.id,
+    });
+    newPlanId = created.id;
+
+    for (const phase of plan.phases) {
+      const newPhase = await repo.createPhaseTx(tx, {
+        treatment_plan_id: newPlanId,
+        phase_number: phase.phase_number,
+        name: phase.name,
+        description: phase.description,
+        sort_order: phase.sort_order,
+      });
+      const openItems = phase.procedures.filter((it) => (OPEN_ITEM_STATUSES as readonly string[]).includes(it.status as ItemStatus));
+      for (const item of openItems) {
+        await repo.createItemWithSource(tx, {
+          treatment_phase_id: newPhase.id,
+          service_id: item.service_id,
+          provider_id: item.provider_id,
+          tooth_number: item.tooth_number,
+          tooth_surfaces: item.tooth_surfaces,
+          dental_kind: item.dental_kind,
+          name: item.name,
+          estimated_price: toNumber(item.estimated_price),
+          discount: toNumber(item.discount),
+          final_price: toNumber(item.final_price),
+          notes: item.notes,
+          sort_order: item.sort_order,
+          source_planned_procedure_id: item.id,
+        });
+      }
+    }
+    await repo.recompute(tx, newPlanId, {});
+  });
+
+  await invalidatePatient(plan.patient.id, plan.branch_id);
+  return serializeDetail(await loadPlan(newPlanId, actor.organization_id));
 };
 
 export const cancelPlan = async (id: string, body: Record<string, unknown>, actor: Actor) => {
@@ -769,6 +915,77 @@ export const removeItem = async (id: string, actor: Actor) => {
 
   await invalidatePatient(plan.patient_id, plan.branch_id);
   return { id };
+};
+
+// ---- bulk tooth planning (US7, T062, FR-027) -----------------------------------------------------
+
+/** `POST /treatment-phases/:id/procedures/bulk` — one whole-tooth item per tooth from the given
+ * service, draft plans only, all-or-nothing. */
+export const addItemsForTeeth = async (phaseId: string, body: Record<string, unknown>, actor: Actor) => {
+  const phase = await loadPhase(phaseId, actor.organization_id);
+  const plan = phase.treatment_plan;
+  const status = plan.status as PlanStatus;
+  if (status !== 'draft') throw new AppError(409, 'errors.plan_not_editable', undefined, { status });
+
+  const service = await repo.findService(body.service_id as string, plan.branch_id);
+  if (!service) throw validationError([{ field: 'service_id', key: 'errors.service_not_found' }]);
+
+  const toothNumbers = (body.tooth_numbers as number[]).map(Number);
+
+  let provider_id: string | null = null;
+  if (body.provider_id) {
+    const target = await repo.findProvider(body.provider_id as string, actor.organization_id);
+    if (!target || !target.is_provider) throw validationError([{ field: 'provider_id', key: 'errors.providers_only' }]);
+    provider_id = body.provider_id as string;
+  }
+
+  const discount = body.discount !== undefined ? Number(body.discount) : 0;
+  const estimated = Number(service.price);
+  const final_price = computeFinal(estimated, discount);
+
+  const maxSort = await repo.maxItemSortOrder(phaseId);
+  let sort_order = maxSort._max.sort_order ?? 0;
+
+  const createdIds: string[] = [];
+  await repo.withPlanLock(plan.id, async (tx) => {
+    for (const tooth_number of toothNumbers) {
+      sort_order += 1;
+      const created = await repo.createItem(tx, {
+        treatment_phase_id: phaseId,
+        service_id: service.id,
+        provider_id,
+        tooth_number,
+        tooth_surfaces: [],
+        dental_kind: service.dental_kind ?? null,
+        name: service.name,
+        estimated_price: estimated,
+        discount,
+        final_price,
+        notes: (body.notes as string | undefined) ?? null,
+        sort_order,
+      });
+      createdIds.push(created.id);
+    }
+    await repo.recompute(tx, plan.id, {});
+  });
+
+  for (const itemId of createdIds) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'create',
+      entity_type: 'planned_procedure',
+      entity_id: itemId,
+      description: `bulk:${phaseId}`,
+      changes: null,
+      ip_address: null,
+      user_agent: null,
+    });
+  }
+
+  await invalidatePatient(plan.patient_id, plan.branch_id);
+  return { detail: serializeDetail(await loadPlan(plan.id, actor.organization_id)), count: createdIds.length };
 };
 
 // ---- planned work source (US5, T051, research R12) -------------------------------------------------

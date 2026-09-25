@@ -221,4 +221,30 @@ describe('treatment-plans: plans', () => {
     const denied = await request(app).get('/api/v1/treatment-plans').set(bearer(noGrant.token));
     expect(denied.status).toBe(403);
   });
+
+  // ---- performance (SC-007) ------------------------------------------------------------------------
+
+  it('answers GET /treatment-plans/:id within 2000ms for a plan with 5 phases x 10 items, in one aggregate query', async () => {
+    const plan = await request(app).post('/api/v1/treatment-plans').set(bearer(token)).send({ patient_id: patientId, title: 'Big plan' });
+    const planId = plan.body.data.id as string;
+
+    for (let p = 0; p < 5; p += 1) {
+      const phase = await request(app).post(`/api/v1/treatment-plans/${planId}/phases`).set(bearer(token)).send({ name: `Phase ${p + 1}` });
+      const phaseId = phase.body.data.id as string;
+      for (let i = 0; i < 10; i += 1) {
+        await request(app)
+          .post(`/api/v1/treatment-phases/${phaseId}/procedures`)
+          .set(bearer(token))
+          .send({ name: `Item ${p}-${i}`, estimated_price: 50 });
+      }
+    }
+
+    const started = Date.now();
+    const res = await request(app).get(`/api/v1/treatment-plans/${planId}`).set(bearer(token));
+    const elapsed = Date.now() - started;
+    expect(res.status).toBe(200);
+    expect(res.body.data.phases.length).toBe(5);
+    expect(res.body.data.phases.flatMap((p: { procedures: unknown[] }) => p.procedures).length).toBe(50);
+    expect(elapsed).toBeLessThan(2000);
+  }, 15000);
 });

@@ -162,6 +162,9 @@ export interface PlanCreateData {
 
 export const createPlan = (data: PlanCreateData) => prisma.treatmentPlan.create({ data });
 
+/** 011 US6 (T058) — creates the amendment draft inside the caller's locked transaction. */
+export const createPlanTx = (tx: Tx, data: PlanCreateData & { amends_plan_id: string }) => tx.treatmentPlan.create({ data });
+
 const PLAN_LIST_INCLUDE = {
   patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
   provider: { select: NAME_SELECT },
@@ -188,6 +191,9 @@ export interface PhaseCreateData {
 }
 
 export const createPhase = (data: PhaseCreateData) => prisma.treatmentPhase.create({ data });
+
+/** 011 US6 (T058) — copies a phase into the amendment inside the caller's locked transaction. */
+export const createPhaseTx = (tx: Tx, data: PhaseCreateData) => tx.treatmentPhase.create({ data });
 
 export const updatePhaseFields = (id: string, data: Prisma.TreatmentPhaseUncheckedUpdateInput) => prisma.treatmentPhase.update({ where: { id }, data });
 
@@ -230,6 +236,11 @@ export interface ItemCreateData {
 
 export const createItem = (tx: Tx, data: ItemCreateData) => tx.plannedProcedure.create({ data: data as Prisma.PlannedProcedureUncheckedCreateInput });
 
+/** 011 US6 (T058) — copies an open item into the amendment, recording its origin (`source_planned_procedure_id`);
+ * copies always start `planned` (no `scheduled_date`). */
+export const createItemWithSource = (tx: Tx, data: ItemCreateData & { source_planned_procedure_id: string }) =>
+  tx.plannedProcedure.create({ data: data as Prisma.PlannedProcedureUncheckedCreateInput });
+
 export const updateItemFields = (tx: Tx, id: string, data: Prisma.PlannedProcedureUncheckedUpdateInput) => tx.plannedProcedure.update({ where: { id }, data });
 
 export const softDeleteItem = (tx: Tx, id: string, when: Date) => tx.plannedProcedure.update({ where: { id }, data: { deleted_at: when } });
@@ -255,6 +266,20 @@ export const withPlanLock = <T>(planId: string, fn: (tx: Tx) => Promise<T>): Pro
     await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${planId}::uuid FOR UPDATE`;
     return fn(tx);
   });
+
+/** 011 US6 (T059) — locks and loads the amended original for closure, inside the acceptance's transaction. */
+export const lockPlanForClose = async (tx: Tx, id: string) => {
+  await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${id}::uuid FOR UPDATE`;
+  return tx.treatmentPlan.findUnique({
+    where: { id },
+    include: { phases: { where: { deleted_at: null }, include: { procedures: { where: { deleted_at: null } } } } },
+  });
+};
+
+export const setPlanClosedStatus = (tx: Tx, id: string, data: { status: 'completed' | 'cancelled'; completed_at?: Date | null; cancelled_at?: Date | null; cancel_reason?: string | null }) =>
+  tx.treatmentPlan.update({ where: { id }, data });
+
+export const setItemCancelled = (tx: Tx, id: string) => tx.plannedProcedure.update({ where: { id }, data: { status: 'cancelled' } });
 
 export interface RecomputeResult {
   before: PlanStatus;
