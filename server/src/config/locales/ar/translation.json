@@ -91,7 +91,21 @@
     "planned_procedure_not_linkable": "لا يمكن ربط هذا الإجراء المخطط له.",
     "plan_link_forbidden": "ليس لديك صلاحية لتغيير ربط خطة العلاج.",
     "procedure_not_linkable": "لا يمكن ربط هذا الإجراء.",
-    "encounter_patient_mismatch": "لا تخص هذه الزيارة هذا المريض."
+    "encounter_patient_mismatch": "لا تخص هذه الزيارة هذا المريض.",
+    "document_not_found": "المستند غير موجود",
+    "document_file_required": "اختر ملفًا لرفعه",
+    "document_single_file": "ارفع ملفًا واحدًا لكل طلب",
+    "document_too_large": "حجم الملف أكبر من {{max_mb}} ميغابايت",
+    "document_empty": "الملف فارغ",
+    "document_type_unsupported": "نوع الملف غير مدعوم — استخدم JPEG أو PNG أو PDF أو TIFF أو DICOM",
+    "document_teeth_not_allowed": "يمكن ربط الأسنان بصور الأشعة والصور فقط",
+    "document_encounter_mismatch": "لا تخص هذه الزيارة هذا المريض",
+    "document_encounter_cancelled": "لا يمكن ربط المستندات بزيارة ملغاة",
+    "document_private_forbidden": "يمكن لمقدمي الخدمة والمسؤولين فقط تغيير خصوصية المستند",
+    "document_archive_forbidden": "يمكن فقط لمن رفع هذا المستند أو لمسؤول أرشفته أو استعادته",
+    "document_archived": "هذا المستند مؤرشف",
+    "document_not_archived": "هذا المستند غير مؤرشف",
+    "document_file_unavailable": "الملف غير متاح — يرجى التواصل مع أحد المسؤولين"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -164,7 +178,11 @@
     "planned_procedures_added": "تمت إضافة {{count}} إجراءات مخططة.",
     "planned_procedure_updated": "تم تحديث الإجراء المخطط له.",
     "planned_procedure_removed": "تمت إزالة الإجراء المخطط له.",
-    "planned_procedure_completed": "تم إكمال الإجراء المخطط له."
+    "planned_procedure_completed": "تم إكمال الإجراء المخطط له.",
+    "document_uploaded": "تم رفع المستند",
+    "document_updated": "تم تحديث المستند",
+    "document_archived": "تم أرشفة المستند",
+    "document_restored": "تمت استعادة المستند"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -311,7 +329,13 @@
     "completed_date": "تاريخ الإكمال",
     "tooth_numbers": "أرقام الأسنان",
     "total_discount": "خصم الخطة",
-    "sort_order": "الترتيب"
+    "sort_order": "الترتيب",
+    "category": "الفئة",
+    "is_private": "خاص",
+    "file": "الملف"
+  },
+  "timeline": {
+    "document": "تم رفع مستند: {{title}}"
   },
   "mail": {
     "reset_subject": "إعادة تعيين كلمة المرور",

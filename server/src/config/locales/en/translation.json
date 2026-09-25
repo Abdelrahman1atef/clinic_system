@@ -91,7 +91,21 @@
     "planned_procedure_not_linkable": "This planned procedure cannot be linked.",
     "plan_link_forbidden": "You do not have permission to change the treatment-plan link.",
     "procedure_not_linkable": "This procedure cannot be linked.",
-    "encounter_patient_mismatch": "The encounter does not belong to this patient."
+    "encounter_patient_mismatch": "The encounter does not belong to this patient.",
+    "document_not_found": "Document not found",
+    "document_file_required": "Choose a file to upload",
+    "document_single_file": "Upload one file per request",
+    "document_too_large": "The file is larger than {{max_mb}} MB",
+    "document_empty": "The file is empty",
+    "document_type_unsupported": "Unsupported file type — use JPEG, PNG, PDF, TIFF or DICOM",
+    "document_teeth_not_allowed": "Teeth can only be tagged on X-rays and photos",
+    "document_encounter_mismatch": "The visit does not belong to this patient",
+    "document_encounter_cancelled": "Documents cannot be linked to a cancelled visit",
+    "document_private_forbidden": "Only providers and administrators can change a document's privacy",
+    "document_archive_forbidden": "Only the person who uploaded this document or an administrator can archive or restore it",
+    "document_archived": "This document is archived",
+    "document_not_archived": "This document is not archived",
+    "document_file_unavailable": "The file is unavailable — please contact an administrator"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -164,7 +178,11 @@
     "planned_procedures_added": "{{count}} planned procedures added.",
     "planned_procedure_updated": "Planned procedure updated.",
     "planned_procedure_removed": "Planned procedure removed.",
-    "planned_procedure_completed": "Planned procedure completed."
+    "planned_procedure_completed": "Planned procedure completed.",
+    "document_uploaded": "Document uploaded",
+    "document_updated": "Document updated",
+    "document_archived": "Document archived",
+    "document_restored": "Document restored"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -311,7 +329,13 @@
     "completed_date": "Completed date",
     "tooth_numbers": "Tooth numbers",
     "total_discount": "Plan discount",
-    "sort_order": "Order"
+    "sort_order": "Order",
+    "category": "Category",
+    "is_private": "Private",
+    "file": "File"
+  },
+  "timeline": {
+    "document": "Document uploaded: {{title}}"
   },
   "mail": {
     "reset_subject": "Reset your password",

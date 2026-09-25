@@ -141,6 +141,7 @@
       "hide_closed": "إخفاء المكتملة/الملغاة ({{count}})"
     },
     "type_treatment_plan": "خطة علاج",
+    "type_document": "مستند",
     "open": "فتح"
   },
   "appointments": {
@@ -653,6 +654,11 @@
       "title": "خطط العلاج",
       "no_plans": "لا توجد خطط نشطة.",
       "new_from_visit": "خطة علاج جديدة"
+    },
+    "documents": {
+      "title": "المستندات",
+      "empty": "لا توجد مستندات لهذه الزيارة.",
+      "upload": "رفع"
     }
   },
   "dental": {
@@ -873,6 +879,11 @@
         "submit": "إضافة",
         "added_toast": "تمت إضافة إجراء مخطط لـ {{count}} أسنان"
       }
+    },
+    "tooth_documents": {
+      "title": "الأشعة والصور",
+      "empty": "لا توجد أشعة أو صور مرتبطة بهذا السن.",
+      "upload": "رفع أشعة أو صورة"
     }
   },
   "timeline": {
@@ -886,7 +897,8 @@
     "audit_logout": "تم تسجيل الخروج",
     "audit_export": "تم تصدير السجل",
     "audit_print": "تمت طباعة السجل",
-    "treatment_plan": "خطة العلاج {{number}} - {{title}}"
+    "treatment_plan": "خطة العلاج {{number}} - {{title}}",
+    "document": "تم رفع مستند: {{title}}"
   },
   "treatment_plans": {
     "title": "خطط العلاج",
@@ -1006,6 +1018,95 @@
       "accepted": "تم قبول خطة العلاج",
       "cancelled": "تم إلغاء خطة العلاج",
       "amended": "تم تعديل خطة العلاج"
+    }
+  },
+  "ui": {
+    "file_picker": {
+      "choose": "اختر الملفات",
+      "drop_here": "أو أفلت الملفات هنا",
+      "selected_one": "تم اختيار ملف واحد",
+      "selected_other": "تم اختيار {{count}} ملفات"
+    }
+  },
+  "documents": {
+    "title": "المستندات",
+    "upload": "رفع",
+    "upload_only_note": "يمكنك رفع المستندات ولكن لا يمكنك عرضها.",
+    "empty": "لا توجد مستندات بعد.",
+    "no_access": "لا تملك صلاحية الوصول إلى المستندات.",
+    "filters": {
+      "category": "الفئة",
+      "all_categories": "جميع الفئات",
+      "show_archived": "إظهار المؤرشفة"
+    },
+    "categories": {
+      "xray": "أشعة",
+      "lab_report": "تقرير مخبري",
+      "prescription": "وصفة طبية",
+      "consent_form": "نموذج موافقة",
+      "photo": "صورة",
+      "scan": "مسح ضوئي",
+      "other": "أخرى"
+    },
+    "columns": {
+      "category": "الفئة",
+      "name": "الاسم",
+      "type": "النوع",
+      "size": "الحجم",
+      "date": "التاريخ",
+      "uploaded_by": "رفعه",
+      "teeth": "الأسنان"
+    },
+    "not_previewable": "لا يمكن معاينة هذا النوع من الملفات. قم بتنزيله لعرضه.",
+    "viewer": {
+      "title": "المستند",
+      "category": "الفئة",
+      "file_name": "اسم الملف",
+      "size": "الحجم",
+      "uploaded": "تم الرفع {{date}} بواسطة {{name}}",
+      "visit": "الزيارة",
+      "teeth": "الأسنان",
+      "no_teeth": "لا شيء",
+      "private": "خاص",
+      "archived": "مؤرشف"
+    },
+    "actions": {
+      "upload": "رفع",
+      "download": "تنزيل",
+      "edit": "تعديل",
+      "archive": "أرشفة",
+      "restore": "استعادة",
+      "retry_failed": "إعادة المحاولة للفاشلة",
+      "done": "تم",
+      "cancel": "إلغاء"
+    },
+    "confirm_archive": "أرشفة هذا المستند؟ سيتم إخفاؤه من القائمة الافتراضية مع إمكانية تنزيله واستعادته.",
+    "confirm_restore": "استعادة هذا المستند؟",
+    "results": {
+      "success": "تم الرفع",
+      "failed": "فشل"
+    },
+    "private_field": "خاص",
+    "private_hint": "يمكن فقط لمقدمي الخدمة والمسؤولين رؤية المستندات الخاصة.",
+    "errors": {
+      "too_large": "حجم الملف أكبر من 20 ميغابايت",
+      "unsupported": "نوع الملف غير مدعوم",
+      "max_files": "يمكنك رفع 20 ملفًا كحد أقصى في المرة الواحدة"
+    },
+    "upload_dialog": {
+      "title": "رفع مستندات",
+      "category": "الفئة",
+      "description": "الوصف",
+      "file_title": "العنوان",
+      "visit": "الزيارة",
+      "no_visit": "بدون زيارة",
+      "private": "خاص"
+    },
+    "edit_dialog": {
+      "title": "تعديل المستند"
+    },
+    "teeth_picker": {
+      "deciduous": "أسنان لبنية"
     }
   }
 }
