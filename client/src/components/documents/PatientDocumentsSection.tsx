@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import * as documentsApi from '../../api/documents';
+import { isApiError } from '../../api/client';
+import { usePermissions } from '../../hooks/usePermissions';
+import { formatSize } from './documents';
+import { DocumentUploadDialog } from './DocumentUploadDialog';
+import { DocumentViewer } from './DocumentViewer';
+import type { LabelMode } from '../dental/teeth';
+import {
+  Alert,
+  Badge,
+  Button,
+  DetailCard,
+  EmptyState,
+  FilterBar,
+  FilterBarItem,
+  Pagination,
+  Select,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  Toggle,
+} from '../ui';
+
+const PAGE_SIZE = 20;
+
+export interface PatientDocumentsSectionProps {
+  patientId: string;
+  labelMode?: LabelMode;
+  /** Notified after an upload, edit, archive or restore so the caller can refresh its own view (e.g. the timeline). */
+  onChanged?: () => void;
+}
+
+export function PatientDocumentsSection({ patientId, labelMode, onChanged }: PatientDocumentsSectionProps) {
+  const { t, i18n } = useTranslation();
+  const { can } = usePermissions();
+  const canRead = can('documents', 'read');
+  const canUpload = can('documents', 'upload');
+
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const [category, setCategory] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [page, setPage] = useState(1);
+  const [list, setList] = useState<documentsApi.DocumentList | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    if (!canRead) return;
+    documentsApi
+      .list(patientId, {
+        category: (category || undefined) as documentsApi.DocumentCategory | undefined,
+        archived: showArchived ? 'include' : 'exclude',
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+      })
+      .then(setList)
+      .catch((err: unknown) => setError(isApiError(err) ? err.message : null));
+  }, [canRead, patientId, category, showArchived, page]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (!canRead && !canUpload) return null;
+
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+
+  return (
+    <DetailCard title={t('documents.title')}>
+      {error && <Alert variant="error">{error}</Alert>}
+      {canUpload && (
+        <div className="mb-ds-3 flex justify-end">
+          <Button type="button" onClick={() => setUploadOpen(true)}>
+            {t('documents.upload')}
+          </Button>
+        </div>
+      )}
+
+      {!canRead && canUpload && <Alert variant="info">{t('documents.upload_only_note')}</Alert>}
+
+      {canRead && (
+        <>
+          <FilterBar>
+            <FilterBarItem>
+              <Select
+                name="documents-category"
+                label={t('documents.filters.category')}
+                placeholder={t('documents.filters.all_categories')}
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setPage(1);
+                }}
+                options={documentsApi.DOCUMENT_CATEGORIES.map((c) => ({ value: c, label: t(`documents.categories.${c}`) }))}
+              />
+            </FilterBarItem>
+            <FilterBarItem>
+              <Toggle
+                checked={showArchived}
+                onChange={(v) => {
+                  setShowArchived(v);
+                  setPage(1);
+                }}
+                label={t('documents.filters.show_archived')}
+              />
+            </FilterBarItem>
+          </FilterBar>
+
+          {list && list.items.length === 0 && <EmptyState title={t('documents.empty')} />}
+
+          {list && list.items.length > 0 && (
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>{t('documents.columns.category')}</TableHeaderCell>
+                  <TableHeaderCell>{t('documents.columns.name')}</TableHeaderCell>
+                  <TableHeaderCell>{t('documents.columns.size')}</TableHeaderCell>
+                  <TableHeaderCell>{t('documents.columns.date')}</TableHeaderCell>
+                  <TableHeaderCell>{t('documents.columns.uploaded_by')}</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {list.items.map((doc) => (
+                  <TableRow key={doc.id} className="cursor-pointer" onClick={() => setViewerId(doc.id)}>
+                    <TableCell>
+                      <Badge variant="info">{t(`documents.categories.${doc.category}`)}</Badge>
+                      {doc.is_private && <Badge variant="warning">{t('documents.viewer.private')}</Badge>}
+                      {doc.archived_at && <Badge variant="neutral">{t('documents.viewer.archived')}</Badge>}
+                    </TableCell>
+                    <TableCell>{doc.title || doc.file_name}</TableCell>
+                    <TableCell>{formatSize(doc.file_size, i18n.language)}</TableCell>
+                    <TableCell>{dateFmt(doc.created_at)}</TableCell>
+                    <TableCell>{`${doc.uploader.first_name} ${doc.uploader.last_name}`}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+
+          {list && list.total > PAGE_SIZE && (
+            <Pagination page={page} pageCount={Math.ceil(list.total / PAGE_SIZE)} onChange={setPage} />
+          )}
+        </>
+      )}
+
+      {canUpload && (
+        <DocumentUploadDialog
+          open={uploadOpen}
+          onClose={() => setUploadOpen(false)}
+          onUploaded={() => {
+            setUploadOpen(false);
+            load();
+            onChanged?.();
+          }}
+          patientId={patientId}
+          labelMode={labelMode}
+        />
+      )}
+
+      {canRead && (
+        <DocumentViewer
+          documentId={viewerId}
+          onClose={() => setViewerId(null)}
+          onChanged={() => {
+            load();
+            onChanged?.();
+          }}
+          labelMode={labelMode}
+        />
+      )}
+    </DetailCard>
+  );
+}

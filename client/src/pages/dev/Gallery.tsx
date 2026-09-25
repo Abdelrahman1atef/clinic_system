@@ -12,6 +12,7 @@ import {
   DetailCard,
   DetailRow,
   EmptyState,
+  FilePicker,
   FilterBar,
   FilterBarItem,
   FormField,
@@ -56,6 +57,7 @@ export const COMPONENTS = [
   'StatCard', 'StatsGrid', 'PageHeader', 'Table', 'TableHead', 'TableBody', 'TableRow', 'TableHeaderCell', 'TableCell',
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
+  'FilePicker',
 ] as const;
 
 const BADGES: BadgeVariant[] = ['success', 'warning', 'info', 'danger', 'primary', 'secondary', 'neutral'];
@@ -141,6 +143,10 @@ export default function Gallery() {
 
       <Section name="Textarea">
         <Textarea name="g-textarea" label={t('appointments.notes')} hint="…" />
+      </Section>
+
+      <Section name="FilePicker">
+        <FilePicker name="g-file-picker" label={t('ui.file_picker.choose')} onFiles={() => undefined} multiple />
       </Section>
 
       <Section name="Toggle">

@@ -11,6 +11,7 @@ import ChartSettingsDialog from './ChartSettingsDialog';
 import SelectionCard from './SelectionCard';
 import PlanTeethDialog from '../treatment-plans/PlanTeethDialog';
 import DentalSummary from './DentalSummary';
+import { ToothDocumentsCard } from '../documents/ToothDocumentsCard';
 import { LABEL_MODES, type LabelMode } from './teeth';
 import { REGION_FILTERS, selectRegion, type RegionFilter } from './geometry';
 import type { WorkView } from './Odontogram';
@@ -265,6 +266,12 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
             onAddCondition={() => setConditionDialog({ open: true, condition: null, bulk: false })}
             onEditCondition={(condition) => setConditionDialog({ open: true, condition, bulk: false })}
           />
+        </div>
+      )}
+
+      {selectedTooth && (can('documents', 'read') || can('documents', 'upload')) && (
+        <div className="mt-ds-5">
+          <ToothDocumentsCard patientId={patientId} toothNumber={selectedTooth.tooth_number} labelMode={labelMode} />
         </div>
       )}
 
