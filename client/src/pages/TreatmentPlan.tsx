@@ -19,6 +19,10 @@ import {
 
 const APPROVER_ROLES = new Set(['owner', 'admin']);
 
+/** Server returns scheduled/completed dates as full ISO datetimes; both the date-picker's
+ * value and the read-only display need just the date part. */
+const toDateOnly = (iso: string) => iso.slice(0, 10);
+
 /** T026 — treatment plan detail: header, totals, phases and their planned procedures. */
 export default function TreatmentPlan() {
   const { id } = useParams();
@@ -290,7 +294,7 @@ export default function TreatmentPlan() {
               >
                 <div className="md:col-span-2">
                   {phase.procedures.length === 0 ? (
-                    <EmptyState title={t('treatment_plan.no_phases')} className="py-ds-4" />
+                    <EmptyState title={t('treatment_plan.no_procedures')} className="py-ds-4" />
                   ) : (
                     <Table>
                       <TableHead>
@@ -320,7 +324,7 @@ export default function TreatmentPlan() {
                                   <Input
                                     type="date"
                                     aria-label={t('treatment_plan.dialog.scheduled_date')}
-                                    value={item.scheduled_date ?? ''}
+                                    value={item.scheduled_date ? toDateOnly(item.scheduled_date) : ''}
                                     disabled={schedulingId === item.id}
                                     onChange={(e) => setSchedule(item.id, e.target.value || null)}
                                   />
@@ -329,7 +333,7 @@ export default function TreatmentPlan() {
                                   )}
                                 </div>
                               ) : (
-                                item.scheduled_date ?? item.completed_date ?? '—'
+                                (item.scheduled_date && toDateOnly(item.scheduled_date)) ?? (item.completed_date && toDateOnly(item.completed_date)) ?? '—'
                               )}
                             </TableCell>
                             <TableCell align="end">

@@ -952,6 +952,7 @@
     "phase": "Phase",
     "phases": "Phases",
     "no_phases": "No phases yet.",
+    "no_procedures": "No procedures yet.",
     "actions": {
       "new": "New treatment plan",
       "present": "Present",

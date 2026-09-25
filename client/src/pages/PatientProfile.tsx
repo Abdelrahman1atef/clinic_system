@@ -48,6 +48,18 @@ const markerFor = (status: string): TimelineMarker => {
 
 const badgeVariant = (marker: TimelineMarker) => (marker === 'danger' ? 'danger' : marker === 'success' ? 'success' : marker === 'warning' ? 'warning' : 'info');
 
+const STATUS_NAMESPACE: Record<string, string> = {
+  appointment: 'appointments.statuses',
+  encounter: 'encounters.statuses',
+  treatment_plan: 'treatment_plan.status',
+  audit: 'audit.actions',
+};
+
+const statusLabel = (t: (key: string, options?: Record<string, unknown>) => string, type: string, status: string) => {
+  const namespace = STATUS_NAMESPACE[type];
+  return namespace ? t(`${namespace}.${status}`, { defaultValue: status }) : status;
+};
+
 export default function PatientProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -263,7 +275,7 @@ export default function PatientProfile() {
                           item.description && <span>{item.description}</span>
                         )}
                         <Badge className="ms-ds-2" variant={badgeVariant(marker)}>
-                          {item.status}
+                          {statusLabel(t, item.type, item.status)}
                         </Badge>
                       </TimelineItem>
                     );
