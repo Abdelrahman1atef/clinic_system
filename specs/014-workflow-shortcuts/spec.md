@@ -293,9 +293,9 @@ to Chair 5 in 8 steps. In the provider schedule, set Sunday, then *Copy to other
 
 **Shared (§3)**
 
-- **FR-001** (P2): The design system MUST provide one choice control for 2–7 options (single choice, optional
-  "none" state, keyboard operable, RTL-mirrored, token-styled, in the gallery) and every choice in User Story 2
-  MUST use it.
+- **FR-001** (P2): The design system MUST provide a single-choice control for 2–7 options (optional "none" state,
+  keyboard operable, RTL-mirrored, token-styled, in the gallery) and a toggle chip for independent on/off filters;
+  every choice in User Story 2 MUST use one of them.
 - **FR-002** (S001-1, 6 → 5): After a save returns field errors, the first invalid field MUST receive focus and be
   scrolled into view, on every form that shows field errors.
 
@@ -432,5 +432,7 @@ to Chair 5 in 8 steps. In the provider schedule, set Sunday, then *Copy to other
 - Tooth status saves on click with no confirmation step (clarified); the previous status is one click away and every
   change is audited.
 - *Record* opens the procedure form (it does not record silently) so the price, tooth and surfaces are confirmed.
-- Chips replace dropdowns only where the options are fixed and 2–7 long; long or data-driven lists stay dropdowns.
+- Chips replace dropdowns where the options are fixed and 2–7 long, plus the short data-driven lists the audit names
+  (role pills, timeline types), which wrap onto more lines when needed; other long or data-driven lists stay
+  dropdowns.
 - The step counts and start screens are the audit's; recounts use its method.
