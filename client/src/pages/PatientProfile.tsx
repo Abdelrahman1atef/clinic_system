@@ -16,7 +16,7 @@ import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PatientPlansSection } from '../components/treatment-plans/PatientPlansSection';
 import { PatientDocumentsSection } from '../components/documents/PatientDocumentsSection';
 import { DocumentViewer } from '../components/documents/DocumentViewer';
-import { DocumentsRefreshContext } from '../components/documents/DocumentsRefresh';
+import { DocumentsRefreshContext } from '../components/documents/documents-refresh';
 import {
   Alert,
   Avatar,

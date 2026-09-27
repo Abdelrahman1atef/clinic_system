@@ -5,7 +5,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { DocumentUploadDialog } from './DocumentUploadDialog';
 import { DocumentViewer } from './DocumentViewer';
 import type { LabelMode } from '../dental/teeth';
-import { useDocumentsRefresh } from './DocumentsRefresh';
+import { useDocumentsRefresh } from './documents-refresh';
 import { Badge, Button, Card, EmptyState } from '../ui';
 
 export interface ToothDocumentsCardProps {

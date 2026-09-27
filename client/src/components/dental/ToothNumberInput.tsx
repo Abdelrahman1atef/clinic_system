@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { Input } from '../ui';
@@ -33,10 +33,12 @@ export default function ToothNumberInput({ value, onChange, name = 'tooth_number
   const [touched, setTouched] = useState(false);
 
   // Keep the text in step with the value set from outside (a picked planned item, an edit) and with the notation.
-  useEffect(() => {
-    // Unchanged when the text already names this tooth — or, with no value, while the user is mid-way through typing.
-    setText((current) => (parseToothLabel(current, mode) === value ? current : labelOf(value, mode)));
-  }, [value, mode]);
+  // Unchanged when the text already names this tooth — or, with no value, while the user is mid-way through typing.
+  const [synced, setSynced] = useState({ value, mode });
+  if (synced.value !== value || synced.mode !== mode) {
+    setSynced({ value, mode });
+    if (parseToothLabel(text, mode) !== value) setText(labelOf(value, mode));
+  }
 
   const parsed = parseToothLabel(text, mode);
   const invalid = text.trim() !== '' && parsed == null;

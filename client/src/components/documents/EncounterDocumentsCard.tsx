@@ -4,7 +4,7 @@ import * as documentsApi from '../../api/documents';
 import { usePermissions } from '../../hooks/usePermissions';
 import { DocumentUploadDialog } from './DocumentUploadDialog';
 import { DocumentViewer } from './DocumentViewer';
-import { useDocumentsRefresh } from './DocumentsRefresh';
+import { useDocumentsRefresh } from './documents-refresh';
 import { Button, Card, EmptyState } from '../ui';
 
 export interface EncounterDocumentsCardProps {

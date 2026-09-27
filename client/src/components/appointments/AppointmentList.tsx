@@ -46,6 +46,7 @@ export default function AppointmentList({ startDate, providers, rooms, lockedPro
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const patientId = patient?.id;
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -56,7 +57,7 @@ export default function AppointmentList({ startDate, providers, rooms, lockedPro
           provider_id: lockedProviderId ?? (providerId || undefined),
           room_id: roomId || undefined,
           status: status || undefined,
-          patient_id: patient?.id,
+          patient_id: patientId,
           skip: (page - 1) * TAKE,
           take: TAKE,
         })
@@ -67,7 +68,7 @@ export default function AppointmentList({ startDate, providers, rooms, lockedPro
     } finally {
       setLoading(false);
     }
-  }, [from, to, lockedProviderId, providerId, roomId, status, patient?.id, page, t]);
+  }, [from, to, lockedProviderId, providerId, roomId, status, patientId, page, t]);
 
   useEffect(() => {
     void load();

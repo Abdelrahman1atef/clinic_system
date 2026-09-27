@@ -4,7 +4,7 @@ import * as documentsApi from '../../api/documents';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
 import { fileTypeLabel, formatSize, formatTeeth } from './documents';
-import { useDocumentsRefresh } from './DocumentsRefresh';
+import { useDocumentsRefresh } from './documents-refresh';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { DocumentUploadDialog } from './DocumentUploadDialog';
 import { DocumentViewer } from './DocumentViewer';
