@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { switchLanguage } from '../../setup';
 import { renderPage } from '../../render';
 import { adminUser, receptionistUser } from '../../mocks/api';
 import { DocumentViewer } from '../../../components/documents/DocumentViewer';
@@ -150,5 +152,36 @@ describe('<DocumentViewer>', () => {
     expect(await screen.findByText('Document archived')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Restore' }));
     expect(await screen.findByText('Document restored')).toBeInTheDocument();
+  });
+
+  // ---- 014 US5 (S012-5) — Previous / Next through the list ---------------------------------------------
+  const openAt = async (id: string, onNavigate = vi.fn()) => {
+    vi.mocked(documentsApi.get).mockResolvedValue(baseDoc({ id, mime_type: 'application/dicom', file_name: `${id}.dcm` }));
+    renderPage(<DocumentViewer documentId={id} siblings={['d1', 'd2', 'd3']} onNavigate={onNavigate} onClose={() => undefined} />, { user: adminUser });
+    await screen.findByText(`${id}.dcm`);
+    return onNavigate;
+  };
+
+  it('moves to the next and previous document with the buttons and the arrow keys', async () => {
+    const onNavigate = await openAt('d2');
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(onNavigate).toHaveBeenLastCalledWith('d3');
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(onNavigate).toHaveBeenLastCalledWith('d1');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onNavigate).toHaveBeenLastCalledWith('d3');
+  });
+
+  it('stops at the ends of the list', async () => {
+    await openAt('d1');
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+
+  it('mirrors the arrow keys in Arabic', async () => {
+    await switchLanguage('ar');
+    const onNavigate = await openAt('d2');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onNavigate).toHaveBeenLastCalledWith('d1');
   });
 });

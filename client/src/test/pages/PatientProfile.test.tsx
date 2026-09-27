@@ -434,4 +434,20 @@ describe('<PatientProfile>', () => {
     expect(timelineHeading.compareDocumentPosition(billed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('01/09/2026')).toBeInTheDocument();
   });
+
+  it('opens the upload dialog with the files picked from the Upload document quick action (014 S012-1)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await screen.findByRole('button', { name: 'Upload document' });
+    await userEvent.upload(screen.getByTestId('profile-upload-document-input'), new File(['x'], 'bitewing.jpg', { type: 'image/jpeg' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('bitewing.jpg')).toBeInTheDocument();
+  });
+
+  it('offers no Upload document without upload access', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: { ...adminUser, permissions: adminUser.permissions.filter((p) => p !== 'documents:upload') } });
+    await screen.findByText('Sara Ali');
+    expect(screen.queryByRole('button', { name: 'Upload document' })).toBeNull();
+  });
 });

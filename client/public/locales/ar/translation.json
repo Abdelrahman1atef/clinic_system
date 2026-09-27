@@ -159,7 +159,8 @@
     "section_plans": "الخطط",
     "section_chart": "المخطط",
     "section_documents": "المستندات",
-    "section_timeline": "السجل الزمني"
+    "section_timeline": "السجل الزمني",
+    "upload_document": "رفع مستند"
   },
   "appointments": {
     "title": "المواعيد",
@@ -1175,7 +1176,9 @@
       "restore": "استعادة",
       "retry_failed": "إعادة المحاولة للفاشلة",
       "done": "تم",
-      "cancel": "إلغاء"
+      "cancel": "إلغاء",
+      "previous": "السابق",
+      "next": "التالي"
     },
     "confirm_archive": "أرشفة هذا المستند؟ سيتم إخفاؤه من القائمة الافتراضية مع إمكانية تنزيله واستعادته.",
     "confirm_restore": "استعادة هذا المستند؟",

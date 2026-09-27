@@ -8,7 +8,7 @@ import * as documentsApi from '../../../api/documents';
 
 vi.mock('../../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/documents')>();
-  return { ...actual, list: vi.fn(), get: vi.fn() };
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), update: vi.fn() };
 });
 
 const noDocsUser = { ...doctorUser, roles: ['accountant'], permissions: ['patients:read'] };
@@ -128,5 +128,29 @@ describe('<PatientDocumentsSection>', () => {
     expect(screen.getByRole('columnheader', { name: 'Teeth' })).toBeInTheDocument();
     expect(screen.getByText('PDF')).toBeInTheDocument();
     expect(screen.getByText('16, 26')).toBeInTheDocument();
+  });
+
+  // ---- 014 US5 (S012-4, S012-7) — act on the row ------------------------------------------------------
+  it('downloads from the row without opening the viewer', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [doc({ id: 'd7', title: 'Panoramic' })], total: 1, skip: 0, take: 20 });
+    vi.mocked(documentsApi.fetchFile).mockResolvedValue(new Blob(['x']));
+    renderPage(<PatientDocumentsSection patientId="p1" />, { user: adminUser });
+    await userEvent.click(await screen.findByRole('button', { name: 'Download: Panoramic' }));
+    await waitFor(() => expect(documentsApi.fetchFile).toHaveBeenCalledWith('d7', {}));
+    expect(documentsApi.get).not.toHaveBeenCalled();
+  });
+
+  it('opens Edit from the row for active documents only', async () => {
+    vi.mocked(documentsApi.list).mockResolvedValue({
+      items: [doc({ id: 'd7', title: 'Panoramic' }), doc({ id: 'd8', title: 'Old scan', archived_at: '2026-01-01T00:00:00.000Z' })],
+      total: 2, skip: 0, take: 20,
+    });
+    renderPage(<PatientDocumentsSection patientId="p1" />, { user: adminUser });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit: Panoramic' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit: Old scan' })).toBeNull();
+    expect(documentsApi.get).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,8 @@ import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PatientPlansSection } from '../components/treatment-plans/PatientPlansSection';
 import { PatientDocumentsSection } from '../components/documents/PatientDocumentsSection';
+import { DocumentUploadDialog } from '../components/documents/DocumentUploadDialog';
+import { ACCEPT } from '../components/documents/documents';
 import { DocumentViewer } from '../components/documents/DocumentViewer';
 import { DocumentsRefreshContext } from '../components/documents/documents-refresh';
 import ProfileSectionBar, { type ProfileSection } from '../components/patients/ProfileSectionBar';
@@ -24,6 +26,7 @@ import {
   Badge,
   Button,
   DetailCard,
+  FileTrigger,
   DetailRow,
   EmptyState,
   PageHeader,
@@ -83,6 +86,8 @@ export default function PatientProfile() {
   const [visitError, setVisitError] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [documentViewerId, setDocumentViewerId] = useState<string | null>(null);
+  // 014 P5 (S012-1): *Upload document* opens the file picker straight away.
+  const [uploadFiles, setUploadFiles] = useState<File[] | null>(null);
   // 013 B012-7: every documents view on this profile shares one change signal (the timeline reloads on it too).
   const [documentsVersion, setDocumentsVersion] = useState(0);
   const bumpDocuments = useCallback(() => setDocumentsVersion((v) => v + 1), []);
@@ -303,6 +308,12 @@ export default function PatientProfile() {
                   )}
                 </>
               )}
+              {can('documents', 'upload') && (
+                <FileTrigger name="profile-upload-document" variant="secondary" size="md" accept={ACCEPT} multiple onFiles={setUploadFiles}>
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                  {t('patient_profile.upload_document')}
+                </FileTrigger>
+              )}
               {can('treatment_plans', 'write') && (
                 <Button variant="secondary" onClick={() => setPlanDialogOpen(true)}>
                   <ClipboardList className="h-4 w-4" aria-hidden="true" />
@@ -396,6 +407,16 @@ export default function PatientProfile() {
         <StatCard label={t('patient_profile.total_paid')} value={balance ? money(balance.total_paid) : '—'} icon={<Wallet />} iconVariant="green" />
         <StatCard label={t('patient_profile.outstanding')} value={balance ? money(balance.outstanding) : '—'} icon={<Wallet />} iconVariant="amber" />
       </StatsGrid>
+
+      {can('documents', 'upload') && (
+        <DocumentUploadDialog
+          open={uploadFiles !== null}
+          initialFiles={uploadFiles ?? undefined}
+          onClose={() => setUploadFiles(null)}
+          onUploaded={bumpDocuments}
+          patientId={patient.id}
+        />
+      )}
 
       <DocumentViewer
         documentId={documentViewerId}

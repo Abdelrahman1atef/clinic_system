@@ -159,7 +159,8 @@
     "section_plans": "Plans",
     "section_chart": "Chart",
     "section_documents": "Documents",
-    "section_timeline": "Timeline"
+    "section_timeline": "Timeline",
+    "upload_document": "Upload document"
   },
   "appointments": {
     "title": "Appointments",
@@ -1175,7 +1176,9 @@
       "restore": "Restore",
       "retry_failed": "Retry failed",
       "done": "Done",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "previous": "Previous",
+      "next": "Next"
     },
     "confirm_archive": "Archive this document? It will be hidden from the default list but can still be downloaded and restored.",
     "confirm_restore": "Restore this document?",

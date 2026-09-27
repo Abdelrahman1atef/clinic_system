@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { useState } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TeethPicker } from '../../../components/documents/TeethPicker';
@@ -44,5 +45,33 @@ describe('<TeethPicker>', () => {
     hydratePreferences({ tooth_label_mode: 'fdi' });
     render(<TeethPicker value={[]} onChange={() => undefined} name="teeth" />);
     expect(screen.getByRole('button', { name: '26' })).toBeInTheDocument();
+  });
+
+  it('adds every tooth between two clicks with Shift (014 S012-1)', async () => {
+    const Harness = () => {
+      const [teeth, setTeeth] = useState<number[]>([]);
+      return (
+        <>
+          <TeethPicker value={teeth} onChange={setTeeth} name="teeth" labelMode="universal" />
+          <p data-testid="chosen">{teeth.join(',')}</p>
+        </>
+      );
+    };
+    render(<Harness />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '13' }));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('button', { name: '15' }));
+    await user.keyboard('{/Shift}');
+    expect(screen.getByTestId('chosen')).toHaveTextContent('13,14,15');
+  });
+
+  it('selects just the tooth when Shift is held without a previous click', async () => {
+    const onChange = vi.fn();
+    render(<TeethPicker value={[]} onChange={onChange} name="teeth" labelMode="universal" />);
+    const user = userEvent.setup();
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('button', { name: '14' }));
+    expect(onChange).toHaveBeenCalledWith([14]);
   });
 });

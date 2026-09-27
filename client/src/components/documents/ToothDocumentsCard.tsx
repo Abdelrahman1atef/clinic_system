@@ -6,7 +6,8 @@ import { DocumentUploadDialog } from './DocumentUploadDialog';
 import { DocumentViewer } from './DocumentViewer';
 import type { LabelMode } from '../dental/teeth';
 import { useDocumentsRefresh } from './documents-refresh';
-import { Badge, Button, Card, EmptyState } from '../ui';
+import { ACCEPT } from './documents';
+import { Badge, Button, Card, EmptyState, FileTrigger } from '../ui';
 
 export interface ToothDocumentsCardProps {
   patientId: string;
@@ -24,7 +25,8 @@ export function ToothDocumentsCard({ patientId, toothNumber, labelMode, encounte
   const canUpload = can('documents', 'upload');
 
   const [items, setItems] = useState<documentsApi.DocumentDto[]>([]);
-  const [uploadOpen, setUploadOpen] = useState(false);
+  // 014 P5 (S012-13): the upload button opens the file picker; the dialog opens with the chosen files.
+  const [upload, setUpload] = useState<{ open: boolean; files?: File[] }>({ open: false });
   const [viewerId, setViewerId] = useState<string | null>(null);
   const { version, bump } = useDocumentsRefresh();
 
@@ -42,14 +44,6 @@ export function ToothDocumentsCard({ patientId, toothNumber, labelMode, encounte
   return (
     <Card title={t('dental.tooth_documents.title')}>
       <div className="md:col-span-2 flex flex-col gap-ds-3">
-        {canUpload && (
-          <div className="flex justify-end">
-            <Button type="button" size="sm" onClick={() => setUploadOpen(true)}>
-              {t('dental.tooth_documents.upload')}
-            </Button>
-          </div>
-        )}
-
         {canRead && items.length === 0 && <EmptyState title={t('dental.tooth_documents.empty')} className="py-ds-4" />}
 
         {canRead && items.length > 0 && (
@@ -70,12 +64,21 @@ export function ToothDocumentsCard({ patientId, toothNumber, labelMode, encounte
             ))}
           </ul>
         )}
+
+        {canUpload && (
+          <div className="flex justify-end">
+            <FileTrigger name="tooth-documents-upload" size="sm" variant="primary" accept={ACCEPT} multiple onFiles={(files) => setUpload({ open: true, files })}>
+              {t('dental.tooth_documents.upload')}
+            </FileTrigger>
+          </div>
+        )}
       </div>
 
       {canUpload && (
         <DocumentUploadDialog
-          open={uploadOpen}
-          onClose={() => setUploadOpen(false)}
+          open={upload.open}
+          initialFiles={upload.files}
+          onClose={() => setUpload({ open: false })}
           onUploaded={() => {
             // 013 B012-1: refresh only — the dialog closes itself once every file has succeeded.
             bump();

@@ -57,7 +57,7 @@ describe('<ToothDocumentsCard>', () => {
     expect(screen.getByText('xray.jpg')).toBeInTheDocument();
   });
 
-  it('Upload X-ray or photo opens the dialog pre-set to category xray and the selected tooth', async () => {
+  it('Upload X-ray or photo opens the picker, then the dialog pre-set to xray, the tooth and the chosen file (014 S012-13)', async () => {
     const user = userEvent.setup();
     vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(documentsApi.upload).mockImplementation(async (form: FormData) => doc({ file_name: (form.get('file') as File).name }));
@@ -65,14 +65,13 @@ describe('<ToothDocumentsCard>', () => {
     renderPage(<ToothDocumentsCard patientId="p1" toothNumber={14} labelMode="universal" />, { user: adminUser });
 
     await waitFor(() => expect(documentsApi.list).toHaveBeenCalled());
-    await user.click(screen.getByRole('button', { name: 'Upload X-ray or photo' }));
-
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByRole('radio', { name: 'X-ray' })).toHaveAttribute('aria-checked', 'true');
-
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(screen.getByRole('button', { name: 'Upload X-ray or photo' })).toBeInTheDocument();
     const file = new File(['x'], 'photo.jpg', { type: 'image/jpeg' });
-    await user.upload(input, file);
+    await user.upload(screen.getByTestId('tooth-documents-upload-input'), file);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('radio', { name: 'X-ray' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(dialog).getByText('photo.jpg')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Upload' }));
 
     await waitFor(() => expect(documentsApi.upload).toHaveBeenCalledTimes(1));
@@ -94,12 +93,20 @@ describe('<ToothDocumentsCard>', () => {
     vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(documentsApi.upload).mockResolvedValue(doc({ id: 'dnew' }));
     renderPage(<ToothDocumentsCard patientId="p1" toothNumber={14} encounterId="e1" />, { user: adminUser });
-    await user.click(await screen.findByRole('button', { name: 'Upload X-ray or photo' }));
+    await screen.findByRole('button', { name: 'Upload X-ray or photo' });
+    await user.upload(screen.getByTestId('tooth-documents-upload-input'), new File(['x'], 'x.jpg', { type: 'image/jpeg' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByLabelText('Visit')).toBeNull();
-    await user.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'x.jpg', { type: 'image/jpeg' }));
     await user.click(within(dialog).getByRole('button', { name: 'Upload' }));
     await waitFor(() => expect(documentsApi.upload).toHaveBeenCalled());
     expect((vi.mocked(documentsApi.upload).mock.calls[0][0] as FormData).get('encounter_id')).toBe('e1');
+  });
+
+  it("lists the tooth's documents above the upload action (014 S012-13)", async () => {
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [doc({ id: 'd1', title: 'Bitewing 14' })], total: 1, skip: 0, take: 20 });
+    renderPage(<ToothDocumentsCard patientId="p1" toothNumber={14} />, { user: adminUser });
+    const item = await screen.findByRole('button', { name: /Bitewing 14/ });
+    const upload = screen.getByRole('button', { name: 'Upload X-ray or photo' });
+    expect(item.compareDocumentPosition(upload) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

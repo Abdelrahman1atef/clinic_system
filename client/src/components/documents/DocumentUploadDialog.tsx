@@ -20,6 +20,8 @@ export interface DocumentUploadDialogProps {
   defaultCategory?: documentsApi.DocumentCategory;
   defaultTeeth?: number[];
   labelMode?: LabelMode;
+  /** 014 P5 (S012-1 / S012-13): files already picked by the button that opened the dialog. */
+  initialFiles?: File[];
 }
 
 interface FileRow {
@@ -46,6 +48,7 @@ export function DocumentUploadDialog({
   defaultCategory,
   defaultTeeth,
   labelMode,
+  initialFiles,
 }: DocumentUploadDialogProps) {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -66,6 +69,7 @@ export function DocumentUploadDialog({
   useEffect(() => {
     if (!open) return;
     setRows([]);
+    if (initialFiles?.length) addFiles(initialFiles, []);
     setCategory(defaultCategory ?? 'other');
     setDescription('');
     setTeeth(defaultTeeth ?? []);
@@ -94,9 +98,9 @@ export function DocumentUploadDialog({
   const showTeeth = TOOTH_CATEGORIES.includes(category);
   const seePrivate = canSeePrivate(user);
 
-  const addFiles = (files: File[]) => {
+  const addFiles = (files: File[], current: FileRow[] = rows) => {
     setListError(null);
-    if (rows.length + files.length > MAX_FILES) {
+    if (current.length + files.length > MAX_FILES) {
       setListError(t('documents.errors.max_files'));
       return;
     }
