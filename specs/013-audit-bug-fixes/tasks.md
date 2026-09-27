@@ -556,17 +556,17 @@ only a browser can show it. Write each story's tests first and make sure they fa
 
 ## Phase 13: Polish & cross-cutting
 
-- [ ] T084 Run the full server suite: `cd server; npm test` (one run), then `npm run lint`, then `npm run build`. Fix any regressions.
-- [ ] T085 Run the full client suite: `cd client; npm test`, then `npm run lint`, then `npm run build`. The en/ar parity, token, architecture and gallery guards must be green.
-- [ ] T086 Rehearse the migration on the dev DB: row counts before and after match T001, `phone_normalized` has 0 NULLs, `prisma migrate diff` against `clinic_system_shadow` shows no difference, and a local-format search on a seeded patient works.
-- [ ] T087 Walk through `specs/013-audit-bug-fixes/quickstart.md` (manual steps 1–13, EN then AR) with Claude in Chrome on `http://localhost:5173`. Record the step counts for S007-2, S009-6 and S004-2 (SC-010). Record the results in `docs/status-report.md`.
-- [ ] T088 Run the audit-coverage check: every ID from `B001-1` to `B012-7` and every `K1`–`K4` appears in at least one completed task and one test (SC-002, 54/54). Also check that no new user-visible string is missing from `ar`.
-- [ ] T089 Update the docs:
+- [X] T084 Run the full server suite: `cd server; npm test` (one run), then `npm run lint`, then `npm run build`. Fix any regressions.
+- [X] T085 Run the full client suite: `cd client; npm test`, then `npm run lint`, then `npm run build`. The en/ar parity, token, architecture and gallery guards must be green.
+- [X] T086 Rehearse the migration on the dev DB: row counts before and after match T001, `phone_normalized` has 0 NULLs, `prisma migrate diff` against `clinic_system_shadow` shows no difference, and a local-format search on a seeded patient works.
+- [X] T087 Walk through `specs/013-audit-bug-fixes/quickstart.md` (manual steps 1–13, EN then AR) with Claude in Chrome on `http://localhost:5173`. Record the step counts for S007-2, S009-6 and S004-2 (SC-010). Record the results in `docs/status-report.md`.
+- [X] T088 Run the audit-coverage check: every ID from `B001-1` to `B012-7` and every `K1`–`K4` appears in at least one completed task and one test (SC-002, 54/54). Also check that no new user-visible string is missing from `ar`.
+- [X] T089 Update the docs:
   - `phases.md`: 013 sub-bullets under Phase 2 "Patient CRUD + Search", "Calendar views" and "Check-in flow", and Phase 3 "Procedure management", "Treatment phases & planned procedures" and "Document upload"; Phase 6 "UI/UX polish" and "Error handling & edge cases" get a ⚠ progress note.
   - `docs/status-report.md`: the verified table, manual checks M22, known limitations (branch-country re-normalisation deferred) and the feature log.
   - `specs/README.md`: 013 ✅.
   - `CLAUDE.md` project structure: `utils/`, the new hooks and components, `shared/phone.ts`, and the migration list.
-- [ ] T090 Commit in Conventional Commits groups (`fix(server)`, `fix(client)`, `test`, `docs`), then `git merge --no-ff 013-audit-bug-fixes` into `master` and push `master` and `013-audit-bug-fixes`.
+- [X] T090 Commit in Conventional Commits groups (`fix(server)`, `fix(client)`, `test`, `docs`), then `git merge --no-ff 013-audit-bug-fixes` into `master` and push `master` and `013-audit-bug-fixes`.
 
 ---
 

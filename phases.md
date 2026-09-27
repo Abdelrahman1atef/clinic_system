@@ -40,14 +40,17 @@ This document tracks the progress of the Clinic Management System project based 
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)
 - [x] Patient CRUD + Search — layered with validators and typed enums (feature 001); sequence-safe per-organisation numbering with configurable prefix, `/timeline`, `/appointments`, `/balance` (placeholder until 016), `/duplicates`, `POST /search` (feature 008)
+  - [x] 013 — *Edit patient* page (`/patients/:id/edit`, same form as registration; required fields stay required on update), phone matching across local and international formats (`patients.phone_normalized`, E.164 with the branch country's dialling code, MVP v1.5 §7 rule 3), status filter *All*, inactive flag on duplicates, `POST /patients/search` no longer audited as a create
 - [x] Patient registration page — duplicate pre-check warning, emergency contact, allergies/chronic conditions/medications/tags (feature 008)
 - [x] Patient profile page — alerts card (allergies/chronic/medications/no-show), financial summary card (placeholder until 016), quick actions, filterable unified timeline (appointments + audit) (feature 008)
 - [x] Appointment CRUD — typed enums, sequence-backed APT numbers, §19 indexes, `rescheduled_from`, own-scope for doctors, optimistic locking (feature 007)
 - [x] Appointment state machine — §8 transition table with side effects (check-in/out timestamps, cancel reason + who, no-show counter + patient flag), re-book, reschedule = cancel + linked create (feature 007)
 - [x] Calendar views (daily/weekly) — day grid by provider or room, week grid per provider; API `GET /appointments/calendar` (feature 007)
+  - [x] 013 — *List* view (date range, provider, room, status, patient filters) and *My schedule* for providers; booking from the profile loads the doctor's slots at once
 - [x] Available slots calculation — branch hours minus breaks ∩ provider schedule − holidays − bookings, service/slot duration, Redis-cached 60 s (feature 007)
 - [x] Conflict detection (provider + room) — advisory-locked check; owner/admin override for provider double booking; room capacity (feature 007)
 - [x] Check-in flow — `POST /appointments/:id/check-in|start|complete|no-show` + dialog actions (feature 007)
+  - [x] 013 — *Check in* straight from *Scheduled* (MVP v1.5 §8/§18); *Start visit* only for providers, an in-progress visit is opened instead of refused, the profile shows today's checked-in appointment with *Start visit* and *New encounter* becomes *Walk-in visit*
 - [x] Waitlist (basic) — CRUD, Waiting → Contacted → Booked, lazy expiry after preferred date, Waitlist page (feature 007)
 - [x] Duplicate patient detection — `GET /patients/duplicates`, `possible_duplicates` on create, registration-form warning with links to the match (feature 008)
 
@@ -55,6 +58,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [X] Encounter CRUD
 - [X] Diagnosis management
 - [X] Procedure management
+  - [X] 013 — *Cancel procedure* in the dialog, tooth number typed in the chart's notation (Universal/FDI/Palmer) with a live tooth-name hint, unsaved visit notes kept through other saves and saved with *Complete visit* / *Book follow-up* (MVP v1.5 §9 rule 10), leave prompt
 - [X] Dental Chart backend — 4 tables, 5 enums, `shared/teeth.ts` numbering/anatomy, chart auto-created via `shared/clinical-hooks.ts` on first encounter, manual init, settings (feature 010)
 - [X] Dental Chart UI (Odontogram) — SVG odontogram (32 permanent / 20 deciduous), Universal/FDI toggle, patient profile section + encounter modal, tooth-drawing surface picker + condition edit (feature 010)
 - [X] Tooth conditions & procedures — status/condition state machines, encounter-linked diagnosis, procedures reconcile a `tooth_procedures` row and resolve conditions via *Resolves conditions* (feature 010)
@@ -62,9 +66,11 @@ This document tracks the progress of the Clinic Management System project based 
   - [X] 010 amendment B (MVP spec v1.2) — procedure kinds on tooth procedures and services, existing work drawn on the odontogram (fills, crown rings, veneers, pulp marks, pontics, bridge connectors), extraction → missing / implant → implant (feature 010, 2026-09-23)
 - [X] Treatment Plan CRUD — `specs/011-treatment-plans/`: plans, phases, planned procedures, list/summary/detail (feature 011, 2026-09-25)
 - [X] Treatment phases & planned procedures — bulk whole-tooth planning (`POST /treatment-phases/:id/procedures/bulk`, FR-027) added (feature 011)
+  - [X] 013 — *Cancel item* outside draft (Owner/Admin, confirmed), plan discount field, phase *Move up / Move down*, patient filter on the plans list, controls hidden where the server would refuse
 - [X] Treatment plan state machine — draft → presented → accepted → in_progress → completed/cancelled, plus amendment (`POST /treatment-plans/:id/amend`) that closes the original on acceptance (feature 011)
 - [X] Link procedures to planned procedures — clinical-hooks v2 (`beforeProcedureSave`/`onProcedureSaved`/`onEncounterCancelled`), odontogram planned layer, patient timeline entries (feature 011)
 - [X] Document upload — upload/list/detail/download/edit/archive/restore, privacy (provider/Owner-Admin only), encounter link, patient timeline, dental-chart tooth documents, local storage abstraction (feature 012, `specs/012-documents/`, MVP spec v1.4). ⚠ no DICOM/TIFF preview (download only), no orphan-file sweep, no S3 driver yet
+  - [X] 013 — upload dialog keeps failed files with their reason (retry only what can succeed) and confirms success, visit passed from the chart's tooth card, *Type* and *Teeth* columns in the chart notation, one refresh signal across the profile's documents views
 - [X] Clinical encounter UI
 - [X] Follow-up scheduling
 
@@ -102,8 +108,8 @@ This document tracks the progress of the Clinic Management System project based 
 - [ ] Performance optimization
 - [ ] Redis caching implementation — ⚠️ partial: day lists + slots cached with invalidation (007); patient profile/search cached with invalidation on patient and appointment writes (008); dashboard caches arrive with 019
 - [ ] Security audit (auth, RBAC, injection)
-- [ ] UI/UX polish
-- [ ] Error handling & edge cases
+- [ ] UI/UX polish — ⚠️ progress: 013 fixed the 50 audit bugs (`docs/audits/2026-09-27-step-audit.md`), toasts over dialogs, language toggle on sign-in, translated crash screen; 014 (workflow shortcuts) and 015 (power tools) follow, pilot polish with 020
+- [ ] Error handling & edge cases — ⚠️ progress: 013 shows the server's reason on refused deletes/status changes, keeps unsaved edits (visit notes, role permissions) behind a leave prompt, route-level crash screen; the rest with 020
 - [ ] Data seeding for demo
 - [ ] User documentation / guide
 - [ ] Deployment configuration
