@@ -37,7 +37,9 @@ export const advancedSearch = async (req: Request, res: Response) => {
 
 export const findDuplicates = async (req: Request, res: Response) => {
   const { phone, first_name, last_name } = matchedData(req, { locations: ['query'] }) as { phone: string; first_name: string; last_name: string };
-  return successResponse(res, await patientService.findDuplicates(currentUser(req).organization_id, { phone, first_name, last_name }));
+  const user = currentUser(req);
+  // The registering user's branch supplies the dialling code of a number typed without one (MVP v1.5 §7 rule 3).
+  return successResponse(res, await patientService.findDuplicates(user.organization_id, { phone, first_name, last_name, branch_id: user.branch_id }));
 };
 
 export const getPatientById = async (req: Request, res: Response) => {

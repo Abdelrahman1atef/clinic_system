@@ -32,8 +32,9 @@ import {
 const COLUMNS = 5;
 const PAGE_SIZE = 20;
 
-type Filters = { q: string; gender: patientsApi.Gender | ''; status: patientsApi.PatientStatus | ''; tags: string };
-const EMPTY: Filters = { q: '', gender: '', status: '', tags: '' };
+// 013 B008-4: the list starts on *Active* (what the server returns by default) and *All* really means all.
+type Filters = { q: string; gender: patientsApi.Gender | ''; status: patientsApi.PatientStatus | 'all'; tags: string };
+const EMPTY: Filters = { q: '', gender: '', status: 'active', tags: '' };
 
 export default function PatientsList() {
   const { user } = useAuth();
@@ -58,7 +59,7 @@ export default function PatientsList() {
         branch_id: user?.branch_id,
         q: applied.q || undefined,
         gender: applied.gender || undefined,
-        status: applied.status || undefined,
+        status: applied.status,
         tags: tags.length ? tags : undefined,
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
@@ -142,7 +143,7 @@ export default function PatientsList() {
               value={draft.status}
               onChange={(e) => setDraft({ ...draft, status: e.target.value as Filters['status'] })}
               options={[
-                { value: '', label: t('patients.all') },
+                { value: 'all', label: t('patients.all') },
                 { value: 'active', label: t('patients.status_active') },
                 { value: 'inactive', label: t('patients.status_inactive') },
                 { value: 'deceased', label: t('patients.status_deceased') },

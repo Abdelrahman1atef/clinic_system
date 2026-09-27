@@ -1,0 +1,80 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route } from 'react-router-dom';
+import EditPatient from '../../pages/EditPatient';
+import * as patientsApi from '../../api/patients';
+import { renderPage } from '../render';
+import { makeApiError } from '../mocks/api';
+
+vi.mock('../../api/patients');
+
+const stored: patientsApi.Patient = {
+  id: 'p1',
+  patient_number: 'P-00001',
+  first_name: 'Sara',
+  last_name: 'Ali',
+  phone: '+966500000001',
+  email: 'sara@example.com',
+  gender: 'female',
+  date_of_birth: '1990-05-01T00:00:00.000Z',
+  allergies: ['Penicillin'],
+  chronic_conditions: [],
+  current_medications: [],
+  tags: ['VIP'],
+  status: 'active',
+};
+
+const renderEdit = () =>
+  renderPage(<EditPatient />, {
+    route: '/patients/p1/edit',
+    path: '/patients/:id/edit',
+    extraRoutes: <Route path="/patients/:id" element={<p>profile page</p>} />,
+  });
+
+describe('<EditPatient> (013 B008-2)', () => {
+  beforeEach(() => {
+    vi.mocked(patientsApi.get).mockReset().mockResolvedValue(stored);
+    vi.mocked(patientsApi.update).mockReset().mockResolvedValue(stored);
+  });
+
+  it('pre-fills every field from the stored patient', async () => {
+    renderEdit();
+    expect(await screen.findByLabelText(/First Name/)).toHaveValue('Sara');
+    expect(screen.getByLabelText(/^Phone/)).toHaveValue('+966500000001');
+    expect(screen.getByLabelText(/Date of Birth/)).toHaveValue('1990-05-01');
+    expect(screen.getByLabelText(/Gender/)).toHaveValue('female');
+    expect(screen.getByLabelText(/Allergies/)).toHaveValue('Penicillin');
+  });
+
+  it('sends only the changed fields, clears an emptied one with null, and returns to the profile', async () => {
+    renderEdit();
+    const allergies = await screen.findByLabelText(/Allergies/);
+    await userEvent.clear(allergies);
+    await userEvent.type(allergies, 'Penicillin, Latex');
+    await userEvent.clear(screen.getByLabelText(/^Phone/));
+    await userEvent.type(screen.getByLabelText(/^Phone/), '0501234567');
+    await userEvent.clear(screen.getByLabelText(/Email/));
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(patientsApi.update).toHaveBeenCalledWith('p1', { phone: '0501234567', email: null, allergies: ['Penicillin', 'Latex'] })
+    );
+    expect(await screen.findByText('profile page')).toBeInTheDocument();
+  });
+
+  it('shows a server field error under its control and stays on the form', async () => {
+    vi.mocked(patientsApi.update).mockRejectedValue(makeApiError(400, 'Validation failed', { first_name: 'First name is required' }));
+    renderEdit();
+    await userEvent.clear(await screen.findByLabelText(/First Name/));
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('First name is required')).toBeInTheDocument();
+    expect(screen.getByLabelText(/First Name/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText('profile page')).toBeNull();
+  });
+
+  it('shows the not-found state for an unknown patient', async () => {
+    vi.mocked(patientsApi.get).mockRejectedValue(makeApiError(404, 'Patient not found'));
+    renderEdit();
+    expect(await screen.findByText('Patient not found')).toBeInTheDocument();
+  });
+});

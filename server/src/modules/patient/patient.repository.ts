@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { $Enums, Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 
 const APPOINTMENT_SELECT = {
@@ -23,8 +23,14 @@ export const update = (id: string, data: Prisma.PatientUncheckedUpdateInput) => 
 
 export const softDelete = (id: string) => prisma.patient.update({ where: { id }, data: { status: 'inactive' } });
 
+/** MVP v1.5 §7 rule 3 (013 B008-1): the canonical-phone arm; the raw arm stays for rows without one. */
+const phoneArms = (query: string, needle: string | null | undefined): Prisma.PatientWhereInput[] => [
+  { phone: { contains: query } },
+  ...(needle ? [{ phone_normalized: { contains: needle } }] : []),
+];
+
 /** Quick search: names use ILIKE (served by the §19 trigram index), identifiers use prefix/contains. */
-export const search = (branch_id: string, query: string, take = 10) =>
+export const search = (branch_id: string, query: string, phoneNeedle?: string | null, take = 10) =>
   prisma.patient.findMany({
     where: {
       branch_id,
@@ -34,7 +40,7 @@ export const search = (branch_id: string, query: string, take = 10) =>
         { last_name: { contains: query, mode: 'insensitive' } },
         { first_name_ar: { contains: query } },
         { last_name_ar: { contains: query } },
-        { phone: { contains: query } },
+        ...phoneArms(query, phoneNeedle),
         { national_id: { contains: query } },
         { patient_number: { contains: query, mode: 'insensitive' } },
       ],
@@ -47,7 +53,10 @@ export interface AdvancedFilters {
   q?: string;
   tags?: string[];
   gender?: Prisma.PatientWhereInput['gender'];
-  status?: Prisma.PatientWhereInput['status'];
+  /** A status, or `all` (013 B008-4); omitted means active. */
+  status?: $Enums.PatientStatus | 'all';
+  /** Canonical phone needle for `q` (013 B008-1). */
+  phone_needle?: string | null;
   city?: string;
   referral_source?: Prisma.PatientWhereInput['referral_source'];
   /** Date-of-birth bounds derived from an age range. */
@@ -57,7 +66,7 @@ export interface AdvancedFilters {
 
 const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
   branch_id: f.branch_id,
-  status: f.status ?? 'active',
+  ...(f.status === 'all' ? {} : { status: f.status ?? 'active' }),
   ...(f.gender ? { gender: f.gender } : {}),
   ...(f.city ? { city: { equals: f.city, mode: 'insensitive' } } : {}),
   ...(f.referral_source ? { referral_source: f.referral_source } : {}),
@@ -72,7 +81,7 @@ const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
           { last_name: { contains: f.q, mode: 'insensitive' } },
           { first_name_ar: { contains: f.q } },
           { last_name_ar: { contains: f.q } },
-          { phone: { contains: f.q } },
+          ...phoneArms(f.q, f.phone_needle),
           { patient_number: { contains: f.q, mode: 'insensitive' } },
         ],
       }
@@ -88,12 +97,13 @@ export const advancedSearch = async (f: AdvancedFilters, skip: number, take: num
   return { items, total };
 };
 
-/** Spec §7 rule 3: same phone + first + last name anywhere in the organisation (inactive included). */
-export const findDuplicates = (organization_id: string, phones: string[], first_name: string, last_name: string, excludeId?: string) =>
+/** Spec §7 rule 3 (v1.5): same phone (canonical form, or the raw value for rows without one) + first + last
+ * name anywhere in the organisation (inactive included). */
+export const findDuplicates = (organization_id: string, canonical: string | null, phones: string[], first_name: string, last_name: string, excludeId?: string) =>
   prisma.patient.findMany({
     where: {
       branch: { organization_id },
-      phone: { in: phones },
+      OR: [...(canonical ? [{ phone_normalized: canonical }] : []), { phone: { in: phones } }],
       first_name: { equals: first_name, mode: 'insensitive' },
       last_name: { equals: last_name, mode: 'insensitive' },
       ...(excludeId ? { id: { not: excludeId } } : {}),
@@ -117,6 +127,6 @@ export const findAuditTrail = (patient_id: string, take = 50) =>
   });
 
 export const findOrganizationOfBranch = (branch_id: string) =>
-  prisma.branch.findUnique({ where: { id: branch_id }, select: { organization_id: true, organization: { select: { patient_number_prefix: true } } } });
+  prisma.branch.findUnique({ where: { id: branch_id }, select: { organization_id: true, country: true, organization: { select: { patient_number_prefix: true } } } });
 
 export const countByBranch = (branch_id: string) => prisma.patient.count({ where: { branch_id } });

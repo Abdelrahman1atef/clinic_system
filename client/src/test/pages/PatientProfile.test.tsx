@@ -9,7 +9,7 @@ import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as documentsApi from '../../api/documents';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { makeApiError, adminUser } from '../mocks/api';
+import { makeApiError, adminUser, doctorUser } from '../mocks/api';
 
 vi.mock('../../api/patients');
 vi.mock('../../api/dental');
@@ -250,5 +250,28 @@ describe('<PatientProfile>', () => {
     await userEvent.click(screen.getByText('Open'));
     await screen.findByText('X-ray scan');
     expect(documentsApi.get).toHaveBeenCalledWith('d1');
+  });
+
+  it('shows an icon on every medical alert (013 B008-5)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue({ ...BASE_PATIENT, allergies: ['Penicillin'], chronic_conditions: ['Diabetes'], current_medications: ['Metformin'] });
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    for (const text of [/Penicillin/, /Diabetes/, /Metformin/]) {
+      const alert = (await screen.findByText(text)).closest('[role="alert"]');
+      expect(alert?.querySelector('svg')).not.toBeNull();
+    }
+  });
+
+  it('offers Edit patient only to users who may update patients (013 B008-2)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', extraRoutes: <Route path="/patients/:id/edit" element={<p>edit page</p>} /> });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit patient' }));
+    expect(await screen.findByText('edit page')).toBeInTheDocument();
+  });
+
+  it('hides Edit patient from a doctor (013 B008-2)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: doctorUser });
+    await screen.findByText('Sara Ali');
+    expect(screen.queryByRole('button', { name: 'Edit patient' })).toBeNull();
   });
 });

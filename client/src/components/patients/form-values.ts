@@ -1,0 +1,101 @@
+import type * as patientsApi from '../../api/patients';
+
+/** Values of the registration/edit form (013 B008-2, research R12) — lists are comma-separated text. */
+export interface PatientFormValues {
+  first_name: string;
+  last_name: string;
+  phone: string;
+  email: string;
+  date_of_birth: string;
+  /** '' = not specified (013 B001-2 — no preset). */
+  gender: patientsApi.Gender | '';
+  emergency_contact_name: string;
+  emergency_contact_phone: string;
+  allergies: string;
+  chronic_conditions: string;
+  current_medications: string;
+  tags: string;
+}
+
+export const EMPTY_PATIENT_FORM: PatientFormValues = {
+  first_name: '',
+  last_name: '',
+  phone: '',
+  email: '',
+  date_of_birth: '',
+  gender: '',
+  emergency_contact_name: '',
+  emergency_contact_phone: '',
+  allergies: '',
+  chronic_conditions: '',
+  current_medications: '',
+  tags: '',
+};
+
+const LIST_FIELDS = ['allergies', 'chronic_conditions', 'current_medications', 'tags'] as const;
+type ListField = (typeof LIST_FIELDS)[number];
+const isListField = (field: string): field is ListField => (LIST_FIELDS as readonly string[]).includes(field);
+
+export const splitList = (value: string) =>
+  value
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean);
+
+const toIsoDate = (date: string) => new Date(date).toISOString();
+
+/** Stored patient → form values. */
+export const toFormValues = (p: patientsApi.Patient): PatientFormValues => ({
+  first_name: p.first_name,
+  last_name: p.last_name,
+  phone: p.phone,
+  email: p.email ?? '',
+  date_of_birth: p.date_of_birth ? p.date_of_birth.slice(0, 10) : '',
+  gender: p.gender ?? '',
+  emergency_contact_name: p.emergency_contact_name ?? '',
+  emergency_contact_phone: p.emergency_contact_phone ?? '',
+  allergies: (p.allergies ?? []).join(', '),
+  chronic_conditions: (p.chronic_conditions ?? []).join(', '),
+  current_medications: (p.current_medications ?? []).join(', '),
+  tags: (p.tags ?? []).join(', '),
+});
+
+/** Registration payload: blanks are left out (the patient simply has no value), lists are split. */
+export const toCreateInput = (v: PatientFormValues, branch_id: string): patientsApi.CreatePatientInput => ({
+  branch_id,
+  first_name: v.first_name,
+  last_name: v.last_name,
+  phone: v.phone,
+  gender: v.gender || undefined,
+  email: v.email || undefined,
+  date_of_birth: v.date_of_birth ? toIsoDate(v.date_of_birth) : undefined,
+  emergency_contact_name: v.emergency_contact_name || undefined,
+  emergency_contact_phone: v.emergency_contact_phone || undefined,
+  allergies: splitList(v.allergies),
+  chronic_conditions: splitList(v.chronic_conditions),
+  current_medications: splitList(v.current_medications),
+  tags: splitList(v.tags),
+});
+
+/**
+ * Edit payload: only the fields the user changed ("the later save wins field by field"). An emptied
+ * optional field is sent as `null` (clear it), an emptied list as `[]`; required fields are sent as typed
+ * and the server refuses an empty one on its field.
+ */
+export const changedFields = (initial: PatientFormValues, next: PatientFormValues): patientsApi.UpdatePatientInput => {
+  const patch: patientsApi.UpdatePatientInput = {};
+  const out = patch as Record<string, unknown>;
+  for (const key of Object.keys(next) as (keyof PatientFormValues)[]) {
+    const before = initial[key].trim();
+    const after = next[key].trim();
+    if (isListField(key)) {
+      if (splitList(before).join('\u0000') !== splitList(after).join('\u0000')) out[key] = splitList(after);
+      continue;
+    }
+    if (before === after) continue;
+    if (key === 'first_name' || key === 'last_name' || key === 'phone') out[key] = next[key];
+    else if (key === 'date_of_birth') out[key] = after ? toIsoDate(after) : null;
+    else out[key] = after === '' ? null : next[key];
+  }
+  return patch;
+};

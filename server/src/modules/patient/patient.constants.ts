@@ -1,6 +1,9 @@
 import { $Enums } from '@prisma/client';
 
 export const PATIENT_STATUSES = Object.values($Enums.PatientStatus) as readonly $Enums.PatientStatus[];
+/** Patients-list status filter: a status, or `all` (013 B008-4). Omitted still means `active`. */
+export const PATIENT_STATUS_FILTERS = [...PATIENT_STATUSES, 'all'] as const;
+export type PatientStatusFilter = (typeof PATIENT_STATUS_FILTERS)[number];
 export const GENDERS = Object.values($Enums.Gender) as readonly $Enums.Gender[];
 export const REFERRAL_SOURCES = Object.values($Enums.ReferralSource) as readonly $Enums.ReferralSource[];
 

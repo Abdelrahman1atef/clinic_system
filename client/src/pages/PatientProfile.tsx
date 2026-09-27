@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, Calendar, CalendarPlus, ClipboardList, FileText, Mail, Phone, Pill, ShieldAlert, Tag, User, Wallet } from 'lucide-react';
+import { AlertTriangle, Calendar, CalendarPlus, ClipboardList, FileText, Mail, Phone, Pill, ShieldAlert, Tag, User, UserPen, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
 import * as encountersApi from '../api/encounters';
@@ -141,7 +141,7 @@ export default function PatientProfile() {
       )}
 
       {alerts.map((alert) => (
-        <Alert key={alert.key} variant="error" className="mb-ds-5">
+        <Alert key={alert.key} variant="error" className="mb-ds-5" icon={alert.icon}>
           <span className="font-semibold">{t(alert.key)}: </span>
           {alert.items?.join(', ')}
         </Alert>
@@ -199,6 +199,12 @@ export default function PatientProfile() {
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />
                 {t('patient_profile.book_appointment')}
               </Button>
+              {can('patients', 'update') && (
+                <Button variant="secondary" onClick={() => navigate(`/patients/${patient.id}/edit`)}>
+                  <UserPen className="h-4 w-4" aria-hidden="true" />
+                  {t('patient_profile.edit_patient')}
+                </Button>
+              )}
               {can('encounters', 'create') && (
                 <>
                   <Button

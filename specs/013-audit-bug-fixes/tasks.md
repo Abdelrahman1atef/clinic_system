@@ -134,12 +134,12 @@ only a browser can show it. Write each story's tests first and make sure they fa
 **Goal**: an edit-patient screen, phone matching across formats, and the duplicates, filter and alert fixes.
 **Independent test**: [spec US2](./spec.md); quickstart steps 3–4.
 
-- [ ] T023 [P] [US2] Server phone core: create `server/src/shared/phone.ts` with:
+- [X] T023 [P] [US2] Server phone core: create `server/src/shared/phone.ts` with:
   - `COUNTRY_PHONE`, with the entries SA 966/[9]/trunk, AE 971/[8,9]/trunk, KW 965/[8], QA 974/[8], BH 973/[8], OM 968/[8], EG 20/[8,9,10]/trunk and JO 962/[8,9]/trunk.
   - `MIN_PHONE_SEARCH_DIGITS = 6`.
   - `canonicalPhone(raw, iso)` and `phoneSearchNeedle(q, iso)`, following the rules in `data-model.md` ("Canonical rules" / "Search needle").
   - (B008-1, R11)
-- [ ] T024 [US2] Migration:
+- [X] T024 [US2] Migration:
   - In `server/prisma/schema.prisma` (Patient), add `phone_normalized String?` and `@@index([phone_normalized])`.
   - Hand-write `server/prisma/migrations/20260927100000_patient_phone_normalized/migration.sql`:
     - A header citing 013 B008-1 / MVP v1.5 §7 rule 3.
@@ -150,25 +150,25 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - Apply it with `npm run prisma:migrate -- --name patient_phone_normalized`, or `prisma migrate dev` using the hand-written file. Stop the dev server first (Windows EPERM).
   - Verify `prisma migrate diff` shows no drift against the shadow DB, and that dev row counts are unchanged with 0 NULL `phone_normalized` values.
   - (B008-1, R11)
-- [ ] T025 [P] [US2] Server tests first. Create `server/tests/patients/phone.test.ts`:
+- [X] T025 [P] [US2] Server tests first. Create `server/tests/patients/phone.test.ts`:
   - A `canonicalPhone` table: SA local, spaced `+966`, `00966`, bare `966…`, 9-digit bare, dashes, wrong length → digits, one case per country, `US` → digits, `+2010…` at SA kept, lowercase `sa`.
   - `phoneSearchNeedle`: fewer than 6 digits → null; `050123` → `+96650123`.
   - **SQL parity**: `SELECT canonical_phone($raw, $iso)` equals the TS result for every case.
   - (B008-1)
-- [ ] T026 [P] [US2] Server tests first. Extend `server/tests/patients/timeline-duplicates.test.ts`:
+- [X] T026 [P] [US2] Server tests first. Extend `server/tests/patients/timeline-duplicates.test.ts`:
   - Register `+966 50 123 4567`. Then `GET /patients/search?q=` with each of `0501234567`, `966501234567`, `+966 50 123 4567`, `050-123-4567` and `501234567` finds it, and so does `POST /patients/search {q}`.
   - Registering the same name with `0501234567` puts the first patient in `possible_duplicates`, and `GET /patients/duplicates?phone=0501234567` lists it.
   - A stored `+2010…` is not found by `010…`.
   - `status:'all'` returns active, inactive and deceased patients; an omitted status returns active only; `status:'bogus'` → 400.
   - (B008-1, B008-4)
-- [ ] T027 [US2] Phone validation. In `server/src/shared/validation.ts`, `phone()` tests `PHONE_PATTERN` against the value with `[\s\-().]` removed, using `.custom`, and stores the value as typed. (B008-1)
-- [ ] T028 [US2] Patient repository, `server/src/modules/patient/patient.repository.ts`:
+- [X] T027 [US2] Phone validation. In `server/src/shared/validation.ts`, `phone()` tests `PHONE_PATTERN` against the value with `[\s\-().]` removed, using `.custom`, and stores the value as typed. (B008-1)
+- [X] T028 [US2] Patient repository, `server/src/modules/patient/patient.repository.ts`:
   - `findOrganizationOfBranch` also selects `country`.
   - Quick search: when a needle is given, add `{ phone_normalized: { contains: needle } }` to the OR and keep the raw `phone contains` arm.
   - `advancedWhere`: add the same `phone_needle` arm; `status === 'all'` → no status filter; otherwise `status ?? 'active'`.
   - `findDuplicates`: `OR: [{ phone_normalized: canonical }, { phone: { in: phones } }]`.
   - (B008-1, B008-4)
-- [ ] T029 [US2] Patient service, `server/src/modules/patient/patient.service.ts`:
+- [X] T029 [US2] Patient service, `server/src/modules/patient/patient.service.ts`:
   - Remove `normalisePhone`.
   - `createPatient` sets `phone_normalized = canonicalPhone(data.phone, branch.country)`. `updatePatient` recomputes it when `phone` is sent, looking up the country through `findOrganizationOfBranch(existing.branch_id)`.
   - Quick and advanced search compute the needle from the effective branch's country, and only look the branch up when the query has at least 6 digits.
@@ -176,13 +176,13 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - `serialize` strips `phone_normalized`.
   - `assertEmergencyContactForMinor` uses `'field' in data` checks instead of `??`.
   - (B008-1, B008-2)
-- [ ] T030 [US2] Patient constants, validator and controller:
+- [X] T030 [US2] Patient constants, validator and controller:
   - `server/src/modules/patient/patient.constants.ts`: add `PATIENT_STATUS_FILTERS = [...PATIENT_STATUSES, 'all']`.
   - `patient.validator.ts`: the advanced-search `status` uses `PATIENT_STATUS_FILTERS`. In the update validator, `first_name`, `last_name` and `phone` are `.optional()` (undefined only) → `notEmpty` with `validation.required` → length/pattern.
   - `patient.controller.ts`: duplicates pass `currentUser(req).branch_id`.
   - Run `server/tests/patients` and `server/tests/modules/patient.test.ts`.
   - (B008-1, B008-2, B008-4)
-- [ ] T031 [P] [US2] Server tests first. Extend `server/tests/modules/patient.test.ts`:
+- [X] T031 [P] [US2] Server tests first. Extend `server/tests/modules/patient.test.ts`:
   - PUT `first_name: ''` → 400 with `validation.required` on `first_name`.
   - PUT `phone: null` → 400, not 500.
   - PUT `email: null, allergies: []` clears both.
@@ -190,14 +190,14 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - Clearing a minor's emergency contact → 400.
   - Registering without a gender → `data.gender === null`.
   - (B008-2, B001-2)
-- [ ] T032 [P] [US2] K1, test first. In `server/tests/audit/middleware.test.ts`:
+- [X] T032 [P] [US2] K1, test first. In `server/tests/audit/middleware.test.ts`:
   - `POST /api/v1/patients/search` writes no `create patient` entry.
   - `resolveRoute('POST','/api/v1/patients/search')` is null.
   - `POST /patients` and `/documents/upload` still resolve to `create`.
   - Then implement: add `unaudited?: string[]` to the resource interface in `server/src/modules/audit/audit.registry.ts`, give patients `unaudited: ['search']`, and in `server/src/modules/audit/audit.constants.ts` after `if (!resource) return null;` add `if (sub && !id && resource.unaudited?.includes(sub)) return null;`.
   - (K1)
-- [ ] T033 [P] [US2] Client `Alert` icon: add an optional `icon?: ReactNode` to `client/src/components/ui/Alert.tsx`, rendered before the content with `aria-hidden`. In `client/src/pages/PatientProfile.tsx`, pass the prepared alert icons (`h-4 w-4`). Test in `client/src/test/pages/PatientProfile.test.tsx`: each allergy, chronic and medication alert contains an svg. (B008-5)
-- [ ] T034 [US2] Patient form extraction:
+- [X] T033 [P] [US2] Client `Alert` icon: add an optional `icon?: ReactNode` to `client/src/components/ui/Alert.tsx`, rendered before the content with `aria-hidden`. In `client/src/pages/PatientProfile.tsx`, pass the prepared alert icons (`h-4 w-4`). Test in `client/src/test/pages/PatientProfile.test.tsx`: each allergy, chronic and medication alert contains an svg. (B008-5)
+- [X] T034 [US2] Patient form extraction:
   - Create `client/src/components/patients/PatientForm.tsx` from `client/src/pages/AddPatient.tsx`. It owns the form data, `useFieldErrors` and loading, and renders the form.
   - Props: `initialValues`, `submitLabel`, `onSubmit(values)` (rethrows `ApiError`), `onValuesChange?` and `notice?`.
   - Helpers: `EMPTY_PATIENT_FORM`; `toFormValues(patient)` (arrays joined with `', '`, `date_of_birth.slice(0,10)`, null → `''`); `changedFields(initial, next)` (only edited fields; an emptied optional field → `null`; a cleared list → `[]`; gender `''` → `null`).
@@ -205,8 +205,8 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - `AddPatient.tsx` keeps its PageHeader, the duplicate debounce (via `onValuesChange`) and the warning (via `notice`).
   - The existing `client/src/test/pages/AddPatient.test.tsx` stays green. Add: gender starts empty, and `create` is called with `gender` undefined.
   - (B008-2, B001-2)
-- [ ] T035 [US2] Duplicate status badge: in `client/src/pages/AddPatient.tsx`, show `<Badge variant="warning">{t('patients.status_<status>')}</Badge>` on non-active duplicate matches. Test in `AddPatient.test.tsx`: an inactive match shows "Inactive" and an active one has no badge. (B008-3)
-- [ ] T036 [US2] Edit patient page:
+- [X] T035 [US2] Duplicate status badge: in `client/src/pages/AddPatient.tsx`, show `<Badge variant="warning">{t('patients.status_<status>')}</Badge>` on non-active duplicate matches. Test in `AddPatient.test.tsx`: an inactive match shows "Inactive" and an active one has no badge. (B008-3)
+- [X] T036 [US2] Edit patient page:
   - Create `client/src/pages/EditPatient.tsx`. It loads `patientsApi.get(id)` (Skeleton, or EmptyState when not found). Submitting sends `changedFields` through `patientsApi.update(id, patch)` (skipped when empty), toasts `edit_patient.saved`, and navigates to `/patients/:id`.
   - Add the route `patients/:id/edit`, wrapped in `RequirePermission permission="patients:update"`, to `client/src/App.tsx`.
   - Add the `UpdatePatientInput` type (every create field except `branch_id`, optional and nullable) to `client/src/api/patients.ts`.
@@ -217,11 +217,11 @@ only a browser can show it. Write each story's tests first and make sure they fa
     - `edit_patient.saved` (Patient details updated / تم تحديث بيانات المريض)
     - `patient_profile.edit_patient`
   - (B008-2)
-- [ ] T037 [P] [US2] Client tests:
+- [X] T037 [P] [US2] Client tests:
   - Create `client/src/test/pages/EditPatient.test.tsx`: pre-filled fields; only changed fields are sent (e.g. `{ allergies, phone }`); a cleared email is sent as `null`; a 400 field error shows under its control; navigates to the profile.
   - `PatientProfile.test.tsx`: *Edit patient* shows for the admin and not for the doctor.
   - (B008-2)
-- [ ] T038 [US2] Patients list *All*:
+- [X] T038 [US2] Patients list *All*:
   - In `client/src/pages/PatientsList.tsx`, the initial and reset status is `'active'`, *All* sends `status: 'all'`, and the `Filters.status` type is `PatientStatus | 'all'`.
   - In `client/src/api/patients.ts`, the advanced-search `status` type gains `'all'`.
   - Tests in `client/src/test/pages/PatientsList.test.tsx`: the first call has `status: 'active'`, and choosing All sends `'all'`.

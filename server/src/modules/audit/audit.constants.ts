@@ -39,6 +39,8 @@ export const resolveRoute = (method: string, path: string): AuditPlan | null => 
   const [, route, id, sub] = match;
   const resource = findResource(route);
   if (!resource) return null;
+  // 013 K1: `POST /patients/search` and the like read a list; the generic rule would call them a create.
+  if (sub && !id && resource.unaudited?.includes(sub)) return null;
 
   // Nested collections (e.g. POST /branches/:id/rooms) create the sub-resource, not update the parent.
   // 011 research R11: a parent-scoped `nested` map is consulted first, so e.g.

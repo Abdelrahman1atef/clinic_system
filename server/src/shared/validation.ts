@@ -73,10 +73,25 @@ export const enumIn = (field: string, values: readonly string[], optional = true
 export const optionalBoolean = (field: string): ValidationChain =>
   body(field).optional({ values: 'null' }).isBoolean().withMessage(msg('validation.invalid_value', field));
 
-export const phone = (field: string, optional = false): ValidationChain => {
+/** Separators people type (spaces, dashes, dots, brackets) are ignored by the format check; the value is
+ * stored as typed and compared through its canonical form (MVP v1.5 §7 rule 3, 013 B008-1). */
+const PHONE_SEPARATORS = /[\s\-().]/g;
+const isPhone = (value: unknown) => typeof value === 'string' && PHONE_PATTERN.test(value.replace(PHONE_SEPARATORS, ''));
+
+/**
+ * `optional`: `false` — required; `true` — may be absent or null; `'when-present'` — may be absent, but a
+ * sent value (including null or '') must be a phone (updates of a required column, 013 B008-2).
+ */
+export const phone = (field: string, optional: boolean | 'when-present' = false): ValidationChain => {
   const chain = body(field);
-  const base = optional ? chain.optional({ values: 'null' }) : chain.notEmpty().withMessage(msg('validation.required', field)).bail();
-  return base.trim().matches(PHONE_PATTERN).withMessage(msg('validation.phone_format', field));
+  const required = msg('validation.required', field);
+  const base =
+    optional === true
+      ? chain.optional({ values: 'null' })
+      : optional === 'when-present'
+        ? chain.optional().notEmpty().withMessage(required).bail()
+        : chain.notEmpty().withMessage(required).bail();
+  return base.trim().custom(isPhone).withMessage(msg('validation.phone_format', field));
 };
 
 export const strongPassword = (field: string, optional = false): ValidationChain => {

@@ -11,6 +11,7 @@ import AdminUsers from './pages/AdminUsers';
 import AdminOrg from './pages/AdminOrg';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
+import EditPatient from './pages/EditPatient';
 import PatientProfile from './pages/PatientProfile';
 import AdminRoles from './pages/AdminRoles';
 import AdminAuditLog from './pages/AdminAuditLog';
@@ -51,6 +52,7 @@ export function AppRoutes() {
         <Route path="patients" element={<PatientsList />} />
         <Route path="patients/new" element={<AddPatient />} />
         <Route path="patients/:id" element={<PatientProfile />} />
+        <Route path="patients/:id/edit" element={<RequirePermission permission="patients:update"><EditPatient /></RequirePermission>} />
         <Route path="appointments" element={<RequirePermission permission="appointments:read"><Appointments /></RequirePermission>} />
         <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
         <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />

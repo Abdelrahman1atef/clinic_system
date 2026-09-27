@@ -147,7 +147,8 @@
     },
     "type_treatment_plan": "خطة علاج",
     "type_document": "مستند",
-    "open": "فتح"
+    "open": "فتح",
+    "edit_patient": "تعديل بيانات المريض"
   },
   "appointments": {
     "title": "المواعيد",
@@ -324,7 +325,8 @@
     "chronic_conditions": "الأمراض المزمنة",
     "current_medications": "الأدوية الحالية",
     "tags": "الوسوم",
-    "list_hint": "مفصولة بفواصل"
+    "list_hint": "مفصولة بفواصل",
+    "gender_unspecified": "غير محدد"
   },
   "nav": {
     "main": "الرئيسية",
@@ -1113,5 +1115,10 @@
     "teeth_picker": {
       "deciduous": "أسنان لبنية"
     }
+  },
+  "edit_patient": {
+    "title": "تعديل بيانات المريض",
+    "submit": "حفظ التغييرات",
+    "saved": "تم تحديث بيانات المريض"
   }
 }

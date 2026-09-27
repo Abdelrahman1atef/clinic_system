@@ -156,4 +156,50 @@ describe('patients: numbering, duplicates, timeline, search', () => {
     const accountant = await createUserWithRoles(app, ctx, ['accountant']);
     expect((await request(app).get('/api/v1/patients/duplicates?phone=1&first_name=a&last_name=b').set(bearer(accountant.token))).status).toBe(200);
   });
+
+  // ---- 013 B008-1 (MVP v1.5 §7 rule 3), B008-4 --------------------------------------------------
+  it('finds a patient by any phone format and flags duplicates across formats (B008-1)', async () => {
+    const stored = await register({ phone: '+966 50 123 4567', first_name: 'Format', last_name: 'Tester' });
+    expect(stored.status).toBe(201);
+    const id = stored.body.data.id as string;
+    expect(stored.body.data.phone).toBe('+966 50 123 4567');
+
+    for (const q of ['0501234567', '966501234567', '+966 50 123 4567', '050-123-4567', '501234567']) {
+      const quick = await request(app).get(`/api/v1/patients/search?q=${encodeURIComponent(q)}`).set(bearer(token));
+      expect({ q, ids: quick.body.data.map((p: { id: string }) => p.id) }).toEqual({ q, ids: expect.arrayContaining([id]) });
+      const advanced = await request(app).post('/api/v1/patients/search').set(bearer(token)).send({ q });
+      expect({ q, ids: advanced.body.data.items.map((p: { id: string }) => p.id) }).toEqual({ q, ids: expect.arrayContaining([id]) });
+    }
+
+    const dup = await register({ phone: '0501234567', first_name: 'format', last_name: 'TESTER' });
+    expect(dup.body.data.possible_duplicates.map((p: { id: string }) => p.id)).toEqual([id]);
+    const check = await request(app).get('/api/v1/patients/duplicates?phone=0501234567&first_name=Format&last_name=Tester').set(bearer(token));
+    expect(check.body.data.map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining([id]));
+  });
+
+  it('keeps a foreign number in its own country code (B008-1 edge case)', async () => {
+    const egyptian = await register({ phone: '+20 10 1234 5678', first_name: 'Nile', last_name: 'Visitor' });
+    const local = await request(app).get('/api/v1/patients/search?q=01012345678').set(bearer(token));
+    expect(local.body.data.map((p: { id: string }) => p.id)).not.toContain(egyptian.body.data.id);
+    const intl = await request(app).get(`/api/v1/patients/search?q=${encodeURIComponent('+201012345678')}`).set(bearer(token));
+    expect(intl.body.data.map((p: { id: string }) => p.id)).toContain(egyptian.body.data.id);
+  });
+
+  it('filters the list by every status with status=all; no status still means active (B008-4)', async () => {
+    const inactive = await register({ phone: '+966500000800', first_name: 'Gone', last_name: 'Away' });
+    await request(app).delete(`/api/v1/patients/${inactive.body.data.id}`).set(bearer(token));
+    const deceased = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'D-1', first_name: 'Late', last_name: 'Patient', phone: '+966500000801', status: 'deceased' } });
+
+    const all = await request(app).post('/api/v1/patients/search').set(bearer(token)).send({ status: 'all', take: 100 });
+    expect(all.status).toBe(200);
+    const statuses = new Set(all.body.data.items.map((p: { status: string }) => p.status));
+    expect([...statuses].sort()).toEqual(['active', 'deceased', 'inactive']);
+    expect(all.body.data.items.map((p: { id: string }) => p.id)).toContain(deceased.id);
+
+    const def = await request(app).post('/api/v1/patients/search').set(bearer(token)).send({ take: 100 });
+    expect(def.body.data.items.every((p: { status: string }) => p.status === 'active')).toBe(true);
+    const onlyActive = await request(app).post('/api/v1/patients/search').set(bearer(token)).send({ status: 'active', take: 100 });
+    expect(onlyActive.body.data.total).toBe(def.body.data.total);
+    expect((await request(app).post('/api/v1/patients/search').set(bearer(token)).send({ status: 'bogus' })).status).toBe(400);
+  });
 });

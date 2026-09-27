@@ -92,12 +92,18 @@ export interface CreatePatientInput {
   tags?: string[];
 }
 
+/** Spec §7 update (013 B008-2): every registration field except the branch; `null` clears an optional one. */
+export type UpdatePatientInput = {
+  [K in Exclude<keyof CreatePatientInput, 'branch_id'>]?: CreatePatientInput[K] | null;
+};
+
 export interface AdvancedSearchInput {
   branch_id?: string;
   q?: string;
   tags?: string[];
   gender?: Gender;
-  status?: PatientStatus;
+  /** A status, or `all` (013 B008-4); omitted means active. */
+  status?: PatientStatus | 'all';
   city?: string;
   referral_source?: ReferralSource;
   min_age?: number;
@@ -156,7 +162,7 @@ export const get = async (id: string): Promise<Patient> => (await api.get<Patien
 export const create = async (input: CreatePatientInput): Promise<Patient> =>
   (await api.post<Patient>('/patients', input)).data;
 
-export const update = async (id: string, input: Partial<CreatePatientInput>): Promise<Patient> =>
+export const update = async (id: string, input: UpdatePatientInput): Promise<Patient> =>
   (await api.put<Patient>(`/patients/${id}`, input)).data;
 
 export const remove = async (id: string): Promise<Patient> => (await api.delete<Patient>(`/patients/${id}`)).data;

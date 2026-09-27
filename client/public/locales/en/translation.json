@@ -147,7 +147,8 @@
     },
     "type_treatment_plan": "Treatment plan",
     "type_document": "Document",
-    "open": "Open"
+    "open": "Open",
+    "edit_patient": "Edit patient"
   },
   "appointments": {
     "title": "Appointments",
@@ -324,7 +325,8 @@
     "chronic_conditions": "Chronic conditions",
     "current_medications": "Current medications",
     "tags": "Tags",
-    "list_hint": "Comma-separated"
+    "list_hint": "Comma-separated",
+    "gender_unspecified": "Not specified"
   },
   "nav": {
     "main": "Main",
@@ -1113,5 +1115,10 @@
     "teeth_picker": {
       "deciduous": "Deciduous"
     }
+  },
+  "edit_patient": {
+    "title": "Edit patient",
+    "submit": "Save changes",
+    "saved": "Patient details updated"
   }
 }
