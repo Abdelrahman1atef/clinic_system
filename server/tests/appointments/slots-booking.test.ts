@@ -162,4 +162,16 @@ describe('appointments: slots and booking', () => {
     expect(c.body.data.slots.map((s: { start_time: string }) => s.start_time)).not.toContain('09:00');
     expect(msgWith('errors.invalid_transition', { from: 'a', to: 'b' })).toContain('a');
   });
+
+  it("carries the patient's medical alerts in appointment payloads (014 S008-5)", async () => {
+    await prisma.patient.update({ where: { id: patientId }, data: { allergies: ['Penicillin'], chronic_conditions: ['Diabetes'], current_medications: [] } });
+    const booked = await book({ start_time: '09:00', override_conflicts: true });
+    expect(booked.status).toBe(201);
+    expect(booked.body.data.patient).toMatchObject({ allergies: ['Penicillin'], chronic_conditions: ['Diabetes'], current_medications: [] });
+    const detail = await request(app).get(`/api/v1/appointments/${booked.body.data.id}`).set(bearer(token));
+    expect(detail.body.data.patient.allergies).toEqual(['Penicillin']);
+    const list = await request(app).get(`/api/v1/appointments?date=${sunday}`).set(bearer(token));
+    const row = list.body.data.items.find((a: { id: string }) => a.id === booked.body.data.id);
+    expect(row.patient.chronic_conditions).toEqual(['Diabetes']);
+  });
 });

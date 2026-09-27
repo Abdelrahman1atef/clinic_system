@@ -12,6 +12,7 @@ import { isApiError } from '../api/client';
 import { Alert, Badge, Button, Card, Input, PageHeader, Select, Skeleton, useToast } from '../components/ui';
 import CalendarGrid, { STATUS_VARIANT, toMinutes } from '../components/appointments/CalendarGrid';
 import BookAppointmentDialog, { type BookingInitial } from '../components/appointments/BookAppointmentDialog';
+import WaitlistEntryDialog, { type WaitlistPrefill } from '../components/appointments/WaitlistEntryDialog';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
 import AppointmentList from '../components/appointments/AppointmentList';
 import { ProviderScheduleDialog } from '../components/appointments/ProviderScheduleDialog';
@@ -52,6 +53,8 @@ export default function Appointments() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [booking, setBooking] = useState<{ open: boolean; initial?: BookingInitial }>({ open: false });
+  // 014 P4 (S007-7): the booking dialog hands a patient with no free slot over to the waitlist.
+  const [waitlist, setWaitlist] = useState<{ open: boolean; initial?: WaitlistPrefill }>({ open: false });
   const [selected, setSelected] = useState<appointmentsApi.Appointment | null>(null);
 
   useEffect(() => {
@@ -227,7 +230,32 @@ export default function Appointments() {
       </Card>
       )}
 
-      <BookAppointmentDialog open={booking.open} onClose={() => setBooking({ open: false })} onBooked={onBooked} providers={providers} rooms={rooms} initial={booking.initial} />
+      <BookAppointmentDialog
+        open={booking.open}
+        onClose={() => setBooking({ open: false })}
+        onBooked={onBooked}
+        providers={providers}
+        rooms={rooms}
+        initial={booking.initial}
+        onAddToWaitlist={
+          can('appointments', 'create')
+            ? (prefill) => {
+                setBooking({ open: false });
+                setWaitlist({ open: true, initial: prefill });
+              }
+            : undefined
+        }
+      />
+      <WaitlistEntryDialog
+        open={waitlist.open}
+        onClose={() => setWaitlist({ open: false })}
+        onAdded={() => {
+          setWaitlist({ open: false });
+          toast.show({ variant: 'success', message: t('waitlist.added') });
+        }}
+        providers={providers}
+        initial={waitlist.initial}
+      />
       <AppointmentDialog appointment={selected} onClose={() => setSelected(null)} onChanged={onChanged} />
       <ProviderScheduleDialog
         provider={scheduleOpen && user ? user : null}

@@ -47,14 +47,33 @@ export default function ResetPassword() {
       }
     >
       {!token ? (
-        <Alert variant="error">{t('auth.invalid_link')}</Alert>
+        <Alert variant="error">
+          {t('auth.invalid_link')}{' '}
+          <Link to="/forgot-password" className="font-semibold underline">
+            {t('auth.request_new_link')}
+          </Link>
+        </Alert>
       ) : (
         <form className="space-y-ds-5" onSubmit={handleSubmit} noValidate>
           <p className="text-md text-text-secondary">{t('auth.reset_hint')}</p>
-          {banner && <Alert variant="error">{banner}</Alert>}
+          {banner && (
+            <Alert variant="error">
+              {banner}
+              {/* 014 S005-4: a refused link (expired or used) — ask for a new one right here. */}
+              {Object.keys(fieldErrors).length === 0 && (
+                <>
+                  {' '}
+                  <Link to="/forgot-password" className="font-semibold underline">
+                    {t('auth.request_new_link')}
+                  </Link>
+                </>
+              )}
+            </Alert>
+          )}
           <Input
             type="password"
             name="newPassword"
+            autoComplete="new-password"
             required
             dir="ltr"
             label={t('auth.new_password')}
@@ -69,6 +88,7 @@ export default function ResetPassword() {
           <Input
             type="password"
             name="confirmPassword"
+            autoComplete="new-password"
             required
             dir="ltr"
             label={t('auth.confirm_password')}

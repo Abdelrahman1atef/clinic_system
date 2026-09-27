@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CalendarClock, CheckCircle2, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
@@ -9,6 +9,12 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, Textarea } from '../ui';
 import { STATUS_VARIANT } from './CalendarGrid';
+
+const PATIENT_ALERTS = [
+  { key: 'patient_profile.alert_allergies', field: 'allergies' },
+  { key: 'patient_profile.alert_chronic', field: 'chronic_conditions' },
+  { key: 'patient_profile.alert_medications', field: 'current_medications' },
+] as const;
 
 export interface AppointmentDialogProps {
   appointment: appointmentsApi.Appointment | null;
@@ -191,11 +197,35 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
           {a.patient.no_show_flag && <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>}
         </div>
 
+        {/* 014 P4 (S008-5): the patient's alerts, where the front desk and the doctor already are. */}
+        {PATIENT_ALERTS.map(({ key, field }) => {
+          const items = a.patient[field];
+          return items && items.length > 0 ? (
+            <Alert key={key} variant="error">
+              <span className="font-semibold">{t(key)}: </span>
+              {items.join(', ')}
+            </Alert>
+          ) : null;
+        })}
+
         <DetailCard>
           <DetailRow label={t('appointments.date')} value={<span dir="ltr">{a.date.slice(0, 10)}</span>} />
           <DetailRow label={t('appointments.time')} value={<span dir="ltr">{a.start_time}–{a.end_time} ({a.duration} {t('appointments.minutes')})</span>} />
           <DetailRow label={t('appointments.provider')} value={providerName(a.provider, i18n.language)} />
           <DetailRow label={t('appointments.room')} value={a.room?.name ?? t('appointments.no_room')} />
+          <DetailRow
+            label={t('appointments.patient')}
+            value={
+              <span className="flex flex-wrap items-center gap-ds-2">
+                <span dir="ltr" className="tabular-nums">{a.patient.patient_number}</span>
+                {can('patients', 'read') && (
+                  <Link to={`/patients/${a.patient.id}`} className="text-primary underline-offset-2 hover:underline">
+                    {t('appointments.open_profile')}
+                  </Link>
+                )}
+              </span>
+            }
+          />
           <DetailRow label={t('add_patient.phone')} value={<span dir="ltr">{a.patient.phone}</span>} />
           <DetailRow label={t('appointments.source')} value={t(`appointments.sources.${a.source}`)} />
           {a.chief_complaint && <DetailRow label={t('appointments.chief_complaint')} value={a.chief_complaint} full />}

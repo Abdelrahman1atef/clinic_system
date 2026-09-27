@@ -250,7 +250,9 @@
     "all_rooms": "All rooms",
     "all_statuses": "All statuses",
     "number": "Number",
-    "my_schedule": "My schedule"
+    "my_schedule": "My schedule",
+    "add_to_waitlist": "Add to waitlist",
+    "open_profile": "Open profile"
   },
   "users": {
     "title": "Users Management",
@@ -478,7 +480,8 @@
     "reset_button": "Set new password",
     "reset_success": "Your password was reset. Sign in with your new password.",
     "invalid_link": "This reset link is invalid. Request a new one from the sign-in page.",
-    "session_expired": "Your session expired, please sign in again."
+    "session_expired": "Your session expired, please sign in again.",
+    "request_new_link": "Request a new link"
   },
   "branch_settings": {
     "title": "Branch settings",
@@ -712,7 +715,14 @@
       "title": "Unsaved notes",
       "message": "Your notes are not saved. Leave this visit anyway?"
     },
-    "follow_up_saved": "Follow-up saved"
+    "follow_up_saved": "Follow-up saved",
+    "follow_up_shortcuts": "Follow-up in",
+    "follow_up_in": {
+      "week1": "+1 week",
+      "week2": "+2 weeks",
+      "month1": "+1 month",
+      "month6": "+6 months"
+    }
   },
   "dental": {
     "section_title": "Dental Chart",

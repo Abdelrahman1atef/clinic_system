@@ -6,6 +6,7 @@ import * as appointmentsApi from '../../api/appointments';
 import * as providersApi from '../../api/providers';
 import * as branchesApi from '../../api/branches';
 import * as patientsApi from '../../api/patients';
+import * as waitlistApi from '../../api/waitlist';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { adminUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
@@ -25,6 +26,10 @@ vi.mock('../../api/providers', async (importOriginal) => {
   return { ...actual, list: vi.fn(), getSchedule: vi.fn(), setSchedule: vi.fn() };
 });
 vi.mock('../../api/branches');
+vi.mock('../../api/waitlist', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/waitlist')>();
+  return { ...actual, add: vi.fn() };
+});
 vi.mock('../../api/patients');
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
@@ -323,5 +328,42 @@ describe('<Appointments>', () => {
     await waitFor(() => expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ source: 'referral', type: 'follow_up' })));
     await flushPreferences();
     expect(usersApi.updateMyPreferences).toHaveBeenLastCalledWith({ last_booking_source: 'referral' });
+  });
+
+  // ---- 014 US4 (S007-7) — no free slot → waitlist, pre-filled ---------------------------------------
+  it('hands a patient with no free slot to the waitlist with doctor and date filled in', async () => {
+    vi.mocked(appointmentsApi.slots).mockResolvedValue({ date: '2026-10-11', provider_id: 'u3', duration: 30, step: 30, holiday: false, slots: [] });
+    vi.mocked(waitlistApi.add).mockResolvedValue({} as never);
+    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: null }, date: '2026-10-11', providerId: 'u3' });
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('No free slots on this day');
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Add to waitlist' })[0]);
+    const waitlistDialog = await screen.findByRole('dialog', { name: 'Add to waitlist' });
+    expect(within(waitlistDialog).getByText('Sara Ali')).toBeInTheDocument();
+    expect(within(waitlistDialog).getByLabelText(/Provider/)).toHaveValue('u3');
+    expect(within(waitlistDialog).getByLabelText(/Preferred date/)).toHaveValue('2026-10-11');
+    await userEvent.click(within(waitlistDialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(waitlistApi.add).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'u3', preferred_date: '2026-10-11' })));
+    expect(await screen.findByText('Added to the waitlist')).toBeInTheDocument();
+  });
+
+  it('does not offer the waitlist without appointment create access', async () => {
+    vi.mocked(appointmentsApi.slots).mockResolvedValue({ date: '2026-10-11', provider_id: 'u3', duration: 30, step: 30, holiday: false, slots: [] });
+    renderBooking({ bookPatient: a1.patient, date: '2026-10-11', providerId: 'u3' }, { ...adminUser, permissions: adminUser.permissions.filter((p) => p !== 'appointments:create') });
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('No free slots on this day');
+    expect(within(dialog).queryByRole('button', { name: 'Add to waitlist' })).toBeNull();
+  });
+
+  // ---- 014 US4 (S008-5) — alerts in the appointment ----------------------------------------------------
+  it("shows the patient's alerts and a profile link in the appointment", async () => {
+    const flagged = { ...a1, patient: { ...a1.patient, allergies: ['Penicillin'], chronic_conditions: [], current_medications: ['Aspirin'] } };
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue({ ...dayData, groups: [{ key: 'u2', label: 'Dina Doctor', items: [flagged] }] });
+    renderAppointments();
+    await userEvent.click(await screen.findByRole('button', { name: /Sara Ali/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Penicillin')).toBeInTheDocument();
+    expect(within(dialog).getByText('Aspirin')).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Open profile' })).toHaveAttribute('href', '/patients/p1');
   });
 });

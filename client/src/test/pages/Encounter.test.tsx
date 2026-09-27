@@ -7,6 +7,7 @@ import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
+import { addDays, addMonths, localToday } from '../../utils/date';
 import { adminUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import * as dentalApi from '../../api/dental';
@@ -616,6 +617,17 @@ describe('<Encounter>', () => {
     await user.click(await screen.findByLabelText('Follow-up needed'));
     await user.click(within(screen.getByText('Follow-up').closest('section')!).getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByText('Follow-up saved')).toBeInTheDocument();
+  });
+
+  it('sets the follow-up date with one click (014 S009-7)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail());
+    renderEncounter();
+    await user.click(await screen.findByLabelText('Follow-up needed'));
+    await user.click(screen.getByRole('button', { name: '+2 weeks' }));
+    expect(screen.getByLabelText('Follow-up date')).toHaveValue(addDays(localToday(), 14));
+    await user.click(screen.getByRole('button', { name: '+6 months' }));
+    expect(screen.getByLabelText('Follow-up date')).toHaveValue(addMonths(localToday(), 6));
   });
 });
 

@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import Login from '../../pages/Login';
+import ForgotPassword from '../../pages/ForgotPassword';
+import { ProtectedRoute } from '../../App';
+import { useAuth } from '../../context/AuthContext';
+import { Button } from '../../components/ui';
+import { SESSION_EXPIRED_EVENT } from '../../api/client';
 import * as authApi from '../../api/auth';
 import { renderAnonymous } from '../render';
 import { makeApiError, adminUser } from '../mocks/api';
@@ -72,5 +77,69 @@ describe('<Login>', () => {
     } finally {
       await switchLanguage('en');
     }
+  });
+});
+
+/** 014 US4 — S005-1, S005-2, S005-3a (research R6/R7). */
+describe('<Login> — context carried (014)', () => {
+  beforeEach(() => {
+    vi.mocked(authApi.login).mockReset();
+    sessionStorage.clear();
+  });
+
+  it('lets the browser fill the sign-in fields', () => {
+    renderAnonymous(<Login />, '/login');
+    expect(screen.getByLabelText(/Email address/)).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText(/^Password/)).toHaveAttribute('autocomplete', 'current-password');
+  });
+
+  it('carries the typed email to Forgot password', async () => {
+    renderAnonymous(
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+      </Routes>,
+      '/login'
+    );
+    await userEvent.type(screen.getByLabelText(/Email address/), 'sara@clinic.com');
+    await userEvent.click(screen.getByRole('link', { name: /Forgot your password/ }));
+    expect(await screen.findByRole('heading', { name: t('auth.forgot_title') })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email address/)).toHaveValue('sara@clinic.com');
+  });
+
+  it('returns to the page where the session expired, with the email already filled in', async () => {
+    vi.mocked(authApi.login).mockResolvedValue({ token: 'tok2', refresh_token: 'ref2', expires_in: 900, user: adminUser });
+    const { renderPage } = await import('../render');
+    renderPage(<ProtectedRoute><p>Profile page</p></ProtectedRoute>, {
+      route: '/patients/p1',
+      path: '/patients/:id',
+      extraRoutes: <><Route path="/login" element={<Login />} /><Route path="/dashboard" element={<p>dash</p>} /></>,
+    });
+    expect(await screen.findByText('Profile page')).toBeInTheDocument();
+    act(() => {
+      localStorage.clear();
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    });
+    const emailBox = await screen.findByLabelText(/Email address/);
+    expect(emailBox).toHaveValue(adminUser.email);
+    await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('Profile page')).toBeInTheDocument();
+    expect(sessionStorage.getItem('auth.lastEmail')).toBeNull();
+  });
+
+  it('forgets the email on an explicit sign-out', async () => {
+    sessionStorage.setItem('auth.lastEmail', adminUser.email);
+    const SignOut = () => {
+      const { logout } = useAuth();
+      return <Button onClick={() => void logout()}>out</Button>;
+    };
+    const { renderPage } = await import('../render');
+    renderPage(<SignOut />);
+    await userEvent.click(screen.getByRole('button', { name: 'out' }));
+    await waitFor(() => expect(sessionStorage.getItem('auth.lastEmail')).toBeNull());
+    cleanup();
+    renderAnonymous(<Login />, '/login');
+    expect(screen.getByLabelText(/Email address/)).toHaveValue('');
   });
 });

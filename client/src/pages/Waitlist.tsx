@@ -1,16 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ListOrdered, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { usePermissions } from '../hooks/usePermissions';
-import { useFieldErrors } from '../hooks/useFieldErrors';
 import * as waitlistApi from '../api/waitlist';
-import * as patientsApi from '../api/patients';
 import * as providersApi from '../api/providers';
 import { isApiError } from '../api/client';
-import PatientPicker from '../components/patients/PatientPicker';
+import WaitlistEntryDialog from '../components/appointments/WaitlistEntryDialog';
 import {
-  Alert, AvatarCell, Badge, Button, Input, Modal, PageHeader, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
-  TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
+  Alert, AvatarCell, Badge, Button, Modal, PageHeader, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
+  TableHeaderCell, TableRow, useToast, type BadgeVariant,
 } from '../components/ui';
 
 const STATUS_VARIANT: Record<waitlistApi.WaitlistStatus, BadgeVariant> = { waiting: 'info', contacted: 'warning', booked: 'success', expired: 'neutral' };
@@ -21,16 +19,12 @@ export default function Waitlist() {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const toast = useToast();
-  const form = useFieldErrors();
   const [entries, setEntries] = useState<waitlistApi.WaitlistEntry[]>([]);
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [statusFilter, setStatusFilter] = useState<waitlistApi.WaitlistStatus | ''>('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
-  const [draft, setDraft] = useState({ provider_id: '', preferred_date: '', preferred_time: 'any' as waitlistApi.WaitlistPreferredTime, notes: '' });
   const [confirm, setConfirm] = useState<waitlistApi.WaitlistEntry | null>(null);
 
   const load = useCallback(async () => {
@@ -52,23 +46,10 @@ export default function Waitlist() {
     providersApi.list().then(setProviders).catch(() => setProviders([]));
   }, []);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!patient) return;
-    setSaving(true);
-    form.reset();
-    try {
-      await waitlistApi.add({ patient_id: patient.id, provider_id: draft.provider_id || undefined, preferred_date: draft.preferred_date || undefined, preferred_time: draft.preferred_time, notes: draft.notes || undefined });
-      toast.show({ variant: 'success', message: t('waitlist.added') });
-      setOpen(false);
-      setPatient(null);
-      setDraft({ provider_id: '', preferred_date: '', preferred_time: 'any', notes: '' });
-      await load();
-    } catch (err) {
-      form.setFromError(err);
-    } finally {
-      setSaving(false);
-    }
+  const added = async () => {
+    toast.show({ variant: 'success', message: t('waitlist.added') });
+    setOpen(false);
+    await load();
   };
 
   const move = async (entry: waitlistApi.WaitlistEntry, status: waitlistApi.WaitlistStatus) => {
@@ -104,7 +85,7 @@ export default function Waitlist() {
         icon={<ListOrdered />}
         actions={
           can('appointments', 'create') && (
-            <Button onClick={() => { form.reset(); setOpen(true); }}>
+            <Button onClick={() => setOpen(true)}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t('waitlist.add')}
             </Button>
@@ -173,28 +154,7 @@ export default function Waitlist() {
         </Table>
       </TableCard>
 
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title={t('waitlist.add')}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
-            <Button type="submit" form="waitlist-form" isLoading={saving} disabled={!patient}>{t('common.save')}</Button>
-          </>
-        }
-      >
-        <form id="waitlist-form" onSubmit={submit} className="space-y-ds-4" noValidate>
-          {form.banner && <Alert variant="error">{form.banner}</Alert>}
-          <PatientPicker value={patient} onChange={setPatient} onError={form.setFromError} />
-          <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
-            <Select name="provider_id" label={t('appointments.provider')} value={draft.provider_id} onChange={(e) => setDraft({ ...draft, provider_id: e.target.value })} options={[{ value: '', label: t('waitlist.any_provider') }, ...providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))]} />
-            <Input type="date" name="preferred_date" dir="ltr" label={t('waitlist.preferred_date')} value={draft.preferred_date} error={form.fieldErrors.preferred_date} onChange={(e) => setDraft({ ...draft, preferred_date: e.target.value })} />
-            <Select name="preferred_time" label={t('waitlist.preferred_time')} value={draft.preferred_time} onChange={(e) => setDraft({ ...draft, preferred_time: e.target.value as waitlistApi.WaitlistPreferredTime })} options={waitlistApi.WAITLIST_PREFERRED_TIMES.map((v) => ({ value: v, label: t(`waitlist.times.${v}`) }))} />
-            <Textarea name="notes" label={t('appointments.notes')} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={2} />
-          </div>
-        </form>
-      </Modal>
+      <WaitlistEntryDialog open={open} onClose={() => setOpen(false)} onAdded={() => void added()} providers={providers} />
 
       <Modal open={confirm !== null} onClose={() => setConfirm(null)} title={t('common.confirm')} size="sm" footer={<><Button variant="secondary" onClick={() => setConfirm(null)}>{t('common.cancel')}</Button><Button variant="danger" onClick={remove}>{t('common.delete')}</Button></>}>
         <p className="text-md text-text">{t('waitlist.remove_confirm', { name: confirm ? `${confirm.patient.first_name} ${confirm.patient.last_name}` : '' })}</p>

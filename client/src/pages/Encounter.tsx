@@ -15,8 +15,9 @@ import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlans
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
+import { addDays, addMonths, localToday } from '../utils/date';
 import {
-  Alert, Badge, Button, Card, Checkbox, DetailCard, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
+  Alert, Badge, Button, Card, Checkbox, Chip, DetailCard, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
   TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
 } from '../components/ui';
 
@@ -27,6 +28,13 @@ const upsertById = <T extends { id: string }>(rows: T[], row: T) =>
   rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
 
 const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chief_complaint ?? '', clinical_notes: e.clinical_notes ?? '', examination_notes: e.examination_notes ?? '' });
+const FOLLOW_UP_SHORTCUTS = [
+  { key: 'week1', date: (d: string) => addDays(d, 7) },
+  { key: 'week2', date: (d: string) => addDays(d, 14) },
+  { key: 'month1', date: (d: string) => addMonths(d, 1) },
+  { key: 'month6', date: (d: string) => addMonths(d, 6) },
+] as const;
+
 const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.follow_up_needed, follow_up_date: e.follow_up_date?.slice(0, 10) ?? '', follow_up_notes: e.follow_up_notes ?? '' });
 
 export default function Encounter() {
@@ -351,6 +359,16 @@ export default function Encounter() {
               {followUp.follow_up_needed && (
                 <>
                   <Input type="date" name="follow_up_date" dir="ltr" label={t('encounter.follow_up_date')} value={followUp.follow_up_date} disabled={!isOpen || !canUpdate} error={form.fieldErrors.follow_up_date} onChange={(e) => setFollowUp({ ...followUp, follow_up_date: e.target.value })} />
+                  {/* 014 P4 (S009-7): the usual intervals in one click, counted from today. */}
+                  {isOpen && canUpdate && (
+                    <div className="flex flex-wrap gap-ds-2" role="group" aria-label={t('encounter.follow_up_shortcuts')}>
+                      {FOLLOW_UP_SHORTCUTS.map((s) => (
+                        <Chip key={s.key} onClick={() => setFollowUp({ ...followUp, follow_up_date: s.date(localToday()) })}>
+                          {t(`encounter.follow_up_in.${s.key}`)}
+                        </Chip>
+                      ))}
+                    </div>
+                  )}
                   <Textarea name="follow_up_notes" label={t('encounter.follow_up_notes')} value={followUp.follow_up_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setFollowUp({ ...followUp, follow_up_notes: e.target.value })} rows={2} />
                 </>
               )}

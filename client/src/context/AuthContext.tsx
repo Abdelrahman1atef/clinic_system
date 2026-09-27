@@ -1,8 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthUser, TokenPair } from '../api/auth';
 import * as authApi from '../api/auth';
 import { REFRESH_TOKEN_KEY, SESSION_EXPIRED_EVENT, TOKEN_KEY, USER_KEY, clearSession, storeTokens } from '../api/client';
 import { hydratePreferences, migrateLegacyPreferences, refreshPreferences, resetPreferences } from '../preferences/store';
+import { forgetLastEmail, rememberLastEmail } from './sessionReturn';
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -36,6 +37,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
   const [token, setToken] = useState<string | null>(() => readStored(TOKEN_KEY, (raw) => raw));
   const [sessionExpired, setSessionExpired] = useState(false);
+  const userRef = useRef(user);
+  userRef.current = user;
 
   // Restored session: move pre-014 browser choices to the account, then re-read it (another computer may have
   // changed it). Runs once per mount; a fresh login does the same inside `login`.
@@ -55,6 +58,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(pair.token);
     setUser(newUser);
     setSessionExpired(false);
+    forgetLastEmail();
     hydratePreferences(newUser.preferences ?? {});
     migrateLegacyPreferences();
   }, []);
@@ -68,6 +72,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     clearSession();
     resetPreferences();
+    forgetLastEmail();
     setToken(null);
     setUser(null);
   }, []);
@@ -75,6 +80,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // The API client clears storage when a silent refresh fails; mirror that in React state.
   useEffect(() => {
     const onExpired = () => {
+      // 014 R6 (S005-2): the sign-in form offers this user's email again.
+      rememberLastEmail(userRef.current?.email);
       resetPreferences();
       setToken(null);
       setUser(null);

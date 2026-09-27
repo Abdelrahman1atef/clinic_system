@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as authApi from '../api/auth';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -9,7 +9,9 @@ import { Alert, Button, Input } from '../components/ui';
 /** Spec §6 forgot-password: the response is identical whether or not the account exists. */
 export default function ForgotPassword() {
   const { t } = useTranslation();
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  // 014 S005-3a: the email typed on the sign-in page comes along (router state, never the URL).
+  const [email, setEmail] = useState(() => (location.state as { email?: string } | null)?.email ?? '');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
@@ -46,6 +48,7 @@ export default function ForgotPassword() {
           <Input
             type="email"
             name="email"
+            autoComplete="username"
             required
             dir="ltr"
             label={t('login.email')}

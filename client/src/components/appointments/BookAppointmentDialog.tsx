@@ -9,6 +9,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../ui';
 import PatientPicker from '../patients/PatientPicker';
+import type { WaitlistPrefill } from './WaitlistEntryDialog';
 import { localToday } from '../../utils/date';
 import { getPreference, setPreference } from '../../preferences/store';
 
@@ -20,6 +21,8 @@ export interface BookAppointmentDialogProps {
   rooms: Room[];
   /** Pre-selected values (e.g. from a clicked empty grid cell). A caller's type/source win over the presets. */
   initial?: BookingInitial;
+  /** 014 P4 (S007-7): offered when the caller may add to the waitlist — hands over what is already chosen. */
+  onAddToWaitlist?: (prefill: WaitlistPrefill) => void;
 }
 
 export interface BookingInitial {
@@ -45,7 +48,7 @@ const isReturning = async (patient: patientsApi.Patient): Promise<boolean> => {
  * Spec §8 booking: pick a patient (search), a provider and a date → the free slots for that day are
  * fetched and offered as chips; room/type/priority/complaint are optional.
  */
-export function BookAppointmentDialog({ open, onClose, onBooked, providers, rooms, initial }: BookAppointmentDialogProps) {
+export function BookAppointmentDialog({ open, onClose, onBooked, providers, rooms, initial, onAddToWaitlist }: BookAppointmentDialogProps) {
   const { t, i18n } = useTranslation();
   const { isApprover } = usePermissions();
   const form = useFieldErrors();
@@ -133,6 +136,13 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     };
   }, [open, providerId, date]);
 
+  const addToWaitlist = onAddToWaitlist && (() => onAddToWaitlist({ patient, provider_id: providerId || undefined, preferred_date: date || undefined }));
+  const waitlistButton = addToWaitlist && (
+    <Button variant="secondary" size="sm" onClick={addToWaitlist}>
+      {t('appointments.add_to_waitlist')}
+    </Button>
+  );
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     form.reset();
@@ -172,6 +182,11 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
       size="lg"
       footer={
         <>
+          {addToWaitlist && patient && (
+            <Button variant="ghost" className="me-auto" onClick={addToWaitlist}>
+              {t('appointments.add_to_waitlist')}
+            </Button>
+          )}
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" form="book-appointment-form" isLoading={saving} disabled={!patient || !startTime}>
             {t('appointments.book')}
@@ -205,9 +220,15 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
           ) : !slots ? (
             <p className="text-sm text-text-faint">{t('appointments.pick_provider_date')}</p>
           ) : slots.holiday ? (
-            <Alert variant="warning">{t('appointments.holiday_notice')}</Alert>
+            <div className="space-y-ds-2">
+              <Alert variant="warning">{t('appointments.holiday_notice')}</Alert>
+              {waitlistButton}
+            </div>
           ) : slots.slots.length === 0 ? (
-            <p className="text-sm text-text-secondary">{t('appointments.no_slots')}</p>
+            <div className="flex flex-wrap items-center gap-ds-3">
+              <p className="text-sm text-text-secondary">{t('appointments.no_slots')}</p>
+              {waitlistButton}
+            </div>
           ) : (
             <div className="flex flex-wrap gap-ds-2" role="radiogroup" aria-label={t('appointments.available_slots')}>
               {slots.slots.map((s) => (

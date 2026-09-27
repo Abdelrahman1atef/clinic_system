@@ -127,3 +127,32 @@ describe('language toggle on the password screens (013 B002-1)', () => {
     }
   });
 });
+
+/** 014 US4 — S005-3a, S005-4 (research R7). */
+describe('password screens — context carried (014)', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(authApi.resetPassword).mockReset();
+  });
+
+  it('marks the new-password fields for the password manager', () => {
+    renderAnonymous(<ResetPassword />, '/reset-password?token=abc');
+    expect(screen.getByLabelText(/^New password/)).toHaveAttribute('autocomplete', 'new-password');
+    expect(screen.getByLabelText(/^Confirm/)).toHaveAttribute('autocomplete', 'new-password');
+  });
+
+  it('offers a new link when the link has no token', () => {
+    renderAnonymous(<ResetPassword />, '/reset-password');
+    expect(screen.getByRole('link', { name: 'Request a new link' })).toHaveAttribute('href', '/forgot-password');
+  });
+
+  it('offers a new link when the server refuses the token', async () => {
+    vi.mocked(authApi.resetPassword).mockRejectedValue(makeApiError(400, 'The password reset link is invalid or has expired'));
+    renderAnonymous(<ResetPassword />, '/reset-password?token=old');
+    await userEvent.type(screen.getByLabelText(/^New password/), 'Strong123');
+    await userEvent.type(screen.getByLabelText(/^Confirm/), 'Strong123');
+    await userEvent.click(screen.getByRole('button', { name: 'Set new password' }));
+    expect(await screen.findByText(/invalid or has expired/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Request a new link' })).toBeInTheDocument();
+  });
+});
