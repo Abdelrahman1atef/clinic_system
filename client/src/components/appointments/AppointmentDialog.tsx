@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CalendarClock, CheckCircle2, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
-import * as encountersApi from '../../api/encounters';
+import { startVisitFromAppointment } from '../encounters/startVisit';
 import { providerName } from '../../api/providers';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -22,7 +22,7 @@ type Mode = 'view' | 'cancel' | 'reschedule';
 export function AppointmentDialog({ appointment, onClose, onChanged }: AppointmentDialogProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { can } = usePermissions();
+  const { can, isProvider } = usePermissions();
   const form = useFieldErrors();
   const [mode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState(false);
@@ -91,8 +91,8 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
   const startVisit = async () => {
     setStartingVisit(true);
     try {
-      const created = await encountersApi.create({ appointment_id: a.id });
-      navigate(`/encounters/${created.id}`);
+      // 013 B009-4: an appointment that already has a visit opens it.
+      navigate(`/encounters/${await startVisitFromAppointment(a.id)}`);
     } catch (err) {
       form.setFromError(err);
       setStartingVisit(false);
@@ -102,9 +102,12 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
   const next = a.status;
   // 013 B007-2: every transition button follows the v1.5 §8 table the server enforces.
   const allows = (to: appointmentsApi.AppointmentStatus) => appointmentsApi.canTransition(next, to);
+  // 013 B009-6 / B009-8: only providers start visits (§9 rule 8); for them *Start visit* replaces the bare
+  // *Start* transition, which stays for front-desk users who cannot open a visit.
+  const showStartVisit = isProvider && can('encounters', 'create') && (next === 'checked_in' || next === 'in_progress');
   const actions = (
     <div className="flex flex-wrap gap-ds-2">
-      {can('encounters', 'create') && (next === 'checked_in' || next === 'in_progress') && (
+      {showStartVisit && (
         <Button size="sm" isLoading={startingVisit} onClick={startVisit}>
           <Stethoscope className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.start_visit')}
@@ -122,7 +125,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
           {t('appointments.actions.check_in')}
         </Button>
       )}
-      {canUpdate && allows('in_progress') && (
+      {canUpdate && allows('in_progress') && !showStartVisit && (
         <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.start(a.id))}>
           <Play className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.start')}

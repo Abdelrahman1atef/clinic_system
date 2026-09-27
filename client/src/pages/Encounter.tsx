@@ -34,7 +34,7 @@ export default function Encounter() {
   const { t, i18n } = useTranslation();
   // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { timeZone: 'UTC' });
-  const { can } = usePermissions();
+  const { can, canFully, isProvider } = usePermissions();
   const toast = useToast();
   const form = useFieldErrors();
 
@@ -161,6 +161,7 @@ export default function Encounter() {
     try {
       const updated = await encountersApi.update(encounter.id, followUpInput());
       setEncounter(updated);
+      toast.show({ variant: 'success', message: t('encounter.follow_up_saved') });
     } catch (err) {
       form.setFromError(err);
     } finally {
@@ -307,7 +308,8 @@ export default function Encounter() {
           {canUpdate && (
             <DetailCard title={t('common.actions')}>
               <div className="flex flex-col gap-ds-2 md:col-span-2">
-                {isOpen && (
+                {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
+                {isOpen && isProvider && (
                   <Button isLoading={busy} onClick={() => setConfirmAction('complete')}>
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     {t('encounter.actions.complete')}
@@ -319,7 +321,8 @@ export default function Encounter() {
                     {t('encounter.actions.cancel')}
                   </Button>
                 )}
-                {encounter.status === 'completed' && (
+                {/* 013 B009-2: reopening needs the full-scope grant (Owner/Admin), not a doctor's own-records one. */}
+                {encounter.status === 'completed' && canFully('encounters', 'update') && (
                   <Button variant="secondary" isLoading={busy} onClick={() => setConfirmAction('reopen')}>
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     {t('encounter.actions.reopen')}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import PatientProfile from '../../pages/PatientProfile';
@@ -9,10 +9,25 @@ import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as documentsApi from '../../api/documents';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { makeApiError, adminUser, doctorUser } from '../mocks/api';
+import { makeApiError, adminUser, doctorUser, ownerNonProvider } from '../mocks/api';
+import * as appointmentsApi from '../../api/appointments';
+import * as encountersApi from '../../api/encounters';
 
 vi.mock('../../api/patients');
 vi.mock('../../api/dental');
+// PlanFormDialog loads the provider list on mount — keep it off the network.
+vi.mock('../../api/providers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/providers')>();
+  return { ...actual, list: vi.fn().mockResolvedValue([]) };
+});
+vi.mock('../../api/appointments', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/appointments')>();
+  return { ...actual, list: vi.fn() };
+});
+vi.mock('../../api/encounters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/encounters')>();
+  return { ...actual, create: vi.fn() };
+});
 vi.mock('../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
   return { ...actual, listForPatient: vi.fn() };
@@ -56,6 +71,8 @@ describe('<PatientProfile>', () => {
     vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(documentsApi.get).mockReset();
     vi.mocked(documentsApi.fetchFile).mockReset();
+    vi.mocked(appointmentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(encountersApi.create).mockReset();
   });
 
   it('renders demographics, tags and the timeline', async () => {
@@ -273,5 +290,40 @@ describe('<PatientProfile>', () => {
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: doctorUser });
     await screen.findByText('Sara Ali');
     expect(screen.queryByRole('button', { name: 'Edit patient' })).toBeNull();
+  });
+
+  // ---- 013 US5 ------------------------------------------------------------------------------------
+  it('shows the patient checked in to this provider today and starts the visit from it (B009-7)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(appointmentsApi.list).mockResolvedValue({
+      items: [{ id: 'a1', status: 'checked_in', start_time: '10:30', provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null } } as never],
+      total: 1, skip: 0, take: 20,
+    });
+    vi.mocked(encountersApi.create).mockResolvedValue({ id: 'e7' } as never);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: doctorUser, extraRoutes: <Route path="/encounters/:id" element={<p>visit page</p>} /> });
+    const card = await screen.findByTestId('todays-appointment');
+    expect(card).toHaveTextContent('Checked in 10:30 · Dina Doctor');
+    expect(appointmentsApi.list).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'u2', date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }));
+    await userEvent.click(within(card).getByRole('button', { name: 'Start visit' }));
+    expect(encountersApi.create).toHaveBeenCalledWith({ appointment_id: 'a1' });
+    expect(await screen.findByText('visit page')).toBeInTheDocument();
+  });
+
+  it('offers a walk-in visit when nothing is waiting (B009-7)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(appointmentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(encountersApi.create).mockResolvedValue({ id: 'e8' } as never);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: doctorUser, extraRoutes: <Route path="/encounters/:id" element={<p>visit page</p>} /> });
+    await userEvent.click(await screen.findByRole('button', { name: 'Walk-in visit' }));
+    expect(screen.queryByTestId('todays-appointment')).toBeNull();
+    expect(encountersApi.create).toHaveBeenCalledWith({ patient_id: 'p1' });
+  });
+
+  it('offers no visit actions to a non-provider owner (B009-6)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: ownerNonProvider });
+    await screen.findByText('Sara Ali');
+    expect(screen.queryByRole('button', { name: 'Walk-in visit' })).toBeNull();
+    expect(appointmentsApi.list).not.toHaveBeenCalled();
   });
 });

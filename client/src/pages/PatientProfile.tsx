@@ -4,8 +4,13 @@ import { AlertTriangle, Calendar, CalendarPlus, ClipboardList, FileText, Mail, P
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
 import * as encountersApi from '../api/encounters';
+import * as appointmentsApi from '../api/appointments';
+import { providerName } from '../api/providers';
 import { isApiError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
+import { startVisitFromAppointment } from '../components/encounters/startVisit';
+import { localToday } from '../utils/date';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PatientPlansSection } from '../components/treatment-plans/PatientPlansSection';
@@ -67,8 +72,11 @@ export default function PatientProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
-  const { can } = usePermissions();
+  const { can, isProvider } = usePermissions();
+  const { user } = useAuth();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
+  // 013 B009-7: the patient's appointment with this provider today that is waiting for its visit.
+  const [waitingAppointment, setWaitingAppointment] = useState<appointmentsApi.Appointment | null>(null);
   const [startingVisit, setStartingVisit] = useState(false);
   const [visitError, setVisitError] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
@@ -99,6 +107,39 @@ export default function PatientProfile() {
       .finally(() => setLoading(false));
     loadTimeline();
   }, [id, loadTimeline]);
+
+  const canStartVisits = isProvider && can('encounters', 'create');
+  const canSeeAppointments = can('appointments', 'read');
+
+  useEffect(() => {
+    if (!id || !user || !canStartVisits || !canSeeAppointments) {
+      setWaitingAppointment(null);
+      return;
+    }
+    let cancelled = false;
+    appointmentsApi
+      .list({ patient_id: id, provider_id: user.id, date: localToday() })
+      .then((r) => {
+        if (!cancelled) setWaitingAppointment(r.items.find((a) => a.status === 'checked_in' || a.status === 'in_progress') ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setWaitingAppointment(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, user, canStartVisits, canSeeAppointments]);
+
+  const startVisit = async (run: () => Promise<string>) => {
+    setStartingVisit(true);
+    setVisitError(null);
+    try {
+      navigate(`/encounters/${await run()}`);
+    } catch (err) {
+      setVisitError(isApiError(err) ? err.message || t('errors.unexpected') : t('errors.unexpected'));
+      setStartingVisit(false);
+    }
+  };
 
   const handleTypeChange = (value: string) => {
     setTypeFilter(value);
@@ -205,26 +246,32 @@ export default function PatientProfile() {
                   {t('patient_profile.edit_patient')}
                 </Button>
               )}
-              {can('encounters', 'create') && (
+              {/* 013 B009-6 / B009-7: visits are started by providers; a patient checked in to this provider today
+                  is started from that appointment, so it is completed with the visit. */}
+              {canStartVisits && (
                 <>
+                  {waitingAppointment && (
+                    <div className="rounded-sm border border-border bg-bg p-ds-3" data-testid="todays-appointment">
+                      <p className="mb-ds-2 text-sm text-text-secondary">
+                        {t('patient_profile.todays_appointment', {
+                          status: t(`appointments.statuses.${waitingAppointment.status}`),
+                          time: waitingAppointment.start_time,
+                          provider: providerName(waitingAppointment.provider, i18n.language),
+                        })}
+                      </p>
+                      <Button className="w-full" isLoading={startingVisit} onClick={() => startVisit(() => startVisitFromAppointment(waitingAppointment.id))}>
+                        <FileText className="h-4 w-4" aria-hidden="true" />
+                        {t('appointments.actions.start_visit')}
+                      </Button>
+                    </div>
+                  )}
                   <Button
                     variant="secondary"
                     isLoading={startingVisit}
-                    onClick={async () => {
-                      if (!patient) return;
-                      setStartingVisit(true);
-                      setVisitError(null);
-                      try {
-                        const created = await encountersApi.create({ patient_id: patient.id });
-                        navigate(`/encounters/${created.id}`);
-                      } catch (err) {
-                        setVisitError(isApiError(err) ? err.message || t('errors.unexpected') : t('errors.unexpected'));
-                        setStartingVisit(false);
-                      }
-                    }}
+                    onClick={() => startVisit(async () => (await encountersApi.create({ patient_id: patient.id })).id)}
                   >
                     <FileText className="h-4 w-4" aria-hidden="true" />
-                    {t('patient_profile.new_encounter')}
+                    {t('patient_profile.walk_in_visit')}
                   </Button>
                   {visitError && (
                     <Alert variant="error" onDismiss={() => setVisitError(null)}>

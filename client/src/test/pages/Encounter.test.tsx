@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import Encounter from '../../pages/Encounter';
@@ -7,7 +7,7 @@ import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { doctorUser, makeApiError } from '../mocks/api';
+import { adminUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import * as dentalApi from '../../api/dental';
 import * as treatmentPlansApi from '../../api/treatment-plans';
@@ -100,7 +100,8 @@ describe('<Encounter>', () => {
     renderEncounter();
     expect(await screen.findByText(/read-only/i)).toBeInTheDocument();
     expect(screen.queryByText('Complete visit')).not.toBeInTheDocument();
-    expect(screen.getByText('Reopen visit')).toBeInTheDocument();
+    // 013 B009-2: a doctor's own-records grant cannot reopen — the action is not offered.
+    expect(screen.queryByText('Reopen visit')).not.toBeInTheDocument();
   });
 
   it('adds a diagnosis', async () => {
@@ -241,11 +242,15 @@ describe('<Encounter>', () => {
     await waitFor(() => expect(encountersApi.cancel).toHaveBeenCalledWith('e1', 'Patient left'));
   });
 
-  it('reopen is hidden for a doctor without full-scope encounters:update but the button still calls the API when shown', async () => {
+  it('reopen is hidden for a doctor (own-records grant) and shown to a full-scope admin (013 B009-2)', async () => {
     vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed' }));
     vi.mocked(encountersApi.reopen).mockResolvedValue(detail({ status: 'in_progress' }));
     const user = userEvent.setup();
     renderEncounter();
+    await screen.findByText('Visit ENC-00001');
+    expect(screen.queryByText('Reopen visit')).toBeNull();
+    cleanup();
+    renderEncounter(adminUser);
     const reopenBtn = await screen.findByText('Reopen visit');
     await user.click(reopenBtn);
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
@@ -585,6 +590,22 @@ describe('<Encounter>', () => {
     } finally {
       localStorage.removeItem('dental.labelMode');
     }
+  });
+
+  it('offers Complete visit only to providers (B009-6)', async () => {
+    renderEncounter(ownerNonProvider);
+    await screen.findByText('Visit ENC-00001');
+    expect(screen.queryByText('Complete visit')).toBeNull();
+    expect(screen.getByText('Cancel visit')).toBeInTheDocument();
+  });
+
+  it('confirms a saved follow-up (B009-8)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.update).mockResolvedValue(detail({ follow_up_needed: true }));
+    renderEncounter();
+    await user.click(await screen.findByLabelText('Follow-up needed'));
+    await user.click(within(screen.getByText('Follow-up').closest('section')!).getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('Follow-up saved')).toBeInTheDocument();
   });
 });
 

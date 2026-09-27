@@ -8,7 +8,9 @@ import * as branchesApi from '../../api/branches';
 import * as patientsApi from '../../api/patients';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { doctorUser, makeApiError } from '../mocks/api';
+import { doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
+import * as encountersApi from '../../api/encounters';
+import { Route } from 'react-router-dom';
 import { switchLanguage } from '../setup';
 
 // Keep the real constants/helpers, mock only the network functions.
@@ -22,6 +24,10 @@ vi.mock('../../api/providers', async (importOriginal) => {
 });
 vi.mock('../../api/branches');
 vi.mock('../../api/patients');
+vi.mock('../../api/encounters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/encounters')>();
+  return { ...actual, create: vi.fn() };
+});
 
 const drA: providersApi.Provider = { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', email: 'd@c.com', specialty: 'Dentistry', branch_id: 'br1' };
 const drB: providersApi.Provider = { ...drA, id: 'u3', first_name: 'Omar', last_name: 'Ortho', first_name_ar: null, last_name_ar: null };
@@ -133,7 +139,9 @@ describe('<Appointments>', () => {
     expect(within(dialog).getByText('Toothache')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check in' }));
     await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a1'));
-    expect(await within(dialog).findByRole('button', { name: 'Start' })).toBeInTheDocument();
+    // 013 B009-8: a provider gets the one start-of-care action, Start visit.
+    expect(await within(dialog).findByRole('button', { name: 'Start visit' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Start' })).toBeNull();
   });
 
   it('cancels with a reason', async () => {
@@ -208,5 +216,26 @@ describe('<Appointments>', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // ---- 013 US5 ------------------------------------------------------------------------------------
+  const checkedIn = () => ({ ...dayData, groups: [{ key: 'u2', label: 'Dina Doctor', items: [appt({ status: 'checked_in' })] }] });
+
+  it('opens the existing visit when the appointment already has one (B009-4)', async () => {
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue(checkedIn());
+    vi.mocked(encountersApi.create).mockReset().mockRejectedValue(makeApiError(409, 'A visit is already open', {}, { encounter_id: 'e9' }));
+    renderPage(<Appointments />, { route: '/appointments', path: '/appointments', extraRoutes: <Route path="/encounters/:id" element={<p>visit e9 page</p>} /> });
+    await userEvent.click(await screen.findByRole('button', { name: /Sara Ali · Checked in/ }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start visit' }));
+    expect(await screen.findByText('visit e9 page')).toBeInTheDocument();
+  });
+
+  it('offers no Start visit to a non-provider owner (B009-6)', async () => {
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue(checkedIn());
+    renderAppointments(ownerNonProvider);
+    await userEvent.click(await screen.findByRole('button', { name: /Sara Ali · Checked in/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Start visit' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Start' })).toBeInTheDocument();
   });
 });

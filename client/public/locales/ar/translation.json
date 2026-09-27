@@ -125,7 +125,6 @@
     "last_visit": "آخر زيارة",
     "quick_actions": "إجراءات سريعة",
     "book_appointment": "حجز موعد",
-    "new_encounter": "زيارة جديدة",
     "visits": "الزيارات",
     "record_payment": "تسجيل دفعة",
     "coming_soon": "قريبًا مع {{module}}",
@@ -148,7 +147,9 @@
     "type_treatment_plan": "خطة علاج",
     "type_document": "مستند",
     "open": "فتح",
-    "edit_patient": "تعديل بيانات المريض"
+    "edit_patient": "تعديل بيانات المريض",
+    "walk_in_visit": "زيارة بدون موعد",
+    "todays_appointment": "{{status}} {{time}} · {{provider}}"
   },
   "appointments": {
     "title": "المواعيد",
@@ -675,7 +676,8 @@
     "unsaved": {
       "title": "ملاحظات غير محفوظة",
       "message": "لم تُحفظ ملاحظاتك. هل تريد مغادرة الزيارة على أي حال؟"
-    }
+    },
+    "follow_up_saved": "تم حفظ المتابعة"
   },
   "dental": {
     "section_title": "مخطط الأسنان",

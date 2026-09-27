@@ -337,30 +337,30 @@ only a browser can show it. Write each story's tests first and make sure they fa
 **Goal**: providers-only visit actions, no *Reopen* for doctors, resuming an existing visit, the checked-in appointment on the profile, and one start action.
 **Independent test**: [spec US5](./spec.md); quickstart step 8.
 
-- [ ] T052 [P] [US5] Create `client/src/components/encounters/startVisit.ts` with `startVisitFromAppointment(appointmentId)`. It calls `encountersApi.create({ appointment_id })`. On `isApiError && status === 409 && typeof details?.encounter_id === 'string'` it returns that id; otherwise it rethrows. (B009-4, R5)
-- [ ] T053 [P] [US5] Tests first, in `client/src/test/pages/Appointments.test.tsx`:
+- [X] T052 [P] [US5] Create `client/src/components/encounters/startVisit.ts` with `startVisitFromAppointment(appointmentId)`. It calls `encountersApi.create({ appointment_id })`. On `isApiError && status === 409 && typeof details?.encounter_id === 'string'` it returns that id; otherwise it rethrows. (B009-4, R5)
+- [X] T053 [P] [US5] Tests first, in `client/src/test/pages/Appointments.test.tsx`:
   - `create` rejects with a 409 and details `{ encounter_id: 'e9' }` → *Start visit* renders the `/encounters/e9` route with no banner.
   - The non-provider owner sees no *Start visit* on a checked-in appointment.
   - A provider sees *Start visit* and not *Start*; a receptionist still sees *Start*. Update the existing test at ~136.
   - (B009-4, B009-6, B009-8)
-- [ ] T054 [US5] In `client/src/components/appointments/AppointmentDialog.tsx`:
+- [X] T054 [US5] In `client/src/components/appointments/AppointmentDialog.tsx`:
   - `startVisit` uses `startVisitFromAppointment` and navigates to the returned id.
   - `showStartVisit = isProvider && can('encounters','create') && (checked_in || in_progress)`.
   - Render the plain *Start* only when `canUpdate && status === 'checked_in' && !showStartVisit`.
   - (B009-4, B009-6, B009-8)
-- [ ] T055 [US5] In `client/src/pages/Encounter.tsx`:
+- [X] T055 [US5] In `client/src/pages/Encounter.tsx`:
   - *Reopen* requires `encounter.status === 'completed' && canFully('encounters','update')`.
   - *Complete visit* requires `isOpen && isProvider`.
   - `saveFollowUp` toasts `encounter.follow_up_saved` ("Follow-up saved" / "تم حفظ المتابعة").
   - Tests in `Encounter.test.tsx`: invert the ~243 test so a doctor has no *Reopen* and the admin does; the non-provider owner has no *Complete visit*; the follow-up toast appears.
   - (B009-2, B009-6, B009-8)
-- [ ] T056 [US5] Profile checked-in appointment, in `client/src/pages/PatientProfile.tsx`:
+- [X] T056 [US5] Profile checked-in appointment, in `client/src/pages/PatientProfile.tsx`:
   - When `isProvider && can('encounters','create') && can('appointments','read')`, load `appointmentsApi.list({ patient_id, provider_id: user.id, date: localToday() })` and pick the first `checked_in`/`in_progress`.
   - Render at the top of the quick actions `patient_profile.todays_appointment` ("{{status}} {{time}} · {{provider}}"), plus *Start visit*, which uses `startVisitFromAppointment` and navigates.
   - Rename *New encounter* to `patient_profile.walk_in_visit` ("Walk-in visit" / "زيارة بدون موعد"), gated on `isProvider`. It keeps `create({ patient_id })`.
   - Remove the unused `patient_profile.new_encounter` key.
   - (B009-7, B009-6)
-- [ ] T057 [P] [US5] Tests in `client/src/test/pages/PatientProfile.test.tsx`:
+- [X] T057 [P] [US5] Tests in `client/src/test/pages/PatientProfile.test.tsx`:
   - A checked-in appointment renders the line and *Start visit*; clicking it calls `create({appointment_id})` and navigates.
   - With no appointment today, only *Walk-in visit* shows, and it calls `create({patient_id})`.
   - The `list` call carries `patient_id`, `provider_id` and `date`.

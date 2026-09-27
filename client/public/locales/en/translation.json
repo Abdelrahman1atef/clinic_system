@@ -125,7 +125,6 @@
     "last_visit": "Last visit",
     "quick_actions": "Quick actions",
     "book_appointment": "Book appointment",
-    "new_encounter": "New encounter",
     "visits": "Visits",
     "record_payment": "Record payment",
     "coming_soon": "Coming with {{module}}",
@@ -148,7 +147,9 @@
     "type_treatment_plan": "Treatment plan",
     "type_document": "Document",
     "open": "Open",
-    "edit_patient": "Edit patient"
+    "edit_patient": "Edit patient",
+    "walk_in_visit": "Walk-in visit",
+    "todays_appointment": "{{status}} {{time}} · {{provider}}"
   },
   "appointments": {
     "title": "Appointments",
@@ -675,7 +676,8 @@
     "unsaved": {
       "title": "Unsaved notes",
       "message": "Your notes are not saved. Leave this visit anyway?"
-    }
+    },
+    "follow_up_saved": "Follow-up saved"
   },
   "dental": {
     "section_title": "Dental Chart",
