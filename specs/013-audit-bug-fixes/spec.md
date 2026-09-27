@@ -43,6 +43,19 @@ primitive, context defaults, row and calendar-block shortcuts, "save and add ano
 drag-to-reschedule, bulk tooth status, archive undo and every other step reduction that is not the same fix as a
 bug. No new modules; no billing (016).
 
+## Clarifications
+
+### Session 2026-09-27
+
+- Q: When a phone number is typed without a country code, which dialling code is assumed for matching? → A: The
+  dialling code of the patient's branch country (SA → +966). Numbers typed with a country code keep it.
+- Q: How are unsaved visit notes protected? → A: The unsaved text survives other saves. *Complete visit* and
+  *Book follow-up* save it, and leaving the page asks first. *Save notes* stays explicit, and nothing is saved
+  on a timer.
+- Q: What happens on the profile of a patient who has a checked-in appointment with the signed-in doctor today?
+  → A: The profile shows that appointment (e.g. "Checked in 10:30 · Dr X") with a *Start visit* button that
+  starts the visit from it. *New encounter* stays, labelled *Walk-in visit*, for a genuine walk-in.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Front desk can book and check in without dead ends (Priority: P1)
@@ -199,9 +212,9 @@ a failure that can be retried. As a receptionist, upload a consent form and see 
 ### User Story 5 - Visit actions appear only for people and states that can use them (Priority: P2)
 
 Owners and admins who are not providers no longer see *Start visit*, *New encounter* or *Complete visit*.
-Doctors no longer see *Reopen*. *Start visit* on an appointment that already has a visit opens that visit. *New
-encounter* on the profile of a patient with a checked-in appointment starts the visit from that appointment,
-not as a walk-in. A checked-in appointment shows one clearly named action for starting care, and saving a
+Doctors no longer see *Reopen*. *Start visit* on an appointment that already has a visit opens that visit. When a
+patient has a checked-in appointment with the signed-in doctor today, the profile shows it with *Start visit*,
+so the visit is started from the appointment instead of as a walk-in. A checked-in appointment shows one clearly named action for starting care, and saving a
 follow-up confirms it.
 
 **Why this priority**: each of these leads to a refusal after the user has committed to the action (B009-2,
@@ -220,8 +233,9 @@ the same appointment; the second time opens the existing visit.
 3. **Given** an appointment that already has an active visit, **When** a provider chooses *Start visit*, **Then**
    the existing visit opens, with no error banner (B009-4, S009-6).
 4. **Given** a patient with a checked-in appointment today for the current provider, **When** that provider
-   chooses *New encounter* on the profile, **Then** the visit is started from that appointment, which moves to
-   In progress. Without such an appointment, a walk-in visit is created as today (B009-7).
+   opens the profile, **Then** the profile shows the appointment (time and doctor) with *Start visit*, and
+   choosing it starts the visit from that appointment, which moves to In progress. The profile's other visit
+   action is labelled *Walk-in visit* and still creates a walk-in (B009-7).
 5. **Given** a checked-in appointment, **Then** the dialog offers one visit action labelled *Start visit* (the
    separate *Start* transition is not shown next to it); saving a follow-up shows a confirmation (B009-8).
 
@@ -434,7 +448,8 @@ pages stay Arabic. Force a render error; the crash screen shows the Arabic messa
   registration captures, through a form pre-filled with stored values, with the same validation and localised
   field errors as registration. Each save MUST be audited with before/after values.
 - **FR-008** (B008-1, MVP v1.5 §7 rule 3): Phone numbers MUST be matched in one canonical international form,
-  with the branch country's dialling code applied to numbers typed without one. This applies to quick search,
+  with the dialling code of the patient's branch country (for searches, the searching user's branch) applied to
+  numbers typed without one. This applies to quick search,
   advanced search and duplicate detection. Searching a partial number (at least 6 digits) MUST match numbers
   that contain it in canonical form. Existing patients MUST be brought into the rule without changing the
   number shown to users.
@@ -459,8 +474,10 @@ pages stay Arabic. Force a render error; the crash screen shows the Arabic messa
 - **FR-017** (B009-6): *Start visit*, *New encounter* and *Complete visit* MUST be offered only to providers.
 - **FR-018** (B009-2): *Reopen* MUST be offered only to roles with full-scope encounter update rights.
 - **FR-019** (B009-4): When a visit already exists for the appointment, *Start visit* MUST open it.
-- **FR-020** (B009-7): *New encounter* on the profile MUST start the visit from the patient's checked-in
-  appointment of today for that provider when one exists; otherwise it creates a walk-in.
+- **FR-020** (B009-7): When the patient has a checked-in (or in-progress without a visit) appointment today with
+  the signed-in provider, the patient profile MUST show that appointment with a *Start visit* action that
+  starts the visit from it. The profile's *New encounter* action MUST be labelled *Walk-in visit* and keep
+  creating a walk-in.
 - **FR-021** (B009-8): A checked-in appointment MUST show a single action to start care, and saving a follow-up
   MUST show a confirmation.
 
