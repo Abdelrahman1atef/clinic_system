@@ -8,7 +8,9 @@ import * as branchesApi from '../../api/branches';
 import * as patientsApi from '../../api/patients';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
+import { adminUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
+import * as usersApi from '../../api/users';
+import { flushPreferences } from '../../preferences/store';
 import * as encountersApi from '../../api/encounters';
 import { Route } from 'react-router-dom';
 import { switchLanguage } from '../setup';
@@ -66,6 +68,7 @@ describe('<Appointments>', () => {
     vi.mocked(appointmentsApi.cancel).mockReset();
     vi.mocked(appointmentsApi.update).mockReset();
     vi.mocked(patientsApi.search).mockReset();
+    vi.mocked(patientsApi.appointments).mockReset();
   });
 
   it('renders the day grid with one column per provider, blocks by status and the no-show warning', async () => {
@@ -276,5 +279,49 @@ describe('<Appointments>', () => {
     renderAppointments({ ...doctorUser, is_provider: false, roles: ['receptionist'] });
     await screen.findByRole('heading', { level: 1 });
     expect(screen.queryByRole('button', { name: 'My schedule' })).toBeNull();
+  });
+
+  // ---- 014 US3 (S007-1a) — presets from context -----------------------------------------------------
+  const renderBooking = (state: unknown, user: typeof adminUser = adminUser) =>
+    renderPage(<Appointments />, { route: '/appointments', path: '/appointments', state, user });
+
+  it('books a returning patient as a Follow-up', async () => {
+    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: '2026-09-01T00:00:00.000Z' } });
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Type/)).toHaveValue('follow_up'));
+    expect(patientsApi.appointments).not.toHaveBeenCalled();
+  });
+
+  it('looks for a completed appointment when there is no completed visit, and keeps New otherwise', async () => {
+    vi.mocked(patientsApi.appointments).mockResolvedValueOnce({ items: [{ id: 'x', date: '2026-01-01', start_time: '09:00', end_time: '09:30', type: 'new', status: 'no_show' }], total: 1, skip: 0, take: 50 } as never);
+    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: null } });
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(patientsApi.appointments).toHaveBeenCalledWith('p1', { take: 50 }));
+    expect(within(dialog).getByLabelText(/^Type/)).toHaveValue('new');
+    cleanup();
+    vi.mocked(patientsApi.appointments).mockResolvedValueOnce({ items: [{ id: 'y', date: '2026-01-01', start_time: '09:00', end_time: '09:30', type: 'new', status: 'completed' }], total: 1, skip: 0, take: 50 } as never);
+    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: null } });
+    const dialog2 = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog2).getByLabelText(/^Type/)).toHaveValue('follow_up'));
+  });
+
+  it("keeps the caller's type (Book follow-up)", async () => {
+    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: null }, type: 'follow_up' });
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/^Type/)).toHaveValue('follow_up');
+    expect(patientsApi.appointments).not.toHaveBeenCalled();
+  });
+
+  it("starts from the user's last booking source and remembers the one used", async () => {
+    vi.mocked(appointmentsApi.book).mockResolvedValue(appt({ id: 'a9', appointment_number: 'APT-00009' }));
+    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: '2026-09-01T00:00:00.000Z' } }, { ...adminUser, preferences: { last_booking_source: 'phone' } });
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/^Source/)).toHaveValue('phone');
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Source/), 'referral');
+    await userEvent.click(await within(dialog).findByRole('radio', { name: '11:00' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Book appointment' }));
+    await waitFor(() => expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ source: 'referral', type: 'follow_up' })));
+    await flushPreferences();
+    expect(usersApi.updateMyPreferences).toHaveBeenLastCalledWith({ last_booking_source: 'referral' });
   });
 });

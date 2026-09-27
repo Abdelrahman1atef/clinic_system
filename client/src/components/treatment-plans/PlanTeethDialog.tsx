@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as servicesApi from '../../api/services';
@@ -40,6 +40,8 @@ export function PlanTeethDialog({ open, patientId, teeth, onClose, onSaved }: Pl
   // Ids of a plan/phase this dialog has already created, so a retry never creates a second one.
   const [createdPlanId, setCreatedPlanId] = useState<string | null>(null);
   const [createdPhaseId, setCreatedPhaseId] = useState<string | null>(null);
+  // 014 P3 (S011-5): a plan chosen for the user (the only draft) also gets its last phase chosen.
+  const autoPickedPlan = useRef<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -56,7 +58,14 @@ export function PlanTeethDialog({ open, patientId, teeth, onClose, onSaved }: Pl
     setPhases([]);
     treatmentPlansApi
       .listForPatient(patientId)
-      .then((r) => setDraftPlans(r.items.filter((p): p is treatmentPlansApi.PlanSummary => p.status === 'draft')))
+      .then((r) => {
+        const drafts = r.items.filter((p): p is treatmentPlansApi.PlanSummary => p.status === 'draft');
+        setDraftPlans(drafts);
+        if (drafts.length === 1) {
+          autoPickedPlan.current = drafts[0].id;
+          setPlanChoice(drafts[0].id);
+        }
+      })
       .catch(() => setDraftPlans([]));
     servicesApi.list().then((r) => setServices(r.items)).catch(() => setServices([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,9 +77,15 @@ export function PlanTeethDialog({ open, patientId, teeth, onClose, onSaved }: Pl
       setPhaseChoice(NEW);
       return;
     }
+    const auto = autoPickedPlan.current === planChoice;
+    autoPickedPlan.current = null;
     treatmentPlansApi
       .get(planChoice)
-      .then((plan) => setPhases(plan.phases))
+      .then((plan) => {
+        setPhases(plan.phases);
+        const last = [...(plan.phases ?? [])].sort((a, b) => a.sort_order - b.sort_order).at(-1);
+        if (auto && last) setPhaseChoice(last.id);
+      })
       .catch(() => setPhases([]));
     setPhaseChoice(NEW);
     // eslint-disable-next-line react-hooks/exhaustive-deps

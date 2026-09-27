@@ -11,7 +11,7 @@ import type * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import { Alert, Badge, Button, Card, Input, PageHeader, Select, Skeleton, useToast } from '../components/ui';
 import CalendarGrid, { STATUS_VARIANT, toMinutes } from '../components/appointments/CalendarGrid';
-import BookAppointmentDialog from '../components/appointments/BookAppointmentDialog';
+import BookAppointmentDialog, { type BookingInitial } from '../components/appointments/BookAppointmentDialog';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
 import AppointmentList from '../components/appointments/AppointmentList';
 import { ProviderScheduleDialog } from '../components/appointments/ProviderScheduleDialog';
@@ -23,6 +23,8 @@ interface BookingRequest {
   /** 013 B007-5: the follow-up date — the calendar and the booking open on it. */
   date?: string;
   providerId?: string;
+  /** 014 R9: e.g. *Book follow-up* books a Follow-up whatever the patient's history. */
+  type?: appointmentsApi.AppointmentType;
 }
 
 /** Spec §8 calendar views: day (by provider/room) and week (one provider), with booking and actions. */
@@ -49,7 +51,7 @@ export default function Appointments() {
   const [data, setData] = useState<appointmentsApi.CalendarData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [booking, setBooking] = useState<{ open: boolean; initial?: { date?: string; start_time?: string; provider_id?: string; patient?: patientsApi.Patient } }>({ open: false });
+  const [booking, setBooking] = useState<{ open: boolean; initial?: BookingInitial }>({ open: false });
   const [selected, setSelected] = useState<appointmentsApi.Appointment | null>(null);
 
   useEffect(() => {
@@ -58,7 +60,7 @@ export default function Appointments() {
     if (request.date) setDate(request.date);
     setBooking({
       open: true,
-      initial: { patient: request.bookPatient, date: request.date, provider_id: request.providerId ?? (isProviderOnly && user ? user.id : undefined) },
+      initial: { patient: request.bookPatient, date: request.date, type: request.type, provider_id: request.providerId ?? (isProviderOnly && user ? user.id : undefined) },
     });
     navigate(location.pathname, { replace: true, state: null });
     // Intentionally run once on mount to consume router state.

@@ -18,7 +18,7 @@ import {
   Input,
   Modal,
   PageHeader,
-  Select,
+  Toggle,
   Skeleton,
   Table,
   TableActions,
@@ -32,7 +32,7 @@ import {
   useToast,
 } from '../components/ui';
 
-const emptyForm = { first_name: '', last_name: '', email: '', password: '', is_provider: 'false' };
+const emptyForm = { first_name: '', last_name: '', email: '', password: '', is_provider: false };
 const COLUMNS = 5;
 
 /** Checkbox list of the organisation's roles (spec §6 rule 3: at least one). */
@@ -74,6 +74,8 @@ export default function AdminUsers() {
   const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState(emptyForm);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+  // 014 P3 (S003-1): ticking Doctor turns Provider on — until the user sets Provider themselves.
+  const [providerTouched, setProviderTouched] = useState(false);
   const [rolesError, setRolesError] = useState<string | undefined>();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const firstField = useRef<HTMLInputElement>(null);
@@ -111,6 +113,7 @@ export default function AdminUsers() {
     setRolesError(undefined);
     setFormData(emptyForm);
     setSelectedRoles([]);
+    setProviderTouched(false);
     setOpen(true);
   };
 
@@ -140,7 +143,7 @@ export default function AdminUsers() {
         last_name: formData.last_name,
         email: formData.email,
         password: formData.password,
-        is_provider: formData.is_provider === 'true',
+        is_provider: formData.is_provider,
         branch_id: user?.branch_id ?? '',
         role_ids: selectedRoles,
       });
@@ -302,19 +305,31 @@ export default function AdminUsers() {
             <Input required name="last_name" label={t('users.last_name')} value={formData.last_name} error={fieldErrors.last_name} onChange={handleChange} />
             <Input required type="email" dir="ltr" name="email" label={t('users.email')} value={formData.email} error={fieldErrors.email} onChange={handleChange} />
             <Input required type="password" dir="ltr" name="password" label={t('common.password')} value={formData.password} error={fieldErrors.password} onChange={handleChange} />
-            <Select
-              name="is_provider"
-              label={t('common.is_provider_label')}
-              value={formData.is_provider}
-              error={fieldErrors.is_provider}
-              onChange={handleChange}
-              options={[
-                { value: 'false', label: t('common.no') },
-                { value: 'true', label: t('common.yes') },
-              ]}
-            />
+            <div className="flex items-end pb-ds-2">
+              <Toggle
+                name="is_provider"
+                label={t('common.is_provider_label')}
+                checked={formData.is_provider}
+                onChange={(checked) => {
+                  setProviderTouched(true);
+                  setFormData((prev) => ({ ...prev, is_provider: checked }));
+                }}
+              />
+            </div>
           </div>
-          <RolePicker roles={roles} selected={selectedRoles} onChange={setSelectedRoles} error={rolesError} disabledSlugs={lockedSlugs} />
+          <RolePicker
+            roles={roles}
+            selected={selectedRoles}
+            onChange={(ids) => {
+              const doctorId = roles.find((r) => r.slug === 'doctor')?.id;
+              if (doctorId && !providerTouched && ids.includes(doctorId) && !selectedRoles.includes(doctorId)) {
+                setFormData((prev) => ({ ...prev, is_provider: true }));
+              }
+              setSelectedRoles(ids);
+            }}
+            error={rolesError}
+            disabledSlugs={lockedSlugs}
+          />
         </form>
       </Modal>
 

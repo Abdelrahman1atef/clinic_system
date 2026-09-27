@@ -96,11 +96,46 @@ describe('<AdminUsers>', () => {
     await userEvent.click(screen.getByRole('button', { name: /Edit roles: Dina Ahmed/ }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveAccessibleName('Edit roles for Dina Ahmed');
-    expect(within(dialog).getByRole('checkbox', { name: /Doctor/ })).toBeChecked();
-    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Doctor/ }));
+    expect(within(dialog).getByRole('checkbox', { name: /^Doctor/ })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Doctor/ }));
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /Receptionist/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(usersApi.setRoles).toHaveBeenCalledWith('u2', ['r-reception']));
     expect(await screen.findByText('Roles updated')).toBeInTheDocument();
+  });
+
+  // ---- 014 US3 (S003-1) -----------------------------------------------------------------------------
+  const fillNewUser = async (dialog: HTMLElement) => {
+    await userEvent.type(within(dialog).getByLabelText(/First Name/), 'Dina');
+    await userEvent.type(within(dialog).getByLabelText(/Last Name/), 'Doc');
+    await userEvent.type(within(dialog).getByLabelText(/Email/), 'dina2@clinic.com');
+    await userEvent.type(within(dialog).getByLabelText(/^Password/), 'Strong123');
+  };
+
+  it('turns Provider on when the Doctor role is ticked', async () => {
+    vi.mocked(usersApi.create).mockResolvedValue({ ...users[1], id: 'u9' });
+    renderUsers();
+    await screen.findByText('Admin User');
+    await userEvent.click(screen.getByRole('button', { name: 'Add User' }));
+    const dialog = await screen.findByRole('dialog');
+    await fillNewUser(dialog);
+    const provider = within(dialog).getByRole('checkbox', { name: 'Is Provider (Doctor/Nurse)' });
+    expect(provider).not.toBeChecked();
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Doctor/ }));
+    expect(provider).toBeChecked();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(usersApi.create).toHaveBeenCalledWith(expect.objectContaining({ is_provider: true, role_ids: ['r-doctor'] })));
+  });
+
+  it('leaves Provider alone once it was set by hand', async () => {
+    renderUsers();
+    await screen.findByText('Admin User');
+    await userEvent.click(screen.getByRole('button', { name: 'Add User' }));
+    const dialog = await screen.findByRole('dialog');
+    const provider = within(dialog).getByRole('checkbox', { name: 'Is Provider (Doctor/Nurse)' });
+    await userEvent.click(provider);
+    await userEvent.click(provider);
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Doctor/ }));
+    expect(provider).not.toBeChecked();
   });
 });

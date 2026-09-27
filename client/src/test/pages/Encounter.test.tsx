@@ -116,8 +116,18 @@ describe('<Encounter>', () => {
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText(/^Name/), 'Pulpitis');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'Pulpitis' })));
+    // 014 S009-3: the visit had no diagnosis, so the first one is Primary without a click.
+    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'Pulpitis', type: 'primary' })));
     expect(await screen.findByText('Pulpitis')).toBeInTheDocument();
+  });
+
+  it('starts the next diagnosis as Secondary once a primary exists (014 S009-3)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [{ id: 'd1', encounter_id: 'e1', patient_id: 'p1', name: 'Pulpitis', code: null, type: 'primary', severity: null, description: null, notes: null, created_at: '' }] }));
+    renderEncounter();
+    await user.click(await screen.findByText('Add diagnosis'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('radio', { name: 'Secondary' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('adds a procedure with a service pre-fill and a live total', async () => {

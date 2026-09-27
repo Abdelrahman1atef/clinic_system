@@ -9,6 +9,7 @@ import { canSeePrivate, precheck, ACCEPT, MAX_FILES, TOOTH_CATEGORIES } from './
 import { TeethPicker } from './TeethPicker';
 import type { LabelMode } from '../dental/teeth';
 import { Alert, Button, Checkbox, FilePicker, Input, Modal, SegmentedControl, Select, Textarea, useToast } from '../ui';
+import { localToday } from '../../utils/date';
 
 export interface DocumentUploadDialogProps {
   open: boolean;
@@ -78,7 +79,14 @@ export function DocumentUploadDialog({
     if (!open || !showVisitPicker) return;
     encountersApi
       .list({ patient_id: patientId })
-      .then((res) => setVisits(res.items.filter((e) => e.status !== 'cancelled')))
+      .then((res) => {
+        const open = res.items.filter((e) => e.status !== 'cancelled');
+        setVisits(open);
+        // 014 P3 (S012-2): the patient's only visit in progress today is the one being documented.
+        const today = localToday();
+        const current = open.filter((e) => e.status === 'in_progress' && e.encounter_date.slice(0, 10) === today);
+        if (current.length === 1) setVisitId((chosen) => chosen || current[0].id);
+      })
       .catch(() => setVisits([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, showVisitPicker, patientId]);

@@ -54,6 +54,7 @@ describe('<PlanTeethDialog> (011 US7, T063/T064)', () => {
     vi.mocked(treatmentPlansApi.create).mockResolvedValue({ id: 'newplan' } as treatmentPlansApi.PlanDetail);
     vi.mocked(treatmentPlansApi.addPhase).mockResolvedValue({ id: 'newphase' } as treatmentPlansApi.TreatmentPhase);
     vi.mocked(treatmentPlansApi.addItemsForTeeth).mockResolvedValue({} as treatmentPlansApi.PlanDetail);
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     const { onSaved } = renderDialog();
 
     await screen.findByLabelText(/New plan title/);
@@ -92,6 +93,7 @@ describe('<PlanTeethDialog> (011 US7, T063/T064)', () => {
     vi.mocked(treatmentPlansApi.addItemsForTeeth)
       .mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 400 }))
       .mockResolvedValueOnce({} as treatmentPlansApi.PlanDetail);
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     const { onSaved } = renderDialog();
 
     await screen.findByLabelText(/New plan title/);
@@ -107,5 +109,29 @@ describe('<PlanTeethDialog> (011 US7, T063/T064)', () => {
     expect(treatmentPlansApi.create).toHaveBeenCalledTimes(1);
     expect(treatmentPlansApi.addPhase).toHaveBeenCalledTimes(1);
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it("preselects the patient's only draft plan and its last phase (014 S011-5)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue({
+      phases: [
+        { id: 'ph2', phase_number: 2, name: 'Phase B', sort_order: 2 },
+        { id: 'ph1', phase_number: 1, name: 'Phase A', sort_order: 1 },
+      ],
+    } as unknown as treatmentPlansApi.PlanDetail);
+    vi.mocked(treatmentPlansApi.addItemsForTeeth).mockResolvedValue({} as treatmentPlansApi.PlanDetail);
+    renderDialog();
+    await waitFor(() => expect(screen.getByLabelText('Plan')).toHaveValue('p1'));
+    await waitFor(() => expect(screen.getByLabelText('Phase')).toHaveValue('ph2'));
+    await user.selectOptions(screen.getByLabelText(/Service/), 's1');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(treatmentPlansApi.addItemsForTeeth).toHaveBeenCalledWith('ph2', expect.objectContaining({ service_id: 's1' })));
+  });
+
+  it('keeps New plan when there are several drafts (014 S011-5)', async () => {
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [draftPlan(), { ...draftPlan(), id: 'p2', plan_number: 'TP-00002' }], total: 2, skip: 0, take: 20 });
+    renderDialog();
+    await screen.findByRole('option', { name: /TP-00002/ });
+    expect(screen.getByLabelText('Plan')).toHaveValue('__new__');
   });
 });

@@ -250,7 +250,7 @@ export default function Encounter() {
       return;
     }
     bypassGuard.current = true;
-    navigate('/appointments', { state: { bookPatient: encounter.patient, date: followUp.follow_up_date || undefined, providerId: encounter.provider?.id } });
+    navigate('/appointments', { state: { bookPatient: encounter.patient, date: followUp.follow_up_date || undefined, providerId: encounter.provider?.id, type: 'follow_up' } });
   };
 
   const activeProcedures = encounter.procedures.filter((p) => p.status !== 'cancelled');
@@ -500,6 +500,7 @@ export default function Encounter() {
         open={diagnosisDialog.open}
         encounterId={encounter.id}
         diagnosis={diagnosisDialog.item}
+        hasPrimary={encounter.diagnoses.some((d) => d.type === 'primary')}
         onClose={() => setDiagnosisDialog({ open: false, item: null })}
         onSaved={(saved) => {
           setDiagnosisDialog({ open: false, item: null });
