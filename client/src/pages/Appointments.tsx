@@ -13,13 +13,15 @@ import { Alert, Badge, Button, Card, Input, PageHeader, Select, Skeleton, useToa
 import CalendarGrid, { STATUS_VARIANT, toMinutes } from '../components/appointments/CalendarGrid';
 import BookAppointmentDialog from '../components/appointments/BookAppointmentDialog';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
+import { addDays, localToday as today } from '../utils/date';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const addDays = (date: string, days: number) => {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
+/** Router state other pages send to open a booking here (patient profile, visit *Book follow-up*). */
+interface BookingRequest {
+  bookPatient?: patientsApi.Patient;
+  /** 013 B007-5: the follow-up date — the calendar and the booking open on it. */
+  date?: string;
+  providerId?: string;
+}
 
 /** Spec §8 calendar views: day (by provider/room) and week (one provider), with booking and actions. */
 export default function Appointments() {
@@ -29,10 +31,12 @@ export default function Appointments() {
   const toast = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+  const isProviderOnly = roles.includes('doctor') || roles.includes('assistant');
   const [view, setView] = useState<'day' | 'week'>('day');
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(() => (location.state as BookingRequest | null)?.date ?? today());
   const [groupBy, setGroupBy] = useState<'provider' | 'room'>('provider');
-  const [providerId, setProviderId] = useState('');
+  // K4: provider-only roles are scoped from the very first request, not after the provider list loads.
+  const [providerId, setProviderId] = useState(() => (isProviderOnly && user ? user.id : ''));
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [rooms, setRooms] = useState<branchesApi.Room[]>([]);
   const [hours, setHours] = useState<branchesApi.WorkingHours[]>([]);
@@ -43,14 +47,16 @@ export default function Appointments() {
   const [selected, setSelected] = useState<appointmentsApi.Appointment | null>(null);
 
   useEffect(() => {
-    const bookPatient = (location.state as { bookPatient?: patientsApi.Patient } | null)?.bookPatient;
-    if (!bookPatient) return;
-    setBooking({ open: true, initial: { patient: bookPatient } });
+    const request = location.state as BookingRequest | null;
+    if (!request?.bookPatient) return;
+    if (request.date) setDate(request.date);
+    setBooking({
+      open: true,
+      initial: { patient: request.bookPatient, date: request.date, provider_id: request.providerId ?? (isProviderOnly && user ? user.id : undefined) },
+    });
     navigate(location.pathname, { replace: true, state: null });
     // Intentionally run once on mount to consume router state.
-  }, [location.pathname, location.state, navigate]);
-
-  const isProviderOnly = roles.includes('doctor') || roles.includes('assistant');
+  }, [location.pathname, location.state, navigate, isProviderOnly, user]);
 
   useEffect(() => {
     if (!user?.branch_id) return;
@@ -59,10 +65,9 @@ export default function Appointments() {
         setProviders(p);
         setRooms(r);
         setHours(h);
-        if (isProviderOnly) setProviderId(user.id);
       })
       .catch((err) => setError(isApiError(err) ? err.message : t('errors.unexpected')));
-  }, [user?.branch_id, user?.id, isProviderOnly, t]);
+  }, [user?.branch_id, t]);
 
   const load = useCallback(async () => {
     setLoading(true);

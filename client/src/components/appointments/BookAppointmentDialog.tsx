@@ -9,6 +9,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../ui';
 import PatientPicker from '../patients/PatientPicker';
+import { localToday } from '../../utils/date';
 
 export interface BookAppointmentDialogProps {
   open: boolean;
@@ -20,8 +21,6 @@ export interface BookAppointmentDialogProps {
   initial?: { date?: string; start_time?: string; provider_id?: string; patient?: patientsApi.Patient };
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 /**
  * Spec §8 booking: pick a patient (search), a provider and a date → the free slots for that day are
  * fetched and offered as chips; room/type/priority/complaint are optional.
@@ -32,7 +31,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const form = useFieldErrors();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(initial?.patient ?? null);
   const [providerId, setProviderId] = useState(initial?.provider_id ?? providers[0]?.id ?? '');
-  const [date, setDate] = useState(initial?.date ?? today());
+  const [date, setDate] = useState(initial?.date ?? localToday());
   const [slots, setSlots] = useState<appointmentsApi.SlotsData | null>(null);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [startTime, setStartTime] = useState(initial?.start_time ?? '');
@@ -50,12 +49,24 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     form.reset();
     setPatient(initial?.patient ?? null);
     setProviderId(initial?.provider_id ?? providers[0]?.id ?? '');
-    setDate(initial?.date ?? today());
+    setDate(initial?.date ?? localToday());
     setStartTime(initial?.start_time ?? '');
     setRoomId('');
     setOverride(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // 013 B007-1: the dialog may open before the doctor list has loaded (booking from a profile or a visit).
+  // Once doctors are known, make sure one is really selected — the requested one, else the first — so its
+  // slots load; a select showing a doctor while holding '' left Book disabled with no slots.
+  useEffect(() => {
+    if (!open || providers.length === 0) return;
+    setProviderId((current) => {
+      if (current && providers.some((p) => p.id === current)) return current;
+      const requested = initial?.provider_id;
+      return requested && providers.some((p) => p.id === requested) ? requested : providers[0].id;
+    });
+  }, [open, providers, initial?.provider_id]);
 
   useEffect(() => {
     if (!open || !providerId || !date) {
@@ -140,7 +151,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
             onChange={(e) => { setProviderId(e.target.value); setStartTime(''); }}
             options={providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))}
           />
-          <Input type="date" name="date" required dir="ltr" label={t('appointments.date')} value={date} min={today()} error={form.fieldErrors.date} onChange={(e) => { setDate(e.target.value); setStartTime(''); }} />
+          <Input type="date" name="date" required dir="ltr" label={t('appointments.date')} value={date} min={localToday()} error={form.fieldErrors.date} onChange={(e) => { setDate(e.target.value); setStartTime(''); }} />
         </div>
 
         <section className="space-y-ds-2">

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Appointments from '../../pages/Appointments';
 import * as appointmentsApi from '../../api/appointments';
@@ -149,11 +149,12 @@ describe('<Appointments>', () => {
     expect(await within(dialog).findByText('Sick')).toBeInTheDocument();
   });
 
-  it('locks a doctor to their own calendar and hides the provider filter', async () => {
+  it('locks a doctor to their own calendar and hides the provider filter (K4: every request scoped, no race)', async () => {
     renderAppointments(doctorUser);
-    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await waitFor(() => expect(appointmentsApi.calendar).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2' })));
+    expect(vi.mocked(appointmentsApi.calendar).mock.calls.every(([q]) => q.provider_id === 'u2')).toBe(true);
+    expect(await screen.findByRole('gridcell', { name: 'Dina Doctor' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Provider')).toBeNull();
-    expect(appointmentsApi.calendar).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2' }));
   });
 
   it('renders in Arabic with Arabic patient names', async () => {
@@ -161,5 +162,51 @@ describe('<Appointments>', () => {
     renderAppointments();
     expect(await screen.findByRole('heading', { level: 1, name: /المواعيد/ })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /سارة علي · مجدول/ })).toBeInTheDocument();
+  });
+
+  // ---- 013 US1 -------------------------------------------------------------------------------------
+  const renderWithState = (state: unknown) =>
+    renderPage(<Appointments />, { route: '/appointments', path: '/appointments', state });
+
+  it('selects a doctor once the list arrives and loads its slots when booking from a profile (B007-1)', async () => {
+    let resolve!: (p: providersApi.Provider[]) => void;
+    vi.mocked(providersApi.list).mockReset().mockReturnValue(new Promise((r) => { resolve = r; }));
+    renderWithState({ bookPatient: a1.patient });
+    const dialog = await screen.findByRole('dialog');
+    expect(appointmentsApi.slots).not.toHaveBeenCalled();
+    await act(async () => resolve([drA, drB]));
+    await waitFor(() => expect(appointmentsApi.slots).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2' })));
+    expect(within(dialog).getByLabelText(/Provider/)).toHaveValue('u2');
+    await userEvent.click(await within(dialog).findByRole('radio', { name: '11:00' }));
+    expect(within(dialog).getByRole('button', { name: 'Book appointment' })).toBeEnabled();
+  });
+
+  it('opens the follow-up booking on its date and doctor (B007-5)', async () => {
+    renderWithState({ bookPatient: a1.patient, date: '2026-10-11', providerId: 'u3' });
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(appointmentsApi.slots).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u3', date: '2026-10-11' })));
+    expect(within(dialog).getByLabelText(/^Date/)).toHaveValue('2026-10-11');
+    await waitFor(() => expect(appointmentsApi.calendar).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-10-11' })));
+  });
+
+  it('offers only the actions the v1.5 state machine allows (B007-2)', async () => {
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue({ ...dayData, groups: [{ key: 'u2', label: 'Dina Doctor', items: [appt({ status: 'cancelled' })] }] });
+    renderAppointments();
+    await userEvent.click(await screen.findByRole('button', { name: /Sara Ali · Cancelled/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Check in' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Re-book' })).toBeInTheDocument();
+  });
+
+  it('opens on the local date just after midnight, not the UTC one (B007-6)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 8, 28, 0, 30));
+    try {
+      renderAppointments();
+      await waitFor(() => expect(appointmentsApi.calendar).toHaveBeenCalled());
+      expect(vi.mocked(appointmentsApi.calendar).mock.calls[0][0].date).toBe('2026-09-28');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

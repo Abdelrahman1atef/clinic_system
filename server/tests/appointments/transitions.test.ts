@@ -12,7 +12,7 @@ describe('appointments: state machine', () => {
   let provider: { id: string; token: string };
   let patientId: string;
   // Each test gets its own working day (Sun–Thu, next two weeks) so bookings never collide across tests.
-  const DAYS = [nextDate(1), nextDate(2), nextDate(3), nextDate(4), nextDate(0, 9), nextDate(1, 9), nextDate(2, 9)];
+  const DAYS = [nextDate(1), nextDate(2), nextDate(3), nextDate(4), nextDate(0, 9), nextDate(1, 9), nextDate(2, 9), nextDate(3, 9)];
   let day = DAYS[0];
   let slotIndex = 0;
   const useDay = (i: number) => {
@@ -154,5 +154,37 @@ describe('appointments: state machine', () => {
     expect(moved.body.data).toMatchObject({ start_time: '11:00', end_time: '12:00', duration: 60 });
     const outside = await request(app).put(`/api/v1/appointments/${b.id}`).set(bearer(token)).send({ start_time: '11:45' }); // 11:45–12:45 leaves the schedule
     expect(outside.status).toBe(400);
+  });
+
+  // MVP v1.5 §8 (013 B007-2): an unconfirmed arrival is checked in directly.
+  it('checks in a Scheduled appointment directly (v1.5), with the same side effects as a confirmed one', async () => {
+    useDay(7);
+    const appt = await book();
+    expect(appt.status).toBe('scheduled');
+    const checkedIn = await act(appt.id, 'check-in');
+    expect(checkedIn.status).toBe(200);
+    expect(checkedIn.body.message).toBe(msg('messages.appointment_checked_in'));
+    expect(checkedIn.body.data.status).toBe('checked_in');
+    expect(checkedIn.body.data.check_in_time).toBeTruthy();
+    expect((await act(appt.id, 'start')).body.data.status).toBe('in_progress');
+  });
+
+  it('still refuses check-in from cancelled, no_show and checked_in (v1.5)', async () => {
+    day = DAYS[7]; // same day as the previous case, next free slots
+    const cancelled = await book();
+    await request(app).delete(`/api/v1/appointments/${cancelled.id}`).set(bearer(token)).send({ cancellation_reason: 'x' });
+    const fromCancelled = await act(cancelled.id, 'check-in');
+    expect(fromCancelled.status).toBe(409);
+    expect(fromCancelled.body.message).toBe(msgWith('errors.invalid_transition', { from: 'cancelled', to: 'checked_in' }));
+
+    const noShow = await book();
+    expect((await act(noShow.id, 'no-show')).status).toBe(200);
+    expect((await act(noShow.id, 'check-in')).status).toBe(409);
+
+    const twice = await book();
+    expect((await act(twice.id, 'check-in')).status).toBe(200);
+    const again = await act(twice.id, 'check-in');
+    expect(again.status).toBe(409);
+    expect(again.body.message).toBe(msgWith('errors.invalid_transition', { from: 'checked_in', to: 'checked_in' }));
   });
 });

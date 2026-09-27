@@ -100,6 +100,8 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
   };
 
   const next = a.status;
+  // 013 B007-2: every transition button follows the v1.5 §8 table the server enforces.
+  const allows = (to: appointmentsApi.AppointmentStatus) => appointmentsApi.canTransition(next, to);
   const actions = (
     <div className="flex flex-wrap gap-ds-2">
       {can('encounters', 'create') && (next === 'checked_in' || next === 'in_progress') && (
@@ -108,31 +110,31 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
           {t('appointments.actions.start_visit')}
         </Button>
       )}
-      {canUpdate && next === 'scheduled' && (
+      {canUpdate && allows('confirmed') && (
         <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.update(a.id, { status: 'confirmed', updated_at: a.updated_at }))}>
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.confirm')}
         </Button>
       )}
-      {canUpdate && (next === 'scheduled' || next === 'confirmed') && (
+      {canUpdate && allows('checked_in') && (
         <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.checkIn(a.id))}>
           <LogIn className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.check_in')}
         </Button>
       )}
-      {canUpdate && next === 'checked_in' && (
+      {canUpdate && allows('in_progress') && (
         <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.start(a.id))}>
           <Play className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.start')}
         </Button>
       )}
-      {canUpdate && next === 'in_progress' && (
+      {canUpdate && allows('completed') && (
         <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.complete(a.id))}>
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.complete')}
         </Button>
       )}
-      {canUpdate && (next === 'scheduled' || next === 'confirmed' || next === 'checked_in') && (
+      {canUpdate && allows('no_show') && (
         <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.noShow(a.id))}>
           <UserX className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.no_show')}
@@ -144,13 +146,13 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
           {t('appointments.actions.reschedule')}
         </Button>
       )}
-      {canDelete && (next === 'scheduled' || next === 'confirmed') && (
+      {canDelete && allows('cancelled') && (
         <Button size="sm" variant="danger" onClick={() => setMode('cancel')}>
           <XCircle className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.cancel')}
         </Button>
       )}
-      {canUpdate && (next === 'cancelled' || next === 'no_show') && (
+      {canUpdate && allows('scheduled') && (
         <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.update(a.id, { status: 'scheduled', updated_at: a.updated_at }))}>
           {t('appointments.actions.rebook')}
         </Button>

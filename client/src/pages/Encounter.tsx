@@ -185,7 +185,7 @@ export default function Encounter() {
     }
   };
 
-  const bookFollowUp = () => navigate('/appointments', { state: { bookPatient: encounter.patient, date: followUp.follow_up_date || undefined } });
+  const bookFollowUp = () => navigate('/appointments', { state: { bookPatient: encounter.patient, date: followUp.follow_up_date || undefined, providerId: encounter.provider?.id } });
 
   return (
     <div>

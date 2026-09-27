@@ -8,7 +8,7 @@ export type AppointmentStatus = $Enums.AppointmentStatus;
 
 /** Spec §8 "Valid Transitions" table, verbatim. */
 export const TRANSITIONS: Record<AppointmentStatus, readonly AppointmentStatus[]> = {
-  scheduled: ['confirmed', 'cancelled', 'no_show'],
+  scheduled: ['confirmed', 'checked_in', 'cancelled', 'no_show'], // MVP v1.5 §8: an unconfirmed arrival is checked in directly (013 B007-2)
   confirmed: ['checked_in', 'cancelled', 'no_show'],
   checked_in: ['in_progress', 'no_show'],
   in_progress: ['completed'],

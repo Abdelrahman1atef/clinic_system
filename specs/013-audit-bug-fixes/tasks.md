@@ -97,33 +97,33 @@ only a browser can show it. Write each story's tests first and make sure they fa
 **Goal**: booking from the profile loads slots, unconfirmed arrivals check in, follow-ups open on their date, and "today" is local.
 **Independent test**: [spec US1](./spec.md); quickstart manual steps 1–2.
 
-- [ ] T014 [P] [US1] Server test first. In `server/tests/appointments/transitions.test.ts`, add a free day to `DAYS` (e.g. `nextDate(3, 9)`) and add two cases:
+- [X] T014 [P] [US1] Server test first. In `server/tests/appointments/transitions.test.ts`, add a free day to `DAYS` (e.g. `nextDate(3, 9)`) and add two cases:
   - "checks in a Scheduled appointment directly (v1.5)": 200, `status: 'checked_in'`, `check_in_time` set, message `messages.appointment_checked_in`, then `start` → `in_progress`.
   - "still refuses check-in from cancelled, no_show and checked_in": 409 `errors.invalid_transition`. (B007-2)
-- [ ] T015 [US1] In `server/src/modules/appointment/appointment.constants.ts:11`, set `scheduled: ['confirmed', 'checked_in', 'cancelled', 'no_show']`. Run `server/tests/appointments`. (B007-2)
-- [ ] T016 [P] [US1] Client tests first, in `client/src/test/pages/Appointments.test.tsx`:
+- [X] T015 [US1] In `server/src/modules/appointment/appointment.constants.ts:11`, set `scheduled: ['confirmed', 'checked_in', 'cancelled', 'no_show']`. Run `server/tests/appointments`. (B007-2)
+- [X] T016 [P] [US1] Client tests first, in `client/src/test/pages/Appointments.test.tsx`:
   - (a) `providersApi.list` returns a deferred promise. Render with `state: { bookPatient }`, then resolve `[drA, drB]`. `slots` is called with `provider_id: 'u2'`, the provider select has value `u2`, and after picking a slot *Book* is enabled.
   - (b) State `{ bookPatient, date: '2026-10-11' }` → `calendar` and `slots` are called with that date, and the dialog date input shows it.
   - (c) A `cancelled` appointment shows no *Check in* and shows *Re-book*. A `scheduled` one shows *Check in*.
   - (d) With `vi.useFakeTimers({ toFake: ['Date'] })` set to local 2026-09-28 00:30, the first `calendar` call uses `date: '2026-09-28'`.
   - (B007-1, B007-2, B007-5, B007-6)
-- [ ] T017 [US1] In `client/src/components/appointments/BookAppointmentDialog.tsx`, add an effect keyed on `[open, providers, initial?.provider_id]`. When the current `providerId` is empty or not in `providers`, it selects `initial.provider_id` if it is in the list, otherwise `providers[0].id`. Replace `today()` with `localToday()` from `utils/date`, including `min=`. (B007-1, B007-6)
-- [ ] T018 [US1] In `client/src/pages/Appointments.tsx`:
+- [X] T017 [US1] In `client/src/components/appointments/BookAppointmentDialog.tsx`, add an effect keyed on `[open, providers, initial?.provider_id]`. When the current `providerId` is empty or not in `providers`, it selects `initial.provider_id` if it is in the list, otherwise `providers[0].id`. Replace `today()` with `localToday()` from `utils/date`, including `min=`. (B007-1, B007-6)
+- [X] T018 [US1] In `client/src/pages/Appointments.tsx`:
   - Read router state `{ bookPatient, date, providerId }`. If `date` is set, `setDate(date)`. Open the booking with `{ patient, date, provider_id: providerId ?? (isProviderOnly ? user.id : undefined) }`.
   - Replace `today()`/`addDays` with `utils/date`.
   - Initialise `providerId` from `isProviderOnly ? user.id : ''`, computing `isProviderOnly` above the state declarations, so the first calendar request is already scoped.
   - (B007-5, B007-6, K4)
-- [ ] T019 [US1] In `client/src/pages/Encounter.tsx`, *Book follow-up* also sends `providerId: encounter.provider.id` in the router state. (B007-5)
-- [ ] T020 [US1] In `client/src/components/appointments/AppointmentDialog.tsx`, gate every transition button with `canTransition(appointment.status, target)`:
+- [X] T019 [US1] In `client/src/pages/Encounter.tsx`, *Book follow-up* also sends `providerId: encounter.provider.id` in the router state. (B007-5)
+- [X] T020 [US1] In `client/src/components/appointments/AppointmentDialog.tsx`, gate every transition button with `canTransition(appointment.status, target)`:
   - confirm → `confirmed`, check-in → `checked_in`, start → `in_progress`, complete → `completed`, no-show → `no_show`, cancel → `cancelled`, re-book → `scheduled`.
   - Reschedule stays scheduled/confirmed.
   - (B007-2)
-- [ ] T021 [US1] Rewrite the flaky K4 test "locks a doctor to their own calendar" in `client/src/test/pages/Appointments.test.tsx`:
+- [X] T021 [US1] Rewrite the flaky K4 test "locks a doctor to their own calendar" in `client/src/test/pages/Appointments.test.tsx`:
   - `waitFor` a `calendar` call with `provider_id: 'u2'`.
   - Assert every call has `provider_id === 'u2'`.
   - Then assert the Dina Doctor gridcell exists and there is no Provider select.
   - (K4)
-- [ ] T022 [P] [US1] Replace the UTC `today` in `client/src/components/treatment-plans/CompleteItemDialog.tsx:14` and any other `toISOString().slice(0, 10)` "today" in `client/src/**` with `localToday()`. Use `grep -rn "toISOString().slice(0, 10)" client/src` to find them. (B007-6)
+- [X] T022 [P] [US1] Replace the UTC `today` in `client/src/components/treatment-plans/CompleteItemDialog.tsx:14` and any other `toISOString().slice(0, 10)` "today" in `client/src/**` with `localToday()`. Use `grep -rn "toISOString().slice(0, 10)" client/src` to find them. (B007-6)
 
 **Checkpoint**: US1 passes its tests; booking and check-in have no dead ends.
 
