@@ -15,6 +15,8 @@ export interface AuthUser {
   /** 013 R6: scope of each grant (`all` / `own` / `summary` / `financial`), keyed like `permissions`.
    * Absent on sessions stored before 013 — `canFully` then falls back to the approver roles. */
   scopes?: Record<string, string>;
+  /** 014 (MVP v1.6 §6 rule 9): the user's remembered interface choices; read through `preferences/store`. */
+  preferences?: Record<string, unknown>;
 }
 
 /** Spec §6 Authentication Flow: short-lived access token + revocable refresh token. */

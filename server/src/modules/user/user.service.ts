@@ -3,8 +3,9 @@ import type { Prisma } from '@prisma/client';
 import { conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import * as userRepository from './user.repository';
-import { USER_CREATE_FIELDS, USER_UPDATABLE_FIELDS } from './user.constants';
+import { USER_CREATE_FIELDS, USER_UPDATABLE_FIELDS, cleanPreferences, isPreferenceKey, type Preferences } from './user.constants';
 import * as permissionService from '../permission/permission.service';
+import * as auditService from '../audit/audit.service';
 
 const HASH_ROUNDS = 10;
 
@@ -84,4 +85,53 @@ export const assignRoles = async (id: string, role_ids: string[], actor: Actor) 
   const losesOwner = previousSlugs.includes('owner') && !roles.some((r) => r.slug === 'owner');
   if (losesOwner && existing.status === 'active') await assertNotLastOwner(actor, id);
   return userRepository.setRoles(id, [...new Set(role_ids)]);
+};
+
+/** The signed-in user, as the self-service preferences routes see them (MVP v1.6 §6 rule 9). */
+export interface SelfActor extends Actor {
+  branch_id: string;
+}
+
+export interface RequestContext {
+  ip_address?: string | null;
+  user_agent?: string | null;
+}
+
+export const getPreferences = async (actor: SelfActor): Promise<Preferences> =>
+  cleanPreferences(await userRepository.findPreferences(actor.id));
+
+/**
+ * Merges a validated partial object into the caller's preferences (`null` removes a key) and records one audit
+ * entry per request that changed something. The audit middleware cannot do it: it resolves ids from the URL
+ * before authentication, so it never knows who `me` is (014 research R4).
+ */
+export const updatePreferences = async (actor: SelfActor, patch: Record<string, unknown>, ctx: RequestContext = {}): Promise<Preferences> => {
+  const before = cleanPreferences(await userRepository.findPreferences(actor.id));
+  const next: Record<string, string> = { ...before };
+  for (const [key, value] of Object.entries(patch)) {
+    if (!isPreferenceKey(key)) continue; // unreachable behind validatePreferences
+    if (value === null) delete next[key];
+    else next[key] = value as string;
+  }
+  const after = cleanPreferences(await userRepository.setPreferences(actor.id, next));
+
+  const changes: Record<string, { before: unknown; after: unknown }> = {};
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof Preferences>) {
+    if (before[key] !== after[key]) changes[`preferences.${key}`] = { before: before[key] ?? null, after: after[key] ?? null };
+  }
+  if (Object.keys(changes).length > 0) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'update',
+      entity_type: 'user',
+      entity_id: actor.id,
+      description: auditService.describe('update', 'user', actor.id),
+      changes,
+      ip_address: ctx.ip_address ?? null,
+      user_agent: ctx.user_agent ?? null,
+    });
+  }
+  return after;
 };

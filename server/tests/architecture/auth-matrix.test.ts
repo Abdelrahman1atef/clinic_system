@@ -67,6 +67,9 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/users/:id' },
   { method: 'delete', path: '/api/v1/users/:id' },
   { method: 'put', path: '/api/v1/users/:id/roles' },
+  // 014 — MVP v1.6 §6 rule 9: self-service preferences (authentication only).
+  { method: 'get', path: '/api/v1/users/me/preferences' },
+  { method: 'patch', path: '/api/v1/users/me/preferences' },
   { method: 'post', path: '/api/v1/roles' },
   { method: 'get', path: '/api/v1/roles' },
   { method: 'get', path: '/api/v1/roles/:id' },

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TeethPicker } from '../../../components/documents/TeethPicker';
+import { hydratePreferences } from '../../../preferences/store';
 
 describe('<TeethPicker>', () => {
   it('renders 32 permanent toggles in chart order', () => {
@@ -39,13 +40,9 @@ describe('<TeethPicker>', () => {
     expect(screen.getByRole('button', { name: '8' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('follows the stored chart notation when no labelMode is given (013 B012-6)', () => {
-    localStorage.setItem('dental.labelMode', 'fdi');
-    try {
-      render(<TeethPicker value={[]} onChange={() => undefined} name="teeth" />);
-      expect(screen.getByRole('button', { name: '26' })).toBeInTheDocument();
-    } finally {
-      localStorage.removeItem('dental.labelMode');
-    }
+  it("follows the user's chart notation when no labelMode is given (013 B012-6, 014 FR-046)", () => {
+    hydratePreferences({ tooth_label_mode: 'fdi' });
+    render(<TeethPicker value={[]} onChange={() => undefined} name="teeth" />);
+    expect(screen.getByRole('button', { name: '26' })).toBeInTheDocument();
   });
 });

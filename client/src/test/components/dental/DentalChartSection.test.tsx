@@ -8,6 +8,8 @@ import { renderPage } from '../../render';
 import { adminUser } from '../../mocks/api';
 import { adultTeeth, conditionFor, workFor } from './fixtures';
 import * as documentsApi from '../../../api/documents';
+import * as usersApi from '../../../api/users';
+import { flushPreferences, getPreference } from '../../../preferences/store';
 
 vi.mock('../../../api/dental');
 vi.mock('../../../api/documents', async (importOriginal) => {
@@ -127,18 +129,28 @@ describe('<DentalChartSection> — amendment A', () => {
     expect(screen.getByText('Present').nextElementSibling).toHaveTextContent('30');
   });
 
-  it('remembers the Palmer label mode on the device (FR-026)', async () => {
+  it('remembers the Palmer label mode for the user (FR-026, 014 FR-046)', async () => {
     const user = userEvent.setup();
     await renderSection(adultTeeth());
     await user.selectOptions(screen.getByRole('combobox', { name: 'Numbering' }), 'palmer');
-    expect(localStorage.getItem('dental.labelMode')).toBe('palmer');
+    expect(getPreference('tooth_label_mode')).toBe('palmer');
+    await flushPreferences();
+    expect(usersApi.updateMyPreferences).toHaveBeenLastCalledWith({ tooth_label_mode: 'palmer' });
   });
 
-  it('reads a stored Palmer label mode back', async () => {
+  it("reads the user's Palmer label mode back", async () => {
+    await renderSection(adultTeeth(), { ...writer, preferences: { tooth_label_mode: 'palmer' } });
+    expect(screen.getByRole('combobox', { name: 'Numbering' })).toHaveValue('palmer');
+    expect(Array.from(document.querySelectorAll('svg text[aria-hidden="true"]')).map((el) => el.textContent)).toContain('6┘');
+  });
+
+  it('moves a notation chosen on this browser before 014 to the account (014 R5)', async () => {
     localStorage.setItem('dental.labelMode', 'palmer');
     await renderSection(adultTeeth());
     expect(screen.getByRole('combobox', { name: 'Numbering' })).toHaveValue('palmer');
-    expect(Array.from(document.querySelectorAll('svg text[aria-hidden="true"]')).map((el) => el.textContent)).toContain('6┘');
+    expect(localStorage.getItem('dental.labelMode')).toBeNull();
+    await flushPreferences();
+    expect(usersApi.updateMyPreferences).toHaveBeenLastCalledWith({ tooth_label_mode: 'palmer' });
   });
 });
 
@@ -167,17 +179,18 @@ describe('<DentalChartSection> — amendment B', () => {
     expect(screen.queryByRole('group', { name: 'Work view' })).not.toBeInTheDocument();
   });
 
-  it('persists the chosen work view and restores it on remount (011 US5, T056)', async () => {
+  it('saves the chosen work view for the user and restores it from the account (011 US5, 014 FR-046)', async () => {
     const user = userEvent.setup();
     const withPlanRead = { ...writer, permissions: [...writer.permissions, 'treatment_plans:read'] };
     await renderSection(adultTeeth(), withPlanRead);
     const group = screen.getByRole('group', { name: 'Work view' });
     await user.click(within(group).getByRole('button', { name: 'Planned' }));
-    expect(localStorage.getItem('dental.workView')).toBe('planned');
     expect(within(group).getByRole('button', { name: 'Planned' })).toHaveAttribute('aria-pressed', 'true');
+    await flushPreferences();
+    expect(usersApi.updateMyPreferences).toHaveBeenLastCalledWith({ chart_work_view: 'planned' });
 
     cleanup();
-    await renderSection(adultTeeth(), withPlanRead);
+    await renderSection(adultTeeth(), { ...withPlanRead, preferences: { chart_work_view: 'planned' } });
     const group2 = screen.getByRole('group', { name: 'Work view' });
     expect(within(group2).getByRole('button', { name: 'Planned' })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -185,7 +198,7 @@ describe('<DentalChartSection> — amendment B', () => {
   it('falls back to Both on a corrupt stored work view (011 US5, T056)', async () => {
     const withPlanRead = { ...writer, permissions: [...writer.permissions, 'treatment_plans:read'] };
     localStorage.setItem('dental.workView', 'not-a-real-view');
-    await renderSection(adultTeeth(), withPlanRead);
+    await renderSection(adultTeeth(), { ...withPlanRead, preferences: { chart_work_view: 'sideways' } });
     const group = screen.getByRole('group', { name: 'Work view' });
     expect(within(group).getByRole('button', { name: 'Both' })).toHaveAttribute('aria-pressed', 'true');
   });

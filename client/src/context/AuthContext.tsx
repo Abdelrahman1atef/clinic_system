@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import type { AuthUser, TokenPair } from '../api/auth';
 import * as authApi from '../api/auth';
 import { REFRESH_TOKEN_KEY, SESSION_EXPIRED_EVENT, TOKEN_KEY, USER_KEY, clearSession, storeTokens } from '../api/client';
+import { hydratePreferences, migrateLegacyPreferences, refreshPreferences, resetPreferences } from '../preferences/store';
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -27,9 +28,22 @@ const readStored = <T,>(key: string, parse: (raw: string) => T): T | null => {
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<AuthUser | null>(() => readStored(USER_KEY, (raw) => JSON.parse(raw) as AuthUser));
+  const [user, setUser] = useState<AuthUser | null>(() => {
+    const stored = readStored(USER_KEY, (raw) => JSON.parse(raw) as AuthUser);
+    // 014 R5: a restored session starts from the preferences it was saved with; the account refresh follows.
+    if (stored && readStored(TOKEN_KEY, (raw) => raw)) hydratePreferences(stored.preferences ?? {});
+    return stored;
+  });
   const [token, setToken] = useState<string | null>(() => readStored(TOKEN_KEY, (raw) => raw));
   const [sessionExpired, setSessionExpired] = useState(false);
+
+  // Restored session: move pre-014 browser choices to the account, then re-read it (another computer may have
+  // changed it). Runs once per mount; a fresh login does the same inside `login`.
+  useEffect(() => {
+    if (!readStored(TOKEN_KEY, (raw) => raw)) return;
+    migrateLegacyPreferences();
+    void refreshPreferences();
+  }, []);
 
   const login = useCallback((pair: TokenPair, newUser: AuthUser) => {
     storeTokens(pair.token, pair.refresh_token);
@@ -41,6 +55,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(pair.token);
     setUser(newUser);
     setSessionExpired(false);
+    hydratePreferences(newUser.preferences ?? {});
+    migrateLegacyPreferences();
   }, []);
 
   const logout = useCallback(async (everywhere = false) => {
@@ -51,6 +67,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       /* the session ends locally regardless (spec: logout is idempotent) */
     }
     clearSession();
+    resetPreferences();
     setToken(null);
     setUser(null);
   }, []);
@@ -58,6 +75,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // The API client clears storage when a silent refresh fails; mirror that in React state.
   useEffect(() => {
     const onExpired = () => {
+      resetPreferences();
       setToken(null);
       setUser(null);
       setSessionExpired(true);

@@ -17,6 +17,7 @@ import { localToday } from '../../utils/date';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { REGION_FILTERS, selectRegion, type RegionFilter } from './geometry';
 import type { WorkView } from './Odontogram';
+import { setPreference, usePreference } from '../../preferences/store';
 
 export interface DentalChartSectionProps {
   patientId: string;
@@ -28,26 +29,7 @@ export interface DentalChartSectionProps {
   patientDateOfBirth?: string | null;
 }
 
-const WORK_VIEW_KEY = 'dental.workView';
 const WORK_VIEWS: readonly WorkView[] = ['existing', 'planned', 'both'];
-
-/** 011 US5 (contract odontogram-planned.md) — persisted per device; unknown/corrupt values fall back to `both`. */
-const readWorkView = (): WorkView => {
-  try {
-    const stored = localStorage.getItem(WORK_VIEW_KEY);
-    return (WORK_VIEWS as readonly string[]).includes(stored ?? '') ? (stored as WorkView) : 'both';
-  } catch {
-    return 'both';
-  }
-};
-
-const writeWorkView = (view: WorkView) => {
-  try {
-    localStorage.setItem(WORK_VIEW_KEY, view);
-  } catch {
-    // ignore — per-viewer convenience only
-  }
-};
 
 export function DentalChartSection({ patientId, encounterId, allowPlan = false, patientDateOfBirth }: DentalChartSectionProps) {
   const { t } = useTranslation();
@@ -68,7 +50,8 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   const [filters, setFilters] = useState<ReadonlySet<RegionFilter>>(new Set());
   // 013 R8: shared with every other tooth view (typed tooth fields, documents) — not local to the chart.
   const [labelMode, setLabelMode] = useToothLabelMode();
-  const [workView, setWorkView] = useState<WorkView>(readWorkView);
+  // 014 FR-046: the work view follows the user (per-user preference).
+  const workView = usePreference('chart_work_view');
   const [conditionDialog, setConditionDialog] = useState<{ open: boolean; condition: dentalApi.ToothCondition | null; bulk: boolean }>({ open: false, condition: null, bulk: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [planTeethOpen, setPlanTeethOpen] = useState(false);
@@ -145,8 +128,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   const changeLabelMode = (next: LabelMode) => setLabelMode(next);
 
   const changeWorkView = (next: WorkView) => {
-    setWorkView(next);
-    writeWorkView(next);
+    setPreference('chart_work_view', next);
   };
 
   const selectedTeeth = teeth.filter((t2) => selectedIds.includes(t2.id));

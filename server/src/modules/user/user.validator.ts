@@ -3,7 +3,7 @@ import {
   enumIn, msg, optionalBoolean, optionalEmail, optionalString, requiredEmail, requiredString, strongPassword, uuidBody, uuidParam,
   uuidArray,
 } from '../../shared/validation';
-import { USER_STATUSES } from './user.constants';
+import { USER_STATUSES, isAllowedPreference, isPreferenceKey } from './user.constants';
 
 export const validateUserId = [uuidParam('id')];
 
@@ -43,3 +43,19 @@ export const validateUpdateUser = [
 ];
 
 export const validateAssignRoles = [uuidParam('id'), uuidArray('role_ids', 1)];
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * MVP v1.6 §6 rule 9: a partial preferences object — at least one key, every key known, every value allowed or
+ * `null` (removes it). One field error per offending key.
+ */
+export const validatePreferences = [
+  body('preferences')
+    .custom((_value, { req }) => isPlainObject(req.body) && Object.keys(req.body).length > 0)
+    .withMessage(msg('validation.required', 'preferences')),
+  body('*')
+    .custom((value, { path }) => isPreferenceKey(path) && (value === null || isAllowedPreference(path, value)))
+    .withMessage((_value, { path }) => msg('validation.invalid_value', path)),
+];

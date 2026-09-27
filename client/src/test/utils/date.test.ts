@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, localToday } from '../../utils/date';
+import { addDays, addMonths, localToday } from '../../utils/date';
 
 describe('localToday (013 B007-6)', () => {
   it('uses the local calendar date, not the UTC one', () => {
@@ -14,5 +14,15 @@ describe('addDays', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
     expect(addDays('2026-10-11', -7)).toBe('2026-10-04');
+  });
+});
+
+describe('addMonths (014 R12)', () => {
+  it('adds calendar months and clamps to the last day of the month', () => {
+    expect(addMonths('2026-09-27', 1)).toBe('2026-10-27');
+    expect(addMonths('2027-01-31', 1)).toBe('2027-02-28');
+    expect(addMonths('2028-01-31', 1)).toBe('2028-02-29');
+    expect(addMonths('2026-09-30', 6)).toBe('2027-03-30');
+    expect(addMonths('2026-08-31', 6)).toBe('2027-02-28');
   });
 });

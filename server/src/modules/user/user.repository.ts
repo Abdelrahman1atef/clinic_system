@@ -25,6 +25,13 @@ export const findById = async (id: string, organization_id?: string) => {
 
 export const findByEmail = (email: string) => prisma.user.findUnique({ where: { email }, select: { id: true } });
 
+/** MVP v1.6 §6 rule 9 — the raw stored preferences (cleaned by the service). */
+export const findPreferences = async (id: string) =>
+  (await prisma.user.findUnique({ where: { id }, select: { preferences: true } }))?.preferences ?? null;
+
+export const setPreferences = async (id: string, preferences: Prisma.InputJsonObject) =>
+  (await prisma.user.update({ where: { id }, data: { preferences }, select: { preferences: true } })).preferences;
+
 export const update = async (id: string, data: Prisma.UserUncheckedUpdateInput) =>
   toPublic(await prisma.user.update({ where: { id }, data, select: USER_PUBLIC_SELECT }));
 
