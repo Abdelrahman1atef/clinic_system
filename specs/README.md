@@ -151,6 +151,33 @@ ideas, vocabulary and side-view tooth artwork only; the package itself is not em
 /speckit-specify Workflow power tools — the larger step reductions of docs/audits/2026-09-27-step-audit.md assigned to 015, per MVP spec v1.7: copy working hours to other days and edit a range across days, multi-day holidays and copying holidays between branches (§5); sign-in after password reset and copying permissions into a new role (§6); next available slot, shaded unavailable cells, drag-to-reschedule and booking straight from a waitlist entry (§8); registering a patient inside the booking dialog (§7/§8); setting one tooth status on several selected teeth and treating a condition straight from the chart (§10); planning from the single-tooth panel and filing the signed acceptance form from the Accept dialog (§11/§16); archive with undo and markers for teeth that have images (§16). Covers phases.md Phase 6 "UI/UX polish" (partial). Every new endpoint is RBAC-guarded per §20 and audited per §17; each FR cites its audit ID.
 ```
 
+**Resume notes (saved 2026-09-27 — the owner paused the audit plan after 014; start here next time):**
+
+- **State**: 013 (bug fixes, MVP v1.5) and 014 (workflow shortcuts, MVP v1.6) are merged into `master`. 015 is the last of the
+  three audit features; nothing of it has been started (no branch, no spec). Its step items are listed under *015-workflow-power-tools*
+  in the ownership summary of `docs/audits/2026-09-27-step-audit.md`: S003-3b, S005-3b, S006-1, S006-2, S006-3, S006-4b, S007-1b,
+  S007-3, S007-6, S007-8, S008-2, S010-2b, S010-3, S011-2, S011-4, S012-8, S012-9, S012-12.
+- **Cycle** (same as 013/014): `git checkout master && git pull`; `/speckit-specify` with the prompt above → `/speckit-clarify` →
+  amend `docs/mvp-specification-v1.md` to **v1.7** *before* the plan (constitution I) → `/speckit-plan` → `/speckit-tasks` →
+  `/speckit-analyze` → `/speckit-implement` → full suites + lint + build → migration rehearsal → quickstart walk (EN, AR) → docs →
+  `git merge --no-ff` into `master` → push `master` and the branch.
+- **MVP v1.7 amendment** (expected): §5 working-hours copy and apply-to-matching-ranges, multi-day holiday (optional *To* date, one row
+  per day), copy holidays from another branch; §6 sign-in after a password reset (today the reset revokes every token and returns
+  `null`), *Copy permissions from* when creating a role; §8 *Next available* slot, shaded unavailable calendar cells, drag a block to
+  reschedule (reschedule stays cancel + linked create), `waitlist_id` on booking marks the entry booked in the same transaction;
+  §7/§8 register a patient inside the booking dialog; §10 rule 9 extended to status (*Set status for selected teeth*), *Treat* on a
+  condition opens a pre-filled procedure; §11 *Plan* on the single-tooth panel (extends FR-027), a signed acceptance uploads the consent
+  form from the Accept dialog (§11 rule 3 / §16); §16 archive with an *Undo* toast, markers on teeth that have X-rays/photos.
+- **Server work** (each new route in the §20 matrix replay, `tests/architecture/auth-matrix.test.ts` and the audit registry):
+  holidays date-range create + copy-from-branch; working-hours copy days / apply to matching ranges in one transaction;
+  `POST /auth/reset-password` returning a session; `GET /appointments/next-available`; `POST /appointments` accepting `waitlist_id`;
+  `POST /dental-charts/:id/teeth/status/bulk` (all-or-nothing, one audit entry per tooth); a per-tooth image count for chart markers.
+  Client: `Toast` gains an optional action button (for *Undo*); reuse 014's `SegmentedControl`, `Chip`, `FileTrigger`, preferences store.
+- **Clarify questions to ask**: auto sign-in after a password reset (security trade-off); drag-to-reschedule limits (same day, same
+  doctor or any cell); the *Undo* window for archiving; whether *Copy permissions from* copies scopes too.
+- **Open follow-ups carried from 013/014** (see `docs/status-report.md` §4–§5): manual checks M22/M23 for the owner; the date-of-birth
+  lower bound (a year such as 0006 is accepted).
+
 ### 016 — services-billing-payments
 
 ```

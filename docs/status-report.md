@@ -12,7 +12,8 @@
 > **Renumbered 2026-09-27**: the Clinic Step Audit (`docs/audits/2026-09-27-step-audit.md` — 50 bugs, 84 traced
 > tasks across 001–012) is implemented as 013–015 first, so billing and everything after moved up by three.
 > **013 audit-bug-fixes merged 2026-09-27** (all 50 bugs + K1–K4, MVP v1.5). **014 workflow-shortcuts merged 2026-09-27**
-> (43 step items, patterns P1–P6, MVP v1.6 per-user preferences); 015 is next.
+> (43 step items, patterns P1–P6, MVP v1.6 per-user preferences). **015 is paused by the owner** (2026-09-27) — resume from the
+> notes under *015 — workflow-power-tools* in `specs/README.md`.
 
 | # | Feature | Spec §§ | Phase items |
 |---|---|---|---|
