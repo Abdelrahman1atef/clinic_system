@@ -22,10 +22,12 @@ it replaces).
 
 **phases.md items covered**: Phase 6 "UI/UX polish" (partial — the ⚠ progress note gains 014; 015 and 020 follow).
 
-**MVP spec amendment**: none expected. No entity, state machine, business rule or permission changes. Every default
-introduced here is a *preset the user can change* in the form; stored defaults in the data model (e.g.
-`is_provider` false) are unchanged. If a clarification answer turns out to need a rule change, it is amended before
-planning (constitution I).
+**MVP spec amendment (v1.6, applied before planning — constitution I)**: §6 gains per-user interface preferences
+(remembered choices: the last booking source, the dental chart notation and the chart's Existing/Planned view) that
+the signed-in user reads and writes for themselves only.
+No state machine, business rule or permission changes otherwise. Every default introduced here is a *preset the user
+can change* in the form; stored defaults in the data model (e.g. `is_provider` false) are unchanged. (015's
+amendment moves to v1.7.)
 
 **Out of scope**: the step items the audit assigns to 015 — copying working hours, editing a range across days,
 multi-day holidays, copying holidays between branches, sign-in after password reset, copying permissions into a
@@ -33,6 +35,22 @@ new role, *Next available*, shaded unavailable cells, drag to reschedule, bookin
 inside the booking dialog, bulk tooth status, *Treat* from a condition, *Plan* on the single-tooth panel, the signed
 acceptance upload, archive with *Undo*, and tooth image markers (S003-3b, S005-3b, S006-1…3, S006-4b, S007-1b, S007-3,
 S007-6, S007-8, S008-2, S010-2b, S010-3, S011-2, S011-4, S012-8, S012-9, S012-12). Bug fixes are 013's (merged).
+
+## Clarifications
+
+### Session 2026-09-27
+
+- Q: What should the header patient search match, and who sees it? → A: Name, patient number and phone in any
+  format, for every role with patient read access (owner, admin, doctor, assistant, receptionist, accountant);
+  it reuses the existing quick search.
+- Q: Where are remembered choices (e.g. the last booking source) kept? → A: Per user account, so they follow the
+  user to any computer; this needs a small per-user preferences store on the server.
+- Q: Should the choices already remembered per browser (chart notation, chart Existing/Planned view) move to the
+  account too? → A: Yes — every remembered choice follows the user; the current browser value is copied to the
+  account once when the account has none, so nobody loses their setting.
+- Q: Should any tooth status ask for confirmation before the one-click save? → A: No — every status saves on click
+  with a toast naming the tooth and the new status; the previous status is one click away and every change is
+  audited.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -115,7 +133,7 @@ preselected when uploading, and the only draft plan (with its last phase) is pre
 a frequent task.
 
 **Independent Test**: add a diagnosis to a visit with none: the type is Primary. Book a patient who has a completed
-appointment: the type is Follow-up and the source is the one used on the previous booking on this device.
+appointment: the type is Follow-up and the source is the one this user chose on their previous booking.
 
 **Acceptance Scenarios**:
 
@@ -124,8 +142,8 @@ appointment: the type is Follow-up and the source is the one used on the previou
 2. **Given** the new-role dialog, **When** the user types the name, **Then** the slug fills from the name until the
    user edits the slug themselves. (S003-3a: 13 → 12)
 3. **Given** the booking dialog for a patient with at least one previous completed appointment or visit, **When** it
-   opens, **Then** the type is Follow-up; otherwise New. The source starts as the last source chosen on this device,
-   otherwise Walk-in. An explicit type from the caller (e.g. *Book follow-up*) wins. (S007-1a: 12 → 10)
+   opens, **Then** the type is Follow-up; otherwise New. The source starts as the last source this user chose (on
+   any computer), otherwise Walk-in. An explicit type from the caller (e.g. *Book follow-up*) wins. (S007-1a: 12 → 10)
 4. **Given** a visit with no active primary diagnosis, **When** the user adds a diagnosis, **Then** the type starts
    as Primary; otherwise Secondary. (S009-3: 5 → 3)
 5. **Given** a patient with exactly one in-progress visit today, **When** a document upload starts from the profile
@@ -251,7 +269,12 @@ to Chair 5 in 8 steps. In the provider schedule, set Sunday, then *Copy to other
 - Choice buttons are keyboard operable (arrow keys within the group, one tab stop) and announce their state.
 - Tooth status on click: while saving, the buttons are disabled; a double click sends one request.
 - Defaults never override a value the user already changed or one passed in by the caller.
-- "Last source" remembered on this device only; an unknown stored value falls back to Walk-in.
+- "Last source" is remembered per user account; an unknown stored value falls back to Walk-in; if preferences
+  cannot be loaded or saved, the form uses the normal default and booking is never blocked.
+- A user signed in on two computers who changes the chart notation on one sees it on the other after the next
+  sign-in or page load (no live push).
+- Two users sharing one computer each get their own notation after signing in: an account with no value adopts the
+  browser's old value the first time it signs in there, and from then on the account's value wins.
 - In-progress visit / draft plan preselection only when there is exactly one; otherwise the old default.
 - Session-expiry return: only to in-app paths; a page the user can no longer open goes to the dashboard.
 - Check in on a block: a server refusal shows the reason and leaves the block unchanged; a second click while the
@@ -295,8 +318,9 @@ to Chair 5 in 8 steps. In the provider schedule, set Sunday, then *Copy to other
 - **FR-009** (S003-2, 4 → 3): The Roles page MUST show roles as pills.
 - **FR-010** (S008-7, 2 → 1): The timeline type filter MUST be chips.
 - **FR-011** (S010-1, 8 → 7): Condition severity MUST be buttons.
-- **FR-012** (S010-2a, 17 → 9): Tooth status MUST be buttons that save on click for users with chart write access,
-  keeping the tooth selected and showing the server's reason on refusal.
+- **FR-012** (S010-2a, 17 → 9): Tooth status MUST be buttons that save on click, without a confirmation step, for
+  users with chart write access, confirming each save with a toast naming the tooth and status, keeping the tooth
+  selected and showing the server's reason on refusal.
 - **FR-013** (S012-1 part): Document category MUST be chips in the upload and edit dialogs.
 - **FR-014** (S009-8, 6 → 2): The Visits list MUST offer *Today* and *In progress* chips, on by default for
   providers.
@@ -307,7 +331,7 @@ to Chair 5 in 8 steps. In the provider schedule, set Sunday, then *Copy to other
 - **FR-016** (S003-1, 9 → 7): Ticking the Doctor role MUST turn *Provider* on (changeable).
 - **FR-017** (S003-3a, 13 → 12): A new role's slug MUST follow its name until the slug is edited.
 - **FR-018** (S007-1a, 12 → 10): The booking type MUST start as Follow-up for a patient with a previous completed
-  appointment or visit, and the source as the last source chosen on this device; caller-provided values win.
+  appointment or visit, and the source as the last source this user chose; caller-provided values win.
 - **FR-019** (S009-3, 5 → 3): A diagnosis MUST start as Primary when the visit has no active primary diagnosis.
 - **FR-020** (S012-2, 12 → 7): Uploads MUST preselect the patient's single in-progress visit of today.
 - **FR-021** (S011-5, 10 → 6): Planning teeth MUST preselect the patient's single draft plan and its last phase.
@@ -361,10 +385,25 @@ to Chair 5 in 8 steps. In the provider schedule, set Sunday, then *Copy to other
 - **FR-044**: Every new text MUST exist in English and Arabic, and every new control MUST use design tokens and
   mirror in Arabic.
 
+**Per-user preferences (§6, MVP v1.6)**
+
+- **FR-045**: Each user MUST have a preferences record that only they can read and change, holding the remembered
+  choices: last booking source, dental chart notation (Universal / FDI / Palmer) and chart work view (Existing /
+  Planned / Both). Values MUST be validated against these keys and their allowed values; a missing or invalid value
+  MUST fall back to the normal default. Changes are audited like any other write.
+- **FR-046**: The chart notation and chart work view MUST follow the signed-in user on any computer. When the account
+  has no value yet and the browser has one from before this feature, the browser value MUST be copied to the account
+  once. A change made in one open view MUST apply to the other views of the same session at once (as 013's shared
+  notation does).
+- **FR-047**: If preferences cannot be loaded or saved, every screen MUST keep working with the current or default
+  value, and a save failure MUST NOT block the action that triggered it.
+
 ### Key Entities
 
-- No new data entities. Two per-device preferences are kept in the browser: the last booking source and the page
-  and email to return to after a session expiry (cleared on sign-in).
+- **User preferences** (new, per user account): a small set of named remembered choices — last booking source,
+  chart notation, chart work view — owned by and visible only to that user.
+- The page and email to return to after a session expiry are kept only in the browser until the next sign-in
+  (they exist before the user is signed in, so they cannot live in the account).
 
 ## Success Criteria *(mandatory)*
 
@@ -385,12 +424,13 @@ to Chair 5 in 8 steps. In the provider schedule, set Sunday, then *Copy to other
 ## Assumptions
 
 - "Returning patient" means at least one earlier appointment or visit with status completed.
-- Remembered values (last booking source) are per device, not per user account; nothing new is stored on the
-  server.
-- The header search reuses the existing patient quick search and its permission; it is hidden without patient read
-  access.
-- Tooth status saves on click like other single-field edits; there is no extra confirmation because the previous
-  status is one click away and every change is audited.
+- Remembered values (last booking source, chart notation, chart work view) are per user account (clarified); the
+  session-expiry return page and email stay in the browser because the user is not signed in at that point. The
+  interface language also stays per browser: it is chosen before signing in, on the sign-in card.
+- The header search reuses the existing patient quick search and its permission; every role with patient read
+  access sees it (clarified), including the accountant.
+- Tooth status saves on click with no confirmation step (clarified); the previous status is one click away and every
+  change is audited.
 - *Record* opens the procedure form (it does not record silently) so the price, tooth and surfaces are confirmed.
 - Chips replace dropdowns only where the options are fixed and 2–7 long; long or data-driven lists stay dropdowns.
 - The step counts and start screens are the audit's; recounts use its method.
