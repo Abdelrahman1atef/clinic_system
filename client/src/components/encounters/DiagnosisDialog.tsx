@@ -66,7 +66,7 @@ export function DiagnosisDialog({ open, encounterId, diagnosis, onClose, onSaved
           <SegmentedControl
             name="type"
             label={t('encounter.diagnosis.type')}
-            value={draft.type}
+            value={draft.type ?? null}
             onChange={(value) => value && setDraft({ ...draft, type: value as encountersApi.DiagnosisType })}
             options={encountersApi.DIAGNOSIS_TYPES.map((v) => ({ value: v, label: t(`encounter.diagnosis.type_${v}`) }))}
           />
