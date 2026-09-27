@@ -30,8 +30,8 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 011 | treatment-plans ✅ *implemented 2026-09-25 (branch `011-treatment-plans`)* | §11 (v1.2: `dental_kind`, rule 11), §10 rule 7, §18, §21 (Treatment Plan) | Phase 3: Treatment Plan CRUD, phases, planned procedures, state machine, link to procedures |
 | 012 | documents ✅ *implemented 2026-09-25 (branch `012-documents`)* | §16 (v1.4) | Phase 3: Document upload |
 | 013 | audit-bug-fixes ✅ *implemented 2026-09-27 (branch `013-audit-bug-fixes`)* — the 50 audit bugs + 4 known issues | §5–§11, §16, §17, §18, §20 (MVP v1.5: Scheduled → Checked-in, phone matching) | Phase 6: UI/UX polish, Error handling & edge cases (partial); closes gaps in Phase 2 "Patient CRUD + Search", "Calendar views", "Check-in flow", Phase 3 "Procedure management", "Treatment phases & planned procedures", "Document upload" |
-| 014 | workflow-shortcuts — audit patterns P1–P6 + small step reductions | §3, §5–§11, §16, §20 | Phase 6: UI/UX polish (partial) |
-| 015 | workflow-power-tools — the larger audit step reductions | §5, §6, §7, §8, §10, §11, §16 (MVP v1.6) | Phase 6: UI/UX polish (partial) |
+| 014 | workflow-shortcuts — audit patterns P1–P6 + small step reductions | §3, §5–§11, §16, §20 (MVP v1.6: per-user preferences) | Phase 6: UI/UX polish (partial) |
+| 015 | workflow-power-tools — the larger audit step reductions | §5, §6, §7, §8, §10, §11, §16 (MVP v1.7) | Phase 6: UI/UX polish (partial) |
 | 016 | services-billing-payments | §12, §18, §21 (Billing) | Phase 4: all items |
 | 017 | communication-center | §13, §21 (Communication) | Phase 5: templates, manual send, history, WhatsApp, Bull jobs, reminders, notifications |
 | 018 | segmentation-consent | §14 | Phase 5: Marketing consent, segmentation engine |
@@ -148,7 +148,7 @@ ideas, vocabulary and side-view tooth artwork only; the package itself is not em
 ### 015 — workflow-power-tools
 
 ```
-/speckit-specify Workflow power tools — the larger step reductions of docs/audits/2026-09-27-step-audit.md assigned to 015, per MVP spec v1.6: copy working hours to other days and edit a range across days, multi-day holidays and copying holidays between branches (§5); sign-in after password reset and copying permissions into a new role (§6); next available slot, shaded unavailable cells, drag-to-reschedule and booking straight from a waitlist entry (§8); registering a patient inside the booking dialog (§7/§8); setting one tooth status on several selected teeth and treating a condition straight from the chart (§10); planning from the single-tooth panel and filing the signed acceptance form from the Accept dialog (§11/§16); archive with undo and markers for teeth that have images (§16). Covers phases.md Phase 6 "UI/UX polish" (partial). Every new endpoint is RBAC-guarded per §20 and audited per §17; each FR cites its audit ID.
+/speckit-specify Workflow power tools — the larger step reductions of docs/audits/2026-09-27-step-audit.md assigned to 015, per MVP spec v1.7: copy working hours to other days and edit a range across days, multi-day holidays and copying holidays between branches (§5); sign-in after password reset and copying permissions into a new role (§6); next available slot, shaded unavailable cells, drag-to-reschedule and booking straight from a waitlist entry (§8); registering a patient inside the booking dialog (§7/§8); setting one tooth status on several selected teeth and treating a condition straight from the chart (§10); planning from the single-tooth panel and filing the signed acceptance form from the Accept dialog (§11/§16); archive with undo and markers for teeth that have images (§16). Covers phases.md Phase 6 "UI/UX polish" (partial). Every new endpoint is RBAC-guarded per §20 and audited per §17; each FR cites its audit ID.
 ```
 
 ### 016 — services-billing-payments

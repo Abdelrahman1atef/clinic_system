@@ -15,8 +15,8 @@
 
 | # | Feature | Spec §§ | Phase items |
 |---|---|---|---|
-| 014 | workflow-shortcuts | §3, §5–§11, §16, §20 | Phase 6: UI/UX polish (partial) — audit patterns P1–P6, small step reductions |
-| 015 | workflow-power-tools | §5–§8, §10, §11, §16 (MVP v1.6) | Phase 6: UI/UX polish (partial) — the larger step reductions |
+| 014 | workflow-shortcuts | §3, §5–§11, §16, §20 (MVP v1.6: per-user preferences) | Phase 6: UI/UX polish (partial) — audit patterns P1–P6, small step reductions |
+| 015 | workflow-power-tools | §5–§8, §10, §11, §16 (MVP v1.7) | Phase 6: UI/UX polish (partial) — the larger step reductions |
 | 016 | services-billing-payments | §12, §18, §21 | Phase 4: catalog (typed Service status — last drift item), invoices, payments, balances; fills `/patients/:id/balance` |
 | 017 | communication-center | §13, §21 | Phase 5: templates, messages, channels, BullMQ reminder jobs, notifications; waitlist expiry job |
 | 018 | segmentation-consent | §14 | Phase 5: consent, segments, export, bulk send |
