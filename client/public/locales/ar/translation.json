@@ -613,7 +613,8 @@
       "in_progress": "قيد التنفيذ",
       "completed": "مكتملة",
       "cancelled": "ملغاة"
-    }
+    },
+    "chip_today": "اليوم"
   },
   "encounter": {
     "title": "زيارة {{number}}",
@@ -805,7 +806,9 @@
       "encounter": "زيارة {{number}}",
       "procedure_history": "سجل الإجراءات",
       "no_procedures": "لا توجد إجراءات مسجلة",
-      "conditions_added": "تمت إضافة الحالة إلى الأسنان المحددة ({{count}})"
+      "conditions_added": "تمت إضافة الحالة إلى الأسنان المحددة ({{count}})",
+      "status_saved": "السن {{tooth}}: {{status}}",
+      "save_notes": "حفظ الملاحظات"
     },
     "procedure_columns": {
       "date": "التاريخ",

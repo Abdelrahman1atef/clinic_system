@@ -61,3 +61,49 @@ describe('<ToothPanel> — planned work card', () => {
     expect(screen.queryByText('An unexpected error occurred.')).toBeNull();
   });
 });
+
+/** 014 US2 — S010-2a: status buttons save on click (clarified: no confirmation). */
+describe('<ToothPanel> — one-click status', () => {
+  beforeEach(() => {
+    vi.mocked(dentalApi.toothProcedures).mockReset().mockResolvedValue([]);
+    vi.mocked(dentalApi.updateTooth).mockReset();
+  });
+
+  const renderWriter = (onUpdated = vi.fn(), canWrite = true) =>
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <ToothPanel tooth={toothFor(3)} canWrite={canWrite} onUpdated={onUpdated} onAddCondition={() => {}} onEditCondition={() => {}} />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+
+  it('saves the clicked status at once, once, and confirms it', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const onUpdated = vi.fn();
+    vi.mocked(dentalApi.updateTooth).mockImplementation(async (_id, body) => ({ ...toothFor(3), ...body }) as dentalApi.Tooth);
+    renderWriter(onUpdated);
+    const missing = screen.getByRole('radio', { name: 'Missing' });
+    await userEvent.dblClick(missing);
+    expect(dentalApi.updateTooth).toHaveBeenCalledTimes(1);
+    expect(dentalApi.updateTooth).toHaveBeenCalledWith(toothFor(3).id, { status: 'missing' });
+    expect(await screen.findByText('Tooth 3: Missing')).toBeInTheDocument();
+    expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ status: 'missing' }));
+    expect(missing).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('puts the previous status back and shows the reason when refused', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const { makeApiError } = await import('../../mocks/api');
+    vi.mocked(dentalApi.updateTooth).mockRejectedValue(makeApiError(409, 'Tooth has open work'));
+    renderWriter();
+    await userEvent.click(screen.getByRole('radio', { name: 'Implant' }));
+    expect(await screen.findByText('Tooth has open work')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Present' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('is read-only for readers', () => {
+    renderWriter(vi.fn(), false);
+    expect(screen.getByRole('radio', { name: 'Missing' })).toBeDisabled();
+  });
+});

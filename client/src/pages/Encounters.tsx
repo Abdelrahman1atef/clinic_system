@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { Stethoscope } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import { isApiError } from '../api/client';
+import { usePermissions } from '../hooks/usePermissions';
+import { localToday } from '../utils/date';
 import {
-  Alert, AvatarCell, Badge, FilterBar, FilterBarItem, Input, PageHeader, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty,
+  Alert, AvatarCell, Badge, Chip, FilterBar, FilterBarItem, Input, PageHeader, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty,
   TableHead, TableHeaderCell, TableRow, type BadgeVariant,
 } from '../components/ui';
 
@@ -16,12 +18,17 @@ const TAKE = 20;
 export default function Encounters() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const { isProvider } = usePermissions();
+  const today = localToday();
   const [items, setItems] = useState<encountersApi.EncounterListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<encountersApi.EncounterStatus | ''>('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  // 014 P2/P3 (S009-8): a provider lands on today's open visits; everyone else on the whole list.
+  const [status, setStatus] = useState<encountersApi.EncounterStatus | ''>(() => (isProvider ? 'in_progress' : ''));
+  const [from, setFrom] = useState(() => (isProvider ? today : ''));
+  const [to, setTo] = useState(() => (isProvider ? today : ''));
+  const todayOn = from === today && to === today;
+  const inProgressOn = status === 'in_progress';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,6 +57,28 @@ export default function Encounters() {
     <div>
       <PageHeader title={t('encounters.title')} icon={<Stethoscope />} />
       {error && <Alert variant="error" className="mb-ds-5" onDismiss={() => setError(null)}>{error}</Alert>}
+
+      <div className="mb-ds-3 flex flex-wrap gap-ds-2">
+        <Chip
+          pressed={todayOn}
+          onClick={() => {
+            setPage(1);
+            setFrom(todayOn ? '' : today);
+            setTo(todayOn ? '' : today);
+          }}
+        >
+          {t('encounters.chip_today')}
+        </Chip>
+        <Chip
+          pressed={inProgressOn}
+          onClick={() => {
+            setPage(1);
+            setStatus(inProgressOn ? '' : 'in_progress');
+          }}
+        >
+          {t('encounters.statuses.in_progress')}
+        </Chip>
+      </div>
 
       <FilterBar>
         <FilterBarItem>

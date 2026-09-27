@@ -8,7 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { canSeePrivate, precheck, ACCEPT, MAX_FILES, TOOTH_CATEGORIES } from './documents';
 import { TeethPicker } from './TeethPicker';
 import type { LabelMode } from '../dental/teeth';
-import { Alert, Button, Checkbox, FilePicker, Input, Modal, Select, Textarea, useToast } from '../ui';
+import { Alert, Button, Checkbox, FilePicker, Input, Modal, SegmentedControl, Select, Textarea, useToast } from '../ui';
 
 export interface DocumentUploadDialogProps {
   open: boolean;
@@ -224,12 +224,14 @@ export function DocumentUploadDialog({
           </ul>
         )}
 
-        <Select
+        {/* 014 P2 (S012-1): category in one click. */}
+        <SegmentedControl
           name="category"
           label={t('documents.upload_dialog.category')}
           required
+          wrap
           value={category}
-          onChange={(e) => setCategory(e.target.value as documentsApi.DocumentCategory)}
+          onChange={(value) => value && setCategory(value as documentsApi.DocumentCategory)}
           options={documentsApi.DOCUMENT_CATEGORIES.map((c) => ({ value: c, label: t(`documents.categories.${c}`) }))}
         />
         <Textarea

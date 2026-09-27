@@ -7,6 +7,7 @@ import * as permissionsApi from '../api/permissions';
 import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
+import { slugify } from '../utils/series';
 import {
   Alert,
   Badge,
@@ -14,6 +15,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  SegmentedControl,
   Select,
   Skeleton,
   Table,
@@ -66,6 +68,8 @@ export default function AdminRoles() {
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState(emptyRole);
+  // 014 P3 (S003-3a): the slug follows the name until the user edits it.
+  const [slugTouched, setSlugTouched] = useState(false);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const firstField = useRef<HTMLInputElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -150,13 +154,16 @@ export default function AdminRoles() {
   const openCreate = () => {
     reset();
     setForm(emptyRole);
+    setSlugTouched(false);
     setCreating(true);
   };
 
   const handleFormChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    if (name === 'slug') setSlugTouched(true);
+    setForm((prev) => ({ ...prev, [name]: value, ...(name === 'name' && !slugTouched ? { slug: slugify(value) } : {}) }));
     clearField(name);
+    if (name === 'name' && !slugTouched) clearField('slug');
   };
 
   const handleCreate = async (e: FormEvent) => {
@@ -231,16 +238,28 @@ export default function AdminRoles() {
       ) : (
         <>
           <div className="mb-ds-5 flex flex-wrap items-end gap-ds-4">
-            <Select
+            {/* 014 P2 (S003-2): role pills — one click; a dot marks unsaved edits (013 B003-1). */}
+            <SegmentedControl
               label={t('roles.select_role')}
               name="role"
-              value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
-              options={roles.map((r) => ({
-                value: r.id,
-                label: dirtyIds.includes(r.id) ? t('roles.unsaved_option', { name: roleDisplayName(r.slug, t) }) : roleDisplayName(r.slug, t),
-              }))}
-              className="min-w-[240px]"
+              wrap
+              value={selectedId || null}
+              onChange={(value) => value && setSelectedId(value)}
+              options={roles.map((r) => {
+                const name = roleDisplayName(r.slug, t);
+                const dirtyRole = dirtyIds.includes(r.id);
+                return {
+                  value: r.id,
+                  ariaLabel: dirtyRole ? t('roles.unsaved_option', { name }) : undefined,
+                  label: (
+                    <>
+                      {name}
+                      {dirtyRole && <span aria-hidden="true" className="ms-ds-1 inline-block h-2 w-2 rounded-full bg-warning" />}
+                    </>
+                  ),
+                };
+              })}
+              className="w-auto"
             />
             {selected && (
               <div className="flex flex-wrap items-center gap-ds-2 pb-ds-2">

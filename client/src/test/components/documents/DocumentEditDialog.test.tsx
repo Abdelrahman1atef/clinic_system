@@ -66,8 +66,7 @@ describe('<DocumentEditDialog>', () => {
     renderPage(<DocumentEditDialog open document={doc()} onClose={() => undefined} onSaved={() => undefined} />, { user: adminUser });
     expect(screen.getByRole('button', { name: '14' })).toBeInTheDocument();
 
-    const select = screen.getAllByRole('combobox')[0];
-    await user.selectOptions(select, 'lab_report');
+    await user.click(screen.getByRole('radio', { name: 'Lab report' }));
     expect(screen.queryByRole('button', { name: '14' })).toBeNull();
   });
 });

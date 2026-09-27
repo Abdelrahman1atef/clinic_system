@@ -104,7 +104,7 @@ describe('<ConditionDialog>', () => {
     await user.click(zone('M'));
     await user.click(zone('O'));
     await user.click(zone('D'));
-    await user.selectOptions(screen.getByLabelText('Severity'), 'severe');
+    await user.click(screen.getByRole('radio', { name: 'Severe' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(dentalApi.updateCondition).toHaveBeenCalledWith('c1', { surfaces: ['D'], severity: 'severe', description: 'Cusp chipped' }));

@@ -55,7 +55,7 @@ describe('<AdminRoles>', () => {
   it('renders the receptionist matrix from the API, with the qualifier selector on qualified cells', async () => {
     renderRoles();
     await screen.findByText(/always has every permission/);
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-reception');
+    await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
     expect(screen.getByRole('checkbox', { name: 'Patients — Create' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Patients — Delete' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Appointments — Read' })).toBeChecked();
@@ -69,7 +69,7 @@ describe('<AdminRoles>', () => {
     vi.mocked(rolesApi.setPermissions).mockResolvedValue({ ...receptionist, permissions: receptionist.permissions.filter((p) => p.action !== 'create') });
     renderRoles();
     await screen.findByText(/always has every permission/);
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-reception');
+    await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
     const save = screen.getByRole('button', { name: 'Save Changes' });
     expect(save).toBeDisabled(); // nothing changed yet
     await userEvent.click(screen.getByRole('checkbox', { name: 'Patients — Create' }));
@@ -92,11 +92,12 @@ describe('<AdminRoles>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'New role' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText(/Role name/), 'Hygienist');
-    await userEvent.type(within(dialog).getByLabelText(/^Slug/), 'hygienist');
+    // 014 S003-3a: the slug followed the name.
+    expect(within(dialog).getByLabelText(/^Slug/)).toHaveValue('hygienist');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(rolesApi.create).toHaveBeenCalledWith({ name: 'Hygienist', slug: 'hygienist', description: undefined }));
     expect(await screen.findByText('Role created')).toBeInTheDocument();
-    expect(screen.getByLabelText('Role')).toHaveValue('r-new');
+    expect(screen.getByRole('radio', { name: 'hygienist' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText('0 of 5 permissions granted')).toBeInTheDocument();
   });
 
@@ -105,7 +106,7 @@ describe('<AdminRoles>', () => {
     renderRoles();
     await screen.findByText(/always has every permission/);
     expect(screen.queryByRole('button', { name: 'Delete role' })).toBeNull();
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-lab');
+    await userEvent.click(screen.getByRole('radio', { name: /^lab tech/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete role' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Delete the role "lab tech"/)).toBeInTheDocument();
@@ -126,12 +127,12 @@ describe('<AdminRoles>', () => {
     vi.mocked(rolesApi.setPermissions).mockImplementation(async (id, grants) => ({ ...(id === 'r-lab' ? custom : receptionist), permissions: grants }));
     renderRoles();
     await screen.findByText(/always has every permission/);
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-reception');
+    await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Patients — Delete' }));
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-lab');
+    await userEvent.click(screen.getByRole('radio', { name: /^lab tech/ }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Patients — Read' }));
-    expect(screen.getByRole('option', { name: 'Receptionist (unsaved)' })).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-reception');
+    expect(screen.getByRole('radio', { name: 'Receptionist (unsaved)' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
     expect(screen.getByRole('checkbox', { name: 'Patients — Delete' })).toBeChecked();
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save all changes' }));
@@ -143,7 +144,7 @@ describe('<AdminRoles>', () => {
   it('discards the current role edits on request', async () => {
     renderRoles();
     await screen.findByText(/always has every permission/);
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-reception');
+    await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Patients — Delete' }));
     await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(screen.getByRole('checkbox', { name: 'Patients — Delete' })).not.toBeChecked();
@@ -159,11 +160,25 @@ describe('<AdminRoles>', () => {
       { route: '/admin/roles', path: '/admin/roles', extraRoutes: <Route path="/elsewhere" element={<p>elsewhere page</p>} /> }
     );
     await screen.findByText(/always has every permission/);
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-reception');
+    await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Patients — Delete' }));
     await userEvent.click(screen.getByText('away'));
     expect(await screen.findByRole('dialog', { name: 'Leave without saving?' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
     expect(await screen.findByText('elsewhere page')).toBeInTheDocument();
+  });
+
+  it('stops following the name once the slug is edited by hand (014 S003-3a)', async () => {
+    renderRoles();
+    await screen.findByText(/always has every permission/);
+    await userEvent.click(screen.getByRole('button', { name: 'New role' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText(/Role name/), 'Lab Tech');
+    const slug = within(dialog).getByLabelText(/^Slug/);
+    expect(slug).toHaveValue('lab_tech');
+    await userEvent.clear(slug);
+    await userEvent.type(slug, 'lab');
+    await userEvent.type(within(dialog).getByLabelText(/Role name/), ' Senior');
+    expect(slug).toHaveValue('lab');
   });
 });

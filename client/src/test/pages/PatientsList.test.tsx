@@ -75,4 +75,13 @@ describe('<PatientsList>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'all' })));
   });
+
+  it('applies the gender and status filters as soon as they change (014 S008-8)', async () => {
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenCalledTimes(1));
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'inactive');
+    await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'inactive', skip: 0 })));
+    await userEvent.selectOptions(screen.getByLabelText('Gender'), 'female');
+    await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'inactive', gender: 'female' })));
+  });
 });

@@ -68,8 +68,7 @@ describe('<ToothDocumentsCard>', () => {
     await user.click(screen.getByRole('button', { name: 'Upload X-ray or photo' }));
 
     const dialog = screen.getByRole('dialog');
-    const categorySelect = within(dialog).getByLabelText(/^Category/) as HTMLSelectElement;
-    expect(categorySelect.value).toBe('xray');
+    expect(within(dialog).getByRole('radio', { name: 'X-ray' })).toHaveAttribute('aria-checked', 'true');
 
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(['x'], 'photo.jpg', { type: 'image/jpeg' });

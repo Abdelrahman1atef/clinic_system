@@ -613,7 +613,8 @@
       "in_progress": "In progress",
       "completed": "Completed",
       "cancelled": "Cancelled"
-    }
+    },
+    "chip_today": "Today"
   },
   "encounter": {
     "title": "Visit {{number}}",
@@ -805,7 +806,9 @@
       "encounter": "Visit {{number}}",
       "procedure_history": "Procedure history",
       "no_procedures": "No procedures recorded",
-      "conditions_added": "Condition added to {{count}} teeth"
+      "conditions_added": "Condition added to {{count}} teeth",
+      "status_saved": "Tooth {{tooth}}: {{status}}",
+      "save_notes": "Save notes"
     },
     "procedure_columns": {
       "date": "Date",
