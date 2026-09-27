@@ -58,6 +58,8 @@ export interface PlanActionFlags {
   canCancel: boolean;
   canAmend: boolean;
   canEditHeader: boolean;
+  canEditContent: boolean;
+  canCancelItem: boolean;
   canAddPhase: boolean;
   canAddItem: boolean;
   canEditItemNotes: boolean;
@@ -86,6 +88,10 @@ export const planActions = (
     canCancel: write && ['draft', 'presented', 'accepted', 'in_progress'].includes(status),
     canAmend: write && ['presented', 'accepted', 'in_progress'].includes(status),
     canEditHeader: write && groups.has('header'),
+    /** 013 B011-5: phases (edit/reorder) and item content — the server's `content` group. */
+    canEditContent: write && groups.has('content'),
+    /** 013 B011-1: cancel an open item of a presented/accepted/in-progress plan (draft items are removed). */
+    canCancelItem: write && status !== 'draft' && groups.has('content'),
     canAddPhase: write && (status === 'draft' || createGroups.has('content')),
     canAddItem: write && createGroups.has('content'),
     canEditItemNotes: write && groups.has('itemNotes'),

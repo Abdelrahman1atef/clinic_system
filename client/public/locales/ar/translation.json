@@ -142,7 +142,8 @@
       "no_plans": "لا توجد خطط علاج بعد.",
       "progress": "{{completed}}/{{total}}",
       "show_closed": "إظهار المكتملة/الملغاة ({{count}})",
-      "hide_closed": "إخفاء المكتملة/الملغاة ({{count}})"
+      "hide_closed": "إخفاء المكتملة/الملغاة ({{count}})",
+      "view_all": "عرض كل الخطط"
     },
     "type_treatment_plan": "خطة علاج",
     "type_document": "مستند",
@@ -956,7 +957,8 @@
       "patient": "المريض",
       "provider": "مقدم الخدمة",
       "from": "من",
-      "to": "إلى"
+      "to": "إلى",
+      "clear_patient": "إزالة المريض"
     },
     "columns": {
       "number": "الرقم",
@@ -1025,7 +1027,11 @@
       "schedule": "جدولة",
       "complete": "إكمال...",
       "cancel_item": "إلغاء العنصر",
-      "remove": "إزالة"
+      "remove": "إزالة",
+      "move_up": "نقل لأعلى",
+      "move_down": "نقل لأسفل",
+      "accept_plan": "قبول الخطة",
+      "mark_completed": "تحديد كمكتمل"
     },
     "dialog": {
       "new_title": "خطة علاج جديدة",
@@ -1067,7 +1073,8 @@
       "accepted": "تم قبول خطة العلاج",
       "cancelled": "تم إلغاء خطة العلاج",
       "amended": "تم تعديل خطة العلاج"
-    }
+    },
+    "confirm_cancel_item": "هل تريد إلغاء هذا الإجراء المخطط؟ سيبقى في الخطة ملغى ولن يُحتسب في الإجماليات."
   },
   "ui": {
     "file_picker": {

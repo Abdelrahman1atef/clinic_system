@@ -416,9 +416,9 @@ only a browser can show it. Write each story's tests first and make sure they fa
 
 **Independent test**: [spec US7](./spec.md); quickstart step 10.
 
-- [ ] T061 [P] [US7] Server, test first. In `server/tests/treatment-plans/items.test.ts` (~92-94), assert the over-total discount refusal body `error` equals `[{ field: 'total_discount', message: msg('errors.plan_discount_exceeds_total') }]`. Implement in `server/src/modules/treatment-plan/treatment-plan.service.ts` `updatePlan` (~326-331): throw `AppError(409, 'errors.plan_discount_exceeds_total', [{ field: 'total_discount', key: 'errors.plan_discount_exceeds_total' }])`, keeping the status and message. Also order phases `[{ sort_order: 'asc' }, { phase_number: 'asc' }]` in `server/src/modules/treatment-plan/treatment-plan.repository.ts` (~42). (B011-2, B011-3)
-- [ ] T062 [P] [US7] In `client/src/components/treatment-plans/status.ts`, `planActions` adds `canEditContent: write && groups.has('content')` and `canCancelItem: write && status !== 'draft' && groups.has('content')`. Create `client/src/test/components/treatment-plans/status.test.ts`: a table over role (approver/not) × status for these flags. (B011-1, B011-5)
-- [ ] T063 [P] [US7] Tests first, in `client/src/test/pages/TreatmentPlan.test.tsx`:
+- [X] T061 [P] [US7] Server, test first. In `server/tests/treatment-plans/items.test.ts` (~92-94), assert the over-total discount refusal body `error` equals `[{ field: 'total_discount', message: msg('errors.plan_discount_exceeds_total') }]`. Implement in `server/src/modules/treatment-plan/treatment-plan.service.ts` `updatePlan` (~326-331): throw `AppError(409, 'errors.plan_discount_exceeds_total', [{ field: 'total_discount', key: 'errors.plan_discount_exceeds_total' }])`, keeping the status and message. Also order phases `[{ sort_order: 'asc' }, { phase_number: 'asc' }]` in `server/src/modules/treatment-plan/treatment-plan.repository.ts` (~42). (B011-2, B011-3)
+- [X] T062 [P] [US7] In `client/src/components/treatment-plans/status.ts`, `planActions` adds `canEditContent: write && groups.has('content')` and `canCancelItem: write && status !== 'draft' && groups.has('content')`. Create `client/src/test/components/treatment-plans/status.test.ts`: a table over role (approver/not) × status for these flags. (B011-1, B011-5)
+- [X] T063 [P] [US7] Tests first, in `client/src/test/pages/TreatmentPlan.test.tsx`:
   - Owner on an accepted plan: *Cancel item* on an open row → confirm → `updateItem('i1', { status: 'cancelled' })` and a reload.
   - Doctor on an accepted plan: no *Cancel item*, no phase *Edit*/*Move*, and the approval hint is shown.
   - Draft plan: trash, not Cancel item. A completed item has no Cancel.
@@ -429,7 +429,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - Owner on an accepted plan: item Edit → change notes → `updateItem` is called with exactly `{ notes }`.
   - The Accept button reads *Accept plan* and Complete reads *Mark completed*. Update the existing clicks at ~156 and ~267.
   - (B011-1, B011-2, B011-3, B011-5, B011-6)
-- [ ] T064 [US7] In `client/src/pages/TreatmentPlan.tsx`:
+- [X] T064 [US7] In `client/src/pages/TreatmentPlan.tsx`:
   - Rename `cancelSupersededItem` → `cancelItem`, called through a `cancelItemId` confirmation Modal with `treatment_plan.confirm_cancel_item`.
   - Row action *Cancel item* when `actions.canCancelItem` and the item is planned/scheduled. The superseded-alert button uses the same confirmation.
   - Phase *Edit* is gated on `actions.canEditContent`.
@@ -438,15 +438,15 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - Phase trash on non-draft plans only when the phase has no open items.
   - Pass `pricesLocked`, `providerLocked` and `contentLocked` to the dialogs.
   - (B011-1, B011-3, B011-5)
-- [ ] T065 [US7] In `client/src/components/treatment-plans/PlanFormDialog.tsx`:
+- [X] T065 [US7] In `client/src/components/treatment-plans/PlanFormDialog.tsx`:
   - Edit mode adds `<Input type="number" name="total_discount" min=0 step=0.01>` labelled `treatment_plan.totals.discount`, disabled with the `treatment_plan.hints.prices_locked` hint when `pricesLocked`.
   - The provider `Select` is disabled when `providerLocked`.
   - On edit it sends only changed fields: `provider_id` only when it changed, and `total_discount` only when it changed.
   - It shows the server field error.
   - (B011-2, B011-5)
-- [ ] T066 [US7] In `client/src/components/treatment-plans/PlannedProcedureDialog.tsx`, add a `contentLocked` prop that disables service, name, tooth, surfaces and kind (the provider stays editable when allowed). On edit it builds the payload only from fields that changed compared to `item`. (B011-5)
-- [ ] T067 [US7] In `client/src/components/treatment-plans/AcceptPlanDialog.tsx:52` and `CompleteItemDialog.tsx:52`, the submit labels become `treatment_plan.actions.accept_plan` (Accept plan / قبول الخطة) and `treatment_plan.actions.mark_completed` (Mark completed / تحديد كمكتمل). Add `treatment_plan.confirm_cancel_item`, `treatment_plan.actions.move_up` (Move up / نقل لأعلى) and `move_down` (Move down / نقل لأسفل). (B011-6, B011-1, B011-3)
-- [ ] T068 [US7] Patient filter on the plans list:
+- [X] T066 [US7] In `client/src/components/treatment-plans/PlannedProcedureDialog.tsx`, add a `contentLocked` prop that disables service, name, tooth, surfaces and kind (the provider stays editable when allowed). On edit it builds the payload only from fields that changed compared to `item`. (B011-5)
+- [X] T067 [US7] In `client/src/components/treatment-plans/AcceptPlanDialog.tsx:52` and `CompleteItemDialog.tsx:52`, the submit labels become `treatment_plan.actions.accept_plan` (Accept plan / قبول الخطة) and `treatment_plan.actions.mark_completed` (Mark completed / تحديد كمكتمل). Add `treatment_plan.confirm_cancel_item`, `treatment_plan.actions.move_up` (Move up / نقل لأعلى) and `move_down` (Move down / نقل لأسفل). (B011-6, B011-1, B011-3)
+- [X] T068 [US7] Patient filter on the plans list:
   - In `client/src/pages/TreatmentPlans.tsx`, use `[searchParams, setSearchParams]`. Add a FilterBarItem: a `PatientPicker` when no filter is set; otherwise a chip "Name · P-number" with *Clear*.
   - The name comes from router `state.patient`, else `patientsApi.get`, else `items[0]?.patient`.
   - `client/src/components/treatment-plans/PatientPlansSection.tsx` gains a *View all plans* ghost button that navigates to `/treatment-plans?patient_id=…` with `{ state: { patient } }`.

@@ -48,7 +48,7 @@ export function CompleteItemDialog({ open, itemId, onClose, onSaved }: CompleteI
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" form="complete-item-form" isLoading={saving}>{t('common.save')}</Button>
+          <Button type="submit" form="complete-item-form" isLoading={saving}>{t('treatment_plan.actions.mark_completed')}</Button>
         </>
       }
     >

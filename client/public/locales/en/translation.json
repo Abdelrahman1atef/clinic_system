@@ -142,7 +142,8 @@
       "no_plans": "No treatment plans yet.",
       "progress": "{{completed}}/{{total}}",
       "show_closed": "Show completed/cancelled ({{count}})",
-      "hide_closed": "Hide completed/cancelled ({{count}})"
+      "hide_closed": "Hide completed/cancelled ({{count}})",
+      "view_all": "View all plans"
     },
     "type_treatment_plan": "Treatment plan",
     "type_document": "Document",
@@ -956,7 +957,8 @@
       "patient": "Patient",
       "provider": "Provider",
       "from": "From",
-      "to": "To"
+      "to": "To",
+      "clear_patient": "Clear patient"
     },
     "columns": {
       "number": "Number",
@@ -1025,7 +1027,11 @@
       "schedule": "Schedule",
       "complete": "Complete...",
       "cancel_item": "Cancel item",
-      "remove": "Remove"
+      "remove": "Remove",
+      "move_up": "Move up",
+      "move_down": "Move down",
+      "accept_plan": "Accept plan",
+      "mark_completed": "Mark completed"
     },
     "dialog": {
       "new_title": "New treatment plan",
@@ -1067,7 +1073,8 @@
       "accepted": "Treatment plan accepted",
       "cancelled": "Treatment plan cancelled",
       "amended": "Treatment plan amended"
-    }
+    },
+    "confirm_cancel_item": "Cancel this planned procedure? It stays on the plan as cancelled and no longer counts toward the totals."
   },
   "ui": {
     "file_picker": {

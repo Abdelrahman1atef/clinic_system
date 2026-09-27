@@ -44,12 +44,20 @@ export function PatientPlansSection({ patientId, onNewPlan }: PatientPlansSectio
     <DetailCard
       title={t('patient_profile.treatment_plans.title')}
       actions={
-        can('treatment_plans', 'write') && (
-          <Button variant="secondary" size="sm" onClick={onNewPlan}>
-            <ClipboardList className="h-4 w-4" aria-hidden="true" />
-            {t('patient_profile.treatment_plans.new_plan')}
-          </Button>
-        )
+        <div className="flex flex-wrap gap-ds-2">
+          {/* 013 B011-4: the full list, filtered to this patient. */}
+          {items.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => navigate(`/treatment-plans?patient_id=${patientId}`)}>
+              {t('patient_profile.treatment_plans.view_all')}
+            </Button>
+          )}
+          {can('treatment_plans', 'write') && (
+            <Button variant="secondary" size="sm" onClick={onNewPlan}>
+              <ClipboardList className="h-4 w-4" aria-hidden="true" />
+              {t('patient_profile.treatment_plans.new_plan')}
+            </Button>
+          )}
+        </div>
       }
     >
       <div className="md:col-span-2 space-y-ds-3">

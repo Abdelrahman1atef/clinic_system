@@ -17,16 +17,20 @@ export interface PlanFormDialogProps {
   onClose: () => void;
   /** Called with the created/updated plan; the caller navigates on create. */
   onSaved: (plan: treatmentPlansApi.PlanDetail) => void;
+  /** 013 B011-2: plan discount is part of the locked prices once a plan is accepted (§11 rule 12). */
+  pricesLocked?: boolean;
+  /** 013 B011-5: the provider belongs to the plan content — only an approver changes it outside draft. */
+  providerLocked?: boolean;
 }
 
 /** T025 — create a draft plan (optionally from a visit) or edit an existing plan's header fields. */
-export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, onSaved }: PlanFormDialogProps) {
+export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, onSaved, pricesLocked = false, providerLocked = false }: PlanFormDialogProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
-  const [draft, setDraft] = useState({ title: '', description: '', notes: '', provider_id: '' });
+  const [draft, setDraft] = useState({ title: '', description: '', notes: '', provider_id: '', total_discount: '' });
 
   useEffect(() => {
     providersApi.list().then(setProviders).catch(() => setProviders([]));
@@ -36,8 +40,8 @@ export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, on
     form.reset();
     setDraft(
       plan
-        ? { title: plan.title, description: plan.description ?? '', notes: plan.notes ?? '', provider_id: plan.provider.id }
-        : { title: '', description: '', notes: '', provider_id: '' }
+        ? { title: plan.title, description: plan.description ?? '', notes: plan.notes ?? '', provider_id: plan.provider.id, total_discount: String(Number(plan.total_discount)) }
+        : { title: '', description: '', notes: '', provider_id: '', total_discount: '' }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, open]);
@@ -48,11 +52,14 @@ export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, on
     form.reset();
     try {
       if (plan) {
+        // 013 B011-5: send only what changed — an unchanged provider or discount must not trip change control.
+        const discount = draft.total_discount === '' ? 0 : Number(draft.total_discount);
         const updated = await treatmentPlansApi.update(plan.id, {
           title: draft.title,
           description: draft.description || undefined,
           notes: draft.notes || undefined,
-          provider_id: draft.provider_id || undefined,
+          ...(draft.provider_id && draft.provider_id !== plan.provider.id ? { provider_id: draft.provider_id } : {}),
+          ...(discount !== Number(plan.total_discount) ? { total_discount: discount } : {}),
         });
         onSaved(updated);
       } else {
@@ -94,10 +101,26 @@ export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, on
           name="provider_id"
           label={t('treatment_plan.provider')}
           value={draft.provider_id}
+          disabled={!!plan && providerLocked}
           error={form.fieldErrors.provider_id}
           onChange={(e) => setDraft({ ...draft, provider_id: e.target.value })}
           options={[{ value: '', label: '—' }, ...providers.map((p) => ({ value: p.id, label: providerName(p, i18n.language) }))]}
         />
+        {plan && (
+          <Input
+            type="number"
+            name="total_discount"
+            dir="ltr"
+            min={0}
+            step="0.01"
+            label={t('treatment_plan.totals.discount')}
+            value={draft.total_discount}
+            disabled={pricesLocked}
+            hint={pricesLocked ? t('treatment_plan.hints.prices_locked') : undefined}
+            error={form.fieldErrors.total_discount}
+            onChange={(e) => setDraft({ ...draft, total_discount: e.target.value })}
+          />
+        )}
         <Textarea name="description" label={t('treatment_plan.description')} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} rows={2} />
         <Textarea name="notes" label={t('treatment_plan.notes')} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={2} />
       </form>

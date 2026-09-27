@@ -19,12 +19,32 @@ export interface PlannedProcedureDialogProps {
   item: treatmentPlansApi.PlannedProcedureView | null;
   /** Prices are locked (research R6): shown disabled with a hint. */
   pricesLocked?: boolean;
+  /** 013 B011-5: the plan's change control refuses content edits for this user — lock those fields. */
+  contentLocked?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }
 
+/**
+ * 013 B011-5: an edit sends only the fields the user changed — resending unchanged content or prices would be
+ * refused on a presented/accepted plan even when only the notes, provider or date were edited.
+ */
+const changedItemFields = (item: treatmentPlansApi.PlannedProcedureView, input: treatmentPlansApi.ItemInput): treatmentPlansApi.ItemInput => {
+  const out: treatmentPlansApi.ItemInput = {};
+  if ((input.service_id ?? null) !== (item.service_id ?? null)) out.service_id = input.service_id;
+  if (input.name !== undefined && input.name !== item.name) out.name = input.name;
+  if ((input.tooth_number ?? null) !== (item.tooth_number ?? null)) out.tooth_number = input.tooth_number;
+  if ((input.tooth_surfaces ?? []).join(',') !== item.tooth_surfaces.join(',')) out.tooth_surfaces = input.tooth_surfaces;
+  if ((input.dental_kind ?? null) !== (item.dental_kind ?? null)) out.dental_kind = input.dental_kind;
+  if (input.estimated_price !== undefined && input.estimated_price !== Number(item.estimated_price)) out.estimated_price = input.estimated_price;
+  if (input.discount !== undefined && input.discount !== Number(item.discount)) out.discount = input.discount;
+  if ((input.provider_id ?? null) !== (item.provider_id ?? null)) out.provider_id = input.provider_id;
+  if ((input.notes ?? '') !== (item.notes ?? '')) out.notes = input.notes ?? '';
+  return out;
+};
+
 /** T025 — add or edit a planned procedure: service picker, tooth/surfaces, kind, pricing. */
-export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = false, onClose, onSaved }: PlannedProcedureDialogProps) {
+export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = false, contentLocked = false, onClose, onSaved }: PlannedProcedureDialogProps) {
   const { t, i18n } = useTranslation();
   const form = useFieldErrors();
   const [labelMode] = useToothLabelMode();
@@ -107,7 +127,7 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
         provider_id: draft.provider_id || null,
         notes: draft.notes || undefined,
       };
-      if (item) await treatmentPlansApi.updateItem(item.id, input);
+      if (item) await treatmentPlansApi.updateItem(item.id, changedItemFields(item, input));
       else await treatmentPlansApi.addItem(phaseId, input);
       onSaved();
     } catch (err) {
@@ -137,12 +157,14 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
           name="service_id"
           label={t('treatment_plan.dialog.service')}
           value={draft.service_id}
+          disabled={contentLocked}
           onChange={(e) => pickService(e.target.value)}
           options={[{ value: '', label: t('treatment_plan.dialog.custom') }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.price})` }))]}
         />
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
-          <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          <Input name="name" required disabled={contentLocked} label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <ToothNumberInput
+            disabled={contentLocked}
             label={t('treatment_plan.dialog.tooth_number')}
             value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
             error={form.fieldErrors.tooth_number}
@@ -162,7 +184,12 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
             onChange={(e) => setDraft({ ...draft, discount: e.target.value })}
           />
         </div>
-        {validTooth && (
+        {validTooth && contentLocked && draft.tooth_surfaces.length > 0 && (
+          <p className="text-sm text-text-secondary">
+            {t('encounter.procedure.tooth_surface')}: <span dir="ltr">{draft.tooth_surfaces.join(', ')}</span>
+          </p>
+        )}
+        {validTooth && !contentLocked && (
           <SurfacePicker
             toothNumber={toothNumber}
             value={draft.tooth_surfaces}
@@ -174,6 +201,7 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
         {validTooth && (
           <Select
             name="dental_kind"
+            disabled={contentLocked}
             label={t('dental.procedure_fields.kind')}
             value={draft.dental_kind ?? ''}
             onChange={(e) => setDraft({ ...draft, dental_kind: e.target.value as treatmentPlansApi.PlannedProcedureView['dental_kind'] })}

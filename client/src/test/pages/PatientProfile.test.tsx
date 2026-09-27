@@ -326,4 +326,16 @@ describe('<PatientProfile>', () => {
     expect(screen.queryByRole('button', { name: 'Walk-in visit' })).toBeNull();
     expect(appointmentsApi.list).not.toHaveBeenCalled();
   });
+
+  it('links to all of the patient plans (013 B011-4)', async () => {
+    const planUser = { ...adminUser, permissions: [...adminUser.permissions, 'treatment_plans:read'] };
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({
+      items: [{ id: 'tp1', plan_number: 'TP-00001', title: 'Plan', status: 'draft', progress: { completed: 0, total: 1 }, total_final: '100.00', created_at: '2026-01-01T00:00:00.000Z' }] as never,
+      total: 1, skip: 0, take: 20,
+    });
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: planUser, extraRoutes: <Route path="/treatment-plans" element={<p>plans list page</p>} /> });
+    await userEvent.click(await screen.findByRole('button', { name: 'View all plans' }));
+    expect(await screen.findByText('plans list page')).toBeInTheDocument();
+  });
 });

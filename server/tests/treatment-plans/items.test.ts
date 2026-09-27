@@ -92,6 +92,8 @@ describe('treatment-plans: items', () => {
     const planOverDiscount = await request(app).put(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token)).send({ total_discount: 500 });
     expect(planOverDiscount.status).toBe(409);
     expect(planOverDiscount.body.message).toBe(msg('errors.plan_discount_exceeds_total'));
+    // 013 B011-2: the refusal lands on the plan form's field.
+    expect(planOverDiscount.body.error).toEqual([{ field: 'total_discount', message: msg('errors.plan_discount_exceeds_total') }]);
 
     const badTooth = await request(app).post(`/api/v1/treatment-phases/${phase.id}/procedures`).set(bearer(token)).send({ name: 'Z', estimated_price: 50, tooth_number: 56 });
     expect(badTooth.status).toBe(400);

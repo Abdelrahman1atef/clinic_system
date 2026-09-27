@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ClipboardList, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ClipboardList, Plus, Trash2 } from 'lucide-react';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
@@ -44,6 +44,10 @@ export default function TreatmentPlan() {
   const [schedulingId, setSchedulingId] = useState<string | null>(null);
   const [amendConfirmOpen, setAmendConfirmOpen] = useState(false);
   const [amending, setAmending] = useState(false);
+  // 013 B011-1: an open item of a presented/accepted/in-progress plan is cancelled (never removed), after confirming.
+  const [cancelItemId, setCancelItemId] = useState<string | null>(null);
+  // 013 B011-3: a phase move is in flight (renumbering takes one or two requests).
+  const [reordering, setReordering] = useState(false);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -139,14 +143,38 @@ export default function TreatmentPlan() {
     }
   };
 
-  const cancelSupersededItem = async (itemId: string) => {
+  const cancelItem = async () => {
+    if (!cancelItemId) return;
     try {
-      await treatmentPlansApi.updateItem(itemId, { status: 'cancelled' });
+      await treatmentPlansApi.updateItem(cancelItemId, { status: 'cancelled' });
+      setCancelItemId(null);
       load();
     } catch (err) {
+      setCancelItemId(null);
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     }
   };
+
+  /** 013 B011-3: move a phase up or down — phases are renumbered 1..n, sending only the values that change. */
+  const movePhase = async (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= plan.phases.length) return;
+    const order = [...plan.phases];
+    [order[index], order[target]] = [order[target], order[index]];
+    setReordering(true);
+    try {
+      for (const [i, phase] of order.entries()) {
+        if (phase.sort_order !== i + 1) await treatmentPlansApi.updatePhase(phase.id, { sort_order: i + 1 });
+      }
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setReordering(false);
+      load();
+    }
+  };
+
+  const isOpenItem = (item: treatmentPlansApi.PlannedProcedureView) => item.status === 'planned' || item.status === 'scheduled';
 
   const supersededItems = plan.superseded_items
     .map((itemId) => plan.phases.flatMap((p) => p.procedures).find((i) => i.id === itemId))
@@ -205,7 +233,7 @@ export default function TreatmentPlan() {
               <li key={item.id} className="flex items-center justify-between gap-ds-2">
                 <span>{item.name}</span>
                 {isApprover && (
-                  <Button variant="ghost" size="sm" onClick={() => cancelSupersededItem(item.id)}>{t('treatment_plan.actions.cancel_item')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setCancelItemId(item.id)}>{t('treatment_plan.actions.cancel_item')}</Button>
                 )}
               </li>
             ))}
@@ -264,12 +292,22 @@ export default function TreatmentPlan() {
           {plan.phases.length === 0 ? (
             <EmptyState icon={<ClipboardList />} title={t('treatment_plan.no_phases')} />
           ) : (
-            plan.phases.map((phase) => (
+            plan.phases.map((phase, index) => (
               <Card
                 key={phase.id}
-                title={`${t('treatment_plan.phase')} ${phase.phase_number}: ${phase.name}`}
+                title={`${t('treatment_plan.phase')} ${index + 1}: ${phase.name}`}
                 actions={
                   <div className="flex items-center gap-ds-2">
+                    {actions.canEditContent && plan.phases.length > 1 && (
+                      <>
+                        <Button variant="ghost" size="sm" iconOnly aria-label={t('treatment_plan.actions.move_up')} disabled={index === 0 || reordering} onClick={() => movePhase(index, -1)}>
+                          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                        <Button variant="ghost" size="sm" iconOnly aria-label={t('treatment_plan.actions.move_down')} disabled={index === plan.phases.length - 1 || reordering} onClick={() => movePhase(index, 1)}>
+                          <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </>
+                    )}
                     {createActions.canAddItem ? (
                       <Button size="sm" onClick={() => setItemDialog({ open: true, phaseId: phase.id, item: null })}>
                         <Plus className="h-4 w-4" aria-hidden="true" />
@@ -278,10 +316,11 @@ export default function TreatmentPlan() {
                     ) : can('treatment_plans', 'write') && !actions.isReadOnly ? (
                       <span className="text-sm text-text-muted">{t('treatment_plan.hints.approval_needed')}</span>
                     ) : null}
-                    {actions.canEditHeader && (
+                    {/* 013 B011-5: renaming/re-ordering a phase is plan content (§11 rule 8), not header. */}
+                    {actions.canEditContent && (
                       <Button variant="ghost" size="sm" onClick={() => setPhaseDialog({ open: true, item: phase })}>{t('common.edit')}</Button>
                     )}
-                    {actions.canRemovePhase && (
+                    {actions.canRemovePhase && (plan.status === 'draft' || !phase.procedures.some(isOpenItem)) && (
                       <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setRemovePhaseId(phase.id)}>
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </Button>
@@ -346,6 +385,11 @@ export default function TreatmentPlan() {
                                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                                   </Button>
                                 )}
+                                {actions.canCancelItem && isOpenItem(item) && (
+                                  <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setCancelItemId(item.id)}>
+                                    {t('treatment_plan.actions.cancel_item')}
+                                  </Button>
+                                )}
                               </TableActions>
                             </TableCell>
                           </TableRow>
@@ -364,6 +408,8 @@ export default function TreatmentPlan() {
         open={editPlanOpen}
         patientId={plan.patient.id}
         plan={plan}
+        pricesLocked={!actions.canEditPrices}
+        providerLocked={!actions.canEditContent}
         onClose={() => setEditPlanOpen(false)}
         onSaved={() => { setEditPlanOpen(false); load(); }}
       />
@@ -400,6 +446,7 @@ export default function TreatmentPlan() {
           phaseId={itemDialog.phaseId}
           item={itemDialog.item}
           pricesLocked={itemDialog.item ? !actions.canEditPrices : !createActions.canEditPrices}
+          contentLocked={itemDialog.item ? !actions.canEditContent : false}
           onClose={() => setItemDialog(null)}
           onSaved={() => { setItemDialog(null); load(); }}
         />
@@ -433,6 +480,21 @@ export default function TreatmentPlan() {
         }
       >
         <p className="text-md text-text">{t('treatment_plan.confirm_remove_item')}</p>
+      </Modal>
+
+      <Modal
+        open={cancelItemId !== null}
+        onClose={() => setCancelItemId(null)}
+        title={t('treatment_plan.actions.cancel_item')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCancelItemId(null)}>{t('common.cancel')}</Button>
+            <Button variant="danger" onClick={cancelItem}>{t('treatment_plan.actions.cancel_item')}</Button>
+          </>
+        }
+      >
+        <p className="text-md text-text">{t('treatment_plan.confirm_cancel_item')}</p>
       </Modal>
 
       <Modal

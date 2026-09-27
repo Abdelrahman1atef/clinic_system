@@ -13,6 +13,7 @@ export interface ToothNumberInputProps {
   name?: string;
   label: string;
   error?: string;
+  disabled?: boolean;
 }
 
 const labelOf = (n: number | null, mode: LabelMode) => {
@@ -25,7 +26,7 @@ const labelOf = (n: number | null, mode: LabelMode) => {
  * FDI, a lower incisor in Universal. The hint names the tooth it resolves to before anything is saved; the
  * stored number is always the §10 one. Switching the notation re-labels the chosen tooth, never re-reads it.
  */
-export default function ToothNumberInput({ value, onChange, name = 'tooth_number', label, error }: ToothNumberInputProps) {
+export default function ToothNumberInput({ value, onChange, name = 'tooth_number', label, error, disabled }: ToothNumberInputProps) {
   const { t } = useTranslation();
   const [mode] = useToothLabelMode();
   const [text, setText] = useState(() => labelOf(value, mode));
@@ -55,6 +56,7 @@ export default function ToothNumberInput({ value, onChange, name = 'tooth_number
       inputMode="text"
       autoComplete="off"
       label={label}
+      disabled={disabled}
       value={text}
       hint={toothName ?? t(`dental.tooth_input.hint_${mode}`)}
       error={error ?? invalidMessage}
