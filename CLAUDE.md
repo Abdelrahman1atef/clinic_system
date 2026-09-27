@@ -95,7 +95,8 @@ server/src/
   modules/<m>/<m>.{routes,controller,service,repository,validator,constants}.ts
                                      # existing: auth (Redis refresh tokens, lockout, reset), organization, branch, room, working-hours, holiday,
                                      # appointment (+ appointment.availability.ts: slots/refusals), waitlist, provider (schedules),
-                                     # role, user, patient, permission, audit (+ audit.queue.ts, audit.registry.ts),
+                                     # role, user (+ GET/PATCH /users/me/preferences: self-service, validated keys, service-recorded audit — 014),
+                                     # patient, permission, audit (+ audit.queue.ts, audit.registry.ts),
                                      # encounter (+ encounter.timeline.ts: patient-timeline source), service (read-only catalogue for procedures),
                                      # dental (+ dental.hooks.ts: registers onEncounterOpened/beforeProcedureSave/onProcedureSaved),
                                      # treatment-plan (+ treatment-plan.hooks.ts: registers the clinical-hooks v2 link/complete/revert handlers,
@@ -115,7 +116,7 @@ server/src/
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
 server/prisma/schema.prisma          # 28 models (snake_case plural via @@map) + 32 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
-                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized)
+                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences)
 server/scripts/{seed.ts,copy-locales.cjs}
 server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay, permission arrays + per-role document
                                      # ownership fixtures since 012), audit/ + auth/ + appointments/ + encounters/ + dental/ + treatment-plans/
@@ -127,7 +128,10 @@ server/tests/                        # Jest: architecture/, middleware/, modules
 client/src/
   main.tsx, App.tsx, i18n.ts         # ErrorBoundary → ToastProvider → data router (createBrowserRouter since 013, for useBlocker; RouteCrashScreen
                                      # errorElement); i18n skips the HTTP backend under Vitest
-  utils/date.ts                      # 013: localToday() / addDays() — the clinic's calendar day, never toISOString()'s UTC day
+  utils/date.ts                      # 013: localToday() / addDays() — the clinic's calendar day, never toISOString()'s UTC day; addMonths (014)
+  utils/series.ts                    # 014: nextInSeries (Chair 9 → Chair 10, R-09 → R-10) for *Save and add another*; slugify (role slugs)
+  preferences/store.ts               # 014 (MVP v1.6): per-user preferences — hydrate from login/restore, usePreference (useSyncExternalStore),
+                                     # setPreference (coalesced PATCH, failures keep the value), one-time migration of the old per-browser keys
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
   api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents}.ts   # endpoint helpers — pages never import axios;
@@ -136,14 +140,17 @@ client/src/
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
                                      # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton, FilePicker
                                      #   (012: hidden <input type=file> + Button + drop zone — the only such input outside this folder);
-                                     # topLayer.ts (013: open modals register here and toasts portal into the top one — visible above ::backdrop)
+                                     # topLayer.ts (013: open modals register here and toasts portal into the top one — visible above ::backdrop);
+                                     # SegmentedControl (single choice, radiogroup, RTL-aware arrows), Chip (toggle/action), FileTrigger (button that
+                                     #   opens the file picker directly — the second kit file input) — 014
   components/RequirePermission.tsx   # route guard → /dashboard when the grant is missing
   components/ErrorBoundary.tsx       # translated CrashScreen / RouteCrashScreen (router errorElement) / class ErrorBoundary (013)
   components/UnsavedChangesPrompt.tsx  # 013: Stay / Leave modal driven by useBlocker + beforeunload (visit notes, role edits)
-  components/patients/               # 013: PatientPicker (search-as-you-type, used by booking, waitlist, plans filter), PatientForm (register + edit),
-                                     # form-values.ts (patient ↔ form values)
+  components/patients/               # 013: PatientPicker (search-as-you-type, used by booking, waitlist, plans filter), PatientForm (register + edit,
+                                     # secondarySubmit for *Register and book*), form-values.ts (patient ↔ form values); ProfileSectionBar (014)
   components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog (+ Start visit, transitions gated by api/appointments
-                                     # canTransition), ProviderScheduleDialog, AppointmentList (013 list view: date range/provider/room/status/patient)
+                                     # canTransition), ProviderScheduleDialog (014: branch hours, *Copy to other open days*), AppointmentList (013 list
+                                     # view), WaitlistEntryDialog (014, extracted from the Waitlist page; *Add to waitlist* from booking)
   components/encounters/             # DiagnosisDialog, ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set;
                                      # 013: ToothNumberInput, Cancel procedure), startVisit.ts (start or resume the visit of an appointment, 013)
   components/dental/                 # teeth.ts (mirrors shared/teeth.ts; toothLabel Universal/FDI/Palmer), geometry.ts (zones, region filters), summary.ts, toothShapes.ts (react-odontogram crowns, MIT — generated),
@@ -166,8 +173,11 @@ client/src/
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20); canFully (scope), isApprover,
                                      # isProvider (013)
   hooks/{useUnsavedChangesGuard,useToothLabelMode}.ts   # 013: leave guard; the chart notation shared across views (localStorage dental.labelMode)
-  context/AuthContext.tsx            # token/refresh_token/user in localStorage; logout revokes on the API; listens for auth:session-expired
-  layout/{AppShell,Sidebar,TopHeader,AuthLayout,LanguageToggle}.tsx, navigation.ts   # 264px sidebar (+ Sign out of all devices) + 64px header shell;
+  context/AuthContext.tsx            # token/refresh_token/user in localStorage; logout revokes on the API; listens for auth:session-expired;
+                                     # hydrates/resets the preferences store (014)
+  context/sessionReturn.ts           # 014: last email in sessionStorage after a session expiry; returnPath (sign-in → the page you were on)
+  layout/{AppShell,Sidebar,TopHeader,AuthLayout,LanguageToggle,HeaderPatientSearch}.tsx, navigation.ts   # 264px sidebar (+ Sign out of all devices) +
+                                     # 64px header shell with the patient search (014);
                                      # auth ticket card with the language toggle (013)
   pages/*.tsx, pages/dev/Gallery.tsx # 19 screens (Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, EditPatient, AdminRoles, AdminAuditLog,
                                      # AdminBranchSettings, …) + gallery (/dev/gallery) in en/ar
