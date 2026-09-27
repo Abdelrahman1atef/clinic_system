@@ -38,7 +38,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [token, setToken] = useState<string | null>(() => readStored(TOKEN_KEY, (raw) => raw));
   const [sessionExpired, setSessionExpired] = useState(false);
   const userRef = useRef(user);
-  userRef.current = user;
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   // Restored session: move pre-014 browser choices to the account, then re-read it (another computer may have
   // changed it). Runs once per mount; a fresh login does the same inside `login`.

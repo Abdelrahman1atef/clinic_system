@@ -22,7 +22,7 @@ vi.mock('../../api/documents', async (importOriginal) => {
 });
 vi.mock('../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
-  return { ...actual, create: vi.fn(), listForPatient: vi.fn() };
+  return { ...actual, create: vi.fn(), listForPatient: vi.fn(), addPhase: vi.fn() };
 });
 vi.mock('../../api/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/providers')>();

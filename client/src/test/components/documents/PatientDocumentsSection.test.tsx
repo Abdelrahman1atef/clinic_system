@@ -6,6 +6,11 @@ import { adminUser, receptionistUser, doctorUser } from '../../mocks/api';
 import { PatientDocumentsSection } from '../../../components/documents/PatientDocumentsSection';
 import * as documentsApi from '../../../api/documents';
 
+// The edit dialog lists the patient's visits — keep it off the network (a plain function survives resets).
+vi.mock('../../../api/encounters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/encounters')>();
+  return { ...actual, list: async () => ({ items: [], total: 0, skip: 0, take: 20 }) };
+});
 vi.mock('../../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/documents')>();
   return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), update: vi.fn() };

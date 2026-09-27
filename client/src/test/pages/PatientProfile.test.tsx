@@ -26,7 +26,8 @@ vi.mock('../../api/appointments', async (importOriginal) => {
 });
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
-  return { ...actual, create: vi.fn() };
+  // The upload dialog lists the patient's visits — a plain function keeps it off the network (survives resets).
+  return { ...actual, create: vi.fn(), list: async () => ({ items: [], total: 0, skip: 0, take: 20 }) };
 });
 vi.mock('../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
