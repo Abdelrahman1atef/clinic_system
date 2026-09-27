@@ -42,4 +42,22 @@ describe('<ToothPanel> — planned work card', () => {
     await screen.findByText('Conditions');
     expect(screen.queryByText('Planned work')).not.toBeInTheDocument();
   });
+
+  it('shows the server reason when a status change is refused (013 B010-4)', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const { makeApiError } = await import('../../mocks/api');
+    vi.mocked(dentalApi.updateCondition).mockRejectedValue(makeApiError(409, 'Cannot change a treated condition'));
+    const { conditionFor } = await import('./fixtures');
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <ToothPanel tooth={toothFor(14, { conditions: [conditionFor({ id: 'c1', status: 'active' })] })} canWrite onUpdated={() => {}} onAddCondition={() => {}} onEditCondition={() => {}} />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    const statusSelect = (await screen.findAllByRole('combobox')).find((el) => el.getAttribute('name') !== 'tooth_status')!;
+    await userEvent.setup().selectOptions(statusSelect, 'monitoring');
+    expect(await screen.findByText('Cannot change a treated condition')).toBeInTheDocument();
+    expect(screen.queryByText('An unexpected error occurred.')).toBeNull();
+  });
 });

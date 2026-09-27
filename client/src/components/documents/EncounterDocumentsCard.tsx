@@ -4,6 +4,7 @@ import * as documentsApi from '../../api/documents';
 import { usePermissions } from '../../hooks/usePermissions';
 import { DocumentUploadDialog } from './DocumentUploadDialog';
 import { DocumentViewer } from './DocumentViewer';
+import { useDocumentsRefresh } from './DocumentsRefresh';
 import { Button, Card, EmptyState } from '../ui';
 
 export interface EncounterDocumentsCardProps {
@@ -22,6 +23,7 @@ export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus
   const [items, setItems] = useState<documentsApi.DocumentDto[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
+  const { version, bump } = useDocumentsRefresh();
 
   const load = useCallback(() => {
     if (!canRead) return;
@@ -30,7 +32,7 @@ export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, version]);
 
   if (!canRead && !canUpload) return null;
 
@@ -72,14 +74,14 @@ export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus
           onClose={() => setUploadOpen(false)}
           onUploaded={() => {
             // 013 B012-1: refresh only — the dialog closes itself once every file has succeeded.
-            load();
+            bump();
           }}
           patientId={patientId}
           encounterId={encounterId}
         />
       )}
 
-      {canRead && <DocumentViewer documentId={viewerId} onClose={() => setViewerId(null)} onChanged={() => load()} />}
+      {canRead && <DocumentViewer documentId={viewerId} onClose={() => setViewerId(null)} onChanged={() => bump()} />}
     </Card>
   );
 }

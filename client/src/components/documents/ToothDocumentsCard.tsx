@@ -5,16 +5,19 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { DocumentUploadDialog } from './DocumentUploadDialog';
 import { DocumentViewer } from './DocumentViewer';
 import type { LabelMode } from '../dental/teeth';
+import { useDocumentsRefresh } from './DocumentsRefresh';
 import { Badge, Button, Card, EmptyState } from '../ui';
 
 export interface ToothDocumentsCardProps {
   patientId: string;
   toothNumber: number;
   labelMode?: LabelMode;
+  /** 013 B012-2: the in-progress visit the chart was opened from — uploads are linked to it. */
+  encounterId?: string;
 }
 
 /** Contract: contracts/ui.md § ToothDocumentsCard / EncounterDocumentsCard (US6, research R15). */
-export function ToothDocumentsCard({ patientId, toothNumber, labelMode }: ToothDocumentsCardProps) {
+export function ToothDocumentsCard({ patientId, toothNumber, labelMode, encounterId }: ToothDocumentsCardProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const canRead = can('documents', 'read');
@@ -23,6 +26,7 @@ export function ToothDocumentsCard({ patientId, toothNumber, labelMode }: ToothD
   const [items, setItems] = useState<documentsApi.DocumentDto[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
+  const { version, bump } = useDocumentsRefresh();
 
   const load = useCallback(() => {
     if (!canRead) return;
@@ -31,7 +35,7 @@ export function ToothDocumentsCard({ patientId, toothNumber, labelMode }: ToothD
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, version]);
 
   if (!canRead && !canUpload) return null;
 
@@ -74,16 +78,17 @@ export function ToothDocumentsCard({ patientId, toothNumber, labelMode }: ToothD
           onClose={() => setUploadOpen(false)}
           onUploaded={() => {
             // 013 B012-1: refresh only — the dialog closes itself once every file has succeeded.
-            load();
+            bump();
           }}
           patientId={patientId}
+          encounterId={encounterId}
           defaultCategory="xray"
           defaultTeeth={[toothNumber]}
           labelMode={labelMode}
         />
       )}
 
-      {canRead && <DocumentViewer documentId={viewerId} onClose={() => setViewerId(null)} onChanged={() => load()} labelMode={labelMode} />}
+      {canRead && <DocumentViewer documentId={viewerId} onClose={() => setViewerId(null)} onChanged={() => bump()} labelMode={labelMode} />}
     </Card>
   );
 }

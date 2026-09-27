@@ -7,6 +7,11 @@ import { DocumentUploadDialog } from '../../../components/documents/DocumentUplo
 import * as documentsApi from '../../../api/documents';
 import { ApiError } from '../../../api/client';
 
+// The visit picker lists the patient's visits — keep it off the network (a plain function survives resetAllMocks).
+vi.mock('../../../api/encounters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/encounters')>();
+  return { ...actual, list: async () => ({ items: [], total: 0, skip: 0, take: 20 }) };
+});
 vi.mock('../../../api/documents');
 
 const baseDoc = (over: Partial<documentsApi.DocumentDto> = {}): documentsApi.DocumentDto => ({

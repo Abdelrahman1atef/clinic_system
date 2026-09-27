@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import * as dentalApi from '../../api/dental';
+import { isApiError } from '../../api/client';
 import { toothLabel, type LabelMode } from './teeth';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import {
-  Badge, Button, DetailCard, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea, useToast,
+  Alert, Badge, Button, DetailCard, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea, useToast,
 } from '../ui';
 
 export interface ToothPanelProps {
@@ -65,8 +66,9 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
       const refreshed = await dentalApi.listTeeth(tooth.dental_chart_id);
       const found = refreshed.find((x) => x.id === tooth.id);
       if (found) onUpdated(found);
-    } catch {
-      show({ variant: 'error', message: t('errors.unexpected') });
+    } catch (err) {
+      // 013 B010-4: the server says why (e.g. a treated condition cannot go back) — show that, not a generic error.
+      show({ variant: 'error', message: isApiError(err) ? (Object.values(err.fieldErrors)[0] ?? err.message) : t('errors.unexpected') });
     } finally {
       setSavingCondition(null);
     }
@@ -78,6 +80,11 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
   return (
     <div className="space-y-ds-5">
       <DetailCard title={t('dental.tooth_panel.title', { label })}>
+        {form.banner && (
+          <div className="md:col-span-2">
+            <Alert variant="error">{form.banner}</Alert>
+          </div>
+        )}
         <Select
           name="tooth_status"
           label={t('dental.tooth_panel.status')}

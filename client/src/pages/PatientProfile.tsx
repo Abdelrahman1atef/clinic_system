@@ -16,6 +16,7 @@ import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PatientPlansSection } from '../components/treatment-plans/PatientPlansSection';
 import { PatientDocumentsSection } from '../components/documents/PatientDocumentsSection';
 import { DocumentViewer } from '../components/documents/DocumentViewer';
+import { DocumentsRefreshContext } from '../components/documents/DocumentsRefresh';
 import {
   Alert,
   Avatar,
@@ -81,6 +82,10 @@ export default function PatientProfile() {
   const [visitError, setVisitError] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [documentViewerId, setDocumentViewerId] = useState<string | null>(null);
+  // 013 B012-7: every documents view on this profile shares one change signal (the timeline reloads on it too).
+  const [documentsVersion, setDocumentsVersion] = useState(0);
+  const bumpDocuments = useCallback(() => setDocumentsVersion((v) => v + 1), []);
+  const documentsRefresh = useMemo(() => ({ version: documentsVersion, bump: bumpDocuments }), [documentsVersion, bumpDocuments]);
   const [timeline, setTimelineData] = useState<patientsApi.Timeline | null>(null);
   const [balance, setBalance] = useState<patientsApi.Balance | null>(null);
   const [typeFilter, setTypeFilter] = useState('');
@@ -141,6 +146,12 @@ export default function PatientProfile() {
     }
   };
 
+  useEffect(() => {
+    if (documentsVersion > 0) loadTimeline(typeFilter || undefined);
+    // Only a documents change triggers this; the type filter reloads on its own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documentsVersion]);
+
   const handleTypeChange = (value: string) => {
     setTypeFilter(value);
     loadTimeline(value || undefined);
@@ -172,6 +183,7 @@ export default function PatientProfile() {
   const money = (value: number) => `${value.toFixed(2)} ${balance?.currency ?? ''}`.trim();
 
   return (
+    <DocumentsRefreshContext.Provider value={documentsRefresh}>
     <div>
       <PageHeader title={fullName} icon={<User />} actions={<Badge variant="primary" size="lg">{patient.patient_number}</Badge>} />
 
@@ -356,20 +368,20 @@ export default function PatientProfile() {
 
       {can('dental_chart', 'read') && (
         <div className="mt-ds-6">
-          <DentalChartSection patientId={patient.id} allowPlan />
+          <DentalChartSection patientId={patient.id} allowPlan patientDateOfBirth={patient.date_of_birth} />
         </div>
       )}
 
       {(can('documents', 'read') || can('documents', 'upload')) && (
         <div className="mt-ds-6">
-          <PatientDocumentsSection patientId={patient.id} onChanged={() => loadTimeline(typeFilter || undefined)} />
+          <PatientDocumentsSection patientId={patient.id} />
         </div>
       )}
 
       <DocumentViewer
         documentId={documentViewerId}
         onClose={() => setDocumentViewerId(null)}
-        onChanged={() => loadTimeline(typeFilter || undefined)}
+        onChanged={bumpDocuments}
       />
 
       <PlanFormDialog
@@ -379,5 +391,6 @@ export default function PatientProfile() {
         onSaved={() => setPlanDialogOpen(false)}
       />
     </div>
+    </DocumentsRefreshContext.Provider>
   );
 }

@@ -14,6 +14,7 @@ import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlansCard';
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
+import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
 import {
   Alert, Badge, Button, Card, Checkbox, DetailCard, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
   TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
@@ -256,6 +257,7 @@ export default function Encounter() {
   const visitTotal = activeProcedures.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
 
   return (
+    <DocumentsRefreshProvider>
     <div>
       <PageHeader
         title={t('encounter.title', { number: encounter.encounter_number })}
@@ -531,7 +533,7 @@ export default function Encounter() {
         title={t('encounter.dental_chart')}
         size="lg"
       >
-        <DentalChartSection patientId={encounter.patient.id} encounterId={isOpen ? encounter.id : undefined} />
+        <DentalChartSection patientId={encounter.patient.id} encounterId={isOpen ? encounter.id : undefined} patientDateOfBirth={encounter.patient.date_of_birth} />
       </Modal>
 
       <Modal
@@ -587,5 +589,6 @@ export default function Encounter() {
         <p className="text-md text-text">{t('common.confirm')}</p>
       </Modal>
     </div>
+    </DocumentsRefreshProvider>
   );
 }

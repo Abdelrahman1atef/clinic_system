@@ -462,23 +462,23 @@ only a browser can show it. Write each story's tests first and make sure they fa
 
 **Independent test**: [spec US8](./spec.md).
 
-- [ ] T069 [P] [US8] Chart type on initialisation:
+- [X] T069 [P] [US8] Chart type on initialisation:
   - `client/src/components/dental/DentalChartSection.tsx` gains a `patientDateOfBirth?: string | null` prop. The empty state shows an Adult/Child `Select` (`dental.settings_dialog.chart_type`, `dental.chart_type.adult/child`) preset with `defaultChartType(dob, localToday())`, next to *Initialise*, which calls `dentalApi.initChart(patientId, { chart_type })`.
   - Pass `patient.date_of_birth` from `client/src/pages/PatientProfile.tsx` and `encounter.patient.date_of_birth` from `client/src/pages/Encounter.tsx`.
   - Fix `initChart`'s catch so it shows the server message.
   - Tests: `PatientProfile.test.tsx` (a 5-year-old is preset to Child; choosing Adult sends `chart_type: 'adult'`) and `DentalChartSection.test.tsx` (no dob → Adult).
   - (B010-3)
-- [ ] T070 [P] [US8] In `client/src/components/dental/ToothPanel.tsx` (~68-69), the status-change catch shows `isApiError(err) ? (Object.values(err.fieldErrors)[0] ?? err.message) : t('errors.unexpected')`, and `saveTooth` renders `form.banner` in an `Alert`. Test in `client/src/test/components/dental/ToothPanel.test.tsx`: a 409 "Cannot change a treated condition" is shown. (B010-4)
-- [ ] T071 [US8] Documents refresh context (R9):
+- [X] T070 [P] [US8] In `client/src/components/dental/ToothPanel.tsx` (~68-69), the status-change catch shows `isApiError(err) ? (Object.values(err.fieldErrors)[0] ?? err.message) : t('errors.unexpected')`, and `saveTooth` renders `form.banner` in an `Alert`. Test in `client/src/test/components/dental/ToothPanel.test.tsx`: a 409 "Cannot change a treated condition" is shown. (B010-4)
+- [X] T071 [US8] Documents refresh context (R9):
   - Create `client/src/components/documents/DocumentsRefresh.tsx`: `DocumentsRefreshContext`, a provider component, and `useDocumentsRefresh()`, which falls back to a local counter.
   - `PatientDocumentsSection`, `ToothDocumentsCard` and `EncounterDocumentsCard` reload on `version` and call `bump()` after upload, edit, archive and restore.
   - `client/src/pages/PatientProfile.tsx` provides the context. The timeline reloads when `version` changes, and the timeline viewer's `onChanged` calls `bump`.
   - `client/src/pages/Encounter.tsx` provides it too.
   - Tests in `PatientProfile.test.tsx`: archive from the timeline viewer → the section's `documentsApi.list` and `patientsApi.timeline` are called again; an upload from the section reloads the timeline.
   - (B012-7)
-- [ ] T072 [P] [US8] `client/src/components/documents/ToothDocumentsCard.tsx` gains `encounterId?`, passed to `DocumentUploadDialog`. `client/src/components/dental/DentalChartSection.tsx` (~274) passes `encounterId`. Tests: in `DentalChartSection.test.tsx`, with `encounterId="e1"`, upload from the tooth card → no Visit select, and the form data has `encounter_id === 'e1'`. Add the same case to `ToothDocumentsCard.test.tsx`. (B012-2)
-- [ ] T073 [P] [US8] Add `formatTeeth(numbers, mode)` and `fileTypeLabel(mime)` (JPEG, PNG, PDF, TIFF, DICOM; otherwise the uppercased subtype) to `client/src/components/documents/documents.ts`. `PatientDocumentsSection.tsx` (~118-139) gets Type and Teeth columns (`documents.columns.type/teeth`, which already exist), and `DocumentViewer.tsx` uses `formatTeeth`. Tests in `documents.test.ts` (Universal `[3,14]` → "3, 14"; FDI → "16, 26"; 55 → "A") and in `PatientDocumentsSection.test.tsx` (headers, and "PDF" in a row). (B012-3)
-- [ ] T074 [US8] `DocumentViewer`, `TeethPicker` and `PatientDocumentsSection` default `labelMode` from `useToothLabelMode()` when no prop is given (`props.labelMode ?? stored`). Tests: `PatientProfile.test.tsx` with FDI stored and a document tagged `[14]` → the list and the viewer show "26"; the same check in `TeethPicker.test.tsx`. (B012-6)
+- [X] T072 [P] [US8] `client/src/components/documents/ToothDocumentsCard.tsx` gains `encounterId?`, passed to `DocumentUploadDialog`. `client/src/components/dental/DentalChartSection.tsx` (~274) passes `encounterId`. Tests: in `DentalChartSection.test.tsx`, with `encounterId="e1"`, upload from the tooth card → no Visit select, and the form data has `encounter_id === 'e1'`. Add the same case to `ToothDocumentsCard.test.tsx`. (B012-2)
+- [X] T073 [P] [US8] Add `formatTeeth(numbers, mode)` and `fileTypeLabel(mime)` (JPEG, PNG, PDF, TIFF, DICOM; otherwise the uppercased subtype) to `client/src/components/documents/documents.ts`. `PatientDocumentsSection.tsx` (~118-139) gets Type and Teeth columns (`documents.columns.type/teeth`, which already exist), and `DocumentViewer.tsx` uses `formatTeeth`. Tests in `documents.test.ts` (Universal `[3,14]` → "3, 14"; FDI → "16, 26"; 55 → "A") and in `PatientDocumentsSection.test.tsx` (headers, and "PDF" in a row). (B012-3)
+- [X] T074 [US8] `DocumentViewer`, `TeethPicker` and `PatientDocumentsSection` default `labelMode` from `useToothLabelMode()` when no prop is given (`props.labelMode ?? stored`). Tests: `PatientProfile.test.tsx` with FDI stored and a document tagged `[14]` → the list and the viewer show "26"; the same check in `TeethPicker.test.tsx`. (B012-6)
 
 **Checkpoint**: US8 passes its tests.
 

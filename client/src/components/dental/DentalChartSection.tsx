@@ -12,7 +12,8 @@ import SelectionCard from './SelectionCard';
 import PlanTeethDialog from '../treatment-plans/PlanTeethDialog';
 import DentalSummary from './DentalSummary';
 import { ToothDocumentsCard } from '../documents/ToothDocumentsCard';
-import { LABEL_MODES, type LabelMode } from './teeth';
+import { LABEL_MODES, defaultChartType, type LabelMode } from './teeth';
+import { localToday } from '../../utils/date';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { REGION_FILTERS, selectRegion, type RegionFilter } from './geometry';
 import type { WorkView } from './Odontogram';
@@ -23,6 +24,8 @@ export interface DentalChartSectionProps {
   /** 011 US5 (T054) — whether *Plan procedure* may be offered from the selection card (PatientProfile
    * passes `true`; the encounter's chart modal never does — modals do not stack). */
   allowPlan?: boolean;
+  /** 013 B010-3: presets the adult/child choice when the chart is started (§10 rule 2). */
+  patientDateOfBirth?: string | null;
 }
 
 const WORK_VIEW_KEY = 'dental.workView';
@@ -46,7 +49,7 @@ const writeWorkView = (view: WorkView) => {
   }
 };
 
-export function DentalChartSection({ patientId, encounterId, allowPlan = false }: DentalChartSectionProps) {
+export function DentalChartSection({ patientId, encounterId, allowPlan = false, patientDateOfBirth }: DentalChartSectionProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const { show } = useToast();
@@ -56,6 +59,8 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
 
   const [loading, setLoading] = useState(true);
   const [initialising, setInitialising] = useState(false);
+  // 013 B010-3: adult or child from the start, preset the way the server would default it.
+  const [initType, setInitType] = useState<'adult' | 'child'>(() => defaultChartType(patientDateOfBirth, localToday()));
   const [chart, setChart] = useState<dentalApi.DentalChart | null>(null);
   const [teeth, setTeeth] = useState<dentalApi.Tooth[]>([]);
   // FR-028: one id = single selection (tooth panel); two or more = the selection card.
@@ -127,11 +132,11 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
   const initChart = async () => {
     setInitialising(true);
     try {
-      await dentalApi.initChart(patientId);
+      await dentalApi.initChart(patientId, { chart_type: initType });
       show({ variant: 'success', message: t('dental.chart_initialised') });
       await load();
-    } catch {
-      show({ variant: 'error', message: t('errors.unexpected') });
+    } catch (err) {
+      show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       setInitialising(false);
     }
@@ -166,7 +171,16 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
           description={t('dental.empty_description')}
           action={
             canWrite ? (
-              <Button onClick={initChart} isLoading={initialising}>{t('dental.initialise')}</Button>
+              <div className="flex flex-wrap items-end justify-center gap-ds-2">
+                <Select
+                  name="init_chart_type"
+                  label={t('dental.settings_dialog.chart_type')}
+                  value={initType}
+                  onChange={(e) => setInitType(e.target.value as 'adult' | 'child')}
+                  options={(['adult', 'child'] as const).map((type) => ({ value: type, label: t(`dental.chart_type.${type}`) }))}
+                />
+                <Button onClick={initChart} isLoading={initialising}>{t('dental.initialise')}</Button>
+              </div>
             ) : undefined
           }
         />
@@ -263,7 +277,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
 
       {selectedTooth && (can('documents', 'read') || can('documents', 'upload')) && (
         <div className="mt-ds-5">
-          <ToothDocumentsCard patientId={patientId} toothNumber={selectedTooth.tooth_number} labelMode={labelMode} />
+          <ToothDocumentsCard patientId={patientId} toothNumber={selectedTooth.tooth_number} labelMode={labelMode} encounterId={encounterId} />
         </div>
       )}
 

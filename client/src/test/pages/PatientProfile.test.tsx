@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import PatientProfile from '../../pages/PatientProfile';
@@ -34,7 +34,7 @@ vi.mock('../../api/treatment-plans', async (importOriginal) => {
 });
 vi.mock('../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/documents')>();
-  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn() };
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), archive: vi.fn() };
 });
 
 const BASE_PATIENT: patientsApi.Patient = {
@@ -337,5 +337,68 @@ describe('<PatientProfile>', () => {
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: planUser, extraRoutes: <Route path="/treatment-plans" element={<p>plans list page</p>} /> });
     await userEvent.click(await screen.findByRole('button', { name: 'View all plans' }));
     expect(await screen.findByText('plans list page')).toBeInTheDocument();
+  });
+
+  // ---- 013 US8 ------------------------------------------------------------------------------------
+  const chartWriter = { ...adminUser, roles: ['doctor'], permissions: [...adminUser.permissions, 'dental_chart:read', 'dental_chart:write'] };
+
+  it('starts a child chart for a five-year-old, and lets the dentist choose adult (B010-3)', async () => {
+    const fiveYearsAgo = `${new Date().getFullYear() - 5}-01-15`;
+    vi.mocked(patientsApi.get).mockResolvedValue({ ...BASE_PATIENT, date_of_birth: `${fiveYearsAgo}T00:00:00.000Z` });
+    vi.mocked(dentalApi.getChart).mockResolvedValue(null);
+    vi.mocked(dentalApi.initChart).mockResolvedValue({} as never);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: chartWriter });
+    const type = await screen.findByLabelText('Chart type');
+    expect(type).toHaveValue('child');
+    await userEvent.selectOptions(type, 'adult');
+    await userEvent.click(screen.getByRole('button', { name: 'Initialise chart' }));
+    expect(dentalApi.initChart).toHaveBeenCalledWith('p1', { chart_type: 'adult' });
+  });
+
+  it('shows document teeth in the chart notation (B012-6)', async () => {
+    localStorage.setItem('dental.labelMode', 'fdi');
+    try {
+      vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+      vi.mocked(documentsApi.list).mockResolvedValue({
+        items: [{
+          id: 'd1', patient_id: 'p1', branch_id: 'b1', encounter_id: null, uploaded_by: 'u1', file_name: 'xray.jpg', file_size: 2048, mime_type: 'image/jpeg',
+          category: 'xray', title: null, description: null, tooth_numbers: [3, 14], is_private: false, archived_at: null, archived_by: null,
+          created_at: '2026-02-01T00:00:00.000Z', updated_at: '2026-02-01T00:00:00.000Z',
+          uploader: { id: 'u1', first_name: 'Admin', last_name: 'User', first_name_ar: null, last_name_ar: null }, archiver: null, encounter: null, previewable: true,
+        }],
+        total: 1, skip: 0, take: 20,
+      });
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+      expect(await screen.findByText('16, 26')).toBeInTheDocument();
+    } finally {
+      localStorage.removeItem('dental.labelMode');
+    }
+  });
+
+  it('refreshes the documents list and the timeline when a document changes in the timeline viewer (B012-7)', async () => {
+    const docItem = {
+      id: 'd1', patient_id: 'p1', branch_id: 'b1', encounter_id: null, uploaded_by: 'u1', file_name: 'report.pdf', file_size: 2048, mime_type: 'application/pdf',
+      category: 'lab_report' as const, title: 'Lab', description: null, tooth_numbers: [], is_private: false, archived_at: null, archived_by: null,
+      created_at: '2026-02-01T00:00:00.000Z', updated_at: '2026-02-01T00:00:00.000Z',
+      uploader: { id: 'u1', first_name: 'Admin', last_name: 'User', first_name_ar: null, last_name_ar: null }, archiver: null, encounter: null, previewable: true,
+    };
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(patientsApi.timeline).mockResolvedValue({
+      items: [{ id: 'doc-d1', type: 'document', date: '2026-02-01T00:00:00.000Z', title_key: 'timeline.document', title_params: { title: 'Lab' }, status: 'lab_report', ref: { entity_type: 'document', id: 'd1' } }],
+      total: 1, types: ['document'],
+    });
+    vi.mocked(documentsApi.get).mockResolvedValue(docItem);
+    vi.mocked(documentsApi.fetchFile).mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }));
+    vi.mocked(documentsApi.archive).mockResolvedValue({ ...docItem, archived_at: '2026-02-02T00:00:00.000Z' });
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    const listCalls = vi.mocked(documentsApi.list).mock.calls.length;
+    const timelineCalls = vi.mocked(patientsApi.timeline).mock.calls.length;
+    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Archive' }).at(-1)!);
+    await waitFor(() => expect(vi.mocked(documentsApi.list).mock.calls.length).toBeGreaterThan(listCalls));
+    await waitFor(() => expect(vi.mocked(patientsApi.timeline).mock.calls.length).toBeGreaterThan(timelineCalls));
   });
 });

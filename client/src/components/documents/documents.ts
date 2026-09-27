@@ -1,5 +1,6 @@
 import type { AuthUser } from '../../api/auth';
 import { isApproverRoles } from '../../hooks/usePermissions';
+import { TEETH, toothLabel, type LabelMode } from '../dental/teeth';
 import type { DocumentCategory, DocumentDto } from '../../api/documents';
 
 /** Contract: contracts/ui.md § Permission helpers — client mirror of the server's rules (display only). */
@@ -47,3 +48,21 @@ export const precheck = (file: File): PrecheckError => {
   if (!hasAllowedExt) return 'unsupported';
   return null;
 };
+
+/** 013 B012-3 / B012-6: tagged teeth in the chart's notation ("16, 26" in FDI for Universal 3 and 14). */
+export const formatTeeth = (numbers: readonly number[], mode: LabelMode): string =>
+  numbers.map((n) => {
+    const info = TEETH.get(n);
+    return info ? toothLabel(info, mode) : String(n);
+  }).join(', ');
+
+const FILE_TYPES: Record<string, string> = {
+  'image/jpeg': 'JPEG',
+  'image/png': 'PNG',
+  'application/pdf': 'PDF',
+  'image/tiff': 'TIFF',
+  'application/dicom': 'DICOM',
+};
+
+/** 013 B012-3: the file type column — the five types §16 accepts, else the MIME subtype. */
+export const fileTypeLabel = (mime: string): string => FILE_TYPES[mime] ?? (mime.split('/')[1] ?? mime).toUpperCase();
