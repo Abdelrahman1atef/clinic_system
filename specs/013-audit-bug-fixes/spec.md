@@ -344,15 +344,16 @@ and applies filters as soon as they change. A user can sign out of every device.
 **Why this priority**: each is a medium or low defect on screens used by owners and admins, not daily clinical
 flows.
 
-**Independent Test**: try to delete the main branch, and the error shows. Add past and future holidays; the
+**Independent Test**: make a room, holiday or hours delete fail (e.g. it was already removed in another tab),
+and the reason shows in the still-open dialog. Add past and future holidays; the
 future ones come first. Delete a room, show inactive rooms, and reactivate it. Edit two roles' permissions,
 switch between them, and both keep their edits. Open an audit entry's *History*. Choose *Sign out of all
 devices*, and another session is signed out.
 
 **Acceptance Scenarios**:
 
-1. **Given** a delete that the server refuses (e.g. the main branch or a branch in use), **Then** the dialog shows
-   the server's reason and stays open (B006-1).
+1. **Given** a room, holiday or working-hours delete that fails (refused by the server, or the entry is already
+   gone), **Then** the confirmation dialog stays open and shows the server's reason (B006-1).
 2. **Given** holidays in the past and future, **Then** upcoming holidays are listed first, soonest first, and past
    holidays follow, or are shown on request (B006-2).
 3. **Given** a deleted (inactive) room, **When** the admin chooses *Show inactive*, **Then** it is listed with its
