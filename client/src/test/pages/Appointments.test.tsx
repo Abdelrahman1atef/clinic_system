@@ -9,6 +9,7 @@ import * as patientsApi from '../../api/patients';
 import * as waitlistApi from '../../api/waitlist';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
+import { localToday } from '../../utils/date';
 import { adminUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
 import * as usersApi from '../../api/users';
 import { flushPreferences } from '../../preferences/store';
@@ -365,5 +366,50 @@ describe('<Appointments>', () => {
     expect(within(dialog).getByText('Penicillin')).toBeInTheDocument();
     expect(within(dialog).getByText('Aspirin')).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Open profile' })).toHaveAttribute('href', '/patients/p1');
+  });
+
+  // ---- 014 US5 (S007-4) — check in from the calendar block --------------------------------------------
+  const todayData = (status: appointmentsApi.AppointmentStatus, providerId = 'u2') => ({
+    ...dayData,
+    groups: [{ key: providerId, label: 'Dina Doctor', items: [appt({ date: `${localToday()}T00:00:00.000Z`, status, provider_id: providerId, provider: { ...a1.provider, id: providerId } })] }],
+  });
+
+  it("checks in today's scheduled arrival with one click on the block", async () => {
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue(todayData('scheduled'));
+    let finish!: (a: appointmentsApi.Appointment) => void;
+    vi.mocked(appointmentsApi.checkIn).mockReturnValue(new Promise((r) => { finish = r; }));
+    renderAppointments();
+    const checkIn = await screen.findByRole('button', { name: /^Check in: .*Sara Ali/ });
+    await userEvent.dblClick(checkIn);
+    await act(async () => finish(appt({ status: 'checked_in' })));
+    expect(appointmentsApi.checkIn).toHaveBeenCalledTimes(1);
+    expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a1');
+    expect(await screen.findByText('Sara Ali is checked in')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('offers no block check-in on another day, after arrival, or without update access', async () => {
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue(dayData);
+    renderAppointments();
+    await screen.findByRole('button', { name: /09:00–09:30 · Sara Ali · Scheduled/ });
+    expect(screen.queryByRole('button', { name: /^Check in:/ })).toBeNull();
+    cleanup();
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue(todayData('checked_in'));
+    renderAppointments();
+    await screen.findByRole('button', { name: /Sara Ali · Checked in/ });
+    expect(screen.queryByRole('button', { name: /^Check in:/ })).toBeNull();
+    cleanup();
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue(todayData('scheduled'));
+    renderAppointments({ ...doctorUser, permissions: doctorUser.permissions.filter((p) => p !== 'appointments:update') });
+    await screen.findByRole('button', { name: /Sara Ali · Scheduled/ });
+    expect(screen.queryByRole('button', { name: /^Check in:/ })).toBeNull();
+  });
+
+  it("shows the server's reason when a block check-in is refused", async () => {
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue(todayData('scheduled'));
+    vi.mocked(appointmentsApi.checkIn).mockRejectedValue(makeApiError(409, 'Appointment is not for today'));
+    renderAppointments();
+    await userEvent.click(await screen.findByRole('button', { name: /^Check in: .*Sara Ali/ }));
+    expect(await screen.findByText('Appointment is not for today')).toBeInTheDocument();
   });
 });

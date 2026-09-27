@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CalendarClock, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -32,7 +32,7 @@ interface BookingRequest {
 export default function Appointments() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const { can, roles, isProvider } = usePermissions();
+  const { can, canFully, roles, isProvider } = usePermissions();
   const toast = useToast();
   const location = useLocation();
   const navigate = useNavigate();
@@ -113,6 +113,31 @@ export default function Appointments() {
     setBooking({ open: false });
     toast.show({ variant: 'success', message: t('appointments.booked', { number: appointment.appointment_number }) });
     void load();
+  };
+
+  // 014 P5 (S007-4): today's arrivals are checked in from the calendar block — one click, no dialog.
+  const [checkingIn, setCheckingIn] = useState<string[]>([]);
+  const checkingInNow = useRef(new Set<string>()); // synchronous guard: a double click sends one request
+  const canCheckIn = (a: appointmentsApi.Appointment) =>
+    a.date.slice(0, 10) === today() &&
+    appointmentsApi.canTransition(a.status, 'checked_in') &&
+    can('appointments', 'update') &&
+    (canFully('appointments', 'update') || a.provider?.id === user?.id);
+  const checkIn = async (a: appointmentsApi.Appointment) => {
+    if (checkingInNow.current.has(a.id)) return;
+    checkingInNow.current.add(a.id);
+    setCheckingIn((ids) => [...ids, a.id]);
+    try {
+      await appointmentsApi.checkIn(a.id);
+      toast.show({ variant: 'success', message: t('appointments.checked_in_patient', { name: `${a.patient.first_name} ${a.patient.last_name}` }) });
+      setListVersion((v) => v + 1);
+      await load();
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      checkingInNow.current.delete(a.id);
+      setCheckingIn((ids) => ids.filter((id) => id !== a.id));
+    }
   };
 
   const onChanged = (appointment: appointmentsApi.Appointment) => {
@@ -224,6 +249,9 @@ export default function Appointments() {
             startMinutes={bounds.start}
             endMinutes={bounds.end}
             onSelect={setSelected}
+            canCheckIn={canCheckIn}
+            onCheckIn={(a) => void checkIn(a)}
+            checkingIn={checkingIn}
             onSlotClick={can('appointments', 'create') ? (day, time, key) => setBooking({ open: true, initial: { date: day, start_time: time, provider_id: data.view === 'day' && data.group_by === 'provider' && key !== 'unassigned' ? key : providerId || undefined } }) : undefined}
           />
         ) : null}

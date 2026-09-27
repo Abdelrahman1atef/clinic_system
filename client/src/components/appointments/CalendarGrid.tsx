@@ -41,13 +41,18 @@ export interface CalendarGridProps {
   onSelect: (appointment: Appointment) => void;
   /** Called with (date, time) when an empty cell is clicked. */
   onSlotClick?: (date: string, time: string, columnKey: string) => void;
+  /** 014 P5 (S007-4): blocks that offer a one-click *Check in*, and what it does. */
+  canCheckIn?: (appointment: Appointment) => boolean;
+  onCheckIn?: (appointment: Appointment) => void;
+  /** Blocks whose check-in is on its way (the button waits). */
+  checkingIn?: readonly string[];
 }
 
 /**
  * Day view: one column per provider (or room); week view: one column per day. Blocks are placed by
  * minutes so overlapping bookings (admin overrides) stay visible side by side.
  */
-export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSelect, onSlotClick }: CalendarGridProps) {
+export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSelect, onSlotClick, canCheckIn, onCheckIn, checkingIn = [] }: CalendarGridProps) {
   const { t, i18n } = useTranslation();
   const rows = Math.max(1, Math.ceil((endMinutes - startMinutes) / step));
   const columns =
@@ -99,12 +104,12 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
             {col.items.map((a) => {
               const top = ((toMinutes(a.start_time) - startMinutes) / step) * ROW_HEIGHT;
               const height = Math.max(ROW_HEIGHT * 0.6, ((toMinutes(a.end_time) - toMinutes(a.start_time)) / step) * ROW_HEIGHT - 2);
+              const offerCheckIn = !!onCheckIn && !!canCheckIn?.(a);
               return (
+                <div key={a.id} className="absolute inset-x-1 z-10" style={{ top, height }}>
                 <Button
-                  key={a.id}
                   variant="ghost"
-                  className={cn('absolute inset-x-1 z-10 h-auto items-start justify-start overflow-hidden rounded-sm border-s-4 px-ds-2 py-ds-1 text-start text-[12px] font-medium leading-tight shadow-xs hover:shadow-sm', BLOCK_CLASS[a.status])}
-                  style={{ top, height }}
+                  className={cn('h-full w-full items-start justify-start overflow-hidden rounded-sm border-s-4 px-ds-2 py-ds-1 text-start text-[12px] font-medium leading-tight shadow-xs hover:shadow-sm', BLOCK_CLASS[a.status], offerCheckIn && 'pe-[72px]')}
                   onClick={() => onSelect(a)}
                   aria-label={cellLabel(a)}
                   title={cellLabel(a)}
@@ -120,6 +125,19 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
                     {a.patient.no_show_flag && <span className="text-[11px] font-bold">{t('appointments.no_show_warning')}</span>}
                   </span>
                 </Button>
+                {offerCheckIn && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="absolute end-ds-1 top-ds-1 h-auto px-ds-2 py-[2px] text-[11px]"
+                    isLoading={checkingIn.includes(a.id)}
+                    aria-label={`${t('appointments.actions.check_in')}: ${cellLabel(a)}`}
+                    onClick={() => onCheckIn?.(a)}
+                  >
+                    {t('appointments.actions.check_in')}
+                  </Button>
+                )}
+                </div>
               );
             })}
           </div>

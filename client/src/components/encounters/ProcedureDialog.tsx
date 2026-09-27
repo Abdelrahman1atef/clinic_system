@@ -21,10 +21,12 @@ export interface ProcedureDialogProps {
   procedure: encountersApi.Procedure | null;
   onClose: () => void;
   onSaved: (procedure: encountersApi.Procedure) => void;
+  /** 014 P5 (S011-3): a new procedure started from a planned item — pre-filled and linked to it. */
+  initialPlannedItem?: treatmentPlansApi.PlannedProcedureView | null;
 }
 
 /** Spec §9 rule 6: pick a service to snapshot name/price (overridable) or go fully custom. */
-export function ProcedureDialog({ open, encounterId, patientId, procedure, onClose, onSaved }: ProcedureDialogProps) {
+export function ProcedureDialog({ open, encounterId, patientId, procedure, onClose, onSaved, initialPlannedItem }: ProcedureDialogProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const [labelMode] = useToothLabelMode();
@@ -84,11 +86,14 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
             kind: procedure.dental?.kind ?? 'other', material: procedure.dental?.material ?? '', shade: procedure.dental?.shade ?? '', resolves_condition_ids: [],
           }
         : {
-            service_id: '', name: '', description: '', tooth_number: '', tooth_surface: [], quantity: 1, unit_price: '', discount: '0', notes: '',
-            kind: 'other', material: '', shade: '', resolves_condition_ids: [],
+            service_id: initialPlannedItem?.service_id ?? '', name: initialPlannedItem?.name ?? '', description: '',
+            tooth_number: initialPlannedItem?.tooth_number != null ? String(initialPlannedItem.tooth_number) : '',
+            tooth_surface: initialPlannedItem?.tooth_surfaces ?? [], quantity: 1, unit_price: initialPlannedItem?.estimated_price ?? '',
+            discount: initialPlannedItem?.discount ?? '0', notes: '',
+            kind: initialPlannedItem?.dental_kind ?? 'other', material: '', shade: '', resolves_condition_ids: [],
           }
     );
-    setPlannedProcedureId(procedure?.planned_procedure_id ?? '');
+    setPlannedProcedureId(procedure?.planned_procedure_id ?? (initialPlannedItem?.id ?? ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [procedure, open]);
 

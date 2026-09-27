@@ -252,7 +252,8 @@
     "number": "الرقم",
     "my_schedule": "جدولي",
     "add_to_waitlist": "إضافة إلى قائمة الانتظار",
-    "open_profile": "فتح الملف"
+    "open_profile": "فتح الملف",
+    "checked_in_patient": "تم تسجيل حضور {{name}}"
   },
   "users": {
     "title": "إدارة المستخدمين",
@@ -704,7 +705,8 @@
     "plans": {
       "title": "خطط العلاج",
       "no_plans": "لا توجد خطط نشطة.",
-      "new_from_visit": "خطة علاج جديدة"
+      "new_from_visit": "خطة علاج جديدة",
+      "record": "تسجيل"
     },
     "documents": {
       "title": "المستندات",

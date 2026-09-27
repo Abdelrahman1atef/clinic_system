@@ -55,7 +55,7 @@ export default function Encounter() {
   const [busy, setBusy] = useState(false);
 
   const [diagnosisDialog, setDiagnosisDialog] = useState<{ open: boolean; item: encountersApi.Diagnosis | null }>({ open: false, item: null });
-  const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null }>({ open: false, item: null });
+  const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null; planned?: treatmentPlansApi.PlannedProcedureView }>({ open: false, item: null });
   const [dentalChartOpen, setDentalChartOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -506,7 +506,15 @@ export default function Encounter() {
             </div>
           </Card>
 
-          {canReadPlans && <EncounterPlansCard plans={plans} />}
+          {canReadPlans && (
+            <EncounterPlansCard
+              plans={plans}
+              patientId={encounter.patient.id}
+              canRecord={isOpen && canUpdate && can('treatment_plans', 'write')}
+              onRecord={(planned) => setProcedureDialog({ open: true, item: null, planned })}
+              version={plansVersion}
+            />
+          )}
 
           {(can('documents', 'read') || can('documents', 'upload')) && (
             <EncounterDocumentsCard patientId={encounter.patient.id} encounterId={encounter.id} encounterStatus={encounter.status} />
@@ -530,6 +538,7 @@ export default function Encounter() {
         encounterId={encounter.id}
         patientId={encounter.patient.id}
         procedure={procedureDialog.item}
+        initialPlannedItem={procedureDialog.planned}
         onClose={() => setProcedureDialog({ open: false, item: null })}
         onSaved={(saved) => {
           setProcedureDialog({ open: false, item: null });

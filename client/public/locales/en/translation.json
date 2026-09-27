@@ -252,7 +252,8 @@
     "number": "Number",
     "my_schedule": "My schedule",
     "add_to_waitlist": "Add to waitlist",
-    "open_profile": "Open profile"
+    "open_profile": "Open profile",
+    "checked_in_patient": "{{name}} is checked in"
   },
   "users": {
     "title": "Users Management",
@@ -704,7 +705,8 @@
     "plans": {
       "title": "Treatment plans",
       "no_plans": "No active plans.",
-      "new_from_visit": "New treatment plan"
+      "new_from_visit": "New treatment plan",
+      "record": "Record"
     },
     "documents": {
       "title": "Documents",

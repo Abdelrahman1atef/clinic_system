@@ -358,6 +358,31 @@ describe('<Encounter>', () => {
     await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1' })));
   });
 
+  // ---- 014 US5 (S011-3): Record an open planned item from the plans card ------------------------------
+  it("records an open planned item from the visit's plans card, pre-filled and linked", async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [linkablePlan()] } as never);
+    vi.mocked(encountersApi.addProcedure).mockResolvedValue({
+      id: 'pr9', encounter_id: 'e1', patient_id: 'p1', service_id: 's1', provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Composite filling', description: null, tooth_number: 14, tooth_surface: ['M', 'O'], quantity: 1, unit_price: '350.00', discount: '0.00',
+      total_price: '350.00', status: 'completed', treatment_plan_id: 'tp1', planned_procedure_id: 'item1', notes: null, performed_at: '', dental: null,
+    });
+    renderEncounter(withPlanWrite);
+    await user.click(await screen.findByRole('button', { name: 'Record: Composite filling' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
+    expect(within(dialog).getByLabelText(/^Unit price/)).toHaveValue(350);
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1', name: 'Composite filling' })));
+  });
+
+  it('offers no Record to a user who cannot link procedures to plans', async () => {
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [linkablePlan()] } as never);
+    renderEncounter({ ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read'] });
+    await screen.findByText('TP-00001 · Plan');
+    expect(screen.queryByRole('button', { name: /^Record/ })).toBeNull();
+  });
+
   it('choosing "None" on a linked procedure submits a null link', async () => {
     const user = userEvent.setup();
     vi.mocked(treatmentPlansApi.listForPatient).mockImplementation(async (_id, opts) =>
