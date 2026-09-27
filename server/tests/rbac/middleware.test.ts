@@ -2,7 +2,7 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD } from '../setup/auth';
 import { msg } from '../setup/i18n';
 import { requirePermissions, type PermissionRequest } from '../../src/middleware/role.middleware';
 import * as permissionService from '../../src/modules/permission/permission.service';
@@ -75,6 +75,17 @@ describe('requirePermission middleware', () => {
     expect(login.body.data.user.permissions).not.toContain('users:read');
     const decoded = jwt.decode(token) as { roles: string[] };
     expect(decoded.roles.sort()).toEqual(['accountant', 'doctor']);
+  });
+
+  it('the login payload carries each grant scope (013 R6: own vs all)', async () => {
+    const { email } = await createUserWithRoles(app, ctx, ['doctor']);
+    const login = await request(app).post('/api/v1/auth/login').send({ email, password: 'Password123' });
+    const scopes = login.body.data.user.scopes as Record<string, string>;
+    expect(scopes['encounters:update']).toBe('own');
+    expect(Object.keys(scopes).sort()).toEqual([...login.body.data.user.permissions].sort());
+
+    const owner = await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    expect(owner.body.data.user.scopes['encounters:update']).toBe('all');
   });
 });
 

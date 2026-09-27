@@ -17,8 +17,6 @@ import {
   TableBody, TableCell, TableHead, TableHeaderCell, TableRow, PageHeader,
 } from '../components/ui';
 
-const APPROVER_ROLES = new Set(['owner', 'admin']);
-
 /** Server returns scheduled/completed dates as full ISO datetimes; both the date-picker's
  * value and the read-only display need just the date part. */
 const toDateOnly = (iso: string) => iso.slice(0, 10);
@@ -28,8 +26,7 @@ export default function TreatmentPlan() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { can, roles } = usePermissions();
-  const isApprover = roles.some((r) => APPROVER_ROLES.has(r));
+  const { can, isApprover } = usePermissions();
 
   const [plan, setPlan] = useState<treatmentPlansApi.PlanDetail | null>(null);
   const [loading, setLoading] = useState(true);

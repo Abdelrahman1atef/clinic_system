@@ -46,13 +46,18 @@
     "reset": "Reset",
     "clear": "Clear",
     "audit_log": "Audit log",
-    "branch_settings": "Branch settings"
+    "branch_settings": "Branch settings",
+    "unsaved_title": "Leave without saving?",
+    "unsaved_message": "You have unsaved changes. They will be lost if you leave this page.",
+    "stay": "Stay",
+    "leave": "Leave"
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
     "unexpected": "An unexpected error occurred.",
     "network": "Cannot reach the server. Check your connection.",
-    "validation_failed": "Please correct the highlighted fields."
+    "validation_failed": "Please correct the highlighted fields.",
+    "technical_details": "Technical details"
   },
   "dashboard": {
     "welcome": "Welcome back",

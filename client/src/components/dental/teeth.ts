@@ -120,6 +120,81 @@ const palmerLabel = (fdi: number): string => {
 export const toothLabel = (tooth: { universal_label: string; fdi: number }, mode: LabelMode): string =>
   mode === 'fdi' ? String(tooth.fdi) : mode === 'palmer' ? palmerLabel(tooth.fdi) : tooth.universal_label;
 
+// ---- typed input in the chart's notation (013 B010-1, research R8) --------------------------------
+
+const BY_FDI: ReadonlyMap<number, ToothInfo> = new Map([...TEETH.values()].map((t) => [t.fdi, t]));
+const BY_UNIVERSAL_LETTER: ReadonlyMap<string, number> = new Map(DECIDUOUS_LABELS);
+const PALMER_QUADRANTS: Record<string, number> = { UR: 1, UL: 2, LL: 3, LR: 4 };
+
+/** Arabic-Indic (U+0660…) and extended (U+06F0…) digits → ASCII; case, spaces, `-`, `.`, `#` dropped. */
+const normaliseToothInput = (raw: string): string =>
+  raw
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .toUpperCase()
+    .replace(/[\s.#-]/g, '');
+
+/** Palmer quadrant (1 UR … 4 LR) + position (1–8, or A–E for a deciduous tooth) → the stored number. */
+const fromPalmer = (quadrant: number, position: string): number | null => {
+  const fdi = /\d/.test(position) ? quadrant * 10 + Number(position) : (quadrant + 4) * 10 + DECIDUOUS_POSITIONS.indexOf(position) + 1;
+  return BY_FDI.get(fdi)?.number ?? null;
+};
+
+/**
+ * Reads a typed tooth in the given notation and returns its stored §10 number (Universal 1–32 for permanent
+ * teeth, FDI 51–85 for deciduous ones), or null when it is not a tooth in that notation.
+ * - Universal: `1`–`32`, `A`–`T`.
+ * - FDI: `11`–`48`, `51`–`85`.
+ * - Palmer: `UR6`, `UL D` (quadrant + 1–8 or A–E) or the chart's own bracket forms `6┘ └6 ┌6 6┐`.
+ */
+export const parseToothLabel = (raw: string, mode: LabelMode): number | null => {
+  const input = normaliseToothInput(raw);
+  if (!input) return null;
+  if (mode === 'universal') {
+    if (/^\d{1,2}$/.test(input)) {
+      const n = Number(input);
+      return n >= 1 && n <= 32 ? n : null;
+    }
+    return BY_UNIVERSAL_LETTER.get(input) ?? null;
+  }
+  if (mode === 'fdi') return /^\d{2}$/.test(input) ? BY_FDI.get(Number(input))?.number ?? null : null;
+  const prefixed = /^(UR|UL|LL|LR)([1-8A-E])$/.exec(input);
+  if (prefixed) return fromPalmer(PALMER_QUADRANTS[prefixed[1]], prefixed[2]);
+  const bracket =
+    /^([1-8A-E])┘$/.exec(input) ? [1, input[0]] :
+    /^└([1-8A-E])$/.exec(input) ? [2, input[1]] :
+    /^┌([1-8A-E])$/.exec(input) ? [3, input[1]] :
+    /^([1-8A-E])┐$/.exec(input) ? [4, input[0]] : null;
+  return bracket ? fromPalmer(bracket[0] as number, bracket[1] as string) : null;
+};
+
+export type ToothQuadrant = 'ur' | 'ul' | 'll' | 'lr';
+const PERMANENT_KINDS = ['central_incisor', 'lateral_incisor', 'canine', 'first_premolar', 'second_premolar', 'first_molar', 'second_molar', 'third_molar'] as const;
+const PRIMARY_KINDS = ['central_incisor', 'lateral_incisor', 'canine', 'first_molar', 'second_molar'] as const;
+
+/** Anatomical name parts of a stored tooth ("upper left" + "first premolar"), for i18n. */
+export const toothNameParts = (n: number): { quadrant: ToothQuadrant; kind: string; primary: boolean } | null => {
+  const tooth = TEETH.get(n);
+  if (!tooth) return null;
+  const q = Math.floor(tooth.fdi / 10);
+  const quadrant = (['ur', 'ul', 'll', 'lr'] as const)[(q > 4 ? q - 4 : q) - 1];
+  const position = tooth.fdi % 10;
+  const primary = tooth.dentition === 'deciduous';
+  return { quadrant, kind: (primary ? PRIMARY_KINDS : PERMANENT_KINDS)[position - 1], primary };
+};
+
+/** Spec §10 rule 2 mirror (server dental.service `defaultChartType`): adult at 12+ or with no date of birth.
+ * Compares YYYY-MM-DD parts so no time zone can shift the birthday. */
+export const ADULT_AGE_THRESHOLD = 12;
+export const defaultChartType = (dateOfBirth: string | null | undefined, today: string): 'adult' | 'child' => {
+  if (!dateOfBirth) return 'adult';
+  const [by, bm, bd] = dateOfBirth.slice(0, 10).split('-').map(Number);
+  const [ty, tm, td] = today.split('-').map(Number);
+  let age = ty - by;
+  if (tm < bm || (tm === bm && td < bd)) age -= 1;
+  return age >= ADULT_AGE_THRESHOLD ? 'adult' : 'child';
+};
+
 /** Condition types in clinical grouping — hard tissue, pulp and periapex, then support (research R23). */
 export const CONDITION_TYPE_ORDER: readonly ToothConditionType[] = [
   'caries', 'root_caries', 'fracture', 'attrition', 'abrasion', 'abfraction', 'erosion', 'discoloration', 'calculus',

@@ -4,17 +4,20 @@ import i18n from '../i18n';
 /**
  * Error surfaced to pages for every failed request.
  * `fieldErrors` is populated from the server's validation envelope
- * (`error: [{ field, message }]`) so forms can show messages inline.
+ * (`error: [{ field, message }]`) so forms can show messages inline; any other `error` payload
+ * (e.g. `{ encounter_id }` on a 409 — 013 research R5) is kept verbatim as `details`.
  */
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: Record<string, string>;
+  readonly details?: unknown;
 
-  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}, details?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.details = details;
   }
 }
 
@@ -180,7 +183,8 @@ api.interceptors.response.use(
         }
       }
       const message = body?.message || i18n.t('errors.unexpected');
-      return Promise.reject(new ApiError(error.response.status, message, toFieldErrors(body?.error)));
+      const details = body?.error !== undefined && !Array.isArray(body.error) ? body.error : undefined;
+      return Promise.reject(new ApiError(error.response.status, message, toFieldErrors(body?.error), details));
     }
     return Promise.reject(new ApiError(0, i18n.t('errors.network')));
   },

@@ -3,7 +3,7 @@ import { screen } from '@testing-library/react';
 import { usePermissions } from '../../hooks/usePermissions';
 import RequirePermission from '../../components/RequirePermission';
 import { renderPage } from '../render';
-import { doctorUser } from '../mocks/api';
+import { adminUser, doctorUser, ownerNonProvider } from '../mocks/api';
 import { Route } from 'react-router-dom';
 
 const Probe = () => {
@@ -17,6 +17,40 @@ const Probe = () => {
     </div>
   );
 };
+
+const ScopeProbe = () => {
+  const { canFully, isApprover, isProvider } = usePermissions();
+  return (
+    <div>
+      <p>{`fully:${canFully('encounters', 'update')}`}</p>
+      <p>{`approver:${isApprover}`}</p>
+      <p>{`provider:${isProvider}`}</p>
+    </div>
+  );
+};
+
+describe('usePermissions — scope, approver, provider (013 R6)', () => {
+  it('a doctor holds encounters:update with own scope only', () => {
+    renderPage(<ScopeProbe />, { user: doctorUser });
+    expect(screen.getByText('fully:false')).toBeInTheDocument();
+    expect(screen.getByText('approver:false')).toBeInTheDocument();
+    expect(screen.getByText('provider:true')).toBeInTheDocument();
+  });
+
+  it('an owner holds it with full scope; a non-provider owner is still an approver', () => {
+    renderPage(<ScopeProbe />, { user: ownerNonProvider });
+    expect(screen.getByText('fully:true')).toBeInTheDocument();
+    expect(screen.getByText('approver:true')).toBeInTheDocument();
+    expect(screen.getByText('provider:false')).toBeInTheDocument();
+  });
+
+  it('falls back to the approver roles for a session stored before scopes existed', () => {
+    renderPage(<ScopeProbe />, { user: { ...adminUser, scopes: undefined } });
+    expect(screen.getByText('fully:true')).toBeInTheDocument();
+    renderPage(<ScopeProbe />, { user: { ...doctorUser, scopes: undefined } });
+    expect(screen.getAllByText('fully:false').length).toBeGreaterThan(0);
+  });
+});
 
 describe('usePermissions / <RequirePermission>', () => {
   it('answers from the login payload', () => {

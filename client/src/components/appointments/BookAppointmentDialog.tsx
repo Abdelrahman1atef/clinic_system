@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Search } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as patientsApi from '../../api/patients';
 import * as providersApi from '../../api/providers';
@@ -8,7 +7,8 @@ import type { Room } from '../../api/branches';
 import { ApiError, isApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
-import { Alert, Badge, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../ui';
+import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../ui';
+import PatientPicker from '../patients/PatientPicker';
 
 export interface BookAppointmentDialogProps {
   open: boolean;
@@ -28,10 +28,8 @@ const today = () => new Date().toISOString().slice(0, 10);
  */
 export function BookAppointmentDialog({ open, onClose, onBooked, providers, rooms, initial }: BookAppointmentDialogProps) {
   const { t, i18n } = useTranslation();
-  const { roles } = usePermissions();
+  const { isApprover } = usePermissions();
   const form = useFieldErrors();
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<patientsApi.Patient[]>([]);
   const [patient, setPatient] = useState<patientsApi.Patient | null>(initial?.patient ?? null);
   const [providerId, setProviderId] = useState(initial?.provider_id ?? providers[0]?.id ?? '');
   const [date, setDate] = useState(initial?.date ?? today());
@@ -45,14 +43,12 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const [complaint, setComplaint] = useState('');
   const [override, setOverride] = useState(false);
   const [saving, setSaving] = useState(false);
-  const canOverride = roles.includes('owner') || roles.includes('admin');
+  const canOverride = isApprover;
 
   useEffect(() => {
     if (!open) return;
     form.reset();
     setPatient(initial?.patient ?? null);
-    setQuery('');
-    setResults([]);
     setProviderId(initial?.provider_id ?? providers[0]?.id ?? '');
     setDate(initial?.date ?? today());
     setStartTime(initial?.start_time ?? '');
@@ -84,16 +80,6 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     };
   }, [open, providerId, date]);
 
-  const search = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!query.trim()) return;
-    try {
-      setResults(await patientsApi.search(query.trim()));
-    } catch (err) {
-      form.setFromError(err);
-    }
-  };
-
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     form.reset();
@@ -124,8 +110,6 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     }
   };
 
-  const patientName = (p: patientsApi.Patient) => `${p.first_name} ${p.last_name}`;
-
   return (
     <Modal
       open={open}
@@ -144,39 +128,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
       <form id="book-appointment-form" onSubmit={submit} className="space-y-ds-5" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
 
-        <section className="space-y-ds-2">
-          <h3 className="text-md font-semibold text-text">{t('appointments.patient')}</h3>
-          {patient ? (
-            <div className="flex flex-wrap items-center gap-ds-2 rounded-sm border border-border bg-bg px-ds-3 py-ds-2">
-              <span className="font-medium">{patientName(patient)}</span>
-              <span className="text-sm text-text-secondary tabular-nums" dir="ltr">{patient.patient_number} · {patient.phone}</span>
-              {(patient as patientsApi.Patient & { no_show_flag?: boolean }).no_show_flag && <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>}
-              <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setPatient(null)}>{t('common.edit')}</Button>
-            </div>
-          ) : (
-            <div className="space-y-ds-2">
-              <div className="flex gap-ds-2">
-                <Input name="patient_query" type="search" aria-label={t('appointments.search_patient')} placeholder={t('patients.search_placeholder')} value={query} onChange={(e) => setQuery(e.target.value)} className="flex-1" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void search(e); } }} />
-                <Button variant="secondary" onClick={search} aria-label={t('common.search')}>
-                  <Search className="h-4 w-4" aria-hidden="true" />
-                  {t('common.search')}
-                </Button>
-              </div>
-              {results.length > 0 && (
-                <ul className="max-h-[180px] divide-y divide-border overflow-y-auto rounded-sm border border-border" role="listbox" aria-label={t('appointments.search_results')}>
-                  {results.map((p) => (
-                    <li key={p.id}>
-                      <Button variant="ghost" className="w-full justify-between rounded-none px-ds-3 py-ds-2 font-normal" onClick={() => { setPatient(p); setResults([]); }} role="option" aria-selected={false}>
-                        <span>{patientName(p)}</span>
-                        <span className="text-sm text-text-secondary tabular-nums" dir="ltr">{p.phone}</span>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </section>
+        <PatientPicker label={t('appointments.patient')} value={patient} onChange={setPatient} onError={form.setFromError} showNoShow />
 
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Select

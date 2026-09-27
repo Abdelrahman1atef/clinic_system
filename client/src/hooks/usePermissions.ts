@@ -4,6 +4,11 @@ import { useAuth } from '../context/AuthContext';
 
 export const SYSTEM_ROLE_SLUGS = ['owner', 'admin', 'doctor', 'assistant', 'receptionist', 'accountant'] as const;
 
+/** "Owner or Admin" — the approver rule shared by appointments (override), treatment plans (change
+ * control) and documents (archive anyone's upload); mirrors the server's `permissionService.isApprover`. */
+export const APPROVER_ROLES: readonly string[] = ['owner', 'admin'];
+export const isApproverRoles = (roles: readonly string[] | undefined) => !!roles?.some((r) => APPROVER_ROLES.includes(r));
+
 /** Humanises a custom-role slug ("lab_tech" → "lab tech"); system roles are translated. */
 export const roleDisplayName = (slug: string, t: (key: string) => string) =>
   (SYSTEM_ROLE_SLUGS as readonly string[]).includes(slug) ? t(`roles.system.${slug}`) : slug.replace(/_/g, ' ');
@@ -26,6 +31,18 @@ export const usePermissions = () => {
   const can = useCallback((resource: string, action: string) => permissions.has(`${resource}:${action}`), [permissions]);
   const canAny = useCallback((pairs: string[]) => pairs.some((p) => permissions.has(p)), [permissions]);
   const roleLabel = roles.map((slug) => roleDisplayName(slug, t)).join(', ');
+  const isApprover = isApproverRoles(roles);
+  const isProvider = !!user?.is_provider;
+  const scopes = user?.scopes;
+  /** 013 R6: the grant is held with full scope (not own-records / summary) — e.g. *Reopen* a visit. */
+  const canFully = useCallback(
+    (resource: string, action: string) => {
+      const key = `${resource}:${action}`;
+      if (!permissions.has(key)) return false;
+      return scopes ? scopes[key] === 'all' : isApprover;
+    },
+    [permissions, scopes, isApprover],
+  );
 
-  return { can, canAny, roles, roleLabel };
+  return { can, canAny, canFully, roles, roleLabel, isApprover, isProvider };
 };

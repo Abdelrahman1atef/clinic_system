@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { ToastProvider, useToast, MAX_TOASTS } from '../../components/ui/Toast';
+import { Modal } from '../../components/ui/Modal';
 
 const Trigger = ({ count = 1, duration }: { count?: number; duration?: number }) => {
   const { show } = useToast();
@@ -56,5 +57,31 @@ describe('toasts', () => {
     expect(screen.queryByText('msg 0')).toBeNull();
     expect(screen.queryByText('msg 1')).toBeNull();
     expect(screen.getByText('msg 6')).toBeInTheDocument();
+  });
+
+  it('renders toasts inside an open modal so they stay visible and dismissable (013 K2)', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <ToastProvider>
+        <Modal open onClose={onClose} title="Dialog">
+          <Trigger />
+        </Modal>
+      </ToastProvider>
+    );
+    fireEvent.click(screen.getByText('fire'));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toContainElement(screen.getByText('msg 0'));
+    fireEvent.click(screen.getByText('msg 0'));
+    expect(screen.queryByText('msg 0')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    rerender(
+      <ToastProvider>
+        <Modal open={false} onClose={onClose} title="Dialog">
+          <Trigger />
+        </Modal>
+      </ToastProvider>
+    );
+    expect(screen.getByRole('status').closest('dialog')).toBeNull();
   });
 });

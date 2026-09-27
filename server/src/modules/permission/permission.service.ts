@@ -47,6 +47,13 @@ export const effectivePermissions = async (userId: string): Promise<EffectivePer
 export const permissionKeys = (permissions: EffectivePermission[]) =>
   permissions.map((p) => permissionKey(p.resource, p.action)).sort();
 
+/**
+ * 013 research R6: the scope of each effective grant, keyed like `permissionKeys`. Informational for the
+ * client (e.g. hide *Reopen* for an own-records grant); the API still re-resolves grants per request.
+ */
+export const permissionScopes = (permissions: EffectivePermission[]): Record<string, PermissionScope> =>
+  Object.fromEntries(permissions.map((p) => [permissionKey(p.resource, p.action), p.scope]));
+
 export const rolesOfUser = (userId: string) => permissionRepository.findRoleSlugsOfUser(userId);
 
 /** Research R6/007 booking-override rule: "Owner or Admin" — shared by appointments and treatment plans. */

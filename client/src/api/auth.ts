@@ -12,6 +12,9 @@ export interface AuthUser {
   roles: string[];
   /** Effective grants as `resource:action` (spec §20); the API re-checks every request. */
   permissions: string[];
+  /** 013 R6: scope of each grant (`all` / `own` / `summary` / `financial`), keyed like `permissions`.
+   * Absent on sessions stored before 013 — `canFully` then falls back to the approver roles. */
+  scopes?: Record<string, string>;
 }
 
 /** Spec §6 Authentication Flow: short-lived access token + revocable refresh token. */

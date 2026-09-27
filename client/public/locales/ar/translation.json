@@ -46,13 +46,18 @@
     "reset": "إعادة تعيين",
     "clear": "مسح",
     "audit_log": "سجل التدقيق",
-    "branch_settings": "إعدادات الفرع"
+    "branch_settings": "إعدادات الفرع",
+    "unsaved_title": "المغادرة دون حفظ؟",
+    "unsaved_message": "لديك تغييرات غير محفوظة وستُفقد إذا غادرت هذه الصفحة.",
+    "stay": "البقاء",
+    "leave": "مغادرة"
   },
   "errors": {
     "something_went_wrong": "حدث خطأ ما",
     "unexpected": "حدث خطأ غير متوقع.",
     "network": "لا يمكن الوصول إلى الخادم. تحقق من اتصالك.",
-    "validation_failed": "يرجى تصحيح الحقول المحددة."
+    "validation_failed": "يرجى تصحيح الحقول المحددة.",
+    "technical_details": "التفاصيل التقنية"
   },
   "dashboard": {
     "welcome": "مرحباً بعودتك",

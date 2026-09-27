@@ -77,11 +77,13 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
   // Spec §6: role slugs travel in the token; the effective permissions let the client shape its UI
   // without a second request (the API re-resolves grants on every call — 003 research R1).
   const roles = await permissionService.rolesOfUser(user.id);
-  const permissions = permissionService.permissionKeys((await permissionService.effectivePermissions(user.id)) ?? []);
+  const effective = (await permissionService.effectivePermissions(user.id)) ?? [];
+  const permissions = permissionService.permissionKeys(effective);
+  const scopes = permissionService.permissionScopes(effective);
   const pair = await issuePair(user, roles, ctx);
 
   const { password_hash: _omitted, ...safeUser } = user;
-  return { ...pair, user: { ...safeUser, roles, permissions } };
+  return { ...pair, user: { ...safeUser, roles, permissions, scopes } };
 };
 
 /** Rotation: the presented token is consumed and a fresh pair issued (research R2). */

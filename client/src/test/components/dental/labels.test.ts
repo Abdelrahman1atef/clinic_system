@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TEETH, toothLabel } from '../../../components/dental/teeth';
+import { LABEL_MODES, TEETH, defaultChartType, parseToothLabel, toothLabel, toothNameParts } from '../../../components/dental/teeth';
 import { inRegion, selectRegion } from '../../../components/dental/geometry';
 import { adultTeeth, toothFor } from './fixtures';
 
@@ -64,5 +64,60 @@ describe('region filters (FR-028)', () => {
     const ids = selectRegion(teeth, new Set(['ur', 'anterior']));
     expect(ids).toEqual(expect.arrayContaining(['t6', 't7', 't8', 't53']));
     expect(ids).not.toContain('t54');
+  });
+});
+
+describe('parseToothLabel (013 B010-1, SC-005)', () => {
+  it('round-trips every tooth in every notation (52 × 3)', () => {
+    let cases = 0;
+    for (const mode of LABEL_MODES) {
+      for (const info of TEETH.values()) {
+        expect(parseToothLabel(toothLabel(info, mode), mode)).toBe(info.number);
+        cases += 1;
+      }
+    }
+    expect(cases).toBe(156);
+  });
+
+  it('reads the same digits as a different tooth per notation', () => {
+    expect(parseToothLabel('24', 'fdi')).toBe(12); // upper-left first premolar
+    expect(parseToothLabel('24', 'universal')).toBe(24); // lower-left central incisor
+    expect(parseToothLabel('a', 'universal')).toBe(55);
+    expect(parseToothLabel('55', 'fdi')).toBe(55);
+    expect(parseToothLabel(' ٢٤ ', 'fdi')).toBe(12);
+  });
+
+  it('accepts Palmer as quadrant + position or the bracket forms', () => {
+    expect(parseToothLabel('UL4', 'palmer')).toBe(12);
+    expect(parseToothLabel('ur e', 'palmer')).toBe(55);
+    expect(parseToothLabel('ur-6', 'palmer')).toBe(3);
+    expect(parseToothLabel('6┘', 'palmer')).toBe(3);
+    expect(parseToothLabel('┌6', 'palmer')).toBe(19);
+  });
+
+  it('refuses what is not a tooth in that notation', () => {
+    expect(parseToothLabel('19', 'fdi')).toBeNull();
+    expect(parseToothLabel('F', 'fdi')).toBeNull();
+    expect(parseToothLabel('33', 'universal')).toBeNull();
+    expect(parseToothLabel('55', 'universal')).toBeNull();
+    expect(parseToothLabel('UR9', 'palmer')).toBeNull();
+    expect(parseToothLabel('URF', 'palmer')).toBeNull();
+    expect(parseToothLabel('', 'fdi')).toBeNull();
+  });
+
+  it('names the tooth by quadrant and kind', () => {
+    expect(toothNameParts(12)).toEqual({ quadrant: 'ul', kind: 'first_premolar', primary: false });
+    expect(toothNameParts(3)).toEqual({ quadrant: 'ur', kind: 'first_molar', primary: false });
+    expect(toothNameParts(55)).toEqual({ quadrant: 'ur', kind: 'second_molar', primary: true });
+    expect(toothNameParts(99)).toBeNull();
+  });
+});
+
+describe('defaultChartType (013 B010-3, mirrors §10 rule 2)', () => {
+  it('is adult without a date of birth or from the 12th birthday', () => {
+    expect(defaultChartType(null, '2026-09-27')).toBe('adult');
+    expect(defaultChartType('2014-09-27', '2026-09-27')).toBe('adult');
+    expect(defaultChartType('2014-09-28', '2026-09-27')).toBe('child');
+    expect(defaultChartType('2021-01-01T00:00:00.000Z', '2026-09-27')).toBe('child');
   });
 });

@@ -25,7 +25,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
 
 ## Phase 1: Setup
 
-- [ ] T001 Record the dev-DB baseline for the migration rehearsal (`SELECT count(*) FROM patients`, `SELECT count(*) FROM branches`) in `specs/013-audit-bug-fixes/quickstart.md` notes (scratch, not committed), and confirm `docker compose` Postgres (5433) and Redis are up.
+- [X] T001 Record the dev-DB baseline for the migration rehearsal (`SELECT count(*) FROM patients`, `SELECT count(*) FROM branches`) in `specs/013-audit-bug-fixes/quickstart.md` notes (scratch, not committed), and confirm `docker compose` Postgres (5433) and Redis are up.
 
 ---
 
@@ -33,42 +33,42 @@ only a browser can show it. Write each story's tests first and make sure they fa
 
 **Purpose**: the shared pieces from research R1–R7 and R10. The story phases depend on them.
 
-- [ ] T002 [P] Create `client/src/utils/date.ts` with `localToday(now = new Date())`, which returns YYYY-MM-DD from the local getters, and `addDays(date, n)`, which does UTC arithmetic on YYYY-MM-DD. Add `client/src/test/utils/date.test.ts` covering local 2026-09-28 00:30 → `'2026-09-28'`, month/year rollover, and negative days. (R7)
-- [ ] T003 [P] Add `readonly details?: unknown` to `ApiError` in `client/src/api/client.ts` as the 4th constructor argument. The response interceptor passes `body?.error` when it is not a field-error array. Extend `makeApiError(status, msg, fieldErrors?, details?)` in `client/src/test/mocks/api.ts`. Add a case to `client/src/test/api/client.test.ts`: an object `error` body is kept as `details`, and `fieldErrors` is `{}`. (R5)
-- [ ] T004 Server scopes: add `permissionScopes(effective)` to `server/src/modules/permission/permission.service.ts`, returning a `Record<"resource:action", scope>`. In `server/src/modules/auth/auth.service.ts` login, return `user.scopes` built from the same effective grants as `permissions`. Add a test in `server/tests/rbac/middleware.test.ts`: a doctor's login has `scopes['encounters:update'] === 'own'` and an owner's is `'all'`. (R6)
-- [ ] T005 Client permissions: add `scopes?: Record<string, string>` to `AuthUser` in `client/src/api/auth.ts`. Extend `client/src/hooks/usePermissions.ts` to return:
+- [X] T002 [P] Create `client/src/utils/date.ts` with `localToday(now = new Date())`, which returns YYYY-MM-DD from the local getters, and `addDays(date, n)`, which does UTC arithmetic on YYYY-MM-DD. Add `client/src/test/utils/date.test.ts` covering local 2026-09-28 00:30 → `'2026-09-28'`, month/year rollover, and negative days. (R7)
+- [X] T003 [P] Add `readonly details?: unknown` to `ApiError` in `client/src/api/client.ts` as the 4th constructor argument. The response interceptor passes `body?.error` when it is not a field-error array. Extend `makeApiError(status, msg, fieldErrors?, details?)` in `client/src/test/mocks/api.ts`. Add a case to `client/src/test/api/client.test.ts`: an object `error` body is kept as `details`, and `fieldErrors` is `{}`. (R5)
+- [X] T004 Server scopes: add `permissionScopes(effective)` to `server/src/modules/permission/permission.service.ts`, returning a `Record<"resource:action", scope>`. In `server/src/modules/auth/auth.service.ts` login, return `user.scopes` built from the same effective grants as `permissions`. Add a test in `server/tests/rbac/middleware.test.ts`: a doctor's login has `scopes['encounters:update'] === 'own'` and an owner's is `'all'`. (R6)
+- [X] T005 Client permissions: add `scopes?: Record<string, string>` to `AuthUser` in `client/src/api/auth.ts`. Extend `client/src/hooks/usePermissions.ts` to return:
   - `isProvider` (`!!user.is_provider`)
   - `isApprover` (roles include owner or admin)
   - `canFully(resource, action)`: `can(...) && (user.scopes ? user.scopes[key] === 'all' : isApprover)`
   - Replace the local `APPROVER_ROLES` copies in `client/src/pages/TreatmentPlan.tsx:20` and `client/src/components/documents/documents.ts:11` with the hook or a shared constant.
   - Add `scopes` to `adminUser`/`doctorUser` in `client/src/test/mocks/api.ts`, plus a `ownerNonProvider` fixture.
   - Add cases to `client/src/test/hooks/usePermissions.test.tsx`, including the fallback when there are no scopes. (R6)
-- [ ] T006 Toast top layer:
+- [X] T006 Toast top layer:
   - Create `client/src/components/ui/topLayer.ts`, a module store with `pushLayer(el)` that returns an unregister function, and `useTopLayerHost()` built on `useSyncExternalStore`.
   - `client/src/components/ui/Modal.tsx`: register the dialog element while it is open.
   - `client/src/components/ui/Toast.tsx`: `ToastProvider` renders the region through `createPortal(region, host)` when a host exists.
   - Add to `client/src/test/ui/Toast.test.tsx`: a toast raised inside an open Modal is inside the dialog, can be dismissed, and does not close the Modal. After the Modal closes it renders outside any dialog. (R4, K2)
-- [ ] T007 Crash screen:
+- [X] T007 Crash screen:
   - Refactor `client/src/components/ErrorBoundary.tsx` to export `CrashScreen({ error })`, built on `Card` with token classes (`bg-bg`, `bg-surface`, `shadow-md`, `p-ds-*`). It shows the translated `fallbackMessage` in the `Alert` and puts the raw `error.message` in a collapsed `<details>` labelled `errors.technical_details`.
   - Add `RouteCrashScreen`, which reads `useRouteError()`.
   - Add the `errors.technical_details` key (en "Technical details", ar "التفاصيل التقنية").
   - Rewrite `client/src/test/components/ErrorBoundary.test.tsx`: in Arabic the alert has the Arabic message and not the raw text, and the raw text sits inside a closed `<details>`. (R2, B001-1, B001-3)
-- [ ] T008 Data router (depends on T007):
+- [X] T008 Data router (depends on T007):
   - `client/src/App.tsx`: replace `<BrowserRouter><AppRoutes/></BrowserRouter>` with `createBrowserRouter([{ path: '*', element: <AppRoutes />, errorElement: <RouteCrashScreen /> }])` and `<RouterProvider>`, inside `AuthProvider` and `ToastProvider`.
   - `client/src/test/render.tsx`: `renderPage` builds `createMemoryRouter([{ path: '*', element: <Routes><Route path={path} element={ui}/>{extraRoutes}</Routes> }], { initialEntries: [route or {pathname, state}] })` with `<RouterProvider>`, and gains a `state?: unknown` option.
   - Run `cd client; npm test`: every existing suite must stay green. (R1)
-- [ ] T009 Unsaved-changes guard (depends on T008):
+- [X] T009 Unsaved-changes guard (depends on T008):
   - Create `client/src/hooks/useUnsavedChangesGuard.ts(when, bypassRef?)`. While `when` is true it adds a `beforeunload` listener and a `useBlocker` predicate: `when && !bypassRef?.current && next.pathname !== current.pathname && next.pathname !== '/login'`.
   - Create `client/src/components/UnsavedChangesPrompt.tsx({ when, bypassRef?, title?, message? })`, a `Modal` with **Stay** (`blocker.reset`) and **Leave** (`blocker.proceed`).
   - Add keys `common.unsaved_title` ("Leave without saving?" / "المغادرة دون حفظ؟"), `common.unsaved_message`, `common.stay` ("Stay" / "البقاء") and `common.leave` ("Leave" / "مغادرة").
   - Add `client/src/test/components/UnsavedChangesPrompt.test.tsx`: navigating away while dirty shows the prompt; Stay keeps the page; Leave navigates; `/login` is never blocked; `beforeunload` is `defaultPrevented`. (R1)
-- [ ] T010 [P] Shared patient picker:
+- [X] T010 [P] Shared patient picker:
   - Create `client/src/components/patients/PatientPicker.tsx({ value, onChange, label, onError? })`, extracted from `client/src/components/appointments/BookAppointmentDialog.tsx:147-178`: `patientsApi.search` → Input + Search Button → `role="listbox"` results → selected chip with *Change*.
   - Refactor `BookAppointmentDialog.tsx` and `client/src/pages/Waitlist.tsx` (~199-223) to use it.
   - Existing `Appointments.test.tsx` and `Waitlist.test.tsx` must stay green.
   - Add `client/src/test/components/patients/PatientPicker.test.tsx`. (R10)
-- [ ] T011 [P] Client appointment transitions: add `APPOINTMENT_TRANSITIONS` (the v1.5 table from `data-model.md`, where `scheduled` → confirmed, **checked_in**, cancelled, no_show) and `canTransition(from, to)` to `client/src/api/appointments.ts`. Add a unit test in `client/src/test/api/appointments.test.ts`. (R15)
-- [ ] T012 [P] Tooth notation core:
+- [X] T011 [P] Client appointment transitions: add `APPOINTMENT_TRANSITIONS` (the v1.5 table from `data-model.md`, where `scheduled` → confirmed, **checked_in**, cancelled, no_show) and `canTransition(from, to)` to `client/src/api/appointments.ts`. Add a unit test in `client/src/test/api/appointments.test.ts`. (R15)
+- [X] T012 [P] Tooth notation core:
   - Extend `client/src/components/dental/teeth.ts` with:
     - `parseToothLabel(raw, mode)`. It accepts:
       - Universal: `1–32` and `A–T`.
@@ -82,7 +82,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
     - FDI `'24'` → 12, Universal `'24'` → 24, Universal `'a'` → 55, Palmer `'UL4'` → 12, `'ur e'` → 55, FDI `'٢٤'` → 12.
     - Rejects FDI `'19'`, Universal `'33'`/`'55'` and Palmer `'UR9'`.
     - `defaultChartType` at the 12th birthday. (R8, SC-005)
-- [ ] T013 Tooth label mode hook (depends on T012):
+- [X] T013 Tooth label mode hook (depends on T012):
   - Create `client/src/hooks/useToothLabelMode.ts`, which returns `[mode, setMode]`. It uses `useSyncExternalStore` over localStorage `dental.labelMode` (valid values universal|fdi|palmer, default `universal`) plus a same-tab `dental:label-mode` window event and the cross-tab `storage` event. If localStorage throws, it falls back to a module variable.
   - Replace `readLabelMode`/`writeLabelMode` and the local state in `client/src/components/dental/DentalChartSection.tsx:27-47,81,145-148` with the hook.
   - Add `client/src/test/hooks/useToothLabelMode.test.tsx`: two components stay in sync after `setMode`.

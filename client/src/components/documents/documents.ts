@@ -1,4 +1,5 @@
 import type { AuthUser } from '../../api/auth';
+import { isApproverRoles } from '../../hooks/usePermissions';
 import type { DocumentCategory, DocumentDto } from '../../api/documents';
 
 /** Contract: contracts/ui.md § Permission helpers — client mirror of the server's rules (display only). */
@@ -8,10 +9,8 @@ export const TOOTH_CATEGORIES: DocumentCategory[] = ['xray', 'photo'];
 export const isPreviewable = (mime: string): boolean =>
   mime === 'image/jpeg' || mime === 'image/png' || mime === 'application/pdf';
 
-const APPROVER_ROLES = ['owner', 'admin'];
-
 export const canSeePrivate = (user: AuthUser | null | undefined): boolean =>
-  !!user && (!!user.is_provider || user.roles.some((r) => APPROVER_ROLES.includes(r)));
+  !!user && (!!user.is_provider || isApproverRoles(user.roles));
 
 export const canArchive = (
   user: AuthUser | null | undefined,
@@ -21,7 +20,7 @@ export const canArchive = (
   if (!user) return false;
   const canEdit = can('documents', 'read') && can('documents', 'upload');
   if (!canEdit) return false;
-  return doc.uploaded_by === user.id || user.roles.some((r) => APPROVER_ROLES.includes(r));
+  return doc.uploaded_by === user.id || isApproverRoles(user.roles);
 };
 
 export const formatSize = (bytes: number, locale: string): string => {
