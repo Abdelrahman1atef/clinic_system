@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UserPlus } from 'lucide-react';
+import { CalendarPlus, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
+import { usePermissions } from '../hooks/usePermissions';
 import * as patientsApi from '../api/patients';
 import { Alert, Badge, Button, Card, PageHeader } from '../components/ui';
 import PatientForm from '../components/patients/PatientForm';
@@ -15,6 +16,8 @@ export default function AddPatient() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const { can } = usePermissions();
+  const canBook = can('appointments', 'create');
   const [duplicates, setDuplicates] = useState<patientsApi.DuplicateMatch[]>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -44,6 +47,14 @@ export default function AddPatient() {
     navigate(`/patients/${patient.id}`);
   };
 
+  // 014 P1 (S008-1 / S008-3): straight into the booking dialog — for the new patient, or for an existing match.
+  const book = (patient: Pick<patientsApi.Patient, 'id' | 'patient_number' | 'first_name' | 'last_name' | 'phone'>) =>
+    navigate('/appointments', { state: { bookPatient: patient } });
+
+  const submitAndBook = async (values: PatientFormValues) => {
+    book(await patientsApi.create(toCreateInput(values, user?.branch_id ?? '')));
+  };
+
   const duplicateWarning =
     duplicates.length > 0 ? (
       <Alert variant="warning">
@@ -60,6 +71,12 @@ export default function AddPatient() {
                 <Badge variant="warning" className="ms-ds-1">
                   {t(`patients.status_${d.status}`)}
                 </Badge>
+              )}
+              {canBook && (
+                <Button variant="ghost" size="sm" className="ms-ds-2" onClick={() => book(d)}>
+                  <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                  {t('add_patient.book_for_patient')}
+                </Button>
               )}
             </li>
           ))}
@@ -80,7 +97,14 @@ export default function AddPatient() {
       />
 
       <Card>
-        <PatientForm initialValues={EMPTY_PATIENT_FORM} submitLabel={t('add_patient.submit')} onSubmit={submit} onValuesChange={onValuesChange} notice={duplicateWarning} />
+        <PatientForm
+          initialValues={EMPTY_PATIENT_FORM}
+          submitLabel={t('add_patient.submit')}
+          onSubmit={submit}
+          secondarySubmit={canBook ? { label: t('add_patient.register_and_book'), onSubmit: submitAndBook } : undefined}
+          onValuesChange={onValuesChange}
+          notice={duplicateWarning}
+        />
       </Card>
     </div>
   );

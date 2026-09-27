@@ -68,7 +68,8 @@
     "new_patients": "المرضى الجدد",
     "checked_in": "تم تسجيل الوصول",
     "today_revenue": "إيرادات اليوم",
-    "placeholder_hint": "يتوفر عند إطلاق الوحدة"
+    "placeholder_hint": "يتوفر عند إطلاق الوحدة",
+    "new_patient": "مريض جديد"
   },
   "organization": {
     "title": "إعدادات المؤسسة",
@@ -152,7 +153,13 @@
     "open": "فتح",
     "edit_patient": "تعديل بيانات المريض",
     "walk_in_visit": "زيارة بدون موعد",
-    "todays_appointment": "{{status}} {{time}} · {{provider}}"
+    "todays_appointment": "{{status}} {{time}} · {{provider}}",
+    "sections": "أقسام الملف",
+    "section_overview": "نظرة عامة",
+    "section_plans": "الخطط",
+    "section_chart": "المخطط",
+    "section_documents": "المستندات",
+    "section_timeline": "السجل الزمني"
   },
   "appointments": {
     "title": "المواعيد",
@@ -342,7 +349,9 @@
     "current_medications": "الأدوية الحالية",
     "tags": "الوسوم",
     "list_hint": "مفصولة بفواصل",
-    "gender_unspecified": "غير محدد"
+    "gender_unspecified": "غير محدد",
+    "register_and_book": "تسجيل وحجز موعد",
+    "book_for_patient": "حجز موعد لهذا المريض"
   },
   "nav": {
     "main": "الرئيسية",
@@ -1193,5 +1202,11 @@
     "title": "تعديل بيانات المريض",
     "submit": "حفظ التغييرات",
     "saved": "تم تحديث بيانات المريض"
+  },
+  "header_search": {
+    "label": "البحث عن مريض",
+    "placeholder": "ابحث عن مريض بالاسم أو الرقم أو الهاتف",
+    "results": "المرضى المطابقون",
+    "none": "لا يوجد مرضى مطابقون"
   }
 }

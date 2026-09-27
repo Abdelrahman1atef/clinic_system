@@ -68,7 +68,8 @@
     "new_patients": "New Patients",
     "checked_in": "Checked-in",
     "today_revenue": "Today's Revenue",
-    "placeholder_hint": "Available once the module ships"
+    "placeholder_hint": "Available once the module ships",
+    "new_patient": "New patient"
   },
   "organization": {
     "title": "Organization Settings",
@@ -152,7 +153,13 @@
     "open": "Open",
     "edit_patient": "Edit patient",
     "walk_in_visit": "Walk-in visit",
-    "todays_appointment": "{{status}} {{time}} · {{provider}}"
+    "todays_appointment": "{{status}} {{time}} · {{provider}}",
+    "sections": "Profile sections",
+    "section_overview": "Overview",
+    "section_plans": "Plans",
+    "section_chart": "Chart",
+    "section_documents": "Documents",
+    "section_timeline": "Timeline"
   },
   "appointments": {
     "title": "Appointments",
@@ -342,7 +349,9 @@
     "current_medications": "Current medications",
     "tags": "Tags",
     "list_hint": "Comma-separated",
-    "gender_unspecified": "Not specified"
+    "gender_unspecified": "Not specified",
+    "register_and_book": "Register and book",
+    "book_for_patient": "Book for this patient"
   },
   "nav": {
     "main": "Main",
@@ -1193,5 +1202,11 @@
     "title": "Edit patient",
     "submit": "Save changes",
     "saved": "Patient details updated"
+  },
+  "header_search": {
+    "label": "Find a patient",
+    "placeholder": "Find a patient by name, number or phone",
+    "results": "Matching patients",
+    "none": "No patients found"
   }
 }

@@ -106,9 +106,12 @@ describe('<PatientProfile>', () => {
     vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
     await screen.findByText('Sara Ali');
-    const select = await screen.findByLabelText('Filter by type');
-    await userEvent.selectOptions(select, 'appointment');
+    // 014 P2 (S008-7): one click on a type chip.
+    const group = await screen.findByRole('radiogroup', { name: 'Filter by type' });
+    await userEvent.click(within(group).getByRole('radio', { name: 'Appointments' }));
     expect(patientsApi.timeline).toHaveBeenCalledWith('p1', { types: ['appointment'] });
+    await userEvent.click(within(group).getByRole('radio', { name: 'All types' }));
+    expect(patientsApi.timeline).toHaveBeenLastCalledWith('p1', {});
   });
 
   it('shows the dental chart empty state with an Initialise chart button for a writer', async () => {
@@ -263,7 +266,7 @@ describe('<PatientProfile>', () => {
 
     await screen.findByText('Document uploaded: X-ray scan');
     expect(screen.getAllByText('X-ray').length).toBeGreaterThan(0);
-    expect(screen.getByRole('option', { name: 'Document' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Document' })).toBeInTheDocument();
     await userEvent.click(screen.getByText('Open'));
     await screen.findByText('X-ray scan');
     expect(documentsApi.get).toHaveBeenCalledWith('d1');
@@ -400,5 +403,35 @@ describe('<PatientProfile>', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'Archive' }).at(-1)!);
     await waitFor(() => expect(vi.mocked(documentsApi.list).mock.calls.length).toBeGreaterThan(listCalls));
     await waitFor(() => expect(vi.mocked(patientsApi.timeline).mock.calls.length).toBeGreaterThan(timelineCalls));
+  });
+
+  // ---- 014 US1 ------------------------------------------------------------------------------------
+  it('shows a section bar with only the sections the user may see (S008-9)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: { ...adminUser, permissions: ['patients:read', 'appointments:read'] } });
+    const bar = await screen.findByRole('navigation', { name: 'Profile sections' });
+    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Overview', 'Timeline']);
+  });
+
+  it('jumps to a section from the bar (S008-9)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    const bar = await screen.findByRole('navigation', { name: 'Profile sections' });
+    await userEvent.click(within(bar).getByRole('button', { name: 'Documents' }));
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(document.getElementById('documents'));
+    expect(within(bar).getByRole('button', { name: 'Documents' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('keeps the billing placeholders off the first row and shows the last visit in the info card (S008-9)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue({ ...BASE_PATIENT, last_visit_date: '2026-09-01T00:00:00.000Z' });
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await screen.findByText('Sara Ali');
+    const billed = screen.getByText('Total billed');
+    const timelineHeading = screen.getByText('Patient Timeline');
+    expect(timelineHeading.compareDocumentPosition(billed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('01/09/2026')).toBeInTheDocument();
   });
 });

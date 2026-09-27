@@ -17,6 +17,7 @@ import { PatientPlansSection } from '../components/treatment-plans/PatientPlansS
 import { PatientDocumentsSection } from '../components/documents/PatientDocumentsSection';
 import { DocumentViewer } from '../components/documents/DocumentViewer';
 import { DocumentsRefreshContext } from '../components/documents/documents-refresh';
+import ProfileSectionBar, { type ProfileSection } from '../components/patients/ProfileSectionBar';
 import {
   Alert,
   Avatar,
@@ -26,7 +27,7 @@ import {
   DetailRow,
   EmptyState,
   PageHeader,
-  Select,
+  SegmentedControl,
   Skeleton,
   StatCard,
   StatsGrid,
@@ -157,6 +158,18 @@ export default function PatientProfile() {
     loadTimeline(value || undefined);
   };
 
+  // 014 R3 (S008-9): the section bar lists the sections this user may see, in page order.
+  const sections = useMemo<ProfileSection[]>(() => {
+    const list: ProfileSection[] = [
+      { id: 'overview', label: t('patient_profile.section_overview') },
+      { id: 'timeline', label: t('patient_profile.section_timeline') },
+    ];
+    if (can('treatment_plans', 'read')) list.push({ id: 'plans', label: t('patient_profile.section_plans') });
+    if (can('dental_chart', 'read')) list.push({ id: 'chart', label: t('patient_profile.section_chart') });
+    if (can('documents', 'read') || can('documents', 'upload')) list.push({ id: 'documents', label: t('patient_profile.section_documents') });
+    return list;
+  }, [t, can]);
+
   const alerts = useMemo(() => {
     if (!patient) return [];
     const list: { key: string; icon: ReactNode; items?: string[] }[] = [];
@@ -187,6 +200,9 @@ export default function PatientProfile() {
     <div>
       <PageHeader title={fullName} icon={<User />} actions={<Badge variant="primary" size="lg">{patient.patient_number}</Badge>} />
 
+      <ProfileSectionBar sections={sections} />
+
+      <div id="overview" className="scroll-mt-[72px]">
       {patient.no_show_flag && (
         <Alert variant="warning" className="mb-ds-5">
           {t('patient_profile.no_show_warning')}
@@ -199,17 +215,6 @@ export default function PatientProfile() {
           {alert.items?.join(', ')}
         </Alert>
       ))}
-
-      <StatsGrid className="md:grid-cols-4">
-        <StatCard label={t('patient_profile.total_billed')} value={balance ? money(balance.total_billed) : '—'} icon={<Wallet />} />
-        <StatCard label={t('patient_profile.total_paid')} value={balance ? money(balance.total_paid) : '—'} icon={<Wallet />} iconVariant="green" />
-        <StatCard label={t('patient_profile.outstanding')} value={balance ? money(balance.outstanding) : '—'} icon={<Wallet />} iconVariant="amber" />
-        <StatCard
-          label={t('patient_profile.last_visit')}
-          value={patient.last_visit_date ? dateFmt(patient.last_visit_date) : t('patient_profile.na')}
-          icon={<Calendar />}
-        />
-      </StatsGrid>
 
       <div className="grid gap-ds-6 md:grid-cols-3">
         <div className="space-y-ds-5 md:col-span-1">
@@ -226,6 +231,12 @@ export default function PatientProfile() {
               label={t('add_patient.dob')}
               icon={<Calendar />}
               value={patient.date_of_birth ? dateFmt(patient.date_of_birth) : t('patient_profile.na')}
+              full
+            />
+            <DetailRow
+              label={t('patient_profile.last_visit')}
+              icon={<Calendar />}
+              value={patient.last_visit_date ? dateFmt(patient.last_visit_date) : t('patient_profile.na')}
               full
             />
             <DetailRow
@@ -306,22 +317,22 @@ export default function PatientProfile() {
           </DetailCard>
         </div>
 
-        <div className="md:col-span-2">
-          <DetailCard
-            title={t('patient_profile.timeline')}
-            actions={
-              <Select
+        <div id="timeline" className="scroll-mt-[72px] md:col-span-2">
+          <DetailCard title={t('patient_profile.timeline')}>
+            {/* 014 P2 (S008-7): the type filter is one click. */}
+            <div className="md:col-span-2">
+              <SegmentedControl
                 name="timeline_type"
                 aria-label={t('patient_profile.filter_type')}
+                wrap
                 value={typeFilter}
-                onChange={(e) => handleTypeChange(e.target.value)}
+                onChange={(value) => handleTypeChange(value ?? '')}
                 options={[
                   { value: '', label: t('patient_profile.all_types') },
                   ...(timeline?.types ?? []).map((type) => ({ value: type, label: t(`patient_profile.type_${type}`, { defaultValue: type }) })),
                 ]}
               />
-            }
-          >
+            </div>
             <div className="md:col-span-2">
               {!timeline?.items.length ? (
                 <EmptyState icon={<Calendar />} title={t('patient_profile.no_timeline')} className="py-ds-6" />
@@ -359,24 +370,32 @@ export default function PatientProfile() {
           </DetailCard>
         </div>
       </div>
+      </div>
 
       {can('treatment_plans', 'read') && (
-        <div className="mt-ds-6">
+        <div id="plans" className="mt-ds-6 scroll-mt-[72px]">
           <PatientPlansSection patientId={patient.id} onNewPlan={() => setPlanDialogOpen(true)} />
         </div>
       )}
 
       {can('dental_chart', 'read') && (
-        <div className="mt-ds-6">
+        <div id="chart" className="mt-ds-6 scroll-mt-[72px]">
           <DentalChartSection patientId={patient.id} allowPlan patientDateOfBirth={patient.date_of_birth} />
         </div>
       )}
 
       {(can('documents', 'read') || can('documents', 'upload')) && (
-        <div className="mt-ds-6">
+        <div id="documents" className="mt-ds-6 scroll-mt-[72px]">
           <PatientDocumentsSection patientId={patient.id} />
         </div>
       )}
+
+      {/* 014 R3: billing placeholders leave the first row until billing (016) fills them. */}
+      <StatsGrid className="mt-ds-6 md:grid-cols-3 xl:grid-cols-3">
+        <StatCard label={t('patient_profile.total_billed')} value={balance ? money(balance.total_billed) : '—'} icon={<Wallet />} />
+        <StatCard label={t('patient_profile.total_paid')} value={balance ? money(balance.total_paid) : '—'} icon={<Wallet />} iconVariant="green" />
+        <StatCard label={t('patient_profile.outstanding')} value={balance ? money(balance.outstanding) : '—'} icon={<Wallet />} iconVariant="amber" />
+      </StatsGrid>
 
       <DocumentViewer
         documentId={documentViewerId}
