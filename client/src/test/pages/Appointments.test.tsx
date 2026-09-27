@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Appointments from '../../pages/Appointments';
 import * as appointmentsApi from '../../api/appointments';
@@ -237,5 +237,44 @@ describe('<Appointments>', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByRole('button', { name: 'Start visit' })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Start' })).toBeInTheDocument();
+  });
+
+  // ---- 013 US6 ------------------------------------------------------------------------------------
+  it('lists appointments with filters and opens one from its row (B007-3)', async () => {
+    vi.mocked(appointmentsApi.list).mockReset().mockResolvedValue({ items: [a1, a2], total: 2, skip: 0, take: 20 });
+    vi.mocked(patientsApi.search).mockResolvedValue([{ id: 'p9', patient_number: 'P-00009', first_name: 'Nour', last_name: 'Said', phone: '+966500000009', status: 'active' }]);
+    renderAppointments();
+    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await userEvent.selectOptions(screen.getByLabelText('View'), 'list');
+    await waitFor(() => expect(appointmentsApi.list).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 20, from: expect.any(String), to: expect.any(String) })));
+    expect(await screen.findByText('Bilal Hasan')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search patient' }), 'Nour{enter}');
+    await userEvent.click(await screen.findByRole('option', { name: /Nour Said/ }));
+    await waitFor(() => expect(appointmentsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ patient_id: 'p9', skip: 0 })));
+
+    await userEvent.click(screen.getByRole('button', { name: 'APT-00001' }));
+    expect(await screen.findByRole('dialog', { name: 'APT-00001 · Sara Ali' })).toBeInTheDocument();
+  });
+
+  it('keeps the doctor list to their own appointments, with no doctor filter (B007-3)', async () => {
+    vi.mocked(appointmentsApi.list).mockReset().mockResolvedValue({ items: [a1], total: 1, skip: 0, take: 20 });
+    renderAppointments(doctorUser);
+    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await userEvent.selectOptions(screen.getByLabelText('View'), 'list');
+    await waitFor(() => expect(appointmentsApi.list).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2' })));
+    expect(screen.queryByLabelText('Provider')).toBeNull();
+  });
+
+  it('opens My schedule for a provider and hides it from the front desk (B007-4)', async () => {
+    vi.mocked(providersApi.getSchedule).mockReset().mockResolvedValue([]);
+    renderAppointments(doctorUser);
+    await userEvent.click(await screen.findByRole('button', { name: 'My schedule' }));
+    await waitFor(() => expect(providersApi.getSchedule).toHaveBeenCalledWith('u2'));
+    expect(await screen.findByRole('dialog', { name: /Dina Doctor/ })).toBeInTheDocument();
+    cleanup();
+    renderAppointments({ ...doctorUser, is_provider: false, roles: ['receptionist'] });
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('button', { name: 'My schedule' })).toBeNull();
   });
 });

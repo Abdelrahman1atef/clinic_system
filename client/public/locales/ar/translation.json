@@ -221,7 +221,8 @@
     },
     "views": {
       "day": "يوم",
-      "week": "أسبوع"
+      "week": "أسبوع",
+      "list": "قائمة"
     },
     "actions": {
       "confirm": "تأكيد",
@@ -233,7 +234,13 @@
       "reschedule": "إعادة جدولة",
       "rebook": "إعادة الحجز",
       "start_visit": "بدء الزيارة"
-    }
+    },
+    "from": "من",
+    "to": "إلى",
+    "all_rooms": "كل الغرف",
+    "all_statuses": "كل الحالات",
+    "number": "الرقم",
+    "my_schedule": "جدولي"
   },
   "users": {
     "title": "إدارة المستخدمين",

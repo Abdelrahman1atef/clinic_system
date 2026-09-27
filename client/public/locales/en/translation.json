@@ -221,7 +221,8 @@
     },
     "views": {
       "day": "Day",
-      "week": "Week"
+      "week": "Week",
+      "list": "List"
     },
     "actions": {
       "confirm": "Confirm",
@@ -233,7 +234,13 @@
       "reschedule": "Reschedule",
       "rebook": "Re-book",
       "start_visit": "Start visit"
-    }
+    },
+    "from": "From",
+    "to": "To",
+    "all_rooms": "All rooms",
+    "all_statuses": "All statuses",
+    "number": "Number",
+    "my_schedule": "My schedule"
   },
   "users": {
     "title": "Users Management",

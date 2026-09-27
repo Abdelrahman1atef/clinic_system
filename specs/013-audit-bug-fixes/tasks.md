@@ -375,7 +375,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
 
 **Independent test**: [spec US6](./spec.md); quickstart step 9.
 
-- [ ] T058 [P] [US6] Tests first, in `client/src/test/pages/Appointments.test.tsx`:
+- [X] T058 [P] [US6] Tests first, in `client/src/test/pages/Appointments.test.tsx`:
   - Mock `appointmentsApi.list` → `{ items, total, skip, take }`.
   - Switch View to *List* → `list` is called with from/to/skip/take.
   - Pick a patient via the picker → `patient_id` is sent.
@@ -383,7 +383,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - As a doctor: no provider filter, and `provider_id: 'u2'` is sent.
   - *My schedule* for the doctor opens the schedule dialog, and `getSchedule('u2')` is called. The receptionist doesn't see it.
   - (B007-3, B007-4)
-- [ ] T059 [US6] Create `client/src/components/appointments/AppointmentList.tsx`, following the `pages/Encounters.tsx` pattern: `FilterBar`, then `TableCard`/`Table`, then `Pagination` (TAKE 20).
+- [X] T059 [US6] Create `client/src/components/appointments/AppointmentList.tsx`, following the `pages/Encounters.tsx` pattern: `FilterBar`, then `TableCard`/`Table`, then `Pagination` (TAKE 20).
   - Filters:
     - from/to `Input type=date` (default the current date to +6 days)
     - provider `Select` (hidden for provider-only users, who send `user.id`)
@@ -394,7 +394,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - Columns: number, date, time, patient (Arabic-aware), provider (`providerName`), room, type, status (`Badge` with `STATUS_VARIANT`). The number button calls `onSelect`.
   - A `reloadKey` prop triggers a reload.
   - (B007-3)
-- [ ] T060 [US6] In `client/src/pages/Appointments.tsx`:
+- [X] T060 [US6] In `client/src/pages/Appointments.tsx`:
   - The view select gains `list` (`appointments.views.list`). In list view the calendar load is skipped, the date arrows and group-by are hidden, and `AppointmentList` is rendered. It opens the existing `AppointmentDialog`, and `onChanged` bumps its `reloadKey`.
   - Add a *My schedule* header button when `isProvider`. It opens `ProviderScheduleDialog` with `provider={user}`, and `onSaved` toasts `schedule.saved` and reloads.
   - New keys:
