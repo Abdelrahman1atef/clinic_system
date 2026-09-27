@@ -106,3 +106,24 @@ describe('<Login> after a reset', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });
 });
+
+describe('language toggle on the password screens (013 B002-1)', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+  });
+
+  it('is on the forgot-password page', () => {
+    renderAnonymous(<ForgotPassword />, '/forgot-password');
+    expect(screen.getByRole('button', { name: 'Language' })).toHaveTextContent('العربية');
+  });
+
+  it('is on the reset-password page and switches it to Arabic', async () => {
+    renderAnonymous(<ResetPassword />, '/reset-password?token=abc');
+    await userEvent.click(screen.getByRole('button', { name: 'Language' }));
+    try {
+      expect(await screen.findByRole('heading', { name: 'اختر كلمة مرور جديدة' })).toBeInTheDocument();
+    } finally {
+      await switchLanguage('en');
+    }
+  });
+});

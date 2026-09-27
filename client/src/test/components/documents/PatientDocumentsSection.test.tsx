@@ -120,4 +120,13 @@ describe('<PatientDocumentsSection>', () => {
     const { container } = renderPage(<PatientDocumentsSection patientId="p1" />, { user: noDocsUser });
     expect(container.querySelector('section')).toBeNull();
   });
+
+  it('shows the Type and Teeth columns, teeth in the given notation (013 B012-3)', async () => {
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [doc({ mime_type: 'application/pdf', tooth_numbers: [3, 14], category: 'xray' })], total: 1, skip: 0, take: 20 });
+    renderPage(<PatientDocumentsSection patientId="p1" labelMode="fdi" />, { user: adminUser });
+    expect(await screen.findByRole('columnheader', { name: 'Type' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Teeth' })).toBeInTheDocument();
+    expect(screen.getByText('PDF')).toBeInTheDocument();
+    expect(screen.getByText('16, 26')).toBeInTheDocument();
+  });
 });

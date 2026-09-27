@@ -23,6 +23,8 @@ export interface AuditedResource {
   readSubs?: string[];
   /** 012-documents research R9: DELETE on this resource archives (soft-deletes); take a before-snapshot and diff. */
   softDelete?: boolean;
+  /** 013 K1: collection sub-paths that are reads sent as POST (e.g. `POST /patients/search`) — never recorded. */
+  unaudited?: string[];
 }
 
 export const AUDITED_RESOURCES: readonly AuditedResource[] = [
@@ -42,7 +44,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     include: { role_permissions: { select: { scope: true, permission: { select: { resource: true, action: true } } } } },
     sensitiveRead: false,
   },
-  { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true },
+  { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true, unaudited: ['search'] },
   { route: 'rooms', entityType: 'room', model: 'room', sensitiveRead: false },
   { route: 'working-hours', entityType: 'working_hours', model: 'workingHours', sensitiveRead: false },
   { route: 'holidays', entityType: 'holiday', model: 'holiday', sensitiveRead: false },

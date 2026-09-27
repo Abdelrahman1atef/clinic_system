@@ -6,7 +6,7 @@ import Login from '../../pages/Login';
 import * as authApi from '../../api/auth';
 import { renderAnonymous } from '../render';
 import { makeApiError, adminUser } from '../mocks/api';
-import { switchLanguage } from '../setup';
+import { switchLanguage, t } from '../setup';
 
 vi.mock('../../api/auth');
 
@@ -59,5 +59,18 @@ describe('<Login>', () => {
     const { renderPage } = await import('../render');
     renderPage(<Login />, { route: '/login', path: '/login', extraRoutes: <Route path="/dashboard" element={<p>dash</p>} /> });
     expect(await screen.findByText('dash')).toBeInTheDocument();
+  });
+
+  it('switches the sign-in screen to Arabic from the card (013 B002-1)', async () => {
+    renderAnonymous(<Login />, '/login');
+    await userEvent.click(screen.getByRole('button', { name: 'Language' }));
+    try {
+      expect(await screen.findByRole('heading', { name: t('login.title') })).toBeInTheDocument();
+      expect(t('login.title')).not.toBe('Sign in');
+      await waitFor(() => expect(document.documentElement.dir).toBe('rtl'));
+      expect(screen.getByRole('button', { name: 'اللغة' })).toHaveTextContent('English');
+    } finally {
+      await switchLanguage('en');
+    }
   });
 });

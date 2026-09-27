@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Appointments from '../../pages/Appointments';
 import * as appointmentsApi from '../../api/appointments';
@@ -8,7 +8,9 @@ import * as branchesApi from '../../api/branches';
 import * as patientsApi from '../../api/patients';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { doctorUser, makeApiError } from '../mocks/api';
+import { doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
+import * as encountersApi from '../../api/encounters';
+import { Route } from 'react-router-dom';
 import { switchLanguage } from '../setup';
 
 // Keep the real constants/helpers, mock only the network functions.
@@ -22,6 +24,10 @@ vi.mock('../../api/providers', async (importOriginal) => {
 });
 vi.mock('../../api/branches');
 vi.mock('../../api/patients');
+vi.mock('../../api/encounters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/encounters')>();
+  return { ...actual, create: vi.fn() };
+});
 
 const drA: providersApi.Provider = { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', email: 'd@c.com', specialty: 'Dentistry', branch_id: 'br1' };
 const drB: providersApi.Provider = { ...drA, id: 'u3', first_name: 'Omar', last_name: 'Ortho', first_name_ar: null, last_name_ar: null };
@@ -133,7 +139,9 @@ describe('<Appointments>', () => {
     expect(within(dialog).getByText('Toothache')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check in' }));
     await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a1'));
-    expect(await within(dialog).findByRole('button', { name: 'Start' })).toBeInTheDocument();
+    // 013 B009-8: a provider gets the one start-of-care action, Start visit.
+    expect(await within(dialog).findByRole('button', { name: 'Start visit' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Start' })).toBeNull();
   });
 
   it('cancels with a reason', async () => {
@@ -149,11 +157,12 @@ describe('<Appointments>', () => {
     expect(await within(dialog).findByText('Sick')).toBeInTheDocument();
   });
 
-  it('locks a doctor to their own calendar and hides the provider filter', async () => {
+  it('locks a doctor to their own calendar and hides the provider filter (K4: every request scoped, no race)', async () => {
     renderAppointments(doctorUser);
-    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await waitFor(() => expect(appointmentsApi.calendar).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2' })));
+    expect(vi.mocked(appointmentsApi.calendar).mock.calls.every(([q]) => q.provider_id === 'u2')).toBe(true);
+    expect(await screen.findByRole('gridcell', { name: 'Dina Doctor' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Provider')).toBeNull();
-    expect(appointmentsApi.calendar).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2' }));
   });
 
   it('renders in Arabic with Arabic patient names', async () => {
@@ -161,5 +170,111 @@ describe('<Appointments>', () => {
     renderAppointments();
     expect(await screen.findByRole('heading', { level: 1, name: /المواعيد/ })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /سارة علي · مجدول/ })).toBeInTheDocument();
+  });
+
+  // ---- 013 US1 -------------------------------------------------------------------------------------
+  const renderWithState = (state: unknown) =>
+    renderPage(<Appointments />, { route: '/appointments', path: '/appointments', state });
+
+  it('selects a doctor once the list arrives and loads its slots when booking from a profile (B007-1)', async () => {
+    let resolve!: (p: providersApi.Provider[]) => void;
+    vi.mocked(providersApi.list).mockReset().mockReturnValue(new Promise((r) => { resolve = r; }));
+    renderWithState({ bookPatient: a1.patient });
+    const dialog = await screen.findByRole('dialog');
+    expect(appointmentsApi.slots).not.toHaveBeenCalled();
+    await act(async () => resolve([drA, drB]));
+    await waitFor(() => expect(appointmentsApi.slots).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2' })));
+    expect(within(dialog).getByLabelText(/Provider/)).toHaveValue('u2');
+    await userEvent.click(await within(dialog).findByRole('radio', { name: '11:00' }));
+    expect(within(dialog).getByRole('button', { name: 'Book appointment' })).toBeEnabled();
+  });
+
+  it('opens the follow-up booking on its date and doctor (B007-5)', async () => {
+    renderWithState({ bookPatient: a1.patient, date: '2026-10-11', providerId: 'u3' });
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(appointmentsApi.slots).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u3', date: '2026-10-11' })));
+    expect(within(dialog).getByLabelText(/^Date/)).toHaveValue('2026-10-11');
+    await waitFor(() => expect(appointmentsApi.calendar).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-10-11' })));
+  });
+
+  it('offers only the actions the v1.5 state machine allows (B007-2)', async () => {
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue({ ...dayData, groups: [{ key: 'u2', label: 'Dina Doctor', items: [appt({ status: 'cancelled' })] }] });
+    renderAppointments();
+    await userEvent.click(await screen.findByRole('button', { name: /Sara Ali · Cancelled/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Check in' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Re-book' })).toBeInTheDocument();
+  });
+
+  it('opens on the local date just after midnight, not the UTC one (B007-6)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 8, 28, 0, 30));
+    try {
+      renderAppointments();
+      await waitFor(() => expect(appointmentsApi.calendar).toHaveBeenCalled());
+      expect(vi.mocked(appointmentsApi.calendar).mock.calls[0][0].date).toBe('2026-09-28');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // ---- 013 US5 ------------------------------------------------------------------------------------
+  const checkedIn = () => ({ ...dayData, groups: [{ key: 'u2', label: 'Dina Doctor', items: [appt({ status: 'checked_in' })] }] });
+
+  it('opens the existing visit when the appointment already has one (B009-4)', async () => {
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue(checkedIn());
+    vi.mocked(encountersApi.create).mockReset().mockRejectedValue(makeApiError(409, 'A visit is already open', {}, { encounter_id: 'e9' }));
+    renderPage(<Appointments />, { route: '/appointments', path: '/appointments', extraRoutes: <Route path="/encounters/:id" element={<p>visit e9 page</p>} /> });
+    await userEvent.click(await screen.findByRole('button', { name: /Sara Ali · Checked in/ }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start visit' }));
+    expect(await screen.findByText('visit e9 page')).toBeInTheDocument();
+  });
+
+  it('offers no Start visit to a non-provider owner (B009-6)', async () => {
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue(checkedIn());
+    renderAppointments(ownerNonProvider);
+    await userEvent.click(await screen.findByRole('button', { name: /Sara Ali · Checked in/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Start visit' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Start' })).toBeInTheDocument();
+  });
+
+  // ---- 013 US6 ------------------------------------------------------------------------------------
+  it('lists appointments with filters and opens one from its row (B007-3)', async () => {
+    vi.mocked(appointmentsApi.list).mockReset().mockResolvedValue({ items: [a1, a2], total: 2, skip: 0, take: 20 });
+    vi.mocked(patientsApi.search).mockResolvedValue([{ id: 'p9', patient_number: 'P-00009', first_name: 'Nour', last_name: 'Said', phone: '+966500000009', status: 'active' }]);
+    renderAppointments();
+    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await userEvent.selectOptions(screen.getByLabelText('View'), 'list');
+    await waitFor(() => expect(appointmentsApi.list).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 20, from: expect.any(String), to: expect.any(String) })));
+    expect(await screen.findByText('Bilal Hasan')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search patient' }), 'Nour{enter}');
+    await userEvent.click(await screen.findByRole('option', { name: /Nour Said/ }));
+    await waitFor(() => expect(appointmentsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ patient_id: 'p9', skip: 0 })));
+
+    await userEvent.click(screen.getByRole('button', { name: 'APT-00001' }));
+    expect(await screen.findByRole('dialog', { name: 'APT-00001 · Sara Ali' })).toBeInTheDocument();
+  });
+
+  it('keeps the doctor list to their own appointments, with no doctor filter (B007-3)', async () => {
+    vi.mocked(appointmentsApi.list).mockReset().mockResolvedValue({ items: [a1], total: 1, skip: 0, take: 20 });
+    renderAppointments(doctorUser);
+    await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+    await userEvent.selectOptions(screen.getByLabelText('View'), 'list');
+    await waitFor(() => expect(appointmentsApi.list).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2' })));
+    expect(screen.queryByLabelText('Provider')).toBeNull();
+  });
+
+  it('opens My schedule for a provider and hides it from the front desk (B007-4)', async () => {
+    vi.mocked(providersApi.getSchedule).mockReset().mockResolvedValue([]);
+    renderAppointments(doctorUser);
+    await userEvent.click(await screen.findByRole('button', { name: 'My schedule' }));
+    await waitFor(() => expect(providersApi.getSchedule).toHaveBeenCalledWith('u2'));
+    expect(await screen.findByRole('dialog', { name: /Dina Doctor/ })).toBeInTheDocument();
+    cleanup();
+    renderAppointments({ ...doctorUser, is_provider: false, roles: ['receptionist'] });
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('button', { name: 'My schedule' })).toBeNull();
   });
 });

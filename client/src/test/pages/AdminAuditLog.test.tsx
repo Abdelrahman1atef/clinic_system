@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AdminAuditLog from '../../pages/AdminAuditLog';
 import * as auditApi from '../../api/audit-logs';
@@ -49,14 +49,15 @@ describe('<AdminAuditLog>', () => {
     expect(auditApi.list).toHaveBeenCalledWith({ entity_type: '', action: '', user_id: '', from: '', to: '', skip: 0, take: 20 });
   });
 
-  it('applies filters to the API call and resets them', async () => {
+  it('applies each filter as soon as it changes and resets them (013 B004-3)', async () => {
     renderAudit();
     await screen.findByText('45 entries');
     await userEvent.selectOptions(screen.getByLabelText('Entity type'), 'patient');
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: 'patient' })));
     await userEvent.selectOptions(screen.getByLabelText('Action'), 'update');
     await userEvent.selectOptions(screen.getByLabelText('User'), 'u1');
-    await userEvent.type(screen.getByLabelText('From'), '2026-09-01');
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-09-01' } });
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
     await waitFor(() =>
       expect(auditApi.list).toHaveBeenLastCalledWith({ entity_type: 'patient', action: 'update', user_id: 'u1', from: '2026-09-01', to: '', skip: 0, take: 20 })
     );
@@ -102,5 +103,33 @@ describe('<AdminAuditLog>', () => {
     expect(within(rows[0]).getByText('تعديل')).toBeInTheDocument();
     expect(within(rows[1]).getByText('تسجيل دخول')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'الوقت' })).toBeInTheDocument();
+  });
+
+  // ---- 013 B004-1 / B004-2 / B004-3 ---------------------------------------------------------------
+  it('restores filters and page from the address', async () => {
+    renderPage(<AdminAuditLog />, { route: '/admin/audit-logs?action=update&page=2', path: '/admin/audit-logs' });
+    await waitFor(() => expect(auditApi.list).toHaveBeenCalledWith(expect.objectContaining({ action: 'update', skip: 20 })));
+  });
+
+  it('shows each entry description', async () => {
+    renderAudit();
+    expect(await screen.findByRole('columnheader', { name: 'Description' })).toBeInTheDocument();
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(within(rows[0]).getByText('update patient')).toBeInTheDocument();
+  });
+
+  it('opens the full history of an entity, then of a user', async () => {
+    vi.mocked(auditApi.forEntity).mockReset().mockResolvedValue({ items: [entries[0]], total: 1, skip: 0, take: 20 });
+    renderAudit();
+    await screen.findByText('45 entries');
+    const rows = screen.getAllByRole('row').slice(1);
+    await userEvent.click(within(rows[0]).getByRole('button', { name: 'History' }));
+    await waitFor(() => expect(auditApi.forEntity).toHaveBeenCalledWith('patient', '3f9c0000-0000-4000-8000-000000000000', { skip: 0, take: 20 }));
+    expect(await screen.findByText('History of Patient 3f9c0000')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show all entries' }));
+    await screen.findByText('45 entries');
+    const again = screen.getAllByRole('row').slice(1);
+    await userEvent.click(within(again[1]).getByRole('button', { name: 'User history' }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ user_id: 'u1' })));
   });
 });

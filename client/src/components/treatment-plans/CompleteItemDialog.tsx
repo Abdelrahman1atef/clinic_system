@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { Alert, Button, Input, Modal } from '../ui';
+import { localToday as today } from '../../utils/date';
 
 export interface CompleteItemDialogProps {
   open: boolean;
@@ -10,8 +11,6 @@ export interface CompleteItemDialogProps {
   onClose: () => void;
   onSaved: () => void;
 }
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** T039 — manual completion by date (linking an existing procedure stays API-only, contract). */
 export function CompleteItemDialog({ open, itemId, onClose, onSaved }: CompleteItemDialogProps) {
@@ -49,7 +48,7 @@ export function CompleteItemDialog({ open, itemId, onClose, onSaved }: CompleteI
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" form="complete-item-form" isLoading={saving}>{t('common.save')}</Button>
+          <Button type="submit" form="complete-item-form" isLoading={saving}>{t('treatment_plan.actions.mark_completed')}</Button>
         </>
       }
     >

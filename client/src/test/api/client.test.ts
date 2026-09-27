@@ -63,6 +63,22 @@ describe('api client', () => {
     await expect(api.post('/patients', {})).rejects.toBeInstanceOf(ApiError);
   });
 
+  it('keeps a non-array error payload as details (013 R5)', async () => {
+    useAdapter(async (config) => {
+      const error: any = new Error('Request failed');
+      error.config = config;
+      error.response = {
+        status: 409,
+        data: { status: 'error', message: 'A visit is already open', error: { encounter_id: 'e9' } },
+        headers: {},
+        config,
+      };
+      error.isAxiosError = true;
+      throw error;
+    });
+    await expect(api.post('/encounters', {})).rejects.toMatchObject({ status: 409, fieldErrors: {}, details: { encounter_id: 'e9' } });
+  });
+
   it('reports a network failure with the localised message', async () => {
     useAdapter(async () => {
       const error: any = new Error('Network Error');

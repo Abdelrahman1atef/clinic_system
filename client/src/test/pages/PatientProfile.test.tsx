@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import PatientProfile from '../../pages/PatientProfile';
@@ -9,17 +9,32 @@ import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as documentsApi from '../../api/documents';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { makeApiError, adminUser } from '../mocks/api';
+import { makeApiError, adminUser, doctorUser, ownerNonProvider } from '../mocks/api';
+import * as appointmentsApi from '../../api/appointments';
+import * as encountersApi from '../../api/encounters';
 
 vi.mock('../../api/patients');
 vi.mock('../../api/dental');
+// PlanFormDialog loads the provider list on mount — keep it off the network.
+vi.mock('../../api/providers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/providers')>();
+  return { ...actual, list: vi.fn().mockResolvedValue([]) };
+});
+vi.mock('../../api/appointments', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/appointments')>();
+  return { ...actual, list: vi.fn() };
+});
+vi.mock('../../api/encounters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/encounters')>();
+  return { ...actual, create: vi.fn() };
+});
 vi.mock('../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
   return { ...actual, listForPatient: vi.fn() };
 });
 vi.mock('../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/documents')>();
-  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn() };
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), archive: vi.fn() };
 });
 
 const BASE_PATIENT: patientsApi.Patient = {
@@ -56,6 +71,8 @@ describe('<PatientProfile>', () => {
     vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(documentsApi.get).mockReset();
     vi.mocked(documentsApi.fetchFile).mockReset();
+    vi.mocked(appointmentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(encountersApi.create).mockReset();
   });
 
   it('renders demographics, tags and the timeline', async () => {
@@ -250,5 +267,138 @@ describe('<PatientProfile>', () => {
     await userEvent.click(screen.getByText('Open'));
     await screen.findByText('X-ray scan');
     expect(documentsApi.get).toHaveBeenCalledWith('d1');
+  });
+
+  it('shows an icon on every medical alert (013 B008-5)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue({ ...BASE_PATIENT, allergies: ['Penicillin'], chronic_conditions: ['Diabetes'], current_medications: ['Metformin'] });
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    for (const text of [/Penicillin/, /Diabetes/, /Metformin/]) {
+      const alert = (await screen.findByText(text)).closest('[role="alert"]');
+      expect(alert?.querySelector('svg')).not.toBeNull();
+    }
+  });
+
+  it('offers Edit patient only to users who may update patients (013 B008-2)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', extraRoutes: <Route path="/patients/:id/edit" element={<p>edit page</p>} /> });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit patient' }));
+    expect(await screen.findByText('edit page')).toBeInTheDocument();
+  });
+
+  it('hides Edit patient from a doctor (013 B008-2)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: doctorUser });
+    await screen.findByText('Sara Ali');
+    expect(screen.queryByRole('button', { name: 'Edit patient' })).toBeNull();
+  });
+
+  // ---- 013 US5 ------------------------------------------------------------------------------------
+  it('shows the patient checked in to this provider today and starts the visit from it (B009-7)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(appointmentsApi.list).mockResolvedValue({
+      items: [{ id: 'a1', status: 'checked_in', start_time: '10:30', provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null } } as never],
+      total: 1, skip: 0, take: 20,
+    });
+    vi.mocked(encountersApi.create).mockResolvedValue({ id: 'e7' } as never);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: doctorUser, extraRoutes: <Route path="/encounters/:id" element={<p>visit page</p>} /> });
+    const card = await screen.findByTestId('todays-appointment');
+    expect(card).toHaveTextContent('Checked in 10:30 · Dina Doctor');
+    expect(appointmentsApi.list).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'u2', date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }));
+    await userEvent.click(within(card).getByRole('button', { name: 'Start visit' }));
+    expect(encountersApi.create).toHaveBeenCalledWith({ appointment_id: 'a1' });
+    expect(await screen.findByText('visit page')).toBeInTheDocument();
+  });
+
+  it('offers a walk-in visit when nothing is waiting (B009-7)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(appointmentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(encountersApi.create).mockResolvedValue({ id: 'e8' } as never);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: doctorUser, extraRoutes: <Route path="/encounters/:id" element={<p>visit page</p>} /> });
+    await userEvent.click(await screen.findByRole('button', { name: 'Walk-in visit' }));
+    expect(screen.queryByTestId('todays-appointment')).toBeNull();
+    expect(encountersApi.create).toHaveBeenCalledWith({ patient_id: 'p1' });
+  });
+
+  it('offers no visit actions to a non-provider owner (B009-6)', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: ownerNonProvider });
+    await screen.findByText('Sara Ali');
+    expect(screen.queryByRole('button', { name: 'Walk-in visit' })).toBeNull();
+    expect(appointmentsApi.list).not.toHaveBeenCalled();
+  });
+
+  it('links to all of the patient plans (013 B011-4)', async () => {
+    const planUser = { ...adminUser, permissions: [...adminUser.permissions, 'treatment_plans:read'] };
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({
+      items: [{ id: 'tp1', plan_number: 'TP-00001', title: 'Plan', status: 'draft', progress: { completed: 0, total: 1 }, total_final: '100.00', created_at: '2026-01-01T00:00:00.000Z' }] as never,
+      total: 1, skip: 0, take: 20,
+    });
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: planUser, extraRoutes: <Route path="/treatment-plans" element={<p>plans list page</p>} /> });
+    await userEvent.click(await screen.findByRole('button', { name: 'View all plans' }));
+    expect(await screen.findByText('plans list page')).toBeInTheDocument();
+  });
+
+  // ---- 013 US8 ------------------------------------------------------------------------------------
+  const chartWriter = { ...adminUser, roles: ['doctor'], permissions: [...adminUser.permissions, 'dental_chart:read', 'dental_chart:write'] };
+
+  it('starts a child chart for a five-year-old, and lets the dentist choose adult (B010-3)', async () => {
+    const fiveYearsAgo = `${new Date().getFullYear() - 5}-01-15`;
+    vi.mocked(patientsApi.get).mockResolvedValue({ ...BASE_PATIENT, date_of_birth: `${fiveYearsAgo}T00:00:00.000Z` });
+    vi.mocked(dentalApi.getChart).mockResolvedValue(null);
+    vi.mocked(dentalApi.initChart).mockResolvedValue({} as never);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: chartWriter });
+    const type = await screen.findByLabelText('Chart type');
+    expect(type).toHaveValue('child');
+    await userEvent.selectOptions(type, 'adult');
+    await userEvent.click(screen.getByRole('button', { name: 'Initialise chart' }));
+    expect(dentalApi.initChart).toHaveBeenCalledWith('p1', { chart_type: 'adult' });
+  });
+
+  it('shows document teeth in the chart notation (B012-6)', async () => {
+    localStorage.setItem('dental.labelMode', 'fdi');
+    try {
+      vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+      vi.mocked(documentsApi.list).mockResolvedValue({
+        items: [{
+          id: 'd1', patient_id: 'p1', branch_id: 'b1', encounter_id: null, uploaded_by: 'u1', file_name: 'xray.jpg', file_size: 2048, mime_type: 'image/jpeg',
+          category: 'xray', title: null, description: null, tooth_numbers: [3, 14], is_private: false, archived_at: null, archived_by: null,
+          created_at: '2026-02-01T00:00:00.000Z', updated_at: '2026-02-01T00:00:00.000Z',
+          uploader: { id: 'u1', first_name: 'Admin', last_name: 'User', first_name_ar: null, last_name_ar: null }, archiver: null, encounter: null, previewable: true,
+        }],
+        total: 1, skip: 0, take: 20,
+      });
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+      expect(await screen.findByText('16, 26')).toBeInTheDocument();
+    } finally {
+      localStorage.removeItem('dental.labelMode');
+    }
+  });
+
+  it('refreshes the documents list and the timeline when a document changes in the timeline viewer (B012-7)', async () => {
+    const docItem = {
+      id: 'd1', patient_id: 'p1', branch_id: 'b1', encounter_id: null, uploaded_by: 'u1', file_name: 'report.pdf', file_size: 2048, mime_type: 'application/pdf',
+      category: 'lab_report' as const, title: 'Lab', description: null, tooth_numbers: [], is_private: false, archived_at: null, archived_by: null,
+      created_at: '2026-02-01T00:00:00.000Z', updated_at: '2026-02-01T00:00:00.000Z',
+      uploader: { id: 'u1', first_name: 'Admin', last_name: 'User', first_name_ar: null, last_name_ar: null }, archiver: null, encounter: null, previewable: true,
+    };
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(patientsApi.timeline).mockResolvedValue({
+      items: [{ id: 'doc-d1', type: 'document', date: '2026-02-01T00:00:00.000Z', title_key: 'timeline.document', title_params: { title: 'Lab' }, status: 'lab_report', ref: { entity_type: 'document', id: 'd1' } }],
+      total: 1, types: ['document'],
+    });
+    vi.mocked(documentsApi.get).mockResolvedValue(docItem);
+    vi.mocked(documentsApi.fetchFile).mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }));
+    vi.mocked(documentsApi.archive).mockResolvedValue({ ...docItem, archived_at: '2026-02-02T00:00:00.000Z' });
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    const listCalls = vi.mocked(documentsApi.list).mock.calls.length;
+    const timelineCalls = vi.mocked(patientsApi.timeline).mock.calls.length;
+    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Archive' }).at(-1)!);
+    await waitFor(() => expect(vi.mocked(documentsApi.list).mock.calls.length).toBeGreaterThan(listCalls));
+    await waitFor(() => expect(vi.mocked(patientsApi.timeline).mock.calls.length).toBeGreaterThan(timelineCalls));
   });
 });

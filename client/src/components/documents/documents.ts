@@ -1,4 +1,6 @@
 import type { AuthUser } from '../../api/auth';
+import { isApproverRoles } from '../../hooks/usePermissions';
+import { TEETH, toothLabel, type LabelMode } from '../dental/teeth';
 import type { DocumentCategory, DocumentDto } from '../../api/documents';
 
 /** Contract: contracts/ui.md § Permission helpers — client mirror of the server's rules (display only). */
@@ -8,10 +10,8 @@ export const TOOTH_CATEGORIES: DocumentCategory[] = ['xray', 'photo'];
 export const isPreviewable = (mime: string): boolean =>
   mime === 'image/jpeg' || mime === 'image/png' || mime === 'application/pdf';
 
-const APPROVER_ROLES = ['owner', 'admin'];
-
 export const canSeePrivate = (user: AuthUser | null | undefined): boolean =>
-  !!user && (!!user.is_provider || user.roles.some((r) => APPROVER_ROLES.includes(r)));
+  !!user && (!!user.is_provider || isApproverRoles(user.roles));
 
 export const canArchive = (
   user: AuthUser | null | undefined,
@@ -21,7 +21,7 @@ export const canArchive = (
   if (!user) return false;
   const canEdit = can('documents', 'read') && can('documents', 'upload');
   if (!canEdit) return false;
-  return doc.uploaded_by === user.id || user.roles.some((r) => APPROVER_ROLES.includes(r));
+  return doc.uploaded_by === user.id || isApproverRoles(user.roles);
 };
 
 export const formatSize = (bytes: number, locale: string): string => {
@@ -48,3 +48,21 @@ export const precheck = (file: File): PrecheckError => {
   if (!hasAllowedExt) return 'unsupported';
   return null;
 };
+
+/** 013 B012-3 / B012-6: tagged teeth in the chart's notation ("16, 26" in FDI for Universal 3 and 14). */
+export const formatTeeth = (numbers: readonly number[], mode: LabelMode): string =>
+  numbers.map((n) => {
+    const info = TEETH.get(n);
+    return info ? toothLabel(info, mode) : String(n);
+  }).join(', ');
+
+const FILE_TYPES: Record<string, string> = {
+  'image/jpeg': 'JPEG',
+  'image/png': 'PNG',
+  'application/pdf': 'PDF',
+  'image/tiff': 'TIFF',
+  'application/dicom': 'DICOM',
+};
+
+/** 013 B012-3: the file type column — the five types §16 accepts, else the MIME subtype. */
+export const fileTypeLabel = (mime: string): string => FILE_TYPES[mime] ?? (mime.split('/')[1] ?? mime).toUpperCase();

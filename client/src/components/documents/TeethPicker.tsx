@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { Button, FormField, Toggle } from '../ui';
 import { PERMANENT_TEETH, DECIDUOUS_TEETH, toothLabel, type LabelMode } from '../dental/teeth';
 
@@ -28,7 +29,10 @@ const DECIDUOUS_QUADRANTS: readonly [string, number[]][] = [
 
 const toothByNumber = new Map([...PERMANENT_TEETH, ...DECIDUOUS_TEETH].map((t) => [t.number, t]));
 
-export const TeethPicker = ({ value, onChange, labelMode = 'universal', name, label }: TeethPickerProps) => {
+export const TeethPicker = ({ value, onChange, labelMode: labelModeProp, name, label }: TeethPickerProps) => {
+  // 013 B012-6: the chart's notation unless the caller says otherwise.
+  const [storedMode] = useToothLabelMode();
+  const labelMode = labelModeProp ?? storedMode;
   const { t } = useTranslation();
   const [showDeciduous, setShowDeciduous] = useState(false);
 

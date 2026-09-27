@@ -153,7 +153,9 @@ describe('<TreatmentPlan>', () => {
     await screen.findByText(/TP-00001/);
     await user.click(screen.getByText('Accept...'));
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    // 013 B011-6: the submit button says what it does.
+    expect(within(dialog).queryByRole('button', { name: 'Save Changes' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Accept plan' }));
     await waitFor(() => expect(treatmentPlansApi.accept).toHaveBeenCalledWith('p1', expect.objectContaining({ acknowledgment_method: 'verbal' })));
   });
 
@@ -264,7 +266,7 @@ describe('<TreatmentPlan>', () => {
     const row = screen.getByText('Custom item').closest('tr')!;
     await user.click(within(row).getByText('Complete...'));
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Mark completed' }));
     await waitFor(() => expect(treatmentPlansApi.completeItem).toHaveBeenCalledWith('i1', expect.objectContaining({ completed_date: expect.any(String) })));
   });
 
@@ -277,5 +279,123 @@ describe('<TreatmentPlan>', () => {
     expect(screen.queryByText('Present')).not.toBeInTheDocument();
     expect(screen.queryByText('Accept...')).not.toBeInTheDocument();
     expect(screen.queryByText('Cancel plan...')).not.toBeInTheDocument();
+  });
+
+  it('reads a planned tooth in the chart notation — FDI 24 is stored as Universal 12 (013 B010-1)', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('dental.labelMode', 'fdi');
+    vi.mocked(treatmentPlansApi.addItem).mockResolvedValue({ ...item({ id: 'i3', name: 'Crown' }), plan: { id: 'p1', status: 'draft', total_estimated: '100.00', total_discount: '0.00', total_final: '100.00' } });
+    try {
+      renderPlan();
+      await screen.findByText(/TP-00001/);
+      await user.click(screen.getByText('Add procedure'));
+      const dialog = await screen.findByRole('dialog');
+      await user.type(within(dialog).getByLabelText(/^Name/), 'Crown');
+      await user.type(within(dialog).getByLabelText(/Estimated|Unit price/), '100');
+      await user.type(within(dialog).getByLabelText(/^Tooth/), '24');
+      expect(within(dialog).getByText('Upper left first premolar')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(treatmentPlansApi.addItem).toHaveBeenCalledWith('ph1', expect.objectContaining({ tooth_number: 12 })));
+    } finally {
+      localStorage.removeItem('dental.labelMode');
+    }
+  });
+
+  // ---- 013 US7 ------------------------------------------------------------------------------------
+  const accepted = (over: Partial<treatmentPlansApi.PlanDetail> = {}) => plan({ status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z', ...over });
+  const twoPhases = (status: treatmentPlansApi.TreatmentPlanStatus = 'draft') =>
+    plan({
+      status,
+      phases: [
+        { id: 'ph1', treatment_plan_id: 'p1', phase_number: 1, name: 'Hygiene', description: null, status: 'pending', sort_order: 1, procedures: [item()] },
+        { id: 'ph2', treatment_plan_id: 'p1', phase_number: 2, name: 'Restorative', description: null, status: 'pending', sort_order: 2, procedures: [] },
+      ],
+    });
+
+  it('lets an owner cancel an open item of an accepted plan, after confirming (B011-1)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(accepted());
+    vi.mocked(treatmentPlansApi.updateItem).mockReset().mockResolvedValue({} as never);
+    renderPlan(ownerUser);
+    const row = (await screen.findByText('Custom item')).closest('tr')!;
+    await user.click(within(row).getByRole('button', { name: 'Cancel item' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel item' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel item' }));
+    await waitFor(() => expect(treatmentPlansApi.updateItem).toHaveBeenCalledWith('i1', { status: 'cancelled' }));
+    await waitFor(() => expect(treatmentPlansApi.get).toHaveBeenCalledTimes(2));
+  });
+
+  it('offers a doctor no content changes on an accepted plan (B011-1, B011-5)', async () => {
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue({ ...twoPhases('accepted'), accepted_at: '2026-02-02T00:00:00.000Z' });
+    renderPlan(doctorWriterUser);
+    const row = (await screen.findByText('Custom item')).closest('tr')!;
+    expect(within(row).queryByRole('button', { name: 'Cancel item' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Move down' })).toBeNull();
+    expect(within(screen.getByText(/Hygiene/).closest('header')!).queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.getAllByText(/approval needed/i).length).toBeGreaterThan(0);
+  });
+
+  it('keeps Remove, not Cancel item, on a draft plan and never offers Cancel on a completed item (B011-1)', async () => {
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan());
+    renderPlan(ownerUser);
+    const row = (await screen.findByText('Custom item')).closest('tr')!;
+    expect(within(row).queryByRole('button', { name: 'Cancel item' })).toBeNull();
+    cleanup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(accepted({ phases: [{ ...plan().phases[0], procedures: [item({ status: 'completed', completed_date: '2026-03-01' })] }] }));
+    renderPlan(ownerUser);
+    const done = (await screen.findByText('Custom item')).closest('tr')!;
+    expect(within(done).queryByRole('button', { name: 'Cancel item' })).toBeNull();
+  });
+
+  it('sets the plan discount on a draft and sends only the changed fields (B011-2, B011-5)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.update).mockReset().mockResolvedValue(plan({ total_discount: '30.00' }));
+    renderPlan(ownerUser);
+    await screen.findByText(/TP-00001/);
+    await user.click(within(screen.getByText('Patient', { selector: 'h2' }).closest('section')!).getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    const discount = within(dialog).getByLabelText('Plan discount');
+    await user.clear(discount);
+    await user.type(discount, '30');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(treatmentPlansApi.update).toHaveBeenCalled());
+    const body = vi.mocked(treatmentPlansApi.update).mock.calls[0][1];
+    expect(body).toMatchObject({ title: 'Full mouth plan', total_discount: 30 });
+    expect(body).not.toHaveProperty('provider_id');
+  });
+
+  it('locks the discount once prices are locked (B011-2)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(accepted());
+    renderPlan(ownerUser);
+    await screen.findByText(/TP-00001/);
+    await user.click(within(screen.getByText('Patient', { selector: 'h2' }).closest('section')!).getByRole('button', { name: 'Edit' }));
+    expect(within(await screen.findByRole('dialog')).getByLabelText('Plan discount')).toBeDisabled();
+  });
+
+  it('moves a phase down by swapping the two sort orders (B011-3)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(twoPhases());
+    vi.mocked(treatmentPlansApi.updatePhase).mockReset().mockResolvedValue({} as never);
+    renderPlan(ownerUser);
+    await screen.findByText(/Hygiene/);
+    expect(screen.getAllByRole('button', { name: 'Move up' })[0]).toBeDisabled();
+    await user.click(screen.getAllByRole('button', { name: 'Move down' })[0]);
+    await waitFor(() => expect(treatmentPlansApi.updatePhase).toHaveBeenCalledTimes(2));
+    expect(treatmentPlansApi.updatePhase).toHaveBeenCalledWith('ph2', { sort_order: 1 });
+    expect(treatmentPlansApi.updatePhase).toHaveBeenCalledWith('ph1', { sort_order: 2 });
+  });
+
+  it('edits only the notes of an accepted item without resending locked fields (B011-5)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(accepted());
+    vi.mocked(treatmentPlansApi.updateItem).mockReset().mockResolvedValue({} as never);
+    renderPlan(ownerUser);
+    const row = (await screen.findByText('Custom item')).closest('tr')!;
+    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Notes'), 'Patient prefers mornings');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(treatmentPlansApi.updateItem).toHaveBeenCalledWith('i1', { notes: 'Patient prefers mornings' }));
   });
 });

@@ -59,7 +59,7 @@ async function main() {
     create: { user_id: user.id, role_id: owner.id },
   });
 
-  // Spec §9 research R9: default dental catalogue so procedures have something to pick from before 013;
+  // Spec §9 research R9: default dental catalogue so procedures have something to pick from before 016 (billing);
   // 010 amendment B (R29): each dental service carries the kind that pre-fills procedures.
   const DEFAULT_SERVICES: { name: string; duration: number; price: number; dental_kind?: DentalProcedureKind }[] = [
     { name: 'Consultation', duration: 20, price: 100 },

@@ -137,4 +137,18 @@ describe('<DocumentViewer>', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
   });
+
+  it('confirms archive and restore with the right wording (013 B012-4)', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup();
+    vi.mocked(documentsApi.get).mockResolvedValue(baseDoc());
+    vi.mocked(documentsApi.fetchFile).mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }));
+    vi.mocked(documentsApi.archive).mockResolvedValue(baseDoc({ archived_at: new Date().toISOString() }));
+    vi.mocked(documentsApi.restore).mockResolvedValue(baseDoc());
+    renderPage(<DocumentViewer documentId="d1" onClose={() => undefined} />, { user: adminUser });
+    await user.click(await screen.findByRole('button', { name: 'Archive' }));
+    await user.click(screen.getAllByRole('button', { name: 'Archive' }).at(-1)!);
+    expect(await screen.findByText('Document archived')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('Document restored')).toBeInTheDocument();
+  });
 });

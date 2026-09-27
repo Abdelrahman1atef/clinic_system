@@ -49,7 +49,7 @@ export function AcceptPlanDialog({ open, planId, onClose, onSaved }: AcceptPlanD
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" form="accept-plan-form" isLoading={saving}>{t('common.save')}</Button>
+          <Button type="submit" form="accept-plan-form" isLoading={saving}>{t('treatment_plan.actions.accept_plan')}</Button>
         </>
       }
     >

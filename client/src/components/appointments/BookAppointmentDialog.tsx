@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Search } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as patientsApi from '../../api/patients';
 import * as providersApi from '../../api/providers';
@@ -8,7 +7,9 @@ import type { Room } from '../../api/branches';
 import { ApiError, isApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
-import { Alert, Badge, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../ui';
+import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../ui';
+import PatientPicker from '../patients/PatientPicker';
+import { localToday } from '../../utils/date';
 
 export interface BookAppointmentDialogProps {
   open: boolean;
@@ -20,21 +21,17 @@ export interface BookAppointmentDialogProps {
   initial?: { date?: string; start_time?: string; provider_id?: string; patient?: patientsApi.Patient };
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 /**
  * Spec §8 booking: pick a patient (search), a provider and a date → the free slots for that day are
  * fetched and offered as chips; room/type/priority/complaint are optional.
  */
 export function BookAppointmentDialog({ open, onClose, onBooked, providers, rooms, initial }: BookAppointmentDialogProps) {
   const { t, i18n } = useTranslation();
-  const { roles } = usePermissions();
+  const { isApprover } = usePermissions();
   const form = useFieldErrors();
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<patientsApi.Patient[]>([]);
   const [patient, setPatient] = useState<patientsApi.Patient | null>(initial?.patient ?? null);
   const [providerId, setProviderId] = useState(initial?.provider_id ?? providers[0]?.id ?? '');
-  const [date, setDate] = useState(initial?.date ?? today());
+  const [date, setDate] = useState(initial?.date ?? localToday());
   const [slots, setSlots] = useState<appointmentsApi.SlotsData | null>(null);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [startTime, setStartTime] = useState(initial?.start_time ?? '');
@@ -45,21 +42,31 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const [complaint, setComplaint] = useState('');
   const [override, setOverride] = useState(false);
   const [saving, setSaving] = useState(false);
-  const canOverride = roles.includes('owner') || roles.includes('admin');
+  const canOverride = isApprover;
 
   useEffect(() => {
     if (!open) return;
     form.reset();
     setPatient(initial?.patient ?? null);
-    setQuery('');
-    setResults([]);
     setProviderId(initial?.provider_id ?? providers[0]?.id ?? '');
-    setDate(initial?.date ?? today());
+    setDate(initial?.date ?? localToday());
     setStartTime(initial?.start_time ?? '');
     setRoomId('');
     setOverride(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // 013 B007-1: the dialog may open before the doctor list has loaded (booking from a profile or a visit).
+  // Once doctors are known, make sure one is really selected — the requested one, else the first — so its
+  // slots load; a select showing a doctor while holding '' left Book disabled with no slots.
+  useEffect(() => {
+    if (!open || providers.length === 0) return;
+    setProviderId((current) => {
+      if (current && providers.some((p) => p.id === current)) return current;
+      const requested = initial?.provider_id;
+      return requested && providers.some((p) => p.id === requested) ? requested : providers[0].id;
+    });
+  }, [open, providers, initial?.provider_id]);
 
   useEffect(() => {
     if (!open || !providerId || !date) {
@@ -83,16 +90,6 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
       cancelled = true;
     };
   }, [open, providerId, date]);
-
-  const search = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!query.trim()) return;
-    try {
-      setResults(await patientsApi.search(query.trim()));
-    } catch (err) {
-      form.setFromError(err);
-    }
-  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -124,8 +121,6 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     }
   };
 
-  const patientName = (p: patientsApi.Patient) => `${p.first_name} ${p.last_name}`;
-
   return (
     <Modal
       open={open}
@@ -144,39 +139,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
       <form id="book-appointment-form" onSubmit={submit} className="space-y-ds-5" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
 
-        <section className="space-y-ds-2">
-          <h3 className="text-md font-semibold text-text">{t('appointments.patient')}</h3>
-          {patient ? (
-            <div className="flex flex-wrap items-center gap-ds-2 rounded-sm border border-border bg-bg px-ds-3 py-ds-2">
-              <span className="font-medium">{patientName(patient)}</span>
-              <span className="text-sm text-text-secondary tabular-nums" dir="ltr">{patient.patient_number} · {patient.phone}</span>
-              {(patient as patientsApi.Patient & { no_show_flag?: boolean }).no_show_flag && <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>}
-              <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setPatient(null)}>{t('common.edit')}</Button>
-            </div>
-          ) : (
-            <div className="space-y-ds-2">
-              <div className="flex gap-ds-2">
-                <Input name="patient_query" type="search" aria-label={t('appointments.search_patient')} placeholder={t('patients.search_placeholder')} value={query} onChange={(e) => setQuery(e.target.value)} className="flex-1" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void search(e); } }} />
-                <Button variant="secondary" onClick={search} aria-label={t('common.search')}>
-                  <Search className="h-4 w-4" aria-hidden="true" />
-                  {t('common.search')}
-                </Button>
-              </div>
-              {results.length > 0 && (
-                <ul className="max-h-[180px] divide-y divide-border overflow-y-auto rounded-sm border border-border" role="listbox" aria-label={t('appointments.search_results')}>
-                  {results.map((p) => (
-                    <li key={p.id}>
-                      <Button variant="ghost" className="w-full justify-between rounded-none px-ds-3 py-ds-2 font-normal" onClick={() => { setPatient(p); setResults([]); }} role="option" aria-selected={false}>
-                        <span>{patientName(p)}</span>
-                        <span className="text-sm text-text-secondary tabular-nums" dir="ltr">{p.phone}</span>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </section>
+        <PatientPicker label={t('appointments.patient')} value={patient} onChange={setPatient} onError={form.setFromError} showNoShow />
 
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Select
@@ -188,7 +151,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
             onChange={(e) => { setProviderId(e.target.value); setStartTime(''); }}
             options={providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))}
           />
-          <Input type="date" name="date" required dir="ltr" label={t('appointments.date')} value={date} min={today()} error={form.fieldErrors.date} onChange={(e) => { setDate(e.target.value); setStartTime(''); }} />
+          <Input type="date" name="date" required dir="ltr" label={t('appointments.date')} value={date} min={localToday()} error={form.fieldErrors.date} onChange={(e) => { setDate(e.target.value); setStartTime(''); }} />
         </div>
 
         <section className="space-y-ds-2">

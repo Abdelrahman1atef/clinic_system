@@ -510,6 +510,8 @@ model Patient {
   gender                     Gender?
   national_id                String?
   phone                      String
+  /// MVP v1.5 §7 rule 3 (013): canonical (E.164) form for matching only — maintained by the service, never shown.
+  phone_normalized           String?
   phone_secondary            String?
   whatsapp_number            String?
   email                      String?
@@ -549,6 +551,7 @@ model Patient {
 
   @@index([branch_id, status])
   @@index([phone])
+  @@index([phone_normalized])
   @@index([first_name(ops: raw("gin_trgm_ops")), last_name(ops: raw("gin_trgm_ops"))], type: Gin)
   @@map("patients")
 }

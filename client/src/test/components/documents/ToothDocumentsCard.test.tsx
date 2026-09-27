@@ -6,6 +6,11 @@ import { adminUser, doctorUser } from '../../mocks/api';
 import { ToothDocumentsCard } from '../../../components/documents/ToothDocumentsCard';
 import * as documentsApi from '../../../api/documents';
 
+// The upload dialog's visit picker lists the patient's visits — keep it off the network.
+vi.mock('../../../api/encounters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/encounters')>();
+  return { ...actual, list: async () => ({ items: [], total: 0, skip: 0, take: 20 }) };
+});
 vi.mock('../../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/documents')>();
   return { ...actual, list: vi.fn(), get: vi.fn(), upload: vi.fn() };
@@ -83,5 +88,19 @@ describe('<ToothDocumentsCard>', () => {
     );
     expect(container.textContent).toBe('');
     expect(documentsApi.list).not.toHaveBeenCalled();
+  });
+
+  it('links uploads to the visit the chart was opened from (013 B012-2)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(documentsApi.upload).mockResolvedValue(doc({ id: 'dnew' }));
+    renderPage(<ToothDocumentsCard patientId="p1" toothNumber={14} encounterId="e1" />, { user: adminUser });
+    await user.click(await screen.findByRole('button', { name: 'Upload X-ray or photo' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Visit')).toBeNull();
+    await user.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'x.jpg', { type: 'image/jpeg' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    await waitFor(() => expect(documentsApi.upload).toHaveBeenCalled());
+    expect((vi.mocked(documentsApi.upload).mock.calls[0][0] as FormData).get('encounter_id')).toBe('e1');
   });
 });

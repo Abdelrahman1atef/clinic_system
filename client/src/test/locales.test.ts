@@ -51,3 +51,10 @@ describe('client locale catalogues (FR-019, FR-021)', () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe('clinical terms (013 K3)', () => {
+  it('names periodontitis (gum and bone disease) in Arabic, not gingivitis', () => {
+    expect(ar.dental.condition_type.periodontitis).toBe('التهاب دواعم السن');
+    expect(ar.dental.condition_type.periodontitis).not.toBe('التهاب اللثة');
+  });
+});

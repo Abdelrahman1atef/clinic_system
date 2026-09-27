@@ -46,13 +46,20 @@
     "reset": "Reset",
     "clear": "Clear",
     "audit_log": "Audit log",
-    "branch_settings": "Branch settings"
+    "branch_settings": "Branch settings",
+    "unsaved_title": "Leave without saving?",
+    "unsaved_message": "You have unsaved changes. They will be lost if you leave this page.",
+    "stay": "Stay",
+    "leave": "Leave",
+    "logout_all": "Sign out of all devices",
+    "logout_all_confirm": "This ends your session on every device, including this one."
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
     "unexpected": "An unexpected error occurred.",
     "network": "Cannot reach the server. Check your connection.",
-    "validation_failed": "Please correct the highlighted fields."
+    "validation_failed": "Please correct the highlighted fields.",
+    "technical_details": "Technical details"
   },
   "dashboard": {
     "welcome": "Welcome back",
@@ -120,7 +127,6 @@
     "last_visit": "Last visit",
     "quick_actions": "Quick actions",
     "book_appointment": "Book appointment",
-    "new_encounter": "New encounter",
     "visits": "Visits",
     "record_payment": "Record payment",
     "coming_soon": "Coming with {{module}}",
@@ -138,11 +144,15 @@
       "no_plans": "No treatment plans yet.",
       "progress": "{{completed}}/{{total}}",
       "show_closed": "Show completed/cancelled ({{count}})",
-      "hide_closed": "Hide completed/cancelled ({{count}})"
+      "hide_closed": "Hide completed/cancelled ({{count}})",
+      "view_all": "View all plans"
     },
     "type_treatment_plan": "Treatment plan",
     "type_document": "Document",
-    "open": "Open"
+    "open": "Open",
+    "edit_patient": "Edit patient",
+    "walk_in_visit": "Walk-in visit",
+    "todays_appointment": "{{status}} {{time}} · {{provider}}"
   },
   "appointments": {
     "title": "Appointments",
@@ -214,7 +224,8 @@
     },
     "views": {
       "day": "Day",
-      "week": "Week"
+      "week": "Week",
+      "list": "List"
     },
     "actions": {
       "confirm": "Confirm",
@@ -226,7 +237,13 @@
       "reschedule": "Reschedule",
       "rebook": "Re-book",
       "start_visit": "Start visit"
-    }
+    },
+    "from": "From",
+    "to": "To",
+    "all_rooms": "All rooms",
+    "all_statuses": "All statuses",
+    "number": "Number",
+    "my_schedule": "My schedule"
   },
   "users": {
     "title": "Users Management",
@@ -291,7 +308,12 @@
     "not_applicable": "n/a",
     "granted_count": "{{granted}} of {{total}} permissions granted",
     "system_role": "System role",
-    "custom_role": "Custom role"
+    "custom_role": "Custom role",
+    "unsaved": "Unsaved changes",
+    "unsaved_option": "{{name}} (unsaved)",
+    "save_all": "Save all changes",
+    "discard": "Discard changes",
+    "save_failed": "Could not save: {{names}}"
   },
   "settings": {
     "title": "Settings",
@@ -319,7 +341,8 @@
     "chronic_conditions": "Chronic conditions",
     "current_medications": "Current medications",
     "tags": "Tags",
-    "list_hint": "Comma-separated"
+    "list_hint": "Comma-separated",
+    "gender_unspecified": "Not specified"
   },
   "nav": {
     "main": "Main",
@@ -397,7 +420,12 @@
       "user": "User",
       "role": "Role",
       "patient": "Patient"
-    }
+    },
+    "description": "Description",
+    "entity_history": "History",
+    "user_history": "User history",
+    "history_of": "History of {{entity}} {{id}}",
+    "show_all": "Show all entries"
   },
   "fields": {
     "phone": "Phone",
@@ -457,7 +485,8 @@
     "select_branch": "Branch to configure",
     "branch_created": "Branch created",
     "branch_saved": "Branch saved",
-    "delete_confirm": "Remove \"{{name}}\"?"
+    "delete_confirm": "Remove \"{{name}}\"?",
+    "main_locked_hint": "This is the main branch. To change it, make another branch the main branch."
   },
   "rooms": {
     "title": "Rooms",
@@ -481,7 +510,10 @@
       "active": "Active",
       "inactive": "Inactive",
       "maintenance": "Maintenance"
-    }
+    },
+    "show_inactive": "Show inactive",
+    "reactivate": "Reactivate",
+    "reactivated": "Room reactivated"
   },
   "hours": {
     "title": "Working hours",
@@ -513,7 +545,8 @@
     "recurring": "Repeats yearly",
     "empty": "No holidays recorded",
     "created": "Holiday added",
-    "deleted": "Holiday removed"
+    "deleted": "Holiday removed",
+    "past": "Past"
   },
   "waitlist": {
     "title": "Waitlist",
@@ -647,7 +680,12 @@
       "status_completed": "Completed",
       "status_cancelled": "Cancelled",
       "from_plan": "From treatment plan",
-      "from_plan_none": "None"
+      "from_plan_none": "None",
+      "cancel_action": "Cancel procedure",
+      "cancel_confirm": "Cancel this procedure? It no longer counts toward the visit, and any plan item or chart work it completed is reverted.",
+      "keep": "Keep procedure",
+      "cancelled_toast": "Procedure cancelled",
+      "visit_total": "Visit total"
     },
     "dental_chart": "Dental chart",
     "plans": {
@@ -659,7 +697,12 @@
       "title": "Documents",
       "empty": "No documents for this visit.",
       "upload": "Upload"
-    }
+    },
+    "unsaved": {
+      "title": "Unsaved notes",
+      "message": "Your notes are not saved. Leave this visit anyway?"
+    },
+    "follow_up_saved": "Follow-up saved"
   },
   "dental": {
     "section_title": "Dental Chart",
@@ -884,6 +927,30 @@
       "title": "X-rays & photos",
       "empty": "No X-rays or photos tagged to this tooth.",
       "upload": "Upload X-ray or photo"
+    },
+    "tooth_name": "{{quadrant}} {{kind}}",
+    "tooth_kind": {
+      "central_incisor": "central incisor",
+      "lateral_incisor": "lateral incisor",
+      "canine": "canine",
+      "first_premolar": "first premolar",
+      "second_premolar": "second premolar",
+      "first_molar": "first molar",
+      "second_molar": "second molar",
+      "third_molar": "third molar"
+    },
+    "tooth_kind_primary": {
+      "central_incisor": "primary central incisor",
+      "lateral_incisor": "primary lateral incisor",
+      "canine": "primary canine",
+      "first_molar": "primary first molar",
+      "second_molar": "primary second molar"
+    },
+    "tooth_input": {
+      "hint_universal": "1–32, or A–T for primary teeth",
+      "hint_fdi": "11–48, or 51–85 for primary teeth",
+      "hint_palmer": "Quadrant and tooth, e.g. UR6 or UL D",
+      "invalid": "Not a tooth in {{notation}} numbering"
     }
   },
   "timeline": {
@@ -907,7 +974,8 @@
       "patient": "Patient",
       "provider": "Provider",
       "from": "From",
-      "to": "To"
+      "to": "To",
+      "clear_patient": "Clear patient"
     },
     "columns": {
       "number": "Number",
@@ -976,7 +1044,11 @@
       "schedule": "Schedule",
       "complete": "Complete...",
       "cancel_item": "Cancel item",
-      "remove": "Remove"
+      "remove": "Remove",
+      "move_up": "Move up",
+      "move_down": "Move down",
+      "accept_plan": "Accept plan",
+      "mark_completed": "Mark completed"
     },
     "dialog": {
       "new_title": "New treatment plan",
@@ -1018,7 +1090,8 @@
       "accepted": "Treatment plan accepted",
       "cancelled": "Treatment plan cancelled",
       "amended": "Treatment plan amended"
-    }
+    },
+    "confirm_cancel_item": "Cancel this planned procedure? It stays on the plan as cancelled and no longer counts toward the totals."
   },
   "ui": {
     "file_picker": {
@@ -1084,7 +1157,8 @@
     "confirm_restore": "Restore this document?",
     "results": {
       "success": "Uploaded",
-      "failed": "Failed"
+      "failed": "Failed",
+      "needs_different_file": "Choose a different file"
     },
     "private_field": "Private",
     "private_hint": "Only providers and administrators can see private documents.",
@@ -1107,6 +1181,17 @@
     },
     "teeth_picker": {
       "deciduous": "Deciduous"
+    },
+    "toast": {
+      "uploaded_one": "{{name}} uploaded ({{category}})",
+      "uploaded_many": "{{count}} files uploaded ({{category}})",
+      "archived": "Document archived",
+      "restored": "Document restored"
     }
+  },
+  "edit_patient": {
+    "title": "Edit patient",
+    "submit": "Save changes",
+    "saved": "Patient details updated"
   }
 }

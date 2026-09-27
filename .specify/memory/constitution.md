@@ -182,7 +182,7 @@ Items retired by `008-patient-timeline-duplicates` on 2026-09-22: the missing `p
 (incl. the GIN trigram name index) and row-count-derived `patient_number` (now a per-organisation
 `sequence_counters` table, atomic under concurrency).
 
-- `Service` status is still free text → 013.
+- `Service` status is still free text → 016 (billing; renumbered from 013 on 2026-09-27 when 013–015 went to the audit fixes).
 - `Branch.code` uniqueness per organisation is enforced in the service, not by a DB constraint → 006.
 
 ## Development Workflow
@@ -233,4 +233,4 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.0.7 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-22
+**Version**: 1.0.8 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-09-27

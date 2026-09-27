@@ -96,12 +96,53 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     expect(updated.body.data.blood_type).toBe('AB+');
   });
 
+  // 013 B008-2 / B001-2: the edit screen can send empty or null values — they must be refused on the field.
+  it('hardens patient updates: required fields, null phone, clearing optional fields, minors (013 B008-2)', async () => {
+    const put = (body: Record<string, unknown>, id = patientId) => request(app).put(`/api/v1/patients/${id}`).set(bearer(token)).send(body);
+
+    const emptyName = await put({ first_name: '' });
+    expect(emptyName.status).toBe(400);
+    expect(emptyName.body.error).toEqual([{ field: 'first_name', message: msgWith('validation.required', { field: field('first_name') }) }]);
+
+    const nullPhone = await put({ phone: null });
+    expect(nullPhone.status).toBe(400);
+    expect((nullPhone.body.error as { field: string }[]).map((e) => e.field)).toEqual(['phone']);
+
+    expect((await put({ email: 'sara@example.com', allergies: ['penicillin', 'latex'] })).status).toBe(200);
+    const cleared = await put({ email: null, allergies: [] });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.data.email).toBeNull();
+    expect(cleared.body.data.allergies).toEqual([]);
+    expect(cleared.body.data).not.toHaveProperty('phone_normalized');
+
+    const spaced = await put({ phone: '+966 51 234 5679' });
+    expect(spaced.status).toBe(200);
+    expect(spaced.body.data.phone).toBe('+966 51 234 5679');
+    const found = await request(app).get('/api/v1/patients/search?q=0512345679').set(bearer(token));
+    expect(found.body.data.map((p: { id: string }) => p.id)).toContain(patientId);
+
+    const minor = await request(app).post('/api/v1/patients').set(bearer(token)).send({
+      branch_id: ctx.branchId, first_name: 'Kid', last_name: 'Young', phone: '+966500000900', date_of_birth: '2020-01-01',
+      emergency_contact_name: 'Parent', emergency_contact_phone: '+966500000901',
+    });
+    expect(minor.status).toBe(201);
+    const noContact = await put({ emergency_contact_name: null }, minor.body.data.id);
+    expect(noContact.status).toBe(400);
+    expect((noContact.body.error as { field: string }[]).map((e) => e.field)).toEqual(['emergency_contact_name']);
+  });
+
+  it('stores no gender when none is chosen (013 B001-2)', async () => {
+    const res = await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'No', last_name: 'Gender', phone: '+966500000910' });
+    expect(res.status).toBe(201);
+    expect(res.body.data.gender).toBeNull();
+  });
+
   it('soft-deletes the patient', async () => {
     const res = await request(app).delete(`/api/v1/patients/${patientId}`).set(bearer(token));
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('inactive');
     const list = await request(app).get('/api/v1/patients').set(bearer(token));
-    expect(list.body.data).toHaveLength(0);
+    expect(list.body.data.map((p: { id: string }) => p.id)).not.toContain(patientId);
   });
 
   it('returns 404 for an unknown patient and for an unknown route', async () => {

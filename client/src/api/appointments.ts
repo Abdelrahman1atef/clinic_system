@@ -7,6 +7,22 @@ export type AppointmentSource = 'walk_in' | 'phone' | 'online' | 'referral';
 
 export const APPOINTMENT_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show'];
 export const APPOINTMENT_TYPES: AppointmentType[] = ['new', 'follow_up', 'emergency', 'consultation'];
+
+/**
+ * MVP v1.5 §8 valid transitions — client mirror of `appointment.constants.ts` TRANSITIONS (013 B007-2).
+ * Display only: the dialog offers an action only when the server would accept it.
+ */
+export const APPOINTMENT_TRANSITIONS: Record<AppointmentStatus, readonly AppointmentStatus[]> = {
+  scheduled: ['confirmed', 'checked_in', 'cancelled', 'no_show'],
+  confirmed: ['checked_in', 'cancelled', 'no_show'],
+  checked_in: ['in_progress', 'no_show'],
+  in_progress: ['completed'],
+  completed: [],
+  cancelled: ['scheduled'],
+  no_show: ['scheduled'],
+};
+
+export const canTransition = (from: AppointmentStatus, to: AppointmentStatus): boolean => APPOINTMENT_TRANSITIONS[from].includes(to);
 export const APPOINTMENT_PRIORITIES: AppointmentPriority[] = ['normal', 'urgent'];
 export const APPOINTMENT_SOURCES: AppointmentSource[] = ['walk_in', 'phone', 'online', 'referral'];
 

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { cn } from './cn';
 import { Button } from './Button';
+import { pushLayer } from './topLayer';
 
 export interface ModalProps {
   open: boolean;
@@ -39,6 +40,12 @@ export const Modal = ({ open, onClose, title, footer, size = 'md', initialFocusR
       dialog.close();
     }
   }, [open, initialFocusRef]);
+
+  // 013 K2: while open, this dialog is the top layer — toasts portal into it so they stay visible and clickable.
+  useEffect(() => {
+    if (!open || !ref.current) return;
+    return pushLayer(ref.current);
+  }, [open]);
 
   // Escape → the browser fires "cancel"; keep our state in charge of closing.
   const handleCancel = (e: SyntheticEvent<HTMLDialogElement>) => {

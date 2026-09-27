@@ -64,4 +64,15 @@ describe('<PatientsList>', () => {
     await screen.findByText('P-00001');
     expect(screen.queryByRole('link', { name: /Add Patient/i })).toBeNull();
   });
+
+  it('starts on Active and sends status=all for All (013 B008-4)', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    await screen.findByText('P-00001');
+    expect(patientsApi.advancedSearch).toHaveBeenCalledWith(expect.objectContaining({ status: 'active' }));
+    expect(screen.getByLabelText('Status')).toHaveValue('active');
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'all');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'all' })));
+  });
 });

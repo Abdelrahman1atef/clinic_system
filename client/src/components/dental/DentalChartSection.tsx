@@ -12,7 +12,9 @@ import SelectionCard from './SelectionCard';
 import PlanTeethDialog from '../treatment-plans/PlanTeethDialog';
 import DentalSummary from './DentalSummary';
 import { ToothDocumentsCard } from '../documents/ToothDocumentsCard';
-import { LABEL_MODES, type LabelMode } from './teeth';
+import { LABEL_MODES, defaultChartType, type LabelMode } from './teeth';
+import { localToday } from '../../utils/date';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { REGION_FILTERS, selectRegion, type RegionFilter } from './geometry';
 import type { WorkView } from './Odontogram';
 
@@ -22,28 +24,12 @@ export interface DentalChartSectionProps {
   /** 011 US5 (T054) — whether *Plan procedure* may be offered from the selection card (PatientProfile
    * passes `true`; the encounter's chart modal never does — modals do not stack). */
   allowPlan?: boolean;
+  /** 013 B010-3: presets the adult/child choice when the chart is started (§10 rule 2). */
+  patientDateOfBirth?: string | null;
 }
 
-const LABEL_MODE_KEY = 'dental.labelMode';
 const WORK_VIEW_KEY = 'dental.workView';
 const WORK_VIEWS: readonly WorkView[] = ['existing', 'planned', 'both'];
-
-const readLabelMode = (): LabelMode => {
-  try {
-    const stored = localStorage.getItem(LABEL_MODE_KEY);
-    return (LABEL_MODES as readonly string[]).includes(stored ?? '') ? (stored as LabelMode) : 'universal';
-  } catch {
-    return 'universal';
-  }
-};
-
-const writeLabelMode = (mode: LabelMode) => {
-  try {
-    localStorage.setItem(LABEL_MODE_KEY, mode);
-  } catch {
-    // ignore — per-viewer convenience only
-  }
-};
 
 /** 011 US5 (contract odontogram-planned.md) — persisted per device; unknown/corrupt values fall back to `both`. */
 const readWorkView = (): WorkView => {
@@ -63,7 +49,7 @@ const writeWorkView = (view: WorkView) => {
   }
 };
 
-export function DentalChartSection({ patientId, encounterId, allowPlan = false }: DentalChartSectionProps) {
+export function DentalChartSection({ patientId, encounterId, allowPlan = false, patientDateOfBirth }: DentalChartSectionProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const { show } = useToast();
@@ -73,12 +59,15 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
 
   const [loading, setLoading] = useState(true);
   const [initialising, setInitialising] = useState(false);
+  // 013 B010-3: adult or child from the start, preset the way the server would default it.
+  const [initType, setInitType] = useState<'adult' | 'child'>(() => defaultChartType(patientDateOfBirth, localToday()));
   const [chart, setChart] = useState<dentalApi.DentalChart | null>(null);
   const [teeth, setTeeth] = useState<dentalApi.Tooth[]>([]);
   // FR-028: one id = single selection (tooth panel); two or more = the selection card.
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<ReadonlySet<RegionFilter>>(new Set());
-  const [labelMode, setLabelMode] = useState<LabelMode>(readLabelMode);
+  // 013 R8: shared with every other tooth view (typed tooth fields, documents) — not local to the chart.
+  const [labelMode, setLabelMode] = useToothLabelMode();
   const [workView, setWorkView] = useState<WorkView>(readWorkView);
   const [conditionDialog, setConditionDialog] = useState<{ open: boolean; condition: dentalApi.ToothCondition | null; bulk: boolean }>({ open: false, condition: null, bulk: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -129,23 +118,31 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
     load();
   }, [load]);
 
+  // 013 B010-2 (P7): after a save only the teeth reload — the selected tooth, its panel and cards stay open
+  // and the chart is never swapped for a skeleton. Selection is by tooth id, so it survives the reload.
+  const refreshTeeth = async () => {
+    if (!chart) return;
+    try {
+      setTeeth(await dentalApi.listTeeth(chart.id));
+    } catch (err) {
+      show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    }
+  };
+
   const initChart = async () => {
     setInitialising(true);
     try {
-      await dentalApi.initChart(patientId);
+      await dentalApi.initChart(patientId, { chart_type: initType });
       show({ variant: 'success', message: t('dental.chart_initialised') });
       await load();
-    } catch {
-      show({ variant: 'error', message: t('errors.unexpected') });
+    } catch (err) {
+      show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       setInitialising(false);
     }
   };
 
-  const changeLabelMode = (next: LabelMode) => {
-    setLabelMode(next);
-    writeLabelMode(next);
-  };
+  const changeLabelMode = (next: LabelMode) => setLabelMode(next);
 
   const changeWorkView = (next: WorkView) => {
     setWorkView(next);
@@ -174,7 +171,16 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
           description={t('dental.empty_description')}
           action={
             canWrite ? (
-              <Button onClick={initChart} isLoading={initialising}>{t('dental.initialise')}</Button>
+              <div className="flex flex-wrap items-end justify-center gap-ds-2">
+                <Select
+                  name="init_chart_type"
+                  label={t('dental.settings_dialog.chart_type')}
+                  value={initType}
+                  onChange={(e) => setInitType(e.target.value as 'adult' | 'child')}
+                  options={(['adult', 'child'] as const).map((type) => ({ value: type, label: t(`dental.chart_type.${type}`) }))}
+                />
+                <Button onClick={initChart} isLoading={initialising}>{t('dental.initialise')}</Button>
+              </div>
             ) : undefined
           }
         />
@@ -271,7 +277,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
 
       {selectedTooth && (can('documents', 'read') || can('documents', 'upload')) && (
         <div className="mt-ds-5">
-          <ToothDocumentsCard patientId={patientId} toothNumber={selectedTooth.tooth_number} labelMode={labelMode} />
+          <ToothDocumentsCard patientId={patientId} toothNumber={selectedTooth.tooth_number} labelMode={labelMode} encounterId={encounterId} />
         </div>
       )}
 
@@ -303,7 +309,9 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
               : t(conditionDialog.condition ? 'dental.tooth_panel.condition_updated' : 'dental.tooth_panel.condition_added');
             show({ variant: 'success', message });
             closeConditionDialog();
-            load();
+            // 010 FR-029: only a bulk add clears the selection.
+            if (Array.isArray(saved)) clearSelection();
+            void refreshTeeth();
           }}
         />
       )}
@@ -318,7 +326,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
             setPlanTeethOpen(false);
             show({ variant: 'success', message: t('dental.planned.dialog.added_toast', { count: selectedTeeth.length }) });
             clearSelection();
-            load();
+            void refreshTeeth();
           }}
         />
       )}
@@ -331,7 +339,14 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
           setChart(updated);
           setSettingsOpen(false);
           show({ variant: 'success', message: t('dental.settings_dialog.saved') });
-          load();
+          // A child → adult switch adds teeth: reload them, keep the selection.
+          void (async () => {
+            try {
+              setTeeth(await dentalApi.listTeeth(updated.id));
+            } catch (err) {
+              show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+            }
+          })();
         }}
       />
     </Card>

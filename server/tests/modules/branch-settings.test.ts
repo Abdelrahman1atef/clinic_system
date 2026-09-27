@@ -50,6 +50,20 @@ describe('branch settings', () => {
       expect(all.body.data).toHaveLength(2);
     });
 
+    it('names the inactive room behind a code clash and reactivates it with its code (013 B006-3)', async () => {
+      const room = await request(app).post(`${base}/rooms`).set(bearer(token)).send({ name: 'Spare chair', code: 'S1' });
+      expect(room.status).toBe(201);
+      expect((await request(app).delete(`/api/v1/rooms/${room.body.data.id}`).set(bearer(token))).status).toBe(200);
+
+      const again = await request(app).post(`${base}/rooms`).set(bearer(token)).send({ name: 'Spare chair', code: 'S1' });
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe(msg('errors.room_code_inactive'));
+
+      const reactivated = await request(app).put(`/api/v1/rooms/${room.body.data.id}`).set(bearer(token)).send({ status: 'active' });
+      expect(reactivated.status).toBe(200);
+      expect(reactivated.body.data).toMatchObject({ status: 'active', code: 'S1' });
+    });
+
     it('validates rooms', async () => {
       const res = await request(app).post(`${base}/rooms`).set(bearer(token)).send({ name: '', type: 'lounge', capacity: 0, status: 'closed' });
       expect(res.status).toBe(400);

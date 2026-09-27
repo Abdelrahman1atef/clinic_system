@@ -8,7 +8,11 @@ import { renderPage } from '../render';
 import { doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 
-vi.mock('../../api/branches');
+// Network functions mocked; the pure branchName helper stays real (013 B006-5).
+vi.mock('../../api/branches', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/branches')>();
+  return Object.fromEntries(Object.entries(actual).map(([key, value]) => [key, typeof value === 'function' && key !== 'branchName' ? vi.fn() : value]));
+});
 
 const main: branchesApi.Branch = { id: 'br1', organization_id: 'org1', name: 'Riyadh Branch', name_ar: 'فرع الرياض', code: 'RUH-01', address: null, city: 'Riyadh', country: 'SA', phone: null, email: null, is_main: true, status: 'active' };
 const north: branchesApi.Branch = { ...main, id: 'br2', name: 'North', name_ar: null, code: 'NORTH', is_main: false, city: null };
@@ -37,6 +41,8 @@ describe('<AdminBranchSettings>', () => {
     vi.mocked(branchesApi.createHoliday).mockReset();
     vi.mocked(branchesApi.removeHoliday).mockReset();
     vi.mocked(branchesApi.update).mockReset();
+    vi.mocked(branchesApi.updateRoom).mockReset();
+    vi.mocked(branchesApi.removeRoom).mockReset();
   });
 
   it('shows branches, rooms, the weekly hours and holidays of the current branch', async () => {
@@ -49,7 +55,7 @@ describe('<AdminBranchSettings>', () => {
     expect(screen.getByText(/break 11:00–11:30/)).toBeInTheDocument();
     expect(screen.getAllByText('Closed')).toHaveLength(6);
     expect(screen.getByText('National Day')).toBeInTheDocument();
-    expect(branchesApi.listRooms).toHaveBeenCalledWith('br1');
+    expect(branchesApi.listRooms).toHaveBeenCalledWith('br1', false);
   });
 
   it('creates a room from the modal', async () => {
@@ -106,7 +112,7 @@ describe('<AdminBranchSettings>', () => {
     renderSettings();
     await screen.findByText('Chair 1');
     await userEvent.selectOptions(screen.getByLabelText('Branch to configure'), 'br2');
-    await waitFor(() => expect(branchesApi.listRooms).toHaveBeenLastCalledWith('br2'));
+    await waitFor(() => expect(branchesApi.listRooms).toHaveBeenLastCalledWith('br2', false));
 
     const editButtons = screen.getAllByRole('button', { name: 'Edit' });
     await userEvent.click(editButtons[1]);
@@ -131,8 +137,66 @@ describe('<AdminBranchSettings>', () => {
     await switchLanguage('ar');
     renderSettings();
     expect(await screen.findByRole('heading', { level: 1, name: /إعدادات الفرع/ })).toBeInTheDocument();
-    expect(screen.getByText('فرع الرياض')).toBeInTheDocument();
+    expect(screen.getAllByText('فرع الرياض').length).toBeGreaterThan(0);
     expect(await screen.findByText('صيانة')).toBeInTheDocument();
     expect(screen.getByText('الأحد')).toBeInTheDocument();
+  });
+
+  // ---- 013 US9 ------------------------------------------------------------------------------------
+  it('keeps the delete dialog open and shows why a delete failed (B006-1)', async () => {
+    vi.mocked(branchesApi.removeHoliday).mockRejectedValue(makeApiError(404, 'Holiday not found'));
+    renderSettings();
+    await screen.findByText('National Day');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete: National Day' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(await within(dialog).findByText('Holiday not found')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('lists upcoming holidays first, soonest first, then past ones (B006-2)', async () => {
+    vi.mocked(branchesApi.listHolidays).mockResolvedValue([
+      { id: 'old', branch_id: 'br1', name: 'Old closure', date: '2020-01-01T00:00:00.000Z', is_recurring: false, notes: null },
+      { id: 'far', branch_id: 'br1', name: 'Far future', date: '2099-01-01T00:00:00.000Z', is_recurring: false, notes: null },
+      { id: 'nd', branch_id: 'br1', name: 'National Day', date: '2019-09-23T00:00:00.000Z', is_recurring: true, notes: null },
+    ]);
+    renderSettings();
+    await screen.findByText('Far future');
+    const names = screen.getAllByText(/Old closure|Far future|National Day/).map((el) => el.textContent?.replace('Past', '').trim());
+    expect(names).toEqual(['National Day', 'Far future', 'Old closure']);
+    expect(within(screen.getByText('Old closure').closest('tr')!).getByText('Past')).toBeInTheDocument();
+  });
+
+  it('shows inactive rooms on request and reactivates one (B006-3)', async () => {
+    vi.mocked(branchesApi.listRooms).mockImplementation(async (_id, includeInactive) =>
+      includeInactive ? [...rooms, { id: 'rX', branch_id: 'br1', name: 'Old chair', code: 'S1', type: 'exam', capacity: 1, status: 'inactive', notes: null }] : rooms,
+    );
+    vi.mocked(branchesApi.updateRoom).mockResolvedValue({ ...rooms[0], id: 'rX', status: 'active' });
+    renderSettings();
+    await screen.findByText('Chair 1');
+    await userEvent.click(screen.getByLabelText('Show inactive'));
+    await waitFor(() => expect(branchesApi.listRooms).toHaveBeenLastCalledWith('br1', true));
+    const row = (await screen.findByText('Old chair')).closest('tr')!;
+    await userEvent.click(within(row).getByRole('button', { name: 'Reactivate' }));
+    await waitFor(() => expect(branchesApi.updateRoom).toHaveBeenCalledWith('rX', { status: 'active' }));
+    expect(await screen.findByText('Room reactivated')).toBeInTheDocument();
+  });
+
+  it('locks the main flag of the main branch (B006-4)', async () => {
+    renderSettings();
+    await screen.findByText('Chair 1');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    const box = within(dialog).getByLabelText(/Make this the main branch/);
+    expect(box).toBeChecked();
+    expect(box).toBeDisabled();
+    expect(within(dialog).getByText(/To change it, make another branch the main branch/)).toBeInTheDocument();
+  });
+
+  it('names branches in Arabic in the selector (B006-5)', async () => {
+    await switchLanguage('ar');
+    renderSettings();
+    expect(await screen.findByRole('option', { name: 'فرع الرياض (RUH-01)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'North (NORTH)' })).toBeInTheDocument();
   });
 });

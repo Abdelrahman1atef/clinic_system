@@ -1,21 +1,54 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRouteError } from 'react-router-dom';
 import { Alert } from './ui/Alert';
 import { Button } from './ui/Button';
+import { Card } from './ui/Card';
 
-interface BoundaryProps {
-  children: ReactNode;
-  title: string;
-  fallbackMessage: string;
-  actionLabel: string;
-}
+const messageOf = (error: unknown): string | null =>
+  error instanceof Error ? error.message || null : typeof error === 'string' ? error : null;
+
+/**
+ * The recovery screen (013 B001-1, B001-3). The translated message is always the one shown; the raw
+ * runtime text — English browser wording, not for staff — sits in a collapsed "Technical details" block.
+ * Shared by the root ErrorBoundary and the router's errorElement (research R2).
+ */
+export const CrashScreen = ({ error }: { error?: unknown }) => {
+  const { t } = useTranslation();
+  const detail = messageOf(error);
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-bg p-ds-5">
+      <Card className="w-full max-w-md space-y-ds-4 p-ds-6 text-center shadow-md">
+        <h2 className="text-h2 font-bold text-danger">{t('errors.something_went_wrong')}</h2>
+        <Alert variant="error">{t('errors.unexpected')}</Alert>
+        {detail && (
+          <details className="text-start text-sm text-text-secondary">
+            <summary className="cursor-pointer">{t('errors.technical_details')}</summary>
+            <pre dir="ltr" className="mt-ds-2 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-sm bg-bg p-ds-3">
+              {detail}
+            </pre>
+          </details>
+        )}
+        <Button onClick={() => window.location.reload()}>{t('common.refresh_page')}</Button>
+      </Card>
+    </div>
+  );
+};
+
+/** Router errorElement: a render error inside a route lands here instead of React Router's English default. */
+export const RouteCrashScreen = () => {
+  const error = useRouteError();
+  console.error('Route error:', error);
+  return <CrashScreen error={error} />;
+};
 
 interface BoundaryState {
   hasError: boolean;
   error: Error | null;
 }
 
-class ErrorBoundaryInner extends Component<BoundaryProps, BoundaryState> {
+/** Class boundary (hooks cannot catch render errors); the screen itself is the localised CrashScreen. */
+export class ErrorBoundary extends Component<{ children: ReactNode }, BoundaryState> {
   public state: BoundaryState = { hasError: false, error: null };
 
   public static getDerivedStateFromError(error: Error): BoundaryState {
@@ -27,31 +60,7 @@ class ErrorBoundaryInner extends Component<BoundaryProps, BoundaryState> {
   }
 
   public render() {
-    if (this.state.hasError) {
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-bg p-4">
-          <div className="max-w-md w-full bg-white rounded-lg shadow p-6 text-center space-y-4">
-            <h2 className="text-2xl font-bold text-danger">{this.props.title}</h2>
-            <Alert variant="error">{this.state.error?.message || this.props.fallbackMessage}</Alert>
-            <Button onClick={() => window.location.reload()}>{this.props.actionLabel}</Button>
-          </div>
-        </div>
-      );
-    }
+    if (this.state.hasError) return <CrashScreen error={this.state.error} />;
     return this.props.children;
   }
 }
-
-/** Localised wrapper: class components cannot use hooks, so texts are resolved here. */
-export const ErrorBoundary = ({ children }: { children: ReactNode }) => {
-  const { t } = useTranslation();
-  return (
-    <ErrorBoundaryInner
-      title={t('errors.something_went_wrong')}
-      fallbackMessage={t('errors.unexpected')}
-      actionLabel={t('common.refresh_page')}
-    >
-      {children}
-    </ErrorBoundaryInner>
-  );
-};

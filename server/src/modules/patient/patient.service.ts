@@ -3,11 +3,12 @@ import crypto from 'crypto';
 import { notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { invalidatePrefix, remember } from '../../shared/cache';
+import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../../shared/phone';
 import * as patientRepository from './patient.repository';
 import { nextSequence } from '../../shared/sequence';
 import { loadTimeline, registerTimelineSource, timelineTypes } from './patient.timeline';
 import {
-  BLOOD_TYPE_TO_ENUM, BLOOD_TYPE_TO_LITERAL, BloodTypeLiteral, PATIENT_CREATE_FIELDS, PATIENT_UPDATABLE_FIELDS,
+  BLOOD_TYPE_TO_ENUM, BLOOD_TYPE_TO_LITERAL, BloodTypeLiteral, PATIENT_CREATE_FIELDS, PATIENT_UPDATABLE_FIELDS, type PatientStatusFilter,
 } from './patient.constants';
 
 type PatientRecord = { blood_type: $Enums.BloodType | null; no_show_count?: number } & Record<string, unknown>;
@@ -27,9 +28,11 @@ const toDb = (data: Record<string, unknown>) => {
   return data;
 };
 
-export const serialize = <T extends PatientRecord>(patient: T) => ({
+/** API shape: spec blood-type literals, the no-show flag, and never the matching-only `phone_normalized`
+ * (013 B008-1 — it must not reach responses or audit diffs). */
+export const serialize = <T extends PatientRecord>({ phone_normalized: _matchingOnly, ...patient }: T) => ({
   ...patient,
-  blood_type: patient.blood_type ? BLOOD_TYPE_TO_LITERAL[patient.blood_type] : patient.blood_type,
+  blood_type: patient.blood_type ? BLOOD_TYPE_TO_LITERAL[patient.blood_type as $Enums.BloodType] : patient.blood_type,
   no_show_flag: typeof patient.no_show_count === 'number' && patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD,
 });
 
@@ -55,15 +58,22 @@ const nextPatientNumber = async (branch_id: string) => {
 
 // ---- duplicates (spec §7 rule 3) ---------------------------------------------------------------
 
-/** Digits only (keeps a leading +) so "0501234567" and "+966 50 123 4567" style variants compare. */
-export const normalisePhone = (phone: string) => {
-  const digits = phone.replace(/[^\d+]/g, '');
-  return digits.startsWith('+') ? `+${digits.slice(1).replace(/\+/g, '')}` : digits;
-};
+/** The dialling country of a branch (MVP v1.5 §7 rule 3) — null when the branch is unknown. */
+const countryOfBranch = async (branch_id: string | undefined) =>
+  branch_id ? ((await patientRepository.findOrganizationOfBranch(branch_id))?.country ?? null) : null;
 
-export const findDuplicates = async (organization_id: string, input: { phone: string; first_name: string; last_name: string }, excludeId?: string) => {
-  const phones = [...new Set([input.phone.trim(), normalisePhone(input.phone)])];
-  return patientRepository.findDuplicates(organization_id, phones, input.first_name.trim(), input.last_name.trim(), excludeId);
+/**
+ * Spec §7 rule 3 (v1.5): look-alikes by first + last name and the *canonical* phone, organisation-wide.
+ * `branch_id` supplies the dialling code for a number typed without one (the registering user's branch).
+ */
+export const findDuplicates = async (
+  organization_id: string,
+  input: { phone: string; first_name: string; last_name: string; branch_id?: string },
+  excludeId?: string,
+) => {
+  const canonical = canonicalPhone(input.phone, await countryOfBranch(input.branch_id));
+  const phones = [...new Set([input.phone.trim(), ...(canonical ? [canonical] : [])])];
+  return patientRepository.findDuplicates(organization_id, canonical, phones, input.first_name.trim(), input.last_name.trim(), excludeId);
 };
 
 // ---- rules -------------------------------------------------------------------------------------
@@ -77,12 +87,14 @@ const ageOn = (dob: Date, now = new Date()) => {
 
 /** Spec §21 patient edge case 5: a minor must have an emergency contact. */
 const assertEmergencyContactForMinor = (data: Record<string, unknown>, existing?: { emergency_contact_name: string | null; emergency_contact_phone: string | null; date_of_birth: Date | null }) => {
-  const dobRaw = data.date_of_birth ?? existing?.date_of_birth;
+  // A field present in the request (even null — "clear it") wins over the stored value (013 B008-2).
+  const valueOf = <T>(field: string, stored: T | undefined) => (field in data ? (data[field] as T) : stored);
+  const dobRaw = valueOf<Date | string | null>('date_of_birth', existing?.date_of_birth);
   if (!dobRaw) return;
   const dob = dobRaw instanceof Date ? dobRaw : new Date(dobRaw as string);
   if (Number.isNaN(dob.getTime()) || ageOn(dob) >= MINOR_AGE) return;
-  const name = (data.emergency_contact_name as string | undefined) ?? existing?.emergency_contact_name;
-  const phone = (data.emergency_contact_phone as string | undefined) ?? existing?.emergency_contact_phone;
+  const name = valueOf<string | null>('emergency_contact_name', existing?.emergency_contact_name);
+  const phone = valueOf<string | null>('emergency_contact_phone', existing?.emergency_contact_phone);
   const failures = [];
   if (!name) failures.push({ field: 'emergency_contact_name', key: 'errors.minor_emergency_contact' });
   if (!phone) failures.push({ field: 'emergency_contact_phone', key: 'errors.minor_emergency_contact' });
@@ -97,9 +109,10 @@ export const createPatient = async (body: Record<string, unknown>, created_by: s
   if (!branch || branch.organization_id !== organization_id) throw validationError([{ field: 'branch_id', key: 'errors.branch_not_found' }]);
   assertEmergencyContactForMinor(data as Record<string, unknown>);
   const patient_number = await nextPatientNumber(data.branch_id);
-  const created = await patientRepository.create({ ...data, patient_number, created_by });
+  const phone_normalized = canonicalPhone(data.phone, branch.country);
+  const created = await patientRepository.create({ ...data, phone_normalized, patient_number, created_by });
   // Spec §7 rule 3 / §21 case 1: warn about look-alikes, never block.
-  const possible_duplicates = await findDuplicates(organization_id, { phone: created.phone, first_name: created.first_name, last_name: created.last_name }, created.id);
+  const possible_duplicates = await findDuplicates(organization_id, { phone: created.phone, first_name: created.first_name, last_name: created.last_name, branch_id: created.branch_id }, created.id);
   await invalidatePatient(created.id, created.branch_id);
   return { ...serialize(created), possible_duplicates };
 };
@@ -119,6 +132,7 @@ export const updatePatient = async (id: string, body: Record<string, unknown>, o
   if (!existing) throw notFound('errors.patient_not_found');
   const data = toDb(pick(body, PATIENT_UPDATABLE_FIELDS)) as Prisma.PatientUncheckedUpdateInput;
   assertEmergencyContactForMinor(data as Record<string, unknown>, existing);
+  if (typeof data.phone === 'string') data.phone_normalized = canonicalPhone(data.phone, await countryOfBranch(existing.branch_id));
   const updated = await patientRepository.update(id, data);
   await invalidatePatient(id, existing.branch_id);
   return serialize(updated);
@@ -133,16 +147,22 @@ export const deletePatient = async (id: string, organization_id?: string) => {
   return serialize(removed);
 };
 
+/** The canonical-phone needle for a free-text query, in the searching branch's country (013 B008-1). */
+const needleFor = async (branch_id: string, query: string | undefined) =>
+  query && query.replace(/\D/g, '').length >= MIN_PHONE_SEARCH_DIGITS ? phoneSearchNeedle(query, await countryOfBranch(branch_id)) : null;
+
 export const searchPatients = async (branch_id: string, query: string) => {
   const digest = crypto.createHash('sha1').update(`q:${query.toLowerCase()}`).digest('hex').slice(0, 16);
-  return remember(cacheKey.search(branch_id, digest), SEARCH_TTL, async () => (await patientRepository.search(branch_id, query)).map(serialize));
+  return remember(cacheKey.search(branch_id, digest), SEARCH_TTL, async () =>
+    (await patientRepository.search(branch_id, query, await needleFor(branch_id, query))).map(serialize),
+  );
 };
 
 export interface AdvancedSearchInput {
   q?: string;
   tags?: string[];
   gender?: $Enums.Gender;
-  status?: $Enums.PatientStatus;
+  status?: PatientStatusFilter;
   city?: string;
   referral_source?: $Enums.ReferralSource;
   min_age?: number;
@@ -166,7 +186,7 @@ export const advancedSearch = async (branch_id: string, input: AdvancedSearchInp
   const filters = { branch_id, q: input.q, tags: input.tags, gender: input.gender, status: input.status, city: input.city, referral_source: input.referral_source, ...dobBounds(input.min_age, input.max_age) };
   const digest = crypto.createHash('sha1').update(JSON.stringify({ ...filters, skip, take })).digest('hex').slice(0, 16);
   return remember(cacheKey.search(branch_id, digest), SEARCH_TTL, async () => {
-    const { items, total } = await patientRepository.advancedSearch(filters, skip, take);
+    const { items, total } = await patientRepository.advancedSearch({ ...filters, phone_needle: await needleFor(branch_id, input.q) }, skip, take);
     return { items: items.map(serialize), total, skip, take };
   });
 };
@@ -185,7 +205,7 @@ export const patientAppointments = async (id: string, organization_id: string, s
   return { items, total, skip, take };
 };
 
-/** Spec §7 "Financial Summary" — the structure ships now, billing (013) fills the numbers. */
+/** Spec §7 "Financial Summary" — the structure ships now, billing (016) fills the numbers. */
 export const patientBalance = async (id: string, organization_id: string) => {
   await assertPatient(id, organization_id);
   return { total_billed: 0, total_paid: 0, outstanding: 0, currency: null as string | null, pending_module: 'billing' as string | null };

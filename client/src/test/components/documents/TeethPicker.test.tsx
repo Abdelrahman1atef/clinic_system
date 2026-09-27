@@ -38,4 +38,14 @@ describe('<TeethPicker>', () => {
     expect(screen.getByRole('button', { name: '7' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '8' })).toHaveAttribute('aria-pressed', 'false');
   });
+
+  it('follows the stored chart notation when no labelMode is given (013 B012-6)', () => {
+    localStorage.setItem('dental.labelMode', 'fdi');
+    try {
+      render(<TeethPicker value={[]} onChange={() => undefined} name="teeth" />);
+      expect(screen.getByRole('button', { name: '26' })).toBeInTheDocument();
+    } finally {
+      localStorage.removeItem('dental.labelMode');
+    }
+  });
 });

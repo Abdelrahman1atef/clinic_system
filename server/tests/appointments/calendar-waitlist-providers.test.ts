@@ -14,7 +14,12 @@ describe('appointments: calendar, waitlist, providers', () => {
   let patientId: string;
   let room1Id: string;
   const sunday = nextDate(0);
-  const tuesday = nextDate(2);
+  // The Tuesday of the same week — nextDate(2) lands *before* nextDate(0) when the suite runs on a Sunday or Monday.
+  const tuesday = (() => {
+    const d = new Date(`${sunday}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 2);
+    return d.toISOString().slice(0, 10);
+  })();
 
   beforeAll(async () => {
     await resetDb();

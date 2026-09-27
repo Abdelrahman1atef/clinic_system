@@ -34,6 +34,22 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
   };
 }
 
+// 013 research R1: the data router builds `new Request(url, { signal })` on every navigation. Under jsdom the
+// AbortSignal is jsdom's while Request is Node's (undici), which rejects the foreign signal. Pages have no
+// loaders to abort, so the test shim drops the signal; production browsers are unaffected.
+const NodeRequest = globalThis.Request;
+class TestRequest extends NodeRequest {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    if (init?.signal) {
+      const { signal: _signal, ...rest } = init;
+      super(input, rest);
+    } else {
+      super(input, init);
+    }
+  }
+}
+globalThis.Request = TestRequest as typeof Request;
+
 afterEach(async () => {
   cleanup();
   await switchLanguage('en');

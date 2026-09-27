@@ -12,6 +12,8 @@ export interface AlertProps {
   className?: string;
   /** When provided, renders a dismiss button at the logical end. */
   onDismiss?: () => void;
+  /** Optional leading icon (013 B008-5 — the profile's allergy / condition / medication alerts). */
+  icon?: ReactNode;
 }
 
 const styles: Record<AlertVariant, string> = {
@@ -22,13 +24,18 @@ const styles: Record<AlertVariant, string> = {
 };
 
 /** Inline banner for form summaries, page-level errors and success notices (reference: .auth-alert). */
-export const Alert = ({ variant, children, className = '', onDismiss }: AlertProps) => {
+export const Alert = ({ variant, children, className = '', onDismiss, icon }: AlertProps) => {
   const { t } = useTranslation();
   return (
     <div
       role={variant === 'error' ? 'alert' : 'status'}
       className={cn('flex items-start gap-ds-2 rounded-sm border p-ds-3 text-md', styles[variant], className)}
     >
+      {icon && (
+        <span aria-hidden="true" className="mt-0.5 shrink-0 [&>svg]:h-4 [&>svg]:w-4">
+          {icon}
+        </span>
+      )}
       <div className="min-w-0 flex-1">{children}</div>
       {onDismiss && (
         <Button variant="ghost" size="sm" iconOnly aria-label={t('common.dismiss')} onClick={onDismiss} className="-me-1 -mt-1 text-current">

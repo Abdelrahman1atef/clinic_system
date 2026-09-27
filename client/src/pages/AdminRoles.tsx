@@ -6,6 +6,7 @@ import * as rolesApi from '../api/roles';
 import * as permissionsApi from '../api/permissions';
 import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
+import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import {
   Alert,
   Badge,
@@ -39,6 +40,12 @@ const toGrants = (map: GrantMap): rolesApi.Grant[] =>
     return { resource, action, scope };
   });
 
+const sameGrants = (a: GrantMap, b: GrantMap) => {
+  if (a.size !== b.size) return false;
+  for (const [k, scope] of a) if (b.get(k) !== scope) return false;
+  return true;
+};
+
 const emptyRole = { name: '', slug: '', description: '' };
 
 /**
@@ -54,8 +61,8 @@ export default function AdminRoles() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>('');
-  // Unsaved edits for the selected role; while null the matrix mirrors the role's saved grants.
-  const [edits, setEdits] = useState<{ roleId: string; map: GrantMap } | null>(null);
+  // 013 B003-1: unsaved edits per role — switching roles keeps them; a role without an entry mirrors its saved grants.
+  const [edits, setEdits] = useState<Record<string, GrantMap>>({});
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState(emptyRole);
@@ -67,19 +74,17 @@ export default function AdminRoles() {
   const canWrite = can('roles', 'write');
   const selected = roles.find((r) => r.id === selectedId) ?? null;
   const draft = useMemo<GrantMap>(
-    () => (edits && edits.roleId === selectedId ? edits.map : selected ? toMap(selected.permissions) : new Map()),
+    () => edits[selectedId] ?? (selected ? toMap(selected.permissions) : new Map()),
     [edits, selectedId, selected]
+  );
+  const dirtyIds = useMemo(
+    () => roles.filter((r) => edits[r.id] && !sameGrants(edits[r.id], toMap(r.permissions))).map((r) => r.id),
+    [roles, edits]
   );
   const locked = !canWrite || selected?.slug === 'owner';
   const actions = useMemo(() => [...new Set(catalogue.flatMap((g) => g.actions.map((a) => a.action)))], [catalogue]);
   const total = useMemo(() => catalogue.reduce((n, g) => n + g.actions.length, 0), [catalogue]);
-  const dirty = useMemo(() => {
-    if (!selected) return false;
-    const current = toMap(selected.permissions);
-    if (current.size !== draft.size) return true;
-    for (const [k, scope] of draft) if (current.get(k) !== scope) return true;
-    return false;
-  }, [selected, draft]);
+  const dirty = dirtyIds.length > 0;
 
   const load = useCallback(async () => {
     try {
@@ -102,8 +107,15 @@ export default function AdminRoles() {
   const updateDraft = (mutate: (next: GrantMap) => void) => {
     const next = new Map(draft);
     mutate(next);
-    setEdits({ roleId: selectedId, map: next });
+    setEdits((prev) => ({ ...prev, [selectedId]: next }));
   };
+
+  const discardSelected = () =>
+    setEdits((prev) => {
+      const next = { ...prev };
+      delete next[selectedId];
+      return next;
+    });
 
   const setCell = (resource: string, action: string, granted: boolean) =>
     updateDraft((next) => {
@@ -113,19 +125,26 @@ export default function AdminRoles() {
 
   const setScope = (resource: string, action: string, scope: Scope) => updateDraft((next) => next.set(key(resource, action), scope));
 
+  /** Saves every role with unsaved edits; failures keep their edits and are named in the banner. */
   const handleSave = async () => {
-    if (!selected) return;
+    if (dirtyIds.length === 0) return;
     setSaving(true);
-    try {
-      const updated = await rolesApi.setPermissions(selected.id, toGrants(draft));
-      setRoles((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      setEdits(null);
-      toast.show({ variant: 'success', message: t('roles.saved') });
-    } catch (err) {
-      setError(isApiError(err) ? err.message : t('errors.unexpected'));
-    } finally {
-      setSaving(false);
+    const ids = [...dirtyIds];
+    const results = await Promise.allSettled(ids.map((id) => rolesApi.setPermissions(id, toGrants(edits[id]))));
+    const saved = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    const failed = ids.filter((_, i) => results[i].status === 'rejected');
+    setRoles((prev) => prev.map((r) => saved.find((u) => u.id === r.id) ?? r));
+    setEdits((prev) => {
+      const next = { ...prev };
+      for (const u of saved) delete next[u.id];
+      return next;
+    });
+    if (failed.length) {
+      const names = failed.map((id) => roleDisplayName(roles.find((r) => r.id === id)?.slug ?? id, t)).join(', ');
+      setError(t('roles.save_failed', { names }));
     }
+    if (saved.length) toast.show({ variant: 'success', message: t('roles.saved') });
+    setSaving(false);
   };
 
   const openCreate = () => {
@@ -163,6 +182,11 @@ export default function AdminRoles() {
     try {
       await rolesApi.remove(selected.id);
       setRoles((prev) => prev.filter((r) => r.id !== selected.id));
+      setEdits((prev) => {
+        const next = { ...prev };
+        delete next[selected.id];
+        return next;
+      });
       setSelectedId('');
       setConfirmDelete(false);
       toast.show({ variant: 'success', message: t('roles.deleted') });
@@ -178,6 +202,7 @@ export default function AdminRoles() {
 
   return (
     <div>
+      <UnsavedChangesPrompt when={dirty} />
       <PageHeader
         title={t('roles.title')}
         icon={<ShieldCheck />}
@@ -211,7 +236,10 @@ export default function AdminRoles() {
               name="role"
               value={selectedId}
               onChange={(e) => setSelectedId(e.target.value)}
-              options={roles.map((r) => ({ value: r.id, label: roleDisplayName(r.slug, t) }))}
+              options={roles.map((r) => ({
+                value: r.id,
+                label: dirtyIds.includes(r.id) ? t('roles.unsaved_option', { name: roleDisplayName(r.slug, t) }) : roleDisplayName(r.slug, t),
+              }))}
               className="min-w-[240px]"
             />
             {selected && (
@@ -219,6 +247,7 @@ export default function AdminRoles() {
                 <Badge variant={selected.is_system ? 'primary' : 'neutral'}>{selected.is_system ? t('roles.system_role') : t('roles.custom_role')}</Badge>
                 <Badge variant="secondary">{t('roles.users_count', { count: selected.user_count })}</Badge>
                 <span className="text-sm text-text-secondary">{t('roles.granted_count', { granted: draft.size, total })}</span>
+                {dirtyIds.includes(selected.id) && <Badge variant="warning">{t('roles.unsaved')}</Badge>}
               </div>
             )}
           </div>
@@ -241,8 +270,13 @@ export default function AdminRoles() {
                         {t('roles.delete_role')}
                       </Button>
                     )}
-                    <Button size="sm" onClick={handleSave} disabled={locked || !dirty} isLoading={saving}>
-                      {t('common.save')}
+                    {dirtyIds.includes(selected.id) && (
+                      <Button variant="ghost" size="sm" onClick={discardSelected}>
+                        {t('roles.discard')}
+                      </Button>
+                    )}
+                    <Button size="sm" onClick={handleSave} disabled={!canWrite || !dirty} isLoading={saving}>
+                      {dirtyIds.length > 1 ? t('roles.save_all') : t('common.save')}
                     </Button>
                   </>
                 )

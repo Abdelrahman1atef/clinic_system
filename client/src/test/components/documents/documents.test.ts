@@ -76,3 +76,21 @@ describe('documents helpers', () => {
     expect(MAX_FILES).toBe(20);
   });
 });
+
+describe('formatTeeth / fileTypeLabel (013 B012-3, B012-6)', () => {
+  it('formats teeth in the given notation', async () => {
+    const { formatTeeth } = await import('../../../components/documents/documents');
+    expect(formatTeeth([3, 14], 'universal')).toBe('3, 14');
+    expect(formatTeeth([3, 14], 'fdi')).toBe('16, 26');
+    expect(formatTeeth([55], 'universal')).toBe('A');
+    expect(formatTeeth([], 'fdi')).toBe('');
+  });
+
+  it('names the five accepted types and falls back to the subtype', async () => {
+    const { fileTypeLabel } = await import('../../../components/documents/documents');
+    expect(fileTypeLabel('application/pdf')).toBe('PDF');
+    expect(fileTypeLabel('application/dicom')).toBe('DICOM');
+    expect(fileTypeLabel('image/tiff')).toBe('TIFF');
+    expect(fileTypeLabel('image/webp')).toBe('WEBP');
+  });
+});

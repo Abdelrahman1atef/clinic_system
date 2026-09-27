@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Link, Route } from 'react-router-dom';
 import AdminRoles from '../../pages/AdminRoles';
 import * as rolesApi from '../../api/roles';
 import * as permissionsApi from '../../api/permissions';
@@ -118,5 +119,51 @@ describe('<AdminRoles>', () => {
     renderRoles();
     expect(await screen.findByRole('heading', { level: 1, name: /الأدوار والصلاحيات/ })).toBeInTheDocument();
     expect(screen.getByText('المرضى')).toBeInTheDocument();
+  });
+
+  // ---- 013 B003-1 ---------------------------------------------------------------------------------
+  it('keeps unsaved edits per role and saves every edited role', async () => {
+    vi.mocked(rolesApi.setPermissions).mockImplementation(async (id, grants) => ({ ...(id === 'r-lab' ? custom : receptionist), permissions: grants }));
+    renderRoles();
+    await screen.findByText(/always has every permission/);
+    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-reception');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Patients — Delete' }));
+    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-lab');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Patients — Read' }));
+    expect(screen.getByRole('option', { name: 'Receptionist (unsaved)' })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-reception');
+    expect(screen.getByRole('checkbox', { name: 'Patients — Delete' })).toBeChecked();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save all changes' }));
+    await waitFor(() => expect(rolesApi.setPermissions).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(rolesApi.setPermissions).mock.calls.map((c) => c[0]).sort()).toEqual(['r-lab', 'r-reception']);
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull());
+  });
+
+  it('discards the current role edits on request', async () => {
+    renderRoles();
+    await screen.findByText(/always has every permission/);
+    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-reception');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Patients — Delete' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.getByRole('checkbox', { name: 'Patients — Delete' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+  });
+
+  it('asks before leaving the page with unsaved edits', async () => {
+    renderPage(
+      <ToastProvider>
+        <AdminRoles />
+        <Link to="/elsewhere">away</Link>
+      </ToastProvider>,
+      { route: '/admin/roles', path: '/admin/roles', extraRoutes: <Route path="/elsewhere" element={<p>elsewhere page</p>} /> }
+    );
+    await screen.findByText(/always has every permission/);
+    await userEvent.selectOptions(screen.getByLabelText('Role'), 'r-reception');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Patients — Delete' }));
+    await userEvent.click(screen.getByText('away'));
+    expect(await screen.findByRole('dialog', { name: 'Leave without saving?' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(await screen.findByText('elsewhere page')).toBeInTheDocument();
   });
 });

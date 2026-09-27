@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import { cn } from './cn';
 import { IconWrapper, type IconWrapperVariant } from './IconWrapper';
+import { useTopLayerHost } from './topLayer';
 
 export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 
@@ -43,7 +45,8 @@ const accentFor: Record<ToastVariant, string> = {
 /**
  * Toast notifications: a fixed region at the bottom-end corner (mirrors in RTL),
  * at most MAX_TOASTS visible (oldest dropped), auto-dismiss + click to dismiss,
- * announced politely to assistive technology.
+ * announced politely to assistive technology. While a Modal is open the region is portalled into its
+ * <dialog> (013 K2) — outside it, the top layer would cover the toasts and make them inert.
  */
 export const ToastProvider = ({ children }: { children: ReactNode }) => {
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -79,38 +82,43 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const value = useMemo(() => ({ show, dismiss }), [show, dismiss]);
+  const host = useTopLayerHost();
+
+  const region = (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-ds-5 end-ds-5 z-50 flex w-[360px] max-w-[calc(100vw-40px)] flex-col gap-ds-2"
+    >
+      {items.map((item) => (
+        <div
+          key={item.id}
+          role="button"
+          tabIndex={0}
+          onClick={() => dismiss(item.id)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') dismiss(item.id);
+          }}
+          className={cn(
+            'flex cursor-pointer items-start gap-ds-3 rounded-md border border-border border-s-4 bg-surface p-ds-4 shadow-lg',
+            'motion-safe:animate-[toast-in_0.22s_var(--ease-ds)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            accentFor[item.variant]
+          )}
+          data-variant={item.variant}
+        >
+          <IconWrapper size="sm" variant={iconFor[item.variant].variant}>
+            {iconFor[item.variant].icon}
+          </IconWrapper>
+          <p className="min-w-0 flex-1 text-md text-text">{item.message}</p>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div
-        role="status"
-        aria-live="polite"
-        className="fixed bottom-ds-5 end-ds-5 z-50 flex w-[360px] max-w-[calc(100vw-40px)] flex-col gap-ds-2"
-      >
-        {items.map((item) => (
-          <div
-            key={item.id}
-            role="button"
-            tabIndex={0}
-            onClick={() => dismiss(item.id)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') dismiss(item.id);
-            }}
-            className={cn(
-              'flex cursor-pointer items-start gap-ds-3 rounded-md border border-border border-s-4 bg-surface p-ds-4 shadow-lg',
-              'motion-safe:animate-[toast-in_0.22s_var(--ease-ds)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              accentFor[item.variant]
-            )}
-            data-variant={item.variant}
-          >
-            <IconWrapper size="sm" variant={iconFor[item.variant].variant}>
-              {iconFor[item.variant].icon}
-            </IconWrapper>
-            <p className="min-w-0 flex-1 text-md text-text">{item.message}</p>
-          </div>
-        ))}
-      </div>
+      {host ? createPortal(region, host) : region}
     </ToastContext.Provider>
   );
 };

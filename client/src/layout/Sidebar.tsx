@@ -1,8 +1,9 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LogOut, Stethoscope } from 'lucide-react';
+import { useState } from 'react';
+import { LogOut, MonitorOff, Stethoscope } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
-import { Avatar, Button, cn } from '../components/ui';
+import { Avatar, Button, Modal, cn } from '../components/ui';
 import { visibleSections } from './navigation';
 import { usePermissions } from '../hooks/usePermissions';
 
@@ -14,8 +15,18 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const sections = visibleSections(canAny);
 
+  // 013 B005-1: ending every session (a lost or shared device) is confirmed first — it signs this device out too.
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
   const handleLogout = async () => {
     await logout();
+    navigate('/login');
+  };
+
+  const handleLogoutAll = async () => {
+    setSigningOut(true);
+    await logout(true);
     navigate('/login');
   };
 
@@ -79,7 +90,33 @@ export default function Sidebar() {
         >
           <LogOut className="h-4 w-4" aria-hidden="true" />
         </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          aria-label={t('common.logout_all')}
+          title={t('common.logout_all')}
+          onClick={() => setConfirmAll(true)}
+          className="hover:text-danger"
+        >
+          <MonitorOff className="h-4 w-4" aria-hidden="true" />
+        </Button>
       </div>
+
+      <Modal
+        open={confirmAll}
+        size="sm"
+        onClose={() => setConfirmAll(false)}
+        title={t('common.logout_all')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmAll(false)}>{t('common.cancel')}</Button>
+            <Button variant="danger" isLoading={signingOut} onClick={handleLogoutAll}>{t('common.logout_all')}</Button>
+          </>
+        }
+      >
+        <p className="text-md text-text-secondary">{t('common.logout_all_confirm')}</p>
+      </Modal>
     </aside>
   );
 }

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ChevronDown, ChevronUp, History, Inbox, RotateCcw } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronDown, ChevronUp, History, Inbox, RotateCcw, User as UserIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { usePermissions } from '../hooks/usePermissions';
 import * as auditApi from '../api/audit-logs';
@@ -18,6 +19,7 @@ import {
   Select,
   Skeleton,
   Table,
+  TableActions,
   TableBody,
   TableCard,
   TableCell,
@@ -29,7 +31,7 @@ import {
 } from '../components/ui';
 
 const PAGE_SIZE = 20;
-const COLUMNS = 6;
+const COLUMNS = 7;
 
 const ACTION_BADGE: Record<auditApi.AuditAction, BadgeVariant> = {
   create: 'success',
@@ -42,8 +44,8 @@ const ACTION_BADGE: Record<auditApi.AuditAction, BadgeVariant> = {
   print: 'warning',
 };
 
-type Filters = { entity_type: string; action: auditApi.AuditAction | ''; user_id: string; from: string; to: string };
-const EMPTY: Filters = { entity_type: '', action: '', user_id: '', from: '', to: '' };
+const FILTER_KEYS = ['entity_type', 'action', 'user_id', 'from', 'to'] as const;
+type FilterKey = (typeof FILTER_KEYS)[number];
 
 const formatValue = (value: unknown): string => {
   if (value === null || value === undefined || value === '') return '—';
@@ -52,36 +54,66 @@ const formatValue = (value: unknown): string => {
   return String(value);
 };
 
-/** Spec §17 — Owner/Admin review of the audit trail with filters, pagination and per-row field diffs. */
+/**
+ * Spec §17 — Owner/Admin review of the audit trail with filters, pagination and per-row field diffs.
+ * 013: filters apply as soon as they change and live in the page address (B004-3); each entry shows its
+ * description (B004-1) and opens the full history of its entity or of its acting user (B004-2).
+ */
 export default function AdminAuditLog() {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
-  const [draft, setDraft] = useState<Filters>(EMPTY);
-  const [applied, setApplied] = useState<Filters>(EMPTY);
-  const [page, setPage] = useState(1);
+  const [params, setParams] = useSearchParams();
   const [data, setData] = useState<auditApi.AuditPage | null>(null);
+  const [meta, setMeta] = useState<auditApi.AuditPage['meta']>();
   const [users, setUsers] = useState<usersApi.User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const canListUsers = can('users', 'read');
+  const filter = (k: FilterKey) => params.get(k) ?? '';
+  const page = Number(params.get('page')) || 1;
+  const entityId = params.get('entity_id');
+  const query = params.toString();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await auditApi.list({ ...applied, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE });
-      setData(result);
-      setError(null);
-    } catch (err) {
-      setError(isApiError(err) ? err.message : t('errors.unexpected'));
-    } finally {
-      setLoading(false);
-    }
-  }, [applied, page, t]);
+  const load = useCallback(
+    async (signal: { cancelled: boolean }) => {
+      const current = new URLSearchParams(query);
+      const skip = ((Number(current.get('page')) || 1) - 1) * PAGE_SIZE;
+      const historyOf = current.get('entity_id');
+      setLoading(true);
+      try {
+        const result = historyOf
+          ? await auditApi.forEntity(current.get('entity_type') ?? '', historyOf, { skip, take: PAGE_SIZE })
+          : await auditApi.list({
+              entity_type: current.get('entity_type') ?? '',
+              action: (current.get('action') ?? '') as auditApi.AuditAction | '',
+              user_id: current.get('user_id') ?? '',
+              from: current.get('from') ?? '',
+              to: current.get('to') ?? '',
+              skip,
+              take: PAGE_SIZE,
+            });
+        if (signal.cancelled) return;
+        setData(result);
+        // The entity history endpoint returns no filter options — keep the last ones.
+        if (result.meta) setMeta(result.meta);
+        setError(null);
+      } catch (err) {
+        if (!signal.cancelled) setError(isApiError(err) ? err.message : t('errors.unexpected'));
+      } finally {
+        if (!signal.cancelled) setLoading(false);
+      }
+    },
+    [query, t]
+  );
 
   useEffect(() => {
-    void load();
+    const signal = { cancelled: false };
+    void load(signal);
+    return () => {
+      signal.cancelled = true;
+    };
   }, [load]);
 
   useEffect(() => {
@@ -89,24 +121,41 @@ export default function AdminAuditLog() {
     usersApi.list().then(setUsers).catch(() => setUsers([]));
   }, [canListUsers]);
 
-  const apply = (e: FormEvent) => {
-    e.preventDefault();
-    setPage(1);
-    setApplied(draft);
-  };
+  /** Changing a filter applies it at once and returns to page 1; the address keeps it for reloads and links. */
+  const setFilter = (key: FilterKey, value: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        next.delete('page');
+        next.delete('entity_id');
+        return next;
+      },
+      { replace: true }
+    );
 
-  const reset = () => {
-    setDraft(EMPTY);
-    setApplied(EMPTY);
-    setPage(1);
-  };
+  const setPage = (p: number) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (p > 1) next.set('page', String(p));
+        else next.delete('page');
+        return next;
+      },
+      { replace: true }
+    );
+
+  const reset = () => setParams({}, { replace: true });
+  const showEntityHistory = (entry: auditApi.AuditEntry) => setParams({ entity_type: entry.entity_type, entity_id: entry.entity_id });
+  const showUserHistory = (entry: auditApi.AuditEntry) => setParams({ user_id: entry.user_id });
 
   const entityLabel = (type: string) => t(`audit.entities.${type}`, { defaultValue: type });
   const actionLabel = (action: string) => t(`audit.actions.${action}`, { defaultValue: t(`actions.${action}`, { defaultValue: action }) });
   const formatTime = (iso: string) => new Date(iso).toLocaleString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
   const pageCount = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
-  const entityTypes = data?.meta?.entity_types ?? [];
-  const actions = data?.meta?.actions ?? [];
+  const entityTypes = meta?.entity_types ?? [];
+  const actions = meta?.actions ?? [];
 
   return (
     <div>
@@ -118,14 +167,23 @@ export default function AdminAuditLog() {
         </Alert>
       )}
 
-      <form onSubmit={apply}>
+      {entityId && (
+        <Alert variant="info" className="mb-ds-5">
+          <div className="flex flex-wrap items-center justify-between gap-ds-2">
+            <span>{t('audit.history_of', { entity: entityLabel(filter('entity_type')), id: entityId.slice(0, 8) })}</span>
+            <Button variant="ghost" size="sm" onClick={reset}>{t('audit.show_all')}</Button>
+          </div>
+        </Alert>
+      )}
+
+      {!entityId && (
         <FilterBar>
           <FilterBarItem>
             <Select
               name="entity_type"
               label={t('audit.entity_type')}
-              value={draft.entity_type}
-              onChange={(e) => setDraft({ ...draft, entity_type: e.target.value })}
+              value={filter('entity_type')}
+              onChange={(e) => setFilter('entity_type', e.target.value)}
               options={[{ value: '', label: t('audit.all') }, ...entityTypes.map((type) => ({ value: type, label: entityLabel(type) }))]}
             />
           </FilterBarItem>
@@ -133,8 +191,8 @@ export default function AdminAuditLog() {
             <Select
               name="action"
               label={t('audit.action')}
-              value={draft.action}
-              onChange={(e) => setDraft({ ...draft, action: e.target.value as Filters['action'] })}
+              value={filter('action')}
+              onChange={(e) => setFilter('action', e.target.value)}
               options={[{ value: '', label: t('audit.all') }, ...actions.map((a) => ({ value: a, label: actionLabel(a) }))]}
             />
           </FilterBarItem>
@@ -143,25 +201,24 @@ export default function AdminAuditLog() {
               <Select
                 name="user_id"
                 label={t('audit.user')}
-                value={draft.user_id}
-                onChange={(e) => setDraft({ ...draft, user_id: e.target.value })}
+                value={filter('user_id')}
+                onChange={(e) => setFilter('user_id', e.target.value)}
                 options={[{ value: '', label: t('audit.all') }, ...users.map((u) => ({ value: u.id, label: `${u.first_name} ${u.last_name}` }))]}
               />
             </FilterBarItem>
           )}
           <FilterBarItem>
-            <Input type="date" name="from" label={t('audit.from')} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
+            <Input type="date" name="from" label={t('audit.from')} value={filter('from')} onChange={(e) => setFilter('from', e.target.value)} />
           </FilterBarItem>
           <FilterBarItem>
-            <Input type="date" name="to" label={t('audit.to')} value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
+            <Input type="date" name="to" label={t('audit.to')} value={filter('to')} onChange={(e) => setFilter('to', e.target.value)} />
           </FilterBarItem>
-          <Button type="submit">{t('common.apply')}</Button>
           <Button type="button" variant="ghost" onClick={reset}>
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             {t('common.reset')}
           </Button>
         </FilterBar>
-      </form>
+      )}
 
       <TableCard
         title={t('audit.title')}
@@ -175,6 +232,7 @@ export default function AdminAuditLog() {
               <TableHeaderCell>{t('audit.actor')}</TableHeaderCell>
               <TableHeaderCell>{t('audit.action')}</TableHeaderCell>
               <TableHeaderCell>{t('audit.entity')}</TableHeaderCell>
+              <TableHeaderCell>{t('audit.description')}</TableHeaderCell>
               <TableHeaderCell>{t('audit.source')}</TableHeaderCell>
               <TableHeaderCell align="end">{t('audit.details')}</TableHeaderCell>
             </TableRow>
@@ -213,16 +271,29 @@ export default function AdminAuditLog() {
                         {entry.entity_id.slice(0, 8)}
                       </span>
                     </TableCell>
+                    <TableCell className="max-w-[320px] break-words text-sm text-text-secondary">{entry.description}</TableCell>
                     <TableCell className="text-sm text-text-secondary" dir="ltr">
                       {entry.ip_address ?? '—'}
                     </TableCell>
                     <TableCell align="end">
-                      {changes.length > 0 && (
-                        <Button variant="ghost" size="sm" onClick={() => setExpanded(open ? null : entry.id)} aria-expanded={open} aria-controls={`changes-${entry.id}`}>
-                          {open ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
-                          {open ? t('audit.hide_details') : t('audit.details')}
+                      <TableActions>
+                        {!entityId && (
+                          <Button variant="ghost" size="sm" onClick={() => showEntityHistory(entry)}>
+                            <History className="h-4 w-4" aria-hidden="true" />
+                            {t('audit.entity_history')}
+                          </Button>
+                        )}
+                        <Button variant="ghost" size="sm" onClick={() => showUserHistory(entry)}>
+                          <UserIcon className="h-4 w-4" aria-hidden="true" />
+                          {t('audit.user_history')}
                         </Button>
-                      )}
+                        {changes.length > 0 && (
+                          <Button variant="ghost" size="sm" onClick={() => setExpanded(open ? null : entry.id)} aria-expanded={open} aria-controls={`changes-${entry.id}`}>
+                            {open ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+                            {open ? t('audit.hide_details') : t('audit.details')}
+                          </Button>
+                        )}
+                      </TableActions>
                     </TableCell>
                   </TableRow>,
                 ];

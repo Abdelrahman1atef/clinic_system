@@ -5,6 +5,7 @@ import { Route } from 'react-router-dom';
 import TreatmentPlans from '../../pages/TreatmentPlans';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as providersApi from '../../api/providers';
+import * as patientsApi from '../../api/patients';
 import { renderPage } from '../render';
 import { adminUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
@@ -12,6 +13,10 @@ import { switchLanguage } from '../setup';
 vi.mock('../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
   return { ...actual, list: vi.fn() };
+});
+vi.mock('../../api/patients', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/patients')>();
+  return { ...actual, get: vi.fn(), search: vi.fn() };
 });
 vi.mock('../../api/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/providers')>();
@@ -101,5 +106,24 @@ describe('<TreatmentPlans>', () => {
     expect(await screen.findByText('TP-00001')).toBeInTheDocument();
     expect(screen.queryByLabelText('Provider')).not.toBeInTheDocument();
     expect(providersApi.list).not.toHaveBeenCalled();
+  });
+
+  // ---- 013 B011-4 ---------------------------------------------------------------------------------
+  it('filters by the patient in the address, shows who, and clears it', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue({ id: 'pt1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active' });
+    renderPage(<TreatmentPlans />, { route: '/treatment-plans?patient_id=pt1', path: '/treatment-plans', user: ownerUser });
+    await waitFor(() => expect(treatmentPlansApi.list).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'pt1' })));
+    expect(await screen.findByTestId('patient-filter')).toHaveTextContent('Sara Ali · P-00001');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear patient' }));
+    await waitFor(() => expect(treatmentPlansApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ patient_id: undefined })));
+  });
+
+  it('filters by a patient picked from the search', async () => {
+    vi.mocked(patientsApi.search).mockResolvedValue([{ id: 'pt9', patient_number: 'P-00009', first_name: 'Nour', last_name: 'Said', phone: '+966500000009', status: 'active' }]);
+    renderList();
+    await screen.findByText('TP-00001');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search patient' }), 'Nour{enter}');
+    await userEvent.click(await screen.findByRole('option', { name: /Nour Said/ }));
+    await waitFor(() => expect(treatmentPlansApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ patient_id: 'pt9' })));
   });
 });

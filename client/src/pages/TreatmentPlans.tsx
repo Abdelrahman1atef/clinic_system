@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ClipboardList } from 'lucide-react';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import * as providersApi from '../api/providers';
+import * as patientsApi from '../api/patients';
+import PatientPicker from '../components/patients/PatientPicker';
 import { providerName } from '../api/providers';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { PLAN_STATUS_VARIANT } from '../components/treatment-plans/status';
 import {
-  Alert, AvatarCell, Badge, FilterBar, FilterBarItem, Input, PageHeader, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty,
+  Alert, AvatarCell, Badge, Button, FilterBar, FilterBarItem, Input, PageHeader, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty,
   TableHead, TableHeaderCell, TableRow,
 } from '../components/ui';
 
@@ -20,8 +22,34 @@ export default function TreatmentPlans() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { can } = usePermissions();
-  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const patientId = searchParams.get('patient_id') ?? undefined;
+  // 013 B011-4: the patient the list is filtered to — from the profile link's state, else fetched.
+  const [filterPatient, setFilterPatient] = useState<Pick<patientsApi.Patient, 'id' | 'first_name' | 'last_name' | 'patient_number'> | null>(
+    () => (location.state as { patient?: patientsApi.Patient } | null)?.patient ?? null
+  );
+
+  useEffect(() => {
+    if (!patientId) {
+      setFilterPatient(null);
+      return;
+    }
+    if (filterPatient?.id === patientId) return;
+    patientsApi.get(patientId).then(setFilterPatient).catch(() => setFilterPatient(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patientId]);
+
+  const choosePatient = (p: patientsApi.Patient | null) => {
+    setPage(1);
+    setFilterPatient(p);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (p) next.set('patient_id', p.id);
+      else next.delete('patient_id');
+      return next;
+    });
+  };
 
   const [items, setItems] = useState<treatmentPlansApi.PlanSummary[]>([]);
   const [total, setTotal] = useState(0);
@@ -99,6 +127,18 @@ export default function TreatmentPlans() {
             />
           </FilterBarItem>
         )}
+        <FilterBarItem>
+          {patientId ? (
+            <div className="flex items-center gap-ds-2 rounded-sm border border-border bg-bg px-ds-3 py-ds-2" data-testid="patient-filter">
+              <span className="text-sm">
+                {filterPatient ? `${filterPatient.first_name} ${filterPatient.last_name} · ${filterPatient.patient_number}` : t('common.loading')}
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => choosePatient(null)}>{t('treatment_plans.filters.clear_patient')}</Button>
+            </div>
+          ) : (
+            <PatientPicker label={t('treatment_plans.filters.patient')} value={null} onChange={choosePatient} />
+          )}
+        </FilterBarItem>
         <FilterBarItem>
           <Input type="date" name="from" dir="ltr" aria-label={t('treatment_plans.filters.from')} value={from} onChange={(e) => { setPage(1); setFrom(e.target.value); }} />
         </FilterBarItem>

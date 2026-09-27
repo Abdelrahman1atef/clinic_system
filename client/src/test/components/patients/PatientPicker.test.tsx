@@ -1,0 +1,38 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import PatientPicker from '../../../components/patients/PatientPicker';
+import * as patientsApi from '../../../api/patients';
+
+vi.mock('../../../api/patients', async (orig) => ({ ...(await orig<typeof import('../../../api/patients')>()), search: vi.fn() }));
+
+const nour = { id: 'p9', patient_number: 'P-00009', first_name: 'Nour', last_name: 'Said', phone: '+966500000009', status: 'active' } as patientsApi.Patient;
+
+const Harness = ({ onSubmit }: { onSubmit: () => void }) => {
+  const [value, setValue] = useState<patientsApi.Patient | null>(null);
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
+      <PatientPicker label="Patient" value={value} onChange={setValue} />
+      <p>{`selected:${value?.id ?? 'none'}`}</p>
+    </form>
+  );
+};
+
+describe('<PatientPicker> (013 R10)', () => {
+  beforeEach(() => vi.mocked(patientsApi.search).mockResolvedValue([nour]));
+
+  it('searches on Enter without submitting the surrounding form, then picks and clears', async () => {
+    const onSubmit = vi.fn();
+    render(<Harness onSubmit={onSubmit} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'Nour{enter}');
+    expect(patientsApi.search).toHaveBeenCalledWith('Nour');
+    expect(onSubmit).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('option', { name: /Nour Said/ }));
+    expect(screen.getByText('selected:p9')).toBeInTheDocument();
+    expect(screen.getByText('P-00009 · +966500000009')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByText('selected:none')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox')).toBeInTheDocument();
+  });
+});

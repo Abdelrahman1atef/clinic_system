@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import * as documentsApi from '../../api/documents';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
-import { formatSize } from './documents';
+import { fileTypeLabel, formatSize, formatTeeth } from './documents';
+import { useDocumentsRefresh } from './documents-refresh';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { DocumentUploadDialog } from './DocumentUploadDialog';
 import { DocumentViewer } from './DocumentViewer';
 import type { LabelMode } from '../dental/teeth';
@@ -35,8 +37,13 @@ export interface PatientDocumentsSectionProps {
   onChanged?: () => void;
 }
 
-export function PatientDocumentsSection({ patientId, labelMode, onChanged }: PatientDocumentsSectionProps) {
+export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, onChanged }: PatientDocumentsSectionProps) {
   const { t, i18n } = useTranslation();
+  // 013 B012-6: teeth follow the chart's notation unless the caller says otherwise.
+  const [storedMode] = useToothLabelMode();
+  const labelMode = labelModeProp ?? storedMode;
+  // 013 B012-7: one signal with the timeline, the tooth card and the viewers.
+  const { version, bump } = useDocumentsRefresh();
   const { can } = usePermissions();
   const canRead = can('documents', 'read');
   const canUpload = can('documents', 'upload');
@@ -64,7 +71,7 @@ export function PatientDocumentsSection({ patientId, labelMode, onChanged }: Pat
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, version]);
 
   if (!canRead && !canUpload) return null;
 
@@ -119,6 +126,8 @@ export function PatientDocumentsSection({ patientId, labelMode, onChanged }: Pat
                 <TableRow>
                   <TableHeaderCell>{t('documents.columns.category')}</TableHeaderCell>
                   <TableHeaderCell>{t('documents.columns.name')}</TableHeaderCell>
+                  <TableHeaderCell>{t('documents.columns.type')}</TableHeaderCell>
+                  <TableHeaderCell>{t('documents.columns.teeth')}</TableHeaderCell>
                   <TableHeaderCell>{t('documents.columns.size')}</TableHeaderCell>
                   <TableHeaderCell>{t('documents.columns.date')}</TableHeaderCell>
                   <TableHeaderCell>{t('documents.columns.uploaded_by')}</TableHeaderCell>
@@ -133,6 +142,8 @@ export function PatientDocumentsSection({ patientId, labelMode, onChanged }: Pat
                       {doc.archived_at && <Badge variant="neutral">{t('documents.viewer.archived')}</Badge>}
                     </TableCell>
                     <TableCell>{doc.title || doc.file_name}</TableCell>
+                    <TableCell>{fileTypeLabel(doc.mime_type)}</TableCell>
+                    <TableCell><span dir="ltr">{formatTeeth(doc.tooth_numbers, labelMode) || '—'}</span></TableCell>
                     <TableCell>{formatSize(doc.file_size, i18n.language)}</TableCell>
                     <TableCell>{dateFmt(doc.created_at)}</TableCell>
                     <TableCell>{`${doc.uploader.first_name} ${doc.uploader.last_name}`}</TableCell>
@@ -153,8 +164,8 @@ export function PatientDocumentsSection({ patientId, labelMode, onChanged }: Pat
           open={uploadOpen}
           onClose={() => setUploadOpen(false)}
           onUploaded={() => {
-            setUploadOpen(false);
-            load();
+            // 013 B012-1: refresh only — the dialog closes itself once every file has succeeded.
+            bump();
             onChanged?.();
           }}
           patientId={patientId}
@@ -167,7 +178,7 @@ export function PatientDocumentsSection({ patientId, labelMode, onChanged }: Pat
           documentId={viewerId}
           onClose={() => setViewerId(null)}
           onChanged={() => {
-            load();
+            bump();
             onChanged?.();
           }}
           labelMode={labelMode}

@@ -80,4 +80,31 @@ describe('<AddPatient>', () => {
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalled());
     expect(await screen.findByText('profile page')).toBeInTheDocument();
   });
+
+  it('does not preselect a gender and omits it when left blank (013 B001-2)', async () => {
+    vi.mocked(patientsApi.create).mockResolvedValue({ id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active' });
+    renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new', extraRoutes: <Route path="/patients/:id" element={<p>profile page</p>} /> });
+    expect(screen.getByLabelText(/Gender/)).toHaveValue('');
+    expect(screen.getByRole('option', { name: 'Not specified' })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
+    await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
+    await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
+    await waitFor(() => expect(patientsApi.create).toHaveBeenCalled());
+    expect(vi.mocked(patientsApi.create).mock.calls[0][0].gender).toBeUndefined();
+  });
+
+  it('marks an inactive duplicate with its status (013 B008-3)', async () => {
+    vi.mocked(patientsApi.duplicates).mockResolvedValue([
+      { id: 'dup1', patient_number: 'P-00002', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'inactive' },
+      { id: 'dup2', patient_number: 'P-00005', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active' },
+    ]);
+    renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new' });
+    await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
+    await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
+    await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    const inactive = await screen.findByText(/P-00002/, {}, { timeout: 2000 });
+    expect(inactive.closest('li')).toHaveTextContent('Inactive');
+    expect(screen.getByText(/P-00005/).closest('li')).not.toHaveTextContent('Inactive');
+  });
 });

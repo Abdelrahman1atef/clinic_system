@@ -7,6 +7,7 @@ import * as waitlistApi from '../api/waitlist';
 import * as patientsApi from '../api/patients';
 import * as providersApi from '../api/providers';
 import { isApiError } from '../api/client';
+import PatientPicker from '../components/patients/PatientPicker';
 import {
   Alert, AvatarCell, Badge, Button, Input, Modal, PageHeader, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
@@ -28,8 +29,6 @@ export default function Waitlist() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<patientsApi.Patient[]>([]);
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
   const [draft, setDraft] = useState({ provider_id: '', preferred_date: '', preferred_time: 'any' as waitlistApi.WaitlistPreferredTime, notes: '' });
   const [confirm, setConfirm] = useState<waitlistApi.WaitlistEntry | null>(null);
@@ -52,15 +51,6 @@ export default function Waitlist() {
   useEffect(() => {
     providersApi.list().then(setProviders).catch(() => setProviders([]));
   }, []);
-
-  const search = async () => {
-    if (!query.trim()) return;
-    try {
-      setResults(await patientsApi.search(query.trim()));
-    } catch (err) {
-      form.setFromError(err);
-    }
-  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -196,32 +186,7 @@ export default function Waitlist() {
       >
         <form id="waitlist-form" onSubmit={submit} className="space-y-ds-4" noValidate>
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
-          {patient ? (
-            <div className="flex items-center gap-ds-2 rounded-sm border border-border bg-bg px-ds-3 py-ds-2">
-              <span className="font-medium">{patient.first_name} {patient.last_name}</span>
-              <span className="text-sm text-text-secondary" dir="ltr">{patient.phone}</span>
-              <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setPatient(null)}>{t('common.edit')}</Button>
-            </div>
-          ) : (
-            <div className="space-y-ds-2">
-              <div className="flex gap-ds-2">
-                <Input name="patient_query" type="search" aria-label={t('appointments.search_patient')} placeholder={t('patients.search_placeholder')} value={query} onChange={(e) => setQuery(e.target.value)} className="flex-1" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void search(); } }} />
-                <Button variant="secondary" onClick={search}>{t('common.search')}</Button>
-              </div>
-              {results.length > 0 && (
-                <ul className="max-h-[160px] divide-y divide-border overflow-y-auto rounded-sm border border-border" role="listbox" aria-label={t('appointments.search_results')}>
-                  {results.map((p) => (
-                    <li key={p.id}>
-                      <Button variant="ghost" className="w-full justify-between rounded-none px-ds-3 py-ds-2 font-normal" role="option" aria-selected={false} onClick={() => { setPatient(p); setResults([]); }}>
-                        <span>{p.first_name} {p.last_name}</span>
-                        <span className="text-sm text-text-secondary" dir="ltr">{p.phone}</span>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
+          <PatientPicker value={patient} onChange={setPatient} onError={form.setFromError} />
           <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
             <Select name="provider_id" label={t('appointments.provider')} value={draft.provider_id} onChange={(e) => setDraft({ ...draft, provider_id: e.target.value })} options={[{ value: '', label: t('waitlist.any_provider') }, ...providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))]} />
             <Input type="date" name="preferred_date" dir="ltr" label={t('waitlist.preferred_date')} value={draft.preferred_date} error={form.fieldErrors.preferred_date} onChange={(e) => setDraft({ ...draft, preferred_date: e.target.value })} />

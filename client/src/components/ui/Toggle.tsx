@@ -32,7 +32,7 @@ export const Toggle = ({ checked, onChange, label, name, disabled, className = '
       className={cn(
         'relative h-[22px] w-10 shrink-0 rounded-pill bg-border transition-colors duration-base ease-ds',
         'peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2',
-        'after:absolute after:top-[3px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform after:duration-base after:ease-ds',
+        'after:absolute after:top-[3px] after:h-4 after:w-4 after:rounded-full after:bg-surface after:transition-transform after:duration-base after:ease-ds',
         'after:start-[3px] peer-checked:after:translate-x-[18px] rtl:peer-checked:after:-translate-x-[18px]'
       )}
     />

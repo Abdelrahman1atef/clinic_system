@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.4 (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.5 (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -646,7 +646,7 @@ Patient Profile
 
 1. `patient_number` is auto-generated per organization with configurable prefix (default: "P-").
 2. Phone number is required and should be validated (format).
-3. Duplicate detection on (phone + first_name + last_name) — warn, don't block.
+3. Duplicate detection on (phone + first_name + last_name) — warn, don't block. *v1.5*: phone numbers are compared — for duplicate detection and for search — in one canonical international form (E.164); a number typed without a country code takes the dialling code of the branch's `country` (SA → +966), a number typed with one keeps it. The number as typed is what is stored and shown.
 4. Deleting a patient is always a soft-delete (status → inactive). Patients with encounters can never be hard-deleted.
 5. `last_visit_date` is automatically updated when an encounter is completed.
 6. Tags are free-form strings useful for segmentation (e.g., "VIP", "needs-followup", "orthodontics").
@@ -753,11 +753,15 @@ GET    /api/v1/patients/duplicates                   # Check for duplicates
 └─────────────┘ └───────────┘  └─────────────┘
 ```
 
+> *v1.5 (feature 013)*: a patient who arrives for a **Scheduled** (unconfirmed) appointment is checked in directly —
+> Scheduled → Checked-in, with the same side effects and date rules as Confirmed → Checked-in. Walk-ups and
+> unconfirmed bookings are the common case at the front desk.
+
 **Valid Transitions:**
 
 | From        | To                                        |
 | ----------- | ----------------------------------------- |
-| Scheduled   | Confirmed, Cancelled, No-show             |
+| Scheduled   | Confirmed, Checked-in (*v1.5*), Cancelled, No-show |
 | Confirmed   | Checked-in, Cancelled, No-show            |
 | Checked-in  | In-progress, No-show (rare)               |
 | In-progress | Completed                                 |
@@ -924,6 +928,7 @@ Appointment → Completed
 7. Procedures linked to a Treatment Plan should update the `PlannedProcedure` status to "completed".
 8. Only providers (users with `is_provider = true`) can create/complete encounters.
 9. A completed encounter cannot be edited unless by an Admin (with audit trail).
+10. *v1.5*: notes are saved explicitly, never on a timer. Text typed into an in-progress encounter's notes and not yet saved is kept through other saves on the encounter (diagnoses, procedures, follow-up), is saved together with *Complete visit*, and before leaving the encounter for *Book follow-up*; leaving the encounter page with unsaved notes asks for confirmation.
 
 ### API Endpoints
 
@@ -1842,6 +1847,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | Entity         | States                                                        |
 | -------------- | ------------------------------------------------------------- |
 | Appointment    | Scheduled -> Confirmed -> Checked-in -> In-progress -> Completed |
+|                | *v1.5*: Scheduled -> Checked-in (unconfirmed arrival)          |
 |                | Any (pre-complete) -> Cancelled / No-show                     |
 | Encounter      | In-progress -> Completed -> (Cancelled)                        |
 | Treatment Plan | Draft -> Presented -> Accepted -> In Progress -> Completed    |

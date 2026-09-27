@@ -2,7 +2,7 @@ import { body, query } from 'express-validator';
 import {
   enumIn, msg, optionalEmail, optionalPastDate, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
-import { BLOOD_TYPE_LITERALS, GENDERS, PATIENT_STATUSES, PREFERRED_LANGUAGES, REFERRAL_SOURCES } from './patient.constants';
+import { BLOOD_TYPE_LITERALS, GENDERS, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES } from './patient.constants';
 
 const optionalFields = [
   optionalString('first_name_ar', 100),
@@ -43,9 +43,12 @@ export const validateCreatePatient = [
 
 export const validateUpdatePatient = [
   uuidParam('id'),
-  body('first_name').optional().trim().isLength({ min: 1, max: 100 }).withMessage(msg('validation.max_length', 'first_name', { max: 100 })),
-  body('last_name').optional().trim().isLength({ min: 1, max: 100 }).withMessage(msg('validation.max_length', 'last_name', { max: 100 })),
-  phone('phone', true),
+  // 013 B008-2: absent = unchanged; a sent value (even null/'') must be valid — these columns are required.
+  body('first_name').optional().trim().notEmpty().withMessage(msg('validation.required', 'first_name')).bail()
+    .isLength({ max: 100 }).withMessage(msg('validation.max_length', 'first_name', { max: 100 })),
+  body('last_name').optional().trim().notEmpty().withMessage(msg('validation.required', 'last_name')).bail()
+    .isLength({ max: 100 }).withMessage(msg('validation.max_length', 'last_name', { max: 100 })),
+  phone('phone', 'when-present'),
   ...optionalFields,
 ];
 
@@ -72,7 +75,7 @@ export const validateAdvancedSearch = [
   body('q').optional({ values: 'null' }).trim().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'q', { max: 100 })),
   optionalStringArray('tags'),
   enumIn('gender', GENDERS),
-  enumIn('status', PATIENT_STATUSES),
+  enumIn('status', PATIENT_STATUS_FILTERS),
   optionalString('city', 100),
   enumIn('referral_source', REFERRAL_SOURCES),
   age('min_age'),

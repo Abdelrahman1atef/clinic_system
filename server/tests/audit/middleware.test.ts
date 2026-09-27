@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD } from '../setup/auth';
 import { startAudit, waitForAudit, expectNoAudit } from '../setup/audit';
+import { resolveRoute } from '../../src/modules/audit/audit.constants';
 
 /** Spec §17 — automatic capture of writes, auth events and sensitive reads (US1, SC-001, SC-002). */
 describe('audit middleware', () => {
@@ -101,6 +102,16 @@ describe('audit middleware', () => {
     // Only the receptionist's login (a success) may have been added.
     expect(after - before).toBeLessThanOrEqual(1);
     expect(await prisma.auditLog.count({ where: { action: 'login', user_id: receptionist.userId } })).toBe(1);
+  });
+
+  // 013 K1: a search sent as POST is a read of a list — it was recorded as "create patient" (entity = the caller).
+  it('does not record a patient search as a creation (K1)', async () => {
+    const res = await request(app).post('/api/v1/patients/search').set(bearer(token)).send({ q: 'Audit' });
+    expect(res.status).toBe(200);
+    expect(await expectNoAudit({ action: 'create', entity_type: 'patient', entity_id: ctx.userId })).toBe(0);
+    expect(resolveRoute('POST', '/api/v1/patients/search')).toBeNull();
+    expect(resolveRoute('POST', '/api/v1/patients')?.action).toBe('create');
+    expect(resolveRoute('POST', '/api/v1/documents/upload')?.action).toBe('create');
   });
 
   it('records logout', async () => {

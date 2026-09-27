@@ -4,10 +4,13 @@ import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
 import * as dentalApi from '../../api/dental';
 import * as treatmentPlansApi from '../../api/treatment-plans';
+import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
 import SurfacePicker from '../dental/SurfacePicker';
+import ToothNumberInput from '../dental/ToothNumberInput';
 import { isValidToothNumber, surfacesFor } from '../dental/teeth';
 import { DENTAL_PROCEDURE_KINDS } from '../dental/work';
 
@@ -24,8 +27,13 @@ export interface ProcedureDialogProps {
 export function ProcedureDialog({ open, encounterId, patientId, procedure, onClose, onSaved }: ProcedureDialogProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
+  const [labelMode] = useToothLabelMode();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
+  // 013 B010-1: typed text that is not a tooth in the chart's notation — never saved as some other tooth.
+  const [toothInvalid, setToothInvalid] = useState(false);
+  // 013 B009-5: cancelling a procedure recorded by mistake is confirmed inside this dialog (modals do not stack).
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [services, setServices] = useState<servicesApi.Service[]>([]);
   const [teeth, setTeeth] = useState<dentalApi.Tooth[]>([]);
   const [draft, setDraft] = useState({
@@ -65,6 +73,8 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
 
   useEffect(() => {
     form.reset();
+    setToothInvalid(false);
+    setConfirmingCancel(false);
     setDraft(
       procedure
         ? {
@@ -168,8 +178,12 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     form.reset();
+    if (toothInvalid) {
+      form.setFromError(new ApiError(400, t('errors.validation_failed'), { tooth_number: t('dental.tooth_input.invalid', { notation: t(`dental.label_mode.${labelMode}`) }) }));
+      return;
+    }
+    setSaving(true);
     try {
       // Always sent with a tooth: the server keeps stored dental fields when `dental` is absent (research R27).
       const hasDental = draft.tooth_number !== '';
@@ -206,6 +220,23 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
     }
   };
 
+  const cancelProcedure = async () => {
+    if (!procedure) return;
+    setSaving(true);
+    form.reset();
+    try {
+      // Status only: the server keeps the stored dental fields and reverts linked plan/chart work (§10 rule 5, §11 rule 15).
+      onSaved(await encountersApi.updateProcedure(procedure.id, { status: 'cancelled' }));
+    } catch (err) {
+      form.setFromError(err);
+      setConfirmingCancel(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const canCancel = !!procedure && procedure.status !== 'cancelled';
+
   return (
     <Modal
       open={open}
@@ -213,14 +244,27 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
       title={procedure ? t('common.edit') : t('encounter.add_procedure')}
       size="lg"
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" form="procedure-form" isLoading={saving}>{t('common.save')}</Button>
-        </>
+        confirmingCancel ? (
+          <>
+            <Button variant="secondary" onClick={() => setConfirmingCancel(false)}>{t('encounter.procedure.keep')}</Button>
+            <Button variant="danger" isLoading={saving} onClick={cancelProcedure}>{t('encounter.procedure.cancel_action')}</Button>
+          </>
+        ) : (
+          <>
+            {canCancel && (
+              <Button variant="danger" className="me-auto" onClick={() => setConfirmingCancel(true)}>
+                {t('encounter.procedure.cancel_action')}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+            <Button type="submit" form="procedure-form" isLoading={saving}>{t('common.save')}</Button>
+          </>
+        )
       }
     >
       <form id="procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
+        {confirmingCancel && <Alert variant="warning">{t('encounter.procedure.cancel_confirm')}</Alert>}
         {canLinkPlan && (
           <Select
             name="planned_procedure_id"
@@ -243,7 +287,15 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
           <Input type="number" name="unit_price" required dir="ltr" min={0} step="0.01" label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
           <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value) || 1 })} />
           <Input type="number" name="discount" dir="ltr" min={0} step="0.01" label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
-          <Input type="number" name="tooth_number" dir="ltr" label={t('encounter.procedure.tooth_number')} value={draft.tooth_number} error={form.fieldErrors.tooth_number} onChange={(e) => changeTooth(e.target.value)} />
+          <ToothNumberInput
+            label={t('encounter.procedure.tooth_number')}
+            value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
+            error={form.fieldErrors.tooth_number}
+            onChange={(n, invalid) => {
+              setToothInvalid(invalid);
+              changeTooth(n == null ? '' : String(n));
+            }}
+          />
         </div>
         {validTooth && (
           <SurfacePicker

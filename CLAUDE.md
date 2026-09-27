@@ -110,19 +110,24 @@ server/src/
                                      # onEncounterCancelled/registerPlannedWorkSource; dental and treatment-plan both register here, no reverse import
   shared/{file-signature,storage}.ts # 012: detectFileType (JPEG/PNG/PDF/TIFF/DICOM by magic bytes, no dependency), FileStorage port +
                                      # LocalFileStorage (documentKey, atomic .part+rename writes) — S3-compatible driver later, same interface
+  shared/phone.ts                    # 013: canonicalPhone(raw, country) → E.164 with the branch country's dialling code (SA/AE/KW/QA/BH/OM/EG/JO),
+                                     # phoneSearchNeedle (≥ 6 digits); the SQL twin canonical_phone() lives in the phone_normalized migration (parity-tested)
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
 server/prisma/schema.prisma          # 28 models (snake_case plural via @@map) + 32 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
-                                     # dental_procedure_kinds, treatment_plans, documents)
+                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized)
 server/scripts/{seed.ts,copy-locales.cjs}
 server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay, permission arrays + per-role document
                                      # ownership fixtures since 012), audit/ + auth/ + appointments/ + encounters/ + dental/ + treatment-plans/
                                      # (plans, lifecycle, state-machine, items, chart, link, timeline, amend, bulk — need Redis, REDIS_DB=1) +
                                      # documents/ (signature, storage, upload, read, privacy, update, archive, encounter-link, timeline, audit —
-                                     # UPLOAD_DIR points at an OS temp dir, emptied by global-setup), locales/, config/, setup/
+                                     # UPLOAD_DIR points at an OS temp dir, emptied by global-setup), patients/ (phone matching + TS/SQL parity, 013),
+                                     # locales/, config/, setup/
 
 client/src/
-  main.tsx, App.tsx, i18n.ts         # ErrorBoundary → ToastProvider → Router; i18n skips the HTTP backend under Vitest
+  main.tsx, App.tsx, i18n.ts         # ErrorBoundary → ToastProvider → data router (createBrowserRouter since 013, for useBlocker; RouteCrashScreen
+                                     # errorElement); i18n skips the HTTP backend under Vitest
+  utils/date.ts                      # 013: localToday() / addDays() — the clinic's calendar day, never toISOString()'s UTC day
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
   api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents}.ts   # endpoint helpers — pages never import axios;
@@ -130,29 +135,41 @@ client/src/
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
                                      # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton, FilePicker
-                                     #   (012: hidden <input type=file> + Button + drop zone — the only such input outside this folder)
+                                     #   (012: hidden <input type=file> + Button + drop zone — the only such input outside this folder);
+                                     # topLayer.ts (013: open modals register here and toasts portal into the top one — visible above ::backdrop)
   components/RequirePermission.tsx   # route guard → /dashboard when the grant is missing
-  components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog (+ Start visit), ProviderScheduleDialog (kit-only feature components)
-  components/encounters/             # DiagnosisDialog, ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set)
+  components/ErrorBoundary.tsx       # translated CrashScreen / RouteCrashScreen (router errorElement) / class ErrorBoundary (013)
+  components/UnsavedChangesPrompt.tsx  # 013: Stay / Leave modal driven by useBlocker + beforeunload (visit notes, role edits)
+  components/patients/               # 013: PatientPicker (search-as-you-type, used by booking, waitlist, plans filter), PatientForm (register + edit),
+                                     # form-values.ts (patient ↔ form values)
+  components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog (+ Start visit, transitions gated by api/appointments
+                                     # canTransition), ProviderScheduleDialog, AppointmentList (013 list view: date range/provider/room/status/patient)
+  components/encounters/             # DiagnosisDialog, ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set;
+                                     # 013: ToothNumberInput, Cancel procedure), startVisit.ts (start or resume the visit of an appointment, 013)
   components/dental/                 # teeth.ts (mirrors shared/teeth.ts; toothLabel Universal/FDI/Palmer), geometry.ts (zones, region filters), summary.ts, toothShapes.ts (react-odontogram crowns, MIT — generated),
                                      # work.ts (existing + planned work by procedure kind: workOf, bridgeConnectors, plannedWorkOf, plannedBridgeConnectors),
                                      # Odontogram (occlusal arch, per-surface overlays, existing/planned work layers (Existing/Planned/Both view) + bridge
                                      #   connectors, Ctrl/Cmd multi-select), ToothPanel (+ Planned work card), ConditionDialog (single/edit/bulk),
                                      # SelectionCard (+ Plan procedure action, 011), DentalSummary,
                                      # ChartSettingsDialog, DentalChartSection (patient-profile section + encounter modal; label mode + work-view in
-                                     #   localStorage, region quick-select, allowPlan prop for the profile's Plan procedure dialog)
+                                     #   localStorage, region quick-select, allowPlan prop for the profile's Plan procedure dialog),
+                                     # ToothNumberInput (013: tooth typed in the chart's notation, live tooth-name hint; parseToothLabel in teeth.ts)
   components/treatment-plans/        # PlanFormDialog, PhaseDialog, PlannedProcedureDialog, AcceptPlanDialog, CancelPlanDialog, CompleteItemDialog,
                                      # PlanTeethDialog (011 US7 bulk tooth planning), EncounterPlansCard, PatientPlansSection, status.ts (badge variants,
                                      # client editPolicy/planActions mirror of the server's research R6 policy)
   components/documents/              # 012: documents.ts (canSeePrivate/canArchive/isPreviewable/formatSize/precheck, mirrors the server's rules),
                                      # TeethPicker, DocumentUploadDialog (per-file queue, 2 at a time, Retry failed), DocumentViewer (image/PDF
                                      #   preview via object URL, TIFF/DICOM download-only, Edit/Archive/Restore), DocumentEditDialog,
-                                     # PatientDocumentsSection (profile), EncounterDocumentsCard, ToothDocumentsCard (dental chart, one tooth selected)
+                                     # PatientDocumentsSection (profile), EncounterDocumentsCard, ToothDocumentsCard (dental chart, one tooth selected),
+                                     # documents-refresh.ts + DocumentsRefresh.tsx (013: one documents-changed signal for every view of a patient)
   hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
-  hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20)
+  hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20); canFully (scope), isApprover,
+                                     # isProvider (013)
+  hooks/{useUnsavedChangesGuard,useToothLabelMode}.ts   # 013: leave guard; the chart notation shared across views (localStorage dental.labelMode)
   context/AuthContext.tsx            # token/refresh_token/user in localStorage; logout revokes on the API; listens for auth:session-expired
-  layout/{AppShell,Sidebar,TopHeader,AuthLayout}.tsx, navigation.ts   # 264px sidebar + 64px header shell; auth ticket card
-  pages/*.tsx, pages/dev/Gallery.tsx # 18 screens (Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, AdminRoles, AdminAuditLog,
+  layout/{AppShell,Sidebar,TopHeader,AuthLayout,LanguageToggle}.tsx, navigation.ts   # 264px sidebar (+ Sign out of all devices) + 64px header shell;
+                                     # auth ticket card with the language toggle (013)
+  pages/*.tsx, pages/dev/Gallery.tsx # 19 screens (Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, EditPatient, AdminRoles, AdminAuditLog,
                                      # AdminBranchSettings, …) + gallery (/dev/gallery) in en/ar
   test/                              # Vitest: ui/, pages/ (incl. Encounter, Encounters, TreatmentPlans, TreatmentPlan), layout/, components/,
                                      # components/dental/, components/treatment-plans/, api/, locales, design-system, tokens, gallery, fonts
@@ -176,7 +193,7 @@ client/public/locales/{en,ar}/translation.json
 ## Known drift
 
 The constitution's *Known drift* list records the remaining deviations (free-text Service status →
-013, `Branch.code` uniqueness enforced in the service not the DB → 006). Features 001, 003–008 retired
+016, `Branch.code` uniqueness enforced in the service not the DB → 006). Features 001, 003–008 retired
 the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
 repositories, raw form tags, axios outside `api/client.ts`, `en`/`ar` divergence, non-snake_case
 tables, and any route whose behaviour deviates from the §20 matrix.
@@ -184,5 +201,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/010-dental-chart/plan.md
+at specs/013-audit-bug-fixes/plan.md
 <!-- SPECKIT END -->

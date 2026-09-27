@@ -6,6 +6,8 @@ assigns the next free `NNN` when the feature is created and the `git` extension 
 match (`NNN-short-name`).
 
 > **Numbering note (2026-09-21)**: `002-design-system-adoption` was inserted after feature 001 shipped, shifting every later feature by one. The frozen artifacts under `specs/001-foundation-hardening/` still use the old numbers (002 = rbac, 003 = audit, 004 = auth, 005 = rooms, 006 = appointments, 007 = patient-timeline, 012 = billing).
+>
+> **Numbering note (2026-09-27)**: the Clinic Step Audit (`docs/audits/2026-09-27-step-audit.md`) is implemented first as 013–015, shifting billing and everything after it by three (billing 013 → 016, communication 014 → 017, segmentation 015 → 018, reporting 016 → 019, pilot-readiness 017 → 020, periodontal 018 → 021). Artifacts under `specs/001`–`012` that say "013" for billing mean 016.
 
 Every prompt below already cites the sections of `docs/mvp-specification-v1.md` it implements and the
 `phases.md` items it covers — keep that when you paste it. Read the cited sections before running
@@ -27,18 +29,21 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 010b | dental-chart amendment B — procedure kinds drawn on the chart *(on branch `010-dental-chart`)* | §10 v1.2 (`DentalProcedureKind`, `ToothProcedure.kind`, rules 7–8), §12 `Service.dental_kind` | Phase 3: Dental Chart UI (Odontogram), Tooth conditions & procedures (extensions) |
 | 011 | treatment-plans ✅ *implemented 2026-09-25 (branch `011-treatment-plans`)* | §11 (v1.2: `dental_kind`, rule 11), §10 rule 7, §18, §21 (Treatment Plan) | Phase 3: Treatment Plan CRUD, phases, planned procedures, state machine, link to procedures |
 | 012 | documents ✅ *implemented 2026-09-25 (branch `012-documents`)* | §16 (v1.4) | Phase 3: Document upload |
-| 013 | services-billing-payments | §12, §18, §21 (Billing) | Phase 4: all items |
-| 014 | communication-center | §13, §21 (Communication) | Phase 5: templates, manual send, history, WhatsApp, Bull jobs, reminders, notifications |
-| 015 | segmentation-consent | §14 | Phase 5: Marketing consent, segmentation engine |
-| 016 | reporting-dashboard | §15 | Phase 5: Daily dashboard, revenue / appointment / patient reports |
+| 013 | audit-bug-fixes ✅ *implemented 2026-09-27 (branch `013-audit-bug-fixes`)* — the 50 audit bugs + 4 known issues | §5–§11, §16, §17, §18, §20 (MVP v1.5: Scheduled → Checked-in, phone matching) | Phase 6: UI/UX polish, Error handling & edge cases (partial); closes gaps in Phase 2 "Patient CRUD + Search", "Calendar views", "Check-in flow", Phase 3 "Procedure management", "Treatment phases & planned procedures", "Document upload" |
+| 014 | workflow-shortcuts — audit patterns P1–P6 + small step reductions | §3, §5–§11, §16, §20 | Phase 6: UI/UX polish (partial) |
+| 015 | workflow-power-tools — the larger audit step reductions | §5, §6, §7, §8, §10, §11, §16 (MVP v1.6) | Phase 6: UI/UX polish (partial) |
+| 016 | services-billing-payments | §12, §18, §21 (Billing) | Phase 4: all items |
+| 017 | communication-center | §13, §21 (Communication) | Phase 5: templates, manual send, history, WhatsApp, Bull jobs, reminders, notifications |
+| 018 | segmentation-consent | §14 | Phase 5: Marketing consent, segmentation engine |
+| 019 | reporting-dashboard | §15 | Phase 5: Daily dashboard, revenue / appointment / patient reports |
 
-Phase 6 (polish, security audit, seeding, deployment, pilot) is run as ordinary tasks once 001–016 are
-complete, or as a final `017-pilot-readiness` feature if it needs a spec.
+Phase 6 (polish, security audit, seeding, deployment, pilot) is run as ordinary tasks once 001–019 are
+complete, or as a final `020-pilot-readiness` feature if it needs a spec.
 
-**Post-MVP (owner decision 2026-09-23):** `018-periodontal-charting` — gum charting (6-site pocket depth,
+**Post-MVP (owner decision 2026-09-23):** `021-periodontal-charting` — gum charting (6-site pocket depth,
 gingival margin, bleeding, CAL, mobility, furcation, plaque, 2017 staging/grading). It needs its own MVP spec
-amendment (new §10 subsection) **before** `/speckit-specify`, and is built after 016 (create it with
-`-Number 18` so 017 stays free for pilot-readiness). Inspiration: `ZoliQua/React-Advanced-Odontogram` (MIT) —
+amendment (new §10 subsection) **before** `/speckit-specify`, and is built after 019 (create it with
+`-Number 21` so 020 stays free for pilot-readiness). Inspiration: `ZoliQua/React-Advanced-Odontogram` (MIT) —
 ideas, vocabulary and side-view tooth artwork only; the package itself is not embedded (see the 010a/010b notes).
 
 ---
@@ -128,25 +133,43 @@ ideas, vocabulary and side-view tooth artwork only; the package itself is not em
 /speckit-specify Documents — implements Spec §16 Module 12 (Document entity; business rules 1–8: JPEG/PNG/PDF/DICOM/TIFF, 20 MB limit, uploads/{org_id}/{patient_id}/{year}/ path, S3-ready storage abstraction, archive instead of delete, private documents visible to providers/admins only; all document endpoints); covers phases.md Phase 3 "Document upload". Documents appear in the patient timeline and X-rays can be tagged with a tooth number.
 ```
 
-### 013 — services-billing-payments
+### 013 — audit-bug-fixes
+
+```
+/speckit-specify Audit bug fixes — fixes every bug in docs/audits/2026-09-27-step-audit.md (IDs B001-1…B012-7; 7 high) plus the four known issues in docs/status-report.md §5, restoring the behaviour the MVP spec already promises. Implements Spec §5 (rooms, holidays, main branch), §6 (sign out everywhere, role editing), §7 (patient edit, phone-number matching, duplicates, filters), §8 + §18 (v1.5: Scheduled → Checked-in; appointment list view; provider self-schedule; follow-up booking), §9 (notes never lost, cancel procedure, provider-only actions, resume existing visit), §10 (notation-aware tooth entry, chart keeps selection), §11 (cancel item, discount, phase order, patient filter), §16 (upload failures and confirmation, visit link, list columns), §17 (description, entity history) and §20 (actions shown only when the role may perform them); covers phases.md Phase 6 "UI/UX polish" and "Error handling & edge cases" (partial) and closes the gaps in Phase 2 "Patient CRUD + Search", "Calendar views", "Check-in flow" and Phase 3 "Procedure management", "Treatment phases & planned procedures", "Document upload". Each FR cites its audit ID. No new modules.
+```
+
+### 014 — workflow-shortcuts
+
+```
+/speckit-specify Workflow shortcuts — applies patterns P1–P6 and the small step reductions of docs/audits/2026-09-27-step-audit.md (every S / S–M item assigned to 014) so everyday tasks take fewer clicks without changing any business rule: header patient search and a profile section bar, a segmented-choice primitive replacing short dropdowns, context-aware defaults, context carried between screens, row and calendar-block actions, and "save and add another" series entry. Implements Spec §3 (frontend structure, design system), §5–§11 and §16 user workflows as already specified, §20 (every shortcut gated by the same permissions as the action it replaces); covers phases.md Phase 6 "UI/UX polish" (partial). Each FR cites its audit ID and states the step count before and after.
+```
+
+### 015 — workflow-power-tools
+
+```
+/speckit-specify Workflow power tools — the larger step reductions of docs/audits/2026-09-27-step-audit.md assigned to 015, per MVP spec v1.6: copy working hours to other days and edit a range across days, multi-day holidays and copying holidays between branches (§5); sign-in after password reset and copying permissions into a new role (§6); next available slot, shaded unavailable cells, drag-to-reschedule and booking straight from a waitlist entry (§8); registering a patient inside the booking dialog (§7/§8); setting one tooth status on several selected teeth and treating a condition straight from the chart (§10); planning from the single-tooth panel and filing the signed acceptance form from the Accept dialog (§11/§16); archive with undo and markers for teeth that have images (§16). Covers phases.md Phase 6 "UI/UX polish" (partial). Every new endpoint is RBAC-guarded per §20 and audited per §17; each FR cites its audit ID.
+```
+
+### 016 — services-billing-payments
 
 ```
 /speckit-specify Billing and payments — implements Spec §12 Module 8 (Service, ServiceCategory, Invoice, InvoiceItem, Payment entities; invoice status state machine; business rules 1–11 including sequential yearly invoice numbers, 15% VAT default, price snapshots and partial payments; all service, invoice, item and payment endpoints), the Invoice row of §18 and §21 Billing edge cases 1–6; covers phases.md Phase 4 (all items). Invoices can be generated from an encounter or a treatment plan; the patient profile shows total billed, paid and outstanding balance. Service create/update and the services admin UI include the optional `dental_kind` (§12 v1.2, added to the schema by 010b).
 ```
 
-### 014 — communication-center
+### 017 — communication-center
 
 ```
 /speckit-specify Communication center — implements Spec §13 Module 9 (MessageTemplate, Message, Notification entities; placeholders; automated triggers table; business rules 1–9; all template, message and notification endpoints; Redis usage) and §21 Communication edge cases 1–4; covers phases.md Phase 5 "Message templates CRUD", "Message sending (manual)", "Patient communication history", "WhatsApp integration (basic)", "Background job processor (Bull)", "Automated appointment reminders" and "System notifications". Channels are pluggable providers configured by environment variables (WhatsApp Business API, SMS gateway, SMTP); every automated message checks MarketingConsent first and deduplicates by patient + template type + date.
 ```
 
-### 015 — segmentation-consent
+### 018 — segmentation-consent
 
 ```
 /speckit-specify Patient segmentation and marketing consent — implements Spec §14 Module 10 (MarketingConsent and SavedSegment entities; segmentation filter JSON schema and supported fields/operators; business rules 1–6; consent and segment endpoints including preview, export to CSV and bulk send); covers phases.md Phase 5 "Marketing consent management" and "Patient segmentation engine". Marketing campaigns may only target patients with marketing_opt_in = true.
 ```
 
-### 016 — reporting-dashboard
+### 019 — reporting-dashboard
 
 ```
 /speckit-specify Reporting dashboard — implements Spec §15 Module 11 (daily dashboard metrics table; revenue, appointment and patient report tables; all /api/v1/reports endpoints; Redis caching strategy) and the Owner workflow from §1; covers phases.md Phase 5 "Daily dashboard", "Revenue reports", "Appointment reports" and "Patient reports". Respect the §20 rule that Doctors see summary-only reports and Accountants see financial reports only.

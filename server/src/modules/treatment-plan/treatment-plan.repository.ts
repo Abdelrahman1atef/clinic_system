@@ -39,7 +39,8 @@ export const PLAN_DETAIL_INCLUDE = {
   amendments: { select: { id: true, plan_number: true, status: true, accepted_at: true }, orderBy: { created_at: 'desc' as const } },
   phases: {
     where: { deleted_at: null },
-    orderBy: { sort_order: 'asc' as const },
+    // 013 B011-3: phases are re-ordered by sort_order; ties (legacy or concurrent moves) fall back to creation order.
+    orderBy: [{ sort_order: 'asc' }, { phase_number: 'asc' }] as Prisma.TreatmentPhaseOrderByWithRelationInput[],
     include: {
       procedures: {
         where: { deleted_at: null },

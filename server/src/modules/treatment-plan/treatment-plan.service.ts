@@ -327,7 +327,10 @@ export const updatePlan = async (id: string, body: Record<string, unknown>, acto
       const newDiscount = roundMoney(Number(data.total_discount));
       const totalEstimated = toNumber(existing.total_estimated);
       const clamp = existing.status === 'accepted' || existing.status === 'in_progress';
-      if (!clamp) assertDiscountBound(totalEstimated, newDiscount);
+      // 013 B011-2: the plan form edits this field — attach the refusal to it (same status and message).
+      if (!clamp && newDiscount > totalEstimated) {
+        throw new AppError(409, 'errors.plan_discount_exceeds_total', [{ field: 'total_discount', key: 'errors.plan_discount_exceeds_total' }]);
+      }
       await tx.treatmentPlan.update({ where: { id }, data: { total_discount: clamp ? Math.min(newDiscount, totalEstimated) : newDiscount } });
     }
     await repo.recompute(tx, id, { clampDiscount: true });

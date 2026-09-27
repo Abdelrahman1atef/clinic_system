@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './components/ui';
 import AppShell from './layout/AppShell';
@@ -11,6 +11,7 @@ import AdminUsers from './pages/AdminUsers';
 import AdminOrg from './pages/AdminOrg';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
+import EditPatient from './pages/EditPatient';
 import PatientProfile from './pages/PatientProfile';
 import AdminRoles from './pages/AdminRoles';
 import AdminAuditLog from './pages/AdminAuditLog';
@@ -23,6 +24,7 @@ import TreatmentPlans from './pages/TreatmentPlans';
 import TreatmentPlan from './pages/TreatmentPlan';
 import Gallery from './pages/dev/Gallery';
 import RequirePermission from './components/RequirePermission';
+import { RouteCrashScreen } from './components/ErrorBoundary';
 
 const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   const { isAuthenticated } = useAuth();
@@ -50,6 +52,7 @@ export function AppRoutes() {
         <Route path="patients" element={<PatientsList />} />
         <Route path="patients/new" element={<AddPatient />} />
         <Route path="patients/:id" element={<PatientProfile />} />
+        <Route path="patients/:id/edit" element={<RequirePermission permission="patients:update"><EditPatient /></RequirePermission>} />
         <Route path="appointments" element={<RequirePermission permission="appointments:read"><Appointments /></RequirePermission>} />
         <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
         <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />
@@ -68,14 +71,19 @@ export function AppRoutes() {
   );
 }
 
+/**
+ * 013 research R1: a data router, so pages can guard unsaved work with `useBlocker`. The route table stays
+ * the declarative <AppRoutes/> under one catch-all route; the errorElement keeps route render errors on the
+ * localised crash screen instead of React Router's English default.
+ */
+const router = createBrowserRouter([{ path: '*', element: <AppRoutes />, errorElement: <RouteCrashScreen /> }]);
+
 // Language header, auth header and envelope handling live in src/api/client.ts.
 function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </ToastProvider>
     </AuthProvider>
   );

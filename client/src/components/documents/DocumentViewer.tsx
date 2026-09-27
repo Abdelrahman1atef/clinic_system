@@ -5,8 +5,9 @@ import { isApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../ui';
-import { canArchive, formatSize, isPreviewable } from './documents';
-import { toothLabel, PERMANENT_TEETH, DECIDUOUS_TEETH, type LabelMode } from '../dental/teeth';
+import { canArchive, formatSize, isPreviewable, formatTeeth } from './documents';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
+import type { LabelMode } from '../dental/teeth';
 import { DocumentEditDialog } from './DocumentEditDialog';
 import { Alert, Badge, Button, Modal, Skeleton } from '../ui';
 
@@ -17,9 +18,11 @@ export interface DocumentViewerProps {
   labelMode?: LabelMode;
 }
 
-const toothByNumber = new Map([...PERMANENT_TEETH, ...DECIDUOUS_TEETH].map((t) => [t.number, t]));
 
-export function DocumentViewer({ documentId, onClose, onChanged, labelMode = 'universal' }: DocumentViewerProps) {
+export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labelModeProp }: DocumentViewerProps) {
+  // 013 B012-6: teeth follow the chart's notation unless the caller says otherwise.
+  const [storedMode] = useToothLabelMode();
+  const labelMode = labelModeProp ?? storedMode;
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const { can } = usePermissions();
@@ -88,7 +91,7 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode = 'un
       setDoc(updated);
       setConfirmingArchive(false);
       onChanged?.(updated);
-      toast.show({ variant: 'success', message: t('documents.actions.archive') });
+      toast.show({ variant: 'success', message: t('documents.toast.archived') });
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }
@@ -100,7 +103,7 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode = 'un
       const updated = await documentsApi.restore(doc.id);
       setDoc(updated);
       onChanged?.(updated);
-      toast.show({ variant: 'success', message: t('documents.actions.restore') });
+      toast.show({ variant: 'success', message: t('documents.toast.restored') });
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }
@@ -193,14 +196,7 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode = 'un
               {doc.tooth_numbers.length > 0 && (
                 <div>
                   <dt className="text-[12px] font-semibold text-text-secondary">{t('documents.viewer.teeth')}</dt>
-                  <dd dir="ltr">
-                    {doc.tooth_numbers
-                      .map((n) => {
-                        const info = toothByNumber.get(n);
-                        return info ? toothLabel(info, labelMode) : n;
-                      })
-                      .join(', ')}
-                  </dd>
+                  <dd dir="ltr">{formatTeeth(doc.tooth_numbers, labelMode)}</dd>
                 </div>
               )}
               <div className="flex gap-ds-2">
