@@ -263,8 +263,8 @@ to Chair 5 in 8 steps. In the provider schedule, set Sunday, then *Copy to other
 ### Edge Cases
 
 - Header search: fewer than 2 characters → no request; a phone fragment under 6 digits matches names and numbers
-  only (013 rule); no result → "No patients found"; keyboard: arrows move, Enter opens, Escape closes; inactive
-  patients are marked.
+  only (013 rule); no result → "No patients found"; keyboard: arrows move, Enter opens, Escape closes; like the
+  existing quick search it lists the active patients of the user's branch, at most 10.
 - Section bar: with no chart, plans or documents access, those entries are absent; the bar mirrors in Arabic.
 - Choice buttons are keyboard operable (arrow keys within the group, one tab stop) and announce their state.
 - Tooth status on click: while saving, the buttons are disabled; a double click sends one request.
