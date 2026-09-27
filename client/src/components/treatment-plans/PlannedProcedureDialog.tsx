@@ -22,7 +22,8 @@ export interface PlannedProcedureDialogProps {
   /** 013 B011-5: the plan's change control refuses content edits for this user — lock those fields. */
   contentLocked?: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** `again` (014 S011-1): *Save and add another* — the dialog stays open with a fresh form. */
+  onSaved: (options?: { again?: boolean }) => void;
 }
 
 /**
@@ -49,6 +50,8 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
   const form = useFieldErrors();
   const [labelMode] = useToothLabelMode();
   const [saving, setSaving] = useState(false);
+  // 014 P6 (S011-1): bumped after *Save and add another* so the form starts over.
+  const [resetKey, setResetKey] = useState(0);
   // 013 B010-1: the typed tooth is read in the chart's notation; an unreadable one blocks the save.
   const [toothInvalid, setToothInvalid] = useState(false);
   const [services, setServices] = useState<servicesApi.Service[]>([]);
@@ -77,7 +80,7 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
         : { service_id: '', name: '', tooth_number: '', tooth_surfaces: [], dental_kind: '', estimated_price: '', discount: '0', provider_id: '', notes: '' }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, open]);
+  }, [item, open, resetKey]);
 
   const pickService = (id: string) => {
     const service = services.find((s) => s.id === id);
@@ -107,8 +110,12 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
     return Math.max(estimated - discount, 0).toFixed(2);
   }, [draft.estimated_price, draft.discount]);
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
+    void save(false);
+  };
+
+  const save = async (again: boolean) => {
     form.reset();
     if (toothInvalid) {
       form.setFromError(new ApiError(400, t('errors.validation_failed'), { tooth_number: t('dental.tooth_input.invalid', { notation: t(`dental.label_mode.${labelMode}`) }) }));
@@ -129,7 +136,8 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
       };
       if (item) await treatmentPlansApi.updateItem(item.id, changedItemFields(item, input));
       else await treatmentPlansApi.addItem(phaseId, input);
-      onSaved();
+      onSaved({ again });
+      if (again) setResetKey((k) => k + 1);
     } catch (err) {
       form.setFromError(err);
     } finally {
@@ -146,6 +154,9 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+          {!item && (
+            <Button variant="secondary" disabled={saving} onClick={() => void save(true)}>{t('common.save_and_add_another')}</Button>
+          )}
           <Button type="submit" form="planned-procedure-form" isLoading={saving}>{t('common.save')}</Button>
         </>
       }

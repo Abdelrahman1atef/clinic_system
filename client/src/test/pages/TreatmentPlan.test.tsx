@@ -86,7 +86,7 @@ describe('<TreatmentPlan>', () => {
     vi.mocked(treatmentPlansApi.addPhase).mockResolvedValue({ id: 'ph2', treatment_plan_id: 'p1', phase_number: 2, name: 'New phase', description: null, status: 'pending', sort_order: 2, procedures: [] });
     renderPlan();
     await screen.findByText(/TP-00001/);
-    await user.click(screen.getByText('Add phase'));
+    await user.click(screen.getAllByRole('button', { name: 'Add phase' })[0]);
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText(/Phase name/), 'New phase');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
@@ -397,5 +397,30 @@ describe('<TreatmentPlan>', () => {
     await user.type(within(dialog).getByLabelText('Notes'), 'Patient prefers mornings');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(treatmentPlansApi.updateItem).toHaveBeenCalledWith('i1', { notes: 'Patient prefers mornings' }));
+  });
+
+  // ---- 014 US6 (S011-1) — building a plan in fewer steps -------------------------------------------------------
+  it('adds a phase inline after the last one', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.addPhase).mockResolvedValue({ id: 'ph2', treatment_plan_id: 'p1', phase_number: 2, name: 'Restorative', description: null, status: 'pending', sort_order: 2, procedures: [] });
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    await user.type(screen.getByLabelText('Next phase'), 'Restorative{enter}');
+    await waitFor(() => expect(treatmentPlansApi.addPhase).toHaveBeenCalledWith('p1', { name: 'Restorative' }));
+    await waitFor(() => expect(screen.getByLabelText('Next phase')).toHaveValue(''));
+  });
+
+  it('adds planned items in a series without reopening the dialog', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.addItem).mockResolvedValue({ ...item({ id: 'i9' }), plan: { id: 'p1', status: 'draft', total_estimated: '0', total_discount: '0', total_final: '0' } } as never);
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getAllByRole('button', { name: 'Add procedure' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Scaling');
+    await user.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+    await waitFor(() => expect(treatmentPlansApi.addItem).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Name/)).toHaveValue(''));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

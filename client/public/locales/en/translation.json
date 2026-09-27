@@ -52,7 +52,8 @@
     "stay": "Stay",
     "leave": "Leave",
     "logout_all": "Sign out of all devices",
-    "logout_all_confirm": "This ends your session on every device, including this one."
+    "logout_all_confirm": "This ends your session on every device, including this one.",
+    "save_and_add_another": "Save and add another"
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
@@ -602,7 +603,10 @@
     "hint": "Weekly availability inside the branch working hours. Slot minutes drive the booking grid.",
     "unavailable": "Not available",
     "slot_minutes": "Slot (min)",
-    "saved": "Schedule saved"
+    "saved": "Schedule saved",
+    "branch_closed": "Branch closed",
+    "copy_to_days": "Copy to other open days",
+    "apply_copy": "Apply"
   },
   "encounters": {
     "title": "Visits",
@@ -1119,7 +1123,10 @@
       "cancelled": "Treatment plan cancelled",
       "amended": "Treatment plan amended"
     },
-    "confirm_cancel_item": "Cancel this planned procedure? It stays on the plan as cancelled and no longer counts toward the totals."
+    "confirm_cancel_item": "Cancel this planned procedure? It stays on the plan as cancelled and no longer counts toward the totals.",
+    "default_phase_name": "Phase {{n}}",
+    "first_phase_failed": "The plan was created, but its first phase could not be added — add it on the plan page.",
+    "inline_phase_label": "Next phase"
   },
   "ui": {
     "file_picker": {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Building2, CalendarOff, Clock, DoorOpen, Plus, Star, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +7,7 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import * as branchesApi from '../api/branches';
 import { isApiError } from '../api/client';
 import { localToday } from '../utils/date';
+import { nextInSeries } from '../utils/series';
 import {
   Alert,
   Badge,
@@ -168,15 +169,28 @@ export default function AdminBranchSettings() {
     setRoomForm(room ? { name: room.name, code: room.code ?? '', type: room.type, capacity: String(room.capacity), status: room.status, notes: room.notes ?? '' } : emptyRoom);
     setRoomModal(room ? { mode: 'edit', room } : { mode: 'create' });
   };
-  const submitRoom = async (e: FormEvent) => {
+  // 014 P6 (S006-5 / S006-4a): *Save and add another* keeps the dialog open for the next one in the series.
+  const roomNameRef = useRef<HTMLInputElement>(null);
+  const holidayNameRef = useRef<HTMLInputElement>(null);
+  const focusSoon = (ref: React.RefObject<HTMLInputElement | null>) => requestAnimationFrame(() => ref.current?.focus());
+
+  const submitRoom = (e: FormEvent) => {
     e.preventDefault();
+    void saveRoom(false);
+  };
+
+  const saveRoom = async (again: boolean) => {
     const payload: branchesApi.RoomInput = { name: roomForm.name, code: roomForm.code || undefined, type: roomForm.type, capacity: Number(roomForm.capacity), status: roomForm.status, notes: roomForm.notes || undefined };
     const ok = await run(async () => {
       if (roomModal?.mode === 'edit') await branchesApi.updateRoom(roomModal.room.id, payload);
       else await branchesApi.createRoom(branchId, payload);
       await loadBranch(branchId);
     }, roomModal?.mode === 'edit' ? 'rooms.saved' : 'rooms.created');
-    if (ok) setRoomModal(null);
+    if (!ok) return;
+    if (again) {
+      setRoomForm((prev) => ({ ...prev, name: nextInSeries(prev.name), code: nextInSeries(prev.code) }));
+      focusSoon(roomNameRef);
+    } else setRoomModal(null);
   };
 
   // ---- working hours
@@ -203,13 +217,21 @@ export default function AdminBranchSettings() {
   };
 
   // ---- holidays
-  const submitHoliday = async (e: FormEvent) => {
+  const submitHoliday = (e: FormEvent) => {
     e.preventDefault();
+    void saveHoliday(false);
+  };
+
+  const saveHoliday = async (again: boolean) => {
     const ok = await run(async () => {
       await branchesApi.createHoliday(branchId, { name: holidayForm.name, date: holidayForm.date, is_recurring: holidayForm.is_recurring });
       await loadBranch(branchId);
     }, 'holidays.created');
-    if (ok) {
+    if (!ok) return;
+    if (again) {
+      setHolidayForm((prev) => ({ ...emptyHoliday, is_recurring: prev.is_recurring }));
+      focusSoon(holidayNameRef);
+    } else {
       setHolidayOpen(false);
       setHolidayForm(emptyHoliday);
     }
@@ -550,6 +572,9 @@ export default function AdminBranchSettings() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setRoomModal(null)}>{t('common.cancel')}</Button>
+            {roomModal?.mode !== 'edit' && (
+              <Button variant="secondary" disabled={saving} onClick={() => void saveRoom(true)}>{t('common.save_and_add_another')}</Button>
+            )}
             <Button type="submit" form="room-form" isLoading={saving}>{t('common.save')}</Button>
           </>
         }
@@ -557,7 +582,7 @@ export default function AdminBranchSettings() {
         <form id="room-form" onSubmit={submitRoom} className="space-y-ds-4" noValidate>
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
           <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
-            <Input required name="name" label={t('rooms.name')} value={roomForm.name} error={form.fieldErrors.name} onChange={onRoomField} />
+            <Input ref={roomNameRef} required name="name" label={t('rooms.name')} value={roomForm.name} error={form.fieldErrors.name} onChange={onRoomField} />
             <Input name="code" dir="ltr" label={t('rooms.code')} value={roomForm.code} error={form.fieldErrors.code} onChange={onRoomField} />
             <Select name="type" label={t('rooms.type')} value={roomForm.type} error={form.fieldErrors.type} onChange={onRoomField} options={ROOM_TYPES.map((v) => ({ value: v, label: t(`rooms.types.${v}`) }))} />
             <Input name="capacity" type="number" min={1} max={100} dir="ltr" label={t('rooms.capacity')} value={roomForm.capacity} error={form.fieldErrors.capacity} onChange={onRoomField} />
@@ -600,13 +625,14 @@ export default function AdminBranchSettings() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setHolidayOpen(false)}>{t('common.cancel')}</Button>
+            <Button variant="secondary" disabled={saving} onClick={() => void saveHoliday(true)}>{t('common.save_and_add_another')}</Button>
             <Button type="submit" form="holiday-form" isLoading={saving}>{t('common.save')}</Button>
           </>
         }
       >
         <form id="holiday-form" onSubmit={submitHoliday} className="space-y-ds-4" noValidate>
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
-          <Input required name="name" label={t('holidays.name')} value={holidayForm.name} error={form.fieldErrors.name} onChange={(e) => { setHolidayForm({ ...holidayForm, name: e.target.value }); form.clearField('name'); }} />
+          <Input ref={holidayNameRef} required name="name" label={t('holidays.name')} value={holidayForm.name} error={form.fieldErrors.name} onChange={(e) => { setHolidayForm({ ...holidayForm, name: e.target.value }); form.clearField('name'); }} />
           <Input required type="date" name="date" dir="ltr" label={t('holidays.date')} value={holidayForm.date} error={form.fieldErrors.date} onChange={(e) => { setHolidayForm({ ...holidayForm, date: e.target.value }); form.clearField('date'); }} />
           <Checkbox label={t('holidays.recurring')} checked={holidayForm.is_recurring} onChange={(e) => setHolidayForm({ ...holidayForm, is_recurring: e.target.checked })} />
         </form>

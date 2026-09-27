@@ -675,6 +675,32 @@ describe('<Encounter>', () => {
     expect(within(dialog).getByText('intraoral.jpg')).toBeInTheDocument();
     expect(within(dialog).queryByLabelText('Visit')).toBeNull();
   });
+
+  // ---- 014 US6 (S009-4) — procedures in a series ------------------------------------------------------------
+  it('adds two procedures without reopening the dialog', async () => {
+    const user = userEvent.setup();
+    let n = 0;
+    vi.mocked(encountersApi.addProcedure).mockImplementation(async (_e, input) => ({
+      id: `pr${++n}`, encounter_id: 'e1', patient_id: 'p1', service_id: null, provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: input.name ?? '', description: null, tooth_number: null, tooth_surface: [], quantity: 1, unit_price: String(input.unit_price), discount: '0.00',
+      total_price: String(input.unit_price), status: 'completed', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '', dental: null,
+    }));
+    renderEncounter();
+    await user.click(await screen.findByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Scaling');
+    await user.type(within(dialog).getByLabelText(/^Unit price/), '100');
+    await user.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Name/)).toHaveValue(''));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Polishing');
+    await user.type(within(dialog).getByLabelText(/^Unit price/), '50');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(encountersApi.addProcedure).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Scaling')).toBeInTheDocument();
+    expect(screen.getByText('Polishing')).toBeInTheDocument();
+  });
 });
 
 async function user_click_add_procedure() {

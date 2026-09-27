@@ -557,8 +557,9 @@ export default function Encounter() {
         procedure={procedureDialog.item}
         initialPlannedItem={procedureDialog.planned}
         onClose={() => setProcedureDialog({ open: false, item: null })}
-        onSaved={(saved) => {
-          setProcedureDialog({ open: false, item: null });
+        onSaved={(saved, options) => {
+          // 014 S009-4: *Save and add another* keeps the dialog open (without the planned item it started from).
+          setProcedureDialog(options?.again ? { open: true, item: null } : { open: false, item: null });
           setEncounter((e) => e && { ...e, procedures: upsertById(e.procedures, saved) });
           setPlansVersion((v) => v + 1);
           if (saved.status === 'cancelled') toast.show({ variant: 'success', message: t('encounter.procedure.cancelled_toast') });

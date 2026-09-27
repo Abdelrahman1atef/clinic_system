@@ -5,6 +5,7 @@ import Waitlist from '../../pages/Waitlist';
 import * as waitlistApi from '../../api/waitlist';
 import * as providersApi from '../../api/providers';
 import * as patientsApi from '../../api/patients';
+import * as branchesApi from '../../api/branches';
 import ProviderScheduleDialog from '../../components/appointments/ProviderScheduleDialog';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
@@ -20,6 +21,15 @@ vi.mock('../../api/providers', async (importOriginal) => {
   return { ...actual, list: vi.fn(), getSchedule: vi.fn(), setSchedule: vi.fn() };
 });
 vi.mock('../../api/patients');
+vi.mock('../../api/branches', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/branches')>();
+  return { ...actual, listWorkingHours: vi.fn() };
+});
+
+// Sunday–Thursday 09:00–17:00 with a 13:00–14:00 break; Friday and Saturday closed.
+const branchHours = [0, 1, 2, 3, 4].map((day) => ({
+  id: `h${day}`, branch_id: 'br1', day_of_week: day, start_time: '09:00', end_time: '17:00', is_open: true, break_start: '13:00', break_end: '14:00',
+}));
 
 const entry: waitlistApi.WaitlistEntry = {
   id: 'w1', branch_id: 'br1', patient_id: 'p1', provider_id: 'u2', preferred_date: '2026-10-06T00:00:00.000Z', preferred_time: 'morning', service_id: null, notes: null,
@@ -109,6 +119,7 @@ describe('<ProviderScheduleDialog>', () => {
     await switchLanguage('en');
     vi.mocked(providersApi.getSchedule).mockReset().mockResolvedValue([{ id: 's1', day_of_week: 0, start_time: '09:00', end_time: '12:00', slot_duration: 30 }]);
     vi.mocked(providersApi.setSchedule).mockReset();
+    vi.mocked(branchesApi.listWorkingHours).mockReset().mockResolvedValue(branchHours);
   });
 
   it('loads the weekly schedule, adds a range and saves the full list', async () => {
@@ -138,5 +149,43 @@ describe('<ProviderScheduleDialog>', () => {
     await within(dialog).findByDisplayValue('09:00');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     expect(await within(dialog).findByText('The schedule must fall within the branch working hours')).toBeInTheDocument();
+  });
+
+  // ---- 014 US6 (S007-9) — branch hours and copying a day ------------------------------------------------------
+  const renderSchedule = () =>
+    renderPage(<ToastProvider><ProviderScheduleDialog provider={{ id: 'u2', first_name: 'Dina', last_name: 'Doctor' }} onClose={() => undefined} /></ToastProvider>);
+
+  it('marks closed days and starts a new range from the branch hours of that day', async () => {
+    renderSchedule();
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByDisplayValue('09:00');
+    await waitFor(() => expect(within(dialog).queryByRole('button', { name: 'Add hours: Friday' })).toBeNull());
+    expect(within(dialog).getAllByText('Branch closed').length).toBe(2);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add hours: Tuesday' }));
+    const starts = within(dialog).getAllByLabelText('Opens');
+    const ends = within(dialog).getAllByLabelText('Closes');
+    expect(starts.at(-1)).toHaveValue('09:00');
+    expect(ends.at(-1)).toHaveValue('13:00');
+  });
+
+  it("copies a day's ranges to the other open days and saves them in one request", async () => {
+    vi.mocked(providersApi.getSchedule).mockResolvedValue([
+      { id: 's1', day_of_week: 0, start_time: '09:00', end_time: '13:00', slot_duration: 30 },
+      { id: 's2', day_of_week: 0, start_time: '14:00', end_time: '17:00', slot_duration: 30 },
+    ]);
+    vi.mocked(providersApi.setSchedule).mockResolvedValue([]);
+    renderSchedule();
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findAllByDisplayValue('09:00');
+    await waitFor(() => expect(within(dialog).queryByRole('button', { name: 'Add hours: Friday' })).toBeNull());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Copy to other open days: Sunday' }));
+    const chooser = within(dialog).getByRole('group', { name: 'Copy to other open days' });
+    expect(within(chooser).getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([true, true, true, true]);
+    await userEvent.click(within(chooser).getByRole('button', { name: 'Apply' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(providersApi.setSchedule).toHaveBeenCalledTimes(1));
+    const sent = vi.mocked(providersApi.setSchedule).mock.calls[0][1];
+    expect(sent).toHaveLength(10);
+    expect(new Set(sent.map((e) => e.day_of_week))).toEqual(new Set([0, 1, 2, 3, 4]));
   });
 });
