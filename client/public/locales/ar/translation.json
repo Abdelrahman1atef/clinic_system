@@ -654,7 +654,12 @@
       "status_completed": "مكتمل",
       "status_cancelled": "ملغى",
       "from_plan": "من خطة العلاج",
-      "from_plan_none": "بدون"
+      "from_plan_none": "بدون",
+      "cancel_action": "إلغاء الإجراء",
+      "cancel_confirm": "هل تريد إلغاء هذا الإجراء؟ لن يُحتسب ضمن الزيارة، وسيُعاد أي بند في الخطة أو عمل على المخطط أكمله.",
+      "keep": "الإبقاء على الإجراء",
+      "cancelled_toast": "تم إلغاء الإجراء",
+      "visit_total": "إجمالي الزيارة"
     },
     "dental_chart": "مخطط الأسنان",
     "plans": {
@@ -666,6 +671,10 @@
       "title": "المستندات",
       "empty": "لا توجد مستندات لهذه الزيارة.",
       "upload": "رفع"
+    },
+    "unsaved": {
+      "title": "ملاحظات غير محفوظة",
+      "message": "لم تُحفظ ملاحظاتك. هل تريد مغادرة الزيارة على أي حال؟"
     }
   },
   "dental": {
@@ -891,6 +900,30 @@
       "title": "الأشعة والصور",
       "empty": "لا توجد أشعة أو صور مرتبطة بهذا السن.",
       "upload": "رفع أشعة أو صورة"
+    },
+    "tooth_name": "{{kind}} {{quadrant}}",
+    "tooth_kind": {
+      "central_incisor": "القاطع المركزي",
+      "lateral_incisor": "القاطع الجانبي",
+      "canine": "الناب",
+      "first_premolar": "الضاحك الأول",
+      "second_premolar": "الضاحك الثاني",
+      "first_molar": "الرحى الأولى",
+      "second_molar": "الرحى الثانية",
+      "third_molar": "الرحى الثالثة"
+    },
+    "tooth_kind_primary": {
+      "central_incisor": "القاطع المركزي اللبني",
+      "lateral_incisor": "القاطع الجانبي اللبني",
+      "canine": "الناب اللبني",
+      "first_molar": "الرحى الأولى اللبنية",
+      "second_molar": "الرحى الثانية اللبنية"
+    },
+    "tooth_input": {
+      "hint_universal": "من 1 إلى 32، أو من A إلى T للأسنان اللبنية",
+      "hint_fdi": "من 11 إلى 48، أو من 51 إلى 85 للأسنان اللبنية",
+      "hint_palmer": "الربع والسن، مثل UR6 أو UL D",
+      "invalid": "ليس سنًا في ترقيم {{notation}}"
     }
   },
   "timeline": {

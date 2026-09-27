@@ -4,9 +4,12 @@ import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as servicesApi from '../../api/services';
 import * as providersApi from '../../api/providers';
 import { providerName } from '../../api/providers';
+import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { Alert, Button, Input, Modal, Select, Textarea } from '../ui';
 import SurfacePicker from '../dental/SurfacePicker';
+import ToothNumberInput from '../dental/ToothNumberInput';
 import { isValidToothNumber, surfacesFor } from '../dental/teeth';
 import { DENTAL_PROCEDURE_KINDS } from '../dental/work';
 
@@ -24,7 +27,10 @@ export interface PlannedProcedureDialogProps {
 export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = false, onClose, onSaved }: PlannedProcedureDialogProps) {
   const { t, i18n } = useTranslation();
   const form = useFieldErrors();
+  const [labelMode] = useToothLabelMode();
   const [saving, setSaving] = useState(false);
+  // 013 B010-1: the typed tooth is read in the chart's notation; an unreadable one blocks the save.
+  const [toothInvalid, setToothInvalid] = useState(false);
   const [services, setServices] = useState<servicesApi.Service[]>([]);
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [draft, setDraft] = useState({
@@ -40,6 +46,7 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
 
   useEffect(() => {
     form.reset();
+    setToothInvalid(false);
     setDraft(
       item
         ? {
@@ -82,8 +89,12 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     form.reset();
+    if (toothInvalid) {
+      form.setFromError(new ApiError(400, t('errors.validation_failed'), { tooth_number: t('dental.tooth_input.invalid', { notation: t(`dental.label_mode.${labelMode}`) }) }));
+      return;
+    }
+    setSaving(true);
     try {
       const input: treatmentPlansApi.ItemInput = {
         service_id: draft.service_id || undefined,
@@ -131,7 +142,15 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
         />
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          <Input type="number" name="tooth_number" dir="ltr" label={t('treatment_plan.dialog.tooth_number')} value={draft.tooth_number} error={form.fieldErrors.tooth_number} onChange={(e) => changeTooth(e.target.value)} />
+          <ToothNumberInput
+            label={t('treatment_plan.dialog.tooth_number')}
+            value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
+            error={form.fieldErrors.tooth_number}
+            onChange={(n, invalid) => {
+              setToothInvalid(invalid);
+              changeTooth(n == null ? '' : String(n));
+            }}
+          />
           <Input
             type="number" name="estimated_price" dir="ltr" min={0} step="0.01" disabled={pricesLocked}
             label={t('encounter.procedure.unit_price')} value={draft.estimated_price} error={form.fieldErrors.estimated_price}

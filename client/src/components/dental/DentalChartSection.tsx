@@ -113,6 +113,17 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
     load();
   }, [load]);
 
+  // 013 B010-2 (P7): after a save only the teeth reload — the selected tooth, its panel and cards stay open
+  // and the chart is never swapped for a skeleton. Selection is by tooth id, so it survives the reload.
+  const refreshTeeth = async () => {
+    if (!chart) return;
+    try {
+      setTeeth(await dentalApi.listTeeth(chart.id));
+    } catch (err) {
+      show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    }
+  };
+
   const initChart = async () => {
     setInitialising(true);
     try {
@@ -284,7 +295,9 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
               : t(conditionDialog.condition ? 'dental.tooth_panel.condition_updated' : 'dental.tooth_panel.condition_added');
             show({ variant: 'success', message });
             closeConditionDialog();
-            load();
+            // 010 FR-029: only a bulk add clears the selection.
+            if (Array.isArray(saved)) clearSelection();
+            void refreshTeeth();
           }}
         />
       )}
@@ -299,7 +312,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
             setPlanTeethOpen(false);
             show({ variant: 'success', message: t('dental.planned.dialog.added_toast', { count: selectedTeeth.length }) });
             clearSelection();
-            load();
+            void refreshTeeth();
           }}
         />
       )}
@@ -312,7 +325,14 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false }
           setChart(updated);
           setSettingsOpen(false);
           show({ variant: 'success', message: t('dental.settings_dialog.saved') });
-          load();
+          // A child → adult switch adds teeth: reload them, keep the selection.
+          void (async () => {
+            try {
+              setTeeth(await dentalApi.listTeeth(updated.id));
+            } catch (err) {
+              show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+            }
+          })();
         }}
       />
     </Card>

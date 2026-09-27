@@ -278,4 +278,24 @@ describe('<TreatmentPlan>', () => {
     expect(screen.queryByText('Accept...')).not.toBeInTheDocument();
     expect(screen.queryByText('Cancel plan...')).not.toBeInTheDocument();
   });
+
+  it('reads a planned tooth in the chart notation — FDI 24 is stored as Universal 12 (013 B010-1)', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('dental.labelMode', 'fdi');
+    vi.mocked(treatmentPlansApi.addItem).mockResolvedValue({ ...item({ id: 'i3', name: 'Crown' }), plan: { id: 'p1', status: 'draft', total_estimated: '100.00', total_discount: '0.00', total_final: '100.00' } });
+    try {
+      renderPlan();
+      await screen.findByText(/TP-00001/);
+      await user.click(screen.getByText('Add procedure'));
+      const dialog = await screen.findByRole('dialog');
+      await user.type(within(dialog).getByLabelText(/^Name/), 'Crown');
+      await user.type(within(dialog).getByLabelText(/Estimated|Unit price/), '100');
+      await user.type(within(dialog).getByLabelText(/^Tooth/), '24');
+      expect(within(dialog).getByText('Upper left first premolar')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(treatmentPlansApi.addItem).toHaveBeenCalledWith('ph1', expect.objectContaining({ tooth_number: 12 })));
+    } finally {
+      localStorage.removeItem('dental.labelMode');
+    }
+  });
 });

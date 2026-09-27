@@ -236,7 +236,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
 **Goal**: notes survive, the tooth field follows the chart's notation, saves refresh in place, and procedures can be cancelled.
 **Independent test**: [spec US3](./spec.md); quickstart steps 5–6.
 
-- [ ] T039 [P] [US3] Client tests first, in `client/src/test/pages/Encounter.test.tsx`:
+- [X] T039 [P] [US3] Client tests first, in `client/src/test/pages/Encounter.test.tsx`:
   - Type notes, add a diagnosis → the textarea keeps the text and `get` is called once, with no skeleton.
   - Type notes, then Complete → `update` is called with the notes **before** `complete('e1')`.
   - `update` rejects → `complete` is not called and the error is shown.
@@ -244,7 +244,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - Type notes, click *Back* → the unsaved prompt appears.
   - A language switch keeps the unsaved notes.
   - (B009-1, B009-3)
-- [ ] T040 [US3] Encounter notes, in `client/src/pages/Encounter.tsx`:
+- [X] T040 [US3] Encounter notes, in `client/src/pages/Encounter.tsx`:
   - Split `load` so the initial load is the only place that sets `loading` and fills the drafts. Drop `t` from its dependencies (use `i18n.t` inside).
   - Derive `notesDirty` and `followUpDirty`, only when `isOpen && canUpdate`, computed before the early returns.
   - Add `flushPending()`, which makes one `encountersApi.update` with the dirty fields and then calls `setEncounter`.
@@ -255,17 +255,17 @@ only a browser can show it. Write each story's tests first and make sure they fa
     - `encounter.unsaved.title` (Unsaved notes / ملاحظات غير محفوظة)
     - `encounter.unsaved.message` (Your notes are not saved. Leave this visit anyway? / لم تُحفظ ملاحظاتك. هل تريد مغادرة الزيارة على أي حال؟)
   - (B009-1)
-- [ ] T041 [US3] Encounter in-place refresh, in `client/src/pages/Encounter.tsx`:
+- [X] T041 [US3] Encounter in-place refresh, in `client/src/pages/Encounter.tsx`:
   - The diagnosis/procedure dialogs' `onSaved(row)` upserts by id in `encounter.diagnoses`/`encounter.procedures` (replace, or append; the server orders by `created_at`). Removing a diagnosis filters it out.
   - A refresh failure shows a toast, not a page error.
   - Add a `plansVersion` counter, bumped on procedure save, and use it instead of `procedures.length` as the dependency of the plans card effect.
   - (B009-3, P7)
-- [ ] T042 [P] [US3] Client tests first, in `Encounter.test.tsx`:
+- [X] T042 [P] [US3] Client tests first, in `Encounter.test.tsx`:
   - Edit a procedure → *Cancel procedure* → confirm → `updateProcedure('p1', { status: 'cancelled' })`, the row shows Cancelled (muted), a toast appears, and the visit total excludes it.
   - The dialog of a cancelled procedure has no *Cancel procedure*.
   - *Keep procedure* makes no call.
   - (B009-5)
-- [ ] T043 [US3] Cancel procedure:
+- [X] T043 [US3] Cancel procedure:
   - In `client/src/components/encounters/ProcedureDialog.tsx`, when `procedure && procedure.status !== 'cancelled'`, add a danger footer button *Cancel procedure* → `confirmingCancel` state, which shows an in-modal confirmation (an Alert, plus footer buttons *Keep procedure* / danger *Cancel procedure*). Confirming calls `encountersApi.updateProcedure(id, { status: 'cancelled' })` (status only), then `onSaved(saved)`.
   - In `Encounter.tsx`, mute cancelled rows, add a visit total row that sums the non-cancelled `total_price`, and toast `encounter.procedure.cancelled_toast`.
   - New keys:
@@ -275,7 +275,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
     - `encounter.procedure.cancelled_toast` (Procedure cancelled / تم إلغاء الإجراء)
     - `encounter.procedure.visit_total` (Visit total / إجمالي الزيارة)
   - (B009-5)
-- [ ] T044 [US3] Create `client/src/components/dental/ToothNumberInput.tsx({ value, onChange(n, invalid), name, label, error })`:
+- [X] T044 [US3] Create `client/src/components/dental/ToothNumberInput.tsx({ value, onChange(n, invalid), name, label, error })`:
   - A text `Input` (`dir="ltr"`) that holds the typed text, parsed with `parseToothLabel(text, mode)` using the mode from `useToothLabelMode()`.
   - The hint shows `dental.tooth_name` ("{{quadrant}} {{kind}}", with the quadrant from the existing `dental.filters.ur/ul/ll/lr` and the kind from the new `dental.tooth_kind.*` / `dental.tooth_kind_primary.*`) when valid, otherwise `dental.tooth_input.hint_<mode>`.
   - On blur, a non-empty invalid value shows `dental.tooth_input.invalid`.
@@ -285,12 +285,12 @@ only a browser can show it. Write each story's tests first and make sure they fa
     - primary kinds: central_incisor, lateral_incisor, canine, first_molar, second_molar
     - `hint_universal` "1–32, or A–T for primary teeth"; `hint_fdi` "11–48, or 51–85 for primary teeth"; `hint_palmer` "Quadrant and tooth, e.g. UR6 or UL D"; `invalid` "Not a tooth in {{notation}} numbering"
   - (B010-1)
-- [ ] T045 [US3] Use `ToothNumberInput` in `client/src/components/encounters/ProcedureDialog.tsx` (replacing the `type="number"` input at ~246) and in `client/src/components/treatment-plans/PlannedProcedureDialog.tsx` (~134). Keep the stored number in the draft, call the existing `changeTooth` with it, and refuse to submit while it is invalid (field error on `tooth_number`). (B010-1)
-- [ ] T046 [P] [US3] Tests:
+- [X] T045 [US3] Use `ToothNumberInput` in `client/src/components/encounters/ProcedureDialog.tsx` (replacing the `type="number"` input at ~246) and in `client/src/components/treatment-plans/PlannedProcedureDialog.tsx` (~134). Keep the stored number in the draft, call the existing `changeTooth` with it, and refuse to submit while it is invalid (field error on `tooth_number`). (B010-1)
+- [X] T046 [P] [US3] Tests:
   - `client/src/test/pages/Encounter.test.tsx`: with `localStorage['dental.labelMode']='fdi'`, typing `24` in *Add procedure* shows "Upper left first premolar" and `addProcedure` receives `tooth_number: 12`. An invalid value blocks the save. A mode change re-labels the field. The existing surfaces test still passes.
   - `client/src/test/pages/TreatmentPlan.test.tsx`: the same FDI case for the planned-procedure dialog.
   - (B010-1)
-- [ ] T047 [US3] Dental chart refresh, in `client/src/components/dental/DentalChartSection.tsx`:
+- [X] T047 [US3] Dental chart refresh, in `client/src/components/dental/DentalChartSection.tsx`:
   - Keep `load` for the first load only.
   - Add `refreshTeeth()`, which reloads the teeth only and leaves `selectedIds`, `filters` and `loading` alone. On error, show a toast.
   - `ConditionDialog.onSaved`: for an array result (bulk), `clearSelection()` then `refreshTeeth()`; otherwise just `refreshTeeth()`.

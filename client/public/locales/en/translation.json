@@ -654,7 +654,12 @@
       "status_completed": "Completed",
       "status_cancelled": "Cancelled",
       "from_plan": "From treatment plan",
-      "from_plan_none": "None"
+      "from_plan_none": "None",
+      "cancel_action": "Cancel procedure",
+      "cancel_confirm": "Cancel this procedure? It no longer counts toward the visit, and any plan item or chart work it completed is reverted.",
+      "keep": "Keep procedure",
+      "cancelled_toast": "Procedure cancelled",
+      "visit_total": "Visit total"
     },
     "dental_chart": "Dental chart",
     "plans": {
@@ -666,6 +671,10 @@
       "title": "Documents",
       "empty": "No documents for this visit.",
       "upload": "Upload"
+    },
+    "unsaved": {
+      "title": "Unsaved notes",
+      "message": "Your notes are not saved. Leave this visit anyway?"
     }
   },
   "dental": {
@@ -891,6 +900,30 @@
       "title": "X-rays & photos",
       "empty": "No X-rays or photos tagged to this tooth.",
       "upload": "Upload X-ray or photo"
+    },
+    "tooth_name": "{{quadrant}} {{kind}}",
+    "tooth_kind": {
+      "central_incisor": "central incisor",
+      "lateral_incisor": "lateral incisor",
+      "canine": "canine",
+      "first_premolar": "first premolar",
+      "second_premolar": "second premolar",
+      "first_molar": "first molar",
+      "second_molar": "second molar",
+      "third_molar": "third molar"
+    },
+    "tooth_kind_primary": {
+      "central_incisor": "primary central incisor",
+      "lateral_incisor": "primary lateral incisor",
+      "canine": "primary canine",
+      "first_molar": "primary first molar",
+      "second_molar": "primary second molar"
+    },
+    "tooth_input": {
+      "hint_universal": "1–32, or A–T for primary teeth",
+      "hint_fdi": "11–48, or 51–85 for primary teeth",
+      "hint_palmer": "Quadrant and tooth, e.g. UR6 or UL D",
+      "invalid": "Not a tooth in {{notation}} numbering"
     }
   },
   "timeline": {

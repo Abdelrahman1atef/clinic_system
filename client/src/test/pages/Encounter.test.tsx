@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route } from 'react-router-dom';
 import Encounter from '../../pages/Encounter';
 import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
@@ -419,6 +420,171 @@ describe('<Encounter>', () => {
     renderEncounter();
     expect(await screen.findByText('X-ray')).toBeInTheDocument();
     expect(documentsApi.list).toHaveBeenCalledWith('p1', { encounter_id: 'e1' });
+  });
+
+  // ---- 013 US3 ------------------------------------------------------------------------------------
+  const pulpitis: encountersApi.Diagnosis = { id: 'd1', encounter_id: 'e1', patient_id: 'p1', name: 'Pulpitis', code: null, type: 'primary', severity: null, description: null, notes: null, created_at: '' };
+  const renderWithRoutes = (user = doctorUser) =>
+    renderPage(<Encounter />, {
+      route: '/encounters/e1',
+      path: '/encounters/:id',
+      user,
+      extraRoutes: (
+        <>
+          <Route path="/appointments" element={<p>appointments page</p>} />
+          <Route path="/encounters" element={<p>visits page</p>} />
+        </>
+      ),
+    });
+  const typeNotes = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+    const box = await screen.findByLabelText(/Clinical notes/);
+    await user.type(box, text);
+    return box;
+  };
+
+  it('keeps unsaved notes through a diagnosis save, without reloading the page (B009-1, B009-3)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(pulpitis);
+    renderEncounter();
+    const box = await typeNotes(user, 'Deep caries on 14');
+    await user.click(screen.getByText('Add diagnosis'));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Pulpitis');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('Pulpitis')).toBeInTheDocument();
+    expect(box).toHaveValue('Deep caries on 14');
+    expect(encountersApi.get).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Loading...')).toBeNull();
+  });
+
+  it('saves pending notes before completing the visit (B009-1, MVP v1.5 §9 rule 10)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.update).mockResolvedValue(detail({ clinical_notes: 'Deep caries on 14' }));
+    vi.mocked(encountersApi.complete).mockResolvedValue(detail({ status: 'completed', clinical_notes: 'Deep caries on 14' }));
+    renderEncounter();
+    await typeNotes(user, 'Deep caries on 14');
+    await user.click(screen.getByText('Complete visit'));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(encountersApi.complete).toHaveBeenCalledWith('e1'));
+    expect(encountersApi.update).toHaveBeenCalledWith('e1', expect.objectContaining({ clinical_notes: 'Deep caries on 14' }));
+    expect(vi.mocked(encountersApi.update).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(encountersApi.complete).mock.invocationCallOrder[0]);
+  });
+
+  it('does not complete the visit when the pending notes cannot be saved (B009-1)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.update).mockRejectedValue(makeApiError(400, 'Notes are too long'));
+    renderEncounter();
+    await typeNotes(user, 'Deep caries on 14');
+    await user.click(screen.getByText('Complete visit'));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByText('Notes are too long')).toBeInTheDocument();
+    expect(encountersApi.complete).not.toHaveBeenCalled();
+  });
+
+  it('saves the follow-up before opening the booking, and stays when that fails (B009-1)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.update).mockRejectedValueOnce(makeApiError(400, 'Invalid date')).mockResolvedValue(detail({ follow_up_needed: true, follow_up_date: '2026-10-18' }));
+    renderWithRoutes();
+    await user.click(await screen.findByLabelText('Follow-up needed'));
+    fireEvent.change(screen.getByLabelText(/^Follow-up date/), { target: { value: '2026-10-18' } });
+    await user.click(screen.getByRole('button', { name: 'Book follow-up' }));
+    expect(await screen.findByText('Invalid date')).toBeInTheDocument();
+    expect(screen.queryByText('appointments page')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Book follow-up' }));
+    expect(await screen.findByText('appointments page')).toBeInTheDocument();
+    expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({ follow_up_needed: true, follow_up_date: '2026-10-18' }));
+  });
+
+  it('asks before leaving the visit with unsaved notes (B009-1)', async () => {
+    const user = userEvent.setup();
+    renderWithRoutes();
+    await typeNotes(user, 'Unsaved');
+    await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    expect(await screen.findByRole('dialog', { name: 'Unsaved notes' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Stay' }));
+    expect(screen.getByLabelText(/Clinical notes/)).toHaveValue('Unsaved');
+    await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    await user.click(await screen.findByRole('button', { name: 'Leave' }));
+    expect(await screen.findByText('visits page')).toBeInTheDocument();
+  });
+
+  it('keeps unsaved notes when the language changes (B009-1)', async () => {
+    const user = userEvent.setup();
+    renderEncounter();
+    await typeNotes(user, 'Draft');
+    await switchLanguage('ar');
+    expect(await screen.findByText('التشخيصات')).toBeInTheDocument();
+    expect(encountersApi.get).toHaveBeenCalledTimes(1);
+    expect(screen.getByDisplayValue('Draft')).toBeInTheDocument();
+  });
+
+  it('cancels a procedure recorded by mistake, with confirmation (B009-5)', async () => {
+    const user = userEvent.setup();
+    const filling: encountersApi.Procedure = {
+      id: 'p1', encounter_id: 'e1', patient_id: 'p1', service_id: null, provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Filling', description: null, tooth_number: null, tooth_surface: [], quantity: 1, unit_price: '100.00', discount: '0.00',
+      total_price: '100.00', status: 'completed', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '', dental: null,
+    };
+    const scaling = { ...filling, id: 'p2', name: 'Scaling', total_price: '50.00' };
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ procedures: [filling, scaling] }));
+    vi.mocked(encountersApi.updateProcedure).mockReset().mockResolvedValue({ ...filling, status: 'cancelled' });
+    renderEncounter();
+    expect(await screen.findByTestId('visit-total')).toHaveTextContent('150.00');
+    await user.click(within(screen.getByText('Filling').closest('tr')!).getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel procedure' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Keep procedure' }));
+    expect(encountersApi.updateProcedure).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel procedure' }));
+    await user.click(within(dialog).getAllByRole('button', { name: 'Cancel procedure' }).at(-1)!);
+    await waitFor(() => expect(encountersApi.updateProcedure).toHaveBeenCalledWith('p1', { status: 'cancelled' }));
+    expect(await screen.findByText('Procedure cancelled')).toBeInTheDocument();
+    expect(screen.getByTestId('visit-total')).toHaveTextContent('50.00');
+  });
+
+  it('offers no Cancel procedure on an already cancelled procedure (B009-5)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({
+      procedures: [{
+        id: 'p1', encounter_id: 'e1', patient_id: 'p1', service_id: null, provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+        name: 'Filling', description: null, tooth_number: null, tooth_surface: [], quantity: 1, unit_price: '100.00', discount: '0.00',
+        total_price: '100.00', status: 'cancelled', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '', dental: null,
+      }],
+    }));
+    renderEncounter();
+    await user.click(within((await screen.findByText('Filling')).closest('tr')!).getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Cancel procedure' })).toBeNull();
+  });
+
+  it('reads the typed tooth in the chart notation — FDI 24 is stored as Universal 12 (B010-1)', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('dental.labelMode', 'fdi');
+    vi.mocked(encountersApi.addProcedure).mockResolvedValue({
+      id: 'pr9', encounter_id: 'e1', patient_id: 'p1', service_id: null, provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Filling', description: null, tooth_number: 12, tooth_surface: [], quantity: 1, unit_price: '10.00', discount: '0.00',
+      total_price: '10.00', status: 'completed', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '', dental: null,
+    });
+    try {
+      renderEncounter();
+      await user.click(await screen.findByText('Add procedure'));
+      const dialog = await screen.findByRole('dialog');
+      await user.type(within(dialog).getByLabelText(/^Name/), 'Filling');
+      await user.type(within(dialog).getByLabelText(/^Unit price/), '10');
+      const tooth = within(dialog).getByLabelText(/^Tooth number/);
+      await user.type(tooth, '19');
+      await user.tab();
+      expect(within(dialog).getByText('Not a tooth in FDI numbering')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      expect(encountersApi.addProcedure).not.toHaveBeenCalled();
+      await user.clear(tooth);
+      await user.type(tooth, '24');
+      expect(within(dialog).getByText('Upper left first premolar')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ tooth_number: 12 })));
+    } finally {
+      localStorage.removeItem('dental.labelMode');
+    }
   });
 });
 

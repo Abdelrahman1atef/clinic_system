@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, ClipboardList, FileText, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, Trash2, XCircle } from 'lucide-react';
@@ -13,12 +13,20 @@ import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlansCard';
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
+import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import {
   Alert, Badge, Button, Card, Checkbox, DetailCard, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
   TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
 } from '../components/ui';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
+
+/** Replace the row with the same id, or append it (the server orders both lists by creation — 013 B009-3). */
+const upsertById = <T extends { id: string }>(rows: T[], row: T) =>
+  rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
+
+const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chief_complaint ?? '', clinical_notes: e.clinical_notes ?? '', examination_notes: e.examination_notes ?? '' });
+const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.follow_up_needed, follow_up_date: e.follow_up_date?.slice(0, 10) ?? '', follow_up_notes: e.follow_up_notes ?? '' });
 
 export default function Encounter() {
   const { id } = useParams();
@@ -46,25 +54,38 @@ export default function Encounter() {
   const [removeDiagnosisId, setRemoveDiagnosisId] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [plans, setPlans] = useState<treatmentPlansApi.PlanSummary[]>([]);
+  // Reloads the plans card after a procedure save (a link, a completion or a cancellation changes it).
+  const [plansVersion, setPlansVersion] = useState(0);
+  // Lets *Book follow-up* leave right after it saved, without the unsaved-changes prompt.
+  const bypassGuard = useRef(false);
 
-  const load = useCallback(() => {
+  // 013 B009-1 / B009-3: the one full load. Later saves patch the page in place, so they can neither wipe
+  // unsaved notes nor swap the page for a skeleton. Not keyed on `t` — a language switch keeps the drafts.
+  useEffect(() => {
     if (!id) return;
+    let cancelled = false;
     setLoading(true);
     encountersApi
       .get(id)
       .then((data) => {
+        if (cancelled) return;
         setEncounter(data);
-        setNotes({ chief_complaint: data.chief_complaint ?? '', clinical_notes: data.clinical_notes ?? '', examination_notes: data.examination_notes ?? '' });
-        setFollowUp({ follow_up_needed: data.follow_up_needed, follow_up_date: data.follow_up_date?.slice(0, 10) ?? '', follow_up_notes: data.follow_up_notes ?? '' });
+        setNotes(notesOf(data));
+        setFollowUp(followUpOf(data));
         setError(null);
       })
-      .catch((err: unknown) => setError(isApiError(err) ? err.message : t('errors.unexpected')))
-      .finally(() => setLoading(false));
-  }, [id, t]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+      .catch((err: unknown) => {
+        if (!cancelled) setError(isApiError(err) ? err.message : i18n.t('errors.unexpected'));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Keyed on the visit only: `i18n` changes identity with the language, and a reload would drop the drafts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   const canReadPlans = can('treatment_plans', 'read');
 
@@ -78,7 +99,7 @@ export default function Encounter() {
       .then((r) => setPlans(r.items as treatmentPlansApi.PlanSummary[]))
       .catch(() => setPlans([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canReadPlans, encounter?.patient.id, encounter?.procedures.length]);
+  }, [canReadPlans, encounter?.patient.id, plansVersion]);
 
   if (loading) {
     return (
@@ -95,6 +116,30 @@ export default function Encounter() {
   const canUpdate = can('encounters', 'update');
   const isOpen = encounter.status === 'in_progress';
   const patientName = `${encounter.patient.first_name} ${encounter.patient.last_name}`;
+
+  // 013 B009-1 (MVP v1.5 §9 rule 10): what the doctor typed and has not saved yet.
+  const editable = isOpen && canUpdate;
+  const savedNotes = notesOf(encounter);
+  const savedFollowUp = followUpOf(encounter);
+  const notesDirty = editable && (Object.keys(savedNotes) as (keyof typeof savedNotes)[]).some((k) => notes[k] !== savedNotes[k]);
+  const followUpDirty =
+    editable &&
+    (followUp.follow_up_needed !== savedFollowUp.follow_up_needed ||
+      followUp.follow_up_date !== savedFollowUp.follow_up_date ||
+      followUp.follow_up_notes !== savedFollowUp.follow_up_notes);
+
+  const followUpInput = (): encountersApi.UpdateInput => ({
+    follow_up_needed: followUp.follow_up_needed,
+    follow_up_date: followUp.follow_up_needed ? followUp.follow_up_date || null : null,
+    follow_up_notes: followUp.follow_up_notes || undefined,
+  });
+
+  /** Saves pending notes and follow-up in one request; throws when the save is refused. */
+  const flushPending = async () => {
+    if (!notesDirty && !followUpDirty) return;
+    const updated = await encountersApi.update(encounter.id, { ...(notesDirty ? notes : {}), ...(followUpDirty ? followUpInput() : {}) });
+    setEncounter(updated);
+  };
 
   const saveNotes = async () => {
     setBusy(true);
@@ -114,11 +159,7 @@ export default function Encounter() {
     setBusy(true);
     form.reset();
     try {
-      const updated = await encountersApi.update(encounter.id, {
-        follow_up_needed: followUp.follow_up_needed,
-        follow_up_date: followUp.follow_up_needed ? followUp.follow_up_date || null : null,
-        follow_up_notes: followUp.follow_up_notes || undefined,
-      });
+      const updated = await encountersApi.update(encounter.id, followUpInput());
       setEncounter(updated);
     } catch (err) {
       form.setFromError(err);
@@ -129,6 +170,16 @@ export default function Encounter() {
 
   const complete = async () => {
     setBusy(true);
+    form.reset();
+    try {
+      // MVP v1.5 §9 rule 10: unsaved notes are saved with *Complete visit* — if that fails, the visit stays open.
+      await flushPending();
+    } catch (err) {
+      form.setFromError(err);
+      setBusy(false);
+      setConfirmAction(null);
+      return;
+    }
     try {
       const updated = await encountersApi.complete(encounter.id);
       setEncounter(updated);
@@ -176,16 +227,32 @@ export default function Encounter() {
     if (!removeDiagnosisId) return;
     try {
       await encountersApi.removeDiagnosis(removeDiagnosisId);
+      setEncounter((e) => e && { ...e, diagnoses: e.diagnoses.filter((d) => d.id !== removeDiagnosisId) });
       setRemoveDiagnosisId(null);
       toast.show({ variant: 'success', message: t('common.delete') });
-      load();
     } catch (err) {
       setRemoveDiagnosisId(null);
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }
   };
 
-  const bookFollowUp = () => navigate('/appointments', { state: { bookPatient: encounter.patient, date: followUp.follow_up_date || undefined, providerId: encounter.provider?.id } });
+  // MVP v1.5 §9 rule 10: the follow-up (and any pending notes) are saved before leaving for the booking.
+  const bookFollowUp = async () => {
+    setBusy(true);
+    form.reset();
+    try {
+      await flushPending();
+    } catch (err) {
+      form.setFromError(err);
+      setBusy(false);
+      return;
+    }
+    bypassGuard.current = true;
+    navigate('/appointments', { state: { bookPatient: encounter.patient, date: followUp.follow_up_date || undefined, providerId: encounter.provider?.id } });
+  };
+
+  const activeProcedures = encounter.procedures.filter((p) => p.status !== 'cancelled');
+  const visitTotal = activeProcedures.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
 
   return (
     <div>
@@ -286,7 +353,7 @@ export default function Encounter() {
                 <div className="flex flex-wrap gap-ds-2">
                   <Button size="sm" variant="secondary" isLoading={busy} onClick={saveFollowUp}>{t('common.save')}</Button>
                   {followUp.follow_up_needed && (
-                    <Button size="sm" variant="secondary" onClick={bookFollowUp}>
+                    <Button size="sm" variant="secondary" isLoading={busy} onClick={bookFollowUp}>
                       <CalendarPlus className="h-4 w-4" aria-hidden="true" />
                       {t('encounter.book_follow_up')}
                     </Button>
@@ -384,7 +451,7 @@ export default function Encounter() {
                   </TableHead>
                   <TableBody>
                     {encounter.procedures.map((p) => (
-                      <TableRow key={p.id}>
+                      <TableRow key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
                         <TableCell>
                           {p.name}
                           {canReadPlans && p.treatment_plan_id && (
@@ -408,6 +475,11 @@ export default function Encounter() {
                   </TableBody>
                 </Table>
               )}
+              {encounter.procedures.length > 0 && (
+                <p className="mt-ds-3 text-end text-md font-semibold text-text" data-testid="visit-total">
+                  {t('encounter.procedure.visit_total')}: <span dir="ltr">{visitTotal}</span>
+                </p>
+              )}
             </div>
           </Card>
 
@@ -424,7 +496,10 @@ export default function Encounter() {
         encounterId={encounter.id}
         diagnosis={diagnosisDialog.item}
         onClose={() => setDiagnosisDialog({ open: false, item: null })}
-        onSaved={() => { setDiagnosisDialog({ open: false, item: null }); load(); }}
+        onSaved={(saved) => {
+          setDiagnosisDialog({ open: false, item: null });
+          setEncounter((e) => e && { ...e, diagnoses: upsertById(e.diagnoses, saved) });
+        }}
       />
       <ProcedureDialog
         open={procedureDialog.open}
@@ -432,7 +507,19 @@ export default function Encounter() {
         patientId={encounter.patient.id}
         procedure={procedureDialog.item}
         onClose={() => setProcedureDialog({ open: false, item: null })}
-        onSaved={() => { setProcedureDialog({ open: false, item: null }); load(); }}
+        onSaved={(saved) => {
+          setProcedureDialog({ open: false, item: null });
+          setEncounter((e) => e && { ...e, procedures: upsertById(e.procedures, saved) });
+          setPlansVersion((v) => v + 1);
+          if (saved.status === 'cancelled') toast.show({ variant: 'success', message: t('encounter.procedure.cancelled_toast') });
+        }}
+      />
+
+      <UnsavedChangesPrompt
+        when={notesDirty || followUpDirty}
+        bypassRef={bypassGuard}
+        title={t('encounter.unsaved.title')}
+        message={t('encounter.unsaved.message')}
       />
 
       <Modal

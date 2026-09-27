@@ -261,4 +261,22 @@ describe('<DentalChartSection> — tooth documents (012 US6)', () => {
     expect(screen.queryByText('X-rays & photos')).not.toBeInTheDocument();
     expect(documentsApi.list).not.toHaveBeenCalled();
   });
+
+  it('keeps the tooth selected and its panel open after a single-tooth save (013 B010-2)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(dentalApi.addCondition).mockReset().mockResolvedValue(conditionFor({ id: 'n1', tooth_record_id: 't14' }));
+    await renderSection(adultTeeth());
+    await user.click(toothButton(14));
+    expect(await screen.findByText('Tooth 14')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add condition' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(dentalApi.addCondition).toHaveBeenCalledWith('t14', expect.objectContaining({ encounter_id: 'e1' })));
+    await waitFor(() => expect(dentalApi.listTeeth).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Tooth 14')).toBeInTheDocument();
+    expect(screen.getByText('X-rays & photos')).toBeInTheDocument();
+    expect(screen.getByTestId('odontogram')).toBeInTheDocument();
+    expect(pressedTeeth()).toEqual([14]);
+    expect(dentalApi.getChart).toHaveBeenCalledTimes(1);
+  });
 });
