@@ -9,6 +9,7 @@ import * as authRepository from './auth.repository';
 import * as permissionService from '../permission/permission.service';
 import { AuthUser } from '../../middleware/auth.middleware';
 import { ACCESS_TOKEN_TTL_SECONDS, OPAQUE_TOKEN_BYTES, type RefreshSession } from './auth.constants';
+import { cleanPreferences } from '../user/user.constants';
 
 const HASH_ROUNDS = 10;
 
@@ -83,7 +84,8 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
   const pair = await issuePair(user, roles, ctx);
 
   const { password_hash: _omitted, ...safeUser } = user;
-  return { ...pair, user: { ...safeUser, roles, permissions, scopes } };
+  // MVP v1.6 §6 rule 9: the user's own interface preferences travel with the session (known keys only).
+  return { ...pair, user: { ...safeUser, preferences: cleanPreferences(user.preferences), roles, permissions, scopes } };
 };
 
 /** Rotation: the presented token is consumed and a fresh pair issued (research R2). */

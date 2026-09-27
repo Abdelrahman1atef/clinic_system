@@ -8,7 +8,8 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { canSeePrivate, precheck, ACCEPT, MAX_FILES, TOOTH_CATEGORIES } from './documents';
 import { TeethPicker } from './TeethPicker';
 import type { LabelMode } from '../dental/teeth';
-import { Alert, Button, Checkbox, FilePicker, Input, Modal, Select, Textarea, useToast } from '../ui';
+import { Alert, Button, Checkbox, FilePicker, Input, Modal, SegmentedControl, Select, Textarea, useToast } from '../ui';
+import { localToday } from '../../utils/date';
 
 export interface DocumentUploadDialogProps {
   open: boolean;
@@ -19,6 +20,8 @@ export interface DocumentUploadDialogProps {
   defaultCategory?: documentsApi.DocumentCategory;
   defaultTeeth?: number[];
   labelMode?: LabelMode;
+  /** 014 P5 (S012-1 / S012-13): files already picked by the button that opened the dialog. */
+  initialFiles?: File[];
 }
 
 interface FileRow {
@@ -45,6 +48,7 @@ export function DocumentUploadDialog({
   defaultCategory,
   defaultTeeth,
   labelMode,
+  initialFiles,
 }: DocumentUploadDialogProps) {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -65,6 +69,7 @@ export function DocumentUploadDialog({
   useEffect(() => {
     if (!open) return;
     setRows([]);
+    if (initialFiles?.length) addFiles(initialFiles, []);
     setCategory(defaultCategory ?? 'other');
     setDescription('');
     setTeeth(defaultTeeth ?? []);
@@ -78,7 +83,14 @@ export function DocumentUploadDialog({
     if (!open || !showVisitPicker) return;
     encountersApi
       .list({ patient_id: patientId })
-      .then((res) => setVisits(res.items.filter((e) => e.status !== 'cancelled')))
+      .then((res) => {
+        const open = res.items.filter((e) => e.status !== 'cancelled');
+        setVisits(open);
+        // 014 P3 (S012-2): the patient's only visit in progress today is the one being documented.
+        const today = localToday();
+        const current = open.filter((e) => e.status === 'in_progress' && e.encounter_date.slice(0, 10) === today);
+        if (current.length === 1) setVisitId((chosen) => chosen || current[0].id);
+      })
       .catch(() => setVisits([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, showVisitPicker, patientId]);
@@ -86,9 +98,9 @@ export function DocumentUploadDialog({
   const showTeeth = TOOTH_CATEGORIES.includes(category);
   const seePrivate = canSeePrivate(user);
 
-  const addFiles = (files: File[]) => {
+  const addFiles = (files: File[], current: FileRow[] = rows) => {
     setListError(null);
-    if (rows.length + files.length > MAX_FILES) {
+    if (current.length + files.length > MAX_FILES) {
       setListError(t('documents.errors.max_files'));
       return;
     }
@@ -224,12 +236,14 @@ export function DocumentUploadDialog({
           </ul>
         )}
 
-        <Select
+        {/* 014 P2 (S012-1): category in one click. */}
+        <SegmentedControl
           name="category"
           label={t('documents.upload_dialog.category')}
           required
+          wrap
           value={category}
-          onChange={(e) => setCategory(e.target.value as documentsApi.DocumentCategory)}
+          onChange={(value) => value && setCategory(value as documentsApi.DocumentCategory)}
           options={documentsApi.DOCUMENT_CATEGORIES.map((c) => ({ value: c, label: t(`documents.categories.${c}`) }))}
         />
         <Textarea

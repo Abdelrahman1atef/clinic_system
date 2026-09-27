@@ -50,7 +50,12 @@ export interface Appointment {
   rescheduled_from: string | null;
   created_at: string;
   updated_at: string;
-  patient: { id: string; patient_number: string; first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null; phone: string; no_show_count: number; no_show_flag: boolean };
+  patient: {
+    id: string; patient_number: string; first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null; phone: string;
+    no_show_count: number; no_show_flag: boolean;
+    /** 014 (S008-5): medical alerts carried with the appointment. */
+    allergies?: string[]; chronic_conditions?: string[]; current_medications?: string[];
+  };
   provider: { id: string; first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null; specialty: string | null };
   room: { id: string; name: string; code: string | null } | null;
   service: { id: string; name: string; duration: number } | null;

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Download, Pencil } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as documentsApi from '../../api/documents';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
-import { fileTypeLabel, formatSize, formatTeeth } from './documents';
+import { downloadDocument, fileTypeLabel, formatSize, formatTeeth } from './documents';
+import { DocumentEditDialog } from './DocumentEditDialog';
 import { useDocumentsRefresh } from './documents-refresh';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { DocumentUploadDialog } from './DocumentUploadDialog';
@@ -50,6 +52,17 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
+  // 014 P5 (S012-7): *Edit* straight from the row.
+  const [editDoc, setEditDoc] = useState<documentsApi.DocumentDto | null>(null);
+  const canEdit = canRead && canUpload;
+
+  const download = async (doc: documentsApi.DocumentDto) => {
+    try {
+      await downloadDocument(doc);
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    }
+  };
   const [category, setCategory] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [page, setPage] = useState(1);
@@ -131,6 +144,7 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
                   <TableHeaderCell>{t('documents.columns.size')}</TableHeaderCell>
                   <TableHeaderCell>{t('documents.columns.date')}</TableHeaderCell>
                   <TableHeaderCell>{t('documents.columns.uploaded_by')}</TableHeaderCell>
+                  <TableHeaderCell><span className="sr-only">{t('common.actions')}</span></TableHeaderCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -147,6 +161,19 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
                     <TableCell>{formatSize(doc.file_size, i18n.language)}</TableCell>
                     <TableCell>{dateFmt(doc.created_at)}</TableCell>
                     <TableCell>{`${doc.uploader.first_name} ${doc.uploader.last_name}`}</TableCell>
+                    {/* 014 P5 (S012-4 / S012-7): act on the row without opening the viewer. */}
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <div className="flex justify-end gap-ds-1">
+                        <Button variant="ghost" size="sm" iconOnly aria-label={`${t('documents.actions.download')}: ${doc.title || doc.file_name}`} onClick={() => void download(doc)}>
+                          <Download className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                        {canEdit && !doc.archived_at && (
+                          <Button variant="ghost" size="sm" iconOnly aria-label={`${t('documents.actions.edit')}: ${doc.title || doc.file_name}`} onClick={() => setEditDoc(doc)}>
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -182,6 +209,22 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
             onChanged?.();
           }}
           labelMode={labelMode}
+          siblings={list?.items.map((d) => d.id)}
+          onNavigate={setViewerId}
+        />
+      )}
+
+      {editDoc && (
+        <DocumentEditDialog
+          open
+          document={editDoc}
+          labelMode={labelMode}
+          onClose={() => setEditDoc(null)}
+          onSaved={() => {
+            setEditDoc(null);
+            bump();
+            onChanged?.();
+          }}
         />
       )}
     </DetailCard>

@@ -5,7 +5,7 @@ import { isApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../ui';
-import { canArchive, formatSize, isPreviewable, formatTeeth } from './documents';
+import { canArchive, downloadDocument, formatSize, isPreviewable, formatTeeth } from './documents';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import type { LabelMode } from '../dental/teeth';
 import { DocumentEditDialog } from './DocumentEditDialog';
@@ -16,10 +16,16 @@ export interface DocumentViewerProps {
   onClose: () => void;
   onChanged?: (doc: documentsApi.DocumentDto) => void;
   labelMode?: LabelMode;
+  /** 014 P5 (S012-5): the ids of the list the viewer was opened from, in order — enables Previous / Next. */
+  siblings?: readonly string[];
+  onNavigate?: (id: string) => void;
 }
 
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
 
-export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labelModeProp }: DocumentViewerProps) {
+
+export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labelModeProp, siblings, onNavigate }: DocumentViewerProps) {
   // 013 B012-6: teeth follow the chart's notation unless the caller says otherwise.
   const [storedMode] = useToothLabelMode();
   const labelMode = labelModeProp ?? storedMode;
@@ -62,6 +68,27 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labe
     };
   }, [documentId, t]);
 
+  const index = documentId && siblings ? siblings.indexOf(documentId) : -1;
+  const previousId = index > 0 ? siblings![index - 1] : null;
+  const nextId = index >= 0 && index < siblings!.length - 1 ? siblings![index + 1] : null;
+
+  // ←/→ move through the list (mirrored in Arabic); never while typing or while the edit dialog is open.
+  useEffect(() => {
+    if (!documentId || !onNavigate || editOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target) || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      const rtl = document.documentElement.dir === 'rtl';
+      const forward = (e.key === 'ArrowRight') !== rtl;
+      const target = forward ? nextId : previousId;
+      if (target) {
+        e.preventDefault();
+        onNavigate(target);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [documentId, onNavigate, editOpen, nextId, previousId]);
+
   if (!documentId) return null;
 
   const canEdit = can('documents', 'read') && can('documents', 'upload');
@@ -70,15 +97,7 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labe
   const handleDownload = async () => {
     if (!doc) return;
     try {
-      const blob = await documentsApi.fetchFile(doc.id, {});
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = doc.file_name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      await downloadDocument(doc);
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }
@@ -111,6 +130,16 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labe
 
   const footer = doc ? (
     <div className="flex flex-wrap justify-end gap-ds-2">
+      {onNavigate && siblings && siblings.length > 1 && (
+        <div className="me-auto flex gap-ds-2">
+          <Button type="button" variant="ghost" disabled={!previousId} onClick={() => previousId && onNavigate(previousId)}>
+            {t('documents.actions.previous')}
+          </Button>
+          <Button type="button" variant="ghost" disabled={!nextId} onClick={() => nextId && onNavigate(nextId)}>
+            {t('documents.actions.next')}
+          </Button>
+        </div>
+      )}
       <Button type="button" variant="secondary" onClick={handleDownload}>
         {t('documents.actions.download')}
       </Button>

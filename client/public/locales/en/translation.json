@@ -52,7 +52,8 @@
     "stay": "Stay",
     "leave": "Leave",
     "logout_all": "Sign out of all devices",
-    "logout_all_confirm": "This ends your session on every device, including this one."
+    "logout_all_confirm": "This ends your session on every device, including this one.",
+    "save_and_add_another": "Save and add another"
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
@@ -68,7 +69,8 @@
     "new_patients": "New Patients",
     "checked_in": "Checked-in",
     "today_revenue": "Today's Revenue",
-    "placeholder_hint": "Available once the module ships"
+    "placeholder_hint": "Available once the module ships",
+    "new_patient": "New patient"
   },
   "organization": {
     "title": "Organization Settings",
@@ -152,7 +154,14 @@
     "open": "Open",
     "edit_patient": "Edit patient",
     "walk_in_visit": "Walk-in visit",
-    "todays_appointment": "{{status}} {{time}} · {{provider}}"
+    "todays_appointment": "{{status}} {{time}} · {{provider}}",
+    "sections": "Profile sections",
+    "section_overview": "Overview",
+    "section_plans": "Plans",
+    "section_chart": "Chart",
+    "section_documents": "Documents",
+    "section_timeline": "Timeline",
+    "upload_document": "Upload document"
   },
   "appointments": {
     "title": "Appointments",
@@ -243,7 +252,10 @@
     "all_rooms": "All rooms",
     "all_statuses": "All statuses",
     "number": "Number",
-    "my_schedule": "My schedule"
+    "my_schedule": "My schedule",
+    "add_to_waitlist": "Add to waitlist",
+    "open_profile": "Open profile",
+    "checked_in_patient": "{{name}} is checked in"
   },
   "users": {
     "title": "Users Management",
@@ -342,7 +354,9 @@
     "current_medications": "Current medications",
     "tags": "Tags",
     "list_hint": "Comma-separated",
-    "gender_unspecified": "Not specified"
+    "gender_unspecified": "Not specified",
+    "register_and_book": "Register and book",
+    "book_for_patient": "Book for this patient"
   },
   "nav": {
     "main": "Main",
@@ -469,7 +483,8 @@
     "reset_button": "Set new password",
     "reset_success": "Your password was reset. Sign in with your new password.",
     "invalid_link": "This reset link is invalid. Request a new one from the sign-in page.",
-    "session_expired": "Your session expired, please sign in again."
+    "session_expired": "Your session expired, please sign in again.",
+    "request_new_link": "Request a new link"
   },
   "branch_settings": {
     "title": "Branch settings",
@@ -486,7 +501,9 @@
     "branch_created": "Branch created",
     "branch_saved": "Branch saved",
     "delete_confirm": "Remove \"{{name}}\"?",
-    "main_locked_hint": "This is the main branch. To change it, make another branch the main branch."
+    "main_locked_hint": "This is the main branch. To change it, make another branch the main branch.",
+    "managing": "Managing",
+    "section_for": "{{section}} — {{branch}}"
   },
   "rooms": {
     "title": "Rooms",
@@ -586,7 +603,10 @@
     "hint": "Weekly availability inside the branch working hours. Slot minutes drive the booking grid.",
     "unavailable": "Not available",
     "slot_minutes": "Slot (min)",
-    "saved": "Schedule saved"
+    "saved": "Schedule saved",
+    "branch_closed": "Branch closed",
+    "copy_to_days": "Copy to other open days",
+    "apply_copy": "Apply"
   },
   "encounters": {
     "title": "Visits",
@@ -604,7 +624,8 @@
       "in_progress": "In progress",
       "completed": "Completed",
       "cancelled": "Cancelled"
-    }
+    },
+    "chip_today": "Today"
   },
   "encounter": {
     "title": "Visit {{number}}",
@@ -691,7 +712,8 @@
     "plans": {
       "title": "Treatment plans",
       "no_plans": "No active plans.",
-      "new_from_visit": "New treatment plan"
+      "new_from_visit": "New treatment plan",
+      "record": "Record"
     },
     "documents": {
       "title": "Documents",
@@ -702,7 +724,15 @@
       "title": "Unsaved notes",
       "message": "Your notes are not saved. Leave this visit anyway?"
     },
-    "follow_up_saved": "Follow-up saved"
+    "follow_up_saved": "Follow-up saved",
+    "follow_up_shortcuts": "Follow-up in",
+    "follow_up_in": {
+      "week1": "+1 week",
+      "week2": "+2 weeks",
+      "month1": "+1 month",
+      "month6": "+6 months"
+    },
+    "attach_document": "Attach document"
   },
   "dental": {
     "section_title": "Dental Chart",
@@ -796,7 +826,9 @@
       "encounter": "Visit {{number}}",
       "procedure_history": "Procedure history",
       "no_procedures": "No procedures recorded",
-      "conditions_added": "Condition added to {{count}} teeth"
+      "conditions_added": "Condition added to {{count}} teeth",
+      "status_saved": "Tooth {{tooth}}: {{status}}",
+      "save_notes": "Save notes"
     },
     "procedure_columns": {
       "date": "Date",
@@ -1091,7 +1123,10 @@
       "cancelled": "Treatment plan cancelled",
       "amended": "Treatment plan amended"
     },
-    "confirm_cancel_item": "Cancel this planned procedure? It stays on the plan as cancelled and no longer counts toward the totals."
+    "confirm_cancel_item": "Cancel this planned procedure? It stays on the plan as cancelled and no longer counts toward the totals.",
+    "default_phase_name": "Phase {{n}}",
+    "first_phase_failed": "The plan was created, but its first phase could not be added — add it on the plan page.",
+    "inline_phase_label": "Next phase"
   },
   "ui": {
     "file_picker": {
@@ -1151,7 +1186,9 @@
       "restore": "Restore",
       "retry_failed": "Retry failed",
       "done": "Done",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "previous": "Previous",
+      "next": "Next"
     },
     "confirm_archive": "Archive this document? It will be hidden from the default list but can still be downloaded and restored.",
     "confirm_restore": "Restore this document?",
@@ -1193,5 +1230,11 @@
     "title": "Edit patient",
     "submit": "Save changes",
     "saved": "Patient details updated"
+  },
+  "header_search": {
+    "label": "Find a patient",
+    "placeholder": "Find a patient by name, number or phone",
+    "results": "Matching patients",
+    "none": "No patients found"
   }
 }

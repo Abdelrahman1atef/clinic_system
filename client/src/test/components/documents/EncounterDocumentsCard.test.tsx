@@ -66,14 +66,13 @@ describe('<EncounterDocumentsCard>', () => {
     );
 
     await waitFor(() => expect(documentsApi.list).toHaveBeenCalled());
-    await user.click(screen.getByRole('button', { name: 'Upload' }));
-
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).queryByLabelText('Visit')).toBeNull();
-
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    // 014 P5: the Upload button opens the picker; the dialog opens with the chosen file.
     const file = new File(['x'], 'photo.jpg', { type: 'image/jpeg' });
-    await user.upload(input, file);
+    await user.upload(screen.getByTestId('encounter-documents-upload-input'), file);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Visit')).toBeNull();
+    expect(within(dialog).getByText('photo.jpg')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Upload' }));
 
     await waitFor(() => expect(documentsApi.upload).toHaveBeenCalledTimes(1));

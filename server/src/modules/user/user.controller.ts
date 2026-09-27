@@ -37,3 +37,24 @@ export const assignRoles = async (req: Request, res: Response) => {
   const user = await userService.assignRoles(req.params.id as string, req.body.role_ids as string[], actorOf(req));
   return successResponse(res, user, 'messages.user_roles_updated');
 };
+
+const selfOf = (req: Request) => {
+  const { id, organization_id, branch_id } = currentUser(req);
+  return { id, organization_id, branch_id };
+};
+
+const requestContext = (req: Request) => {
+  const forwarded = req.get('x-forwarded-for');
+  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+};
+
+/** MVP v1.6 §6 rule 9 — self-service: always the caller's own preferences. */
+export const getMyPreferences = async (req: Request, res: Response) => {
+  const preferences = await userService.getPreferences(selfOf(req));
+  return successResponse(res, preferences);
+};
+
+export const updateMyPreferences = async (req: Request, res: Response) => {
+  const preferences = await userService.updatePreferences(selfOf(req), req.body as Record<string, unknown>, requestContext(req));
+  return successResponse(res, preferences);
+};

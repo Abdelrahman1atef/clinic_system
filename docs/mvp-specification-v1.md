@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.5 (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.6 (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -448,6 +448,7 @@ DELETE /api/v1/holidays/:id                         # Remove holiday
 | license_number     | String    | Optional             | Professional license               |
 | status             | Enum      | active / inactive / suspended |                           |
 | last_login_at      | Timestamp | Optional             |                                    |
+| preferences        | JSON      | Default: {}          | *v1.6* — per-user interface preferences (rule 9) |
 | created_at         | Timestamp | Auto                 |                                    |
 | updated_at         | Timestamp | Auto                 |                                    |
 
@@ -522,6 +523,12 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
 6. Provider schedules must fall within the branch's working hours.
 7. Passwords must meet minimum complexity requirements (min 8 chars, mixed case, number).
 8. Failed login attempts are tracked; account locks after 5 consecutive failures for 15 minutes.
+9. *(v1.6)* Each user has interface preferences that only they can read and change (`/users/me/preferences`, no
+   role grant needed beyond being signed in; nobody reads or edits another user's). Only known keys are stored, each
+   with its allowed values: `last_booking_source` (an appointment source), `tooth_label_mode` (universal / fdi /
+   palmer) and `chart_work_view` (existing / planned / both). A missing value means the screen's normal default.
+   Preferences are returned with the login payload, and changes are audited like any write. They are conveniences:
+   no business rule depends on them.
 
 ### Authentication Flow
 
@@ -552,6 +559,8 @@ GET    /api/v1/users/:id                            # Get user
 PUT    /api/v1/users/:id                            # Update user
 DELETE /api/v1/users/:id                            # Deactivate user
 PUT    /api/v1/users/:id/roles                      # Assign roles
+GET    /api/v1/users/me/preferences                 # v1.6 — the signed-in user's own preferences
+PATCH  /api/v1/users/me/preferences                 # v1.6 — change some of them (known keys only)
 
 GET    /api/v1/roles                               # List roles
 POST   /api/v1/roles                               # Create custom role
@@ -1973,6 +1982,8 @@ migrations/
 - (a) = Own records only (their own appointments/encounters)
 - (b) = Limited view (summary only, not detailed financial data)
 - (c) = Financial reports only
+- *v1.6*: `/users/me/preferences` is self-service — every signed-in user reads and changes their own preferences
+  only (§6 rule 9); it is not a Users grant.
 - *v1.3*: for Treatment Plans, the Receptionist's (b) is a full read — no plan fields are hidden (§11 rule 16).
 - *v1.4*: Documents — uploading needs Upload; listing, viewing and downloading need Read; editing metadata needs Read **and** Upload; archiving and restoring additionally need the caller to be the uploader or an Owner/Admin; private documents are visible only to providers and Owners/Admins (§16 rules 8–10).
 

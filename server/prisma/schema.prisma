@@ -346,6 +346,8 @@ model User {
   license_number  String?
   status          UserStatus @default(active)
   last_login_at   DateTime?
+  /// MVP v1.6 §6 rule 9 — per-user interface preferences (known keys only, see user.constants.ts)
+  preferences     Json       @default("{}")
   created_at      DateTime   @default(now())
   updated_at      DateTime   @updatedAt
 

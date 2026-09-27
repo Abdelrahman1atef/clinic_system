@@ -25,3 +25,6 @@ export { DetailCard, DetailRow, type DetailCardProps, type DetailRowProps } from
 export { ToastProvider, useToast, type ToastOptions, type ToastVariant, MAX_TOASTS, DEFAULT_TOAST_DURATION } from './Toast';
 export { EmptyState, Skeleton, type EmptyStateProps, type SkeletonProps } from './EmptyState';
 export { FilePicker, type FilePickerProps } from './FilePicker';
+export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } from './SegmentedControl';
+export { Chip, type ChipProps } from './Chip';
+export { FileTrigger, type FileTriggerProps } from './FileTrigger';

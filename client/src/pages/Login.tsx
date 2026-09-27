@@ -2,13 +2,15 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
+import { lastEmail, returnPath } from '../context/sessionReturn';
 import * as authApi from '../api/auth';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import AuthLayout from '../layout/AuthLayout';
 import { Alert, Button, Input } from '../components/ui';
 
 export default function Login() {
-  const [email, setEmail] = useState('');
+  // 014 R6: after a session expiry the email is already there.
+  const [email, setEmail] = useState(lastEmail);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const { t } = useTranslation();
@@ -19,8 +21,8 @@ export default function Login() {
   const notice = (location.state as { notice?: string } | null)?.notice;
 
   useEffect(() => {
-    if (isAuthenticated) navigate('/dashboard');
-  }, [isAuthenticated, navigate]);
+    if (isAuthenticated) navigate(returnPath(location.state) ?? '/dashboard', { replace: true });
+  }, [isAuthenticated, navigate, location.state]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -40,7 +42,7 @@ export default function Login() {
     <AuthLayout
       title={t('login.title')}
       footer={
-        <Link to="/forgot-password" className="text-primary hover:underline">
+        <Link to="/forgot-password" state={{ email }} className="text-primary hover:underline">
           {t('login.forgot_password')}
         </Link>
       }
@@ -57,6 +59,7 @@ export default function Login() {
         <Input
           type="email"
           name="email"
+          autoComplete="username"
           required
           label={t('login.email')}
           value={email}
@@ -70,6 +73,7 @@ export default function Login() {
         <Input
           type="password"
           name="password"
+          autoComplete="current-password"
           required
           label={t('login.password')}
           value={password}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, ClipboardList, FileText, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, Trash2, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, ClipboardList, FileText, Paperclip, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, Trash2, XCircle } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import { isApiError } from '../api/client';
@@ -15,8 +15,10 @@ import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlans
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
+import { addDays, addMonths, localToday } from '../utils/date';
+import { ACCEPT } from '../components/documents/documents';
 import {
-  Alert, Badge, Button, Card, Checkbox, DetailCard, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
+  Alert, Badge, Button, Card, Checkbox, Chip, DetailCard, FileTrigger, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
   TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
 } from '../components/ui';
 
@@ -27,6 +29,13 @@ const upsertById = <T extends { id: string }>(rows: T[], row: T) =>
   rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
 
 const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chief_complaint ?? '', clinical_notes: e.clinical_notes ?? '', examination_notes: e.examination_notes ?? '' });
+const FOLLOW_UP_SHORTCUTS = [
+  { key: 'week1', date: (d: string) => addDays(d, 7) },
+  { key: 'week2', date: (d: string) => addDays(d, 14) },
+  { key: 'month1', date: (d: string) => addMonths(d, 1) },
+  { key: 'month6', date: (d: string) => addMonths(d, 6) },
+] as const;
+
 const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.follow_up_needed, follow_up_date: e.follow_up_date?.slice(0, 10) ?? '', follow_up_notes: e.follow_up_notes ?? '' });
 
 export default function Encounter() {
@@ -47,8 +56,9 @@ export default function Encounter() {
   const [busy, setBusy] = useState(false);
 
   const [diagnosisDialog, setDiagnosisDialog] = useState<{ open: boolean; item: encountersApi.Diagnosis | null }>({ open: false, item: null });
-  const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null }>({ open: false, item: null });
+  const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null; planned?: treatmentPlansApi.PlannedProcedureView }>({ open: false, item: null });
   const [dentalChartOpen, setDentalChartOpen] = useState(false);
+  const [attachFiles, setAttachFiles] = useState<File[] | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [confirmAction, setConfirmAction] = useState<'complete' | 'reopen' | null>(null);
@@ -250,7 +260,7 @@ export default function Encounter() {
       return;
     }
     bypassGuard.current = true;
-    navigate('/appointments', { state: { bookPatient: encounter.patient, date: followUp.follow_up_date || undefined, providerId: encounter.provider?.id } });
+    navigate('/appointments', { state: { bookPatient: encounter.patient, date: followUp.follow_up_date || undefined, providerId: encounter.provider?.id, type: 'follow_up' } });
   };
 
   const activeProcedures = encounter.procedures.filter((p) => p.status !== 'cancelled');
@@ -259,12 +269,27 @@ export default function Encounter() {
   return (
     <DocumentsRefreshProvider>
     <div>
+      {/* 014 P5 (S009-5 / S012-10): the visit's main actions stay in view while the page scrolls. */}
+      <div className="sticky top-0 z-20 -mx-ds-2 bg-bg px-ds-2 pt-ds-2">
       <PageHeader
         title={t('encounter.title', { number: encounter.encounter_number })}
         icon={<Stethoscope />}
         actions={
-          <div className="flex items-center gap-ds-2">
+          <div className="flex flex-wrap items-center gap-ds-2">
             <Badge variant={STATUS_VARIANT[encounter.status]} size="lg">{t(`encounters.statuses.${encounter.status}`)}</Badge>
+            {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
+            {isOpen && isProvider && (
+              <Button size="sm" isLoading={busy} onClick={() => setConfirmAction('complete')}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {t('encounter.actions.complete')}
+              </Button>
+            )}
+            {can('documents', 'upload') && encounter.status !== 'cancelled' && (
+              <FileTrigger name="visit-attach-document" size="sm" accept={ACCEPT} multiple onFiles={setAttachFiles}>
+                <Paperclip className="h-4 w-4" aria-hidden="true" />
+                {t('encounter.attach_document')}
+              </FileTrigger>
+            )}
             {can('dental_chart', 'read') && (
               <Button variant="secondary" size="sm" onClick={() => setDentalChartOpen(true)}>
                 {t('encounter.dental_chart')}
@@ -277,6 +302,7 @@ export default function Encounter() {
           </div>
         }
       />
+      </div>
 
       {!isOpen && (
         <Alert variant="info" className="mb-ds-5">
@@ -310,13 +336,6 @@ export default function Encounter() {
           {canUpdate && (
             <DetailCard title={t('common.actions')}>
               <div className="flex flex-col gap-ds-2 md:col-span-2">
-                {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
-                {isOpen && isProvider && (
-                  <Button isLoading={busy} onClick={() => setConfirmAction('complete')}>
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    {t('encounter.actions.complete')}
-                  </Button>
-                )}
                 {isOpen && (
                   <Button variant="danger" onClick={() => setCancelOpen(true)}>
                     <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -351,6 +370,16 @@ export default function Encounter() {
               {followUp.follow_up_needed && (
                 <>
                   <Input type="date" name="follow_up_date" dir="ltr" label={t('encounter.follow_up_date')} value={followUp.follow_up_date} disabled={!isOpen || !canUpdate} error={form.fieldErrors.follow_up_date} onChange={(e) => setFollowUp({ ...followUp, follow_up_date: e.target.value })} />
+                  {/* 014 P4 (S009-7): the usual intervals in one click, counted from today. */}
+                  {isOpen && canUpdate && (
+                    <div className="flex flex-wrap gap-ds-2" role="group" aria-label={t('encounter.follow_up_shortcuts')}>
+                      {FOLLOW_UP_SHORTCUTS.map((s) => (
+                        <Chip key={s.key} onClick={() => setFollowUp({ ...followUp, follow_up_date: s.date(localToday()) })}>
+                          {t(`encounter.follow_up_in.${s.key}`)}
+                        </Chip>
+                      ))}
+                    </div>
+                  )}
                   <Textarea name="follow_up_notes" label={t('encounter.follow_up_notes')} value={followUp.follow_up_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setFollowUp({ ...followUp, follow_up_notes: e.target.value })} rows={2} />
                 </>
               )}
@@ -488,10 +517,24 @@ export default function Encounter() {
             </div>
           </Card>
 
-          {canReadPlans && <EncounterPlansCard plans={plans} />}
+          {canReadPlans && (
+            <EncounterPlansCard
+              plans={plans}
+              patientId={encounter.patient.id}
+              canRecord={isOpen && canUpdate && can('treatment_plans', 'write')}
+              onRecord={(planned) => setProcedureDialog({ open: true, item: null, planned })}
+              version={plansVersion}
+            />
+          )}
 
           {(can('documents', 'read') || can('documents', 'upload')) && (
-            <EncounterDocumentsCard patientId={encounter.patient.id} encounterId={encounter.id} encounterStatus={encounter.status} />
+            <EncounterDocumentsCard
+              patientId={encounter.patient.id}
+              encounterId={encounter.id}
+              encounterStatus={encounter.status}
+              attachFiles={attachFiles}
+              onAttachHandled={() => setAttachFiles(null)}
+            />
           )}
         </div>
       </div>
@@ -500,6 +543,7 @@ export default function Encounter() {
         open={diagnosisDialog.open}
         encounterId={encounter.id}
         diagnosis={diagnosisDialog.item}
+        hasPrimary={encounter.diagnoses.some((d) => d.type === 'primary')}
         onClose={() => setDiagnosisDialog({ open: false, item: null })}
         onSaved={(saved) => {
           setDiagnosisDialog({ open: false, item: null });
@@ -511,9 +555,11 @@ export default function Encounter() {
         encounterId={encounter.id}
         patientId={encounter.patient.id}
         procedure={procedureDialog.item}
+        initialPlannedItem={procedureDialog.planned}
         onClose={() => setProcedureDialog({ open: false, item: null })}
-        onSaved={(saved) => {
-          setProcedureDialog({ open: false, item: null });
+        onSaved={(saved, options) => {
+          // 014 S009-4: *Save and add another* keeps the dialog open (without the planned item it started from).
+          setProcedureDialog(options?.again ? { open: true, item: null } : { open: false, item: null });
           setEncounter((e) => e && { ...e, procedures: upsertById(e.procedures, saved) });
           setPlansVersion((v) => v + 1);
           if (saved.status === 'cancelled') toast.show({ variant: 'success', message: t('encounter.procedure.cancelled_toast') });

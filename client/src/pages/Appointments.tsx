@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CalendarClock, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +11,8 @@ import type * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import { Alert, Badge, Button, Card, Input, PageHeader, Select, Skeleton, useToast } from '../components/ui';
 import CalendarGrid, { STATUS_VARIANT, toMinutes } from '../components/appointments/CalendarGrid';
-import BookAppointmentDialog from '../components/appointments/BookAppointmentDialog';
+import BookAppointmentDialog, { type BookingInitial } from '../components/appointments/BookAppointmentDialog';
+import WaitlistEntryDialog, { type WaitlistPrefill } from '../components/appointments/WaitlistEntryDialog';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
 import AppointmentList from '../components/appointments/AppointmentList';
 import { ProviderScheduleDialog } from '../components/appointments/ProviderScheduleDialog';
@@ -23,13 +24,15 @@ interface BookingRequest {
   /** 013 B007-5: the follow-up date — the calendar and the booking open on it. */
   date?: string;
   providerId?: string;
+  /** 014 R9: e.g. *Book follow-up* books a Follow-up whatever the patient's history. */
+  type?: appointmentsApi.AppointmentType;
 }
 
 /** Spec §8 calendar views: day (by provider/room) and week (one provider), with booking and actions. */
 export default function Appointments() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const { can, roles, isProvider } = usePermissions();
+  const { can, canFully, roles, isProvider } = usePermissions();
   const toast = useToast();
   const location = useLocation();
   const navigate = useNavigate();
@@ -49,7 +52,9 @@ export default function Appointments() {
   const [data, setData] = useState<appointmentsApi.CalendarData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [booking, setBooking] = useState<{ open: boolean; initial?: { date?: string; start_time?: string; provider_id?: string; patient?: patientsApi.Patient } }>({ open: false });
+  const [booking, setBooking] = useState<{ open: boolean; initial?: BookingInitial }>({ open: false });
+  // 014 P4 (S007-7): the booking dialog hands a patient with no free slot over to the waitlist.
+  const [waitlist, setWaitlist] = useState<{ open: boolean; initial?: WaitlistPrefill }>({ open: false });
   const [selected, setSelected] = useState<appointmentsApi.Appointment | null>(null);
 
   useEffect(() => {
@@ -58,7 +63,7 @@ export default function Appointments() {
     if (request.date) setDate(request.date);
     setBooking({
       open: true,
-      initial: { patient: request.bookPatient, date: request.date, provider_id: request.providerId ?? (isProviderOnly && user ? user.id : undefined) },
+      initial: { patient: request.bookPatient, date: request.date, type: request.type, provider_id: request.providerId ?? (isProviderOnly && user ? user.id : undefined) },
     });
     navigate(location.pathname, { replace: true, state: null });
     // Intentionally run once on mount to consume router state.
@@ -108,6 +113,31 @@ export default function Appointments() {
     setBooking({ open: false });
     toast.show({ variant: 'success', message: t('appointments.booked', { number: appointment.appointment_number }) });
     void load();
+  };
+
+  // 014 P5 (S007-4): today's arrivals are checked in from the calendar block — one click, no dialog.
+  const [checkingIn, setCheckingIn] = useState<string[]>([]);
+  const checkingInNow = useRef(new Set<string>()); // synchronous guard: a double click sends one request
+  const canCheckIn = (a: appointmentsApi.Appointment) =>
+    a.date.slice(0, 10) === today() &&
+    appointmentsApi.canTransition(a.status, 'checked_in') &&
+    can('appointments', 'update') &&
+    (canFully('appointments', 'update') || a.provider?.id === user?.id);
+  const checkIn = async (a: appointmentsApi.Appointment) => {
+    if (checkingInNow.current.has(a.id)) return;
+    checkingInNow.current.add(a.id);
+    setCheckingIn((ids) => [...ids, a.id]);
+    try {
+      await appointmentsApi.checkIn(a.id);
+      toast.show({ variant: 'success', message: t('appointments.checked_in_patient', { name: `${a.patient.first_name} ${a.patient.last_name}` }) });
+      setListVersion((v) => v + 1);
+      await load();
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      checkingInNow.current.delete(a.id);
+      setCheckingIn((ids) => ids.filter((id) => id !== a.id));
+    }
   };
 
   const onChanged = (appointment: appointmentsApi.Appointment) => {
@@ -219,13 +249,41 @@ export default function Appointments() {
             startMinutes={bounds.start}
             endMinutes={bounds.end}
             onSelect={setSelected}
+            canCheckIn={canCheckIn}
+            onCheckIn={(a) => void checkIn(a)}
+            checkingIn={checkingIn}
             onSlotClick={can('appointments', 'create') ? (day, time, key) => setBooking({ open: true, initial: { date: day, start_time: time, provider_id: data.view === 'day' && data.group_by === 'provider' && key !== 'unassigned' ? key : providerId || undefined } }) : undefined}
           />
         ) : null}
       </Card>
       )}
 
-      <BookAppointmentDialog open={booking.open} onClose={() => setBooking({ open: false })} onBooked={onBooked} providers={providers} rooms={rooms} initial={booking.initial} />
+      <BookAppointmentDialog
+        open={booking.open}
+        onClose={() => setBooking({ open: false })}
+        onBooked={onBooked}
+        providers={providers}
+        rooms={rooms}
+        initial={booking.initial}
+        onAddToWaitlist={
+          can('appointments', 'create')
+            ? (prefill) => {
+                setBooking({ open: false });
+                setWaitlist({ open: true, initial: prefill });
+              }
+            : undefined
+        }
+      />
+      <WaitlistEntryDialog
+        open={waitlist.open}
+        onClose={() => setWaitlist({ open: false })}
+        onAdded={() => {
+          setWaitlist({ open: false });
+          toast.show({ variant: 'success', message: t('waitlist.added') });
+        }}
+        providers={providers}
+        initial={waitlist.initial}
+      />
       <AppointmentDialog appointment={selected} onClose={() => setSelected(null)} onChanged={onChanged} />
       <ProviderScheduleDialog
         provider={scheduleOpen && user ? user : null}

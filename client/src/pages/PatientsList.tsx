@@ -82,6 +82,13 @@ export default function PatientsList() {
     setApplied(draft);
   };
 
+  // 014 P2 (S008-8): a short-list filter applies as soon as it changes; typed text still waits for Search / Enter.
+  const applyChoice = (patch: Partial<Filters>) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
+    setApplied((prev) => ({ ...prev, ...patch }));
+    setPage(1);
+  };
+
   const handleReset = () => {
     setDraft(EMPTY);
     setApplied(EMPTY);
@@ -127,7 +134,7 @@ export default function PatientsList() {
               name="gender"
               label={t('patients.filter_gender')}
               value={draft.gender}
-              onChange={(e) => setDraft({ ...draft, gender: e.target.value as Filters['gender'] })}
+              onChange={(e) => applyChoice({ gender: e.target.value as Filters['gender'] })}
               options={[
                 { value: '', label: t('patients.all') },
                 { value: 'male', label: t('add_patient.male') },
@@ -141,7 +148,7 @@ export default function PatientsList() {
               name="status"
               label={t('patients.filter_status')}
               value={draft.status}
-              onChange={(e) => setDraft({ ...draft, status: e.target.value as Filters['status'] })}
+              onChange={(e) => applyChoice({ status: e.target.value as Filters['status'] })}
               options={[
                 { value: 'all', label: t('patients.all') },
                 { value: 'active', label: t('patients.status_active') },

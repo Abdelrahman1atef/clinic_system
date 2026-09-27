@@ -7,6 +7,7 @@ import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
+import { addDays, addMonths, localToday } from '../../utils/date';
 import { adminUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import * as dentalApi from '../../api/dental';
@@ -21,7 +22,7 @@ vi.mock('../../api/documents', async (importOriginal) => {
 });
 vi.mock('../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
-  return { ...actual, create: vi.fn(), listForPatient: vi.fn() };
+  return { ...actual, create: vi.fn(), listForPatient: vi.fn(), addPhase: vi.fn() };
 });
 vi.mock('../../api/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/providers')>();
@@ -116,8 +117,18 @@ describe('<Encounter>', () => {
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText(/^Name/), 'Pulpitis');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'Pulpitis' })));
+    // 014 S009-3: the visit had no diagnosis, so the first one is Primary without a click.
+    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'Pulpitis', type: 'primary' })));
     expect(await screen.findByText('Pulpitis')).toBeInTheDocument();
+  });
+
+  it('starts the next diagnosis as Secondary once a primary exists (014 S009-3)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [{ id: 'd1', encounter_id: 'e1', patient_id: 'p1', name: 'Pulpitis', code: null, type: 'primary', severity: null, description: null, notes: null, created_at: '' }] }));
+    renderEncounter();
+    await user.click(await screen.findByText('Add diagnosis'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('radio', { name: 'Secondary' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('adds a procedure with a service pre-fill and a live total', async () => {
@@ -345,6 +356,31 @@ describe('<Encounter>', () => {
     expect(within(dialog).getByLabelText(/^Unit price/)).toHaveValue(350);
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1' })));
+  });
+
+  // ---- 014 US5 (S011-3): Record an open planned item from the plans card ------------------------------
+  it("records an open planned item from the visit's plans card, pre-filled and linked", async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [linkablePlan()] } as never);
+    vi.mocked(encountersApi.addProcedure).mockResolvedValue({
+      id: 'pr9', encounter_id: 'e1', patient_id: 'p1', service_id: 's1', provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Composite filling', description: null, tooth_number: 14, tooth_surface: ['M', 'O'], quantity: 1, unit_price: '350.00', discount: '0.00',
+      total_price: '350.00', status: 'completed', treatment_plan_id: 'tp1', planned_procedure_id: 'item1', notes: null, performed_at: '', dental: null,
+    });
+    renderEncounter(withPlanWrite);
+    await user.click(await screen.findByRole('button', { name: 'Record: Composite filling' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
+    expect(within(dialog).getByLabelText(/^Unit price/)).toHaveValue(350);
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1', name: 'Composite filling' })));
+  });
+
+  it('offers no Record to a user who cannot link procedures to plans', async () => {
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [linkablePlan()] } as never);
+    renderEncounter({ ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read'] });
+    await screen.findByText('TP-00001 · Plan');
+    expect(screen.queryByRole('button', { name: /^Record/ })).toBeNull();
   });
 
   it('choosing "None" on a linked procedure submits a null link', async () => {
@@ -606,6 +642,64 @@ describe('<Encounter>', () => {
     await user.click(await screen.findByLabelText('Follow-up needed'));
     await user.click(within(screen.getByText('Follow-up').closest('section')!).getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByText('Follow-up saved')).toBeInTheDocument();
+  });
+
+  it('sets the follow-up date with one click (014 S009-7)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail());
+    renderEncounter();
+    await user.click(await screen.findByLabelText('Follow-up needed'));
+    await user.click(screen.getByRole('button', { name: '+2 weeks' }));
+    expect(screen.getByLabelText('Follow-up date')).toHaveValue(addDays(localToday(), 14));
+    await user.click(screen.getByRole('button', { name: '+6 months' }));
+    expect(screen.getByLabelText('Follow-up date')).toHaveValue(addMonths(localToday(), 6));
+  });
+
+  // ---- 014 US5 (S009-5, S012-10) — the visit header -----------------------------------------------------
+  it('keeps Complete visit in the sticky page header, with its confirmation', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail());
+    renderEncounter();
+    const complete = await screen.findByRole('button', { name: 'Complete visit' });
+    expect(complete.closest('.sticky')).not.toBeNull();
+    await user.click(complete);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('attaches a document from the header straight into this visit', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(detail());
+    renderEncounter();
+    await screen.findByRole('button', { name: 'Attach document' });
+    await userEvent.upload(screen.getByTestId('visit-attach-document-input'), new File(['x'], 'intraoral.jpg', { type: 'image/jpeg' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('intraoral.jpg')).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Visit')).toBeNull();
+  });
+
+  // ---- 014 US6 (S009-4) — procedures in a series ------------------------------------------------------------
+  it('adds two procedures without reopening the dialog', async () => {
+    const user = userEvent.setup();
+    let n = 0;
+    vi.mocked(encountersApi.addProcedure).mockImplementation(async (_e, input) => ({
+      id: `pr${++n}`, encounter_id: 'e1', patient_id: 'p1', service_id: null, provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: input.name ?? '', description: null, tooth_number: null, tooth_surface: [], quantity: 1, unit_price: String(input.unit_price), discount: '0.00',
+      total_price: String(input.unit_price), status: 'completed', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '', dental: null,
+    }));
+    renderEncounter();
+    await user.click(await screen.findByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Scaling');
+    await user.type(within(dialog).getByLabelText(/^Unit price/), '100');
+    await user.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Name/)).toHaveValue(''));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Polishing');
+    await user.type(within(dialog).getByLabelText(/^Unit price/), '50');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(encountersApi.addProcedure).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Scaling')).toBeInTheDocument();
+    expect(screen.getByText('Polishing')).toBeInTheDocument();
   });
 });
 

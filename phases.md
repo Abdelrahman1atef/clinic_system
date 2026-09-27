@@ -108,7 +108,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [ ] Performance optimization
 - [ ] Redis caching implementation — ⚠️ partial: day lists + slots cached with invalidation (007); patient profile/search cached with invalidation on patient and appointment writes (008); dashboard caches arrive with 019
 - [ ] Security audit (auth, RBAC, injection)
-- [ ] UI/UX polish — ⚠️ progress: 013 fixed the 50 audit bugs (`docs/audits/2026-09-27-step-audit.md`), toasts over dialogs, language toggle on sign-in, translated crash screen; 014 (workflow shortcuts) and 015 (power tools) follow, pilot polish with 020
+- [ ] UI/UX polish — ⚠️ progress: 013 fixed the 50 audit bugs (`docs/audits/2026-09-27-step-audit.md`), toasts over dialogs, language toggle on sign-in, translated crash screen; 014 took 43 step reductions (header patient search, profile section bar, one-click choices, context defaults, carried context, row and calendar-block actions, series entry) with per-user preferences (MVP v1.6); 015 (power tools) follows, pilot polish with 020
 - [ ] Error handling & edge cases — ⚠️ progress: 013 shows the server's reason on refused deletes/status changes, keeps unsaved edits (visit notes, role permissions) behind a leave prompt, route-level crash screen; the rest with 020
 - [ ] Data seeding for demo
 - [ ] User documentation / guide

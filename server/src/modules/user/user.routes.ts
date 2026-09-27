@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { createUser, getUsers, getUser, updateUser, deleteUser, assignRoles } from './user.controller';
-import { validateUserId, validateCreateUser, validateUpdateUser, validateAssignRoles } from './user.validator';
+import { createUser, getUsers, getUser, updateUser, deleteUser, assignRoles, getMyPreferences, updateMyPreferences } from './user.controller';
+import { validateUserId, validateCreateUser, validateUpdateUser, validateAssignRoles, validatePreferences } from './user.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
@@ -8,6 +8,10 @@ import { validateRequest } from '../../middleware/validate.middleware';
 const router = Router();
 
 router.use(authenticate);
+
+// MVP v1.6 §6 rule 9 / §20 note: self-service, no role grant — registered before `/:id` so `me` is never an id.
+router.get('/me/preferences', getMyPreferences);
+router.patch('/me/preferences', validatePreferences, validateRequest, updateMyPreferences);
 
 router.post('/', requirePermission('users', 'write'), validateCreateUser, validateRequest, createUser);
 router.get('/', requirePermission('users', 'read'), getUsers);

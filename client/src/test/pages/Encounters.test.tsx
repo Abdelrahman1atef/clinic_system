@@ -5,6 +5,8 @@ import Encounters from '../../pages/Encounters';
 import * as encountersApi from '../../api/encounters';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
+import { ownerNonProvider } from '../mocks/api';
+import { localToday } from '../../utils/date';
 
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
@@ -49,6 +51,32 @@ describe('<Encounters>', () => {
   it('renders Arabic status labels', async () => {
     await switchLanguage('ar');
     renderPage(<Encounters />, { route: '/encounters', path: '/encounters' });
-    expect(await screen.findByText('قيد التنفيذ')).toBeInTheDocument();
+    expect((await screen.findAllByText('قيد التنفيذ')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'اليوم' })).toBeInTheDocument();
+  });
+
+  // ---- 014 US2 (S009-8) -----------------------------------------------------------------------------
+  it("opens on a provider's open visits of today", async () => {
+    renderPage(<Encounters />, { route: '/encounters', path: '/encounters' });
+    await screen.findByText('ENC-00001');
+    const today = localToday();
+    expect(encountersApi.list).toHaveBeenCalledWith(expect.objectContaining({ status: 'in_progress', from: today, to: today }));
+    expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'In progress' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('opens on every visit for someone who is not a provider', async () => {
+    renderPage(<Encounters />, { route: '/encounters', path: '/encounters', user: ownerNonProvider });
+    await screen.findByText('ENC-00001');
+    expect(encountersApi.list).toHaveBeenCalledWith(expect.objectContaining({ status: undefined, from: undefined, to: undefined }));
+    expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('widens the list when a chip is turned off', async () => {
+    const user = userEvent.setup();
+    renderPage(<Encounters />, { route: '/encounters', path: '/encounters' });
+    await screen.findByText('ENC-00001');
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    await waitFor(() => expect(encountersApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'in_progress', from: undefined, to: undefined })));
   });
 });

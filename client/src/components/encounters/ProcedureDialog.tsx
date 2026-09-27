@@ -20,11 +20,14 @@ export interface ProcedureDialogProps {
   patientId: string;
   procedure: encountersApi.Procedure | null;
   onClose: () => void;
-  onSaved: (procedure: encountersApi.Procedure) => void;
+  /** `again` (014 S009-4): the user chose *Save and add another* — the dialog stays open with a fresh form. */
+  onSaved: (procedure: encountersApi.Procedure, options?: { again?: boolean }) => void;
+  /** 014 P5 (S011-3): a new procedure started from a planned item — pre-filled and linked to it. */
+  initialPlannedItem?: treatmentPlansApi.PlannedProcedureView | null;
 }
 
 /** Spec §9 rule 6: pick a service to snapshot name/price (overridable) or go fully custom. */
-export function ProcedureDialog({ open, encounterId, patientId, procedure, onClose, onSaved }: ProcedureDialogProps) {
+export function ProcedureDialog({ open, encounterId, patientId, procedure, onClose, onSaved, initialPlannedItem }: ProcedureDialogProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const [labelMode] = useToothLabelMode();
@@ -34,6 +37,8 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
   const [toothInvalid, setToothInvalid] = useState(false);
   // 013 B009-5: cancelling a procedure recorded by mistake is confirmed inside this dialog (modals do not stack).
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  // 014 P6 (S009-4): bumped after *Save and add another* so the form starts over while the dialog stays open.
+  const [resetKey, setResetKey] = useState(0);
   const [services, setServices] = useState<servicesApi.Service[]>([]);
   const [teeth, setTeeth] = useState<dentalApi.Tooth[]>([]);
   const [draft, setDraft] = useState({
@@ -69,7 +74,7 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
       setAllPlans([]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canLinkPlan, open, patientId]);
+  }, [canLinkPlan, open, patientId, resetKey]);
 
   useEffect(() => {
     form.reset();
@@ -84,13 +89,16 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
             kind: procedure.dental?.kind ?? 'other', material: procedure.dental?.material ?? '', shade: procedure.dental?.shade ?? '', resolves_condition_ids: [],
           }
         : {
-            service_id: '', name: '', description: '', tooth_number: '', tooth_surface: [], quantity: 1, unit_price: '', discount: '0', notes: '',
-            kind: 'other', material: '', shade: '', resolves_condition_ids: [],
+            service_id: initialPlannedItem?.service_id ?? '', name: initialPlannedItem?.name ?? '', description: '',
+            tooth_number: initialPlannedItem?.tooth_number != null ? String(initialPlannedItem.tooth_number) : '',
+            tooth_surface: initialPlannedItem?.tooth_surfaces ?? [], quantity: 1, unit_price: initialPlannedItem?.estimated_price ?? '',
+            discount: initialPlannedItem?.discount ?? '0', notes: '',
+            kind: initialPlannedItem?.dental_kind ?? 'other', material: '', shade: '', resolves_condition_ids: [],
           }
     );
-    setPlannedProcedureId(procedure?.planned_procedure_id ?? '');
+    setPlannedProcedureId(procedure?.planned_procedure_id ?? (initialPlannedItem?.id ?? ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [procedure, open]);
+  }, [procedure, open, resetKey]);
 
   const plannedItemOptions = useMemo(() => {
     const opts = [{ value: '', label: t('encounter.procedure.from_plan_none') }];
@@ -176,8 +184,12 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
     });
   };
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
+    void save(false);
+  };
+
+  const save = async (again: boolean) => {
     form.reset();
     if (toothInvalid) {
       form.setFromError(new ApiError(400, t('errors.validation_failed'), { tooth_number: t('dental.tooth_input.invalid', { notation: t(`dental.label_mode.${labelMode}`) }) }));
@@ -212,7 +224,8 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
           : {}),
       };
       const saved = procedure ? await encountersApi.updateProcedure(procedure.id, input) : await encountersApi.addProcedure(encounterId, input);
-      onSaved(saved);
+      onSaved(saved, { again });
+      if (again) setResetKey((k) => k + 1);
     } catch (err) {
       form.setFromError(err);
     } finally {
@@ -257,6 +270,9 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
               </Button>
             )}
             <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+            {!procedure && (
+              <Button variant="secondary" disabled={saving} onClick={() => void save(true)}>{t('common.save_and_add_another')}</Button>
+            )}
             <Button type="submit" form="procedure-form" isLoading={saving}>{t('common.save')}</Button>
           </>
         )

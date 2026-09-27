@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as encountersApi from '../../api/encounters';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Input, Modal, Select, Textarea } from '../ui';
+import { Alert, Button, Input, Modal, SegmentedControl, Select, Textarea } from '../ui';
 
 export interface DiagnosisDialogProps {
   open: boolean;
@@ -10,10 +10,12 @@ export interface DiagnosisDialogProps {
   diagnosis: encountersApi.Diagnosis | null;
   onClose: () => void;
   onSaved: (diagnosis: encountersApi.Diagnosis) => void;
+  /** 014 P3 (S009-3): whether the visit already has a primary diagnosis — the first one starts as Primary. */
+  hasPrimary?: boolean;
 }
 
 /** Spec §9 rule 5: primary/secondary + optional severity, on an open encounter only. */
-export function DiagnosisDialog({ open, encounterId, diagnosis, onClose, onSaved }: DiagnosisDialogProps) {
+export function DiagnosisDialog({ open, encounterId, diagnosis, onClose, onSaved, hasPrimary = true }: DiagnosisDialogProps) {
   const { t } = useTranslation();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
@@ -24,7 +26,7 @@ export function DiagnosisDialog({ open, encounterId, diagnosis, onClose, onSaved
     setDraft(
       diagnosis
         ? { name: diagnosis.name, code: diagnosis.code ?? '', type: diagnosis.type, severity: diagnosis.severity ?? undefined, description: diagnosis.description ?? '', notes: diagnosis.notes ?? '' }
-        : { name: '', code: '', type: 'secondary', severity: undefined, description: '', notes: '' }
+        : { name: '', code: '', type: hasPrimary ? 'secondary' : 'primary', severity: undefined, description: '', notes: '' }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagnosis, open]);
@@ -61,11 +63,11 @@ export function DiagnosisDialog({ open, encounterId, diagnosis, onClose, onSaved
         <Input name="name" required label={t('encounter.diagnosis.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="code" label={t('encounter.diagnosis.code')} value={draft.code ?? ''} onChange={(e) => setDraft({ ...draft, code: e.target.value })} />
-          <Select
+          <SegmentedControl
             name="type"
             label={t('encounter.diagnosis.type')}
-            value={draft.type}
-            onChange={(e) => setDraft({ ...draft, type: e.target.value as encountersApi.DiagnosisType })}
+            value={draft.type ?? null}
+            onChange={(value) => value && setDraft({ ...draft, type: value as encountersApi.DiagnosisType })}
             options={encountersApi.DIAGNOSIS_TYPES.map((v) => ({ value: v, label: t(`encounter.diagnosis.type_${v}`) }))}
           />
           <Select

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as dentalApi from '../../api/dental';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Modal, Select, Textarea } from '../ui';
+import { Alert, Button, Modal, SegmentedControl, Select, Textarea } from '../ui';
 import SurfacePicker from './SurfacePicker';
 import { CONDITION_TYPE_ORDER } from './teeth';
 
@@ -104,12 +104,13 @@ export function ConditionDialog({ open, tooth, condition, bulk, encounterId, onC
             onChange={(e) => setDraft({ ...draft, condition: e.target.value as dentalApi.ToothConditionType })}
             options={CONDITION_TYPE_ORDER.map((c) => ({ value: c, label: t(`dental.condition_type.${c}`) }))}
           />
-          <Select
+          {/* 014 P2 (S010-1): severity in one click. */}
+          <SegmentedControl
             name="severity"
             label={t('dental.condition_dialog.severity')}
             value={draft.severity}
             error={form.fieldErrors.severity}
-            onChange={(e) => setDraft({ ...draft, severity: e.target.value as dentalApi.ToothConditionSeverity })}
+            onChange={(value) => value && setDraft({ ...draft, severity: value as dentalApi.ToothConditionSeverity })}
             options={SEVERITIES.map((s) => ({ value: s, label: t(`dental.condition_severity.${s}`) }))}
           />
         </div>

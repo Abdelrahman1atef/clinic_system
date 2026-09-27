@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { Button, FormField, Toggle } from '../ui';
@@ -29,17 +29,27 @@ const DECIDUOUS_QUADRANTS: readonly [string, number[]][] = [
 
 const toothByNumber = new Map([...PERMANENT_TEETH, ...DECIDUOUS_TEETH].map((t) => [t.number, t]));
 
+/** The picker's reading order, row by row — Shift-click ranges follow it (014 S012-1). */
+const DISPLAY_ORDER = [...QUADRANTS, ...DECIDUOUS_QUADRANTS].flatMap(([, numbers]) => numbers);
+
 export const TeethPicker = ({ value, onChange, labelMode: labelModeProp, name, label }: TeethPickerProps) => {
   // 013 B012-6: the chart's notation unless the caller says otherwise.
   const [storedMode] = useToothLabelMode();
   const labelMode = labelModeProp ?? storedMode;
   const { t } = useTranslation();
   const [showDeciduous, setShowDeciduous] = useState(false);
+  const lastClicked = useRef<number | null>(null);
 
-  const toggle = (n: number) => {
+  const toggle = (n: number, e: MouseEvent) => {
     const set = new Set(value);
-    if (set.has(n)) set.delete(n);
+    const anchor = lastClicked.current;
+    // 014 P5 (S012-1): Shift-click adds every tooth between the last one clicked and this one.
+    if (e.shiftKey && anchor !== null && anchor !== n) {
+      const [from, to] = [DISPLAY_ORDER.indexOf(anchor), DISPLAY_ORDER.indexOf(n)].sort((a, b) => a - b);
+      DISPLAY_ORDER.slice(from, to + 1).forEach((tooth) => set.add(tooth));
+    } else if (set.has(n)) set.delete(n);
     else set.add(n);
+    lastClicked.current = n;
     onChange([...set].sort((a, b) => a - b));
   };
 
@@ -55,7 +65,7 @@ export const TeethPicker = ({ value, onChange, labelMode: labelModeProp, name, l
             size="sm"
             variant={pressed ? 'primary' : 'secondary'}
             aria-pressed={pressed}
-            onClick={() => toggle(n)}
+            onClick={(e) => toggle(n, e)}
           >
             {info ? toothLabel(info, labelMode) : n}
           </Button>

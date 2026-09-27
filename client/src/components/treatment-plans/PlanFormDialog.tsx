@@ -5,7 +5,7 @@ import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as providersApi from '../../api/providers';
 import { providerName } from '../../api/providers';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Input, Modal, Select, Textarea } from '../ui';
+import { Alert, Button, Input, Modal, Select, Textarea, useToast } from '../ui';
 
 export interface PlanFormDialogProps {
   open: boolean;
@@ -27,6 +27,7 @@ export interface PlanFormDialogProps {
 export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, onSaved, pricesLocked = false, providerLocked = false }: PlanFormDialogProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const toast = useToast();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
@@ -71,6 +72,12 @@ export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, on
           provider_id: draft.provider_id || undefined,
           encounter_id: encounterId,
         });
+        // 014 P6 (S011-1): a plan is built phase by phase — start it with the first one (as PlanTeethDialog chains calls).
+        try {
+          await treatmentPlansApi.addPhase(created.id, { name: t('treatment_plan.default_phase_name', { n: 1 }) });
+        } catch {
+          toast.show({ variant: 'warning', message: t('treatment_plan.first_phase_failed') });
+        }
         onSaved(created);
         navigate(`/treatment-plans/${created.id}`);
       }

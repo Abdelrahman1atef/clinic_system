@@ -3,7 +3,14 @@ import prisma from '../../config/db';
 import { BLOCKING_STATUSES, type AppointmentStatus } from './appointment.constants';
 
 export const APPOINTMENT_INCLUDE = {
-  patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, phone: true, no_show_count: true } },
+  // 014 FR-028 (S008-5): the medical alerts travel with the appointment so the dialog can show them without a
+  // separately audited patient read.
+  patient: {
+    select: {
+      id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, phone: true, no_show_count: true,
+      allergies: true, chronic_conditions: true, current_medications: true,
+    },
+  },
   provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, specialty: true } },
   room: { select: { id: true, name: true, code: true } },
   service: { select: { id: true, name: true, duration: true } },

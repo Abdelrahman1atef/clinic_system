@@ -9,7 +9,9 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../ui';
 import PatientPicker from '../patients/PatientPicker';
+import type { WaitlistPrefill } from './WaitlistEntryDialog';
 import { localToday } from '../../utils/date';
+import { getPreference, setPreference } from '../../preferences/store';
 
 export interface BookAppointmentDialogProps {
   open: boolean;
@@ -17,15 +19,36 @@ export interface BookAppointmentDialogProps {
   onBooked: (appointment: appointmentsApi.Appointment) => void;
   providers: providersApi.Provider[];
   rooms: Room[];
-  /** Pre-selected values (e.g. from a clicked empty grid cell). */
-  initial?: { date?: string; start_time?: string; provider_id?: string; patient?: patientsApi.Patient };
+  /** Pre-selected values (e.g. from a clicked empty grid cell). A caller's type/source win over the presets. */
+  initial?: BookingInitial;
+  /** 014 P4 (S007-7): offered when the caller may add to the waitlist — hands over what is already chosen. */
+  onAddToWaitlist?: (prefill: WaitlistPrefill) => void;
 }
+
+export interface BookingInitial {
+  date?: string;
+  start_time?: string;
+  provider_id?: string;
+  patient?: patientsApi.Patient;
+  type?: appointmentsApi.AppointmentType;
+  source?: appointmentsApi.AppointmentSource;
+}
+
+/**
+ * 014 R9 (S007-1a): a returning patient — one whose visit was completed (the profile's *Last visit*) or who has a
+ * completed appointment — books a Follow-up by default.
+ */
+const isReturning = async (patient: patientsApi.Patient): Promise<boolean> => {
+  if (patient.last_visit_date) return true;
+  const history = await patientsApi.appointments(patient.id, { take: 50 });
+  return history.items.some((a) => a.status === 'completed');
+};
 
 /**
  * Spec §8 booking: pick a patient (search), a provider and a date → the free slots for that day are
  * fetched and offered as chips; room/type/priority/complaint are optional.
  */
-export function BookAppointmentDialog({ open, onClose, onBooked, providers, rooms, initial }: BookAppointmentDialogProps) {
+export function BookAppointmentDialog({ open, onClose, onBooked, providers, rooms, initial, onAddToWaitlist }: BookAppointmentDialogProps) {
   const { t, i18n } = useTranslation();
   const { isApprover } = usePermissions();
   const form = useFieldErrors();
@@ -36,9 +59,10 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [startTime, setStartTime] = useState(initial?.start_time ?? '');
   const [roomId, setRoomId] = useState('');
-  const [type, setType] = useState<appointmentsApi.AppointmentType>('new');
+  const [type, setType] = useState<appointmentsApi.AppointmentType>(initial?.type ?? 'new');
+  const [typeTouched, setTypeTouched] = useState(false);
   const [priority, setPriority] = useState<appointmentsApi.AppointmentPriority>('normal');
-  const [source, setSource] = useState<appointmentsApi.AppointmentSource>('walk_in');
+  const [source, setSource] = useState<appointmentsApi.AppointmentSource>(initial?.source ?? getPreference('last_booking_source'));
   const [complaint, setComplaint] = useState('');
   const [override, setOverride] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -53,8 +77,29 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     setStartTime(initial?.start_time ?? '');
     setRoomId('');
     setOverride(false);
+    // 014 R9: every opening starts from the presets (type/source/priority used to leak between bookings).
+    setType(initial?.type ?? 'new');
+    setTypeTouched(false);
+    setPriority('normal');
+    setSource(initial?.source ?? getPreference('last_booking_source'));
+    setComplaint('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // 014 P3 (S007-1a): Follow-up for a returning patient, New otherwise — unless the caller or the user chose.
+  const callerType = initial?.type;
+  useEffect(() => {
+    if (!open || !patient || callerType || typeTouched) return;
+    let cancelled = false;
+    isReturning(patient)
+      .then((returning) => {
+        if (!cancelled) setType(returning ? 'follow_up' : 'new');
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, patient, callerType, typeTouched]);
 
   // 013 B007-1: the dialog may open before the doctor list has loaded (booking from a profile or a visit).
   // Once doctors are known, make sure one is really selected — the requested one, else the first — so its
@@ -91,6 +136,13 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     };
   }, [open, providerId, date]);
 
+  const addToWaitlist = onAddToWaitlist && (() => onAddToWaitlist({ patient, provider_id: providerId || undefined, preferred_date: date || undefined }));
+  const waitlistButton = addToWaitlist && (
+    <Button variant="secondary" size="sm" onClick={addToWaitlist}>
+      {t('appointments.add_to_waitlist')}
+    </Button>
+  );
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     form.reset();
@@ -112,6 +164,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
         chief_complaint: complaint || undefined,
         override_conflicts: override || undefined,
       });
+      setPreference('last_booking_source', source);
       onBooked(created);
     } catch (err) {
       form.setFromError(err);
@@ -129,6 +182,11 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
       size="lg"
       footer={
         <>
+          {addToWaitlist && patient && (
+            <Button variant="ghost" className="me-auto" onClick={addToWaitlist}>
+              {t('appointments.add_to_waitlist')}
+            </Button>
+          )}
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" form="book-appointment-form" isLoading={saving} disabled={!patient || !startTime}>
             {t('appointments.book')}
@@ -162,9 +220,15 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
           ) : !slots ? (
             <p className="text-sm text-text-faint">{t('appointments.pick_provider_date')}</p>
           ) : slots.holiday ? (
-            <Alert variant="warning">{t('appointments.holiday_notice')}</Alert>
+            <div className="space-y-ds-2">
+              <Alert variant="warning">{t('appointments.holiday_notice')}</Alert>
+              {waitlistButton}
+            </div>
           ) : slots.slots.length === 0 ? (
-            <p className="text-sm text-text-secondary">{t('appointments.no_slots')}</p>
+            <div className="flex flex-wrap items-center gap-ds-3">
+              <p className="text-sm text-text-secondary">{t('appointments.no_slots')}</p>
+              {waitlistButton}
+            </div>
           ) : (
             <div className="flex flex-wrap gap-ds-2" role="radiogroup" aria-label={t('appointments.available_slots')}>
               {slots.slots.map((s) => (
@@ -187,7 +251,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
 
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-3">
           <Select name="room_id" label={t('appointments.room')} value={roomId} error={form.fieldErrors.room_id} onChange={(e) => setRoomId(e.target.value)} options={[{ value: '', label: t('appointments.no_room') }, ...rooms.filter((r) => r.status === 'active').map((r) => ({ value: r.id, label: r.name }))]} />
-          <Select name="type" label={t('appointments.type')} value={type} onChange={(e) => setType(e.target.value as appointmentsApi.AppointmentType)} options={appointmentsApi.APPOINTMENT_TYPES.map((v) => ({ value: v, label: t(`appointments.types.${v}`) }))} />
+          <Select name="type" label={t('appointments.type')} value={type} onChange={(e) => { setTypeTouched(true); setType(e.target.value as appointmentsApi.AppointmentType); }} options={appointmentsApi.APPOINTMENT_TYPES.map((v) => ({ value: v, label: t(`appointments.types.${v}`) }))} />
           <Select name="priority" label={t('appointments.priority')} value={priority} onChange={(e) => setPriority(e.target.value as appointmentsApi.AppointmentPriority)} options={appointmentsApi.APPOINTMENT_PRIORITIES.map((v) => ({ value: v, label: t(`appointments.priorities.${v}`) }))} />
           <Select name="source" label={t('appointments.source')} value={source} onChange={(e) => setSource(e.target.value as appointmentsApi.AppointmentSource)} options={appointmentsApi.APPOINTMENT_SOURCES.map((v) => ({ value: v, label: t(`appointments.sources.${v}`) }))} />
           <Textarea name="chief_complaint" label={t('appointments.chief_complaint')} value={complaint} onChange={(e) => setComplaint(e.target.value)} className="md:col-span-2" rows={2} />

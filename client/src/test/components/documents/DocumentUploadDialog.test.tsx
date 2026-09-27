@@ -6,11 +6,13 @@ import { adminUser } from '../../mocks/api';
 import { DocumentUploadDialog } from '../../../components/documents/DocumentUploadDialog';
 import * as documentsApi from '../../../api/documents';
 import { ApiError } from '../../../api/client';
+import { localToday } from '../../../utils/date';
 
 // The visit picker lists the patient's visits — keep it off the network (a plain function survives resetAllMocks).
+const visits = vi.hoisted(() => ({ items: [] as unknown[] }));
 vi.mock('../../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/encounters')>();
-  return { ...actual, list: async () => ({ items: [], total: 0, skip: 0, take: 20 }) };
+  return { ...actual, list: async () => ({ items: visits.items, total: visits.items.length, skip: 0, take: 20 }) };
 });
 vi.mock('../../../api/documents');
 
@@ -199,5 +201,26 @@ describe('<DocumentUploadDialog>', () => {
     await user.click(screen.getByRole('button', { name: /retry/i }));
     await waitFor(() => expect(documentsApi.upload).toHaveBeenCalledTimes(1));
     expect((vi.mocked(documentsApi.upload).mock.calls[0][0].get('file') as File).name).toBe('net.jpg');
+  });
+
+  // ---- 014 US3 (S012-2) ------------------------------------------------------------------------------
+  const visit = (id: string, over: Record<string, unknown> = {}) => ({
+    id, encounter_number: `ENC-${id}`, encounter_date: localToday(), status: 'in_progress', chief_complaint: null, follow_up_needed: false, follow_up_date: null,
+    patient: { id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali' }, provider: null, appointment: null, counts: { diagnoses: 0, procedures: 0 }, created_at: '', updated_at: '', ...over,
+  });
+
+  it("preselects the patient's only visit in progress today", async () => {
+    visits.items = [visit('e1'), visit('e0', { status: 'completed', encounter_date: '2026-01-01' })];
+    renderPage(<DocumentUploadDialog open onClose={() => undefined} onUploaded={() => undefined} patientId="p1" />, { user: adminUser });
+    await waitFor(() => expect(screen.getByLabelText('Visit')).toHaveValue('e1'));
+    visits.items = [];
+  });
+
+  it('keeps No visit when two visits are in progress today', async () => {
+    visits.items = [visit('e1'), visit('e2')];
+    renderPage(<DocumentUploadDialog open onClose={() => undefined} onUploaded={() => undefined} patientId="p1" />, { user: adminUser });
+    await screen.findByRole('option', { name: /ENC-e2/ });
+    expect(screen.getByLabelText('Visit')).toHaveValue('');
+    visits.items = [];
   });
 });

@@ -1,7 +1,7 @@
 import type { AuthUser } from '../../api/auth';
 import { isApproverRoles } from '../../hooks/usePermissions';
 import { TEETH, toothLabel, type LabelMode } from '../dental/teeth';
-import type { DocumentCategory, DocumentDto } from '../../api/documents';
+import { fetchFile, type DocumentCategory, type DocumentDto } from '../../api/documents';
 
 /** Contract: contracts/ui.md § Permission helpers — client mirror of the server's rules (display only). */
 
@@ -66,3 +66,16 @@ const FILE_TYPES: Record<string, string> = {
 
 /** 013 B012-3: the file type column — the five types §16 accepts, else the MIME subtype. */
 export const fileTypeLabel = (mime: string): string => FILE_TYPES[mime] ?? (mime.split('/')[1] ?? mime).toUpperCase();
+
+/** Saves the stored file under its original name (viewer footer and — since 014 S012-4 — the list row). */
+export const downloadDocument = async (doc: Pick<DocumentDto, 'id' | 'file_name'>): Promise<void> => {
+  const blob = await fetchFile(doc.id, {});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = doc.file_name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+};

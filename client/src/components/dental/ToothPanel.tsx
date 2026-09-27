@@ -6,7 +6,7 @@ import { isApiError } from '../../api/client';
 import { toothLabel, type LabelMode } from './teeth';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import {
-  Alert, Badge, Button, DetailCard, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea, useToast,
+  Alert, Badge, Button, DetailCard, SegmentedControl, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea, useToast,
 } from '../ui';
 
 export interface ToothPanelProps {
@@ -33,6 +33,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
   const [status, setStatus] = useState(tooth.status);
   const [notes, setNotes] = useState(tooth.notes ?? '');
   const [saving, setSaving] = useState(false);
+  const [savingStatus, setSavingStatus] = useState(false);
   const [savingCondition, setSavingCondition] = useState<string | null>(null);
   const [procedures, setProcedures] = useState<dentalApi.ToothProcedureItem[]>([]);
   const [loadingProcedures, setLoadingProcedures] = useState(true);
@@ -55,6 +56,25 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
       form.setFromError(err);
     } finally {
       setSaving(false);
+    }
+  };
+
+  // 014 P2 (S010-2a): a status is one click and saves at once; a refusal puts the previous one back with the reason.
+  const changeStatus = async (next: dentalApi.ToothStatus) => {
+    if (next === status || savingStatus) return;
+    const previous = status;
+    setStatus(next);
+    setSavingStatus(true);
+    form.reset();
+    try {
+      const updated = await dentalApi.updateTooth(tooth.id, { status: next });
+      show({ variant: 'success', message: t('dental.tooth_panel.status_saved', { tooth: label, status: t(`dental.tooth_status.${next}`) }) });
+      onUpdated({ ...tooth, ...updated });
+    } catch (err) {
+      setStatus(previous);
+      form.setFromError(err);
+    } finally {
+      setSavingStatus(false);
     }
   };
 
@@ -85,15 +105,18 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
             <Alert variant="error">{form.banner}</Alert>
           </div>
         )}
-        <Select
-          name="tooth_status"
-          label={t('dental.tooth_panel.status')}
-          value={status}
-          disabled={!canWrite}
-          error={form.fieldErrors.status}
-          onChange={(e) => setStatus(e.target.value as dentalApi.ToothStatus)}
-          options={TOOTH_STATUSES.map((s) => ({ value: s, label: t(`dental.tooth_status.${s}`) }))}
-        />
+        <div className="md:col-span-2">
+          <SegmentedControl
+            name="tooth_status"
+            label={t('dental.tooth_panel.status')}
+            wrap
+            value={status}
+            disabled={!canWrite || savingStatus}
+            error={form.fieldErrors.status}
+            onChange={(value) => value && void changeStatus(value as dentalApi.ToothStatus)}
+            options={TOOTH_STATUSES.map((s) => ({ value: s, label: t(`dental.tooth_status.${s}`) }))}
+          />
+        </div>
         <Textarea
           name="tooth_notes"
           label={t('dental.tooth_panel.notes')}
@@ -104,7 +127,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
         />
         {canWrite && (
           <div className="md:col-span-2">
-            <Button onClick={saveTooth} isLoading={saving}>{t('dental.tooth_panel.save')}</Button>
+            <Button onClick={saveTooth} isLoading={saving}>{t('dental.tooth_panel.save_notes')}</Button>
           </div>
         )}
       </DetailCard>

@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
+import { resetPreferences, snapshotPreferences } from '../preferences/store';
 import i18n from '../i18n';
 import en from '../../public/locales/en/translation.json';
 import ar from '../../public/locales/ar/translation.json';
@@ -50,8 +51,21 @@ class TestRequest extends NodeRequest {
 }
 globalThis.Request = TestRequest as typeof Request;
 
+// 014 R5: a restored session re-reads the account's preferences and saves changes back. Tests never reach a
+// server: the read answers with what the store already holds, the save echoes. Suites that need to assert on
+// these calls use vi.mocked(usersApi.getMyPreferences / updateMyPreferences).
+vi.mock('../api/users', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api/users')>();
+  return {
+    ...actual,
+    getMyPreferences: vi.fn(async () => snapshotPreferences()),
+    updateMyPreferences: vi.fn(async (patch: Record<string, unknown>) => ({ ...snapshotPreferences(), ...patch })),
+  };
+});
+
 afterEach(async () => {
   cleanup();
+  resetPreferences();
   await switchLanguage('en');
 });
 

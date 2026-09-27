@@ -31,6 +31,9 @@ export default function TreatmentPlan() {
   const [plan, setPlan] = useState<treatmentPlansApi.PlanDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [newPhaseName, setNewPhaseName] = useState('');
+  const [phaseError, setPhaseError] = useState<string | null>(null);
+  const [addingPhase, setAddingPhase] = useState(false);
 
   const [editPlanOpen, setEditPlanOpen] = useState(false);
   const [phaseDialog, setPhaseDialog] = useState<{ open: boolean; item: treatmentPlansApi.TreatmentPhase | null }>({ open: false, item: null });
@@ -61,6 +64,20 @@ export default function TreatmentPlan() {
       .catch((err: unknown) => setError(isApiError(err) ? err.message : t('errors.unexpected')))
       .finally(() => setLoading(false));
   }, [id, t]);
+
+  const addPhaseInline = async () => {
+    if (!plan || !newPhaseName.trim()) return;
+    setAddingPhase(true);
+    try {
+      await treatmentPlansApi.addPhase(plan.id, { name: newPhaseName.trim() });
+      setNewPhaseName('');
+      load();
+    } catch (err) {
+      setPhaseError(isApiError(err) ? (Object.values(err.fieldErrors)[0] ?? err.message) : t('errors.unexpected'));
+    } finally {
+      setAddingPhase(false);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -401,6 +418,32 @@ export default function TreatmentPlan() {
               </Card>
             ))
           )}
+          {/* 014 P6 (S011-1): add the next phase right where the phases end. */}
+          {createActions.canAddPhase && (
+            <form
+              className="flex flex-wrap items-end gap-ds-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void addPhaseInline();
+              }}
+            >
+              <Input
+                name="inline_phase_name"
+                label={t('treatment_plan.inline_phase_label')}
+                value={newPhaseName}
+                error={phaseError ?? undefined}
+                onChange={(e) => {
+                  setNewPhaseName(e.target.value);
+                  setPhaseError(null);
+                }}
+                className="min-w-[240px]"
+              />
+              <Button type="submit" variant="secondary" isLoading={addingPhase} disabled={!newPhaseName.trim()}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {t('treatment_plan.actions.add_phase')}
+              </Button>
+            </form>
+          )}
         </div>
       </div>
 
@@ -448,7 +491,10 @@ export default function TreatmentPlan() {
           pricesLocked={itemDialog.item ? !actions.canEditPrices : !createActions.canEditPrices}
           contentLocked={itemDialog.item ? !actions.canEditContent : false}
           onClose={() => setItemDialog(null)}
-          onSaved={() => { setItemDialog(null); load(); }}
+          onSaved={(options) => {
+            if (!options?.again) setItemDialog(null);
+            load();
+          }}
         />
       )}
 

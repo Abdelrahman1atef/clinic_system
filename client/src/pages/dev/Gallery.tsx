@@ -9,10 +9,12 @@ import {
   Button,
   Card,
   Checkbox,
+  Chip,
   DetailCard,
   DetailRow,
   EmptyState,
   FilePicker,
+  FileTrigger,
   FilterBar,
   FilterBarItem,
   FormField,
@@ -21,6 +23,7 @@ import {
   Modal,
   PageHeader,
   Pagination,
+  SegmentedControl,
   Select,
   Skeleton,
   StatCard,
@@ -57,7 +60,7 @@ export const COMPONENTS = [
   'StatCard', 'StatsGrid', 'PageHeader', 'Table', 'TableHead', 'TableBody', 'TableRow', 'TableHeaderCell', 'TableCell',
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
-  'FilePicker',
+  'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger',
 ] as const;
 
 const BADGES: BadgeVariant[] = ['success', 'warning', 'info', 'danger', 'primary', 'secondary', 'neutral'];
@@ -86,6 +89,8 @@ export default function Gallery() {
   const [modalOpen, setModalOpen] = useState(false);
   const [page, setPage] = useState(3);
   const [toggled, setToggled] = useState(false);
+  const [severity, setSeverity] = useState<string | null>('moderate');
+  const [chipOn, setChipOn] = useState(true);
   const firstField = useRef<HTMLInputElement>(null);
 
   return (
@@ -147,6 +152,37 @@ export default function Gallery() {
 
       <Section name="FilePicker">
         <FilePicker name="g-file-picker" label={t('ui.file_picker.choose')} onFiles={() => undefined} multiple />
+      </Section>
+
+      <Section name="SegmentedControl">
+        <Row caption="single">
+          <SegmentedControl
+            name="g-segmented"
+            label={t('dental.condition_dialog.severity')}
+            options={(['mild', 'moderate', 'severe'] as const).map((v) => ({ value: v, label: t(`dental.condition_severity.${v}`) }))}
+            value={severity}
+            onChange={setSeverity}
+            allowDeselect
+          />
+        </Row>
+        <Row caption="disabled">
+          <SegmentedControl name="g-segmented-off" aria-label="disabled" options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} value="a" onChange={() => {}} disabled />
+        </Row>
+      </Section>
+
+      <Section name="Chip">
+        <Row caption="toggle">
+          <Chip pressed={chipOn} onClick={() => setChipOn((v) => !v)}>{t('common.active')}</Chip>
+        </Row>
+        <Row caption="action">
+          <Chip>+1</Chip>
+        </Row>
+      </Section>
+
+      <Section name="FileTrigger">
+        <FileTrigger name="g-file-trigger" onFiles={() => undefined} multiple>
+          {t('ui.file_picker.choose')}
+        </FileTrigger>
       </Section>
 
       <Section name="Toggle">

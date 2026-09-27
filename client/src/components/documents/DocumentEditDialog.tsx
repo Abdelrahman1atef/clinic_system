@@ -8,7 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { canSeePrivate, TOOTH_CATEGORIES } from './documents';
 import { TeethPicker } from './TeethPicker';
 import type { LabelMode } from '../dental/teeth';
-import { Checkbox, Modal, Select, Textarea, Input, Button } from '../ui';
+import { Checkbox, Modal, SegmentedControl, Select, Textarea, Input, Button } from '../ui';
 
 export interface DocumentEditDialogProps {
   open: boolean;
@@ -95,11 +95,12 @@ export function DocumentEditDialog({ open, onClose, document: doc, onSaved, labe
       }
     >
       <div className="flex flex-col gap-ds-4">
-        <Select
+        <SegmentedControl
           name="edit-category"
           label={t('documents.upload_dialog.category')}
+          wrap
           value={category}
-          onChange={(e) => setCategory(e.target.value as documentsApi.DocumentCategory)}
+          onChange={(value) => value && setCategory(value as documentsApi.DocumentCategory)}
           options={documentsApi.DOCUMENT_CATEGORIES.map((c) => ({ value: c, label: t(`documents.categories.${c}`) }))}
           error={form.fieldErrors.category}
         />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Building2, CalendarOff, Clock, DoorOpen, Plus, Star, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -7,12 +7,14 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import * as branchesApi from '../api/branches';
 import { isApiError } from '../api/client';
 import { localToday } from '../utils/date';
+import { nextInSeries } from '../utils/series';
 import {
   Alert,
   Badge,
   Button,
   Card,
   Checkbox,
+  cn,
   Input,
   Modal,
   PageHeader,
@@ -123,6 +125,7 @@ export default function AdminBranchSettings() {
   }, [branchId, loadBranch]);
 
   const selected = branches.find((b) => b.id === branchId) ?? null;
+  const selectedName = selected ? branchesApi.branchName(selected, i18n.language) : '';
   const today = localToday();
   const lockedMain = branchModal?.mode === 'edit' && branchModal.branch.is_main;
   const dayName = (d: number) => t(`hours.days.${d}`);
@@ -166,15 +169,28 @@ export default function AdminBranchSettings() {
     setRoomForm(room ? { name: room.name, code: room.code ?? '', type: room.type, capacity: String(room.capacity), status: room.status, notes: room.notes ?? '' } : emptyRoom);
     setRoomModal(room ? { mode: 'edit', room } : { mode: 'create' });
   };
-  const submitRoom = async (e: FormEvent) => {
+  // 014 P6 (S006-5 / S006-4a): *Save and add another* keeps the dialog open for the next one in the series.
+  const roomNameRef = useRef<HTMLInputElement>(null);
+  const holidayNameRef = useRef<HTMLInputElement>(null);
+  const focusSoon = (ref: React.RefObject<HTMLInputElement | null>) => requestAnimationFrame(() => ref.current?.focus());
+
+  const submitRoom = (e: FormEvent) => {
     e.preventDefault();
+    void saveRoom(false);
+  };
+
+  const saveRoom = async (again: boolean) => {
     const payload: branchesApi.RoomInput = { name: roomForm.name, code: roomForm.code || undefined, type: roomForm.type, capacity: Number(roomForm.capacity), status: roomForm.status, notes: roomForm.notes || undefined };
     const ok = await run(async () => {
       if (roomModal?.mode === 'edit') await branchesApi.updateRoom(roomModal.room.id, payload);
       else await branchesApi.createRoom(branchId, payload);
       await loadBranch(branchId);
     }, roomModal?.mode === 'edit' ? 'rooms.saved' : 'rooms.created');
-    if (ok) setRoomModal(null);
+    if (!ok) return;
+    if (again) {
+      setRoomForm((prev) => ({ ...prev, name: nextInSeries(prev.name), code: nextInSeries(prev.code) }));
+      focusSoon(roomNameRef);
+    } else setRoomModal(null);
   };
 
   // ---- working hours
@@ -201,13 +217,21 @@ export default function AdminBranchSettings() {
   };
 
   // ---- holidays
-  const submitHoliday = async (e: FormEvent) => {
+  const submitHoliday = (e: FormEvent) => {
     e.preventDefault();
+    void saveHoliday(false);
+  };
+
+  const saveHoliday = async (again: boolean) => {
     const ok = await run(async () => {
       await branchesApi.createHoliday(branchId, { name: holidayForm.name, date: holidayForm.date, is_recurring: holidayForm.is_recurring });
       await loadBranch(branchId);
     }, 'holidays.created');
-    if (ok) {
+    if (!ok) return;
+    if (again) {
+      setHolidayForm((prev) => ({ ...emptyHoliday, is_recurring: prev.is_recurring }));
+      focusSoon(holidayNameRef);
+    } else {
       setHolidayOpen(false);
       setHolidayForm(emptyHoliday);
     }
@@ -293,9 +317,26 @@ export default function AdminBranchSettings() {
               </TableHead>
               <TableBody>
                 {branches.map((b) => (
-                  <TableRow key={b.id}>
+                  // 014 P5 (S006-6): the row picks the branch managed below — no separate selector.
+                  <TableRow key={b.id} className={cn('cursor-pointer', b.id === branchId && 'bg-primary-light hover:bg-primary-light')} onClick={() => setBranchId(b.id)}>
                     <TableCell>
-                      <span className="font-medium">{branchesApi.branchName(b, i18n.language)}</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-auto px-0 py-0 font-medium text-text hover:bg-transparent"
+                        aria-current={b.id === branchId ? 'true' : undefined}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setBranchId(b.id);
+                        }}
+                      >
+                        {branchesApi.branchName(b, i18n.language)}
+                      </Button>
+                      {b.id === branchId && (
+                        <Badge variant="info" className="ms-ds-2">
+                          {t('branch_settings.managing')}
+                        </Badge>
+                      )}
                       {b.is_main && (
                         <Badge variant="primary" className="ms-ds-2">
                           <Star className="h-3 w-3" aria-hidden="true" />
@@ -311,7 +352,14 @@ export default function AdminBranchSettings() {
                     <TableCell align="end">
                       {canWrite && (
                         <TableActions>
-                          <Button variant="ghost" size="sm" onClick={() => openBranch(b)}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openBranch(b);
+                            }}
+                          >
                             {t('common.edit')}
                           </Button>
                         </TableActions>
@@ -323,21 +371,10 @@ export default function AdminBranchSettings() {
             </Table>
           </TableCard>
 
-          <Card>
-            <Select
-              label={t('branch_settings.select_branch')}
-              name="branch"
-              value={branchId}
-              onChange={(e) => setBranchId(e.target.value)}
-              options={branches.map((b) => ({ value: b.id, label: `${branchesApi.branchName(b, i18n.language)} (${b.code})` }))}
-              className="max-w-[360px]"
-            />
-          </Card>
-
           {selected && (
             <>
               <TableCard
-                title={t('rooms.title')}
+                title={t('branch_settings.section_for', { section: t('rooms.title'), branch: selectedName })}
                 actions={
                   <div className="flex flex-wrap items-center gap-ds-3">
                     <Checkbox label={t('rooms.show_inactive')} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
@@ -399,7 +436,7 @@ export default function AdminBranchSettings() {
                 </Table>
               </TableCard>
 
-              <Card title={t('hours.title')}>
+              <Card title={t('branch_settings.section_for', { section: t('hours.title'), branch: selectedName })}>
                 <ul className="divide-y divide-border">
                   {DAYS.map((day) => {
                     const ranges = hours.filter((h) => h.day_of_week === day);
@@ -444,7 +481,7 @@ export default function AdminBranchSettings() {
               </Card>
 
               <TableCard
-                title={t('holidays.title')}
+                title={t('branch_settings.section_for', { section: t('holidays.title'), branch: selectedName })}
                 actions={
                   canWrite && (
                     <Button size="sm" onClick={() => { form.reset(); setHolidayForm(emptyHoliday); setHolidayOpen(true); }}>
@@ -535,6 +572,9 @@ export default function AdminBranchSettings() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setRoomModal(null)}>{t('common.cancel')}</Button>
+            {roomModal?.mode !== 'edit' && (
+              <Button variant="secondary" disabled={saving} onClick={() => void saveRoom(true)}>{t('common.save_and_add_another')}</Button>
+            )}
             <Button type="submit" form="room-form" isLoading={saving}>{t('common.save')}</Button>
           </>
         }
@@ -542,7 +582,7 @@ export default function AdminBranchSettings() {
         <form id="room-form" onSubmit={submitRoom} className="space-y-ds-4" noValidate>
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
           <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
-            <Input required name="name" label={t('rooms.name')} value={roomForm.name} error={form.fieldErrors.name} onChange={onRoomField} />
+            <Input ref={roomNameRef} required name="name" label={t('rooms.name')} value={roomForm.name} error={form.fieldErrors.name} onChange={onRoomField} />
             <Input name="code" dir="ltr" label={t('rooms.code')} value={roomForm.code} error={form.fieldErrors.code} onChange={onRoomField} />
             <Select name="type" label={t('rooms.type')} value={roomForm.type} error={form.fieldErrors.type} onChange={onRoomField} options={ROOM_TYPES.map((v) => ({ value: v, label: t(`rooms.types.${v}`) }))} />
             <Input name="capacity" type="number" min={1} max={100} dir="ltr" label={t('rooms.capacity')} value={roomForm.capacity} error={form.fieldErrors.capacity} onChange={onRoomField} />
@@ -585,13 +625,14 @@ export default function AdminBranchSettings() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setHolidayOpen(false)}>{t('common.cancel')}</Button>
+            <Button variant="secondary" disabled={saving} onClick={() => void saveHoliday(true)}>{t('common.save_and_add_another')}</Button>
             <Button type="submit" form="holiday-form" isLoading={saving}>{t('common.save')}</Button>
           </>
         }
       >
         <form id="holiday-form" onSubmit={submitHoliday} className="space-y-ds-4" noValidate>
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
-          <Input required name="name" label={t('holidays.name')} value={holidayForm.name} error={form.fieldErrors.name} onChange={(e) => { setHolidayForm({ ...holidayForm, name: e.target.value }); form.clearField('name'); }} />
+          <Input ref={holidayNameRef} required name="name" label={t('holidays.name')} value={holidayForm.name} error={form.fieldErrors.name} onChange={(e) => { setHolidayForm({ ...holidayForm, name: e.target.value }); form.clearField('name'); }} />
           <Input required type="date" name="date" dir="ltr" label={t('holidays.date')} value={holidayForm.date} error={form.fieldErrors.date} onChange={(e) => { setHolidayForm({ ...holidayForm, date: e.target.value }); form.clearField('date'); }} />
           <Checkbox label={t('holidays.recurring')} checked={holidayForm.is_recurring} onChange={(e) => setHolidayForm({ ...holidayForm, is_recurring: e.target.checked })} />
         </form>

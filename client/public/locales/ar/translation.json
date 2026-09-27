@@ -52,7 +52,8 @@
     "stay": "البقاء",
     "leave": "مغادرة",
     "logout_all": "تسجيل الخروج من جميع الأجهزة",
-    "logout_all_confirm": "سيؤدي هذا إلى إنهاء جلستك على جميع الأجهزة، بما فيها هذا الجهاز."
+    "logout_all_confirm": "سيؤدي هذا إلى إنهاء جلستك على جميع الأجهزة، بما فيها هذا الجهاز.",
+    "save_and_add_another": "حفظ وإضافة آخر"
   },
   "errors": {
     "something_went_wrong": "حدث خطأ ما",
@@ -68,7 +69,8 @@
     "new_patients": "المرضى الجدد",
     "checked_in": "تم تسجيل الوصول",
     "today_revenue": "إيرادات اليوم",
-    "placeholder_hint": "يتوفر عند إطلاق الوحدة"
+    "placeholder_hint": "يتوفر عند إطلاق الوحدة",
+    "new_patient": "مريض جديد"
   },
   "organization": {
     "title": "إعدادات المؤسسة",
@@ -152,7 +154,14 @@
     "open": "فتح",
     "edit_patient": "تعديل بيانات المريض",
     "walk_in_visit": "زيارة بدون موعد",
-    "todays_appointment": "{{status}} {{time}} · {{provider}}"
+    "todays_appointment": "{{status}} {{time}} · {{provider}}",
+    "sections": "أقسام الملف",
+    "section_overview": "نظرة عامة",
+    "section_plans": "الخطط",
+    "section_chart": "المخطط",
+    "section_documents": "المستندات",
+    "section_timeline": "السجل الزمني",
+    "upload_document": "رفع مستند"
   },
   "appointments": {
     "title": "المواعيد",
@@ -243,7 +252,10 @@
     "all_rooms": "كل الغرف",
     "all_statuses": "كل الحالات",
     "number": "الرقم",
-    "my_schedule": "جدولي"
+    "my_schedule": "جدولي",
+    "add_to_waitlist": "إضافة إلى قائمة الانتظار",
+    "open_profile": "فتح الملف",
+    "checked_in_patient": "تم تسجيل حضور {{name}}"
   },
   "users": {
     "title": "إدارة المستخدمين",
@@ -342,7 +354,9 @@
     "current_medications": "الأدوية الحالية",
     "tags": "الوسوم",
     "list_hint": "مفصولة بفواصل",
-    "gender_unspecified": "غير محدد"
+    "gender_unspecified": "غير محدد",
+    "register_and_book": "تسجيل وحجز موعد",
+    "book_for_patient": "حجز موعد لهذا المريض"
   },
   "nav": {
     "main": "الرئيسية",
@@ -469,7 +483,8 @@
     "reset_button": "تعيين كلمة المرور الجديدة",
     "reset_success": "تم إعادة تعيين كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.",
     "invalid_link": "رابط إعادة التعيين غير صالح. اطلب رابطًا جديدًا من صفحة تسجيل الدخول.",
-    "session_expired": "انتهت جلستك، يرجى تسجيل الدخول مجددًا."
+    "session_expired": "انتهت جلستك، يرجى تسجيل الدخول مجددًا.",
+    "request_new_link": "اطلب رابطًا جديدًا"
   },
   "branch_settings": {
     "title": "إعدادات الفرع",
@@ -486,7 +501,9 @@
     "branch_created": "تم إنشاء الفرع",
     "branch_saved": "تم حفظ الفرع",
     "delete_confirm": "هل تريد حذف «{{name}}»؟",
-    "main_locked_hint": "هذا هو الفرع الرئيسي. لتغييره، اجعل فرعًا آخر رئيسيًا."
+    "main_locked_hint": "هذا هو الفرع الرئيسي. لتغييره، اجعل فرعًا آخر رئيسيًا.",
+    "managing": "قيد الإدارة",
+    "section_for": "{{section}} — {{branch}}"
   },
   "rooms": {
     "title": "الغرف",
@@ -586,7 +603,10 @@
     "hint": "التوفر الأسبوعي ضمن ساعات عمل الفرع. مدة الفترة تحدد شبكة الحجز.",
     "unavailable": "غير متاح",
     "slot_minutes": "الفترة (دقيقة)",
-    "saved": "تم حفظ الجدول"
+    "saved": "تم حفظ الجدول",
+    "branch_closed": "الفرع مغلق",
+    "copy_to_days": "نسخ إلى أيام العمل الأخرى",
+    "apply_copy": "تطبيق"
   },
   "encounters": {
     "title": "الزيارات",
@@ -604,7 +624,8 @@
       "in_progress": "قيد التنفيذ",
       "completed": "مكتملة",
       "cancelled": "ملغاة"
-    }
+    },
+    "chip_today": "اليوم"
   },
   "encounter": {
     "title": "زيارة {{number}}",
@@ -691,7 +712,8 @@
     "plans": {
       "title": "خطط العلاج",
       "no_plans": "لا توجد خطط نشطة.",
-      "new_from_visit": "خطة علاج جديدة"
+      "new_from_visit": "خطة علاج جديدة",
+      "record": "تسجيل"
     },
     "documents": {
       "title": "المستندات",
@@ -702,7 +724,15 @@
       "title": "ملاحظات غير محفوظة",
       "message": "لم تُحفظ ملاحظاتك. هل تريد مغادرة الزيارة على أي حال؟"
     },
-    "follow_up_saved": "تم حفظ المتابعة"
+    "follow_up_saved": "تم حفظ المتابعة",
+    "follow_up_shortcuts": "المتابعة بعد",
+    "follow_up_in": {
+      "week1": "+أسبوع",
+      "week2": "+أسبوعان",
+      "month1": "+شهر",
+      "month6": "+6 أشهر"
+    },
+    "attach_document": "إرفاق مستند"
   },
   "dental": {
     "section_title": "مخطط الأسنان",
@@ -796,7 +826,9 @@
       "encounter": "زيارة {{number}}",
       "procedure_history": "سجل الإجراءات",
       "no_procedures": "لا توجد إجراءات مسجلة",
-      "conditions_added": "تمت إضافة الحالة إلى الأسنان المحددة ({{count}})"
+      "conditions_added": "تمت إضافة الحالة إلى الأسنان المحددة ({{count}})",
+      "status_saved": "السن {{tooth}}: {{status}}",
+      "save_notes": "حفظ الملاحظات"
     },
     "procedure_columns": {
       "date": "التاريخ",
@@ -1091,7 +1123,10 @@
       "cancelled": "تم إلغاء خطة العلاج",
       "amended": "تم تعديل خطة العلاج"
     },
-    "confirm_cancel_item": "هل تريد إلغاء هذا الإجراء المخطط؟ سيبقى في الخطة ملغى ولن يُحتسب في الإجماليات."
+    "confirm_cancel_item": "هل تريد إلغاء هذا الإجراء المخطط؟ سيبقى في الخطة ملغى ولن يُحتسب في الإجماليات.",
+    "default_phase_name": "المرحلة {{n}}",
+    "first_phase_failed": "أُنشئت الخطة لكن تعذّرت إضافة مرحلتها الأولى — أضفها من صفحة الخطة.",
+    "inline_phase_label": "المرحلة التالية"
   },
   "ui": {
     "file_picker": {
@@ -1151,7 +1186,9 @@
       "restore": "استعادة",
       "retry_failed": "إعادة المحاولة للفاشلة",
       "done": "تم",
-      "cancel": "إلغاء"
+      "cancel": "إلغاء",
+      "previous": "السابق",
+      "next": "التالي"
     },
     "confirm_archive": "أرشفة هذا المستند؟ سيتم إخفاؤه من القائمة الافتراضية مع إمكانية تنزيله واستعادته.",
     "confirm_restore": "استعادة هذا المستند؟",
@@ -1193,5 +1230,11 @@
     "title": "تعديل بيانات المريض",
     "submit": "حفظ التغييرات",
     "saved": "تم تحديث بيانات المريض"
+  },
+  "header_search": {
+    "label": "البحث عن مريض",
+    "placeholder": "ابحث عن مريض بالاسم أو الرقم أو الهاتف",
+    "results": "المرضى المطابقون",
+    "none": "لا يوجد مرضى مطابقون"
   }
 }

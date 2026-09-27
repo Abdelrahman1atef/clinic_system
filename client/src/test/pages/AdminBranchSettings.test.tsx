@@ -111,7 +111,8 @@ describe('<AdminBranchSettings>', () => {
     vi.mocked(branchesApi.update).mockResolvedValue({ ...north, is_main: true });
     renderSettings();
     await screen.findByText('Chair 1');
-    await userEvent.selectOptions(screen.getByLabelText('Branch to configure'), 'br2');
+    // 014 S006-6: the branch row picks the managed branch.
+    await userEvent.click(screen.getByRole('button', { name: 'North' }));
     await waitFor(() => expect(branchesApi.listRooms).toHaveBeenLastCalledWith('br2', false));
 
     const editButtons = screen.getAllByRole('button', { name: 'Edit' });
@@ -193,10 +194,70 @@ describe('<AdminBranchSettings>', () => {
     expect(within(dialog).getByText(/To change it, make another branch the main branch/)).toBeInTheDocument();
   });
 
-  it('names branches in Arabic in the selector (B006-5)', async () => {
+  it('names branches in Arabic in the rows and card titles (B006-5)', async () => {
     await switchLanguage('ar');
     renderSettings();
-    expect(await screen.findByRole('option', { name: 'فرع الرياض (RUH-01)' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'North (NORTH)' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'فرع الرياض' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'North' })).toBeInTheDocument();
+    expect(screen.getAllByText(/— فرع الرياض/).length).toBeGreaterThan(0);
+  });
+
+  // ---- 014 US5 (S006-6) ------------------------------------------------------------------------------------
+  it('switches the managed branch with one click on its row and names it in the card titles', async () => {
+    renderSettings();
+    await screen.findByText('Chair 1');
+    expect(screen.getByRole('button', { name: 'Riyadh Branch' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByText('Rooms — Riyadh Branch')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('NORTH'));
+    await waitFor(() => expect(branchesApi.listRooms).toHaveBeenLastCalledWith('br2', false));
+    expect(await screen.findByText('Rooms — North')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'North' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByLabelText('Branch to configure')).toBeNull();
+  });
+
+  // ---- 014 US6 (S006-5, S006-4a) — series entry -----------------------------------------------------------
+  it('adds rooms in a series with the next name and code filled in', async () => {
+    vi.mocked(branchesApi.createRoom).mockImplementation(async (_b, input) => ({ ...rooms[0], id: `r-${input.name}`, name: input.name, code: input.code ?? null }));
+    renderSettings();
+    await screen.findByText('Chair 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Add room' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText(/Room name/), 'Chair 2');
+    await userEvent.type(within(dialog).getByLabelText(/^Code/), 'C-09');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+    await waitFor(() => expect(branchesApi.createRoom).toHaveBeenCalledWith('br1', expect.objectContaining({ name: 'Chair 2', code: 'C-09' })));
+    expect(within(dialog).getByLabelText(/Room name/)).toHaveValue('Chair 3');
+    expect(within(dialog).getByLabelText(/^Code/)).toHaveValue('C-10');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(branchesApi.createRoom).toHaveBeenLastCalledWith('br1', expect.objectContaining({ name: 'Chair 3', code: 'C-10' })));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps the values and the dialog when a series save is refused', async () => {
+    vi.mocked(branchesApi.createRoom).mockRejectedValue(makeApiError(409, 'A room with this code already exists in the branch'));
+    renderSettings();
+    await screen.findByText('Chair 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Add room' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText(/Room name/), 'Chair 2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+    expect(await within(dialog).findByText(/already exists/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Room name/)).toHaveValue('Chair 2');
+  });
+
+  it('adds holidays in a series, keeping Repeats yearly', async () => {
+    vi.mocked(branchesApi.createHoliday).mockResolvedValue({ ...holidays[0], id: 'd2' });
+    renderSettings();
+    await screen.findByText('National Day');
+    await userEvent.click(screen.getByRole('button', { name: 'Add holiday' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText(/Holiday name/), 'Eid day 1');
+    await userEvent.type(within(dialog).getByLabelText(/^Date/), '2027-03-20');
+    await userEvent.click(within(dialog).getByLabelText(/Repeats yearly/));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+    await waitFor(() => expect(branchesApi.createHoliday).toHaveBeenCalledWith('br1', { name: 'Eid day 1', date: '2027-03-20', is_recurring: true }));
+    expect(within(dialog).getByLabelText(/Holiday name/)).toHaveValue('');
+    expect(within(dialog).getByLabelText(/Repeats yearly/)).toBeChecked();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

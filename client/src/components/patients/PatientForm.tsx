@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Input, Select, Textarea } from '../ui';
+import { Alert, Button, Input, SegmentedControl, Textarea } from '../ui';
 import type { PatientFormValues } from './form-values';
 
 export interface PatientFormProps {
@@ -13,36 +13,43 @@ export interface PatientFormProps {
   onValuesChange?: (values: PatientFormValues, changedField: string) => void;
   /** Rendered under the error banner (e.g. the duplicate warning). */
   notice?: ReactNode;
+  /** 014 S008-1: a second way to submit (e.g. *Register and book*), with the same validation and error handling. */
+  secondarySubmit?: { label: string; onSubmit: (values: PatientFormValues) => Promise<void> };
 }
 
+const GENDERS = ['male', 'female', 'other'] as const;
+
 /** The patient registration form, shared by *Add patient* and *Edit patient* (013 B008-2, research R12). */
-export default function PatientForm({ initialValues, submitLabel, onSubmit, onValuesChange, notice }: PatientFormProps) {
+export default function PatientForm({ initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit }: PatientFormProps) {
   const { t } = useTranslation();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [values, setValues] = useState<PatientFormValues>(initialValues);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<'primary' | 'secondary' | null>(null);
 
-  const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target;
-    setValues((prev) => {
-      const next = { ...prev, [name]: value };
-      onValuesChange?.(next, name);
-      return next;
-    });
+  const setField = (name: string, value: string) => {
+    const next = { ...values, [name]: value };
+    setValues(next);
+    onValuesChange?.(next, name);
     clearField(name);
+  };
+
+  const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setField(e.target.name, e.target.value);
+
+  const run = async (which: 'primary' | 'secondary', submit: (values: PatientFormValues) => Promise<void>) => {
+    reset();
+    setLoading(which);
+    try {
+      await submit(values);
+    } catch (err) {
+      setFromError(err);
+    } finally {
+      setLoading(null);
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    reset();
-    setLoading(true);
-    try {
-      await onSubmit(values);
-    } catch (err) {
-      setFromError(err);
-    } finally {
-      setLoading(false);
-    }
+    await run('primary', onSubmit);
   };
 
   return (
@@ -56,18 +63,15 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
         <Input required type="tel" dir="ltr" label={t('add_patient.phone')} name="phone" value={values.phone} error={fieldErrors.phone} onChange={handleChange} />
         <Input type="email" dir="ltr" label={t('add_patient.email')} name="email" value={values.email} error={fieldErrors.email} onChange={handleChange} />
         <Input type="date" label={t('add_patient.dob')} name="date_of_birth" value={values.date_of_birth} error={fieldErrors.date_of_birth} onChange={handleChange} />
-        <Select
+        {/* 014 P2 (S001-2): one click, nothing preselected (013 B001-2); click again to clear. */}
+        <SegmentedControl
           label={t('add_patient.gender')}
           name="gender"
-          value={values.gender}
+          value={values.gender || null}
           error={fieldErrors.gender}
-          onChange={handleChange}
-          options={[
-            { value: '', label: t('add_patient.gender_unspecified') },
-            { value: 'male', label: t('add_patient.male') },
-            { value: 'female', label: t('add_patient.female') },
-            { value: 'other', label: t('add_patient.other') },
-          ]}
+          allowDeselect
+          onChange={(value) => setField('gender', value ?? '')}
+          options={GENDERS.map((g) => ({ value: g, label: t(`add_patient.${g}`) }))}
         />
       </div>
 
@@ -110,8 +114,13 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
         </div>
       </div>
 
-      <div className="flex justify-end border-t border-border pt-ds-5">
-        <Button type="submit" isLoading={loading}>
+      <div className="flex flex-wrap justify-end gap-ds-3 border-t border-border pt-ds-5">
+        {secondarySubmit && (
+          <Button variant="secondary" isLoading={loading === 'secondary'} disabled={loading !== null} onClick={() => void run('secondary', secondarySubmit.onSubmit)}>
+            {secondarySubmit.label}
+          </Button>
+        )}
+        <Button type="submit" isLoading={loading === 'primary'} disabled={loading !== null}>
           {submitLabel}
         </Button>
       </div>

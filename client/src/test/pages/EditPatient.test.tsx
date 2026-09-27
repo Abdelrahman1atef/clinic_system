@@ -43,7 +43,7 @@ describe('<EditPatient> (013 B008-2)', () => {
     expect(await screen.findByLabelText(/First Name/)).toHaveValue('Sara');
     expect(screen.getByLabelText(/^Phone/)).toHaveValue('+966500000001');
     expect(screen.getByLabelText(/Date of Birth/)).toHaveValue('1990-05-01');
-    expect(screen.getByLabelText(/Gender/)).toHaveValue('female');
+    expect(screen.getByRole('radio', { name: 'Female' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByLabelText(/Allergies/)).toHaveValue('Penicillin');
   });
 

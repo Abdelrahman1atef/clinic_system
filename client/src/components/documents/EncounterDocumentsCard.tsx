@@ -5,23 +5,34 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { DocumentUploadDialog } from './DocumentUploadDialog';
 import { DocumentViewer } from './DocumentViewer';
 import { useDocumentsRefresh } from './documents-refresh';
-import { Button, Card, EmptyState } from '../ui';
+import { ACCEPT } from './documents';
+import { Button, Card, EmptyState, FileTrigger } from '../ui';
 
 export interface EncounterDocumentsCardProps {
   patientId: string;
   encounterId: string;
   encounterStatus: string;
+  /** 014 P5 (S012-10): files picked with *Attach document* in the visit header — the upload dialog opens with them. */
+  attachFiles?: File[] | null;
+  onAttachHandled?: () => void;
 }
 
 /** Contract: contracts/ui.md § ToothDocumentsCard / EncounterDocumentsCard (US4). */
-export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus }: EncounterDocumentsCardProps) {
+export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus, attachFiles, onAttachHandled }: EncounterDocumentsCardProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const canRead = can('documents', 'read');
   const canUpload = can('documents', 'upload');
 
   const [items, setItems] = useState<documentsApi.DocumentDto[]>([]);
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [upload, setUpload] = useState<{ open: boolean; files?: File[] }>({ open: false });
+
+  useEffect(() => {
+    if (!attachFiles?.length) return;
+    setUpload({ open: true, files: attachFiles });
+    onAttachHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attachFiles]);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const { version, bump } = useDocumentsRefresh();
 
@@ -41,9 +52,9 @@ export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus
       <div className="md:col-span-2 flex flex-col gap-ds-3">
         {canUpload && encounterStatus !== 'cancelled' && (
           <div className="flex justify-end">
-            <Button type="button" size="sm" onClick={() => setUploadOpen(true)}>
+            <FileTrigger name="encounter-documents-upload" size="sm" variant="primary" accept={ACCEPT} multiple onFiles={(files) => setUpload({ open: true, files })}>
               {t('encounter.documents.upload')}
-            </Button>
+            </FileTrigger>
           </div>
         )}
 
@@ -70,8 +81,9 @@ export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus
 
       {canUpload && (
         <DocumentUploadDialog
-          open={uploadOpen}
-          onClose={() => setUploadOpen(false)}
+          open={upload.open}
+          initialFiles={upload.files}
+          onClose={() => setUpload({ open: false })}
           onUploaded={() => {
             // 013 B012-1: refresh only — the dialog closes itself once every file has succeeded.
             bump();

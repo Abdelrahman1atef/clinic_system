@@ -1,4 +1,5 @@
 import api from './client';
+import type { Preferences } from '../preferences/store';
 
 export interface UserRole {
   id: string;
@@ -42,3 +43,9 @@ export const remove = async (id: string): Promise<User> => (await api.delete<Use
 
 export const setRoles = async (id: string, role_ids: string[]): Promise<User> =>
   (await api.put<User>(`/users/${id}/roles`, { role_ids })).data;
+
+/** MVP v1.6 §6 rule 9 — the signed-in user's own interface preferences (014 R4/R5). */
+export const getMyPreferences = async (): Promise<Preferences> => (await api.get<Preferences>('/users/me/preferences')).data;
+
+export const updateMyPreferences = async (patch: Preferences): Promise<Preferences> =>
+  (await api.patch<Preferences>('/users/me/preferences', patch)).data;
