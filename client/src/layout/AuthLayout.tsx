@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Stethoscope } from 'lucide-react';
 import { IconWrapper } from '../components/ui';
+import LanguageToggle from './LanguageToggle';
 
 export interface AuthLayoutProps {
   title: string;
@@ -21,6 +22,7 @@ export default function AuthLayout({ title, children, footer }: AuthLayoutProps)
   return (
     <div className="auth-backdrop flex min-h-dvh items-center justify-center p-ds-5">
       <div className="perforated-top ticket-print relative w-full max-w-[420px] overflow-hidden rounded-lg border border-border bg-surface p-ds-8 shadow-lg">
+        <LanguageToggle className="absolute end-ds-4 top-ds-4" />
         <div className="mb-ds-7 flex flex-col items-center gap-ds-3">
           <IconWrapper label={t('common.app_name')}>
             <Stethoscope />

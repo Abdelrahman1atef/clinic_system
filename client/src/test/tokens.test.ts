@@ -31,6 +31,9 @@ const RULES: Array<{ name: string; re: RegExp }> = [
   { name: 'arbitrary colour value', re: /\b(bg|text|border|ring|shadow|outline|fill|stroke|from|to|via)-\[[^\]]*(#|rgb|hsl)[^\]]*\]/g },
   { name: 'arbitrary radius/shadow (use tokens)', re: /\b(rounded(-[a-z]+)?|shadow)-\[[^\]]+\]/g },
   { name: 'default palette class', re: PALETTE },
+  // 013 B001-3: white/black surfaces and the untokened bare `shadow` utility bypass the palette too.
+  { name: 'non-token surface colour (use bg-surface/bg-bg)', re: /\bbg-(white|black)\b/g },
+  { name: 'bare shadow (use shadow-xs…xl)', re: /(?<=[\s"'`])shadow(?=[\s"'`])/g },
 ];
 
 // Arbitrary *sizes* (w-[46px], text-[12px]) are allowed; colours, radii and shadows must be tokens.

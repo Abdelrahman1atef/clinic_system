@@ -546,9 +546,9 @@ only a browser can show it. Write each story's tests first and make sure they fa
 
 **Independent test**: [spec US10](./spec.md); quickstart step 13.
 
-- [ ] T081 [P] [US10] Extract `client/src/layout/LanguageToggle.tsx` from `client/src/layout/TopHeader.tsx:11-20`, use it in TopHeader, and add it to `client/src/layout/AuthLayout.tsx` inside the card (`absolute end-ds-4 top-ds-4`). Tests: `client/src/test/pages/Login.test.tsx` (click *Language* → the Arabic heading and `dir="rtl"`), and `PasswordReset.test.tsx` (the toggle is present on the forgot and reset pages). (B002-1)
-- [ ] T082 [P] [US10] Token guard: in `client/src/test/tokens.test.ts`, add the rules `{ name: 'non-token surface colour (use bg-surface/bg-bg)', re: /\bbg-(white|black)\b/g }` and a bare-shadow rule ``/(?<=[\s"'`])shadow(?=[\s"'`])/g``. Fix `client/src/components/ui/Toggle.tsx:35` (`after:bg-white` → `after:bg-surface`). The crash screen was already fixed in T007. Run the token test. (B001-3)
-- [ ] T083 [P] [US10] In `client/public/locales/ar/translation.json`, set `dental.condition_type.periodontitis` to «التهاب دواعم السن». Assert the value in `client/src/test/locales.test.ts`. (K3)
+- [X] T081 [P] [US10] Extract `client/src/layout/LanguageToggle.tsx` from `client/src/layout/TopHeader.tsx:11-20`, use it in TopHeader, and add it to `client/src/layout/AuthLayout.tsx` inside the card (`absolute end-ds-4 top-ds-4`). Tests: `client/src/test/pages/Login.test.tsx` (click *Language* → the Arabic heading and `dir="rtl"`), and `PasswordReset.test.tsx` (the toggle is present on the forgot and reset pages). (B002-1)
+- [X] T082 [P] [US10] Token guard: in `client/src/test/tokens.test.ts`, add the rules `{ name: 'non-token surface colour (use bg-surface/bg-bg)', re: /\bbg-(white|black)\b/g }` and a bare-shadow rule ``/(?<=[\s"'`])shadow(?=[\s"'`])/g``. Fix `client/src/components/ui/Toggle.tsx:35` (`after:bg-white` → `after:bg-surface`). The crash screen was already fixed in T007. Run the token test. (B001-3)
+- [X] T083 [P] [US10] In `client/public/locales/ar/translation.json`, set `dental.condition_type.periodontitis` to «التهاب دواعم السن». Assert the value in `client/src/test/locales.test.ts`. (K3)
 
 **Checkpoint**: every story passes its tests.
 
