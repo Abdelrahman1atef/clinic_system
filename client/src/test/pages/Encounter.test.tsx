@@ -654,6 +654,27 @@ describe('<Encounter>', () => {
     await user.click(screen.getByRole('button', { name: '+6 months' }));
     expect(screen.getByLabelText('Follow-up date')).toHaveValue(addMonths(localToday(), 6));
   });
+
+  // ---- 014 US5 (S009-5, S012-10) — the visit header -----------------------------------------------------
+  it('keeps Complete visit in the sticky page header, with its confirmation', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail());
+    renderEncounter();
+    const complete = await screen.findByRole('button', { name: 'Complete visit' });
+    expect(complete.closest('.sticky')).not.toBeNull();
+    await user.click(complete);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('attaches a document from the header straight into this visit', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(detail());
+    renderEncounter();
+    await screen.findByRole('button', { name: 'Attach document' });
+    await userEvent.upload(screen.getByTestId('visit-attach-document-input'), new File(['x'], 'intraoral.jpg', { type: 'image/jpeg' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('intraoral.jpg')).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Visit')).toBeNull();
+  });
 });
 
 async function user_click_add_procedure() {

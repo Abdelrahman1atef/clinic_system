@@ -292,4 +292,16 @@ describe('<DentalChartSection> — tooth documents (012 US6)', () => {
     expect(pressedTeeth()).toEqual([14]);
     expect(dentalApi.getChart).toHaveBeenCalledTimes(1);
   });
+
+  it('brings the selection card into view after a region filter (014 S010-4)', async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    await renderSection(adultTeeth());
+    scrollIntoView.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Lower' }));
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    const target = scrollIntoView.mock.contexts.at(-1) as HTMLElement;
+    expect(within(target).getByRole('button', { name: 'Add condition to selected' })).toBeInTheDocument();
+  });
 });

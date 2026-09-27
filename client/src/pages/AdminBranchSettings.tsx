@@ -13,6 +13,7 @@ import {
   Button,
   Card,
   Checkbox,
+  cn,
   Input,
   Modal,
   PageHeader,
@@ -123,6 +124,7 @@ export default function AdminBranchSettings() {
   }, [branchId, loadBranch]);
 
   const selected = branches.find((b) => b.id === branchId) ?? null;
+  const selectedName = selected ? branchesApi.branchName(selected, i18n.language) : '';
   const today = localToday();
   const lockedMain = branchModal?.mode === 'edit' && branchModal.branch.is_main;
   const dayName = (d: number) => t(`hours.days.${d}`);
@@ -293,9 +295,26 @@ export default function AdminBranchSettings() {
               </TableHead>
               <TableBody>
                 {branches.map((b) => (
-                  <TableRow key={b.id}>
+                  // 014 P5 (S006-6): the row picks the branch managed below — no separate selector.
+                  <TableRow key={b.id} className={cn('cursor-pointer', b.id === branchId && 'bg-primary-light hover:bg-primary-light')} onClick={() => setBranchId(b.id)}>
                     <TableCell>
-                      <span className="font-medium">{branchesApi.branchName(b, i18n.language)}</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-auto px-0 py-0 font-medium text-text hover:bg-transparent"
+                        aria-current={b.id === branchId ? 'true' : undefined}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setBranchId(b.id);
+                        }}
+                      >
+                        {branchesApi.branchName(b, i18n.language)}
+                      </Button>
+                      {b.id === branchId && (
+                        <Badge variant="info" className="ms-ds-2">
+                          {t('branch_settings.managing')}
+                        </Badge>
+                      )}
                       {b.is_main && (
                         <Badge variant="primary" className="ms-ds-2">
                           <Star className="h-3 w-3" aria-hidden="true" />
@@ -311,7 +330,14 @@ export default function AdminBranchSettings() {
                     <TableCell align="end">
                       {canWrite && (
                         <TableActions>
-                          <Button variant="ghost" size="sm" onClick={() => openBranch(b)}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openBranch(b);
+                            }}
+                          >
                             {t('common.edit')}
                           </Button>
                         </TableActions>
@@ -323,21 +349,10 @@ export default function AdminBranchSettings() {
             </Table>
           </TableCard>
 
-          <Card>
-            <Select
-              label={t('branch_settings.select_branch')}
-              name="branch"
-              value={branchId}
-              onChange={(e) => setBranchId(e.target.value)}
-              options={branches.map((b) => ({ value: b.id, label: `${branchesApi.branchName(b, i18n.language)} (${b.code})` }))}
-              className="max-w-[360px]"
-            />
-          </Card>
-
           {selected && (
             <>
               <TableCard
-                title={t('rooms.title')}
+                title={t('branch_settings.section_for', { section: t('rooms.title'), branch: selectedName })}
                 actions={
                   <div className="flex flex-wrap items-center gap-ds-3">
                     <Checkbox label={t('rooms.show_inactive')} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
@@ -399,7 +414,7 @@ export default function AdminBranchSettings() {
                 </Table>
               </TableCard>
 
-              <Card title={t('hours.title')}>
+              <Card title={t('branch_settings.section_for', { section: t('hours.title'), branch: selectedName })}>
                 <ul className="divide-y divide-border">
                   {DAYS.map((day) => {
                     const ranges = hours.filter((h) => h.day_of_week === day);
@@ -444,7 +459,7 @@ export default function AdminBranchSettings() {
               </Card>
 
               <TableCard
-                title={t('holidays.title')}
+                title={t('branch_settings.section_for', { section: t('holidays.title'), branch: selectedName })}
                 actions={
                   canWrite && (
                     <Button size="sm" onClick={() => { form.reset(); setHolidayForm(emptyHoliday); setHolidayOpen(true); }}>

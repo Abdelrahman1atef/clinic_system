@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, ClipboardList, FileText, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, Trash2, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, ClipboardList, FileText, Paperclip, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, Trash2, XCircle } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import { isApiError } from '../api/client';
@@ -16,8 +16,9 @@ import { EncounterDocumentsCard } from '../components/documents/EncounterDocumen
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
 import { addDays, addMonths, localToday } from '../utils/date';
+import { ACCEPT } from '../components/documents/documents';
 import {
-  Alert, Badge, Button, Card, Checkbox, Chip, DetailCard, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
+  Alert, Badge, Button, Card, Checkbox, Chip, DetailCard, FileTrigger, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
   TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
 } from '../components/ui';
 
@@ -57,6 +58,7 @@ export default function Encounter() {
   const [diagnosisDialog, setDiagnosisDialog] = useState<{ open: boolean; item: encountersApi.Diagnosis | null }>({ open: false, item: null });
   const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null; planned?: treatmentPlansApi.PlannedProcedureView }>({ open: false, item: null });
   const [dentalChartOpen, setDentalChartOpen] = useState(false);
+  const [attachFiles, setAttachFiles] = useState<File[] | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [confirmAction, setConfirmAction] = useState<'complete' | 'reopen' | null>(null);
@@ -267,12 +269,27 @@ export default function Encounter() {
   return (
     <DocumentsRefreshProvider>
     <div>
+      {/* 014 P5 (S009-5 / S012-10): the visit's main actions stay in view while the page scrolls. */}
+      <div className="sticky top-0 z-20 -mx-ds-2 bg-bg px-ds-2 pt-ds-2">
       <PageHeader
         title={t('encounter.title', { number: encounter.encounter_number })}
         icon={<Stethoscope />}
         actions={
-          <div className="flex items-center gap-ds-2">
+          <div className="flex flex-wrap items-center gap-ds-2">
             <Badge variant={STATUS_VARIANT[encounter.status]} size="lg">{t(`encounters.statuses.${encounter.status}`)}</Badge>
+            {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
+            {isOpen && isProvider && (
+              <Button size="sm" isLoading={busy} onClick={() => setConfirmAction('complete')}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {t('encounter.actions.complete')}
+              </Button>
+            )}
+            {can('documents', 'upload') && encounter.status !== 'cancelled' && (
+              <FileTrigger name="visit-attach-document" size="sm" accept={ACCEPT} multiple onFiles={setAttachFiles}>
+                <Paperclip className="h-4 w-4" aria-hidden="true" />
+                {t('encounter.attach_document')}
+              </FileTrigger>
+            )}
             {can('dental_chart', 'read') && (
               <Button variant="secondary" size="sm" onClick={() => setDentalChartOpen(true)}>
                 {t('encounter.dental_chart')}
@@ -285,6 +302,7 @@ export default function Encounter() {
           </div>
         }
       />
+      </div>
 
       {!isOpen && (
         <Alert variant="info" className="mb-ds-5">
@@ -318,13 +336,6 @@ export default function Encounter() {
           {canUpdate && (
             <DetailCard title={t('common.actions')}>
               <div className="flex flex-col gap-ds-2 md:col-span-2">
-                {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
-                {isOpen && isProvider && (
-                  <Button isLoading={busy} onClick={() => setConfirmAction('complete')}>
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    {t('encounter.actions.complete')}
-                  </Button>
-                )}
                 {isOpen && (
                   <Button variant="danger" onClick={() => setCancelOpen(true)}>
                     <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -517,7 +528,13 @@ export default function Encounter() {
           )}
 
           {(can('documents', 'read') || can('documents', 'upload')) && (
-            <EncounterDocumentsCard patientId={encounter.patient.id} encounterId={encounter.id} encounterStatus={encounter.status} />
+            <EncounterDocumentsCard
+              patientId={encounter.patient.id}
+              encounterId={encounter.id}
+              encounterStatus={encounter.status}
+              attachFiles={attachFiles}
+              onAttachHandled={() => setAttachFiles(null)}
+            />
           )}
         </div>
       </div>

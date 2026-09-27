@@ -111,7 +111,8 @@ describe('<AdminBranchSettings>', () => {
     vi.mocked(branchesApi.update).mockResolvedValue({ ...north, is_main: true });
     renderSettings();
     await screen.findByText('Chair 1');
-    await userEvent.selectOptions(screen.getByLabelText('Branch to configure'), 'br2');
+    // 014 S006-6: the branch row picks the managed branch.
+    await userEvent.click(screen.getByRole('button', { name: 'North' }));
     await waitFor(() => expect(branchesApi.listRooms).toHaveBeenLastCalledWith('br2', false));
 
     const editButtons = screen.getAllByRole('button', { name: 'Edit' });
@@ -193,10 +194,24 @@ describe('<AdminBranchSettings>', () => {
     expect(within(dialog).getByText(/To change it, make another branch the main branch/)).toBeInTheDocument();
   });
 
-  it('names branches in Arabic in the selector (B006-5)', async () => {
+  it('names branches in Arabic in the rows and card titles (B006-5)', async () => {
     await switchLanguage('ar');
     renderSettings();
-    expect(await screen.findByRole('option', { name: 'فرع الرياض (RUH-01)' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'North (NORTH)' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'فرع الرياض' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'North' })).toBeInTheDocument();
+    expect(screen.getAllByText(/— فرع الرياض/).length).toBeGreaterThan(0);
+  });
+
+  // ---- 014 US5 (S006-6) ------------------------------------------------------------------------------------
+  it('switches the managed branch with one click on its row and names it in the card titles', async () => {
+    renderSettings();
+    await screen.findByText('Chair 1');
+    expect(screen.getByRole('button', { name: 'Riyadh Branch' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByText('Rooms — Riyadh Branch')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('NORTH'));
+    await waitFor(() => expect(branchesApi.listRooms).toHaveBeenLastCalledWith('br2', false));
+    expect(await screen.findByText('Rooms — North')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'North' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByLabelText('Branch to configure')).toBeNull();
   });
 });

@@ -69,7 +69,13 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
     if (next.has(filter)) next.delete(filter);
     else next.add(filter);
     setFilters(next);
-    setSelectedIds(selectRegion(teeth, next));
+    const selected = selectRegion(teeth, next);
+    setSelectedIds(selected);
+    // 014 P5 (S010-4): the selection card (below the chart) comes into view once a region picks several teeth.
+    if (selected.length > 1) {
+      const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      requestAnimationFrame(() => panelRef.current?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' }));
+    }
   };
 
   const clearSelection = () => {

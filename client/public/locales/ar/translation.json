@@ -500,7 +500,9 @@
     "branch_created": "تم إنشاء الفرع",
     "branch_saved": "تم حفظ الفرع",
     "delete_confirm": "هل تريد حذف «{{name}}»؟",
-    "main_locked_hint": "هذا هو الفرع الرئيسي. لتغييره، اجعل فرعًا آخر رئيسيًا."
+    "main_locked_hint": "هذا هو الفرع الرئيسي. لتغييره، اجعل فرعًا آخر رئيسيًا.",
+    "managing": "قيد الإدارة",
+    "section_for": "{{section}} — {{branch}}"
   },
   "rooms": {
     "title": "الغرف",
@@ -725,7 +727,8 @@
       "week2": "+أسبوعان",
       "month1": "+شهر",
       "month6": "+6 أشهر"
-    }
+    },
+    "attach_document": "إرفاق مستند"
   },
   "dental": {
     "section_title": "مخطط الأسنان",

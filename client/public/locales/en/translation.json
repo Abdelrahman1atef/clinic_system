@@ -500,7 +500,9 @@
     "branch_created": "Branch created",
     "branch_saved": "Branch saved",
     "delete_confirm": "Remove \"{{name}}\"?",
-    "main_locked_hint": "This is the main branch. To change it, make another branch the main branch."
+    "main_locked_hint": "This is the main branch. To change it, make another branch the main branch.",
+    "managing": "Managing",
+    "section_for": "{{section}} — {{branch}}"
   },
   "rooms": {
     "title": "Rooms",
@@ -725,7 +727,8 @@
       "week2": "+2 weeks",
       "month1": "+1 month",
       "month6": "+6 months"
-    }
+    },
+    "attach_document": "Attach document"
   },
   "dental": {
     "section_title": "Dental Chart",
