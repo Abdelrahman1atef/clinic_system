@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../components/ui';
@@ -56,6 +56,19 @@ describe('<AppShell>', () => {
     expect(await screen.findByText('login page')).toBeInTheDocument();
     expect(authApi.logout).toHaveBeenCalledWith('r1', false);
     expect(localStorage.getItem('token')).toBeNull();
+    expect(localStorage.getItem('refresh_token')).toBeNull();
+  });
+
+  it('signs out of every device after confirming (013 B005-1)', async () => {
+    vi.mocked(authApi.logout).mockResolvedValue();
+    localStorage.setItem('refresh_token', 'r1');
+    renderShell('/dashboard');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out of all devices' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Sign out of all devices' });
+    expect(dialog).toHaveTextContent('including this one');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out of all devices' }));
+    expect(await screen.findByText('login page')).toBeInTheDocument();
+    expect(authApi.logout).toHaveBeenCalledWith('r1', true);
     expect(localStorage.getItem('refresh_token')).toBeNull();
   });
 

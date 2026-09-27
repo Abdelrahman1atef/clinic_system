@@ -7,7 +7,9 @@ import { ROOM_FIELDS } from './room.constants';
 
 const assertCodeFree = async (branch_id: string, code: unknown, excludeId?: string) => {
   if (typeof code !== 'string' || code.trim() === '') return;
-  if (await roomRepository.findByBranchAndCode(branch_id, code, excludeId)) throw conflict('errors.room_code_taken');
+  const clash = await roomRepository.findByBranchAndCode(branch_id, code, excludeId);
+  // 013 B006-3: a deleted (inactive) room keeps its code — point to reactivating it instead of a dead end.
+  if (clash) throw conflict(clash.status === 'inactive' ? 'errors.room_code_inactive' : 'errors.room_code_taken');
 };
 
 /** Spec §5 Room: rooms belong to a branch of the caller's organisation; codes are unique per branch. */

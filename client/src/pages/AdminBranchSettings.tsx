@@ -6,6 +6,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import * as branchesApi from '../api/branches';
 import { isApiError } from '../api/client';
+import { localToday } from '../utils/date';
 import {
   Alert,
   Badge,
@@ -40,6 +41,23 @@ const emptyRange = { start_time: '09:00', end_time: '17:00', break_start: '', br
 
 const statusVariant = (status: branchesApi.RoomStatus) => (status === 'active' ? 'success' : status === 'maintenance' ? 'warning' : 'neutral');
 
+/** A holiday's next date: its own date, or — when recurring — this year's (or next year's) same day. */
+const nextOccurrence = (h: branchesApi.Holiday, today: string): string => {
+  const date = h.date.slice(0, 10);
+  if (!h.is_recurring) return date;
+  const year = Number(today.slice(0, 4));
+  const thisYear = `${year}${date.slice(4)}`;
+  return thisYear >= today ? thisYear : `${year + 1}${date.slice(4)}`;
+};
+
+/** 013 B006-2 (006 edge case): upcoming holidays first, soonest first; past ones after, most recent first. */
+const sortHolidays = (list: branchesApi.Holiday[], today: string) => {
+  const withNext = list.map((h) => ({ h, next: nextOccurrence(h, today) }));
+  const upcoming = withNext.filter((x) => x.next >= today).sort((a, b) => a.next.localeCompare(b.next));
+  const past = withNext.filter((x) => x.next < today).sort((a, b) => b.next.localeCompare(a.next));
+  return [...upcoming, ...past];
+};
+
 /** Spec §5 Module 1 — branches, rooms, weekly working hours and holidays of the organisation. */
 export default function AdminBranchSettings() {
   const { t, i18n } = useTranslation();
@@ -66,6 +84,8 @@ export default function AdminBranchSettings() {
   const [rangeDay, setRangeDay] = useState<number | null>(null);
   const [rangeForm, setRangeForm] = useState(emptyRange);
   const [confirm, setConfirm] = useState<{ kind: 'room' | 'holiday' | 'hours'; id: string; label: string } | null>(null);
+  // 013 B006-3: deleted rooms are hidden unless asked for — then they can be reactivated.
+  const [showInactive, setShowInactive] = useState(false);
   const [saving, setSaving] = useState(false);
   const form = useFieldErrors();
 
@@ -85,14 +105,14 @@ export default function AdminBranchSettings() {
   const loadBranch = useCallback(async (id: string) => {
     if (!id) return;
     try {
-      const [r, h, d] = await Promise.all([branchesApi.listRooms(id), branchesApi.listWorkingHours(id), branchesApi.listHolidays(id)]);
+      const [r, h, d] = await Promise.all([branchesApi.listRooms(id, showInactive), branchesApi.listWorkingHours(id), branchesApi.listHolidays(id)]);
       setRooms(r);
       setHours(h);
       setHolidays(d);
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     }
-  }, [t]);
+  }, [t, showInactive]);
 
   useEffect(() => {
     void loadBranches();
@@ -103,6 +123,8 @@ export default function AdminBranchSettings() {
   }, [branchId, loadBranch]);
 
   const selected = branches.find((b) => b.id === branchId) ?? null;
+  const today = localToday();
+  const lockedMain = branchModal?.mode === 'edit' && branchModal.branch.is_main;
   const dayName = (d: number) => t(`hours.days.${d}`);
   const formatDate = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium' });
 
@@ -192,6 +214,18 @@ export default function AdminBranchSettings() {
   };
 
   // ---- deletes
+  // 013 B006-1: a failed delete keeps the dialog open with the server's reason; opening one starts clean.
+  const openConfirm = (target: { kind: 'room' | 'holiday' | 'hours'; id: string; label: string }) => {
+    form.reset();
+    setConfirm(target);
+  };
+
+  const reactivateRoom = (room: branchesApi.Room) =>
+    run(async () => {
+      await branchesApi.updateRoom(room.id, { status: 'active' });
+      await loadBranch(branchId);
+    }, 'rooms.reactivated');
+
   const performDelete = async () => {
     if (!confirm) return;
     const target = confirm;
@@ -202,10 +236,6 @@ export default function AdminBranchSettings() {
       await loadBranch(branchId);
     }, target.kind === 'room' ? 'rooms.deleted' : target.kind === 'holiday' ? 'holidays.deleted' : 'hours.deleted');
     if (ok) setConfirm(null);
-    else {
-      setConfirm(null);
-      setError(form.banner);
-    }
   };
 
   const onBranchField = (e: ChangeEvent<HTMLInputElement>) => {
@@ -265,7 +295,7 @@ export default function AdminBranchSettings() {
                 {branches.map((b) => (
                   <TableRow key={b.id}>
                     <TableCell>
-                      <span className="font-medium">{i18n.language === 'ar' && b.name_ar ? b.name_ar : b.name}</span>
+                      <span className="font-medium">{branchesApi.branchName(b, i18n.language)}</span>
                       {b.is_main && (
                         <Badge variant="primary" className="ms-ds-2">
                           <Star className="h-3 w-3" aria-hidden="true" />
@@ -299,7 +329,7 @@ export default function AdminBranchSettings() {
               name="branch"
               value={branchId}
               onChange={(e) => setBranchId(e.target.value)}
-              options={branches.map((b) => ({ value: b.id, label: `${b.name} (${b.code})` }))}
+              options={branches.map((b) => ({ value: b.id, label: `${branchesApi.branchName(b, i18n.language)} (${b.code})` }))}
               className="max-w-[360px]"
             />
           </Card>
@@ -309,12 +339,15 @@ export default function AdminBranchSettings() {
               <TableCard
                 title={t('rooms.title')}
                 actions={
-                  canWrite && (
-                    <Button size="sm" onClick={() => openRoom()}>
-                      <DoorOpen className="h-4 w-4" aria-hidden="true" />
-                      {t('rooms.add_room')}
-                    </Button>
-                  )
+                  <div className="flex flex-wrap items-center gap-ds-3">
+                    <Checkbox label={t('rooms.show_inactive')} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+                    {canWrite && (
+                      <Button size="sm" onClick={() => openRoom()}>
+                        <DoorOpen className="h-4 w-4" aria-hidden="true" />
+                        {t('rooms.add_room')}
+                      </Button>
+                    )}
+                  </div>
                 }
               >
                 <Table>
@@ -347,9 +380,15 @@ export default function AdminBranchSettings() {
                                 <Button variant="ghost" size="sm" onClick={() => openRoom(room)}>
                                   {t('common.edit')}
                                 </Button>
-                                <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setConfirm({ kind: 'room', id: room.id, label: room.name })} aria-label={`${t('common.delete')}: ${room.name}`}>
-                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                </Button>
+                                {room.status === 'inactive' ? (
+                                  <Button variant="ghost" size="sm" isLoading={saving} onClick={() => reactivateRoom(room)}>
+                                    {t('rooms.reactivate')}
+                                  </Button>
+                                ) : (
+                                  <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => openConfirm({ kind: 'room', id: room.id, label: room.name })} aria-label={`${t('common.delete')}: ${room.name}`}>
+                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                  </Button>
+                                )}
                               </TableActions>
                             )}
                           </TableCell>
@@ -384,7 +423,7 @@ export default function AdminBranchSettings() {
                                   size="sm"
                                   iconOnly
                                   aria-label={`${t('hours.remove_range')}: ${dayName(day)} ${range.start_time}–${range.end_time}`}
-                                  onClick={() => setConfirm({ kind: 'hours', id: range.id, label: `${dayName(day)} ${range.start_time}–${range.end_time}` })}
+                                  onClick={() => openConfirm({ kind: 'hours', id: range.id, label: `${dayName(day)} ${range.start_time}–${range.end_time}` })}
                                 >
                                   <X className="h-3 w-3" aria-hidden="true" />
                                 </Button>
@@ -428,15 +467,18 @@ export default function AdminBranchSettings() {
                     {holidays.length === 0 ? (
                       <TableEmpty message={t('holidays.empty')} colSpan={4} icon={<CalendarOff />} />
                     ) : (
-                      holidays.map((h) => (
+                      sortHolidays(holidays, today).map(({ h, next }) => (
                         <TableRow key={h.id}>
-                          <TableCell className="tabular-nums" dir="ltr">{formatDate(h.date)}</TableCell>
-                          <TableCell className="font-medium">{h.name}</TableCell>
+                          <TableCell className="tabular-nums" dir="ltr">{formatDate(next)}</TableCell>
+                          <TableCell className="font-medium">
+                            {h.name}
+                            {next < today && <Badge variant="neutral" className="ms-ds-2">{t('holidays.past')}</Badge>}
+                          </TableCell>
                           <TableCell>{h.is_recurring ? t('common.yes') : t('common.no')}</TableCell>
                           <TableCell align="end">
                             {canWrite && (
                               <TableActions>
-                                <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setConfirm({ kind: 'holiday', id: h.id, label: h.name })} aria-label={`${t('common.delete')}: ${h.name}`}>
+                                <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => openConfirm({ kind: 'holiday', id: h.id, label: h.name })} aria-label={`${t('common.delete')}: ${h.name}`}>
                                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                                 </Button>
                               </TableActions>
@@ -474,7 +516,14 @@ export default function AdminBranchSettings() {
             <Input name="city" label={t('branch_settings.city')} value={branchForm.city} error={form.fieldErrors.city} onChange={onBranchField} />
             <Input name="phone" dir="ltr" label={t('organization.phone')} value={branchForm.phone} error={form.fieldErrors.phone} onChange={onBranchField} />
           </div>
-          <Checkbox label={t('branch_settings.set_main')} checked={branchForm.is_main} onChange={(e) => setBranchForm({ ...branchForm, is_main: e.target.checked })} />
+          {/* 013 B006-4: the main branch stays main until another branch is made main (§5 single main branch). */}
+          <Checkbox
+            label={t('branch_settings.set_main')}
+            checked={branchForm.is_main}
+            disabled={lockedMain}
+            hint={lockedMain ? t('branch_settings.main_locked_hint') : undefined}
+            onChange={(e) => setBranchForm({ ...branchForm, is_main: e.target.checked })}
+          />
         </form>
       </Modal>
 
@@ -561,6 +610,7 @@ export default function AdminBranchSettings() {
           </>
         }
       >
+        {form.banner && <Alert variant="error" className="mb-ds-3">{form.banner}</Alert>}
         <p className="text-md text-text">{t('branch_settings.delete_confirm', { name: confirm?.label ?? '' })}</p>
       </Modal>
     </div>

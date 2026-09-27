@@ -56,6 +56,9 @@ export interface RoomInput {
   notes?: string;
 }
 
+/** 013 B006-5: the branch's name in the active language (Arabic when there is one). */
+export const branchName = (b: Pick<Branch, 'name' | 'name_ar'>, lng: string) => (lng === 'ar' && b.name_ar ? b.name_ar : b.name);
+
 export const listRooms = async (branchId: string, includeInactive = false): Promise<Room[]> =>
   (await api.get<Room[]>(`/branches/${branchId}/rooms`, { params: includeInactive ? { include_inactive: true } : {} })).data;
 export const createRoom = async (branchId: string, input: RoomInput): Promise<Room> => (await api.post<Room>(`/branches/${branchId}/rooms`, input)).data;

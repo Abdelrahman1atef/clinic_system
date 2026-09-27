@@ -50,7 +50,9 @@
     "unsaved_title": "المغادرة دون حفظ؟",
     "unsaved_message": "لديك تغييرات غير محفوظة وستُفقد إذا غادرت هذه الصفحة.",
     "stay": "البقاء",
-    "leave": "مغادرة"
+    "leave": "مغادرة",
+    "logout_all": "تسجيل الخروج من جميع الأجهزة",
+    "logout_all_confirm": "سيؤدي هذا إلى إنهاء جلستك على جميع الأجهزة، بما فيها هذا الجهاز."
   },
   "errors": {
     "something_went_wrong": "حدث خطأ ما",
@@ -306,7 +308,12 @@
     "not_applicable": "—",
     "granted_count": "{{granted}} من {{total}} صلاحية ممنوحة",
     "system_role": "دور نظامي",
-    "custom_role": "دور مخصص"
+    "custom_role": "دور مخصص",
+    "unsaved": "تغييرات غير محفوظة",
+    "unsaved_option": "{{name}} (غير محفوظ)",
+    "save_all": "حفظ كل التغييرات",
+    "discard": "تجاهل التغييرات",
+    "save_failed": "تعذّر حفظ: {{names}}"
   },
   "settings": {
     "title": "الإعدادات",
@@ -413,7 +420,12 @@
       "user": "المستخدم",
       "role": "الدور",
       "patient": "المريض"
-    }
+    },
+    "description": "الوصف",
+    "entity_history": "السجل",
+    "user_history": "سجل المستخدم",
+    "history_of": "سجل {{entity}} {{id}}",
+    "show_all": "عرض كل السجلات"
   },
   "fields": {
     "phone": "الهاتف",
@@ -473,7 +485,8 @@
     "select_branch": "الفرع المطلوب إعداده",
     "branch_created": "تم إنشاء الفرع",
     "branch_saved": "تم حفظ الفرع",
-    "delete_confirm": "هل تريد حذف «{{name}}»؟"
+    "delete_confirm": "هل تريد حذف «{{name}}»؟",
+    "main_locked_hint": "هذا هو الفرع الرئيسي. لتغييره، اجعل فرعًا آخر رئيسيًا."
   },
   "rooms": {
     "title": "الغرف",
@@ -497,7 +510,10 @@
       "active": "نشطة",
       "inactive": "غير نشطة",
       "maintenance": "صيانة"
-    }
+    },
+    "show_inactive": "إظهار غير النشطة",
+    "reactivate": "إعادة التفعيل",
+    "reactivated": "تمت إعادة تفعيل الغرفة"
   },
   "hours": {
     "title": "ساعات العمل",
@@ -529,7 +545,8 @@
     "recurring": "تتكرر سنويًا",
     "empty": "لا توجد عطلات مسجلة",
     "created": "تمت إضافة العطلة",
-    "deleted": "تم حذف العطلة"
+    "deleted": "تم حذف العطلة",
+    "past": "سابقة"
   },
   "waitlist": {
     "title": "قائمة الانتظار",

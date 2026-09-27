@@ -50,7 +50,9 @@
     "unsaved_title": "Leave without saving?",
     "unsaved_message": "You have unsaved changes. They will be lost if you leave this page.",
     "stay": "Stay",
-    "leave": "Leave"
+    "leave": "Leave",
+    "logout_all": "Sign out of all devices",
+    "logout_all_confirm": "This ends your session on every device, including this one."
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
@@ -306,7 +308,12 @@
     "not_applicable": "n/a",
     "granted_count": "{{granted}} of {{total}} permissions granted",
     "system_role": "System role",
-    "custom_role": "Custom role"
+    "custom_role": "Custom role",
+    "unsaved": "Unsaved changes",
+    "unsaved_option": "{{name}} (unsaved)",
+    "save_all": "Save all changes",
+    "discard": "Discard changes",
+    "save_failed": "Could not save: {{names}}"
   },
   "settings": {
     "title": "Settings",
@@ -413,7 +420,12 @@
       "user": "User",
       "role": "Role",
       "patient": "Patient"
-    }
+    },
+    "description": "Description",
+    "entity_history": "History",
+    "user_history": "User history",
+    "history_of": "History of {{entity}} {{id}}",
+    "show_all": "Show all entries"
   },
   "fields": {
     "phone": "Phone",
@@ -473,7 +485,8 @@
     "select_branch": "Branch to configure",
     "branch_created": "Branch created",
     "branch_saved": "Branch saved",
-    "delete_confirm": "Remove \"{{name}}\"?"
+    "delete_confirm": "Remove \"{{name}}\"?",
+    "main_locked_hint": "This is the main branch. To change it, make another branch the main branch."
   },
   "rooms": {
     "title": "Rooms",
@@ -497,7 +510,10 @@
       "active": "Active",
       "inactive": "Inactive",
       "maintenance": "Maintenance"
-    }
+    },
+    "show_inactive": "Show inactive",
+    "reactivate": "Reactivate",
+    "reactivated": "Room reactivated"
   },
   "hours": {
     "title": "Working hours",
@@ -529,7 +545,8 @@
     "recurring": "Repeats yearly",
     "empty": "No holidays recorded",
     "created": "Holiday added",
-    "deleted": "Holiday removed"
+    "deleted": "Holiday removed",
+    "past": "Past"
   },
   "waitlist": {
     "title": "Waitlist",

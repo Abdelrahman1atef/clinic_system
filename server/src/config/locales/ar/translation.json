@@ -105,7 +105,8 @@
     "document_archive_forbidden": "يمكن فقط لمن رفع هذا المستند أو لمسؤول أرشفته أو استعادته",
     "document_archived": "هذا المستند مؤرشف",
     "document_not_archived": "هذا المستند غير مؤرشف",
-    "document_file_unavailable": "الملف غير متاح — يرجى التواصل مع أحد المسؤولين"
+    "document_file_unavailable": "الملف غير متاح — يرجى التواصل مع أحد المسؤولين",
+    "room_code_inactive": "توجد غرفة غير نشطة بهذا الرمز. اعرض الغرف غير النشطة وأعد تفعيلها."
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",

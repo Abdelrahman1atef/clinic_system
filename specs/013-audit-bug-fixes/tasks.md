@@ -488,8 +488,8 @@ only a browser can show it. Write each story's tests first and make sure they fa
 
 **Independent test**: [spec US9](./spec.md); quickstart steps 11–12.
 
-- [ ] T075 [P] [US9] Server, test first. In `server/tests/modules/branch-settings.test.ts`, delete room `S1`, then re-create `S1` → 409 with `errors.room_code_inactive`; `PUT {status:'active'}` → 200 with the code still `S1`. Implement in `server/src/modules/room/room.service.ts` `assertCodeFree`: `throw conflict(clash.status === 'inactive' ? 'errors.room_code_inactive' : 'errors.room_code_taken')`. Add the key to `server/src/config/locales/en/translation.json` ("An inactive room already uses this code. Show inactive rooms and reactivate it.") and `server/src/config/locales/ar/translation.json` ("توجد غرفة غير نشطة بهذا الرمز. اعرض الغرف غير النشطة وأعد تفعيلها."). (B006-3)
-- [ ] T076 [US9] In `client/src/pages/AdminBranchSettings.tsx`:
+- [X] T075 [P] [US9] Server, test first. In `server/tests/modules/branch-settings.test.ts`, delete room `S1`, then re-create `S1` → 409 with `errors.room_code_inactive`; `PUT {status:'active'}` → 200 with the code still `S1`. Implement in `server/src/modules/room/room.service.ts` `assertCodeFree`: `throw conflict(clash.status === 'inactive' ? 'errors.room_code_inactive' : 'errors.room_code_taken')`. Add the key to `server/src/config/locales/en/translation.json` ("An inactive room already uses this code. Show inactive rooms and reactivate it.") and `server/src/config/locales/ar/translation.json` ("توجد غرفة غير نشطة بهذا الرمز. اعرض الغرف غير النشطة وأعد تفعيلها."). (B006-3)
+- [X] T076 [US9] In `client/src/pages/AdminBranchSettings.tsx`:
   - (B006-1) `openConfirm` resets the form. `performDelete` closes only on success. The confirm Modal renders `form.banner`.
   - (B006-2) A pure `sortHolidays(list, today)` orders by next occurrence (recurring holidays roll to this or next year): upcoming first, ascending, then past ones, most recent first.
   - (B006-3) A *Show inactive* `Checkbox` passes `listRooms(id, true)`. Inactive rows show *Reactivate* (`updateRoom(id, {status:'active'})`) instead of delete.
@@ -502,14 +502,14 @@ only a browser can show it. Write each story's tests first and make sure they fa
     - `branch_settings.main_locked_hint` ("This is the main branch. To change it, make another branch the main branch." / "هذا هو الفرع الرئيسي. لتغييره، اجعل فرعًا آخر رئيسيًا.")
     - `holidays.past` (Past / سابقة)
   - (B006-1…B006-5)
-- [ ] T077 [P] [US9] Tests in `client/src/test/pages/AdminBranchSettings.test.tsx`:
+- [X] T077 [P] [US9] Tests in `client/src/test/pages/AdminBranchSettings.test.tsx`:
   - A rejected `removeHoliday` keeps the dialog open with the message.
   - Holidays with 2020-01-01, 2099-01-01 and a recurring one → the order is recurring, 2099, 2020.
   - *Show inactive* → `listRooms('br1', true)`, and *Reactivate* → `updateRoom('rX', {status:'active'})`.
   - Editing the main branch → the checkbox is disabled and shows the hint.
   - Arabic → the selector option reads `فرع الرياض (RUH-01)`.
   - (B006-*)
-- [ ] T078 [US9] In `client/src/pages/AdminRoles.tsx`:
+- [X] T078 [US9] In `client/src/pages/AdminRoles.tsx`:
   - `edits: Record<roleId, GrantMap>`; `draft = edits[selectedId] ?? toMap(selected.permissions)`; `updateDraft` merges per role.
   - `sameGrants(a, b)` and `dirtyIds`.
   - *Save* (`roles.save_all` when more than one role is dirty) runs `Promise.allSettled` over the dirty roles with `rolesApi.setPermissions`, merges the successes, and keeps the failures with `roles.save_failed`.
@@ -524,7 +524,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
     - `roles.save_failed` ("Could not save: {{names}}" / "تعذّر حفظ: {{names}}")
   - Tests in `client/src/test/pages/AdminRoles.test.tsx`: edits are kept per role and every edited role is saved; leaving with edits prompts (Stay/Leave).
   - (B003-1)
-- [ ] T079 [US9] In `client/src/pages/AdminAuditLog.tsx`:
+- [X] T079 [US9] In `client/src/pages/AdminAuditLog.tsx`:
   - (B004-3) Filters and page come from `useSearchParams`. `setFilter` updates params (`replace`) and deletes `page`. Reset → `{}`. The Apply button and the draft/applied state are removed. The load is keyed on `params.toString()` and ignores stale responses.
   - (B004-1) Add a Description column (`audit.description`) and increase `COLUMNS`.
   - (B004-2) Row actions: *History* sets `{ entity_type, entity_id }`, which loads `auditApi.forEntity(type, id, {skip, take})` with an info `Alert` `audit.history_of` and *Show all entries* (`audit.show_all`); keep the last `meta`. *User history* sets `user_id` and clears the other filters.
@@ -536,7 +536,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
     - `audit.show_all` (Show all entries / عرض كل السجلات)
   - Tests in `client/src/test/pages/AdminAuditLog.test.tsx`: selecting an entity type calls `list` immediately; the route `?action=update&page=2` → `list` is called with `action: 'update', skip: 20`; a Description header and cell; *History* → `forEntity`; *User history* → `list` with `user_id`.
   - (B004-1…B004-3)
-- [ ] T080 [US9] In `client/src/layout/Sidebar.tsx`, add a second control *Sign out of all devices* (`common.logout_all`: "Sign out of all devices" / "تسجيل الخروج من جميع الأجهزة"; icon-only ghost `Button` with an aria-label). It opens a confirmation `Modal` (`common.logout_all_confirm`: "This ends your session on every device, including this one." / "سيؤدي هذا إلى إنهاء جلستك على جميع الأجهزة، بما فيها هذا الجهاز."), and the danger confirm calls `await logout(true); navigate('/login')`. Test in `client/src/test/layout/AppShell.test.tsx`: `authApi.logout` is called with `('r1', true)` and the login page shows. (B005-1)
+- [X] T080 [US9] In `client/src/layout/Sidebar.tsx`, add a second control *Sign out of all devices* (`common.logout_all`: "Sign out of all devices" / "تسجيل الخروج من جميع الأجهزة"; icon-only ghost `Button` with an aria-label). It opens a confirmation `Modal` (`common.logout_all_confirm`: "This ends your session on every device, including this one." / "سيؤدي هذا إلى إنهاء جلستك على جميع الأجهزة، بما فيها هذا الجهاز."), and the danger confirm calls `await logout(true); navigate('/login')`. Test in `client/src/test/layout/AppShell.test.tsx`: `authApi.logout` is called with `('r1', true)` and the login page shows. (B005-1)
 
 **Checkpoint**: US9 passes its tests.
 

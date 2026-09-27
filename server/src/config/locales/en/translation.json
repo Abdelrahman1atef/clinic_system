@@ -105,7 +105,8 @@
     "document_archive_forbidden": "Only the person who uploaded this document or an administrator can archive or restore it",
     "document_archived": "This document is archived",
     "document_not_archived": "This document is not archived",
-    "document_file_unavailable": "The file is unavailable — please contact an administrator"
+    "document_file_unavailable": "The file is unavailable — please contact an administrator",
+    "room_code_inactive": "An inactive room already uses this code. Show inactive rooms and reactivate it."
   },
   "messages": {
     "login_success": "Logged in successfully",
