@@ -71,7 +71,7 @@ export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus
           open={uploadOpen}
           onClose={() => setUploadOpen(false)}
           onUploaded={() => {
-            setUploadOpen(false);
+            // 013 B012-1: refresh only — the dialog closes itself once every file has succeeded.
             load();
           }}
           patientId={patientId}

@@ -8,7 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { canSeePrivate, precheck, ACCEPT, MAX_FILES, TOOTH_CATEGORIES } from './documents';
 import { TeethPicker } from './TeethPicker';
 import type { LabelMode } from '../dental/teeth';
-import { Alert, Button, Checkbox, FilePicker, Input, Modal, Select, Textarea } from '../ui';
+import { Alert, Button, Checkbox, FilePicker, Input, Modal, Select, Textarea, useToast } from '../ui';
 
 export interface DocumentUploadDialogProps {
   open: boolean;
@@ -26,8 +26,13 @@ interface FileRow {
   title: string;
   status: 'pending' | 'uploading' | 'success' | 'error';
   error?: string;
+  /** 013 B012-5: whether sending the same file again could succeed (network, rate limit, server error).
+   * A file refused for its size, type or content needs a different file instead. */
+  retryable: boolean;
   progress: number;
 }
+
+type Outcome = { index: number; dto: documentsApi.DocumentDto | null };
 
 const CONCURRENCY = 2;
 
@@ -44,6 +49,7 @@ export function DocumentUploadDialog({
   const { t } = useTranslation();
   const { user } = useAuth();
   const { can } = usePermissions();
+  const toast = useToast();
   const [rows, setRows] = useState<FileRow[]>([]);
   const [category, setCategory] = useState<documentsApi.DocumentCategory>(defaultCategory ?? 'other');
   const [description, setDescription] = useState('');
@@ -93,6 +99,7 @@ export function DocumentUploadDialog({
         title: '',
         status: err ? 'error' : 'pending',
         error: err ? t(`documents.errors.${err}`) : undefined,
+        retryable: false,
         progress: 0,
       };
     });
@@ -103,7 +110,7 @@ export function DocumentUploadDialog({
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
 
   const uploadOne = async (index: number, row: FileRow) => {
-    updateRow(index, { status: 'uploading', progress: 0, error: undefined });
+    updateRow(index, { status: 'uploading', progress: 0, error: undefined, retryable: false });
     const form = new FormData();
     form.append('file', row.file, row.file.name);
     form.append('patient_id', patientId);
@@ -120,43 +127,70 @@ export function DocumentUploadDialog({
       updateRow(index, { status: 'success', progress: 1 });
       return dto;
     } catch (err) {
-      updateRow(index, { status: 'error', error: isApiError(err) ? err.message : t('errors.unexpected') });
+      const status = isApiError(err) ? err.status : 0;
+      updateRow(index, {
+        status: 'error',
+        error: isApiError(err) ? err.message : t('errors.unexpected'),
+        retryable: status === 0 || status === 429 || status >= 500,
+      });
       return null;
     }
   };
 
   const runQueue = async (indices: number[]) => {
     setSubmitting(true);
-    const results: documentsApi.DocumentDto[] = [];
+    const outcomes: Outcome[] = [];
     const queue = [...indices];
     const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
       while (queue.length > 0) {
         const idx = queue.shift();
         if (idx === undefined) return;
-        const dto = await uploadOne(idx, rows[idx]);
-        if (dto) results.push(dto);
+        outcomes.push({ index: idx, dto: await uploadOne(idx, rows[idx]) });
       }
     });
     await Promise.all(workers);
     setSubmitting(false);
-    return results;
+    return outcomes;
+  };
+
+  /**
+   * 013 B012-1: after a run the lists refresh once; the dialog closes — with a confirmation naming what was
+   * uploaded — only when every file has succeeded. Any failure keeps it open with each file's result.
+   */
+  const finishRun = (outcomes: Outcome[]) => {
+    const uploaded = outcomes.flatMap((o) => (o.dto ? [o.dto] : []));
+    if (uploaded.length > 0) onUploaded(uploaded);
+    const statusAfter = (r: FileRow, i: number) => {
+      const o = outcomes.find((x) => x.index === i);
+      return o ? (o.dto ? 'success' : 'error') : r.status;
+    };
+    if (!rows.every((r, i) => statusAfter(r, i) === 'success')) return;
+    const categoryLabel = t(`documents.categories.${category}`);
+    const only = rows.length === 1 ? uploaded[0] : undefined;
+    toast.show({
+      variant: 'success',
+      message: only
+        ? t('documents.toast.uploaded_one', { name: only.title || only.file_name, category: categoryLabel })
+        : t('documents.toast.uploaded_many', { count: rows.length, category: categoryLabel }),
+    });
+    onClose();
   };
 
   const handleUpload = async () => {
     const pendingIndices = rows.map((r, i) => [r, i] as const).filter(([r]) => r.status === 'pending').map(([, i]) => i);
     if (pendingIndices.length === 0) return;
-    const results = await runQueue(pendingIndices);
-    if (results.length > 0) onUploaded(results);
+    finishRun(await runQueue(pendingIndices));
   };
+
+  // 013 B012-5: only failures that could succeed on a second try are sent again.
+  const retryableIndices = rows.map((r, i) => [r, i] as const).filter(([r]) => r.status === 'error' && r.retryable).map(([, i]) => i);
 
   const handleRetry = async () => {
-    const failedIndices = rows.map((r, i) => [r, i] as const).filter(([r]) => r.status === 'error' && !r.error?.startsWith('documents.errors')).map(([, i]) => i);
-    if (failedIndices.length === 0) return;
-    const results = await runQueue(failedIndices);
-    if (results.length > 0) onUploaded(results);
+    if (retryableIndices.length === 0) return;
+    finishRun(await runQueue(retryableIndices));
   };
 
-  const hasFailed = rows.some((r) => r.status === 'error');
+  const hasFailed = retryableIndices.length > 0;
   const allDone = rows.length > 0 && rows.every((r) => r.status === 'success' || r.status === 'error');
 
   return (
@@ -181,6 +215,7 @@ export function DocumentUploadDialog({
                 {row.status === 'error' && (
                   <span data-testid={`result-${i}`} className="text-danger">
                     {row.error ?? t('documents.results.failed')}
+                    {!row.retryable && <span className="block text-sm text-text-secondary">{t('documents.results.needs_different_file')}</span>}
                   </span>
                 )}
                 {row.status === 'uploading' && <span>{Math.round(row.progress * 100)}%</span>}

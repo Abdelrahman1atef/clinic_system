@@ -88,7 +88,7 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode = 'un
       setDoc(updated);
       setConfirmingArchive(false);
       onChanged?.(updated);
-      toast.show({ variant: 'success', message: t('documents.actions.archive') });
+      toast.show({ variant: 'success', message: t('documents.toast.archived') });
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }
@@ -100,7 +100,7 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode = 'un
       const updated = await documentsApi.restore(doc.id);
       setDoc(updated);
       onChanged?.(updated);
-      toast.show({ variant: 'success', message: t('documents.actions.restore') });
+      toast.show({ variant: 'success', message: t('documents.toast.restored') });
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }

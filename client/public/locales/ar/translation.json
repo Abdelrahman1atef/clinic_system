@@ -1124,7 +1124,8 @@
     "confirm_restore": "استعادة هذا المستند؟",
     "results": {
       "success": "تم الرفع",
-      "failed": "فشل"
+      "failed": "فشل",
+      "needs_different_file": "اختر ملفًا آخر"
     },
     "private_field": "خاص",
     "private_hint": "يمكن فقط لمقدمي الخدمة والمسؤولين رؤية المستندات الخاصة.",
@@ -1147,6 +1148,12 @@
     },
     "teeth_picker": {
       "deciduous": "أسنان لبنية"
+    },
+    "toast": {
+      "uploaded_one": "تم رفع {{name}} ({{category}})",
+      "uploaded_many": "تم رفع {{count}} ملفات ({{category}})",
+      "archived": "تمت أرشفة المستند",
+      "restored": "تمت استعادة المستند"
     }
   },
   "edit_patient": {

@@ -59,12 +59,12 @@ describe('<DocumentUploadDialog>', () => {
     await waitFor(() => expect(onUploaded).toHaveBeenCalled());
   });
 
-  it('shows a translated error for a rejected file and allows retry of only failed files', async () => {
+  it('retries a file that failed for a transient reason and succeeds (013 B012-5)', async () => {
     const user = userEvent.setup();
     let calls = 0;
     vi.mocked(documentsApi.upload).mockImplementation(async () => {
       calls += 1;
-      if (calls === 1) throw new ApiError(400, 'Unsupported file type');
+      if (calls === 1) throw new ApiError(503, 'Service unavailable');
       return baseDoc();
     });
 
@@ -74,7 +74,7 @@ describe('<DocumentUploadDialog>', () => {
     await user.upload(input, jpgFile());
     await user.click(screen.getByRole('button', { name: /upload/i }));
 
-    await waitFor(() => expect(screen.getByText('Unsupported file type')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Service unavailable')).toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: /retry/i }));
     await waitFor(() => expect(documentsApi.upload).toHaveBeenCalledTimes(2));
@@ -112,5 +112,87 @@ describe('<DocumentUploadDialog>', () => {
       { user: adminUser }
     );
     expect(screen.getByRole('button', { name: '1' })).toBeInTheDocument();
+  });
+
+  // ---- 013 US4 ------------------------------------------------------------------------------------
+  const pick = async (user: ReturnType<typeof userEvent.setup>, files: File[]) => {
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, files);
+  };
+
+  it('stays open with every result when a file fails — no success toast (B012-1)', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const onClose = vi.fn();
+    const onUploaded = vi.fn();
+    vi.mocked(documentsApi.upload).mockImplementation(async (form: FormData) => {
+      const name = (form.get('file') as File).name;
+      if (name === 'scan.jpg') throw new ApiError(400, 'Unsupported file type');
+      return baseDoc({ file_name: name });
+    });
+    renderPage(<DocumentUploadDialog open onClose={onClose} onUploaded={onUploaded} patientId="p1" />, { user: adminUser });
+    const big = new File(['x'], 'huge.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(big, 'size', { value: 25 * 1024 * 1024 });
+    await pick(user, [jpgFile('ok.jpg'), jpgFile('scan.jpg'), big]);
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledTimes(1));
+    expect(onUploaded.mock.calls[0][0]).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('result-0')).toHaveTextContent('Uploaded');
+    expect(screen.getByTestId('result-1')).toHaveTextContent('Unsupported file type');
+    expect(screen.getByTestId('result-1')).toHaveTextContent('Choose a different file');
+    expect(screen.getByTestId('result-2')).toHaveTextContent('Choose a different file');
+    expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
+    expect(screen.queryByText(/files uploaded/)).toBeNull();
+    expect(documentsApi.upload).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes with a confirmation naming the file when everything succeeds (B012-1)', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    vi.mocked(documentsApi.upload).mockResolvedValue(baseDoc({ file_name: 'consent.pdf', title: 'Signed consent', category: 'consent_form' }));
+    renderPage(<DocumentUploadDialog open onClose={onClose} onUploaded={() => undefined} patientId="p1" defaultCategory="consent_form" />, { user: adminUser });
+    await pick(user, [new File(['%PDF'], 'consent.pdf', { type: 'application/pdf' })]);
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await screen.findByText('Signed consent uploaded (Consent form)')).toBeInTheDocument();
+  });
+
+  it('names the count for several files (B012-1)', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    vi.mocked(documentsApi.upload).mockImplementation(async (form: FormData) => baseDoc({ file_name: (form.get('file') as File).name }));
+    renderPage(<DocumentUploadDialog open onClose={onClose} onUploaded={() => undefined} patientId="p1" defaultCategory="photo" />, { user: adminUser });
+    await pick(user, [jpgFile('1.jpg'), jpgFile('2.jpg'), jpgFile('3.jpg')]);
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await screen.findByText('3 files uploaded (Photo)')).toBeInTheDocument();
+  });
+
+  it('never sends a file refused by the local check, and offers no retry for it (B012-5)', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    renderPage(<DocumentUploadDialog open onClose={() => undefined} onUploaded={() => undefined} patientId="p1" />, { user: adminUser });
+    await pick(user, [new File(['x'], 'a.docx', { type: 'application/msword' })]);
+    expect(screen.getByTestId('result-0')).toHaveTextContent('Choose a different file');
+    expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
+    expect(documentsApi.upload).not.toHaveBeenCalled();
+  });
+
+  it('re-sends only the retryable failures (B012-5)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.upload).mockImplementation(async (form: FormData) => {
+      const name = (form.get('file') as File).name;
+      if (name === 'net.jpg') throw new ApiError(0, 'Cannot reach the server');
+      if (name === 'bad.jpg') throw new ApiError(413, 'File is larger than 20 MB');
+      return baseDoc({ file_name: name });
+    });
+    renderPage(<DocumentUploadDialog open onClose={() => undefined} onUploaded={() => undefined} patientId="p1" />, { user: adminUser });
+    await pick(user, [jpgFile('net.jpg'), jpgFile('bad.jpg')]);
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument());
+    vi.mocked(documentsApi.upload).mockClear();
+    await user.click(screen.getByRole('button', { name: /retry/i }));
+    await waitFor(() => expect(documentsApi.upload).toHaveBeenCalledTimes(1));
+    expect((vi.mocked(documentsApi.upload).mock.calls[0][0].get('file') as File).name).toBe('net.jpg');
   });
 });

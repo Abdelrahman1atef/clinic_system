@@ -1124,7 +1124,8 @@
     "confirm_restore": "Restore this document?",
     "results": {
       "success": "Uploaded",
-      "failed": "Failed"
+      "failed": "Failed",
+      "needs_different_file": "Choose a different file"
     },
     "private_field": "Private",
     "private_hint": "Only providers and administrators can see private documents.",
@@ -1147,6 +1148,12 @@
     },
     "teeth_picker": {
       "deciduous": "Deciduous"
+    },
+    "toast": {
+      "uploaded_one": "{{name}} uploaded ({{category}})",
+      "uploaded_many": "{{count}} files uploaded ({{category}})",
+      "archived": "Document archived",
+      "restored": "Document restored"
     }
   },
   "edit_patient": {

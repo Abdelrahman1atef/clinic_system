@@ -307,7 +307,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
 **Goal**: the upload dialog reports every result, retries only what can succeed, and confirms success visibly.
 **Independent test**: [spec US4](./spec.md); quickstart step 7.
 
-- [ ] T048 [P] [US4] Tests first, in `client/src/test/components/documents/DocumentUploadDialog.test.tsx`:
+- [X] T048 [P] [US4] Tests first, in `client/src/test/components/documents/DocumentUploadDialog.test.tsx`:
   - A mix of a valid JPEG, a server 400 and a local 25 MB file → `onClose` is not called, every row shows its result, `onUploaded` is called once with 1 DTO, and there is no success toast.
   - All files succeed → the toast names the file (one) or the count (many), then `onClose` is called.
   - All files fail → the dialog stays open and there is no toast.
@@ -315,7 +315,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - Precheck-only failures → no Retry, and `upload` is never called.
   - A mix → only network/5xx rows are re-sent.
   - (B012-1, B012-5)
-- [ ] T049 [US4] In `client/src/components/documents/DocumentUploadDialog.tsx`:
+- [X] T049 [US4] In `client/src/components/documents/DocumentUploadDialog.tsx`:
   - `FileRow` gains `retryable`. Precheck errors are `false`. In `uploadOne`'s catch, `retryable = status === 0 || status === 429 || status >= 500`.
   - After each run in `handleUpload`/`handleRetry`: if there are results, call `onUploaded(results)` once. If every row is now `success`, show a toast (`documents.toast.uploaded_one` `{name, category}` or `uploaded_many` `{count, category}`) and call `onClose()`. Otherwise stay open.
   - *Retry failed* resends only rows that are errors and retryable, and is shown only when such rows exist.
@@ -325,8 +325,8 @@ only a browser can show it. Write each story's tests first and make sure they fa
     - `documents.toast.uploaded_many` ("{{count}} files uploaded ({{category}})" / "تم رفع {{count}} ملفات ({{category}})")
     - `documents.results.needs_different_file` ("Choose a different file" / "اختر ملفًا آخر")
   - (B012-1, B012-5)
-- [ ] T050 [US4] Remove `setUploadOpen(false)` from the `onUploaded` handlers in `client/src/components/documents/PatientDocumentsSection.tsx` (~155-159), `EncounterDocumentsCard.tsx` (~73-76) and `ToothDocumentsCard.tsx` (~75-78), so they only refresh. Update their tests: after a success the list reloads and the dialog closes (it closes itself); after a failure it stays open. (B012-1)
-- [ ] T051 [P] [US4] In `client/src/components/documents/DocumentViewer.tsx` (~91, ~103), the toasts use `documents.toast.archived` ("Document archived" / "تمت أرشفة المستند") and `documents.toast.restored` ("Document restored" / "تمت استعادة المستند"). Add archive and restore toast tests to `client/src/test/components/documents/DocumentViewer.test.tsx`. (B012-4)
+- [X] T050 [US4] Remove `setUploadOpen(false)` from the `onUploaded` handlers in `client/src/components/documents/PatientDocumentsSection.tsx` (~155-159), `EncounterDocumentsCard.tsx` (~73-76) and `ToothDocumentsCard.tsx` (~75-78), so they only refresh. Update their tests: after a success the list reloads and the dialog closes (it closes itself); after a failure it stays open. (B012-1)
+- [X] T051 [P] [US4] In `client/src/components/documents/DocumentViewer.tsx` (~91, ~103), the toasts use `documents.toast.archived` ("Document archived" / "تمت أرشفة المستند") and `documents.toast.restored` ("Document restored" / "تمت استعادة المستند"). Add archive and restore toast tests to `client/src/test/components/documents/DocumentViewer.test.tsx`. (B012-4)
 
 **Checkpoint**: US4 passes its tests. All P1 stories are complete; this is the MVP.
 
