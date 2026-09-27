@@ -110,4 +110,11 @@ describe('<ConditionDialog>', () => {
     await waitFor(() => expect(dentalApi.updateCondition).toHaveBeenCalledWith('c1', { surfaces: ['D'], severity: 'severe', description: 'Cusp chipped' }));
     expect(dentalApi.addCondition).not.toHaveBeenCalled();
   });
+
+  it('picks severity in one click: three buttons, Mild preset (014 S010-1)', () => {
+    render(<ConditionDialog open tooth={tooth} onClose={() => {}} onSaved={() => {}} />);
+    const group = screen.getByRole('radiogroup', { name: 'Severity' });
+    expect(Array.from(group.querySelectorAll('[role="radio"]')).map((r) => r.textContent)).toEqual(['Mild', 'Moderate', 'Severe']);
+    expect(screen.getByRole('radio', { name: 'Mild' })).toHaveAttribute('aria-checked', 'true');
+  });
 });

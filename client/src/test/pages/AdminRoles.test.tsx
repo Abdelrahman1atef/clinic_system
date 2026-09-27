@@ -181,4 +181,14 @@ describe('<AdminRoles>', () => {
     await userEvent.type(within(dialog).getByLabelText(/Role name/), ' Senior');
     expect(slug).toHaveValue('lab');
   });
+
+  it('shows roles as one-click pills (014 S003-2)', async () => {
+    renderRoles();
+    await screen.findByText(/always has every permission/);
+    const pills = screen.getByRole('radiogroup', { name: 'Role' });
+    expect(within(pills).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Owner', 'Receptionist', 'lab tech']);
+    await userEvent.click(within(pills).getByRole('radio', { name: 'Receptionist' }));
+    expect(within(pills).getByRole('radio', { name: 'Receptionist' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('combobox', { name: 'Role' })).toBeNull();
+  });
 });

@@ -161,9 +161,9 @@ two helpers (R12, R15). Every story depends on this phase.
 
 - [X] T056 Run the full server suite (`cd server; npx jest --runInBand --forceExit`, one run), then `npm run lint` and `npm run build`. Fix regressions.
 - [X] T057 Run the full client suite (`cd client; npx vitest run`), `npm run lint` (warnings ≤ the 013 baseline of 27) and `npm run build`. Gallery, tokens, locale parity and architecture guards green.
-- [ ] T058 Migration rehearsal on the dev DB: users count before/after equal (T001), `preferences` never NULL, `prisma migrate diff` (migrations → schema against `clinic_system_shadow`, dev DB → schema) empty.
-- [ ] T059 Walk `specs/014-workflow-shortcuts/quickstart.md` with Claude in Chrome (EN then AR) as the roles available; record each measured step count against its target; list what needs another role as a manual check.
-- [ ] T060 Coverage check: each of the 43 step IDs owned by 014 appears in a completed task and in at least one test or walk step (SC-001); no new `en` key without `ar`.
+- [X] T058 Migration rehearsal on the dev DB: users count before/after equal (T001), `preferences` never NULL, `prisma migrate diff` (migrations → schema against `clinic_system_shadow`, dev DB → schema) empty.
+- [X] T059 Walk `specs/014-workflow-shortcuts/quickstart.md` with Claude in Chrome (EN then AR) as the roles available; record each measured step count against its target; list what needs another role as a manual check.
+- [X] T060 Coverage check: each of the 43 step IDs owned by 014 appears in a completed task and in at least one test or walk step (SC-001); no new `en` key without `ar`.
 - [ ] T061 Docs: `phases.md` (Phase 6 "UI/UX polish" ⚠ note gains 014), `docs/status-report.md` (verified row, manual checks M23, limitations, feature log, §0 backlog), `specs/README.md` 014 ✅, `CLAUDE.md` structure (kit primitives, `preferences/`, `utils/series.ts`, new components, migration list, the `/users/me/preferences` route).
 - [ ] T062 Commit in Conventional Commits groups, `git merge --no-ff 014-workflow-shortcuts` into `master`, push `master` and `014-workflow-shortcuts`.
 
