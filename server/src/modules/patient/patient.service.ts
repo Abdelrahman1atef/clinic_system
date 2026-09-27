@@ -185,7 +185,7 @@ export const patientAppointments = async (id: string, organization_id: string, s
   return { items, total, skip, take };
 };
 
-/** Spec §7 "Financial Summary" — the structure ships now, billing (013) fills the numbers. */
+/** Spec §7 "Financial Summary" — the structure ships now, billing (016) fills the numbers. */
 export const patientBalance = async (id: string, organization_id: string) => {
   await assertPatient(id, organization_id);
   return { total_billed: 0, total_paid: 0, outstanding: 0, currency: null as string | null, pending_module: 'billing' as string | null };

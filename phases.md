@@ -39,9 +39,9 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Spec-Driven Development tooling (GitHub Spec Kit) — installed 2026-09-20 (constitution v1.0.0, `specs/README.md` backlog)
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)
-- [x] Patient CRUD + Search — layered with validators and typed enums (feature 001); sequence-safe per-organisation numbering with configurable prefix, `/timeline`, `/appointments`, `/balance` (placeholder until 013), `/duplicates`, `POST /search` (feature 008)
+- [x] Patient CRUD + Search — layered with validators and typed enums (feature 001); sequence-safe per-organisation numbering with configurable prefix, `/timeline`, `/appointments`, `/balance` (placeholder until 016), `/duplicates`, `POST /search` (feature 008)
 - [x] Patient registration page — duplicate pre-check warning, emergency contact, allergies/chronic conditions/medications/tags (feature 008)
-- [x] Patient profile page — alerts card (allergies/chronic/medications/no-show), financial summary card (placeholder until 013), quick actions, filterable unified timeline (appointments + audit) (feature 008)
+- [x] Patient profile page — alerts card (allergies/chronic/medications/no-show), financial summary card (placeholder until 016), quick actions, filterable unified timeline (appointments + audit) (feature 008)
 - [x] Appointment CRUD — typed enums, sequence-backed APT numbers, §19 indexes, `rescheduled_from`, own-scope for doctors, optimistic locking (feature 007)
 - [x] Appointment state machine — §8 transition table with side effects (check-in/out timestamps, cancel reason + who, no-show counter + patient flag), re-book, reschedule = cancel + linked create (feature 007)
 - [x] Calendar views (daily/weekly) — day grid by provider or room, week grid per provider; API `GET /appointments/calendar` (feature 007)
@@ -87,7 +87,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [ ] Message sending (manual)
 - [ ] Patient communication history
 - [ ] WhatsApp integration (basic)
-- [ ] Background job processor (Bull) — ⚠️ partial: BullMQ queue infrastructure + audit worker exist (feature 004); reminder/notification jobs arrive with 014
+- [ ] Background job processor (Bull) — ⚠️ partial: BullMQ queue infrastructure + audit worker exist (feature 004); reminder/notification jobs arrive with 017
 - [ ] Automated appointment reminders
 - [ ] System notifications
 - [ ] Marketing consent management
@@ -100,7 +100,7 @@ This document tracks the progress of the Clinic Management System project based 
 ## Phase 6 — Polish & Pilot (Estimated: 2 weeks)
 - [ ] End-to-end workflow testing
 - [ ] Performance optimization
-- [ ] Redis caching implementation — ⚠️ partial: day lists + slots cached with invalidation (007); patient profile/search cached with invalidation on patient and appointment writes (008); dashboard caches arrive with 016
+- [ ] Redis caching implementation — ⚠️ partial: day lists + slots cached with invalidation (007); patient profile/search cached with invalidation on patient and appointment writes (008); dashboard caches arrive with 019
 - [ ] Security audit (auth, RBAC, injection)
 - [ ] UI/UX polish
 - [ ] Error handling & edge cases

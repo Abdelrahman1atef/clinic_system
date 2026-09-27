@@ -7,17 +7,21 @@
 > **Last updated**: 2026-09-25 · **Branch policy**: features are built on `NNN-short-name` branches and
 > merged straight into `master` (no pull requests — owner decision 2026-09-21).
 
-## 0. Remaining backlog after 009 (prompts in `specs/README.md`)
+## 0. Remaining backlog after 012 (prompts in `specs/README.md`)
+
+> **Renumbered 2026-09-27**: the Clinic Step Audit (`docs/audits/2026-09-27-step-audit.md` — 50 bugs, 84 traced
+> tasks across 001–012) is implemented as 013–015 first, so billing and everything after moved up by three.
 
 | # | Feature | Spec §§ | Phase items |
 |---|---|---|---|
-| 010 | dental-chart | §10 | Phase 3: chart backend, odontogram UI, tooth conditions/procedures |
-| 012 | documents | §16 | Phase 3: upload/download/archive, timeline source |
-| 013 | services-billing-payments | §12, §18, §21 | Phase 4: catalog (typed Service status — last drift item), invoices, payments, balances; fills `/patients/:id/balance` |
-| 014 | communication-center | §13, §21 | Phase 5: templates, messages, channels, BullMQ reminder jobs, notifications; waitlist expiry job |
-| 015 | segmentation-consent | §14 | Phase 5: consent, segments, export, bulk send |
-| 016 | reporting-dashboard | §15 | Phase 5: dashboard metrics, revenue/appointment/patient reports, caching |
-| 017 | pilot-readiness | §22, §24 Phase 6 | E2E critical path, security audit, demo seed, deployment config, docs |
+| 013 | audit-bug-fixes | §5–§11, §16–§18, §20 (MVP v1.5: Scheduled → Checked-in, phone matching) | Phase 6: UI/UX polish, error handling (partial); closes gaps in Phase 2/3 items |
+| 014 | workflow-shortcuts | §3, §5–§11, §16, §20 | Phase 6: UI/UX polish (partial) — audit patterns P1–P6, small step reductions |
+| 015 | workflow-power-tools | §5–§8, §10, §11, §16 (MVP v1.6) | Phase 6: UI/UX polish (partial) — the larger step reductions |
+| 016 | services-billing-payments | §12, §18, §21 | Phase 4: catalog (typed Service status — last drift item), invoices, payments, balances; fills `/patients/:id/balance` |
+| 017 | communication-center | §13, §21 | Phase 5: templates, messages, channels, BullMQ reminder jobs, notifications; waitlist expiry job |
+| 018 | segmentation-consent | §14 | Phase 5: consent, segments, export, bulk send |
+| 019 | reporting-dashboard | §15 | Phase 5: dashboard metrics, revenue/appointment/patient reports, caching |
+| 020 | pilot-readiness | §22, §24 Phase 6 | E2E critical path, security audit, demo seed, deployment config, docs |
 
 Every feature follows the same cycle used so far: branch via `.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1`,
 spec/plan/tasks in `specs/NNN-*/`, hand-written data-preserving migration (verify with `prisma migrate diff` against
@@ -46,9 +50,9 @@ cd client; npm install; npm run dev                                          # h
 | **1 Foundation** | 🟢 22/22 | Monorepo, versioned migrations, Redis connection, Express + middleware, Org/Branch/User/Role CRUD (layered + validated), **RBAC per §20 with six system roles, role assignment and a Roles page (003)**, **immutable queued audit trail + admin Audit log page (004)**, **§6 sessions: refresh tokens, lockout, forgot/reset password (005)**, **rooms / working hours / holidays + branch rules (006)**, JWT login, error/validation framework, uniform API envelope, React scaffold, app shell, login page, admin org/users pages, i18n with en/ar parity, full design-system kit, error boundary, test harness, Spec Kit | — |
 | **2 Patient & Scheduling** | 🟢 11/11 | Patient CRUD + search, registration page (duplicate warning, emergency contact, medical fields), profile page (alerts, financial card, quick actions, filterable timeline), sequence-safe per-organisation numbering, advanced search **(008)**, **appointments: booking rules, slots, conflicts, state machine, calendar day/week, check-in, waitlist, provider schedules (007)** | — |
 | **3 Clinical** | 🟢 13/13 | **Encounter/diagnosis/procedure CRUD, clinical visit UI, follow-up scheduling (009)**, **Dental Chart backend, Dental Chart UI (Odontogram), Tooth conditions & procedures (010)**, **Treatment Plan CRUD, phases & planned procedures, state machine (incl. amendment), link to procedures (011)**, **Document upload — upload/list/detail/download, edit/archive/restore, privacy, encounter link, patient timeline, dental-chart tooth documents (012)** | — |
-| **4 Finance** | ⚪ 0/12 | — | Services, invoices, payments (013) |
-| **5 Communication & Reports** | ⚪ 0/13 | — | Messaging, Bull jobs, consent, segmentation, dashboard/reports (014–016) |
-| **6 Polish & Pilot** | ⚪ 0/10 | — | E2E, caching, security audit, deployment, pilot (017) |
+| **4 Finance** | ⚪ 0/12 | — | Services, invoices, payments (016) |
+| **5 Communication & Reports** | ⚪ 0/13 | — | Messaging, Bull jobs, consent, segmentation, dashboard/reports (017–019) |
+| **6 Polish & Pilot** | ⚪ 0/10 | — | E2E, caching, security audit, deployment, pilot (020) |
 
 Features shipped: **001 foundation-hardening** (89 tasks), **002 design-system-adoption** (67 tasks), **003 rbac-permissions** (32 tasks), **004 audit-log** (22 tasks), **005 auth-refresh-tokens** (16 tasks), **006 branch-rooms-hours-holidays** (16 tasks), **007 appointments** (15 tasks), **008 patient-timeline-duplicates** (10 tasks), **009 encounters** (37 tasks), **010 dental-chart** (117 tasks incl. the surface-picker amendment and amendments A–B), **011 treatment-plans** (72 tasks — plans/phases/planned procedures, state machine incl. amendment, clinical-hooks v2 link/complete/revert, odontogram planned layer, bulk tooth planning), **012 documents** (71 tasks — upload with signature-based type detection, local storage abstraction, privacy, metadata edit, archive/restore, encounter link, patient timeline, dental-chart tooth documents).
 The backlog with ready-to-paste prompts is `specs/README.md`.
@@ -127,12 +131,12 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 
 - Cairo ships as TTF; converting to WOFF2 (needs `fonttools`) would cut ~60 % of the font payload.
 - Redis runs the audit queue, refresh-token sessions, lockout counters and reset tokens, and (since 008) patient profile/search caching. The API refuses to start without Redis.
-- Patient financial summary (`/patients/:id/balance`) ships as a `{ total_billed: 0, total_paid: 0, outstanding: 0 }` placeholder until billing (013).
+- Patient financial summary (`/patients/:id/balance`) ships as a `{ total_billed: 0, total_paid: 0, outstanding: 0 }` placeholder until billing (016).
 - Without `SMTP_HOST`, password-reset emails are written to the server log (`warn`) instead of being sent.
 - Grants are resolved from the database on every request (one indexed query); Redis caching of grants is deferred to Phase 6.
 - Appointment edge case 5 (bulk reschedule when a provider is sick) remains deferred as a later UI convenience; edge case 6 (walk-in visit without an appointment) shipped with 009.
-- Providers without a schedule are treated as available during branch hours (documented assumption); the `services` catalogue read via `GET /services` is minimal (name/duration/price/status) until billing (013) adds categories and write routes.
-- Per-tooth invoicing (013) is not in this feature.
+- Providers without a schedule are treated as available during branch hours (documented assumption); the `services` catalogue read via `GET /services` is minimal (name/duration/price/status) until billing (016) adds categories and write routes.
+- Per-tooth invoicing (016) is not in this feature.
 - **012**: no in-browser DICOM/TIFF viewer — those two types download only (JPEG/PNG/PDF preview via an `<img>`/`<iframe>` object URL). No orphan-file sweep: a crash between writing the file and inserting its row (R5) can leave an unreferenced file under `UPLOAD_DIR`; it is never listed or served (every read goes through a row) but nothing currently reclaims the disk space. Only the `local` storage driver is implemented; `STORAGE_DRIVER` is validated at boot but an S3-compatible driver is future work behind the same `FileStorage` port. Uploads are one file per HTTP request (the client queues multiple files, two at a time) — no server-side multi-file batch endpoint.
 - **011 research R9**: patient, encounter and treatment-plan numbers (`P-`, `ENC-`, `TP-`) all use `nextSequence`, a per-organisation counter, not a globally unique column — the numbers would collide once a second organisation exists in the same database. Fine for the single-branch MVP; revisit if/when multi-organisation support is added.
 - **011**: an amendment's price lock is independent of its original — a draft amendment always accepts new prices even though the original it copies from may be accepted/in_progress with prices locked; this is intentional (research R10) since the amendment restarts the draft→presented→accepted cycle.
@@ -141,7 +145,7 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 - The §20 qualifiers (own / summary / financial) are stored and exposed to controllers as `req.permission.scope`; the modules that own appointments, encounters, invoices, messages and reports (007+) apply them.
 - Existing users created before 003 (other than the seeded admin) hold no role until an owner assigns one; `npm run seed` gives `admin@clinic.com` the owner role.
 - Server test teardown (fixed in 010 amendment A): `disconnectDb()` now also disconnects the app's own Prisma client, which Jest re-creates per test file — the full run had grown past Postgres `max_connections` (peak 103 → now 16), giving random 500s; `auth-matrix` now tears down Redis/the audit queue so `npm test` exits instead of hanging. Do not run two server suites at once against the same Postgres.
-- 010 amendment B notes: tooth procedures recorded before the amendment took the kind of their *service*; custom procedures without a service (e.g. a hand-typed "Composite filling") stay *other* — edit them and pick the kind. Services outside the default catalogue have no kind until service editing arrives with 013. Rule 8 is never applied retroactively. On Windows, `prisma migrate dev` / `prisma generate` fails with `EPERM` while an API dev server holds the query engine — stop it first. `Appointments.test.tsx` "locks a doctor to their own calendar" failed once while the server suite ran in parallel (CPU load) and passed on every isolated and full re-run — timing-sensitive, worth hardening.
+- 010 amendment B notes: tooth procedures recorded before the amendment took the kind of their *service*; custom procedures without a service (e.g. a hand-typed "Composite filling") stay *other* — edit them and pick the kind. Services outside the default catalogue have no kind until service editing arrives with 016. Rule 8 is never applied retroactively. On Windows, `prisma migrate dev` / `prisma generate` fails with `EPERM` while an API dev server holds the query engine — stop it first. `Appointments.test.tsx` "locks a doctor to their own calendar" failed once while the server suite ran in parallel (CPU load) and passed on every isolated and full re-run — timing-sensitive, worth hardening.
 - Found during the amendment A walk-through (not fixed, pre-existing): `POST /patients/search` is recorded in the audit log as `create patient` with the caller's user id as `entity_id` (the audit middleware treats every POST under `/patients` as a create — exclude the search route in `audit.registry`/middleware); success toasts raised from inside a modal render under the native `<dialog>` backdrop (dimmed until the modal closes); the Arabic label for `periodontitis` is «التهاب اللثة» (gingivitis) — «التهاب دواعم السن» is the precise term.
 
 ## 6. Feature log
