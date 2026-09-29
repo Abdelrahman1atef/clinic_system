@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.9 (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.10 (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -919,13 +919,37 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | id                 | UUID      | PK                   |                                    |
 | encounter_id       | UUID      | FK → Encounter       |                                    |
 | patient_id         | UUID      | FK → Patient         | Denormalized for easier querying   |
-| code               | String    | Optional             | ICD-10 code (future)               |
-| name               | String    | Required             | Diagnosis name                     |
+| kind               | Enum      | diagnosis/symptom/sign/chronic_condition, default diagnosis | *v1.10* — the finding's kind |
+| catalog_item_id    | UUID      | FK → ClinicalCatalogItem (opt.) | *v1.10* — the catalogue entry it was picked from |
+| code               | String    | Optional, max 32     | ICD-10-CM or clinic code (snapshot from the catalogue, or typed) |
+| name               | String    | Required             | Finding name (English snapshot, or typed) |
+| name_ar            | String    | Optional             | *v1.10* — Arabic name snapshot     |
 | description        | Text      | Optional             | Additional details                 |
-| type               | Enum      | primary/secondary    | Primary or secondary diagnosis     |
+| type               | Enum      | primary/secondary    | Primary or secondary — diagnoses only (*v1.10*) |
+| certainty          | Enum      | suspected/provisional/confirmed | *v1.10* — diagnoses only; default confirmed |
 | severity           | Enum      | mild/moderate/severe | Optional severity                  |
+| tooth_numbers      | Integer[] | Default []           | *v1.10* — teeth concerned (§10 stored numbers) |
 | notes              | Text      | Optional             |                                    |
 | created_at         | Timestamp | Auto                 |                                    |
+
+#### ClinicalCatalogItem (*v1.10*)
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| organization_id    | UUID      | FK → Organization    | One catalogue per organisation     |
+| kind               | Enum      | diagnosis/symptom/sign/chronic_condition | What the entry records |
+| code_system        | Enum      | icd10_cm/local       | ICD-10-CM (seeded) or clinic-local |
+| code               | String    | Optional, max 32; unique per (organisation, code_system) | e.g. K02.52 |
+| name               | String    | Required, max 255    | English name                       |
+| name_ar            | String    | Required, max 255    | Arabic name                        |
+| synonyms           | String[]  | Default []           | Other words that find the entry    |
+| search_text        | Text      | Derived              | Lower-cased, Arabic-letter-folded code, names and synonyms |
+| dental_condition   | Enum      | ToothConditionType (opt.) | Chart mapping for *Add to chart* (§10 rule 13) |
+| tooth_status       | Enum      | ToothStatus (opt.)   | Chart mapping (only one of the two may be set) |
+| is_system          | Boolean   | Default false        | Seeded entry — code, English name, kind and code system are fixed |
+| is_active          | Boolean   | Default true         | Deactivated entries are hidden from search; never deleted |
+| created_at / updated_at | Timestamp | Auto          |                                    |
 
 #### Procedure
 
@@ -989,6 +1013,32 @@ Appointment → Completed
 8. Only providers (users with `is_provider = true`) can create/complete encounters.
 9. A completed encounter cannot be edited unless by an Admin (with audit trail).
 10. *v1.5*: notes are saved explicitly, never on a timer. Text typed into an in-progress encounter's notes and not yet saved is kept through other saves on the encounter (diagnoses, procedures, follow-up), is saved together with *Complete visit*, and before leaving the encounter for *Book follow-up*; leaving the encounter page with unsaved notes asks for confirmation.
+11. *v1.10* — **Findings**: a diagnosis row records one visit **finding** of a kind — diagnosis, symptom, sign or
+    chronic condition. Only diagnoses have a role (primary/secondary) and a certainty (suspected, provisional or
+    confirmed; confirmed by default). Every row recorded before v1.10 is a diagnosis.
+12. *v1.10*: a finding picked from the catalogue keeps a link and a snapshot of its code, English and Arabic names;
+    later catalogue edits or deactivation never change recorded findings. Free-text findings (no link) remain allowed.
+13. *v1.10*: saving a **chronic-condition** finding adds "English name / Arabic name" (or the one name there is) to
+    the patient's `chronic_conditions` in the same transaction, unless an entry equal (case-insensitive, trimmed) to
+    the English name, the Arabic name or that combined form is already there. The patient change is audited as a
+    patient update with before/after lists and clears the patient caches. It needs no Patients grant. Removing or
+    editing the finding never changes the patient's list.
+14. *v1.10*: diagnosis and chronic-condition findings are written with Encounters **Update** (as before). Symptom and
+    sign findings may also be written with Encounters **Record findings** (§20).
+    - Holders whose Encounters Read is own-records-only (the Assistant) may, through this grant, list and open the
+      **in-progress** encounters of their branch.
+    - On those encounters they may add, change and remove symptoms and signs only; every other part stays read-only.
+    - Completed and cancelled encounters stay outside their reach.
+15. *v1.10* — **Catalogue**: every organisation has one catalogue, seeded with ICD-10-CM K00–K14 billable codes plus
+    common dental symptoms, signs and chronic conditions, all in English and Arabic. The seed is idempotent and runs
+    at organisation creation and once for existing organisations.
+    - **Search**: it matches a code prefix, any word of either name, or a synonym, case-insensitively. Arabic letter
+      forms (أ إ آ → ا, ة → ه, ى → ي) and diacritics are folded. Only active entries are returned, code and
+      name-start matches first, at most 20.
+    - **Empty query**: it returns the organisation's 10 most used active entries of the kind over the last 90 days.
+    - **Clinic entries**: administrators add them, edit all their fields, and may edit the Arabic name, synonyms and
+      chart mapping of seeded entries.
+    - **No deletion**: entries are deactivated and reactivated, never deleted.
 
 ### API Endpoints
 
@@ -999,10 +1049,16 @@ GET    /api/v1/encounters/:id                        # Get encounter details
 PUT    /api/v1/encounters/:id                        # Update encounter
 POST   /api/v1/encounters/:id/complete               # Complete encounter
 
-POST   /api/v1/encounters/:id/diagnoses              # Add diagnosis
-GET    /api/v1/encounters/:id/diagnoses               # List diagnoses
-PUT    /api/v1/diagnoses/:id                          # Update diagnosis
-DELETE /api/v1/diagnoses/:id                          # Remove diagnosis
+POST   /api/v1/encounters/:id/diagnoses              # Add diagnosis / finding (v1.10: kind, certainty, catalog_item_id, tooth_numbers)
+GET    /api/v1/encounters/:id/diagnoses               # List diagnoses / findings
+PUT    /api/v1/diagnoses/:id                          # Update diagnosis / finding
+DELETE /api/v1/diagnoses/:id                          # Remove diagnosis / finding
+
+GET    /api/v1/clinical-catalog                       # Search (q, kind, include_inactive) or most used (no q)  (v1.10)
+POST   /api/v1/clinical-catalog                       # Add a clinic entry                                     (v1.10)
+PUT    /api/v1/clinical-catalog/:id                   # Edit an entry (seeded: Arabic name, synonyms, mapping)  (v1.10)
+POST   /api/v1/clinical-catalog/:id/deactivate        # Hide from search                                       (v1.10)
+POST   /api/v1/clinical-catalog/:id/activate          # Show again                                              (v1.10)
 
 POST   /api/v1/encounters/:id/procedures              # Add procedure
 GET    /api/v1/encounters/:id/procedures               # List procedures
@@ -1190,6 +1246,12 @@ over monitoring. Planned work (§11 rule 11) is drawn with the same shapes, dash
     - The picker returns the stored numbers of this section (Universal 1–32, FDI 51–85).
     - It shows the patient's teeth when the user may read the chart (`dental_chart:read`) and the chart exists;
       otherwise it shows a plain dentition, adult or child by rule 2, without reading or creating a chart.
+13. *v1.10* — **Add to chart**: a finding with tooth numbers, on an in-progress encounter, whose catalogue entry maps
+    to a condition type or a tooth status, can be recorded on the patient's chart by a user with Dental Chart Write.
+    - A condition mapping adds one active, whole-tooth condition per tooth, linked to the encounter, with the
+      finding's severity (moderate when none). It uses rule 9's bulk condition.
+    - A status mapping sets the status with rule 9's bulk status.
+    - When any of the teeth is not on the chart, nothing is recorded and the missing teeth are named.
 
 ### API Endpoints
 
@@ -2021,6 +2083,10 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | documents       | (patient_id, created_at)                       | B-Tree (*v1.4*) |
 | documents       | (encounter_id)                                 | B-Tree (*v1.4*) |
 | waitlist_entries | (appointment_id)                              | Unique (*v1.7*) |
+| clinical_catalog_items | (organization_id, code_system, code)     | Unique (*v1.10*) |
+| clinical_catalog_items | (organization_id, kind, is_active)       | B-Tree (*v1.10*) |
+| clinical_catalog_items | (search_text)                            | GIN trigram (*v1.10*) |
+| diagnoses       | (catalog_item_id, created_at)                  | B-Tree (*v1.10*) |
 
 ### Migrations
 
@@ -2071,6 +2137,9 @@ migrations/
 | Encounters        | Read   | ✅     | ✅     | ✅ (a)  | ✅ (a)     | ❌            | ❌          |
 | Encounters        | Create | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
 | Encounters        | Update | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ❌          |
+| Encounters        | Record findings | ✅ | ✅    | ✅ (a)  | ✅ (d)     | ❌            | ❌          |
+| Clinical Catalog  | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
+| Clinical Catalog  | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Dental Chart      | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Dental Chart      | Write  | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
 | Treatment Plans   | Read   | ✅     | ✅     | ✅      | ✅         | ✅ (b)        | ✅          |
@@ -2096,6 +2165,11 @@ migrations/
 - (a) = Own records only (their own appointments/encounters)
 - (b) = Limited view (summary only, not detailed financial data)
 - (c) = Financial reports only
+- (d) = *v1.10*: in-progress encounters of the user's branch, symptoms and signs only (§9 rule 14)
+- *v1.10*: Encounters *Record findings* writes symptom and sign findings; diagnosis and chronic-condition findings
+  still need Encounters Update. The catalogue search needs Clinical Catalog Read; adding, editing, deactivating and
+  reactivating entries need Clinical Catalog Write. *Add to chart* uses Dental Chart Write (§10 rule 13). Existing
+  organisations' system roles receive the default grants of the new rows once, on upgrade.
 - *v1.6*: `/users/me/preferences` is self-service — every signed-in user reads and changes their own preferences
   only (§6 rule 9); it is not a Users grant.
 - *v1.3*: for Treatment Plans, the Receptionist's (b) is a full read — no plan fields are hidden (§11 rule 16).
@@ -2151,6 +2225,18 @@ migrations/
 | 3 | Tooth status `implant` without a recorded implant procedure | Drawn as an implant (status decides) |
 | 4 | Retained root with crown work recorded on the same tooth | Both drawn, so the inconsistency is visible |
 | 5 | Unknown `chart_style` value | Basic style |
+
+### Clinical Findings (*v1.10*)
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Catalogue entry edited or deactivated after use | Recorded findings keep their code and names (snapshot) |
+| 2 | Chronic condition already on the patient | Not added again (case-insensitive match on either name or the combined form) |
+| 3 | Chronic-condition finding removed | The patient's list is unchanged; removing it there is a patient edit |
+| 4 | Seeded code reused by a clinic entry | Refused (code unique per organisation and code system) |
+| 5 | *Add to chart* with teeth missing from the chart | Nothing recorded; the missing teeth are named |
+| 6 | Assistant opens a completed or cancelled encounter | Not found (outside their reach) |
+| 7 | Assistant adds a diagnosis or chronic condition | Refused (needs Encounters Update) |
 
 ### Treatment Plan
 
@@ -2343,6 +2429,7 @@ Even though these are excluded from MVP, the architecture must support future ad
 | Clinical encounter UI                   | P0       |
 | Follow-up scheduling                    | P1       |
 | Dental chart Advanced style + *Pick on chart* (*v1.9*, feature 016) | P1 |
+| Clinical findings catalogue + finding kinds (*v1.10*, feature 017) | P1 |
 
 ---
 
