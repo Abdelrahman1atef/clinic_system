@@ -242,8 +242,9 @@ complaint, the procedure and the total, and warns "No diagnosis recorded". Compl
 
 **Cross-cutting**
 
-- **FR-015**: No server behaviour changes: no new endpoint, field, state or permission. Every control keeps its
-  current permission, including 017's assistant view.
+- **FR-015**: No new endpoint, stored field, state or permission. The only server change exposes each treatment
+  plan's existing visit link in the plan lists, so the *Plan* tick survives a reload. Every control keeps its current
+  permission, including 017's assistant view.
 - **FR-016**: All new text MUST exist in English and Arabic. The step bar is a new design-system primitive: a
   navigation list whose current step is announced as current and whose completed steps are announced as completed,
   and it mirrors in Arabic.
