@@ -401,7 +401,6 @@ describe('<PatientProfile>', () => {
     const listCalls = vi.mocked(documentsApi.list).mock.calls.length;
     const timelineCalls = vi.mocked(patientsApi.timeline).mock.calls.length;
     await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
-    await userEvent.click(screen.getAllByRole('button', { name: 'Archive' }).at(-1)!);
     await waitFor(() => expect(vi.mocked(documentsApi.list).mock.calls.length).toBeGreaterThan(listCalls));
     await waitFor(() => expect(vi.mocked(patientsApi.timeline).mock.calls.length).toBeGreaterThan(timelineCalls));
   });

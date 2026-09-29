@@ -9,7 +9,8 @@ import * as branchesApi from '../../api/branches';
 import ProviderScheduleDialog from '../../components/appointments/ProviderScheduleDialog';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { makeApiError } from '../mocks/api';
+import * as appointmentsApi from '../../api/appointments';
+import { adminUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 
 vi.mock('../../api/waitlist', async (importOriginal) => {
@@ -23,7 +24,11 @@ vi.mock('../../api/providers', async (importOriginal) => {
 vi.mock('../../api/patients');
 vi.mock('../../api/branches', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/branches')>();
-  return { ...actual, listWorkingHours: vi.fn() };
+  return { ...actual, listWorkingHours: vi.fn(), listRooms: vi.fn() };
+});
+vi.mock('../../api/appointments', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/appointments')>();
+  return { ...actual, slots: vi.fn(), book: vi.fn(), nextAvailable: vi.fn() };
 });
 
 // Sunday–Thursday 09:00–17:00 with a 13:00–14:00 break; Friday and Saturday closed.
@@ -46,6 +51,7 @@ describe('<Waitlist>', () => {
     vi.mocked(waitlistApi.remove).mockReset();
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([{ id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: '', specialty: null, branch_id: 'br1' }]);
     vi.mocked(patientsApi.search).mockReset();
+    vi.mocked(branchesApi.listRooms).mockReset().mockResolvedValue([]);
   });
 
   const renderWaitlist = () => renderPage(<ToastProvider><Waitlist /></ToastProvider>, { route: '/waitlist', path: '/waitlist' });
@@ -188,4 +194,51 @@ describe('<ProviderScheduleDialog>', () => {
     expect(sent).toHaveLength(10);
     expect(new Set(sent.map((e) => e.day_of_week))).toEqual(new Set([0, 1, 2, 3, 4]));
   });
+});
+
+describe('<Waitlist> Book (015)', () => {
+  const renderWaitlist = () => renderPage(<ToastProvider><Waitlist /></ToastProvider>, { route: '/waitlist', path: '/waitlist' });
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(providersApi.list).mockReset().mockResolvedValue([{ id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: '', specialty: null, branch_id: 'br1' }]);
+    vi.mocked(patientsApi.search).mockReset();
+  });
+
+  // ---- 015 US1 (S007-8) - Book from the waitlist ---------------------------------------------------
+    const future = { ...entry, preferred_date: '2030-03-10T00:00:00.000Z' };
+
+    beforeEach(() => {
+      vi.mocked(waitlistApi.list).mockResolvedValue([future]);
+      vi.mocked(branchesApi.listRooms).mockReset().mockResolvedValue([]);
+      vi.mocked(appointmentsApi.slots).mockReset().mockResolvedValue({ date: '2030-03-10', provider_id: 'u2', duration: 30, step: 30, holiday: false, slots: [{ start_time: '10:00', end_time: '10:30' }] });
+      vi.mocked(appointmentsApi.book).mockReset();
+    });
+
+    it('opens the booking dialog with the patient, doctor and date, and books with waitlist_id', async () => {
+      vi.mocked(appointmentsApi.book).mockResolvedValue({ id: 'a1', appointment_number: 'APT-00042' } as appointmentsApi.Appointment);
+      renderWaitlist();
+      await userEvent.click(await screen.findByRole('button', { name: 'Book: Sara Ali' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Book an appointment' });
+      expect(within(dialog).getByText('Sara Ali')).toBeInTheDocument();
+      expect(within(dialog).getByLabelText(/Provider/)).toHaveValue('u2');
+      expect(within(dialog).getByLabelText(/^Date/)).toHaveValue('2030-03-10');
+      await userEvent.click(await within(dialog).findByRole('radio', { name: '10:00' }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Book appointment' }));
+      await waitFor(() => expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'u2', date: '2030-03-10', start_time: '10:00', waitlist_id: 'w1' })));
+      expect(await screen.findByText('Appointment APT-00042 booked from the waitlist')).toBeInTheDocument();
+      await waitFor(() => expect(vi.mocked(waitlistApi.list).mock.calls.length).toBeGreaterThan(1));
+    });
+
+    it('hides Book from a role without appointments:update', async () => {
+      renderPage(<ToastProvider><Waitlist /></ToastProvider>, { route: '/waitlist', path: '/waitlist', user: { ...adminUser, permissions: adminUser.permissions.filter((p) => p !== 'appointments:update') } });
+      await screen.findByText('Sara Ali');
+      expect(screen.queryByRole('button', { name: /^Book:/ })).toBeNull();
+    });
+
+    it('shows the appointment number on a booked row and offers no Book there', async () => {
+      vi.mocked(waitlistApi.list).mockResolvedValue([{ ...future, status: 'booked', appointment: { id: 'a1', appointment_number: 'APT-00042', date: '2030-03-10T00:00:00.000Z', start_time: '10:00' } }]);
+      renderWaitlist();
+      expect(await screen.findByText(/Booked · APT-00042/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Book:/ })).toBeNull();
+    });
 });

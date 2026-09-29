@@ -99,3 +99,12 @@ export const changedFields = (initial: PatientFormValues, next: PatientFormValue
   }
   return patch;
 };
+
+/** 015 R11: turns the picker's query into a starting point — a phone number or a first/last name. */
+export const prefillFromQuery = (query: string): Pick<PatientFormValues, 'first_name' | 'last_name' | 'phone'> => {
+  const text = query.trim();
+  if (!text) return { first_name: '', last_name: '', phone: '' };
+  if (/^\+?[\d\s-]{3,}$/.test(text)) return { first_name: '', last_name: '', phone: text };
+  const [first, ...rest] = text.split(/\s+/);
+  return { first_name: first, last_name: rest.join(' '), phone: '' };
+};

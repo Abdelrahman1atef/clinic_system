@@ -13,10 +13,15 @@ const actorOf = (req: Request): appointmentService.Actor => {
 /** Spec §20 qualifier (a): the gate resolved `own` for doctors/assistants. */
 const scopeOf = (req: Request): appointmentService.Scope => (resolvedPermission(req)?.scope === 'own' ? 'own' : 'all');
 
+const requestMeta = (req: Request): appointmentService.RequestMeta => {
+  const forwarded = req.get('x-forwarded-for');
+  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+};
+
 const queryOf = <T>(req: Request) => matchedData(req, { locations: ['query'] }) as T;
 
 export const createAppointment = async (req: Request, res: Response) => {
-  const appointment = await appointmentService.createAppointment(req.body, actorOf(req));
+  const appointment = await appointmentService.createAppointment(req.body, actorOf(req), requestMeta(req));
   return createdResponse(res, appointment, 'messages.appointment_created');
 };
 
@@ -60,3 +65,6 @@ export const calendar = async (req: Request, res: Response) => {
 
 export const slots = async (req: Request, res: Response) =>
   successResponse(res, await appointmentService.availableSlots(queryOf<appointmentService.SlotsQuery>(req), actorOf(req)));
+
+export const nextAvailable = async (req: Request, res: Response) =>
+  successResponse(res, await appointmentService.nextAvailable(queryOf<appointmentService.NextAvailableQuery>(req), actorOf(req)));

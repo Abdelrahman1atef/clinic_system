@@ -10,6 +10,7 @@ import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PhaseDialog } from '../components/treatment-plans/PhaseDialog';
 import { PlannedProcedureDialog } from '../components/treatment-plans/PlannedProcedureDialog';
 import { AcceptPlanDialog } from '../components/treatment-plans/AcceptPlanDialog';
+import { DocumentViewer } from '../components/documents/DocumentViewer';
 import { CancelPlanDialog } from '../components/treatment-plans/CancelPlanDialog';
 import { CompleteItemDialog } from '../components/treatment-plans/CompleteItemDialog';
 import {
@@ -41,6 +42,7 @@ export default function TreatmentPlan() {
   const [removePhaseId, setRemovePhaseId] = useState<string | null>(null);
   const [removeItemId, setRemoveItemId] = useState<string | null>(null);
   const [acceptOpen, setAcceptOpen] = useState(false);
+  const [signedFormId, setSignedFormId] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const [completeItemId, setCompleteItemId] = useState<string | null>(null);
@@ -286,6 +288,13 @@ export default function TreatmentPlan() {
             {plan.acknowledgment_method && (
               <DetailRow label={t('treatment_plan.acknowledgment')} value={t(`treatment_plan.acknowledgment_method.${plan.acknowledgment_method}`)} full />
             )}
+            {plan.acknowledgment_document_id && can('documents', 'read') && (
+              <DetailRow
+                label={t('treatment_plan.signed_form')}
+                value={<Button variant="ghost" size="sm" onClick={() => setSignedFormId(plan.acknowledgment_document_id ?? null)}>{t('treatment_plan.signed_form')}</Button>}
+                full
+              />
+            )}
             {plan.cancel_reason && <DetailRow label={t('treatment_plan.cancel_reason')} value={plan.cancel_reason} full />}
           </DetailCard>
 
@@ -459,9 +468,12 @@ export default function TreatmentPlan() {
       <AcceptPlanDialog
         open={acceptOpen}
         planId={plan.id}
+        patientId={plan.patient.id}
+        planNumber={plan.plan_number}
         onClose={() => setAcceptOpen(false)}
         onSaved={() => { setAcceptOpen(false); load(); }}
       />
+      <DocumentViewer documentId={signedFormId} onClose={() => setSignedFormId(null)} />
       <CancelPlanDialog
         open={cancelOpen}
         planId={plan.id}

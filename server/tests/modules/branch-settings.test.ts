@@ -3,6 +3,8 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { msg, msgWith, field } from '../setup/i18n';
+import { startAudit, waitForAudit } from '../setup/audit';
+import { seedProvider, nextDate } from '../setup/scheduling';
 
 const fields = (res: request.Response) => (res.body.error as { field: string; message: string }[]).map((e) => e.field);
 
@@ -158,6 +160,152 @@ describe('branch settings', () => {
       expect(removed.status).toBe(200);
       expect(removed.body.message).toBe(msg('messages.holiday_deleted'));
       expect((await request(app).delete(`/api/v1/holidays/${created.body.data.id}`).set(bearer(token))).status).toBe(404);
+    });
+  });
+
+  /** 015 US5 — copy hours, edit a range across days, holiday ranges, copy holidays (S006-1…S006-4b). */
+  describe('branch setup shortcuts (015 US5)', () => {
+    const hoursOf = async (branchId: string) =>
+      (await prisma.workingHours.findMany({ where: { branch_id: branchId }, orderBy: [{ day_of_week: 'asc' }, { start_time: 'asc' }] })).map((h) => `${h.day_of_week} ${h.start_time}-${h.end_time}`);
+    const newBranch = async (code: string) => (await request(app).post('/api/v1/branches').set(bearer(token)).send({ name: code, code })).body.data.id as string;
+    const addHours = (branchId: string, day: number, start: string, end: string) =>
+      prisma.workingHours.create({ data: { branch_id: branchId, day_of_week: day, start_time: start, end_time: end } });
+    const auditCount = async (where: Record<string, unknown>, expected: number) => {
+      const started = Date.now();
+      for (;;) {
+        const count = await prisma.auditLog.count({ where });
+        if (count >= expected || Date.now() - started > 4000) return count;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+
+    beforeAll(startAudit);
+
+    it('copies a day to other days, replacing what was there, and audits every row', async () => {
+      const b = await newBranch('COPY1');
+      await addHours(b, 0, '09:00', '13:00');
+      await addHours(b, 0, '16:00', '20:00');
+      await addHours(b, 1, '08:00', '12:00');
+      const res = await request(app).post(`/api/v1/branches/${b}/working-hours/copy`).set(bearer(token)).send({ from_day: 0, to_days: [1, 2, 3, 4] });
+      expect(res.status).toBe(200);
+      expect(res.body.message).toBe(msg('messages.working_hours_copied'));
+      expect(res.body.data).toHaveLength(10);
+      expect(await hoursOf(b)).toEqual([0, 1, 2, 3, 4].flatMap((d) => [`${d} 09:00-13:00`, `${d} 16:00-20:00`]));
+      expect(await auditCount({ entity_type: 'working_hours', description: 'copy:0', action: 'create' }, 8)).toBe(8);
+      expect(await auditCount({ entity_type: 'working_hours', description: 'copy:0', action: 'delete' }, 1)).toBe(1);
+    });
+
+    it('refuses an empty source day and a target list containing the source', async () => {
+      const b = await newBranch('COPY2');
+      await addHours(b, 0, '09:00', '13:00');
+      const empty = await request(app).post(`/api/v1/branches/${b}/working-hours/copy`).set(bearer(token)).send({ from_day: 3, to_days: [4] });
+      expect(empty.status).toBe(422);
+      expect(empty.body.message).toBe(msg('errors.hours_copy_empty_source'));
+      const same = await request(app).post(`/api/v1/branches/${b}/working-hours/copy`).set(bearer(token)).send({ from_day: 0, to_days: [0, 1] });
+      expect(same.status).toBe(400);
+      expect(fields(same)).toContain('to_days');
+      expect((await request(app).post(`/api/v1/branches/${b}/working-hours/copy`).set(bearer(token)).send({ from_day: 0, to_days: [] })).status).toBe(400);
+      expect(await hoursOf(b)).toEqual(['0 09:00-13:00']);
+    });
+
+    it('edits a range on every day that has the same range when asked, all or nothing', async () => {
+      const b = await newBranch('APPLY1');
+      const ids: string[] = [];
+      for (const d of [0, 1, 2, 3, 4]) ids.push((await addHours(b, d, '16:00', '21:00')).id);
+      await addHours(b, 5, '16:00', '19:00'); // different range — untouched
+      const res = await request(app).put(`/api/v1/working-hours/${ids[0]}`).set(bearer(token)).send({ end_time: '22:00', apply_to_matching: true });
+      expect(res.status).toBe(200);
+      expect(res.body.data.end_time).toBe('22:00');
+      expect(await hoursOf(b)).toEqual([...[0, 1, 2, 3, 4].map((d) => `${d} 16:00-22:00`), '5 16:00-19:00']);
+      expect(await auditCount({ entity_type: 'working_hours', action: 'update', entity_id: { in: ids.slice(1) } }, 4)).toBe(4);
+
+      // without the flag only the one range changes
+      const single = await request(app).put(`/api/v1/working-hours/${ids[1]}`).set(bearer(token)).send({ end_time: '23:00' });
+      expect(single.status).toBe(200);
+      expect(await hoursOf(b)).toContain('1 16:00-23:00');
+      expect(await hoursOf(b)).toContain('2 16:00-22:00');
+
+      // an apply that would overlap on one day changes nothing
+      const c = await newBranch('APPLY2');
+      const a0 = await addHours(c, 0, '16:00', '18:00');
+      await addHours(c, 1, '16:00', '18:00');
+      await addHours(c, 1, '18:30', '20:00');
+      const clash = await request(app).put(`/api/v1/working-hours/${a0.id}`).set(bearer(token)).send({ end_time: '19:00', apply_to_matching: true });
+      expect(clash.status).toBe(422);
+      expect(clash.body.message).toBe(msg('errors.hours_overlap'));
+      expect(clash.body.error).toMatchObject({ day_of_week: 1 });
+      expect(await hoursOf(c)).toEqual(['0 16:00-18:00', '1 16:00-18:00', '1 18:30-20:00']);
+    });
+
+    it('creates a holiday range, refuses clashes and over-long ranges', async () => {
+      const b = await newBranch('HOL1');
+      const range = await request(app).post(`/api/v1/branches/${b}/holidays/range`).set(bearer(token)).send({ name: 'Eid', date: '2031-06-10', end_date: '2031-06-13' });
+      expect(range.status).toBe(201);
+      expect(range.body.message).toBe(msgWith('messages.holidays_created', { count: 4 }));
+      expect(range.body.data).toHaveLength(4);
+      expect(await prisma.holiday.count({ where: { branch_id: b } })).toBe(4);
+      expect(await auditCount({ entity_type: 'holiday', description: 'range' }, 4)).toBe(4);
+
+      const clash = await request(app).post(`/api/v1/branches/${b}/holidays/range`).set(bearer(token)).send({ name: 'More', date: '2031-06-12', end_date: '2031-06-15' });
+      expect(clash.status).toBe(409);
+      expect(clash.body.message).toBe(msg('errors.holiday_range_clash'));
+      expect(clash.body.error.dates).toEqual(['2031-06-12', '2031-06-13']);
+      expect(await prisma.holiday.count({ where: { branch_id: b } })).toBe(4);
+
+      const long = await request(app).post(`/api/v1/branches/${b}/holidays/range`).set(bearer(token)).send({ name: 'Long', date: '2032-01-01', end_date: '2032-02-02' });
+      expect(long.status).toBe(422);
+      expect(long.body.message).toBe(msg('errors.holiday_range_invalid'));
+      const backwards = await request(app).post(`/api/v1/branches/${b}/holidays/range`).set(bearer(token)).send({ name: 'Back', date: '2032-01-05', end_date: '2032-01-01' });
+      expect(backwards.status).toBe(422);
+      const thirty = await request(app).post(`/api/v1/branches/${b}/holidays/range`).set(bearer(token)).send({ name: 'Max', date: '2033-01-01', end_date: '2033-01-31' });
+      expect(thirty.status).toBe(201);
+    });
+
+    it('copies upcoming and recurring holidays from another branch, skipping dates already there', async () => {
+      const source = await newBranch('HOLSRC');
+      const target = await newBranch('HOLDST');
+      await prisma.holiday.createMany({
+        data: [
+          { branch_id: source, name: 'Past', date: new Date('2020-01-10T00:00:00Z') },
+          { branch_id: source, name: 'Recurring', date: new Date('2019-05-01T00:00:00Z'), is_recurring: true },
+          { branch_id: source, name: 'Future', date: new Date('2040-03-01T00:00:00Z') },
+          { branch_id: source, name: 'Clash', date: new Date('2040-04-01T00:00:00Z') },
+        ],
+      });
+      await prisma.holiday.create({ data: { branch_id: target, name: 'Mine', date: new Date('2040-04-01T00:00:00Z') } });
+      const res = await request(app).post(`/api/v1/branches/${target}/holidays/copy`).set(bearer(token)).send({ source_branch_id: source });
+      expect(res.status).toBe(201);
+      expect(res.body.data.created.map((h: { name: string }) => h.name).sort()).toEqual(['Future', 'Recurring']);
+      expect(res.body.data.skipped).toEqual(['2040-04-01']);
+      expect(await prisma.holiday.count({ where: { branch_id: target } })).toBe(3);
+      expect(await auditCount({ entity_type: 'holiday', description: `copy:${source}` }, 2)).toBe(2);
+
+      expect((await request(app).post(`/api/v1/branches/${target}/holidays/copy`).set(bearer(token)).send({ source_branch_id: target })).status).toBe(422);
+      const other = await prisma.organization.create({ data: { name: 'Elsewhere' } });
+      const foreign = await prisma.branch.create({ data: { organization_id: other.id, name: 'F', code: 'F' } });
+      expect((await request(app).post(`/api/v1/branches/${target}/holidays/copy`).set(bearer(token)).send({ source_branch_id: foreign.id })).status).toBe(404);
+      expect((await request(app).post(`/api/v1/branches/${foreign.id}/holidays/copy`).set(bearer(token)).send({ source_branch_id: source })).status).toBe(404);
+    });
+
+    it('updates availability at once when hours or holidays change (caches cleared)', async () => {
+      const wednesday = nextDate(3, 3);
+      const provider = await seedProvider(app, ctx);
+      const hours = await request(app).post(`${base}/working-hours`).set(bearer(token)).send({ day_of_week: 3, start_time: '09:00', end_time: '17:00' });
+      expect(hours.status).toBe(201);
+      const slots = () => request(app).get(`/api/v1/appointments/slots?provider_id=${provider.id}&date=${wednesday}`).set(bearer(token));
+      expect((await slots()).body.data.slots.length).toBe(6);
+      await slots(); // cached
+
+      const shrink = await request(app).put(`/api/v1/working-hours/${hours.body.data.id}`).set(bearer(token)).send({ end_time: '10:00' });
+      expect(shrink.status).toBe(200);
+      expect((await slots()).body.data.slots.length).toBe(2);
+
+      const holiday = await request(app).post(`${base}/holidays/range`).set(bearer(token)).send({ name: 'Closed', date: wednesday, end_date: wednesday });
+      expect(holiday.status).toBe(201);
+      expect((await slots()).body.data.slots.length).toBe(0);
+      expect((await request(app).delete(`/api/v1/holidays/${holiday.body.data[0].id}`).set(bearer(token))).status).toBe(200);
+      expect((await slots()).body.data.slots.length).toBe(2);
+      await waitForAudit({ entity_type: 'holiday', action: 'delete' });
     });
   });
 

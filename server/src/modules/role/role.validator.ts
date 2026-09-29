@@ -1,5 +1,5 @@
 import { body } from 'express-validator';
-import { msg, optionalString, requiredString, uuidParam } from '../../shared/validation';
+import { msg, optionalString, requiredString, uuidBody, uuidParam } from '../../shared/validation';
 import { validateGrantList } from '../permission/permission.validator';
 
 const SLUG_PATTERN = /^[a-z0-9_]+$/;
@@ -11,6 +11,7 @@ export const validateCreateRole = [
   body('slug').trim().notEmpty().withMessage(msg('validation.required', 'slug')).bail()
     .matches(SLUG_PATTERN).withMessage(msg('validation.invalid_value', 'slug')),
   optionalString('description', 1000),
+  uuidBody('copy_from_role_id', true),
 ];
 
 export const validateUpdateRole = [

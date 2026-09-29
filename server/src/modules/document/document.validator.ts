@@ -60,6 +60,8 @@ export const validateList = [
   ...pagination(),
 ];
 
+export const validatePatientId = [uuidParam('patientId')];
+
 export const validateDocumentId = [uuidParam('id')];
 
 export const validateDownload = [uuidParam('id'), query('inline').optional().isBoolean().toBoolean()];

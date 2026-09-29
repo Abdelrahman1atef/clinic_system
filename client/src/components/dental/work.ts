@@ -1,4 +1,4 @@
-import type { DentalProcedureKind, PlannedToothItem, Tooth } from '../../api/dental';
+import type { DentalProcedureKind, PlannedToothItem, Tooth, ToothConditionType } from '../../api/dental';
 import type { ToothSurface } from './teeth';
 import { placementOf } from './geometry';
 
@@ -21,6 +21,33 @@ const FILL = new Set<DentalProcedureKind>(['filling', 'sealant', 'inlay_onlay'])
 const RING = new Set<DentalProcedureKind>(['crown', 'implant', 'bridge_abutment', 'bridge_pontic']);
 const PULP = new Set<DentalProcedureKind>(['root_canal', 'post_core']);
 const BRIDGE = new Set<DentalProcedureKind>(['bridge_abutment', 'bridge_pontic']);
+
+/** 015 R13 (MVP §10 rule 10): the procedure kind that treats a condition, or null when there is no obvious one. */
+export const kindForCondition = (condition: ToothConditionType): DentalProcedureKind | null => {
+  switch (condition) {
+    case 'caries':
+    case 'root_caries':
+      return 'filling';
+    case 'pulpitis':
+    case 'pulp_necrosis':
+    case 'periapical_lesion':
+      return 'root_canal';
+    case 'calculus':
+      return 'scaling';
+    case 'retained_root':
+      return 'extraction';
+    default:
+      return null;
+  }
+};
+
+/** 015 R13: what *Treat* hands the procedure dialog — tooth, surfaces, kind and the conditions to resolve. */
+export interface InitialTooth {
+  tooth_number: number;
+  surfaces: string[];
+  kind: DentalProcedureKind | null;
+  resolves_condition_ids: string[];
+}
 
 export interface ToothWork {
   /** Surfaces to fill with the restoration style; `'whole'` when a fill kind recorded no surfaces. */

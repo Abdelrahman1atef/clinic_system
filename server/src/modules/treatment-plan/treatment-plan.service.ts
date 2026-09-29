@@ -6,6 +6,7 @@ import { surfacesFor, dedupeSurfaces } from '../../shared/teeth';
 import * as repo from './treatment-plan.repository';
 import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
+import * as documentService from '../document/document.service';
 import { invalidatePatient } from '../patient/patient.service';
 import type { PlannedToothItem } from '../../shared/planned-work';
 import type {
@@ -94,6 +95,7 @@ export const serializeDetail = (plan: PlanDetailRow) => {
     accepted_at: plan.accepted_at,
     acknowledgment_method: plan.acknowledgment_method,
     acknowledgment_note: plan.acknowledgment_note,
+    acknowledgment_document_id: plan.acknowledgment_document_id,
     completed_at: plan.completed_at,
     cancelled_at: plan.cancelled_at,
     cancel_reason: plan.cancel_reason,
@@ -404,7 +406,21 @@ export const acceptPlan = async (id: string, body: Record<string, unknown>, acto
   const status = plan.status as PlanStatus;
   assertPlanTransition(status, 'accepted');
 
-  const data = pick(body, ['acknowledgment_method', 'acknowledgment_note']) as Record<string, unknown>;
+  const data = pick(body, ['acknowledgment_method', 'acknowledgment_note', 'acknowledgment_document_id']) as Record<string, unknown>;
+
+  // R15 — a filed signed form: signed only; visible to the caller, same patient, consent form, not archived.
+  let acknowledgmentDocumentId: string | null = null;
+  if (data.acknowledgment_document_id) {
+    const invalid = () =>
+      new AppError(422, 'errors.acknowledgment_document_invalid', [
+        { field: 'acknowledgment_document_id', key: 'errors.acknowledgment_document_invalid' },
+      ]);
+    if (data.acknowledgment_method !== 'signed') throw invalid();
+    const viewer = await documentService.viewerOf({ id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id, email: '', roles: [] });
+    const doc = await documentService.findVisible(data.acknowledgment_document_id as string, viewer);
+    if (!doc || doc.patient_id !== plan.patient_id || doc.category !== 'consent_form' || doc.archived_at) throw invalid();
+    acknowledgmentDocumentId = doc.id;
+  }
 
   let closure: ClosureResult | null = null;
   await repo.withPlanLock(id, async (tx) => {
@@ -413,6 +429,7 @@ export const acceptPlan = async (id: string, body: Record<string, unknown>, acto
       accepted_at: new Date(),
       acknowledgment_method: data.acknowledgment_method as never,
       acknowledgment_note: (data.acknowledgment_note as string | undefined) ?? null,
+      acknowledgment_document_id: acknowledgmentDocumentId,
     });
     if (plan.amends_plan_id) closure = await closeAmendedOriginal(tx, plan);
   });

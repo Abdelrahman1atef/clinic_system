@@ -101,6 +101,23 @@ describe('<AdminRoles>', () => {
     expect(screen.getByText('0 of 5 permissions granted')).toBeInTheDocument();
   });
 
+  it('sends copy_from_role_id only when a source role is chosen, and shows the copied grants (S003-3b)', async () => {
+    const copied = { ...custom, id: 'r-copy', name: 'Front Desk', slug: 'front_desk', permissions: receptionist.permissions };
+    vi.mocked(rolesApi.create).mockResolvedValue(copied);
+    renderRoles();
+    await screen.findByText(/always has every permission/);
+    await userEvent.click(screen.getByRole('button', { name: 'New role' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText(/Role name/), 'Front Desk');
+    const source = within(dialog).getByLabelText('Copy permissions from');
+    expect(source).toHaveValue('');
+    await userEvent.selectOptions(source, 'r-reception');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(rolesApi.create).toHaveBeenCalledWith({ name: 'Front Desk', slug: 'front_desk', description: undefined, copy_from_role_id: 'r-reception' }));
+    expect(await screen.findByText('3 of 5 permissions granted')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Patients — Create' })).toBeChecked();
+  });
+
   it('offers deletion only for custom roles and confirms first', async () => {
     vi.mocked(rolesApi.remove).mockResolvedValue(custom);
     renderRoles();

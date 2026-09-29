@@ -17,6 +17,10 @@ export interface ToothPanelProps {
   onUpdated: (tooth: dentalApi.Tooth) => void;
   onAddCondition: () => void;
   onEditCondition: (condition: dentalApi.ToothCondition) => void;
+  /** 015 R13: *Treat* on an untreated condition — shown only when given. */
+  onTreat?: (condition: dentalApi.ToothCondition) => void;
+  /** 015 R14: *Plan procedure* for this one tooth — shown only when given. */
+  onPlan?: () => void;
 }
 
 const TOOTH_STATUSES: dentalApi.ToothStatus[] = ['present', 'missing', 'implant', 'impacted', 'unerupted'];
@@ -25,7 +29,7 @@ const CONDITION_STATUSES: dentalApi.ToothConditionStatus[] = ['active', 'treated
 const conditionBadgeVariant = (status: dentalApi.ToothConditionStatus) => (status === 'active' ? 'danger' : status === 'monitoring' ? 'warning' : 'success');
 const procedureBadgeVariant = (status: string) => (status === 'cancelled' ? 'secondary' : 'success');
 
-export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated, onAddCondition, onEditCondition }: ToothPanelProps) {
+export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated, onAddCondition, onEditCondition, onTreat, onPlan }: ToothPanelProps) {
   const { t, i18n } = useTranslation();
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
   const { show } = useToast();
@@ -99,7 +103,10 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
 
   return (
     <div className="space-y-ds-5">
-      <DetailCard title={t('dental.tooth_panel.title', { label })}>
+      <DetailCard
+        title={t('dental.tooth_panel.title', { label })}
+        actions={onPlan && <Button size="sm" variant="secondary" onClick={onPlan}>{t('dental.plan_this_tooth')}</Button>}
+      >
         {form.banner && (
           <div className="md:col-span-2">
             <Alert variant="error">{form.banner}</Alert>
@@ -145,7 +152,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
                   <TableHeaderCell>{t('common.status')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.tooth_panel.diagnosed')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.procedure_columns.encounter')}</TableHeaderCell>
-                  {canWrite && (
+                  {(canWrite || onTreat) && (
                     <TableHeaderCell align="end">
                       <span className="sr-only">{t('common.actions')}</span>
                     </TableHeaderCell>
@@ -173,11 +180,18 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
                     </TableCell>
                     <TableCell>{dateFmt(c.diagnosed_at)}</TableCell>
                     <TableCell>{c.encounter ? t('dental.tooth_panel.encounter', { number: c.encounter.encounter_number }) : '—'}</TableCell>
-                    {canWrite && (
+                    {(canWrite || onTreat) && (
                       <TableCell align="end">
-                        <Button variant="ghost" size="sm" onClick={() => onEditCondition(c)}>
-                          {t('common.edit')}
-                        </Button>
+                        {onTreat && c.status !== 'treated' && (
+                          <Button variant="secondary" size="sm" onClick={() => onTreat(c)}>
+                            {t('dental.treat')}
+                          </Button>
+                        )}
+                        {canWrite && (
+                          <Button variant="ghost" size="sm" onClick={() => onEditCondition(c)}>
+                            {t('common.edit')}
+                          </Button>
+                        )}
                       </TableCell>
                     )}
                   </TableRow>

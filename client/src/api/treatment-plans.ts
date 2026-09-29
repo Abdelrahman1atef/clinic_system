@@ -85,6 +85,8 @@ export interface PlanDetail extends PlanSummary {
   notes: string | null;
   acknowledgment_method: AcknowledgmentMethod | null;
   acknowledgment_note: string | null;
+  /** 015: the filed signed form (a consent-form document), when there is one. */
+  acknowledgment_document_id?: string | null;
   cancel_reason: string | null;
   encounter: { id: string; encounter_number: string } | null;
   amends: PlanAmendmentRef | null;
@@ -128,6 +130,7 @@ export type PlanUpdateInput = Partial<Omit<PlanCreateInput, 'patient_id' | 'enco
 export interface AcceptInput {
   acknowledgment_method: AcknowledgmentMethod;
   acknowledgment_note?: string;
+  acknowledgment_document_id?: string;
 }
 
 export interface PhaseInput {

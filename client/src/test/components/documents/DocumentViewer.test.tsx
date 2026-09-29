@@ -123,11 +123,19 @@ describe('<DocumentViewer>', () => {
   });
 
   it('shows the translated error when loading the document fails', async () => {
+    vi.mocked(documentsApi.get).mockRejectedValue(new ApiError(500, 'Could not load the document'));
+
+    renderPage(<DocumentViewer documentId="d1" onClose={() => undefined} />, { user: adminUser });
+
+    await waitFor(() => expect(screen.getByText('Could not load the document')).toBeInTheDocument());
+  });
+
+  it('says the document is not available when it is gone (404, 015)', async () => {
     vi.mocked(documentsApi.get).mockRejectedValue(new ApiError(404, 'Document not found'));
 
     renderPage(<DocumentViewer documentId="d1" onClose={() => undefined} />, { user: adminUser });
 
-    await waitFor(() => expect(screen.getByText('Document not found')).toBeInTheDocument());
+    expect(await screen.findByText('This document is not available.')).toBeInTheDocument();
   });
 
   it('does not show Edit/Archive actions for a receptionist (upload-only, no read)', async () => {
@@ -140,18 +148,32 @@ describe('<DocumentViewer>', () => {
     expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
   });
 
-  it('confirms archive and restore with the right wording (013 B012-4)', async () => {
+  it('archives at once with an Undo toast, and Undo restores (015 R16)', async () => {
     const user = (await import('@testing-library/user-event')).default.setup();
+    const onChanged = vi.fn();
     vi.mocked(documentsApi.get).mockResolvedValue(baseDoc());
     vi.mocked(documentsApi.fetchFile).mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }));
     vi.mocked(documentsApi.archive).mockResolvedValue(baseDoc({ archived_at: new Date().toISOString() }));
     vi.mocked(documentsApi.restore).mockResolvedValue(baseDoc());
+    renderPage(<DocumentViewer documentId="d1" onClose={() => undefined} onChanged={onChanged} />, { user: adminUser });
+    await user.click(await screen.findByRole('button', { name: 'Archive' }));
+    expect(documentsApi.archive).toHaveBeenCalledWith('d1');
+    expect(await screen.findByText('a.jpg archived')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(documentsApi.restore).toHaveBeenCalledWith('d1'));
+    expect(onChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the reason when Undo is refused (409)', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup();
+    vi.mocked(documentsApi.get).mockResolvedValue(baseDoc());
+    vi.mocked(documentsApi.fetchFile).mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }));
+    vi.mocked(documentsApi.archive).mockResolvedValue(baseDoc({ archived_at: new Date().toISOString() }));
+    vi.mocked(documentsApi.restore).mockRejectedValue(new ApiError(409, 'Already restored'));
     renderPage(<DocumentViewer documentId="d1" onClose={() => undefined} />, { user: adminUser });
     await user.click(await screen.findByRole('button', { name: 'Archive' }));
-    await user.click(screen.getAllByRole('button', { name: 'Archive' }).at(-1)!);
-    expect(await screen.findByText('Document archived')).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Restore' }));
-    expect(await screen.findByText('Document restored')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Already restored')).toBeInTheDocument();
   });
 
   // ---- 014 US5 (S012-5) — Previous / Next through the list ---------------------------------------------

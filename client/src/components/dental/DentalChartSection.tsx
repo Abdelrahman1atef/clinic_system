@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as dentalApi from '../../api/dental';
+import * as documentsApi from '../../api/documents';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Button, Card, EmptyState, FilterBar, Select, Skeleton, useToast } from '../ui';
@@ -12,6 +13,8 @@ import SelectionCard from './SelectionCard';
 import PlanTeethDialog from '../treatment-plans/PlanTeethDialog';
 import DentalSummary from './DentalSummary';
 import { ToothDocumentsCard } from '../documents/ToothDocumentsCard';
+import { useDocumentsRefresh } from '../documents/documents-refresh';
+import { kindForCondition, type InitialTooth } from './work';
 import { LABEL_MODES, defaultChartType, type LabelMode } from './teeth';
 import { localToday } from '../../utils/date';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
@@ -27,17 +30,21 @@ export interface DentalChartSectionProps {
   allowPlan?: boolean;
   /** 013 B010-3: presets the adult/child choice when the chart is started (§10 rule 2). */
   patientDateOfBirth?: string | null;
+  /** 015 R13: *Treat* on a condition — the host (the visit page) opens its procedure dialog with these values. */
+  onTreat?: (initial: InitialTooth) => void;
 }
 
 const WORK_VIEWS: readonly WorkView[] = ['existing', 'planned', 'both'];
 
-export function DentalChartSection({ patientId, encounterId, allowPlan = false, patientDateOfBirth }: DentalChartSectionProps) {
+export function DentalChartSection({ patientId, encounterId, allowPlan = false, patientDateOfBirth, onTreat }: DentalChartSectionProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const { show } = useToast();
   const canWrite = can('dental_chart', 'write');
   const canRead = can('dental_chart', 'read');
   const canReadPlans = can('treatment_plans', 'read');
+  const canReadDocuments = can('documents', 'read');
+  const { version: documentsVersion } = useDocumentsRefresh();
 
   const [loading, setLoading] = useState(true);
   const [initialising, setInitialising] = useState(false);
@@ -55,7 +62,24 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   const [conditionDialog, setConditionDialog] = useState<{ open: boolean; condition: dentalApi.ToothCondition | null; bulk: boolean }>({ open: false, condition: null, bulk: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [planTeethOpen, setPlanTeethOpen] = useState(false);
+  const [settingStatus, setSettingStatus] = useState(false);
+  // 015 R17: live X-ray/photo counts per tooth number — needs `documents:read`, reloaded on the documents-changed signal.
+  const [toothCounts, setToothCounts] = useState<Record<string, number>>({});
   const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!canReadDocuments || !chart) {
+      setToothCounts({});
+      return;
+    }
+    let live = true;
+    documentsApi.toothCounts(patientId).then((counts) => live && setToothCounts(counts ?? {})).catch(() => live && setToothCounts({}));
+    return () => {
+      live = false;
+    };
+  }, [canReadDocuments, patientId, chart, documentsVersion]);
+
+  const markedTeeth = useMemo(() => new Map(Object.entries(toothCounts).map(([n, count]) => [Number(n), count] as const)), [toothCounts]);
 
   const selectTooth = (tooth: dentalApi.Tooth, additive: boolean) => {
     setFilters(new Set());
@@ -131,6 +155,21 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
     }
   };
 
+  // 015 R12 (S010-2b): one request for the selection; the teeth reload in place and the selection stays.
+  const setSelectionStatus = async (status: dentalApi.ToothStatus) => {
+    if (!chart || settingStatus) return;
+    setSettingStatus(true);
+    try {
+      await dentalApi.setStatusBulk(chart.id, selectedTeeth.map((tooth) => tooth.id), status);
+      show({ variant: 'success', message: t('dental.bulk_status_done', { count: selectedTeeth.length, status: t(`dental.tooth_status.${status}`) }) });
+      await refreshTeeth();
+    } catch (err) {
+      show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      setSettingStatus(false);
+    }
+  };
+
   const changeLabelMode = (next: LabelMode) => setLabelMode(next);
 
   const changeWorkView = (next: WorkView) => {
@@ -139,6 +178,14 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
 
   const selectedTeeth = teeth.filter((t2) => selectedIds.includes(t2.id));
   const selectedTooth = selectedTeeth.length === 1 ? selectedTeeth[0] : null;
+  // 015 R17: a tooth with X-rays or photos shows its documents card before the panel; others keep it after.
+  const documentsCardShown = can('documents', 'read') || can('documents', 'upload');
+  const selectedToothMarked = !!selectedTooth && (markedTeeth.get(selectedTooth.tooth_number) ?? 0) > 0;
+  const documentsCard = selectedTooth && (
+    <div className="mt-ds-5">
+      <ToothDocumentsCard patientId={patientId} toothNumber={selectedTooth.tooth_number} labelMode={labelMode} encounterId={encounterId} />
+    </div>
+  );
   const closeConditionDialog = () => setConditionDialog({ open: false, condition: null, bulk: false });
 
   if (!canRead) return null;
@@ -238,6 +285,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
         labelMode={labelMode}
         view={canReadPlans ? workView : 'existing'}
         showPlanned={canReadPlans}
+        markedTeeth={markedTeeth}
       />
 
       {selectedTeeth.length === 0 && (
@@ -250,6 +298,8 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
         <DentalSummary teeth={teeth} />
       </div>
 
+      {selectedTooth && documentsCardShown && selectedToothMarked && documentsCard}
+
       {selectedTooth && (
         <div className="mt-ds-5" ref={panelRef}>
           <ToothPanel
@@ -259,15 +309,23 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
             onUpdated={(updated) => setTeeth((prev) => prev.map((t2) => (t2.id === updated.id ? { ...t2, ...updated } : t2)))}
             onAddCondition={() => setConditionDialog({ open: true, condition: null, bulk: false })}
             onEditCondition={(condition) => setConditionDialog({ open: true, condition, bulk: false })}
+            onTreat={
+              onTreat && canWrite
+                ? (condition) =>
+                    onTreat({
+                      tooth_number: selectedTooth.tooth_number,
+                      surfaces: condition.surfaces,
+                      kind: kindForCondition(condition.condition),
+                      resolves_condition_ids: [condition.id],
+                    })
+                : undefined
+            }
+            onPlan={allowPlan && can('treatment_plans', 'write') ? () => setPlanTeethOpen(true) : undefined}
           />
         </div>
       )}
 
-      {selectedTooth && (can('documents', 'read') || can('documents', 'upload')) && (
-        <div className="mt-ds-5">
-          <ToothDocumentsCard patientId={patientId} toothNumber={selectedTooth.tooth_number} labelMode={labelMode} encounterId={encounterId} />
-        </div>
-      )}
+      {selectedTooth && documentsCardShown && !selectedToothMarked && documentsCard}
 
       {selectedTeeth.length > 1 && (
         <div className="mt-ds-5" ref={panelRef}>
@@ -278,6 +336,8 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
             allowPlan={allowPlan}
             onAddCondition={() => setConditionDialog({ open: true, condition: null, bulk: true })}
             onPlanProcedure={() => setPlanTeethOpen(true)}
+            onSetStatus={(status) => void setSelectionStatus(status)}
+            settingStatus={settingStatus}
             onClear={clearSelection}
           />
         </div>
@@ -304,7 +364,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
         />
       )}
 
-      {allowPlan && selectedTeeth.length > 1 && (
+      {allowPlan && selectedTeeth.length > 0 && (
         <PlanTeethDialog
           open={planTeethOpen}
           patientId={patientId}

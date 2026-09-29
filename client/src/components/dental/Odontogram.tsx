@@ -23,6 +23,8 @@ export interface OdontogramProps {
   view?: WorkView;
   /** 011 US5 — draws the planned layer (gated by the caller on `can('treatment_plans','read')`) and its legend entry. */
   showPlanned?: boolean;
+  /** 015 R17 (S012-12): tooth number -> live X-rays/photos; a marked tooth gets a documents glyph and a tooltip line. */
+  markedTeeth?: ReadonlyMap<number, number>;
 }
 
 const QUADRANTS = [1, 2, 3, 4] as const;
@@ -73,6 +75,18 @@ const veneerArc = (crown: CrownShape) => {
   return `M ${from.x} ${from.y} Q ${control.x} ${control.y} ${to.x} ${to.y}`;
 };
 
+/** 015 R17: a small page glyph at the crown's lower-left (-0.6r, 0.6r) — a tooth with X-rays or photos. */
+function DocsGlyph({ crown }: { crown: CrownShape }) {
+  const at = pointOn(crown, -crown.radius * 0.6, crown.radius * 0.6);
+  return (
+    <g data-marker="docs" className="pointer-events-none">
+      <rect x={round(at.x - 4)} y={round(at.y - 5)} width={8} height={10} rx={1.5} className="fill-surface stroke-info" strokeWidth={1.5} />
+      <line x1={round(at.x - 2)} y1={round(at.y - 1)} x2={round(at.x + 2)} y2={round(at.y - 1)} className="stroke-info" strokeWidth={1} strokeLinecap="round" />
+      <line x1={round(at.x - 2)} y1={round(at.y + 2)} x2={round(at.x + 2)} y2={round(at.y + 2)} className="stroke-info" strokeWidth={1} strokeLinecap="round" />
+    </g>
+  );
+}
+
 interface CrownProps {
   tooth: Tooth;
   crown: CrownShape;
@@ -82,13 +96,14 @@ interface CrownProps {
   onSelect: (additive: boolean) => void;
   showExisting: boolean;
   showPlanned: boolean;
+  docCount: number;
 }
 
 const NO_WORK = workOf({ status: 'present', procedures: [] });
 const NO_PLANNED = plannedWorkOf({ status: 'present', planned: [] });
 
 /** One tooth: react-odontogram's crown (fill, shading, outline, highlight lines) plus our status and surface layers. */
-function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned }: CrownProps) {
+function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned, docCount }: CrownProps) {
   const { t } = useTranslation();
   const statusLabel = t(`dental.tooth_status.${tooth.status}`);
   const severity = toothSeverity(tooth.conditions);
@@ -128,7 +143,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
     .map((c) => `${t(`dental.condition_type.${c.condition}`)}${c.surfaces.length ? ` (${c.surfaces.join(', ')})` : ''}`);
   const workLabels = work.kinds.map((kind) => t(`dental.procedure_kind.${kind}`));
   const plannedLabels = planned.kinds.length > 0 ? [t('dental.planned.tooltip', { kinds: planned.kinds.map((kind) => t(`dental.procedure_kind.${kind}`)).join(', ') })] : [];
-  const tooltip = [t('dental.tooth_panel.title', { label }), statusLabel, ...openConditions, ...workLabels, ...plannedLabels].join(' · ');
+  const tooltip = [t('dental.tooth_panel.title', { label }), statusLabel, ...openConditions, ...workLabels, ...plannedLabels, ...(docCount > 0 ? [t('dental.docs_count', { count: docCount })] : [])].join(' · ');
 
   const handleKey = (e: KeyboardEvent<SVGGElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -215,6 +230,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
         crossFor(crown).map(([from, to]) => (
           <line key={`planned-${from.x}-${from.y}`} data-planned="extraction" x1={from.x} y1={from.y} x2={to.x} y2={to.y} className="stroke-primary" strokeWidth={2.5} strokeLinecap="round" strokeDasharray="4 3" />
         ))}
+      {docCount > 0 && <DocsGlyph crown={crown} />}
       {planned.marker && (
         <circle
           data-planned="marker"
@@ -230,7 +246,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
   );
 }
 
-function Legend({ showPlanned }: { showPlanned: boolean }) {
+function Legend({ showPlanned, showDocs }: { showPlanned: boolean; showDocs: boolean }) {
   const { t } = useTranslation();
   const items = [
     { key: 'active', swatch: 'h-3 w-3 rounded-sm bg-danger', label: t('dental.condition_status.active') },
@@ -247,6 +263,7 @@ function Legend({ showPlanned }: { showPlanned: boolean }) {
     { key: 'pontic', swatch: 'h-3 w-3 rounded-sm border border-accent bg-accent-soft', label: t('dental.legend.pontic') },
     { key: 'bridge', swatch: 'h-1 w-4 rounded-full bg-accent', label: t('dental.legend.bridge') },
     // 011 US5 — the planned layer (contract odontogram-planned.md), shown only when the caller draws it.
+    ...(showDocs ? [{ key: 'docs', swatch: 'h-3 w-2 rounded-sm border border-info bg-surface', label: t('dental.legend_docs') }] : []),
     ...(showPlanned ? [{ key: 'planned', swatch: 'h-3 w-3 rounded-sm border-2 border-dashed border-primary bg-primary-light', label: t('dental.legend.planned') }] : []),
   ];
   return (
@@ -266,7 +283,7 @@ function Legend({ showPlanned }: { showPlanned: boolean }) {
  * quadrants of anatomical crowns, patient's right on the viewer's left, always `dir="ltr"` (spec R12).
  * Mixed dentition draws the deciduous teeth on an inner ring.
  */
-export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false }: OdontogramProps) {
+export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth }: OdontogramProps) {
   const { t } = useTranslation();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const selectedIds = new Set(selectedToothIds);
@@ -302,6 +319,7 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
               onSelect={(additive) => onSelect(tooth, additive)}
               showExisting={showExisting}
               showPlanned={drawPlanned}
+              docCount={markedTeeth?.get(tooth.tooth_number) ?? 0}
             />
           ))}
         </g>
@@ -410,7 +428,7 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
           );
         })}
       </svg>
-      <Legend showPlanned={showPlanned} />
+      <Legend showPlanned={showPlanned} showDocs={placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)} />
     </div>
   );
 }

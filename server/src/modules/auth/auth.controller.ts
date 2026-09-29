@@ -32,6 +32,8 @@ export const forgotPassword = async (req: Request, res: Response) => {
 
 export const resetPassword = async (req: Request, res: Response) => {
   const { token, newPassword } = req.body as { token: string; newPassword: string };
-  await authService.resetPassword(token, newPassword);
-  return successResponse(res, null, 'messages.password_reset_success');
+  const forwarded = req.get('x-forwarded-for');
+  const meta = { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+  const result = await authService.resetPassword(token, newPassword, sessionContext(req), meta);
+  return successResponse(res, result, 'messages.password_reset_success');
 };

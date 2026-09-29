@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { createWorkingHours, listWorkingHours, updateWorkingHours, deleteWorkingHours } from './working-hours.controller';
-import { validateCreateWorkingHours, validateUpdateWorkingHours, validateWorkingHoursId } from './working-hours.validator';
+import { createWorkingHours, listWorkingHours, updateWorkingHours, deleteWorkingHours, copyWorkingHours } from './working-hours.controller';
+import { validateCopyWorkingHours, validateCreateWorkingHours, validateUpdateWorkingHours, validateWorkingHoursId } from './working-hours.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
@@ -16,6 +16,7 @@ router.delete('/:id', requirePermission('branches', 'write'), validateWorkingHou
 export const branchWorkingHoursRoutes = Router({ mergeParams: true });
 branchWorkingHoursRoutes.use(authenticate);
 branchWorkingHoursRoutes.post('/', requirePermission('branches', 'write'), validateCreateWorkingHours, validateRequest, createWorkingHours);
+branchWorkingHoursRoutes.post('/copy', requirePermission('branches', 'write'), validateCopyWorkingHours, validateRequest, copyWorkingHours);
 branchWorkingHoursRoutes.get('/', requirePermission('branches', 'read'), uuidParam('branchId'), validateRequest, listWorkingHours);
 
 export default router;

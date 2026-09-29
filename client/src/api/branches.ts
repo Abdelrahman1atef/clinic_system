@@ -89,6 +89,12 @@ export interface WorkingHoursInput {
 export const listWorkingHours = async (branchId: string): Promise<WorkingHours[]> => (await api.get<WorkingHours[]>(`/branches/${branchId}/working-hours`)).data;
 export const createWorkingHours = async (branchId: string, input: WorkingHoursInput): Promise<WorkingHours> =>
   (await api.post<WorkingHours>(`/branches/${branchId}/working-hours`, input)).data;
+/** 015 US5: `apply_to_matching` repeats the edit on every day whose range equals the original one. */
+export const updateWorkingHours = async (id: string, input: Partial<Omit<WorkingHoursInput, 'break_start' | 'break_end'>> & { break_start?: string | null; break_end?: string | null; apply_to_matching?: boolean }): Promise<WorkingHours> =>
+  (await api.put<WorkingHours>(`/working-hours/${id}`, input)).data;
+/** 015 US5: the open ranges of `fromDay` replace whatever the target days have; returns the branch's full list. */
+export const copyWorkingHours = async (branchId: string, fromDay: number, toDays: number[]): Promise<WorkingHours[]> =>
+  (await api.post<WorkingHours[]>(`/branches/${branchId}/working-hours/copy`, { from_day: fromDay, to_days: toDays })).data;
 export const removeWorkingHours = async (id: string): Promise<WorkingHours> => (await api.delete<WorkingHours>(`/working-hours/${id}`)).data;
 
 // ---- holidays ----------------------------------------------------------------------------------
@@ -111,4 +117,10 @@ export interface HolidayInput {
 
 export const listHolidays = async (branchId: string): Promise<Holiday[]> => (await api.get<Holiday[]>(`/branches/${branchId}/holidays`)).data;
 export const createHoliday = async (branchId: string, input: HolidayInput): Promise<Holiday> => (await api.post<Holiday>(`/branches/${branchId}/holidays`, input)).data;
+/** 015 US5: one holiday per day from `date` to `end_date` (at most 30 days on). */
+export const createHolidayRange = async (branchId: string, input: HolidayInput & { end_date: string }): Promise<Holiday[]> =>
+  (await api.post<Holiday[]>(`/branches/${branchId}/holidays/range`, input)).data;
+/** 015 US5: the source branch's upcoming and recurring holidays, minus dates already recorded. */
+export const copyHolidays = async (branchId: string, sourceBranchId: string): Promise<{ created: Holiday[]; skipped: string[] }> =>
+  (await api.post<{ created: Holiday[]; skipped: string[] }>(`/branches/${branchId}/holidays/copy`, { source_branch_id: sourceBranchId })).data;
 export const removeHoliday = async (id: string): Promise<Holiday> => (await api.delete<Holiday>(`/holidays/${id}`)).data;

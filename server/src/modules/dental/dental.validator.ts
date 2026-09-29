@@ -61,6 +61,16 @@ export const validateBulkConditions = [
   uuidBody('encounter_id', true),
 ];
 
+/** 015 R12: the same status for 1–52 teeth of the chart (Set status in the selection card). */
+export const validateBulkToothStatus = [
+  uuidParam('id'),
+  uuidArray('tooth_ids', 1),
+  body('tooth_ids')
+    .custom((arr: unknown[]) => !Array.isArray(arr) || arr.length <= MAX_BULK_TEETH)
+    .withMessage(msg('validation.invalid_value', 'tooth_ids')),
+  enumIn('status', TOOTH_STATUSES, false),
+];
+
 export const validateUpdateCondition = [
   uuidParam('id'),
   surfacesArray('surfaces'),

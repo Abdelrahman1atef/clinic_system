@@ -60,6 +60,7 @@ export const validateAcceptPlan = [
   uuidParam('id'),
   enumIn('acknowledgment_method', ACKNOWLEDGMENT_METHODS, false),
   optionalString('acknowledgment_note', 500),
+  uuidBody('acknowledgment_document_id', true),
 ];
 
 export const validateCancelPlan = [

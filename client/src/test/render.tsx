@@ -52,7 +52,9 @@ export const renderAnonymous = (ui: ReactElement, route = '/') => {
   const router = memoryRouter(<Route path="*" element={ui} />, route);
   return render(
     <AuthProvider>
-      <RouterProvider router={router} />
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
     </AuthProvider>
   );
 };

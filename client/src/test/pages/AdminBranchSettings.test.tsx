@@ -43,6 +43,10 @@ describe('<AdminBranchSettings>', () => {
     vi.mocked(branchesApi.update).mockReset();
     vi.mocked(branchesApi.updateRoom).mockReset();
     vi.mocked(branchesApi.removeRoom).mockReset();
+    vi.mocked(branchesApi.updateWorkingHours).mockReset();
+    vi.mocked(branchesApi.copyWorkingHours).mockReset();
+    vi.mocked(branchesApi.createHolidayRange).mockReset();
+    vi.mocked(branchesApi.copyHolidays).mockReset();
   });
 
   it('shows branches, rooms, the weekly hours and holidays of the current branch', async () => {
@@ -259,5 +263,176 @@ describe('<AdminBranchSettings>', () => {
     expect(within(dialog).getByLabelText(/Holiday name/)).toHaveValue('');
     expect(within(dialog).getByLabelText(/Repeats yearly/)).toBeChecked();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // ---- 015 US5 (S006-1…S006-4b) — set up a branch in a few steps ----------------------------------------------
+  describe('branch setup shortcuts (015 US5)', () => {
+    const same = (id: string, day: number): branchesApi.WorkingHours => ({ id, branch_id: 'br1', day_of_week: day, start_time: '16:00', end_time: '21:00', is_open: true, break_start: null, break_end: null });
+
+    it('edits a range from its pill and repeats it on matching days only when ticked (S006-2)', async () => {
+      vi.mocked(branchesApi.listWorkingHours).mockResolvedValue([...hours, same('m1', 1), same('m2', 2)]);
+      vi.mocked(branchesApi.updateWorkingHours).mockResolvedValue({ ...hours[1], end_time: '22:00' });
+      renderSettings();
+      await screen.findByText('Chair 1');
+      await userEvent.click(screen.getByRole('button', { name: 'Edit hours: Sunday 16:00–20:00' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveAccessibleName('Edit hours — Sunday');
+      // no other day has 16:00–20:00 — the checkbox is hidden
+      expect(within(dialog).queryByLabelText(/Apply to every day with this range/)).toBeNull();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Edit hours: Monday 16:00–21:00' }));
+      const monday = await screen.findByRole('dialog');
+      const end = within(monday).getByLabelText(/Closes/);
+      await userEvent.clear(end);
+      await userEvent.type(end, '22:00');
+      await userEvent.click(within(monday).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(branchesApi.updateWorkingHours).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(branchesApi.updateWorkingHours).mock.calls[0]).toEqual(['m1', { start_time: '16:00', end_time: '22:00', break_start: null, break_end: null }]);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      await userEvent.click(screen.getByRole('button', { name: 'Edit hours: Tuesday 16:00–21:00' }));
+      const tuesday = await screen.findByRole('dialog');
+      await userEvent.click(within(tuesday).getByLabelText(/Apply to every day with this range/));
+      await userEvent.click(within(tuesday).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(branchesApi.updateWorkingHours).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(branchesApi.updateWorkingHours).mock.calls[1]).toEqual(['m2', { start_time: '16:00', end_time: '21:00', break_start: null, break_end: null, apply_to_matching: true }]);
+    });
+
+    it('shows a refused edit inline in the dialog', async () => {
+      vi.mocked(branchesApi.updateWorkingHours).mockRejectedValue(makeApiError(400, 'Validation failed', { end_time: 'Closing time must be after opening time' }));
+      renderSettings();
+      await screen.findByText('Chair 1');
+      await userEvent.click(screen.getByRole('button', { name: 'Edit hours: Sunday 09:00–13:00' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      expect(await within(dialog).findByText(/Closing time must be after/)).toBeInTheDocument();
+      expect(within(dialog).getByLabelText(/Closes/)).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('copies a day to the chosen days, each showing what it has now (S006-1)', async () => {
+      const copied = [...hours, same('m1', 1), same('m2', 2)];
+      vi.mocked(branchesApi.listWorkingHours).mockResolvedValue([...hours, same('m1', 1)]);
+      vi.mocked(branchesApi.copyWorkingHours).mockResolvedValue(copied);
+      renderSettings();
+      await screen.findByText('Chair 1');
+      // a day without ranges has nothing to copy
+      expect(screen.getAllByRole('button', { name: /^Copy to…:/ })).toHaveLength(2);
+      await userEvent.click(screen.getByRole('button', { name: 'Copy to…: Sunday' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/Their current hours are replaced/)).toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: /^Sunday/ })).toBeNull();
+      expect(within(dialog).getByRole('button', { name: /^Monday.*16:00–21:00/ })).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: /^Tuesday.*Closed/ })).toBeInTheDocument();
+      await userEvent.click(within(dialog).getByRole('button', { name: /^Monday/ }));
+      await userEvent.click(within(dialog).getByRole('button', { name: /^Tuesday/ }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Copy' }));
+      await waitFor(() => expect(branchesApi.copyWorkingHours).toHaveBeenCalledWith('br1', 0, [1, 2]));
+      expect(await screen.findByText('Hours copied')).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('keeps Copy off until a target day is chosen and shows a server refusal', async () => {
+      vi.mocked(branchesApi.copyWorkingHours).mockRejectedValue(makeApiError(422, 'The day you are copying from has no opening hours'));
+      renderSettings();
+      await screen.findByText('Chair 1');
+      await userEvent.click(screen.getByRole('button', { name: 'Copy to…: Sunday' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeDisabled();
+      await userEvent.click(within(dialog).getByRole('button', { name: /^Monday/ }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Copy' }));
+      expect(await within(dialog).findByText(/no opening hours/)).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('saves a holiday range through the range route and a single date through the old one (S006-3)', async () => {
+      vi.mocked(branchesApi.createHolidayRange).mockResolvedValue([]);
+      vi.mocked(branchesApi.createHoliday).mockResolvedValue({ ...holidays[0], id: 'd2' });
+      renderSettings();
+      await screen.findByText('National Day');
+      await userEvent.click(screen.getByRole('button', { name: 'Add holiday' }));
+      let dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByLabelText(/Holiday name/), 'Eid');
+      await userEvent.type(within(dialog).getByLabelText(/^Date/), '2027-03-20');
+      await userEvent.type(within(dialog).getByLabelText(/^To/), '2027-03-23');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(branchesApi.createHolidayRange).toHaveBeenCalledWith('br1', { name: 'Eid', date: '2027-03-20', end_date: '2027-03-23', is_recurring: false }));
+      expect(branchesApi.createHoliday).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add holiday' }));
+      dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByLabelText(/Holiday name/), 'Founders');
+      await userEvent.type(within(dialog).getByLabelText(/^Date/), '2027-05-01');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(branchesApi.createHoliday).toHaveBeenCalledWith('br1', { name: 'Founders', date: '2027-05-01', is_recurring: false }));
+      expect(branchesApi.createHolidayRange).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the clashing dates on the To field and keeps the dialog', async () => {
+      vi.mocked(branchesApi.createHolidayRange).mockRejectedValue(makeApiError(409, 'Some days in this range already have a holiday', {}, { dates: ['2027-03-21', '2027-03-22'] }));
+      renderSettings();
+      await screen.findByText('National Day');
+      await userEvent.click(screen.getByRole('button', { name: 'Add holiday' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByLabelText(/Holiday name/), 'Eid');
+      await userEvent.type(within(dialog).getByLabelText(/^Date/), '2027-03-20');
+      await userEvent.type(within(dialog).getByLabelText(/^To/), '2027-03-23');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      expect(await within(dialog).findByText(/Already a holiday on:.*21.*22/)).toBeInTheDocument();
+      expect(within(dialog).getByLabelText(/^To/)).toHaveAttribute('aria-invalid', 'true');
+      expect(within(dialog).getByLabelText(/Holiday name/)).toHaveValue('Eid');
+    });
+
+    it('shows a range refusal on the To field and still supports Save and add another for a range', async () => {
+      vi.mocked(branchesApi.createHolidayRange).mockRejectedValueOnce(makeApiError(422, 'The end date must be on or after the start date', { end_date: 'The end date must be on or after the start date' }));
+      vi.mocked(branchesApi.createHolidayRange).mockResolvedValue([]);
+      renderSettings();
+      await screen.findByText('National Day');
+      await userEvent.click(screen.getByRole('button', { name: 'Add holiday' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByLabelText(/Holiday name/), 'Eid');
+      await userEvent.type(within(dialog).getByLabelText(/^Date/), '2027-03-20');
+      await userEvent.type(within(dialog).getByLabelText(/^To/), '2027-03-10');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+      expect((await within(dialog).findAllByText(/end date must be on or after/)).length).toBeGreaterThan(0);
+      expect(within(dialog).getByLabelText(/^To/)).toHaveAttribute('aria-invalid', 'true');
+      await userEvent.clear(within(dialog).getByLabelText(/^To/));
+      await userEvent.type(within(dialog).getByLabelText(/^To/), '2027-03-23');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+      await waitFor(() => expect(branchesApi.createHolidayRange).toHaveBeenCalledTimes(2));
+      expect(within(dialog).getByLabelText(/Holiday name/)).toHaveValue('');
+      expect(within(dialog).getByLabelText(/^To/)).toHaveValue('');
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('copies holidays from another branch and reports what was created and skipped (S006-4b)', async () => {
+      vi.mocked(branchesApi.copyHolidays).mockResolvedValue({ created: [holidays[0], { ...holidays[0], id: 'd9' }], skipped: ['2027-01-01'] });
+      renderSettings();
+      await screen.findByText('National Day');
+      await userEvent.click(screen.getByRole('button', { name: 'Copy holidays from…' }));
+      const dialog = await screen.findByRole('dialog');
+      // only the other branches are offered
+      const select = within(dialog).getByLabelText(/Copy from branch/);
+      expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['North']);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Copy' }));
+      await waitFor(() => expect(branchesApi.copyHolidays).toHaveBeenCalledWith('br1', 'br2'));
+      expect(await screen.findByText('2 holidays copied, 1 already there')).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('hides Copy holidays with a single branch and every new control from a reader', async () => {
+      vi.mocked(branchesApi.list).mockResolvedValue([main]);
+      const { unmount } = renderSettings();
+      await screen.findByText('National Day');
+      expect(screen.queryByRole('button', { name: 'Copy holidays from…' })).toBeNull();
+      unmount();
+      vi.mocked(branchesApi.list).mockResolvedValue([main, north]);
+      renderSettings(doctorUser);
+      await screen.findByText('National Day');
+      expect(screen.queryByRole('button', { name: 'Copy holidays from…' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Copy to…/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Edit hours/ })).toBeNull();
+    });
   });
 });

@@ -85,3 +85,34 @@ export const clashes = (bookings: BookingRow[], candidate: Interval) => bookings
 /** Whether `date` (YYYY-MM-DD) matches a recurring holiday stored on another year. */
 export const matchesRecurring = (date: string, recurring: { date: Date }[]) =>
   recurring.some((h) => isoDate(h.date).slice(5) === date.slice(5));
+
+export interface DayAvailability {
+  date: string;
+  input: AvailabilityInput;
+}
+
+export interface FirstFreeSlot {
+  date: string;
+  start_time: string;
+  end_time: string;
+  duration: number;
+}
+
+/**
+ * The first slot of `duration` minutes over consecutive days (spec §8 "Next available", 015 R6). `stepFor` gives the slot
+ * step of a day's schedule; on `today.date` only starts at or after `today.minutes` count, earlier dates are skipped.
+ */
+export const firstFreeSlot = (
+  days: Iterable<DayAvailability>,
+  duration: number,
+  stepFor: (schedule: ScheduleRow[]) => number,
+  today: { date: string; minutes: number }
+): FirstFreeSlot | null => {
+  for (const day of days) {
+    if (day.date < today.date) continue;
+    const notBefore = day.date === today.date ? today.minutes : 0;
+    const [first] = slots(day.input, duration, stepFor(day.input.schedule), notBefore);
+    if (first) return { date: day.date, start_time: first, end_time: fromMinutes(toMinutes(first) + duration), duration };
+  }
+  return null;
+};

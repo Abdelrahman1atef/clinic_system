@@ -5,6 +5,8 @@ import TreatmentPlan from '../../pages/TreatmentPlan';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as servicesApi from '../../api/services';
 import * as providersApi from '../../api/providers';
+import * as documentsApi from '../../api/documents';
+import { ApiError } from '../../api/client';
 import { renderPage } from '../render';
 import { adminUser, doctorUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
@@ -21,6 +23,10 @@ vi.mock('../../api/treatment-plans', async (importOriginal) => {
 vi.mock('../../api/services', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/services')>();
   return { ...actual, list: vi.fn() };
+});
+vi.mock('../../api/documents', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/documents')>();
+  return { ...actual, upload: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), toothCounts: vi.fn() };
 });
 vi.mock('../../api/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/providers')>();
@@ -70,6 +76,8 @@ describe('<TreatmentPlan>', () => {
     vi.mocked(treatmentPlansApi.accept).mockReset();
     vi.mocked(treatmentPlansApi.cancel).mockReset();
     vi.mocked(treatmentPlansApi.amend).mockReset();
+    vi.mocked(documentsApi.upload).mockReset();
+    vi.mocked(documentsApi.get).mockReset();
     vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [service] });
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([provider]);
   });
@@ -157,6 +165,89 @@ describe('<TreatmentPlan>', () => {
     expect(within(dialog).queryByRole('button', { name: 'Save Changes' })).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Accept plan' }));
     await waitFor(() => expect(treatmentPlansApi.accept).toHaveBeenCalledWith('p1', expect.objectContaining({ acknowledgment_method: 'verbal' })));
+  });
+
+  // ---- 015 US4 (S011-2) — signed form filed from the Accept dialog ----------------------------------------------------
+
+  const consentDoc = (over: Partial<documentsApi.DocumentDto> = {}): documentsApi.DocumentDto => ({
+    id: 'doc9', patient_id: 'pt1', branch_id: 'br1', encounter_id: null, uploaded_by: 'u1', file_name: 'form.pdf', file_size: 10,
+    mime_type: 'image/tiff', category: 'consent_form', title: 'Signed acceptance form TP-00001', description: null, tooth_numbers: [],
+    is_private: false, archived_at: null, archived_by: null, created_at: '2026-02-02T00:00:00.000Z', updated_at: '2026-02-02T00:00:00.000Z',
+    uploader: { id: 'u1', first_name: 'A', last_name: 'B', first_name_ar: null, last_name_ar: null }, archiver: null, encounter: null, previewable: false,
+    ...over,
+  });
+  const openSignedDialog = async (user: ReturnType<typeof userEvent.setup>, file: File | null = new File(['x'], 'form.pdf', { type: 'application/pdf' })) => {
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ status: 'presented', presented_at: '2026-02-01T00:00:00.000Z' }));
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getByText('Accept...'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: 'Signed' }));
+    if (file) await user.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, file);
+    return dialog;
+  };
+
+  it('uploads the signed form as a consent form, then accepts with its id', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.upload).mockResolvedValue(consentDoc());
+    vi.mocked(treatmentPlansApi.accept).mockResolvedValue(plan({ status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z' }));
+    const dialog = await openSignedDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Accept plan' }));
+    await waitFor(() => expect(treatmentPlansApi.accept).toHaveBeenCalledWith('p1', expect.objectContaining({ acknowledgment_method: 'signed', acknowledgment_document_id: 'doc9' })));
+    const form = vi.mocked(documentsApi.upload).mock.calls[0][0] as FormData;
+    expect(form.get('patient_id')).toBe('pt1');
+    expect(form.get('category')).toBe('consent_form');
+    expect(form.get('title')).toBe('Signed acceptance form TP-00001');
+    expect((form.get('file') as File).name).toBe('form.pdf');
+  });
+
+  it('accepts nothing when the upload fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.upload).mockRejectedValue(new ApiError(400, 'Unsupported file type'));
+    const dialog = await openSignedDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Accept plan' }));
+    expect(await within(dialog).findByText('Unsupported file type')).toBeInTheDocument();
+    expect(treatmentPlansApi.accept).not.toHaveBeenCalled();
+  });
+
+  it('after a refused accept, Retry re-sends only the accept', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.upload).mockResolvedValue(consentDoc());
+    vi.mocked(treatmentPlansApi.accept)
+      .mockRejectedValueOnce(new ApiError(409, 'Plan changed'))
+      .mockResolvedValue(plan({ status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z' }));
+    const dialog = await openSignedDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Accept plan' }));
+    expect(await within(dialog).findByText('Plan changed')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(treatmentPlansApi.accept).toHaveBeenCalledTimes(2));
+    expect(documentsApi.upload).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(treatmentPlansApi.accept).mock.calls[1][1]).toEqual(expect.objectContaining({ acknowledgment_document_id: 'doc9' }));
+  });
+
+  it('offers no file picker to a role without documents:upload', async () => {
+    const user = userEvent.setup();
+    const noUpload = { ...ownerUser, permissions: ownerUser.permissions.filter((p) => p !== 'documents:upload') };
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ status: 'presented', presented_at: '2026-02-01T00:00:00.000Z' }));
+    renderPlan(noUpload);
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getByText('Accept...'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: 'Signed' }));
+    expect(dialog.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  it('shows a Signed form link that opens the viewer, and says so when it is gone', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(
+      plan({ status: 'accepted', accepted_at: '2026-02-02T00:00:00.000Z', acknowledgment_method: 'signed', acknowledgment_document_id: 'doc9' })
+    );
+    vi.mocked(documentsApi.get).mockRejectedValue(new ApiError(404, 'Document not found'));
+    renderPlan();
+    await screen.findByText(/TP-00001/);
+    await user.click(screen.getByRole('button', { name: 'Signed form' }));
+    await waitFor(() => expect(documentsApi.get).toHaveBeenCalledWith('doc9'));
+    expect(await screen.findByText('This document is not available.')).toBeInTheDocument();
   });
 
   it('requires a reason to cancel a plan', async () => {

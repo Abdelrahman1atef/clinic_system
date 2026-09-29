@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Pencil } from 'lucide-react';
+import { Archive, ArchiveRestore, Download, Pencil } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as documentsApi from '../../api/documents';
 import { isApiError } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
-import { downloadDocument, fileTypeLabel, formatSize, formatTeeth } from './documents';
+import { canArchive, downloadDocument, fileTypeLabel, formatSize, formatTeeth } from './documents';
 import { DocumentEditDialog } from './DocumentEditDialog';
 import { useDocumentsRefresh } from './documents-refresh';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { DocumentUploadDialog } from './DocumentUploadDialog';
 import { DocumentViewer } from './DocumentViewer';
+import { useArchiveWithUndo } from './useArchiveWithUndo';
 import type { LabelMode } from '../dental/teeth';
 import {
   Alert,
@@ -47,6 +49,7 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
   // 013 B012-7: one signal with the timeline, the tooth card and the viewers.
   const { version, bump } = useDocumentsRefresh();
   const { can } = usePermissions();
+  const { user } = useAuth();
   const canRead = can('documents', 'read');
   const canUpload = can('documents', 'upload');
 
@@ -82,11 +85,17 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
       .catch((err: unknown) => setError(isApiError(err) ? err.message : null));
   }, [canRead, patientId, category, showArchived, page]);
 
+  const { archive, restore } = useArchiveWithUndo(() => {
+    bump();
+    onChanged?.();
+  });
+
   useEffect(() => {
     load();
   }, [load, version]);
 
   if (!canRead && !canUpload) return null;
+
 
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
 
@@ -170,6 +179,16 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
                         {canEdit && !doc.archived_at && (
                           <Button variant="ghost" size="sm" iconOnly aria-label={`${t('documents.actions.edit')}: ${doc.title || doc.file_name}`} onClick={() => setEditDoc(doc)}>
                             <Pencil className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        )}
+                        {canArchive(user, doc, can) && !doc.archived_at && (
+                          <Button variant="ghost" size="sm" iconOnly aria-label={`${t('documents.actions.archive')}: ${doc.title || doc.file_name}`} onClick={() => void archive(doc)}>
+                            <Archive className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        )}
+                        {canArchive(user, doc, can) && doc.archived_at && (
+                          <Button variant="ghost" size="sm" iconOnly aria-label={`${t('documents.restore')}: ${doc.title || doc.file_name}`} onClick={() => void restore(doc)}>
+                            <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         )}
                       </div>

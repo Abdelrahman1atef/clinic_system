@@ -85,3 +85,56 @@ describe('toasts', () => {
     expect(screen.getByRole('status').closest('dialog')).toBeNull();
   });
 });
+
+describe('toast action (015 R16)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const Actor = ({ onAction, duration }: { onAction: () => void; duration?: number }) => {
+    const { show } = useToast();
+    return (
+      <button type="button" onClick={() => show({ variant: 'info', message: 'moved', duration, action: { label: 'Undo', onClick: onAction } })}>
+        go
+      </button>
+    );
+  };
+
+  it('runs the action once and dismisses', () => {
+    const onAction = vi.fn();
+    render(<ToastProvider><Actor onAction={onAction} /></ToastProvider>);
+    fireEvent.click(screen.getByText('go'));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('moved')).toBeNull();
+  });
+
+  it('activates from the keyboard without the body handler double-firing', () => {
+    const onAction = vi.fn();
+    render(<ToastProvider><Actor onAction={onAction} /></ToastProvider>);
+    fireEvent.click(screen.getByText('go'));
+    const btn = screen.getByRole('button', { name: 'Undo' });
+    fireEvent.keyDown(btn, { key: 'Enter' });
+    expect(screen.getByText('moved')).toBeInTheDocument();
+    fireEvent.click(btn); // browsers turn Enter on a button into a click
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('moved')).toBeNull();
+  });
+
+  it('clicking the body dismisses without running the action', () => {
+    const onAction = vi.fn();
+    render(<ToastProvider><Actor onAction={onAction} /></ToastProvider>);
+    fireEvent.click(screen.getByText('go'));
+    fireEvent.click(screen.getByText('moved'));
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.queryByText('moved')).toBeNull();
+  });
+
+  it('honours a 10 000 ms duration', () => {
+    render(<ToastProvider><Actor onAction={vi.fn()} duration={10000} /></ToastProvider>);
+    fireEvent.click(screen.getByText('go'));
+    act(() => vi.advanceTimersByTime(9999));
+    expect(screen.getByText('moved')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(2));
+    expect(screen.queryByText('moved')).toBeNull();
+  });
+});

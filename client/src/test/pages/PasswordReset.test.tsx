@@ -25,7 +25,7 @@ describe('<ForgotPassword>', () => {
     await userEvent.type(screen.getByLabelText(/Email address/), 'someone@clinic.com');
     await userEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
     await waitFor(() => expect(authApi.forgotPassword).toHaveBeenCalledWith('someone@clinic.com'));
-    expect(await screen.findByRole('status')).toHaveTextContent(/reset link is on its way/);
+    expect(await screen.findByText(/reset link is on its way/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/login');
   });
 
@@ -44,7 +44,7 @@ describe('<ResetPassword>', () => {
   });
 
   it('requires matching passwords, then submits the token and routes to login with a notice', async () => {
-    vi.mocked(authApi.resetPassword).mockResolvedValue();
+    vi.mocked(authApi.resetPassword).mockResolvedValue(null);
     localStorage.clear();
     const { container } = renderAnonymous(<ResetPassword />, '/reset-password?token=abc123');
     expect(container).toBeTruthy();
@@ -81,22 +81,92 @@ describe('<ResetPassword>', () => {
   });
 });
 
+describe('<ResetPassword> opens a session (015 S005-3b)', () => {
+  const session = {
+    token: 't',
+    refresh_token: 'r',
+    expires_in: 900,
+    user: { id: 'u1', email: 'a@b.c', first_name: 'A', last_name: 'B', organization_id: 'o', branch_id: 'b', roles: ['receptionist'], permissions: [] },
+  };
+  beforeEach(async () => {
+    await switchLanguage('en');
+    localStorage.clear();
+    vi.mocked(authApi.resetPassword).mockReset();
+  });
+
+  const submit = async () => {
+    await userEvent.type(screen.getByLabelText(/^New password/), 'Strong123');
+    await userEvent.type(screen.getByLabelText(/Confirm new password/), 'Strong123');
+    await userEvent.click(screen.getByRole('button', { name: 'Set new password' }));
+  };
+
+  it('signs in and goes to the dashboard with a toast', async () => {
+    vi.mocked(authApi.resetPassword).mockResolvedValue(session);
+    const { render } = await import('@testing-library/react');
+    const { MemoryRouter, Routes } = await import('react-router-dom');
+    const { AuthProvider } = await import('../../context/AuthContext');
+    const { ToastProvider } = await import('../../components/ui/Toast');
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/reset-password?token=abc']}>
+            <Routes>
+              <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/dashboard" element={<p>Dashboard page</p>} />
+              <Route path="/login" element={<p>Login page</p>} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </AuthProvider>
+    );
+    await submit();
+    expect(await screen.findByText('Dashboard page')).toBeInTheDocument();
+    expect(await screen.findByText(/signed in/)).toBeInTheDocument();
+    expect(localStorage.getItem('token')).toBe('t');
+  });
+
+  it('falls back to the sign-in notice when no session comes back', async () => {
+    vi.mocked(authApi.resetPassword).mockResolvedValue(null);
+    const { render } = await import('@testing-library/react');
+    const { MemoryRouter, Routes } = await import('react-router-dom');
+    const { AuthProvider } = await import('../../context/AuthContext');
+    const { ToastProvider } = await import('../../components/ui/Toast');
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/reset-password?token=abc']}>
+            <Routes>
+              <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/login" element={<Login />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </AuthProvider>
+    );
+    await submit();
+    expect(await screen.findByText(/Your password was reset/)).toBeInTheDocument();
+  });
+});
+
 describe('<Login> after a reset', () => {
   it('shows the notice passed through navigation state', async () => {
     await switchLanguage('en');
     localStorage.clear();
-    vi.mocked(authApi.resetPassword).mockResolvedValue();
+    vi.mocked(authApi.resetPassword).mockResolvedValue(null);
     const { render } = await import('@testing-library/react');
     const { MemoryRouter, Routes } = await import('react-router-dom');
     const { AuthProvider } = await import('../../context/AuthContext');
+    const { ToastProvider } = await import('../../components/ui/Toast');
     render(
       <AuthProvider>
-        <MemoryRouter initialEntries={['/reset-password?token=abc']}>
-          <Routes>
-            <Route path="/reset-password" element={<ResetPassword />} />
-            <Route path="/login" element={<Login />} />
-          </Routes>
-        </MemoryRouter>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/reset-password?token=abc']}>
+            <Routes>
+              <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/login" element={<Login />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
       </AuthProvider>
     );
     await userEvent.type(screen.getByLabelText(/^New password/), 'Strong123');

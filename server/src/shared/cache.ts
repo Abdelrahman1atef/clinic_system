@@ -34,3 +34,11 @@ export const invalidatePrefix = async (prefix: string): Promise<void> => {
     logger.warn('Cache invalidation failed', { prefix, error: (err as Error).message });
   }
 };
+
+/** The Redis key prefixes that hold a branch's calendar/availability reads (appointments + slot lists). */
+export const availabilityPrefixes = (branchId: string): [string, string] => [`appt:${branchId}:`, `slots:${branchId}:`];
+
+/** Clears every cached availability read of a branch (calendar, today, slots). Never throws. */
+export const invalidateAvailability = async (branchId: string): Promise<void> => {
+  await Promise.all(availabilityPrefixes(branchId).map((prefix) => invalidatePrefix(prefix)));
+};

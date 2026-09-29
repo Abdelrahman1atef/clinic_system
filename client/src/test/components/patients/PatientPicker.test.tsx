@@ -9,11 +9,11 @@ vi.mock('../../../api/patients', async (orig) => ({ ...(await orig<typeof import
 
 const nour = { id: 'p9', patient_number: 'P-00009', first_name: 'Nour', last_name: 'Said', phone: '+966500000009', status: 'active' } as patientsApi.Patient;
 
-const Harness = ({ onSubmit }: { onSubmit: () => void }) => {
+const Harness = ({ onSubmit, onCreateNew }: { onSubmit: () => void; onCreateNew?: (query: string) => void }) => {
   const [value, setValue] = useState<patientsApi.Patient | null>(null);
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
-      <PatientPicker label="Patient" value={value} onChange={setValue} />
+      <PatientPicker label="Patient" value={value} onChange={setValue} onCreateNew={onCreateNew} />
       <p>{`selected:${value?.id ?? 'none'}`}</p>
     </form>
   );
@@ -34,5 +34,30 @@ describe('<PatientPicker> (013 R10)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByText('selected:none')).toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toBeInTheDocument();
+  });
+
+  it('offers New patient only when onCreateNew is given, with the typed query', async () => {
+    const { unmount } = render(<Harness onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'Nour{enter}');
+    await screen.findByRole('option', { name: /Nour Said/ });
+    expect(screen.queryByRole('button', { name: 'New patient' })).toBeNull();
+    unmount();
+
+    const onCreateNew = vi.fn();
+    render(<Harness onSubmit={vi.fn()} onCreateNew={onCreateNew} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'Nour{enter}');
+    await screen.findByRole('option', { name: /Nour Said/ });
+    await userEvent.click(screen.getByRole('button', { name: 'New patient' }));
+    expect(onCreateNew).toHaveBeenCalledWith('Nour');
+  });
+
+  it('says so when nothing was found and still offers New patient', async () => {
+    vi.mocked(patientsApi.search).mockResolvedValue([]);
+    const onCreateNew = vi.fn();
+    render(<Harness onSubmit={vi.fn()} onCreateNew={onCreateNew} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'Zed{enter}');
+    expect(await screen.findByText('No patients found')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'New patient' }));
+    expect(onCreateNew).toHaveBeenCalledWith('Zed');
   });
 });

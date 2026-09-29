@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
-import { resetDb, disconnectDb } from '../setup/db';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { startAudit, waitForAudit } from '../setup/audit';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { msg } from '../setup/i18n';
 
@@ -12,6 +13,7 @@ describe('role module (FR-011, spec §6 rule 2)', () => {
     await resetDb();
     ctx = await seedOrgBranchAdmin();
     token = await loginAs(app);
+    await startAudit();
   });
   afterAll(disconnectDb);
 
@@ -45,6 +47,41 @@ describe('role module (FR-011, spec §6 rule 2)', () => {
     const removed = await request(app).delete(`/api/v1/roles/${id}`).set(bearer(token));
     expect(removed.status).toBe(200);
     expect(removed.body.message).toBe(msg('messages.role_deleted'));
+  });
+
+  it('copies the grants of another role on create (S003-3b, FR-023)', async () => {
+    const roles = (await request(app).get('/api/v1/roles').set(bearer(token))).body.data as { id: string; slug: string; permissions: { resource: string; action: string; scope: string }[] }[];
+    const key = (p: { resource: string; action: string; scope: string }) => `${p.resource}:${p.action}:${p.scope}`;
+    const assistant = roles.find((r) => r.slug === 'assistant')!;
+    const owner = roles.find((r) => r.slug === 'owner')!;
+
+    const copy = await request(app).post('/api/v1/roles').set(bearer(token)).send({ name: 'Assistant 2', slug: 'assistant_2', copy_from_role_id: assistant.id });
+    expect(copy.status).toBe(201);
+    expect(assistant.permissions.length).toBeGreaterThan(0);
+    expect((copy.body.data.permissions as typeof assistant.permissions).map(key).sort()).toEqual(assistant.permissions.map(key).sort());
+    expect(copy.body.data.is_system).toBe(false);
+
+    // Creates carry no diff (the middleware only diffs updates); the entry itself is recorded.
+    await waitForAudit({ entity_type: 'role', entity_id: copy.body.data.id, action: 'create' });
+
+    const fromOwner = await request(app).post('/api/v1/roles').set(bearer(token)).send({ name: 'Owner copy', slug: 'owner_copy', copy_from_role_id: owner.id });
+    expect(fromOwner.status).toBe(201);
+    expect(fromOwner.body.data.permissions).toHaveLength(owner.permissions.length);
+    const edited = await request(app).put(`/api/v1/roles/${fromOwner.body.data.id}`).set(bearer(token)).send({ name: 'Owner copy 2' });
+    expect(edited.status).toBe(200);
+
+    const plain = await request(app).post('/api/v1/roles').set(bearer(token)).send({ name: 'Empty', slug: 'empty_role' });
+    expect(plain.body.data.permissions).toEqual([]);
+  });
+
+  it('answers 404 for a source role of another organisation and 400 for a bad id', async () => {
+    const otherOrg = await prisma.organization.create({ data: { name: 'Other Org' } });
+    const foreign = await prisma.role.create({ data: { organization_id: otherOrg.id, name: 'Foreign', slug: 'foreign' } });
+    const res = await request(app).post('/api/v1/roles').set(bearer(token)).send({ name: 'Nope', slug: 'nope', copy_from_role_id: foreign.id });
+    expect(res.status).toBe(404);
+    expect(res.body.message).toBe(msg('errors.role_not_found'));
+    const bad = await request(app).post('/api/v1/roles').set(bearer(token)).send({ name: 'Nope', slug: 'nope', copy_from_role_id: 'x' });
+    expect(bad.status).toBe(400);
   });
 
   it('refuses to delete a system role', async () => {

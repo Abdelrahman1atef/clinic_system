@@ -116,7 +116,7 @@ server/src/
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
 server/prisma/schema.prisma          # 28 models (snake_case plural via @@map) + 32 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
-                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences)
+                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, etc.)
 server/scripts/{seed.ts,copy-locales.cjs}
 server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay, permission arrays + per-role document
                                      # ownership fixtures since 012), audit/ + auth/ + appointments/ + encounters/ + dental/ + treatment-plans/
@@ -142,7 +142,13 @@ client/src/
                                      #   (012: hidden <input type=file> + Button + drop zone — the only such input outside this folder);
                                      # topLayer.ts (013: open modals register here and toasts portal into the top one — visible above ::backdrop);
                                      # SegmentedControl (single choice, radiogroup, RTL-aware arrows), Chip (toggle/action), FileTrigger (button that
-                                     #   opens the file picker directly — the second kit file input) — 014
+                                     #   opens the file picker directly — the second kit file input) — 014;
+                                     # Toast takes an optional action button (015, e.g. *Undo*)
+  components/patients/QuickPatientDialog.tsx   # 015: register a patient inside the booking dialog (returns the new patient)
+  components/appointments/RescheduleConfirmDialog.tsx   # 015: confirm a drag-to-reschedule (cancel + linked create)
+  components/documents/useArchiveWithUndo.ts   # 015: archive with a 10 s Undo toast
+  # 015 server routes: POST /branches/:id/working-hours/copy, POST /branches/:id/holidays/copy (+ range create), GET /appointments/next-available,
+  #   POST /dental-charts/:id/teeth/status/bulk, POST /auth/reset-password now returns a session; shared/cache.ts invalidateAvailability(branchId)
   components/RequirePermission.tsx   # route guard → /dashboard when the grant is missing
   components/ErrorBoundary.tsx       # translated CrashScreen / RouteCrashScreen (router errorElement) / class ErrorBoundary (013)
   components/UnsavedChangesPrompt.tsx  # 013: Stay / Leave modal driven by useBlocker + beforeunload (visit notes, role edits)
@@ -211,5 +217,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/014-workflow-shortcuts/plan.md
+at specs/015-workflow-power-tools/plan.md
 <!-- SPECKIT END -->

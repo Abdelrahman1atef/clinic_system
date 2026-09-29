@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as c from './appointment.controller';
 import {
-  validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateReschedule, validateSlots,
+  validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
   validateUpdateAppointment,
 } from './appointment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -15,6 +15,7 @@ router.use(authenticate);
 // Spec §8 endpoints, guarded per the §20 Appointments rows (read/create/update/delete).
 router.get('/calendar', requirePermission('appointments', 'read'), validateCalendar, validateRequest, c.calendar);
 router.get('/slots', requirePermission('appointments', 'read'), validateSlots, validateRequest, c.slots);
+router.get('/next-available', requirePermission('appointments', 'read'), validateNextAvailable, validateRequest, c.nextAvailable);
 router.get('/', requirePermission('appointments', 'read'), validateListAppointments, validateRequest, c.listAppointments);
 router.post('/', requirePermission('appointments', 'create'), validateCreateAppointment, validateRequest, c.createAppointment);
 router.get('/:id', requirePermission('appointments', 'read'), validateAppointmentId, validateRequest, c.getAppointment);

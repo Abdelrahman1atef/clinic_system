@@ -107,3 +107,57 @@ describe('<ToothPanel> — one-click status', () => {
     expect(screen.getByRole('radio', { name: 'Missing' })).toBeDisabled();
   });
 });
+
+/** 015 R13/R14 — *Treat* on an untreated condition and *Plan procedure* on one tooth. */
+describe('<ToothPanel> — Treat and Plan procedure', () => {
+  beforeEach(() => {
+    vi.mocked(dentalApi.toothProcedures).mockReset().mockResolvedValue([]);
+  });
+
+  const renderWith = async (props: Partial<Parameters<typeof ToothPanel>[0]> = {}) => {
+    const { conditionFor } = await import('./fixtures');
+    const tooth = toothFor(14, {
+      conditions: [
+        conditionFor({ id: 'c-active', condition: 'caries', surfaces: ['O'], status: 'active' }),
+        conditionFor({ id: 'c-watch', condition: 'calculus', status: 'monitoring' }),
+        conditionFor({ id: 'c-done', condition: 'pulpitis', status: 'treated' }),
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <ToothPanel tooth={tooth} canWrite onUpdated={() => {}} onAddCondition={() => {}} onEditCondition={() => {}} {...props} />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByText('Conditions');
+  };
+
+  it('shows Treat only when onTreat is given, and only on untreated conditions', async () => {
+    const onTreat = vi.fn();
+    await renderWith({ onTreat });
+    const buttons = screen.getAllByRole('button', { name: 'Treat' });
+    expect(buttons).toHaveLength(2);
+    const { default: userEvent } = await import('@testing-library/user-event');
+    await userEvent.setup().click(buttons[0]);
+    expect(onTreat).toHaveBeenCalledWith(expect.objectContaining({ id: 'c-active' }));
+  });
+
+  it('shows no Treat without onTreat', async () => {
+    await renderWith();
+    expect(screen.queryByRole('button', { name: 'Treat' })).not.toBeInTheDocument();
+  });
+
+  it('shows Plan procedure only when onPlan is given', async () => {
+    const onPlan = vi.fn();
+    await renderWith({ onPlan });
+    const { default: userEvent } = await import('@testing-library/user-event');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Plan procedure' }));
+    expect(onPlan).toHaveBeenCalled();
+  });
+
+  it('hides Plan procedure without onPlan', async () => {
+    await renderWith();
+    expect(screen.queryByRole('button', { name: 'Plan procedure' })).not.toBeInTheDocument();
+  });
+});

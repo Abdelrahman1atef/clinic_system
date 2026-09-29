@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.6 (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.7 (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -394,6 +394,18 @@ erDiagram
 5. `break_start` and `break_end` must fall within `start_time` and `end_time`.
 6. Holidays override working hours for that date — no appointments can be booked on holidays.
 7. Room capacity determines how many concurrent appointments can use that room.
+8. *v1.7*: several days' working hours can be changed in one all-or-nothing request — **copy** a day's ranges to
+   other days (each target day's ranges are replaced by copies; a target marked closed becomes open; the source day
+   needs at least one open range), or **apply** an edit of one range to every range of the branch with the same
+   `start_time`, `end_time`, `break_start` and `break_end`. Every resulting day must satisfy rules 4–5 or nothing
+   changes; each created, changed or removed row is audited on its own.
+9. *v1.7*: a holiday can be entered for a date range (`date` to `end_date`, at most 31 days): one Holiday per day with
+   the same name, notes and `is_recurring`; if any day is already a holiday of the branch nothing is created and the
+   clashing dates are named. Holidays can be **copied from another branch** of the same organisation: the source's
+   holidays dated today or later plus its recurring ones, skipping dates the target already has (reported as
+   skipped). Each created holiday is audited on its own.
+10. *v1.7*: changes to working hours and holidays take effect for availability (slots, next available, calendar
+    availability — §8) immediately; availability caches for the branch are cleared on every such change.
 
 ### API Endpoints
 
@@ -415,9 +427,13 @@ DELETE /api/v1/rooms/:id                           # Soft-delete room
 
 POST   /api/v1/branches/:id/working-hours          # Set working hours
 GET    /api/v1/branches/:id/working-hours           # Get working hours
-PUT    /api/v1/working-hours/:id                    # Update working hours
+PUT    /api/v1/working-hours/:id                    # Update working hours (v1.7: optional apply_to_matching — rule 8)
+POST   /api/v1/branches/:id/working-hours/copy      # v1.7 — copy one day's ranges to other days (rule 8)
+DELETE /api/v1/working-hours/:id                    # Remove a range
 
 POST   /api/v1/branches/:id/holidays               # Add holiday
+POST   /api/v1/branches/:id/holidays/range         # v1.7 — one holiday per day from date to end_date (rule 9)
+POST   /api/v1/branches/:id/holidays/copy          # v1.7 — copy holidays from another branch (rule 9)
 GET    /api/v1/branches/:id/holidays                # List holidays
 DELETE /api/v1/holidays/:id                         # Remove holiday
 ```
@@ -529,6 +545,14 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
    palmer) and `chart_work_view` (existing / planned / both). A missing value means the screen's normal default.
    Preferences are returned with the login payload, and changes are audited like any write. They are conveniences:
    no business rule depends on them.
+10. *v1.7*: a successful password reset (valid, unused link) of an **active** account signs the user in — the
+    response is the login payload (new access + refresh token pair) — after revoking every other refresh token of
+    the account and clearing its failed-login counter and lock. For an inactive account the password is changed but
+    no session is issued. The reset is audited as an `update` of the user (no password value in `changes`) and the
+    session it opens as a `login`.
+11. *v1.7*: a custom role may be created as a copy of another role of the same organisation (`copy_from_role_id`):
+    it starts with exactly that role's permissions, each with its scope, in the same transaction; afterwards it is an
+    ordinary custom role (rule 2 does not apply to it).
 
 ### Authentication Flow
 
@@ -551,7 +575,7 @@ POST   /api/v1/auth/login                         # Login
 POST   /api/v1/auth/refresh                        # Refresh token
 POST   /api/v1/auth/logout                         # Logout (invalidate token)
 POST   /api/v1/auth/forgot-password                # Send reset email
-POST   /api/v1/auth/reset-password                 # Reset password
+POST   /api/v1/auth/reset-password                 # Reset password (v1.7: returns a session for an active account — rule 10)
 
 GET    /api/v1/users                               # List users
 POST   /api/v1/users                               # Create user
@@ -563,7 +587,7 @@ GET    /api/v1/users/me/preferences                 # v1.6 — the signed-in use
 PATCH  /api/v1/users/me/preferences                 # v1.6 — change some of them (known keys only)
 
 GET    /api/v1/roles                               # List roles
-POST   /api/v1/roles                               # Create custom role
+POST   /api/v1/roles                               # Create custom role (v1.7: optional copy_from_role_id — rule 11)
 PUT    /api/v1/roles/:id                            # Update role
 PUT    /api/v1/roles/:id/permissions                # Assign permissions
 GET    /api/v1/permissions                          # List all permissions
@@ -739,6 +763,7 @@ GET    /api/v1/patients/duplicates                   # Check for duplicates
 | notes              | Text      | Optional             |                                    |
 | status             | Enum      | waiting/contacted/booked/expired |                       |
 | priority           | Integer   | Default: 0           | Queue priority                     |
+| appointment_id     | UUID      | FK → Appointment (opt.) | *v1.7* — the appointment booked from this entry (rule 13) |
 | created_at         | Timestamp | Auto                 |                                    |
 
 ### Appointment Status State Machine
@@ -794,6 +819,23 @@ GET    /api/v1/patients/duplicates                   # Check for duplicates
 7. No-show appointments should trigger a log entry and optionally increment a patient's no-show counter.
 8. Rescheduling = cancel old + create new (linked via `rescheduled_from` reference).
 9. Waitlist entries are auto-expired after their `preferred_date` passes.
+10. *v1.7* — **next available**: the first free slot of a provider for a duration (resolved as for slots — rule 2),
+    searched day by day from a start date (never before today; today only from the current time) up to **60 days**
+    ahead, with the same rules as slots (branch hours and breaks, holidays, provider schedule, existing bookings).
+    None within the horizon is an empty answer, not an error.
+11. *v1.7* — **reschedule** (rule 8) is one transaction: the new appointment is created and the old one cancelled
+    together, or neither. The appointment being moved never conflicts with itself (it is excluded from the provider
+    and room conflict checks of the new time). `rescheduled_from` is set only by the reschedule action; a booking
+    request cannot set it. The new appointment may change date, time, provider and room; everything else is copied.
+12. *v1.7* — **calendar availability**: the calendar data carries, for every day shown, the holiday (if any), the
+    branch's open time (working hours minus breaks) and each shown provider's available time (branch open time
+    intersected with the provider's schedule; the branch open time when the provider has no schedule). The day view
+    grouped by provider shows every active provider available that day (plus any provider with appointments that
+    day); grouped by room, every active room. Clients shade what is not available and past.
+13. *v1.7* — **booking from a waitlist entry**: a booking may name a `waitlist_id`. The entry must belong to the same
+    branch and patient and be `waiting` or `contacted`, and the caller must also be allowed to update it (as for
+    `PUT /waitlist/:id`). The appointment is created and the entry set to `booked` with `appointment_id` in the same
+    transaction; any refusal leaves both unchanged. The entry change is audited on its own.
 
 ### Calendar Views
 
@@ -801,12 +843,17 @@ GET    /api/v1/patients/duplicates                   # Check for duplicates
 - **Weekly View**: 7-day view per provider.
 - **Provider View**: One provider's full schedule.
 - **Room View**: One room's booking schedule.
+- *v1.7*: unavailable time (rule 12) is shaded and cannot be booked by clicking; a scheduled or confirmed
+  appointment can be **dragged** to an available cell (another time, provider, room or — in the weekly view — day)
+  and, after a confirmation, is rescheduled (rule 11) — by users allowed to update it (a doctor limited to their own
+  appointments within their own column). The booking dialog offers *Next available* (rule 10) and, to users who may
+  create patients, registration of a new patient in place (§7 rules apply unchanged).
 
 ### API Endpoints
 
 ```
 GET    /api/v1/appointments                        # List (filterable by date, provider, status)
-POST   /api/v1/appointments                        # Book appointment
+POST   /api/v1/appointments                        # Book appointment (v1.7: optional waitlist_id — rule 13)
 GET    /api/v1/appointments/:id                     # Get appointment details
 PUT    /api/v1/appointments/:id                     # Update appointment
 DELETE /api/v1/appointments/:id                     # Cancel appointment
@@ -817,8 +864,9 @@ POST   /api/v1/appointments/:id/complete             # Complete appointment
 POST   /api/v1/appointments/:id/no-show              # Mark as no-show
 POST   /api/v1/appointments/:id/reschedule           # Reschedule
 
-GET    /api/v1/appointments/calendar                 # Calendar view data
+GET    /api/v1/appointments/calendar                 # Calendar view data (v1.7: + availability — rule 12)
 GET    /api/v1/appointments/slots                    # Available slots for a provider+date
+GET    /api/v1/appointments/next-available           # v1.7 — first free slot of a provider from a date (rule 10)
 
 POST   /api/v1/waitlist                             # Add to waitlist
 GET    /api/v1/waitlist                              # List waitlist
@@ -1080,7 +1128,8 @@ I  = Incisal
 6. The Dental Chart is a **living document** — it accumulates all historical conditions and treatments.
 7. The Odontogram UI renders the visual tooth chart using the `ToothRecord`, `ToothCondition`, and `ToothProcedure` data — *v1.2*: existing work is drawn by `ToothProcedure.kind` (cancelled procedures are not drawn), and open `PlannedProcedure`s are drawn as *planned* (§11 rule 11).
 8. *v1.2*: when a **completed** procedure of kind `extraction` is recorded on a tooth, the tooth's status becomes `missing`; of kind `implant`, it becomes `implant`. The status change is audited. Cancelling the procedure later does not revert the status (the dentist corrects it by hand), mirroring rule 5.
-9. *v1.2*: one condition can be added to several teeth of the same chart in a single request (bulk add, whole-tooth — no surfaces); each created condition is audited individually and the request is all-or-nothing.
+9. *v1.2*: one condition can be added to several teeth of the same chart in a single request (bulk add, whole-tooth — no surfaces); each created condition is audited individually and the request is all-or-nothing. *v1.7*: likewise one **status** can be set on several teeth of the same chart in a single all-or-nothing request (the patient must be active, as for one tooth); teeth already at that status are left unchanged, and each changed tooth is audited individually.
+10. *v1.7*: during an encounter in progress, a condition that is active or monitored can be **treated** from the chart: the procedure form opens pre-filled with its tooth and surfaces, a suggested `DentalProcedureKind` (caries/root caries → filling, pulpitis/pulp necrosis/periapical lesion → root_canal, calculus → scaling, retained root → extraction, otherwise none) and the condition among those the procedure resolves (rule 5). Nothing is saved until the procedure is saved.
 
 ### API Endpoints
 
@@ -1093,6 +1142,7 @@ GET    /api/v1/dental-charts/:id/teeth                # Get all teeth records
 PUT    /api/v1/teeth/:id                              # Update tooth status
 POST   /api/v1/teeth/:id/conditions                   # Add tooth condition
 POST   /api/v1/dental-charts/:id/conditions/bulk      # Add one condition to several teeth (v1.2)
+POST   /api/v1/dental-charts/:id/teeth/status/bulk    # Set one status on several teeth (v1.7, rule 9)
 PUT    /api/v1/tooth-conditions/:id                    # Update tooth condition
 
 GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure history
@@ -1125,6 +1175,7 @@ GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure his
 | accepted_at        | Timestamp | Optional             | When patient accepted              |
 | acknowledgment_method | Enum   | verbal/signed (opt.) | *v1.3* — how the patient acknowledged the plan (rule 3); set on accept |
 | acknowledgment_note | Text     | Optional             | *v1.3* — e.g. who witnessed a verbal acceptance |
+| acknowledgment_document_id | UUID | FK → Document (opt.) | *v1.7* — the signed consent form filed on a *signed* acceptance (rule 3) |
 | completed_at       | Timestamp | Optional             | When all procedures done           |
 | cancelled_at       | Timestamp | Optional             | *v1.3* — when the plan was cancelled |
 | cancel_reason      | Text      | Optional             | *v1.3* — required when cancelling  |
@@ -1198,7 +1249,7 @@ GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure his
 
 1. A Treatment Plan starts as "Draft".
 2. Moving to "Presented" records the `presented_at` timestamp. *v1.3*: requires at least one non-cancelled planned procedure.
-3. Moving to "Accepted" records the `accepted_at` timestamp and requires patient acknowledgment (verbal or signed). *v1.3*: stored as `acknowledgment_method` (+ optional `acknowledgment_note`); a signed form is uploaded through Documents (§16).
+3. Moving to "Accepted" records the `accepted_at` timestamp and requires patient acknowledgment (verbal or signed). *v1.3*: stored as `acknowledgment_method` (+ optional `acknowledgment_note`); a signed form is uploaded through Documents (§16). *v1.7*: a *signed* acceptance may name `acknowledgment_document_id` — a non-archived `consent_form` document of the same patient that the caller may see (§16 rule 8), typically uploaded from the acceptance dialog just before; it is optional. Archiving that document later does not clear the reference. On the patient profile's chart, a single selected tooth offers planning like several teeth (bulk planned procedures with one tooth).
 4. A plan moves to "In Progress" when the first planned procedure is scheduled or completed.
 5. A plan moves to "Completed" when all non-cancelled planned procedures are completed. *v1.3*: at least one must be completed — a plan whose items were all cancelled is never completed automatically.
 6. `total_estimated` is always the sum of all `PlannedProcedure.final_price`. *v1.3*: of all **non-cancelled** planned procedures; `final_price = estimated_price − discount` (0 ≤ discount ≤ estimated_price) and 0 ≤ `total_discount` ≤ `total_estimated`, so `total_final` is never negative. An explicit edit that would break the bound is refused; when cancelling items lowers `total_estimated` below a locked (rule 12) or cascaded discount, `total_discount` is reduced to `total_estimated` automatically (audited).
@@ -1221,7 +1272,7 @@ GET    /api/v1/treatment-plans                      # List treatment plans
 GET    /api/v1/treatment-plans/:id                   # Get treatment plan details
 PUT    /api/v1/treatment-plans/:id                   # Update treatment plan
 POST   /api/v1/treatment-plans/:id/present           # Present to patient
-POST   /api/v1/treatment-plans/:id/accept            # Patient accepts
+POST   /api/v1/treatment-plans/:id/accept            # Patient accepts (v1.7: optional acknowledgment_document_id — rule 3)
 POST   /api/v1/treatment-plans/:id/cancel            # Cancel plan
 
 POST   /api/v1/treatment-plans/:id/phases            # Add phase
@@ -1706,6 +1757,7 @@ GET    /api/v1/reports/outstanding                   # Outstanding balances
 11. *v1.4*: one document per file — a client may upload several files in one action with shared details, but each file is validated, stored and audited on its own, and a failed file never blocks the others.
 12. *v1.4*: documents may be uploaded for patients of any status (active, inactive, deceased) — unlike new encounters and treatment plans.
 13. *v1.4*: the file type is determined from the file's content (signature), not from its name or declared type; the stored `mime_type` is the detected type.
+14. *v1.7*: archiving needs no separate confirmation step; the client offers *Undo* (a restore — rule 10) for 10 seconds after archiving, and *Restore* on archived rows. The dental chart shows which teeth have documents: per-tooth counts of the patient's **non-archived X-ray and photo** documents tagged with that tooth, counting only documents the caller may see (rule 8) and requiring Documents Read.
 
 ### API Endpoints
 
@@ -1717,6 +1769,7 @@ GET    /api/v1/documents/:id/download                 # Download file
 PUT    /api/v1/documents/:id                          # Update metadata
 DELETE /api/v1/documents/:id                          # Archive document
 POST   /api/v1/documents/:id/restore                  # Restore an archived document (v1.4)
+GET    /api/v1/patients/:id/documents/tooth-counts   # v1.7 — per-tooth counts of visible X-rays/photos (rule 14)
 ```
 
 ---
@@ -1907,6 +1960,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | planned_procedures | (procedure_id)                              | Unique (*v1.3*) |
 | documents       | (patient_id, created_at)                       | B-Tree (*v1.4*) |
 | documents       | (encounter_id)                                 | B-Tree (*v1.4*) |
+| waitlist_entries | (appointment_id)                              | Unique (*v1.7*) |
 
 ### Migrations
 
@@ -1985,6 +2039,11 @@ migrations/
 - *v1.6*: `/users/me/preferences` is self-service — every signed-in user reads and changes their own preferences
   only (§6 rule 9); it is not a Users grant.
 - *v1.3*: for Treatment Plans, the Receptionist's (b) is a full read — no plan fields are hidden (§11 rule 16).
+- *v1.7*: the new routes use existing grants — hours copy and holiday range/copy need Branch Write; next available
+  needs Appointments Read (as slots); booking from a waitlist entry needs Appointments Create plus the Update needed
+  to change that entry; dragging reschedules through the existing reschedule (Appointments Update, (a) own for
+  doctors); bulk tooth status needs Dental Chart Write; per-tooth document counts need Documents Read; copying a
+  role's permissions needs Roles Write; the password-reset session needs no grant (public route, §6 rule 10).
 - *v1.4*: Documents — uploading needs Upload; listing, viewing and downloading need Read; editing metadata needs Read **and** Upload; archiving and restoring additionally need the caller to be the uploader or an Owner/Admin; private documents are visible only to providers and Owners/Admins (§16 rules 8–10).
 
 ---

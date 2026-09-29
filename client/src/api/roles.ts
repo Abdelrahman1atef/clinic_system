@@ -25,6 +25,8 @@ export interface CreateRoleInput {
   name: string;
   slug: string;
   description?: string;
+  /** 015: start from another role's grants. */
+  copy_from_role_id?: string;
 }
 
 export const list = async (): Promise<Role[]> => (await api.get<Role[]>('/roles')).data;

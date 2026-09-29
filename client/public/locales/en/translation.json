@@ -109,7 +109,12 @@
     "all": "All",
     "status_active": "Active",
     "status_inactive": "Inactive",
-    "status_deceased": "Deceased"
+    "status_deceased": "Deceased",
+    "new_patient": "New patient",
+    "no_results": "No patients found",
+    "quick_register_title": "Register a new patient",
+    "quick_register_submit": "Register patient",
+    "use_this_patient": "Use this patient"
   },
   "patient_profile": {
     "timeline": "Patient Timeline",
@@ -167,6 +172,11 @@
     "title": "Appointments",
     "book": "Book appointment",
     "book_title": "Book an appointment",
+    "reschedule_confirm_title": "Confirm reschedule",
+    "move_from": "Current",
+    "move_to": "New",
+    "rescheduled": "Appointment {{number}} rescheduled",
+    "drag_hint": "Drag a scheduled or confirmed appointment to an open time to reschedule it.",
     "booked": "Appointment {{number}} booked",
     "patient": "Patient",
     "provider": "Provider",
@@ -255,7 +265,10 @@
     "my_schedule": "My schedule",
     "add_to_waitlist": "Add to waitlist",
     "open_profile": "Open profile",
-    "checked_in_patient": "{{name}} is checked in"
+    "checked_in_patient": "{{name}} is checked in",
+    "next_available": "Next available",
+    "next_available_none": "No free slot in the next 60 days",
+    "holiday_column": "Holiday: {{name}}"
   },
   "users": {
     "title": "Users Management",
@@ -286,6 +299,8 @@
     "new_role_title": "Create a custom role",
     "slug": "Slug",
     "slug_hint": "Lowercase letters, numbers and underscores",
+    "copy_from": "Copy permissions from",
+    "copy_none": "Start empty",
     "description": "Description",
     "select_role": "Role",
     "system": {
@@ -366,7 +381,9 @@
   },
   "gallery": {
     "title": "Component gallery",
-    "subtitle": "Every design-system primitive in every variant — developer reference"
+    "subtitle": "Every design-system primitive in every variant — developer reference",
+    "toast_action": "Undo",
+    "toast_action_message": "Appointment moved"
   },
   "messages": {
     "user_created": "User created successfully"
@@ -482,6 +499,7 @@
     "passwords_mismatch": "The two passwords do not match",
     "reset_button": "Set new password",
     "reset_success": "Your password was reset. Sign in with your new password.",
+    "reset_signed_in": "You are signed in with your new password",
     "invalid_link": "This reset link is invalid. Request a new one from the sign-in page.",
     "session_expired": "Your session expired, please sign in again.",
     "request_new_link": "Request a new link"
@@ -503,7 +521,19 @@
     "delete_confirm": "Remove \"{{name}}\"?",
     "main_locked_hint": "This is the main branch. To change it, make another branch the main branch.",
     "managing": "Managing",
-    "section_for": "{{section}} — {{branch}}"
+    "section_for": "{{section}} — {{branch}}",
+    "edit_range": "Edit hours",
+    "apply_to_matching": "Apply to every day with this range",
+    "copy_to": "Copy to…",
+    "copy_to_hint": "Choose the days that should get {{day}}'s hours. Their current hours are replaced.",
+    "copy_action": "Copy",
+    "hours_copied": "Hours copied",
+    "holiday_to": "To (optional)",
+    "holiday_clash": "Already a holiday on: {{dates}}",
+    "copy_holidays": "Copy holidays from…",
+    "copy_holidays_from": "Copy from branch",
+    "copy_holidays_hint": "Upcoming and yearly holidays are copied; dates already recorded here are skipped.",
+    "holidays_copied": "{{created}} holidays copied, {{skipped}} already there"
   },
   "rooms": {
     "title": "Rooms",
@@ -595,7 +625,10 @@
       "contacted": "Mark contacted",
       "booked": "Mark booked",
       "expired": "Expire"
-    }
+    },
+    "book": "Book",
+    "booked_toast": "Appointment {{number}} booked from the waitlist",
+    "booked_as": "Booked · {{number}} · {{date}} {{time}}"
   },
   "schedule": {
     "title": "Schedule — {{name}}",
@@ -735,6 +768,12 @@
     "attach_document": "Attach document"
   },
   "dental": {
+    "set_status": "Set status",
+    "bulk_status_done": "{{count}} teeth set to {{status}}",
+    "treat": "Treat",
+    "plan_this_tooth": "Plan procedure",
+    "legend_docs": "X-rays / photos",
+    "docs_count": "{{count}} X-rays / photos",
     "section_title": "Dental Chart",
     "empty_title": "No dental chart yet",
     "empty_description": "A dental chart will be created automatically at the first visit.",
@@ -941,6 +980,7 @@
       "draft_hint": "A draft or new plan",
       "dialog": {
         "title": "Plan procedure for {{count}} teeth",
+        "title_one": "Plan procedure for 1 tooth",
         "plan": "Plan",
         "new_plan": "New plan...",
         "new_plan_title": "New plan title",
@@ -1020,6 +1060,10 @@
     "empty": "No treatment plans yet."
   },
   "treatment_plan": {
+    "acceptance_form_title": "Signed acceptance form {{number}}",
+    "signed_form": "Signed form",
+    "signed_file": "Signed form file (optional)",
+    "retry_accept": "Retry",
     "status": {
       "draft": "Draft",
       "presented": "Presented",
@@ -1137,6 +1181,10 @@
     }
   },
   "documents": {
+    "archived_toast": "{{name}} archived",
+    "undo": "Undo",
+    "restore": "Restore",
+    "not_available": "This document is not available.",
     "title": "Documents",
     "upload": "Upload",
     "upload_only_note": "You can upload documents but not view them.",

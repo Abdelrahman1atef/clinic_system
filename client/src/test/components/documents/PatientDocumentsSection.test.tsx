@@ -13,7 +13,7 @@ vi.mock('../../../api/encounters', async (importOriginal) => {
 });
 vi.mock('../../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/documents')>();
-  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), update: vi.fn() };
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), update: vi.fn(), archive: vi.fn(), restore: vi.fn() };
 });
 
 const noDocsUser = { ...doctorUser, roles: ['accountant'], permissions: ['patients:read'] };
@@ -157,5 +157,53 @@ describe('<PatientDocumentsSection>', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit: Old scan' })).toBeNull();
     expect(documentsApi.get).not.toHaveBeenCalled();
+  });
+
+  // ---- 015 US4 (S012-8, S012-9) — row Archive with Undo, row Restore ----------------------------------------------
+
+  it('row Archive archives at once and the toast Undo restores', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.list).mockResolvedValue({ items: [doc({ title: 'Blood panel' })], total: 1, skip: 0, take: 20 });
+    vi.mocked(documentsApi.archive).mockResolvedValue(doc({ archived_at: new Date().toISOString() }));
+    vi.mocked(documentsApi.restore).mockResolvedValue(doc());
+
+    renderPage(<PatientDocumentsSection patientId="p1" />, { user: adminUser });
+
+    await user.click(await screen.findByRole('button', { name: 'Archive: Blood panel' }));
+    expect(documentsApi.archive).toHaveBeenCalledWith('d1');
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(documentsApi.restore).toHaveBeenCalledWith('d1'));
+  });
+
+  it('an archived row offers Restore when Show archived is on', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.list).mockResolvedValue({
+      items: [doc({ title: 'Old scan', archived_at: new Date().toISOString() })],
+      total: 1,
+      skip: 0,
+      take: 20,
+    });
+    vi.mocked(documentsApi.restore).mockResolvedValue(doc({ title: 'Old scan' }));
+
+    renderPage(<PatientDocumentsSection patientId="p1" />, { user: adminUser });
+
+    expect(screen.queryByRole('button', { name: 'Archive: Old scan' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Restore: Old scan' }));
+    await waitFor(() => expect(documentsApi.restore).toHaveBeenCalledWith('d1'));
+  });
+
+  it('hides Archive and Restore from someone who neither uploaded the file nor administers', async () => {
+    vi.mocked(documentsApi.list).mockResolvedValue({
+      items: [doc({ uploaded_by: 'someone-else' }), doc({ id: 'd2', title: 'Gone', uploaded_by: 'someone-else', archived_at: new Date().toISOString() })],
+      total: 2,
+      skip: 0,
+      take: 20,
+    });
+
+    renderPage(<PatientDocumentsSection patientId="p1" />, { user: { ...doctorUser, id: 'me' } });
+
+    await screen.findByText('file.pdf');
+    expect(screen.queryByRole('button', { name: /^Archive:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Restore:/ })).toBeNull();
   });
 });

@@ -2,14 +2,17 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as authApi from '../api/auth';
+import { useAuth } from '../context/AuthContext';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import AuthLayout from '../layout/AuthLayout';
-import { Alert, Button, Input } from '../components/ui';
+import { Alert, Button, Input, useToast } from '../components/ui';
 
 /** Spec §6 reset-password: token from the emailed link, new password meeting rule 7. */
 export default function ResetPassword() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { login } = useAuth();
+  const toast = useToast();
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const [password, setPassword] = useState('');
@@ -28,8 +31,15 @@ export default function ResetPassword() {
     setMismatch(undefined);
     setLoading(true);
     try {
-      await authApi.resetPassword(token, password);
-      navigate('/login', { replace: true, state: { notice: t('auth.reset_success') } });
+      const result = await authApi.resetPassword(token, password);
+      if (result) {
+        // 015 S005-3b: the link proved the mailbox, so open the session instead of asking to sign in again.
+        login(result, result.user);
+        toast.show({ variant: 'success', message: t('auth.reset_signed_in') });
+        navigate('/dashboard', { replace: true });
+      } else {
+        navigate('/login', { replace: true, state: { notice: t('auth.reset_success') } });
+      }
     } catch (err) {
       setFromError(err);
     } finally {
