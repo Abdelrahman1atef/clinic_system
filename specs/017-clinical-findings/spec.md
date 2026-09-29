@@ -20,7 +20,7 @@ someone else. Doctors cannot edit patients (§20).
 - §7 Module 3: a patient's chronic conditions can grow from a visit finding.
 - §10 Module 6: *Add to chart* through the existing bulk condition and bulk status actions.
 - §19: the catalogue table and its indexes.
-- §20: the new `clinical_catalog` resource.
+- §20: the new `clinical_catalog` resource and the `encounters:record_findings` action.
 - §21: findings edge cases.
 - §17: every new write is audited.
 
@@ -32,8 +32,10 @@ roadmap commit).
 - The Diagnosis fields `kind`, `certainty`, `catalog_item_id`, `name_ar` and `tooth_numbers`.
 - A §9 rule that a chronic-condition finding adds to the patient's chronic conditions.
 - A §10 note on *Add to chart*.
-- The §20 rows for `clinical_catalog`, and §21 *Clinical findings* edge cases.
-- No state-machine changes. The only permission change is the new resource.
+- The §20 rows for `clinical_catalog` and `encounters:record_findings`, with the assistant's access to in-progress
+  visits of their branch.
+- §21 *Clinical findings* edge cases.
+- No state-machine changes.
 
 **Out of scope**:
 - Guided visit steps (018).
@@ -42,6 +44,21 @@ roadmap commit).
 - Billing codes and insurance claims (020 and later).
 - Importing or exporting the catalogue.
 - The prototype's autosave and its *Services / Orders* steps.
+
+## Clarifications
+
+### Session 2026-09-29
+
+- Q: Which ICD-10 edition do the seeded dental codes follow? → A: **ICD-10-CM**, whose titles are public domain, K00–K14
+  at billable level (for example K02.51, K02.52), with Arabic names written by the team.
+- Q: In which language is a recorded chronic condition added to the patient's list? → A: **Both**, as one entry
+  "English / Arabic" (for example "Type 2 diabetes mellitus / السكري من النوع الثاني"). When there is only one name,
+  that name alone.
+- Q: What does the findings search show before typing? → A: The clinic's **10 most used** active entries of the
+  chosen kind in the last 90 days.
+- Q: May assistants record symptoms and signs? → A: **Yes**. Assistants may open any **in-progress** visit of their
+  branch and add, change or remove **symptoms and signs** only. The rest of the visit is read-only for them, and
+  diagnoses and chronic conditions stay with doctors. This needs a new permission (§20 `encounters:record_findings`).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -87,8 +104,9 @@ alerts on every later visit. This works even though doctors cannot edit the pati
 **Why this priority**: symptoms and signs give the diagnosis its context. A chronic condition missing from the
 patient alerts is a safety gap.
 
-**Independent Test**: record a symptom, a sign and the chronic condition "Type 2 diabetes" on a visit. Open the
-patient profile and a new visit; the patient alerts now include the condition.
+**Independent Test**: as an assistant, record a symptom and a sign on an in-progress visit. As the doctor, record
+the chronic condition "Type 2 diabetes". Open the patient profile and a new visit; the patient alerts now include
+"Type 2 diabetes mellitus / السكري من النوع الثاني".
 
 **Acceptance Scenarios**:
 
@@ -103,6 +121,11 @@ patient profile and a new visit; the patient alerts now include the condition.
    condition is still there, and removing it is a patient-record edit, as today.
 5. **Given** a symptom or sign, **When** it is added, **Then** it has no primary/secondary role and no certainty
    (those belong to diagnoses).
+6. **Given** an assistant, **When** they open the visits list, **Then** they see the in-progress visits of their
+   branch. On one of them they can add, change and remove symptoms and signs, and see everything else read-only,
+   with no *Add diagnosis*, no chart actions and no *Complete visit*.
+7. **Given** an assistant, **When** they try to add a diagnosis or a chronic condition, or open a completed visit,
+   **Then** it is refused (the completed visit is not found, as today).
 
 ---
 
@@ -177,6 +200,8 @@ used it still shows its name.
 - **Completed or cancelled visit:** no finding can be added, changed or removed until an administrator reopens it
   (§9 rule 9, as today).
 - **Doctor limited to their own visits:** they record findings only on their own visits, as today.
+- **Assistant on a visit that becomes completed while open:** the next change is refused as for any completed visit,
+  and the page shows the visit as no longer open.
 - **Tooth numbers:** only valid stored numbers (§10: Universal 1–32 and FDI 51–85) are accepted. Duplicates are
   removed.
 - ***Add to chart* on a patient without a chart:** the chart is created as for any visit (§10 rule 1) before the
@@ -204,7 +229,7 @@ used it still shows its name.
   - whether it was seeded;
   - whether it is active.
 - **FR-002**: The catalogue MUST be seeded, for every existing and every new organisation, with:
-  - the dental chapter of ICD-10 (K00–K14, at the level clinics use for dental diagnoses);
+  - the dental chapter of **ICD-10-CM** (K00–K14, billable codes);
   - common dental symptoms, clinical signs and chronic conditions relevant to dental care (for example diabetes,
     hypertension, bleeding disorders).
 
@@ -220,7 +245,9 @@ used it still shows its name.
 - **FR-004**: Search MUST match the code prefix, any word of the English or Arabic name, and synonyms,
   case-insensitively. Arabic MUST match regardless of alef forms (أ إ آ ا), ta marbuta/ha (ة ه), alef maqsura/ya
   (ى ي) and diacritics. Search MUST be filterable by kind, return only active entries, rank code and name-start
-  matches first, and return at most 20 results.
+  matches first, and return at most 20 results. With nothing typed, it MUST return the organisation's 10 most used
+  active entries of the chosen kind, counted from findings recorded in the last 90 days, and nothing when there are
+  none.
 - **FR-005**: Administrators MUST be able to:
   - add clinic entries (all fields);
   - edit clinic entries;
@@ -231,7 +258,8 @@ used it still shows its name.
   Entries MUST NOT be deleted. A code MUST be unique within the organisation and code system.
 - **FR-006**: Reading the catalogue MUST require the new `clinical_catalog` read grant (Owner, Admin, Doctor,
   Assistant). Changing it MUST require `clinical_catalog` write (Owner, Admin). Existing organisations' system roles
-  MUST receive these default grants on upgrade.
+  MUST receive the default grants of every pair this feature adds (FR-006, FR-014a) on upgrade. Grants an
+  administrator changed before are left untouched.
 
 **Findings on a visit**
 
@@ -256,12 +284,20 @@ used it still shows its name.
   - only by users who may update the visit (a doctor on their own visits);
   - removal is a soft delete;
   - every write is audited.
+- **FR-014a**: A new permission, **record findings** on visits (`encounters:record_findings`), MUST let its holders
+  add, change and remove **symptom and sign** findings on in-progress visits. It is granted by default to Owner,
+  Admin, Doctor (own visits) and Assistant (every in-progress visit of their branch), and not to Receptionist or
+  Accountant. Assistants holding it MUST be able to open in-progress visits of their branch in the visits list and on
+  the visit page. On those visits, every other part and action stays read-only or hidden for them. Diagnosis and
+  chronic-condition findings keep requiring the visit-update permission.
 
 **Chronic conditions to the patient**
 
 - **FR-015**: Saving a chronic-condition finding MUST, in the same change, add its name to the patient's chronic
   conditions unless an equal entry is already there. "Equal" means a case-insensitive match against the finding's
-  English or Arabic name. The patient change MUST be audited as an update of the patient, with the before and after
+  English or Arabic name. The entry added is "English name / Arabic name", or the one name when only one exists.
+  "Already there" means an existing entry equal (case-insensitive, trimmed) to the English name, the Arabic name or
+  that combined form. The patient change MUST be audited as an update of the patient, with the before and after
   lists, and MUST show at once in the patient profile alerts and the visit alert banner. This MUST work for users
   who may record findings even without the patient-update grant.
 - **FR-016**: Removing or editing a chronic-condition finding MUST NOT remove or rename anything in the patient's
@@ -328,17 +364,19 @@ used it still shows its name.
   or deactivated.
 - **SC-007**: All new text exists in English and Arabic, every new route passes the §20 replay, and every write
   appears in the audit log.
+- **SC-008**: An assistant records a patient's symptom on an in-progress visit in at most 4 steps from the visits
+  list, with no doctor involvement.
 
 ## Assumptions
 
-- The ICD-10 titles used for the seed are an edition whose titles may be reused in software. The Arabic names are
-  written by the team and reviewed by the owner before release.
-- The seed covers dental use: K00–K14 plus about 20–30 common symptoms, signs and chronic conditions each. It is not
-  the full classification.
+- ICD-10-CM titles are public domain, so they can be shipped. The Arabic names are written by the team and reviewed
+  by the owner before release.
+- The seed covers dental use: ICD-10-CM K00–K14 billable codes plus about 20–30 common symptoms, signs and chronic
+  conditions each. It is not the full classification.
 - The same catalogue serves every branch of an organisation.
-- Findings keep today's permissions: doctors (own visits), administrators and owners record them. Assistants and
-  receptionists do not, as today.
-- The chronic condition is added to the patient in the recording user's interface language.
+- Diagnoses and chronic conditions keep today's permissions: doctors (own visits), administrators and owners.
+  Symptoms and signs may also be recorded by assistants (FR-014a). Receptionists and accountants record none.
 - *Add to chart* is an explicit button; nothing is added to the chart automatically.
 - Severity for *Add to chart* comes from the finding, else *moderate*.
-- When the search box is empty, it lists nothing. The user starts typing or picks a kind filter to browse.
+- "Most used" is counted per organisation over findings linked to a catalogue entry; free-text findings do not
+  count.
