@@ -118,6 +118,7 @@ server/prisma/schema.prisma          # 28 models (snake_case plural via @@map) +
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
                                      # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, etc.)
 server/scripts/{seed.ts,copy-locales.cjs}
+client/scripts/extract-side-teeth.mjs # 016: one-off generator of anatomical/toothSideShapes.ts (not shipped; `--src <dir>` for local SVGs)
 server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay, permission arrays + per-role document
                                      # ownership fixtures since 012), audit/ + auth/ + appointments/ + encounters/ + dental/ + treatment-plans/
                                      # (plans, lifecycle, state-machine, items, chart, link, timeline, amend, bulk — need Redis, REDIS_DB=1) +
@@ -167,6 +168,12 @@ client/src/
                                      # ChartSettingsDialog, DentalChartSection (patient-profile section + encounter modal; label mode + work-view in
                                      #   localStorage, region quick-select, allowPlan prop for the profile's Plan procedure dialog),
                                      # ToothNumberInput (013: tooth typed in the chart's notation, live tooth-name hint; parseToothLabel in teeth.ts)
+                                     # 016 (MVP v1.9): chartView.ts (ChartStyle/ChartViewProps/ChartSelectExtra — the contract both renderers implement),
+                                     #   ToothChart.tsx (style switch by the `chart_style` preference, React.lazy Advanced), ChartLegend.tsx, chartText.ts,
+                                     #   useToothActivation.ts (Ctrl/Cmd additive, Shift range, top-view surface), teeth.ts columnOf/bandOf/readingOrderOf/blankTeeth,
+                                     #   anatomical/ (lazy chunk: AnatomicalChart, SideTooth, layout, zones, generated toothSideShapes.ts — MIT artwork from
+                                     #   React-Advanced-Odontogram, licences in public/licenses/THIRD_PARTY_NOTICES.txt), picker/ (ToothPickerPanel — replaces a dialog's
+                                     #   body, never creates a chart, no request without dental_chart:read; PickOnChartButton; ToothPickerDialog for 017)
   components/treatment-plans/        # PlanFormDialog, PhaseDialog, PlannedProcedureDialog, AcceptPlanDialog, CancelPlanDialog, CompleteItemDialog,
                                      # PlanTeethDialog (011 US7 bulk tooth planning), EncounterPlansCard, PatientPlansSection, status.ts (badge variants,
                                      # client editPolicy/planActions mirror of the server's research R6 policy)

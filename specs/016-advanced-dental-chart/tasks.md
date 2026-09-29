@@ -327,7 +327,7 @@ causes 0 dental requests.
     `surfacesFor(n)`, and empty conditions/procedures.
   - `'deciduous'` gives 20 teeth (FDI 51–85).
   - `'mixed'` gives 52.
-- [ ] T029 [P] [US3] `client/src/test/components/dental/ToothPickerPanel.test.tsx` [FR-017–FR-023, SC-004,
+- [X] T029 [P] [US3] `client/src/test/components/dental/ToothPickerPanel.test.tsx` [FR-017–FR-023, SC-004,
   SC-008]:
   - **One-tooth mode**: clicking tooth 36 (FDI notation) calls `onConfirm([19])`.
   - **Several-teeth mode**:
@@ -346,7 +346,7 @@ causes 0 dental requests.
     relabels the badges (FDI 36 → Universal 19).
   - **Shift range in Basic**: Shift+click from 31 to 34 (FDI) on the Basic style selects 31, 32, 33, 34 (reading
     order, not the server's Universal order).
-- [ ] T030 [P] [US3] Dialog wiring tests [FR-017, FR-018, FR-023]:
+- [X] T030 [P] [US3] Dialog wiring tests [FR-017, FR-018, FR-023]:
   - `client/src/test/pages/Encounter.test.tsx` (procedure dialog): with a name typed, *Pick on chart* →
     the panel shows and the footer is hidden → click a tooth → the form returns with the tooth set, the name kept
     and `SurfacePicker` visible. *Back* keeps everything.
@@ -363,25 +363,25 @@ causes 0 dental requests.
     `status: 'present'`, `notes: null`, `dentition`, `type`, `universal_label`, `fdi`,
     `valid_surfaces: surfacesFor(n)`, `conditions: []`, `procedures: []`, `procedure_count: 0`.
   - Never sent to the API.
-- [ ] T032 [US3] `client/src/components/dental/picker/ToothPickerPanel.tsx` [R12, contracts/ui.md §5]:
+- [X] T032 [US3] `client/src/components/dental/picker/ToothPickerPanel.tsx` [R12, contracts/ui.md §5]:
   - Implement the props, layout, loading rules, dentition preset and selection rules as contracted, using
     `readingOrder` for Shift ranges.
   - Render with `<ToothChart compact …>`. Shift ranges use `readingOrderOf(teeth)` from `teeth.ts` in both styles
     (T018). The picker imports nothing from `anatomical/`.
   - Loading shows the `dental.picker.loading` skeleton.
-- [ ] T033 [P] [US3] `client/src/components/dental/picker/PickOnChartButton.tsx` and
+- [X] T033 [P] [US3] `client/src/components/dental/picker/PickOnChartButton.tsx` and
   `client/src/components/dental/picker/ToothPickerDialog.tsx` (Modal `size="lg"` wrapper) [contracts/ui.md §5].
-- [ ] T034 [US3] `client/src/components/encounters/ProcedureDialog.tsx`:
+- [X] T034 [US3] `client/src/components/encounters/ProcedureDialog.tsx`:
   - Add a `PickOnChartButton` beside `ToothNumberInput`.
   - `picking` state: the body renders `<ToothPickerPanel mode="single" value={…} teeth={teeth.length ? teeth :
     undefined} patientId patientDateOfBirth>` and the `Modal` footer is hidden.
   - On confirm, call `changeTooth(String(n))` and return to the form.
   - Add an optional `patientDateOfBirth` prop; `pages/Encounter.tsx` passes `encounter.patient.date_of_birth`
     (FR-019: unknown → adult).
-- [ ] T035 [US3] `client/src/components/treatment-plans/PlannedProcedureDialog.tsx`: the same pattern, one tooth,
+- [X] T035 [US3] `client/src/components/treatment-plans/PlannedProcedureDialog.tsx`: the same pattern, one tooth,
   with the button disabled when `contentLocked`. Pass the patient's date of birth from `pages/TreatmentPlan.tsx`
   when the plan payload carries it; otherwise omit it (adult).
-- [ ] T036 [US3] `client/src/components/documents/TeethPicker.tsx`:
+- [X] T036 [US3] `client/src/components/documents/TeethPicker.tsx`:
   - Add `patientId` and `patientDateOfBirth` props and a `PickOnChartButton`.
   - `DocumentUploadDialog.tsx` and `DocumentEditDialog.tsx` pass the new props (date of birth only where the caller
     has it) and swap their body to
@@ -427,27 +427,27 @@ Universal labels read 85 = P and 81 = T.
 
 ## Phase 7: Polish & Cross-Cutting
 
-- [ ] T040 Full suites:
+- [X] T040 Full suites:
   - `cd server && npx jest --runInBand --forceExit` (whole suite, one run).
   - `cd client && npm test && npm run lint && npm run build`.
   - `client/src/test/tokens.test.ts`, `design-system.test.ts` and `locales.test.ts` are green.
-- [ ] T041 Bundle check [FR-027]:
+- [X] T041 Bundle check [FR-027]:
   - The build emits a separate chunk containing `AnatomicalChart` + `toothSideShapes`.
   - The main or profile chunk does not contain the artwork strings (grep a unique path fragment from
     `toothSideShapes.ts` in `dist/assets/*.js`).
   - Compare with T001's chunk list.
-- [ ] T042 Performance [SC-006]: with a 52-tooth mixed chart in the dev build, React Profiler shows a tooth click
+- [ ] T042 (owner, manual — recorded as M25 in docs/status-report.md; not measured by the agent) Performance [SC-006]: with a 52-tooth mixed chart in the dev build, React Profiler shows a tooth click
   commit under 100 ms, and Advanced appears within 1 s of switching. Note the numbers in the status report.
-- [ ] T043 Quickstart walk, `specs/016-advanced-dental-chart/quickstart.md` steps 1–12 in English and Arabic (owner,
+- [ ] T043 (owner, manual — M25) Quickstart walk, `specs/016-advanced-dental-chart/quickstart.md` steps 1–12 in English and Arabic (owner,
   manual). Record the outcome in `docs/status-report.md`.
-- [ ] T044 Docs:
+- [X] T044 Docs:
   - `phases.md`: tick the Phase 3 016 item with a summary.
   - `docs/status-report.md`: what was built, what the agent verified, and the owner's manual checks.
   - `specs/README.md`: mark 016 ✅ implemented.
   - `CLAUDE.md` structure: `chartView.ts`, `ToothChart.tsx`, `ChartLegend.tsx`, `chartText.ts`,
     `useToothActivation.ts`, `anatomical/`, `picker/`, `client/scripts/extract-side-teeth.mjs`, `public/licenses/`,
     and the preference key list.
-- [ ] T045 Finish per CLAUDE.md: commit, `git merge --no-ff` into `master`, and push `master` and
+- [X] T045 Finish per CLAUDE.md: commit, `git merge --no-ff` into `master`, and push `master` and
   `016-advanced-dental-chart`. **Only as the last step of an owner-started `/speckit-implement`.**
 
 ---

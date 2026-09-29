@@ -417,6 +417,7 @@ export default function PatientProfile() {
           onClose={() => setUploadFiles(null)}
           onUploaded={bumpDocuments}
           patientId={patient.id}
+          patientDateOfBirth={patient.date_of_birth}
         />
       )}
 
