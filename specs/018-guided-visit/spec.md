@@ -38,6 +38,18 @@ commit).
 - Enforcing a step order (steps are guidance, not a wizard).
 - Changes to how each section saves (explicit saves stay as today, §9 rule 10).
 
+## Clarifications
+
+### Session 2026-09-29
+
+- Q: How is the embedded chart shown in the visit? → A: **Always open** in the *Chart* step. There is no
+  collapse.
+- Q: When does the *Chart* step get its tick? → A: When a condition or tooth procedure is recorded in this visit,
+  **or** when the dentist presses *Mark chart reviewed* (for a check-up with nothing new). The reviewed mark lasts
+  for the page session only and is not stored.
+- Q: Where does the follow-up live? → A: **In *Summary***. The follow-up card (needed, date, notes, *Book
+  follow-up*) moves from the side column into the *Summary* step, next to *Complete visit*.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See the visit as steps and jump between them (Priority: P1)
@@ -181,7 +193,7 @@ complaint, the procedure and the total, and warns "No diagnosis recorded". Compl
   |---|---|
   | *Complaint* | A saved chief complaint or saved clinical notes exist |
   | *Findings* | At least one finding exists |
-  | *Chart* | At least one tooth condition was linked to this visit, or a procedure of this visit has a tooth |
+  | *Chart* | At least one tooth condition was linked to this visit, a procedure of this visit has a tooth, or the user pressed *Mark chart reviewed* on this page (session only, not stored) |
   | *Procedures* | At least one non-cancelled procedure exists |
   | *Plan* | A plan was created from this visit, or a planned procedure was recorded in this visit |
   | *Summary* | The visit is completed |
@@ -192,8 +204,9 @@ complaint, the procedure and the total, and warns "No diagnosis recorded". Compl
 
 **Chart inside the visit**
 
-- **FR-007**: The dental chart MUST be shown inline in the *Chart* step, for users who may read it, in the user's
-  chart style, with all its current behaviour. The separate chart window and its header button are removed; the
+- **FR-007**: The dental chart MUST be shown inline and always open in the *Chart* step, for users who may read
+  it, in the user's chart style, with all its current behaviour. On an open visit, the step offers *Mark chart
+  reviewed* (FR-005). The separate chart window and its header button are removed; the
   header button scrolls to the *Chart* step instead.
 - **FR-008**: On an open visit, *Treat* on a condition MUST open the procedure form pre-filled (015) without closing
   anything first. Chart conditions added during the visit MUST be linked to the visit, as today.
@@ -212,7 +225,8 @@ complaint, the procedure and the total, and warns "No diagnosis recorded". Compl
   - procedures with teeth, and the visit total;
   - plans created or advanced in this visit;
   - documents linked to the visit;
-  - the follow-up.
+  - the follow-up, as the editable follow-up card (needed, date, date shortcuts, notes, *Save*, *Book follow-up*),
+    moved here from the side column with its current behaviour.
 
   Each part links back to its step.
 - **FR-013**: The summary MUST show soft warnings (never blocking) for:
@@ -260,7 +274,7 @@ No new data. The visit's steps and summary are derived from what the page alread
 ## Assumptions
 
 - The six steps and their order follow the prototype and MVP §9's flow. Documents belong to the *Chart* step (X-rays
-  are read with the chart), and the follow-up belongs to *Summary*.
+  are read with the chart), and the follow-up belongs to *Summary* (clarified).
 - The chart in the visit uses the same component and preferences as the patient profile; its style is the user's
   (016).
 - "Chart conditions added in this visit" are the conditions whose visit link is this visit.
