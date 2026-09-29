@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.11 (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.12 (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -1294,6 +1294,103 @@ PUT    /api/v1/tooth-conditions/:id                    # Update tooth condition
 GET    /api/v1/teeth/:id/procedures                    # Get tooth procedure history
 ```
 
+### Periodontal Charting (*v1.12*)
+
+A periodontal exam records pocket depths and related findings for the **permanent** teeth of one patient on one
+date. Exams are kept as a dated history and compared over time. They are independent of `ToothCondition`: no
+condition is created from an exam.
+
+#### PerioExam
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          |                                    |
+| patient_id         | UUID      | FK → Patient         |                                    |
+| encounter_id       | UUID      | FK → Encounter (opt.) | Visit it was recorded in (same patient, not cancelled) |
+| examiner_id        | UUID      | FK → User            | The examining provider             |
+| exam_date          | Date      | Required, default today |                                 |
+| status             | Enum      | draft/completed      | See §18                            |
+| notes              | Text      | Optional             |                                    |
+| summary            | JSON      | Set on completion    | Snapshot of rule P6's figures      |
+| completed_at / completed_by | Timestamp / UUID | Set on completion |                        |
+| was_completed      | Boolean   | Default false        | True once ever completed (blocks deletion) |
+| deleted_at         | Timestamp | Optional             | Soft delete (never-completed drafts only) |
+| created_at / updated_at | Timestamp | Auto          |                                    |
+
+#### PerioToothReading
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| perio_exam_id      | UUID      | FK → PerioExam       |                                    |
+| tooth_number       | Integer   | 1–32 (Universal); unique per exam | Permanent teeth only    |
+| skipped            | Boolean   | Default false        | Not examined (missing, not erupted…) |
+| mobility           | SmallInt  | Optional, 0–3        |                                    |
+| furcation_b / furcation_l / furcation_m / furcation_d | SmallInt | Optional, 0–3; only entrances of rule P3 | Furcation grade per entrance |
+| notes              | Text      | Optional             |                                    |
+| updated_at         | Timestamp | Auto                 |                                    |
+
+#### PerioSite
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| tooth_reading_id   | UUID      | FK → PerioToothReading |                                  |
+| site               | Enum      | mb/b/db/ml/l/dl; unique per tooth reading | Mesio-buccal … disto-lingual (lingual = palatal on upper teeth) |
+| probing_depth      | SmallInt  | Optional, 0–15 mm    |                                    |
+| gingival_margin    | SmallInt  | Optional, −5 to +10 mm | Positive = recession (margin apical to the CEJ) |
+| bleeding           | Boolean   | Default false        | Bleeding on probing                |
+| suppuration        | Boolean   | Default false        |                                    |
+
+#### Rules
+
+- **P1**: an exam covers the 32 permanent teeth. It starts with teeth that are `missing` on the patient's chart
+  skipped, or with none skipped when there is no chart; no chart is created. Any tooth may be skipped or
+  un-skipped. Implants are measured like teeth, with no furcation.
+- **P2**: clinical attachment level = probing depth + gingival margin, computed per site where both exist. It is
+  never stored.
+- **P3**: furcation entrances are:
+
+  | Tooth | Entrances |
+  |---|---|
+  | Upper molars | B, M, D (mesio- and disto-palatal) |
+  | Lower molars | B, L |
+  | Upper first premolars | M, D |
+
+  Other teeth and entrances are refused.
+- **P4**: a tooth and its six sites are saved together, in one audited write, when entry moves past the tooth. The
+  last write wins per tooth.
+- **P5**: entry follows the probing order: upper buccal from patient-right to patient-left, upper palatal back,
+  lower lingual from patient-left to patient-right, lower buccal back. Skipped teeth are passed over.
+- **P6** — **Summary** over measured sites:
+  - bleeding on probing %;
+  - mean probing depth and mean attachment level;
+  - sites with probing depth ≥ 4 mm and ≥ 6 mm;
+  - teeth with mobility ≥ 1;
+  - teeth with any furcation ≥ 1;
+  - teeth measured.
+- **P7**: completing an exam fixes its summary, sets `completed_at`/`completed_by`/`was_completed` and makes it
+  read-only. It then appears in the patient timeline (§7) for Perio Chart readers. Only drafts that were never
+  completed can be deleted (soft).
+- **P8**: Owner/Admin (Perio Chart *Reopen*) may reopen a completed exam to draft. The reopen is audited, with the
+  previous summary in the audit entry, and completing again fixes a new summary.
+- **P9**: two exams of the same patient can be compared per site. The probing-depth change is shown, and changes of
+  ≥ 2 mm are flagged worse or better. Attachment-level changes are shown but not flagged.
+
+#### API Endpoints
+
+```
+GET    /api/v1/patients/:id/perio-exams               # List a patient's exams (summary figures)
+POST   /api/v1/patients/:id/perio-exams               # Start a draft (encounter_id?, exam_date?, examiner_id?)
+GET    /api/v1/perio-exams/:id                        # Exam with teeth, sites, computed values
+PUT    /api/v1/perio-exams/:id                        # Update draft header (date, examiner, notes, encounter link)
+PUT    /api/v1/perio-exams/:id/teeth/:toothNumber     # Save one tooth + its six sites (rule P4)
+POST   /api/v1/perio-exams/:id/complete               # Draft → completed (rule P7)
+POST   /api/v1/perio-exams/:id/reopen                 # Completed → draft (rule P8)
+DELETE /api/v1/perio-exams/:id                        # Soft-delete a never-completed draft
+```
+
 ---
 
 ## 11. Module 7 — Treatment Plans
@@ -2058,6 +2155,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 |                | *v1.5*: Scheduled -> Checked-in (unconfirmed arrival)          |
 |                | Any (pre-complete) -> Cancelled / No-show                     |
 | Encounter      | In-progress -> Completed -> (Cancelled)                        |
+| Periodontal Exam | Draft -> Completed -> (Draft, Owner/Admin reopen) (*v1.12*)  |
 | Treatment Plan | Draft -> Presented -> Accepted -> In Progress -> Completed    |
 |                | Any -> Cancelled                                               |
 |                | *v1.3*: Completed -> In Progress (correction only, §11 rule 15) |
@@ -2111,6 +2209,10 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | clinical_catalog_items | (organization_id, kind, is_active)       | B-Tree (*v1.10*) |
 | clinical_catalog_items | (search_text)                            | GIN trigram (*v1.10*) |
 | diagnoses       | (catalog_item_id, created_at)                  | B-Tree (*v1.10*) |
+| perio_exams     | (patient_id, exam_date)                        | B-Tree (*v1.12*) |
+| perio_exams     | (encounter_id)                                 | B-Tree (*v1.12*) |
+| perio_tooth_readings | (perio_exam_id, tooth_number)             | Unique (*v1.12*) |
+| perio_sites     | (tooth_reading_id, site)                       | Unique (*v1.12*) |
 
 ### Migrations
 
@@ -2164,6 +2266,9 @@ migrations/
 | Encounters        | Record findings | ✅ | ✅    | ✅ (a)  | ✅ (d)     | ❌            | ❌          |
 | Clinical Catalog  | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Clinical Catalog  | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Perio Chart       | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
+| Perio Chart       | Write  | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
+| Perio Chart       | Reopen | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Dental Chart      | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Dental Chart      | Write  | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
 | Treatment Plans   | Read   | ✅     | ✅     | ✅      | ✅         | ✅ (b)        | ✅          |
@@ -2190,6 +2295,7 @@ migrations/
 - (b) = Limited view (summary only, not detailed financial data)
 - (c) = Financial reports only
 - (d) = *v1.10*: in-progress encounters of the user's branch, symptoms and signs only (§9 rule 14)
+- *v1.12*: Perio Chart — listing, viewing and comparing exams need Read; starting, saving teeth, completing and deleting drafts need Write; reopening a completed exam needs Reopen. Existing organisations' system roles receive the defaults once, on upgrade.
 - *v1.10*: Encounters *Record findings* writes symptom and sign findings; diagnosis and chronic-condition findings
   still need Encounters Update. The catalogue search needs Clinical Catalog Read; adding, editing, deactivating and
   reactivating entries need Clinical Catalog Write. *Add to chart* uses Dental Chart Write (§10 rule 13). Existing
@@ -2261,6 +2367,19 @@ migrations/
 | 5 | *Add to chart* with teeth missing from the chart | Nothing recorded; the missing teeth are named |
 | 6 | Assistant opens a completed or cancelled encounter | Not found (outside their reach) |
 | 7 | Assistant adds a diagnosis or chronic condition | Refused (needs Encounters Update) |
+
+### Periodontal Charting (*v1.12*)
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Patient without a dental chart | All 32 permanent teeth present; nothing skipped; no chart created |
+| 2 | Missing tooth on the chart that is actually present | User un-skips it |
+| 3 | Furcation on a tooth or entrance without one | Refused |
+| 4 | Value out of range (depth 0–15, margin −5…+10, grades 0–3) | Refused; shown on the site |
+| 5 | Partly measured exam completed | Allowed; the summary counts measured sites only |
+| 6 | Delete a completed or reopened exam | Refused |
+| 7 | Encounter link to another patient's or a cancelled encounter | Refused |
+| 8 | Compare with an exam that skipped a tooth | No change shown for that tooth |
 
 ### Treatment Plan
 
@@ -2357,6 +2476,7 @@ The following end-to-end workflow must work without errors:
 | Advanced Marketing      | Automation engine, funnels, omnichannel, AI marketing, loyalty, referrals |
 | Advanced Technology     | Patient mobile app, doctor mobile app, AI diagnosis, telemedicine, voice docs, BI |
 | Complex Inventory       | Full inventory/procurement management              |
+| Advanced Periodontics  | *v1.12*: plaque and gingival indices, keratinised gingiva, 2017 AAP/EFP staging and grading, peri-implant indices (periodontal charting itself is in scope, §10) |
 
 ### Architecture Must Not Block
 
@@ -2455,6 +2575,7 @@ Even though these are excluded from MVP, the architecture must support future ad
 | Dental chart Advanced style + *Pick on chart* (*v1.9*, feature 016) | P1 |
 | Clinical findings catalogue + finding kinds (*v1.10*, feature 017) | P1 |
 | Guided visit — steps, inline chart, summary (*v1.11*, feature 018) | P1 |
+| Periodontal charting — exams, graph, compare (*v1.12*, feature 019) | P1 |
 
 ---
 
