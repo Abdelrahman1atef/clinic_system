@@ -40,6 +40,20 @@ The prototype itself is a reference for the look only. Its code is not reused.
 - Changing the surface picker drawn inside dialogs, which stays the top-down crown in both styles.
 - Anything from the prototype's diagnosis screen, which 017 and 018 cover.
 
+## Clarifications
+
+### Session 2026-09-29
+
+- Q: When a dialog needs one tooth, should one click on the chart pick it and return to the form? → A: Yes.
+  One click chooses the tooth and returns (2 steps). A wrong pick is corrected by picking again.
+- Q: What does clicking one surface of a tooth's top view on the Advanced chart do? → A: It selects the tooth and
+  pre-fills that surface in the next *Add condition*. Nothing is saved until the condition is saved.
+- Q: Which chart style does *Pick on chart* use? → A: The user's own chart style (the same preference as the
+  patient chart).
+- Q: May the side-view artwork, which is MIT-licensed and described by its author as traced from dental-anatomy
+  textbook figures, be shipped? → A: Yes, ported with attribution. The MIT licence text is shipped in the
+  application's third-party notices, and the provenance is recorded in the plan's research.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See the mouth as teeth with roots (Priority: P1)
@@ -332,7 +346,8 @@ three notations.
 - **FR-025**: All new text MUST exist in English and Arabic. Every new control MUST use design tokens and mirror in
   Arabic, except the tooth drawing itself (FR-005).
 - **FR-026**: The application MUST ship the licence notices of the third-party tooth artwork it contains: the
-  existing *Basic* crowns and the new side-view artwork.
+  existing *Basic* crowns and the new side-view artwork, which the owner accepted with attribution (Clarifications
+  2026-09-29). The notices name the source project, its copyright holder and the full MIT licence text.
 - **FR-027**: Users of the *Basic* style MUST NOT download or wait for the *Advanced* artwork. Switching to
   *Advanced* MUST show a placeholder until the drawing appears.
 
@@ -379,8 +394,5 @@ three notations.
 - Colours, severity precedence and which conditions count as open are the *Basic* chart's rules. The *Advanced*
   style adds shapes, not new meanings.
 - The chart in a visit and the chart on the profile share the one preference.
-- In one-tooth mode, one click chooses the tooth and returns. In several-teeth mode the user confirms with *Use
-  selection*.
-- A surface clicked on the top view is only a starting choice for *Add condition*. It is not saved unless the user
-  saves the condition.
+- In several-teeth mode the user confirms with *Use selection*. One-tooth mode returns on click (Clarifications).
 - The dialogs' surface picker keeps its current top-down crown drawing in both styles.

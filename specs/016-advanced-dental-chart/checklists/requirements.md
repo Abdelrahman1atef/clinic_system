@@ -34,8 +34,5 @@
 - Validation pass 1 (2026-09-29): all items pass. The spec names project conventions the constitution requires
   every spec to state (design tokens, EN/AR, §20 grants, §10 stored tooth numbers). It names no framework,
   library, endpoint or file.
-- Decisions left to `/speckit-clarify` as defaults recorded in *Assumptions*:
-  - one-click pick in one-tooth mode
-  - the surface-click pre-fill
-  - impacted teeth drawn below the gum line
-  - acceptance of the artwork's provenance
+- Clarify session 2026-09-29: four decisions are integrated (one-click pick, surface pre-fill, the picker uses
+  the user's style, artwork accepted with attribution). Checklist unchanged: 16/16 → 16/16.
