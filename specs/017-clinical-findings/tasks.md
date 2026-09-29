@@ -250,7 +250,8 @@ alerts on the profile and the next visit show the bilingual entry.
   - one audit entry `update patient` with before/after lists and description `finding:<id>`, and none when skipped;
   - `invalidatePatient` is called (the patient cache key is gone);
   - editing or deleting the finding leaves the patient list unchanged;
-  - atomic: a forced failure after the append rolls both back.
+  - atomic: a forced failure after the append rolls both back;
+  - an archived (inactive) patient's open visit still appends (spec edge case).
 - [ ] T018 [P] [US2] `server/tests/encounters/assistant-findings.test.ts` [FR-014a, R3]:
   - **Visibility**:
     - an assistant lists `GET /encounters` and sees in-progress visits of their branch only (not completed, not other branches);
