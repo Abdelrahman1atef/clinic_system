@@ -42,6 +42,20 @@ embedded.
 - Printing or exporting the perio chart.
 - Automatic treatment plans from perio findings.
 
+## Clarifications
+
+### Session 2026-09-29
+
+- Q: How is the gingival margin signed? → A: **Recession positive**. A margin apical to the cemento-enamel junction
+  is positive; a margin coronal to it (swelling or overgrowth) is negative. Clinical attachment level = probing
+  depth + gingival margin.
+- Q: Who may type values into an exam? → A: **Owner, Admin, Doctor and Assistant**. The assistant types while the
+  dentist probes.
+- Q: How are depths of 10 mm or more typed? → A: **A prefix key**: `+` then a digit gives 10 plus that digit (`+2` =
+  12, up to `+5` = 15). A single digit stays one keystroke.
+- Q: Can a completed exam be corrected? → A: **Owner or Admin reopen it to draft** (audited), as with visits. It is
+  corrected and completed again, which fixes a new summary.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Record a periodontal exam quickly with the keyboard (Priority: P1)
@@ -73,6 +87,8 @@ value is saved.
    cursor moves to the next site in the probing order, including across teeth and from one side to the other.
 3. **Given** a site just entered, **When** the user presses the bleeding key or the pus key, **Then** that site is
    marked (pressed again, unmarked), and the cursor does not move.
+3a. **Given** the cursor on a site, **When** the user types `+` then `2`, **Then** 12 mm is stored and the cursor
+   advances.
 4. **Given** a tooth, **When** the user types its mobility (0–3) or a furcation grade (0–3) on an entrance that
    tooth has, **Then** it is stored. Furcation is only offered on multi-rooted teeth, at their entrances.
 5. **Given** the user moves past a tooth, **When** its values changed, **Then** the tooth is saved. A failed save
@@ -137,6 +153,9 @@ mm are flagged "worse", sites that improved by ≥ 2 mm "better", and the summar
 1. **Given** a draft exam, **When** the user completes it, **Then** it becomes completed with its summary fixed.
    The patient timeline shows it, and it can no longer be edited.
 2. **Given** a draft exam, **When** the user deletes it, **Then** it disappears. A completed exam cannot be deleted.
+2a. **Given** a completed exam and an Owner or Admin, **When** they choose *Reopen*, **Then** it returns to draft,
+   the reopen is audited, and after correction *Complete* fixes a new summary. Doctors and assistants are not
+   offered *Reopen*.
 3. **Given** two completed exams, **When** the user opens *Compare*, **Then** each site shows the depth change,
    changes of ≥ 2 mm are flagged worse or better, and both summaries with their differences are shown.
 4. **Given** a new draft and a previous completed exam, **When** entering, **Then** the previous depths are shown
@@ -162,7 +181,8 @@ mm are flagged "worse", sites that improved by ≥ 2 mm "better", and the summar
   changed a tooth since it was loaded.
 - **Exam linked to a visit:** the link is optional. Linking requires the visit to be of the same patient and not
   cancelled.
-- **Completed exam needs a correction:** see Clarifications.
+- **Completed exam needs a correction:** an Owner or Admin reopens it to draft, it is corrected and completed
+  again. Other users see *Reopen* nowhere.
 - **Previous exam for comparison has skipped teeth:** those teeth show no change.
 - **Keyboard focus leaves the grid** (dialog, another tab): nothing is lost, because each tooth was saved on leaving
   it.
@@ -195,13 +215,14 @@ mm are flagged "worse", sites that improved by ≥ 2 mm "better", and the summar
 - **FR-004**: Per site — mesio-buccal, buccal, disto-buccal, mesio-lingual/palatal, lingual/palatal,
   disto-lingual/palatal — the exam MUST record:
   - probing depth, whole mm 0–15;
-  - gingival margin, whole mm, signed per the clarified convention;
+  - gingival margin, whole mm from −5 to +10, where positive means recession (margin apical to the
+    cemento-enamel junction);
   - bleeding on probing, yes/no;
   - suppuration, yes/no.
 
   Each value is optional until entered.
-- **FR-005**: The clinical attachment level MUST be computed per site from probing depth and gingival margin, and
-  never stored or typed.
+- **FR-005**: The clinical attachment level MUST be computed per site as probing depth + gingival margin, and never
+  stored or typed. It is shown only where both values are entered.
 - **FR-006**: Each tooth's values MUST be saved when the user moves past the tooth or leaves the screen, all sites
   of a tooth in one change. A refused or failed save MUST be shown on the tooth and MUST NOT lose the typed values.
 
@@ -215,7 +236,7 @@ mm are flagged "worse", sites that improved by ≥ 2 mm "better", and the summar
   - arrow keys move freely;
   - mobility and furcation can be entered per tooth.
 
-  Arabic-Indic digits MUST be accepted. Two-digit depths are entered per the clarified method.
+  Arabic-Indic digits MUST be accepted. Depths from 10 to 15 mm are entered as `+` followed by one digit 0–5.
 - **FR-008**: On a new draft, the previous completed exam's depths MUST be shown faintly as a reference at each
   site.
 
@@ -242,7 +263,10 @@ mm are flagged "worse", sites that improved by ≥ 2 mm "better", and the summar
 
 - **FR-011**: A draft MUST be completable by users with perio write access. Completing fixes the summary, records
   who completed it and when, and makes the exam read-only.
-- **FR-012**: A draft MAY be deleted (soft) by users with perio write access. A completed exam MUST NOT be deleted.
+- **FR-012**: A draft that was never completed MAY be deleted (soft) by users with perio write access. A completed
+  or reopened exam MUST NOT be deleted.
+- **FR-012a**: Owner and Admin (the new `perio_chart:reopen` permission) MAY reopen a completed exam to draft. The
+  reopen is audited, the previous summary is kept in the audit trail, and completing again fixes a new summary.
 - **FR-013**: Completed exams MUST appear in the patient timeline with their date and key figures (bleeding %,
   sites ≥ 4 mm), for users with perio read access.
 
@@ -258,7 +282,8 @@ mm are flagged "worse", sites that improved by ≥ 2 mm "better", and the summar
 
 - **FR-015**: A new permission resource `perio_chart` MUST govern the feature:
   - **read**: Owner, Admin, Doctor, Assistant;
-  - **write**: per the clarified decision.
+  - **write**: Owner, Admin, Doctor, Assistant;
+  - **reopen**: Owner, Admin.
 
   Existing organisations' system roles MUST receive the defaults on upgrade. Every write MUST be audited, including
   each tooth save with the changed values.

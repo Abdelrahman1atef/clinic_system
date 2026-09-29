@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Validation pass 1 (2026-09-29): all items pass, except that four decisions are left to `/speckit-clarify` (FR-004 gum-margin sign, FR-007 two-digit entry, FR-015 write roles, the completed-exam correction edge case). They are referenced, not marked [NEEDS CLARIFICATION].
+- Validation pass 1 (2026-09-29): all items pass. The clarify session resolved the four decisions (gum-margin sign, `+` prefix, write roles, Owner/Admin reopen).
