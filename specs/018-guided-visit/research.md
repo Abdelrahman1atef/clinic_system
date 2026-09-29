@@ -58,6 +58,11 @@ there is *Mark chart reviewed*, and the follow-up lives in *Summary*. MVP spec *
     selection (013 B010-2).
   - `onTeethChange?: (teeth: Tooth[]) => void` — called after every load or refresh, so the page can compute the
     *Chart* tick and the summary's "conditions added in this visit".
+  - `onPlanChange?: () => void` — called after `PlanTeethDialog` saves. The page bumps `plansVersion`, so the *Plan*
+    card and tick update.
+  - `PlanTeethDialog` gains an optional `encounterId`, passed from `DentalChartSection`'s `encounterId`. A plan it
+    **creates** from a visit then carries `encounter_id`, as `PlanFormDialog` already does from the visit. This meets
+    the spec edge case "Plan created from the chart: the *Plan* step ticks".
 - **The visit page**:
   - It passes `allowPlan={isOpen && can('treatment_plans','write')}`.
   - Its `onTreat` no longer closes anything.

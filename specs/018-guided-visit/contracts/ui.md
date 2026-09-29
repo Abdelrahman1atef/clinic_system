@@ -58,7 +58,10 @@ It uses `rootMargin: -${topOffset}px 0px -60% 0px`, and returns `ids[0]` when `I
 ```ts
 refreshKey?: number                          // change → refreshTeeth() (selection kept)
 onTeethChange?: (teeth: Tooth[]) => void     // after each load/refresh
+onPlanChange?: () => void                    // after PlanTeethDialog saves (page reloads plans)
 ```
+
+`PlanTeethDialog` gains an optional `encounterId?: string`, passed as `encounter_id` when it creates a new plan.
 
 These are optional; the patient profile does not pass them.
 
