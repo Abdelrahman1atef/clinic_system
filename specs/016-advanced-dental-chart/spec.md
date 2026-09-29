@@ -207,10 +207,11 @@ three notations.
   chart.
 - **Retained root:** the crown is drawn as a faint ghost and the root stump solid. Crown work recorded on the same
   tooth is still drawn, so the dentist sees the inconsistency.
-- **Impacted or unerupted tooth:** it is drawn with a dashed outline, set lower than its neighbours (below the gum
-  line), so it reads as not in the arch.
-- **Bridge across a missing tooth:** the connector joins neighbouring teeth of the same arch that carry bridge work.
-  It never crosses the midline gap or joins an upper tooth to a lower one.
+- **Impacted or unerupted tooth:** it is drawn with a dashed outline, moved toward the root side (up for upper
+  teeth, down for lower teeth, below the gum line), so it reads as not in the arch.
+- **Bridge across a missing tooth:** the connector joins neighbouring teeth of the same arch and dentition that
+  carry bridge work, as on the Basic chart. That includes across the midline (for example 11–21). It never joins an
+  upper tooth to a lower one, or a permanent tooth to a primary one.
 - **Narrow windows (tablet, visit side panel):** the chart keeps a legible tooth width and scrolls sideways inside
   its card. The page itself never scrolls sideways.
 - **Unknown or removed preference value:** the chart falls back to *Basic*.
@@ -292,7 +293,7 @@ three notations.
 - **FR-011**: The tooth statuses MUST be drawn as follows:
   - missing: a faint ghost with a cross;
   - implant: per FR-009;
-  - impacted or unerupted: a dashed outline set below the gum line.
+  - impacted or unerupted: a dashed outline moved toward the root side, below the gum line.
 - **FR-012**: Planned work MUST use the same shapes as existing work, drawn dashed in the planned colour. The
   Existing / Planned / Both view MUST apply as on the *Basic* style, and planned work MUST be shown only to users
   who may read treatment plans.
@@ -320,12 +321,13 @@ three notations.
     tooth;
   - next to the teeth field of the document upload and edit dialogs, choosing several teeth.
 
-  It is shown whenever that field is shown and enabled.
+  The button is shown with the field and is enabled exactly when the field is enabled.
 - **FR-018**: *Pick on chart* MUST show the chart inside the same dialog, in the user's chart style and notation,
   and MUST return to the form with every entered value kept. *Back* returns without change.
 - **FR-019**: When the user may read the patient's chart and it exists, the picker MUST show the patient's teeth
   with their current state. Otherwise it MUST show a plain dentition and MUST NOT request chart data or create a
-  chart (§21). The plain dentition is adult or child from the patient's age (§10 rule 2).
+  chart (§21). The plain dentition is adult or child from the patient's age (§10 rule 2), and adult when the age
+  is unknown.
 - **FR-020**: The picker MUST offer:
   - a *Permanent / Primary / Mixed* switch, preset from the patient's chart or age;
   - the notation switch;

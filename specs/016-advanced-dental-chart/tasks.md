@@ -81,6 +81,8 @@ Every story depends on this phase.
   - `mesialSign` is ±1;
   - each deciduous FDI resolves to `primary` art or is listed as a fallback;
   - `SIDE_SOURCE.license === 'MIT'`.
+  - `client/public/licenses/THIRD_PARTY_NOTICES.txt` (read with `fs`) names both `react-odontogram` and
+    `React-Advanced-Odontogram`, and contains `MIT License` twice (FR-026, after T005).
 - [ ] T005 [P] Licence notices [R14, FR-026]:
   - Create `client/public/licenses/THIRD_PARTY_NOTICES.txt` with the full MIT texts of react-odontogram 0.6.0
     (© Pratik Sharma / biomathcode, used by `toothShapes.ts`) and React-Advanced-Odontogram (© 2026 Zoltán Dul, used
@@ -190,6 +192,7 @@ and the choice persists.
   - Planned: a planned `crown` → `[data-planned="cap"]`; a planned `implant` on a missing tooth →
     `[data-planned="implant"]`.
   - Legend: the Advanced legend items are present.
+  - Edge case: `retained_root` plus a recorded `crown` on the same tooth draws both `radix` and `cap`.
   - Clicking `[data-cross-surface="D"]` calls `onSelect(tooth, false, { surface: 'D' })`.
   - `compact` hides the legend.
 - [ ] T016 [P] [US1] `client/src/test/components/dental/DentalChartSection.test.tsx` [FR-001, FR-002, FR-027]:
@@ -206,11 +209,14 @@ and the choice persists.
   - Set `canal` for kinds `root_canal`/`post_core`, `post` for `post_core`, `implant` for `implant`.
   - Existing fields and `DRAWN_KINDS` are unchanged.
 - [ ] T018 [US1] `client/src/components/dental/anatomical/layout.ts` [R4, R5, data-model § Layout]:
-  - `columnOf(fdi)`, `COL_W = 44`, `quadrantTransformFor(quadrant)` (module-level map).
+  - `columnOf(fdi)` and `readingOrderOf(teeth)` live in the art-free `client/src/components/dental/teeth.ts`, so the
+    picker never pulls artwork out of the lazy chunk (FR-027). `readingOrderOf` orders band by band from top to
+    bottom (upper permanent, upper deciduous, lower deciduous, lower permanent), then by column from left to right.
+    `layout.ts` imports both.
+  - `COL_W = 44`, `quadrantTransformFor(quadrant)` (module-level map).
   - `layoutChart(teeth): ChartLayout`: upper-permanent and lower-permanent bands for now (US4 adds the deciduous
     ones); side row, cross row (crown side, next to the occlusal plane) and label row (root side) per band;
     `width`/`height`.
-  - `readingOrder(layout)`.
   - Pure functions only, with no React.
 - [ ] T019 [US1] `client/src/components/dental/anatomical/zones.ts` [R6, R7]:
   - `CROSS_SIZE = 28`.
@@ -336,6 +342,10 @@ causes 0 dental requests.
     - with read access and no chart → blank dentition by `defaultChartType(dob)`, no create call;
     - with `teeth` passed → no request.
   - **Style**: it renders in the user's style (both `chart_style` values).
+  - **Several-teeth controls**: the region button *Upper* selects every upper tooth shown; changing the notation
+    relabels the badges (FDI 36 → Universal 19).
+  - **Shift range in Basic**: Shift+click from 31 to 34 (FDI) on the Basic style selects 31, 32, 33, 34 (reading
+    order, not the server's Universal order).
 - [ ] T030 [P] [US3] Dialog wiring tests [FR-017, FR-018, FR-023]:
   - `client/src/test/pages/Encounter.test.tsx` (procedure dialog): with a name typed, *Pick on chart* →
     the panel shows and the footer is hidden → click a tooth → the form returns with the tooth set, the name kept
@@ -356,8 +366,8 @@ causes 0 dental requests.
 - [ ] T032 [US3] `client/src/components/dental/picker/ToothPickerPanel.tsx` [R12, contracts/ui.md §5]:
   - Implement the props, layout, loading rules, dentition preset and selection rules as contracted, using
     `readingOrder` for Shift ranges.
-  - Render with `<ToothChart compact …>` (Basic uses `Odontogram`'s reading order: the `placed` order, upper then
-    lower, left to right). Export a shared `readingOrderOf(teeth)` helper from `teeth.ts` if needed.
+  - Render with `<ToothChart compact …>`. Shift ranges use `readingOrderOf(teeth)` from `teeth.ts` in both styles
+    (T018). The picker imports nothing from `anatomical/`.
   - Loading shows the `dental.picker.loading` skeleton.
 - [ ] T033 [P] [US3] `client/src/components/dental/picker/PickOnChartButton.tsx` and
   `client/src/components/dental/picker/ToothPickerDialog.tsx` (Modal `size="lg"` wrapper) [contracts/ui.md §5].
@@ -366,11 +376,15 @@ causes 0 dental requests.
   - `picking` state: the body renders `<ToothPickerPanel mode="single" value={…} teeth={teeth.length ? teeth :
     undefined} patientId patientDateOfBirth>` and the `Modal` footer is hidden.
   - On confirm, call `changeTooth(String(n))` and return to the form.
+  - Add an optional `patientDateOfBirth` prop; `pages/Encounter.tsx` passes `encounter.patient.date_of_birth`
+    (FR-019: unknown → adult).
 - [ ] T035 [US3] `client/src/components/treatment-plans/PlannedProcedureDialog.tsx`: the same pattern, one tooth,
-  with the button disabled when `contentLocked`.
+  with the button disabled when `contentLocked`. Pass the patient's date of birth from `pages/TreatmentPlan.tsx`
+  when the plan payload carries it; otherwise omit it (adult).
 - [ ] T036 [US3] `client/src/components/documents/TeethPicker.tsx`:
   - Add `patientId` and `patientDateOfBirth` props and a `PickOnChartButton`.
-  - `DocumentUploadDialog.tsx` and `DocumentEditDialog.tsx` pass the new props and swap their body to
+  - `DocumentUploadDialog.tsx` and `DocumentEditDialog.tsx` pass the new props (date of birth only where the caller
+    has it) and swap their body to
     `<ToothPickerPanel mode="multiple">` while picking, with the footer hidden.
   - On confirm, call `onChange(numbers)`.
   - T028–T030 now pass.

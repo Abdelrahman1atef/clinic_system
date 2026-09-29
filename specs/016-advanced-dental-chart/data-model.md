@@ -57,7 +57,8 @@ SIDE_SOURCE = { repo, ref, sha, license: 'MIT', copyright: '© 2026 Zoltán Dul'
 ### Layout (`anatomical/layout.ts` — research R4–R5)
 
 ```text
-columnOf(fdi) → 0..15      q1/4/5/8: 8 − pos;  q2/3/6/7: 7 + pos
+columnOf(fdi) → 0..15      q1/4/5/8: 8 − pos;  q2/3/6/7: 7 + pos     (in teeth.ts — art-free, shared with the picker)
+readingOrderOf(teeth)      band top→bottom, then column left→right   (in teeth.ts)
 Band = 'upper-permanent' | 'upper-deciduous' | 'lower-deciduous' | 'lower-permanent'
 PlacedTooth { tooth, column, band, quadrant, template, primaryArt: boolean, transform }
 ChartLayout { placed: PlacedTooth[], bands: Band[], columns: [first, last], width, height }
