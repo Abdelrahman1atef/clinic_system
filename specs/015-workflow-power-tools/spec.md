@@ -34,6 +34,20 @@ see. No state machine changes; no permission grants change.
 automatic expiry job stays with 017. Recording the signed form for a plan accepted before this feature (it can be
 uploaded on the profile as today).
 
+## Clarifications
+
+### Session 2026-09-29
+
+- Q: After a user resets a forgotten password, should they be signed in automatically? → A: Yes — a valid reset of an
+  active account signs the user in; every other session still ends; the reset and the sign-in are audited (a holder
+  of the link could already set the password and sign in, so no new exposure).
+- Q: Where may an appointment be dragged to reschedule it? → A: Any unshaded cell the calendar shows — another time,
+  another doctor (day view by provider), another room (day view by room) or another day (week view); a doctor limited
+  to their own appointments moves only within their own column; the server re-checks every booking rule.
+- Q: When a plan is accepted as *Signed*, must the signed form be uploaded then? → A: No — optional; *Signed* shows a
+  file picker but the file may be left out (paper scanned later), as today nothing is required.
+- Q: How long does *Undo* stay after archiving a document? → A: 10 seconds; afterwards *Restore* on the archived row.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Book in fewer steps (Priority: P1)
@@ -275,7 +289,8 @@ can be edited from there.
   reported, not an error.
 - Password reset sign-in: a used or expired link fails as today; a reset still unlocks a locked account.
 - Copy permissions: only roles of the same organisation; the Owner role may be a source; the new role is a normal
-  custom role whose permissions can then be edited.
+  custom role whose permissions can then be edited; the copy includes each permission's scope (own / summary /
+  financial) — a copy is exact.
 
 ## Requirements *(mandatory)*
 
