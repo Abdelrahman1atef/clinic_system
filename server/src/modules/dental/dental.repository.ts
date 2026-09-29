@@ -71,6 +71,16 @@ export const ensureToothRecord = async (dental_chart_id: string, tooth_number: n
 
 export const updateTooth = (id: string, data: Prisma.ToothRecordUncheckedUpdateInput) => prisma.toothRecord.update({ where: { id }, data });
 
+/** 015 R12: one transaction; only rows whose status differs are written (the caller filters). */
+export const updateTeethStatusTx = (ids: readonly string[], status: Prisma.ToothRecordUncheckedUpdateInput['status']) =>
+  prisma.$transaction(async (tx) => {
+    await tx.toothRecord.updateMany({ where: { id: { in: [...ids] } }, data: { status } });
+    return tx.toothRecord.findMany({ where: { id: { in: [...ids] } } });
+  });
+
+export const findTeethStatusInChart = (ids: readonly string[], dental_chart_id: string) =>
+  prisma.toothRecord.findMany({ where: { id: { in: [...ids] }, dental_chart_id }, select: { id: true, tooth_number: true, status: true } });
+
 const TEETH_LIST_INCLUDE = {
   conditions: {
     orderBy: { diagnosed_at: 'desc' as const },

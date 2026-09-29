@@ -22,6 +22,11 @@ export const list = async (req: Request, res: Response) => {
   return successResponse(res, result);
 };
 
+export const toothCounts = async (req: Request, res: Response) => {
+  const viewer = await service.viewerOf(currentUser(req));
+  return successResponse(res, await service.toothCounts(req.params.patientId as string, viewer));
+};
+
 export const getOne = async (req: Request, res: Response) => {
   const viewer = await service.viewerOf(currentUser(req));
   const dto = await service.getOne(req.params.id as string, viewer);

@@ -182,6 +182,20 @@ export const listForPatient = async (patientId: string, query: ListQuery, viewer
   return { items: items.map(toDto), total, skip, take };
 };
 
+/** 015 R17 (S012-12): documents per tooth number for the dental-chart markers. */
+export const toothCounts = async (patientId: string, viewer: Viewer) => {
+  const patient = await repo.findPatient(patientId, viewer.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  const counts: Record<string, number> = {};
+  for (const row of await repo.toothTagged(patientId, viewer)) {
+    for (const n of new Set(row.tooth_numbers)) counts[String(n)] = (counts[String(n)] ?? 0) + 1;
+  }
+  return { counts };
+};
+
+/** Cross-module lookup honouring the caller's privacy (015 R15) — null when not found or hidden. */
+export const findVisible = (id: string, viewer: Viewer) => repo.findById(id, viewer.organization_id, viewer);
+
 export const getOne = async (id: string, viewer: Viewer) => {
   const row = await repo.findById(id, viewer.organization_id, viewer);
   if (!row) throw notFound('errors.document_not_found');

@@ -6,10 +6,12 @@ import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMin
 import * as repo from './appointment.repository';
 import * as availability from './appointment.availability';
 import * as permissionService from '../permission/permission.service';
+import * as auditService from '../audit/audit.service';
+import * as waitlistRepository from '../waitlist/waitlist.repository';
 import { invalidatePatient } from '../patient/patient.service';
 import {
   APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
-  NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, TRANSITIONS, cacheKeys, type AppointmentStatus,
+  NEXT_AVAILABLE_DAYS, NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, TRANSITIONS, cacheKeys, type AppointmentStatus,
 } from './appointment.constants';
 
 export interface Actor {
@@ -20,6 +22,13 @@ export interface Actor {
 
 /** `own` = spec §20 qualifier (a): doctors/assistants only see and edit their own appointments. */
 export type Scope = 'all' | 'own';
+
+export interface RequestMeta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+const NO_META: RequestMeta = { ip_address: null, user_agent: null };
 
 type AppointmentRow = NonNullable<Awaited<ReturnType<typeof repo.findById>>>;
 
@@ -133,7 +142,18 @@ const canOverride = (actorId: string) => permissionService.isApprover(actorId);
 
 // ---- booking -----------------------------------------------------------------------------------
 
-export const createAppointment = async (body: Record<string, unknown>, actor: Actor) => {
+/** 015 R10: the waitlist entry a booking may consume — same branch and patient, still open, and the caller may update it. */
+const assertWaitlistBookable = async (waitlistId: string, ctx: BookingContext, actor: Actor) => {
+  const entry = await waitlistRepository.findById(waitlistId, actor.organization_id);
+  if (!entry || entry.branch_id !== ctx.branch.id || entry.patient_id !== ctx.patient.id || !['waiting', 'contacted'].includes(entry.status)) {
+    throw conflict('errors.waitlist_not_bookable');
+  }
+  const grants = (await permissionService.effectivePermissions(actor.id)) ?? [];
+  if (!grants.some((g) => g.resource === 'appointments' && g.action === 'update')) throw forbidden('errors.forbidden');
+  return entry;
+};
+
+export const createAppointment = async (body: Record<string, unknown>, actor: Actor, meta: RequestMeta = NO_META, opts: { rescheduledFrom?: string; cancelOld?: Prisma.AppointmentUncheckedUpdateInput } = {}) => {
   const data = pick(body, APPOINTMENT_CREATE_FIELDS) as Record<string, unknown>;
   const branch_id = (data.branch_id as string | undefined) ?? actor.branch_id;
   const ctx = await loadContext({ branch_id, patient_id: data.patient_id as string, provider_id: data.provider_id as string, room_id: data.room_id as string | undefined, service_id: data.service_id as string | undefined }, actor.organization_id);
@@ -143,15 +163,18 @@ export const createAppointment = async (body: Record<string, unknown>, actor: Ac
   const avail = await loadAvailability(ctx.branch.id, ctx.provider.id, date);
   const duration = resolveDuration(data.duration, ctx, avail.schedule);
   const candidate: Interval = { start, end: start + duration };
-  await assertBookable(ctx, date, candidate);
+  const excludeId = opts.rescheduledFrom;
+  await assertBookable(ctx, date, candidate, excludeId);
+
+  const waitlistId = typeof body.waitlist_id === 'string' ? body.waitlist_id : null;
+  const waitlistEntry = waitlistId ? await assertWaitlistBookable(waitlistId, ctx, actor) : null;
 
   const override = body.override_conflicts === true;
   if (override && !(await canOverride(actor.id))) throw forbidden('errors.override_not_allowed');
 
   const appointment_number = await repo.nextAppointmentNumber();
   try {
-    const created = await repo.createLocked(
-      {
+    const createData: Prisma.AppointmentUncheckedCreateInput = {
         branch_id: ctx.branch.id,
         patient_id: ctx.patient.id,
         provider_id: ctx.provider.id,
@@ -167,11 +190,36 @@ export const createAppointment = async (body: Record<string, unknown>, actor: Ac
         source: (data.source as Prisma.AppointmentUncheckedCreateInput['source']) ?? 'walk_in',
         chief_complaint: (data.chief_complaint as string | undefined) ?? null,
         notes: (data.notes as string | undefined) ?? null,
-        rescheduled_from: (body.rescheduled_from as string | undefined) ?? null,
+        rescheduled_from: opts.rescheduledFrom ?? null,
         created_by: actor.id,
-      },
-      () => conflictKey(ctx, date, candidate, override)
+    };
+    const conflicts = () => conflictKey(ctx, date, candidate, override, excludeId);
+    const created = opts.rescheduledFrom && opts.cancelOld
+      ? await repo.rescheduleLocked(createData, opts.rescheduledFrom, opts.cancelOld, conflicts)
+      : await repo.createLocked(
+      createData,
+      conflicts,
+      waitlistEntry
+        ? async (tx, appointment) => {
+            const { count } = await waitlistRepository.markBookedTx(tx, waitlistEntry.id, appointment.id);
+            if (count === 0) throw new repo.BookingConflict('errors.waitlist_not_bookable');
+          }
+        : undefined
     );
+    if (waitlistEntry) {
+      await auditService.record({
+        organization_id: actor.organization_id,
+        branch_id: ctx.branch.id,
+        user_id: actor.id,
+        action: 'update',
+        entity_type: 'waitlist_entry',
+        entity_id: waitlistEntry.id,
+        description: `booked:${created.appointment_number}`,
+        changes: { status: { before: waitlistEntry.status, after: 'booked' }, appointment_id: { before: null, after: created.id } },
+        ip_address: meta.ip_address,
+        user_agent: meta.user_agent,
+      });
+    }
     await invalidate(ctx.branch.id, ctx.patient.id);
     return serialize(created);
   } catch (err) {
@@ -239,18 +287,30 @@ export interface CalendarQuery {
   group_by?: 'provider' | 'room';
 }
 
-/** Spec §8 "Calendar Views": day (grouped by provider or room) and week (one provider). */
+const toWire = (i: Interval) => ({ start_time: fromMinutes(i.start), end_time: fromMinutes(i.end) });
+
+interface CalendarGroup {
+  key: string;
+  label: string;
+  items: ReturnType<typeof serialize<AppointmentRow>>[];
+}
+
+/**
+ * Spec §8 "Calendar Views": day (grouped by provider or room) and week (one provider), plus (015 R7) the branch's and each
+ * shown provider's available intervals per day and an empty group for every provider/room that could be booked that day.
+ */
 export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => {
   const from = q.view === 'week' ? startOfWeek(q.date) : q.date;
   const to = q.view === 'week' ? addDays(from, 6) : q.date;
+  const branch_id = q.branch_id ?? actor.branch_id;
   const filters = scoped(
-    { branch_id: q.branch_id ?? actor.branch_id, organization_id: actor.organization_id, provider_id: q.provider_id, room_id: q.room_id, from: parseDate(from), to: parseDate(to) },
+    { branch_id, organization_id: actor.organization_id, provider_id: q.provider_id, room_id: q.room_id, from: parseDate(from), to: parseDate(to) },
     scope,
     actor
   );
   const rows = (await repo.findInRange(filters)).map(serialize);
   const groupBy = q.group_by ?? 'provider';
-  const groups = new Map<string, { key: string; label: string; items: ReturnType<typeof serialize<AppointmentRow>>[] }>();
+  const groups = new Map<string, CalendarGroup>();
   for (const row of rows) {
     const key = groupBy === 'room' ? row.room?.id ?? 'unassigned' : row.provider.id;
     const label = groupBy === 'room' ? row.room?.name ?? '' : `${row.provider.first_name} ${row.provider.last_name}`;
@@ -259,7 +319,60 @@ export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => 
     groups.set(key, group);
   }
   const days = Array.from({ length: q.view === 'week' ? 7 : 1 }, (_, i) => addDays(from, i));
-  return { view: q.view, from, to, days, group_by: groupBy, groups: [...groups.values()], total: rows.length };
+
+  // Availability inputs, loaded once per request.
+  const filterProviderId = filters.provider_id;
+  const candidateRows = filterProviderId
+    ? (await repo.findActiveProvidersByIds(actor.organization_id, [filterProviderId]))
+    : groupBy === 'provider'
+      ? await repo.findActiveProviders(actor.organization_id, branch_id)
+      : [];
+  const candidates = candidateRows.map((p) => p.id);
+  const [hours, exactHolidays, recurring, schedules] = await Promise.all([
+    repo.findOpenHoursAllDays(branch_id),
+    repo.findHolidaysBetween(branch_id, parseDate(from), parseDate(to)),
+    repo.findRecurringHolidaysNamed(branch_id),
+    candidates.length ? repo.findSchedulesOf(candidates, branch_id) : Promise.resolve([]),
+  ]);
+  const holidayName = (date: string) =>
+    exactHolidays.find((h) => isoDate(h.date) === date)?.name ?? recurring.find((h) => isoDate(h.date).slice(5) === date.slice(5))?.name ?? null;
+  const inputOf = (date: string, providerId: string | null): availability.AvailabilityInput => {
+    const day = weekdayOf(date);
+    return {
+      hours: hours.filter((h) => h.day_of_week === day),
+      schedule: providerId ? schedules.filter((s) => s.user_id === providerId && s.day_of_week === day) : [],
+      holiday: holidayName(date) !== null,
+      bookings: [],
+    };
+  };
+  const providerIntervals = (date: string, providerId: string) => availability.availableIntervals(inputOf(date, providerId));
+
+  if (groupBy === 'provider') {
+    const names = new Map(candidateRows.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
+    for (const id of candidates) {
+      if (groups.has(id)) continue;
+      const bookable = filterProviderId === id || days.some((d) => providerIntervals(d, id).length > 0);
+      if (!bookable) continue;
+      groups.set(id, { key: id, label: names.get(id) ?? '', items: [] });
+    }
+  } else {
+    for (const room of await repo.findActiveRooms(branch_id)) {
+      if (q.room_id && q.room_id !== room.id) continue;
+      if (!groups.has(room.id)) groups.set(room.id, { key: room.id, label: room.name, items: [] });
+    }
+  }
+
+  const shownProviders = groupBy === 'provider' ? [...groups.keys()].filter((k) => k !== 'unassigned') : candidates;
+  const availabilityByDay = days.map((date) => {
+    const holiday = holidayName(date);
+    const open = holiday ? [] : availability.openIntervals(inputOf(date, null).hours);
+    const providers: Record<string, { start_time: string; end_time: string }[]> = {};
+    for (const id of shownProviders) providers[id] = providerIntervals(date, id).map(toWire);
+    return { date, holiday, open: open.map(toWire), providers };
+  });
+
+  const ordered = [...groups.values()].sort((a, b) => (a.key === 'unassigned' ? 1 : b.key === 'unassigned' ? -1 : a.label.localeCompare(b.label)));
+  return { view: q.view, from, to, days, group_by: groupBy, groups: ordered, availability: availabilityByDay, total: rows.length };
 };
 
 export interface SlotsQuery {
@@ -293,6 +406,54 @@ export const availableSlots = async (q: SlotsQuery, actor: Actor) => {
     holiday: avail.holiday,
     slots: availability.slots(avail, duration, step, notBefore).map((start) => ({ start_time: start, end_time: fromMinutes(toMinutes(start) + duration) })),
   }));
+};
+
+export interface NextAvailableQuery {
+  provider_id: string;
+  from?: string;
+  duration?: number;
+  service_id?: string;
+  branch_id?: string;
+}
+
+/** Spec §8 "Next available" (015 R6): the first free slot within NEXT_AVAILABLE_DAYS, with the date-independent inputs loaded once. */
+export const nextAvailable = async (q: NextAvailableQuery, actor: Actor) => {
+  const branch_id = q.branch_id ?? actor.branch_id;
+  const branch = await repo.findBranchWithOrganization(branch_id, actor.organization_id);
+  if (!branch) throw notFound('errors.branch_not_found');
+  const provider = await repo.findProvider(q.provider_id, actor.organization_id);
+  if (!provider || !provider.is_provider) throw notFound('errors.provider_not_found');
+  const service = q.service_id ? await repo.findService(q.service_id, branch_id) : null;
+
+  const now = nowInZone(branch.organization.timezone);
+  const from = q.from && q.from > now.date ? q.from : now.date;
+  const to = addDays(from, NEXT_AVAILABLE_DAYS - 1);
+  const [hours, schedule, exact, recurring, bookings] = await Promise.all([
+    repo.findOpenHoursAllDays(branch_id),
+    repo.findScheduleAllDays(q.provider_id, branch_id),
+    repo.findHolidaysBetween(branch_id, parseDate(from), parseDate(to)),
+    repo.findRecurringHolidays(branch_id),
+    repo.findProviderBookingsBetween(q.provider_id, parseDate(from), parseDate(to)),
+  ]);
+  const exactDates = new Set(exact.map((h) => isoDate(h.date)));
+  const duration = q.duration ?? service?.duration ?? availability.slotStep(schedule, DEFAULT_DURATION);
+
+  function* walk(): Generator<availability.DayAvailability> {
+    for (let i = 0; i < NEXT_AVAILABLE_DAYS; i += 1) {
+      const date = addDays(from, i);
+      const day = weekdayOf(date);
+      yield {
+        date,
+        input: {
+          hours: hours.filter((h) => h.day_of_week === day),
+          schedule: schedule.filter((s) => s.day_of_week === day),
+          holiday: exactDates.has(date) || availability.matchesRecurring(date, recurring),
+          bookings: bookings.filter((b) => isoDate(b.date) === date),
+        },
+      };
+    }
+  }
+  return availability.firstFreeSlot(walk(), duration, (rows) => availability.slotStep(rows, DEFAULT_DURATION), now);
 };
 
 // ---- updates and the state machine -------------------------------------------------------------
@@ -425,7 +586,9 @@ export const applyEncounterTransition = async (appointment_id: string, to: 'in_p
 export const reschedule = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await getAppointment(id, actor, scope);
   if (!['scheduled', 'confirmed'].includes(existing.status)) throw new AppError(409, 'errors.invalid_transition', undefined, { from: existing.status, to: 'cancelled' });
-  const created = await createAppointment(
+  // 015 R8: with scope own a doctor may only move their own appointment within their own column.
+  if (scope === 'own' && body.provider_id !== undefined && body.provider_id !== actor.id) throw forbidden('errors.forbidden');
+  return createAppointment(
     {
       branch_id: existing.branch_id,
       patient_id: existing.patient_id,
@@ -441,15 +604,16 @@ export const reschedule = async (id: string, body: Record<string, unknown>, acto
       chief_complaint: existing.chief_complaint,
       notes: existing.notes,
       override_conflicts: body.override_conflicts,
-      rescheduled_from: existing.id,
     },
-    actor
+    actor,
+    NO_META,
+    {
+      rescheduledFrom: existing.id,
+      cancelOld: {
+        status: 'cancelled',
+        cancellation_reason: (body.reason as string | undefined)?.trim() || CANCELLED_FOR_RESCHEDULE,
+        cancelled_by: actor.id,
+      },
+    }
   );
-  await repo.update(existing.id, {
-    status: 'cancelled',
-    cancellation_reason: (body.reason as string | undefined)?.trim() || CANCELLED_FOR_RESCHEDULE,
-    cancelled_by: actor.id,
-  });
-  await invalidate(existing.branch_id, existing.patient_id);
-  return created;
 };

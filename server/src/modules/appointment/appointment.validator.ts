@@ -19,6 +19,7 @@ export const validateCreateAppointment = [
   uuidBody('provider_id'),
   uuidBody('room_id', true),
   uuidBody('service_id', true),
+  uuidBody('waitlist_id', true),
   isoDate('date', false),
   timeString('start_time'),
   duration,
@@ -88,6 +89,15 @@ export const validateCalendar = [
 export const validateSlots = [
   query('provider_id').notEmpty().withMessage(msg('validation.required', 'provider_id')).bail().isUUID().withMessage(msg('validation.invalid_uuid', 'provider_id')),
   query('date').notEmpty().withMessage(msg('validation.required', 'date')).bail().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'date')),
+  optionalUuidQuery('branch_id'),
+  optionalUuidQuery('service_id'),
+  query('duration').optional({ values: 'null' }).isInt({ min: 5, max: 480 }).withMessage(msg('validation.invalid_value', 'duration')).toInt(),
+];
+
+/** 015 R6 — GET /appointments/next-available. */
+export const validateNextAvailable = [
+  query('provider_id').notEmpty().withMessage(msg('validation.required', 'provider_id')).bail().isUUID().withMessage(msg('validation.invalid_uuid', 'provider_id')),
+  optionalDateQuery('from'),
   optionalUuidQuery('branch_id'),
   optionalUuidQuery('service_id'),
   query('duration').optional({ values: 'null' }).isInt({ min: 5, max: 480 }).withMessage(msg('validation.invalid_value', 'duration')).toInt(),

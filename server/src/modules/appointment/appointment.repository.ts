@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { AppError } from '../../shared/errors';
 import { BLOCKING_STATUSES, type AppointmentStatus } from './appointment.constants';
 
 export const APPOINTMENT_INCLUDE = {
@@ -73,12 +74,39 @@ export const nextAppointmentNumber = async (): Promise<string> => {
  * Postgres advisory lock, so two racing requests cannot both pass the conflict check (research R3).
  * `conflicts()` runs inside the lock and returns a message key when the slot is no longer free.
  */
-export const createLocked = (data: Prisma.AppointmentUncheckedCreateInput, conflicts: () => Promise<string | null>) =>
+export const createLocked = (
+  data: Prisma.AppointmentUncheckedCreateInput,
+  conflicts: () => Promise<string | null>,
+  afterCreate?: (tx: Prisma.TransactionClient, created: { id: string }) => Promise<void>
+) =>
   prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${data.provider_id}:${new Date(data.date as string | Date).toISOString().slice(0, 10)}`}))`;
     const clash = await conflicts();
     if (clash) throw new BookingConflict(clash);
-    return tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
+    const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
+    if (afterCreate) await afterCreate(tx, created);
+    return created;
+  });
+
+/**
+ * 015 R8: reschedule = create the new appointment and cancel the old one in one advisory-locked transaction
+ * (the lock keys on the new provider and date, like `createLocked`). The old row's status is re-checked
+ * inside the transaction; 0 rows updated rolls everything back.
+ */
+export const rescheduleLocked = (
+  data: Prisma.AppointmentUncheckedCreateInput,
+  oldId: string,
+  cancelData: Prisma.AppointmentUncheckedUpdateManyInput,
+  conflicts: () => Promise<string | null>
+) =>
+  prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${data.provider_id}:${new Date(data.date as string | Date).toISOString().slice(0, 10)}`}))`;
+    const clash = await conflicts();
+    if (clash) throw new BookingConflict(clash);
+    const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
+    const { count } = await tx.appointment.updateMany({ where: { id: oldId, status: { in: ['scheduled', 'confirmed'] } }, data: cancelData });
+    if (count === 0) throw new AppError(409, 'errors.invalid_transition');
+    return created;
   });
 
 export class BookingConflict extends Error {
@@ -122,3 +150,49 @@ export const findProviderSchedule = (user_id: string, branch_id: string, day_of_
 
 export const providerHasSchedule = async (user_id: string, branch_id: string) =>
   (await prisma.providerSchedule.count({ where: { user_id, branch_id } })) > 0;
+
+// ---- next available / calendar availability (015) ----------------------------------------------
+
+/** Every open working-hours row of the branch, all weekdays. */
+export const findOpenHoursAllDays = (branch_id: string) => prisma.workingHours.findMany({ where: { branch_id, is_open: true } });
+
+/** The provider's available schedule rows, all weekdays. */
+export const findScheduleAllDays = (user_id: string, branch_id: string) =>
+  prisma.providerSchedule.findMany({ where: { user_id, branch_id, is_available: true } });
+
+export const findHolidaysBetween = (branch_id: string, from: Date, to: Date) =>
+  prisma.holiday.findMany({ where: { branch_id, date: { gte: from, lte: to } }, select: { date: true, name: true } });
+
+/** Recurring holidays with their names (calendar header). */
+export const findRecurringHolidaysNamed = (branch_id: string) =>
+  prisma.holiday.findMany({ where: { branch_id, is_recurring: true }, select: { date: true, name: true } });
+
+export const findProviderBookingsBetween = (provider_id: string, from: Date, to: Date) =>
+  prisma.appointment.findMany({
+    where: { provider_id, date: { gte: from, lte: to }, status: { in: [...BLOCKING_STATUSES] } },
+    select: { date: true, start_time: true, end_time: true },
+  });
+
+/** Every provider schedule row of the given users at the branch (calendar shading). */
+export const findSchedulesOf = (user_ids: string[], branch_id: string) =>
+  prisma.providerSchedule.findMany({ where: { user_id: { in: user_ids }, branch_id, is_available: true } });
+
+/** Active providers of the organisation working at the branch (own branch or a schedule there). */
+export const findActiveProviders = (organization_id: string, branch_id: string) =>
+  prisma.user.findMany({
+    where: {
+      organization_id, is_provider: true, status: 'active',
+      OR: [{ branch_id }, { provider_schedules: { some: { branch_id } } }],
+    },
+    select: { id: true, first_name: true, last_name: true },
+    orderBy: [{ first_name: 'asc' }, { last_name: 'asc' }],
+  });
+
+export const findActiveProvidersByIds = (organization_id: string, ids: string[]) =>
+  prisma.user.findMany({
+    where: { id: { in: ids }, organization_id, is_provider: true, status: 'active' },
+    select: { id: true, first_name: true, last_name: true },
+  });
+
+export const findActiveRooms = (branch_id: string) =>
+  prisma.room.findMany({ where: { branch_id, status: 'active' }, select: { id: true, name: true }, orderBy: { name: 'asc' } });

@@ -114,6 +114,13 @@ export const list = (patient_id: string, filters: ListFilters, viewer: Viewer, s
 export const count = (patient_id: string, filters: ListFilters, viewer: Viewer) =>
   prisma.document.count({ where: listWhere(patient_id, filters, viewer) });
 
+/** 015 R17: the tooth numbers of the patient's live X-rays and photos, under the viewer's privacy filter. */
+export const toothTagged = (patient_id: string, viewer: Viewer) =>
+  prisma.document.findMany({
+    where: { patient_id, category: { in: ['xray', 'photo'] }, archived_at: null, ...privacyWhere(viewer) },
+    select: { tooth_numbers: true },
+  });
+
 export const findForDownload = (id: string, organization_id: string, viewer: Viewer) =>
   prisma.document.findFirst({
     where: { id, patient: { branch: { organization_id } }, ...privacyWhere(viewer) },

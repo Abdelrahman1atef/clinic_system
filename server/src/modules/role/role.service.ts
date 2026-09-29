@@ -11,7 +11,10 @@ const UPDATE_FIELDS = ['name', 'slug', 'description'] as const;
 export const createRole = async (body: Record<string, unknown>, organization_id: string) => {
   const data = pick(body, CREATE_FIELDS) as Prisma.RoleUncheckedCreateInput;
   if (await roleRepository.findBySlug(organization_id, data.slug)) throw conflict('errors.conflict');
-  return roleRepository.create({ ...data, organization_id });
+  const sourceId = typeof body.copy_from_role_id === 'string' ? body.copy_from_role_id : null;
+  const grants = sourceId ? await roleRepository.findGrantRows(sourceId, organization_id) : null;
+  if (sourceId && !grants) throw notFound('errors.role_not_found');
+  return roleRepository.create({ ...data, organization_id }, grants ?? []);
 };
 
 export const listRoles = (organization_id: string) => roleRepository.findMany(organization_id);

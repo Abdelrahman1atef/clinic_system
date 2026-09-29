@@ -361,10 +361,10 @@ model User {
   encounters         Encounter[]        @relation("EncounterProvider")
   encounters_created Encounter[]        @relation("EncounterCreatedBy")
   procedures         Procedure[]
-  treatment_plans          TreatmentPlan[]    @relation("TreatmentPlanProvider")
-  planned_procedures       PlannedProcedure[] @relation("PlannedProcedureProvider")
-  documents_uploaded       Document[]         @relation("DocumentUploadedBy")
-  documents_archived       Document[]         @relation("DocumentArchivedBy")
+  treatment_plans    TreatmentPlan[]    @relation("TreatmentPlanProvider")
+  planned_procedures PlannedProcedure[] @relation("PlannedProcedureProvider")
+  documents_uploaded Document[]         @relation("DocumentUploadedBy")
+  documents_archived Document[]         @relation("DocumentArchivedBy")
 
   @@map("users")
 }
@@ -587,14 +587,15 @@ model Appointment {
   created_at          DateTime            @default(now())
   updated_at          DateTime            @updatedAt
 
-  branch      Branch        @relation(fields: [branch_id], references: [id])
-  patient     Patient       @relation(fields: [patient_id], references: [id])
-  provider    User          @relation(fields: [provider_id], references: [id])
-  room        Room?         @relation(fields: [room_id], references: [id])
-  service     Service?      @relation(fields: [service_id], references: [id])
-  rescheduled Appointment?  @relation("Reschedule", fields: [rescheduled_from], references: [id])
-  reschedules Appointment[] @relation("Reschedule")
-  encounters  Encounter[]
+  branch         Branch         @relation(fields: [branch_id], references: [id])
+  patient        Patient        @relation(fields: [patient_id], references: [id])
+  provider       User           @relation(fields: [provider_id], references: [id])
+  room           Room?          @relation(fields: [room_id], references: [id])
+  service        Service?       @relation(fields: [service_id], references: [id])
+  rescheduled    Appointment?   @relation("Reschedule", fields: [rescheduled_from], references: [id])
+  reschedules    Appointment[]  @relation("Reschedule")
+  encounters     Encounter[]
+  waitlist_entry WaitlistEntry?
 
   @@index([branch_id, date, status])
   @@index([provider_id, date])
@@ -634,13 +635,16 @@ model WaitlistEntry {
   notes          String?               @db.Text
   status         WaitlistStatus        @default(waiting)
   priority       Int                   @default(0)
+  /// Spec §8 rule 13 (v1.7): the appointment booked from this entry.
+  appointment_id String?               @unique @db.Uuid
   created_at     DateTime              @default(now())
   updated_at     DateTime              @default(now()) @updatedAt
 
-  branch   Branch   @relation(fields: [branch_id], references: [id])
-  patient  Patient  @relation(fields: [patient_id], references: [id])
-  provider User?    @relation("WaitlistProvider", fields: [provider_id], references: [id])
-  service  Service? @relation(fields: [service_id], references: [id])
+  branch      Branch       @relation(fields: [branch_id], references: [id])
+  patient     Patient      @relation(fields: [patient_id], references: [id])
+  provider    User?        @relation("WaitlistProvider", fields: [provider_id], references: [id])
+  service     Service?     @relation(fields: [service_id], references: [id])
+  appointment Appointment? @relation(fields: [appointment_id], references: [id], onDelete: SetNull)
 
   @@index([branch_id, status])
   @@map("waitlist_entries")
@@ -736,12 +740,12 @@ model Procedure {
   created_at           DateTime        @default(now())
   updated_at           DateTime        @updatedAt
 
-  encounter        Encounter         @relation(fields: [encounter_id], references: [id])
-  patient          Patient           @relation(fields: [patient_id], references: [id])
-  service          Service?          @relation(fields: [service_id], references: [id])
-  provider         User              @relation(fields: [provider_id], references: [id])
-  tooth_procedure  ToothProcedure?
-  treatment_plan   TreatmentPlan?    @relation(fields: [treatment_plan_id], references: [id], onDelete: SetNull)
+  encounter         Encounter         @relation(fields: [encounter_id], references: [id])
+  patient           Patient           @relation(fields: [patient_id], references: [id])
+  service           Service?          @relation(fields: [service_id], references: [id])
+  provider          User              @relation(fields: [provider_id], references: [id])
+  tooth_procedure   ToothProcedure?
+  treatment_plan    TreatmentPlan?    @relation(fields: [treatment_plan_id], references: [id], onDelete: SetNull)
   planned_procedure PlannedProcedure? @relation("ProcedurePlannedRequest", fields: [planned_procedure_id], references: [id], onDelete: SetNull)
   completes_planned PlannedProcedure? @relation("PlannedProcedureCompletedBy")
 
@@ -874,38 +878,41 @@ model ToothProcedure {
 /// Spec §11 Module 7 (v1.3) — TreatmentPlan. No `created_by`: `provider_id` is "Created by" and the
 /// creating user is in the audit log (research R1/R9).
 model TreatmentPlan {
-  id                     String                @id @default(uuid()) @db.Uuid
-  branch_id              String                @db.Uuid
-  patient_id             String                @db.Uuid
-  provider_id            String                @db.Uuid
-  encounter_id           String?               @db.Uuid
-  plan_number            String                @unique @db.VarChar(20)
-  title                  String                @db.VarChar(255)
-  description            String?               @db.Text
-  status                 TreatmentPlanStatus   @default(draft)
-  total_estimated        Decimal               @default(0.00) @db.Decimal(10, 2)
-  total_discount         Decimal               @default(0.00) @db.Decimal(10, 2)
-  total_final            Decimal               @default(0.00) @db.Decimal(10, 2)
-  notes                  String?               @db.Text
-  presented_at           DateTime?
-  accepted_at            DateTime?
-  acknowledgment_method  AcknowledgmentMethod?
-  acknowledgment_note    String?               @db.Text
-  completed_at           DateTime?
-  cancelled_at           DateTime?
-  cancel_reason          String?               @db.Text
-  amends_plan_id         String?               @db.Uuid
-  created_at             DateTime              @default(now())
-  updated_at             DateTime              @updatedAt
+  id                         String                @id @default(uuid()) @db.Uuid
+  branch_id                  String                @db.Uuid
+  patient_id                 String                @db.Uuid
+  provider_id                String                @db.Uuid
+  encounter_id               String?               @db.Uuid
+  plan_number                String                @unique @db.VarChar(20)
+  title                      String                @db.VarChar(255)
+  description                String?               @db.Text
+  status                     TreatmentPlanStatus   @default(draft)
+  total_estimated            Decimal               @default(0.00) @db.Decimal(10, 2)
+  total_discount             Decimal               @default(0.00) @db.Decimal(10, 2)
+  total_final                Decimal               @default(0.00) @db.Decimal(10, 2)
+  notes                      String?               @db.Text
+  presented_at               DateTime?
+  accepted_at                DateTime?
+  acknowledgment_method      AcknowledgmentMethod?
+  acknowledgment_note        String?               @db.Text
+  /// Spec §11 rule 3 (v1.7): the signed consent_form document backing a `signed` acceptance.
+  acknowledgment_document_id String?               @db.Uuid
+  completed_at               DateTime?
+  cancelled_at               DateTime?
+  cancel_reason              String?               @db.Text
+  amends_plan_id             String?               @db.Uuid
+  created_at                 DateTime              @default(now())
+  updated_at                 DateTime              @updatedAt
 
-  branch      Branch          @relation(fields: [branch_id], references: [id])
-  patient     Patient         @relation(fields: [patient_id], references: [id])
-  provider    User            @relation("TreatmentPlanProvider", fields: [provider_id], references: [id])
-  encounter   Encounter?      @relation(fields: [encounter_id], references: [id])
-  amends      TreatmentPlan?  @relation("TreatmentPlanAmendment", fields: [amends_plan_id], references: [id], onDelete: Restrict)
-  amendments  TreatmentPlan[] @relation("TreatmentPlanAmendment")
-  phases      TreatmentPhase[]
-  procedures  Procedure[]
+  branch                  Branch           @relation(fields: [branch_id], references: [id])
+  patient                 Patient          @relation(fields: [patient_id], references: [id])
+  provider                User             @relation("TreatmentPlanProvider", fields: [provider_id], references: [id])
+  encounter               Encounter?       @relation(fields: [encounter_id], references: [id])
+  amends                  TreatmentPlan?   @relation("TreatmentPlanAmendment", fields: [amends_plan_id], references: [id], onDelete: Restrict)
+  amendments              TreatmentPlan[]  @relation("TreatmentPlanAmendment")
+  phases                  TreatmentPhase[]
+  procedures              Procedure[]
+  acknowledgment_document Document?        @relation("PlanAcknowledgmentDocument", fields: [acknowledgment_document_id], references: [id], onDelete: SetNull)
 
   @@index([patient_id, status])
   @@index([branch_id, status, created_at])
@@ -937,27 +944,27 @@ model TreatmentPhase {
 /// Spec §11 Module 7 (v1.3) — PlannedProcedure ("item"). `procedure_id` is authoritative for
 /// "completed by this procedure" (research R3); `source_planned_procedure_id` links amendment copies.
 model PlannedProcedure {
-  id                           String                 @id @default(uuid()) @db.Uuid
-  treatment_phase_id           String                 @db.Uuid
-  service_id                   String?                @db.Uuid
-  provider_id                  String?                @db.Uuid
-  tooth_number                 Int?
-  tooth_surfaces               String[]               @default([])
-  dental_kind                  DentalProcedureKind?
-  name                         String                 @db.VarChar(255)
-  estimated_price              Decimal                @db.Decimal(10, 2)
-  discount                     Decimal                @default(0.00) @db.Decimal(10, 2)
-  final_price                  Decimal                @db.Decimal(10, 2)
-  status                       PlannedProcedureStatus @default(planned)
-  scheduled_date               DateTime?              @db.Date
-  completed_date               DateTime?              @db.Date
-  procedure_id                 String?                @unique @db.Uuid
-  notes                        String?                @db.Text
-  sort_order                   Int
-  source_planned_procedure_id  String?                @db.Uuid
-  created_at                   DateTime               @default(now())
-  updated_at                   DateTime               @updatedAt
-  deleted_at                   DateTime?
+  id                          String                 @id @default(uuid()) @db.Uuid
+  treatment_phase_id          String                 @db.Uuid
+  service_id                  String?                @db.Uuid
+  provider_id                 String?                @db.Uuid
+  tooth_number                Int?
+  tooth_surfaces              String[]               @default([])
+  dental_kind                 DentalProcedureKind?
+  name                        String                 @db.VarChar(255)
+  estimated_price             Decimal                @db.Decimal(10, 2)
+  discount                    Decimal                @default(0.00) @db.Decimal(10, 2)
+  final_price                 Decimal                @db.Decimal(10, 2)
+  status                      PlannedProcedureStatus @default(planned)
+  scheduled_date              DateTime?              @db.Date
+  completed_date              DateTime?              @db.Date
+  procedure_id                String?                @unique @db.Uuid
+  notes                       String?                @db.Text
+  sort_order                  Int
+  source_planned_procedure_id String?                @db.Uuid
+  created_at                  DateTime               @default(now())
+  updated_at                  DateTime               @updatedAt
+  deleted_at                  DateTime?
 
   treatment_phase TreatmentPhase     @relation(fields: [treatment_phase_id], references: [id])
   service         Service?           @relation(fields: [service_id], references: [id])
@@ -992,11 +999,12 @@ model Document {
   created_at    DateTime         @default(now())
   updated_at    DateTime         @updatedAt
 
-  branch    Branch     @relation(fields: [branch_id], references: [id])
-  patient   Patient    @relation(fields: [patient_id], references: [id])
-  encounter Encounter? @relation(fields: [encounter_id], references: [id])
-  uploader  User       @relation("DocumentUploadedBy", fields: [uploaded_by], references: [id])
-  archiver  User?      @relation("DocumentArchivedBy", fields: [archived_by], references: [id])
+  branch             Branch          @relation(fields: [branch_id], references: [id])
+  patient            Patient         @relation(fields: [patient_id], references: [id])
+  encounter          Encounter?      @relation(fields: [encounter_id], references: [id])
+  uploader           User            @relation("DocumentUploadedBy", fields: [uploaded_by], references: [id])
+  archiver           User?           @relation("DocumentArchivedBy", fields: [archived_by], references: [id])
+  acknowledged_plans TreatmentPlan[] @relation("PlanAcknowledgmentDocument")
 
   @@index([patient_id, created_at])
   @@index([encounter_id])

@@ -9,6 +9,7 @@ import * as authRepository from './auth.repository';
 import * as permissionService from '../permission/permission.service';
 import { AuthUser } from '../../middleware/auth.middleware';
 import { ACCESS_TOKEN_TTL_SECONDS, OPAQUE_TOKEN_BYTES, type RefreshSession } from './auth.constants';
+import * as auditService from '../audit/audit.service';
 import { cleanPreferences } from '../user/user.constants';
 
 const HASH_ROUNDS = 10;
@@ -46,6 +47,23 @@ const issuePair = async (user: { id: string; email: string; branch_id: string; o
   return { token, refresh_token, expires_in: ACCESS_TOKEN_TTL_SECONDS };
 };
 
+type SessionUser = NonNullable<Awaited<ReturnType<typeof authRepository.findUserById>>>;
+
+/** The login payload for an authenticated user: roles, effective permissions, scopes and a fresh token pair. */
+export const openSession = async (user: SessionUser, ctx: SessionContext) => {
+  // Spec §6: role slugs travel in the token; the effective permissions let the client shape its UI
+  // without a second request (the API re-resolves grants on every call — 003 research R1).
+  const roles = await permissionService.rolesOfUser(user.id);
+  const effective = (await permissionService.effectivePermissions(user.id)) ?? [];
+  const permissions = permissionService.permissionKeys(effective);
+  const scopes = permissionService.permissionScopes(effective);
+  const pair = await issuePair(user, roles, ctx);
+
+  const { password_hash: _omitted, ...safeUser } = user;
+  // MVP v1.6 §6 rule 9: the user's own interface preferences travel with the session (known keys only).
+  return { ...pair, user: { ...safeUser, preferences: cleanPreferences(user.preferences), roles, permissions, scopes } };
+};
+
 export const loginUser = async (email: string, password: string, ctx: SessionContext) => {
   const user = await authRepository.findUserByEmail(email);
   if (!user) {
@@ -75,17 +93,7 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
 
   await Promise.all([authRepository.clearLoginFailures(user.id), authRepository.updateLastLogin(user.id)]);
 
-  // Spec §6: role slugs travel in the token; the effective permissions let the client shape its UI
-  // without a second request (the API re-resolves grants on every call — 003 research R1).
-  const roles = await permissionService.rolesOfUser(user.id);
-  const effective = (await permissionService.effectivePermissions(user.id)) ?? [];
-  const permissions = permissionService.permissionKeys(effective);
-  const scopes = permissionService.permissionScopes(effective);
-  const pair = await issuePair(user, roles, ctx);
-
-  const { password_hash: _omitted, ...safeUser } = user;
-  // MVP v1.6 §6 rule 9: the user's own interface preferences travel with the session (known keys only).
-  return { ...pair, user: { ...safeUser, preferences: cleanPreferences(user.preferences), roles, permissions, scopes } };
+  return openSession(user, ctx);
 };
 
 /** Rotation: the presented token is consumed and a fresh pair issued (research R2). */
@@ -119,13 +127,30 @@ export const forgotPassword = async (email: string, t: Translate) => {
   await sendMail({ to: user.email, subject: t('mail.reset_subject'), text });
 };
 
-export const resetPassword = async (token: string, newPassword: string) => {
+export interface ResetMeta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+/** Single-use link: sets the password, signs every device out, and (active accounts) opens a fresh session (015 R4). */
+export const resetPassword = async (token: string, newPassword: string, ctx: SessionContext, meta: ResetMeta) => {
   const userId = await authRepository.consumeResetToken(token);
   if (!userId) throw new AppError(400, 'errors.invalid_reset_token');
   const password_hash = await bcrypt.hash(newPassword, HASH_ROUNDS);
   await authRepository.updatePasswordById(userId, password_hash);
-  // A password change signs every device out (FR-006).
+  // A password change signs every device out (FR-006) and lifts any lockout.
   await Promise.all([authRepository.revokeAllRefreshTokens(userId), authRepository.clearLoginFailures(userId)]);
+
+  const user = await authRepository.findUserById(userId);
+  if (!user) return null;
+  const entry = { organization_id: user.organization_id, branch_id: user.branch_id, user_id: user.id, entity_type: 'user', entity_id: user.id, changes: null, ...meta };
+  await auditService.record({ ...entry, action: 'update', description: 'password_reset' });
+  if (user.status !== 'active') return null;
+
+  await authRepository.updateLastLogin(user.id);
+  const session = await openSession(user, ctx);
+  await auditService.record({ ...entry, action: 'login', description: auditService.describe('login', 'user', user.id) });
+  return session;
 };
 
 /** Kept for scripts/tests that reset a known account directly. */

@@ -5,6 +5,7 @@ const INCLUDE = {
   patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, phone: true } },
   provider: { select: { id: true, first_name: true, last_name: true } },
   service: { select: { id: true, name: true } },
+  appointment: { select: { id: true, appointment_number: true, date: true, start_time: true } },
 } as const;
 
 export const create = (data: Prisma.WaitlistEntryUncheckedCreateInput) => prisma.waitlistEntry.create({ data, include: INCLUDE });
@@ -30,3 +31,7 @@ export const expirePast = (branch_id: string, today: Date) =>
   });
 
 export const findPatient = (id: string, organization_id: string) => prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true } });
+
+/** 015 R10: inside the booking transaction — waiting/contacted → booked with the appointment; 0 rows = someone else got there first. */
+export const markBookedTx = (tx: Prisma.TransactionClient, id: string, appointment_id: string) =>
+  tx.waitlistEntry.updateMany({ where: { id, status: { in: ['waiting', 'contacted'] } }, data: { status: 'booked', appointment_id } });

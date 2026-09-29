@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { Prisma } from '@prisma/client';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
@@ -288,6 +289,69 @@ describe('treatment-plans: lifecycle', () => {
     const { planId: acceptedId } = await buildAcceptedPlan();
     const acceptedEdit = await request(app).put(`/api/v1/treatment-plans/${acceptedId}`).set(bearer(doctor.token)).send({ title: 'Doctor renamed' });
     expect(acceptedEdit.status).toBe(200);
+  });
+
+  // ---- signed acceptance with a filed consent form (015 US4, R15) ------------------------------------
+
+  describe('accept with acknowledgment_document_id', () => {
+    const makeDoc = async (over: Record<string, unknown> = {}) =>
+      prisma.document.create({
+        data: {
+          branch_id: ctx.branchId,
+          patient_id: patientId,
+          uploaded_by: ctx.userId,
+          file_name: 'form.pdf',
+          file_path: `${ctx.organizationId}/${patientId}/2026/ack-${Math.random()}.pdf`,
+          file_size: 10,
+          mime_type: 'application/pdf',
+          category: 'consent_form',
+          tooth_numbers: [],
+          is_private: false,
+          ...over,
+        } as never,
+      });
+    const accept = (planId: string, body: Record<string, unknown>) =>
+      request(app).post(`/api/v1/treatment-plans/${planId}/accept`).set(bearer(token)).send(body);
+
+    it('stores a valid consent form on a signed acceptance and the audit diff shows it', async () => {
+      const { planId } = await buildPresentedPlan();
+      const doc = await makeDoc();
+      const res = await accept(planId, { acknowledgment_method: 'signed', acknowledgment_document_id: doc.id });
+      expect(res.status).toBe(200);
+      expect(res.body.data.acknowledgment_document_id).toBe(doc.id);
+      const row = await waitForAudit({ entity_type: 'treatment_plan', entity_id: planId, action: 'update', changes: { path: ['acknowledgment_document_id'], not: Prisma.DbNull } }, 4000);
+      expect(JSON.stringify(row.changes)).toContain('acknowledgment_document_id');
+    });
+
+    it('accepts without a document as before', async () => {
+      const { planId } = await buildPresentedPlan();
+      const res = await accept(planId, { acknowledgment_method: 'signed' });
+      expect(res.status).toBe(200);
+      expect(res.body.data.acknowledgment_document_id).toBeNull();
+    });
+
+    it('refuses a document with a verbal acknowledgment', async () => {
+      const { planId } = await buildPresentedPlan();
+      const doc = await makeDoc();
+      const res = await accept(planId, { acknowledgment_method: 'verbal', acknowledgment_document_id: doc.id });
+      expect(res.status).toBe(422);
+      expect(res.body.message).toBe(msg('errors.acknowledgment_document_invalid'));
+    });
+
+    it('refuses a document of another patient, an archived and a non-consent document', async () => {
+      const other = await prisma.patient.create({
+        data: { branch_id: ctx.branchId, patient_number: 'P-TPL-ACK2', first_name: 'Omar', last_name: 'Nasser', phone: '+966500002099' },
+      });
+      const docs = [await makeDoc({ patient_id: other.id }), await makeDoc({ archived_at: new Date() }), await makeDoc({ category: 'xray' })];
+      for (const doc of docs) {
+        const { planId } = await buildPresentedPlan();
+        const res = await accept(planId, { acknowledgment_method: 'signed', acknowledgment_document_id: doc.id });
+        expect(res.status).toBe(422);
+        expect(res.body.message).toBe(msg('errors.acknowledgment_document_invalid'));
+        const plan = await prisma.treatmentPlan.findUniqueOrThrow({ where: { id: planId } });
+        expect(plan.status).toBe('presented');
+      }
+    });
   });
 
   // ---- automatic cancel cascade audit --------------------------------------------------------------

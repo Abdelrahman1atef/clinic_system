@@ -281,6 +281,47 @@ export const addConditionsBulk = async (chartId: string, body: Record<string, un
   return [...created].sort((a, b) => (order.get(a.tooth_record_id) ?? 0) - (order.get(b.tooth_record_id) ?? 0));
 };
 
+/** 015 R12 (S010-2b): one status for several teeth of the chart, all-or-nothing. Teeth already at that
+ * status are left alone (`unchanged`); one audit entry per changed tooth — the middleware does not match
+ * this five-segment path. */
+export const setStatusBulk = async (chartId: string, body: Record<string, unknown>, actor: Actor, meta: RequestMeta) => {
+  const chart = await repo.findChartWithPatient(chartId, actor.organization_id);
+  if (!chart) throw notFound('errors.dental_chart_not_found');
+  assertPatientWritable(chart.patient);
+  const status = body.status as ToothStatus;
+
+  const ids = [...new Set(body.tooth_ids as string[])];
+  const teeth = await repo.findTeethStatusInChart(ids, chart.id);
+  if (teeth.length !== ids.length) throw notFound('errors.tooth_not_found');
+
+  const changing = teeth.filter((t) => t.status !== status);
+  let updated: Awaited<ReturnType<typeof repo.updateTeethStatusTx>> = [];
+  if (changing.length > 0) {
+    updated = await repo.updateTeethStatusTx(changing.map((t) => t.id), status);
+    await repo.touchChart(chart.id);
+    for (const tooth of changing) {
+      await auditService.record({
+        organization_id: actor.organization_id,
+        branch_id: actor.branch_id,
+        user_id: actor.id,
+        action: 'update',
+        entity_type: 'tooth_record',
+        entity_id: tooth.id,
+        changes: { status: { before: tooth.status, after: status } },
+        description: `bulk:${chart.id}`,
+        ip_address: meta.ip_address,
+        user_agent: meta.user_agent,
+      });
+    }
+  }
+
+  const withLabels = sortTeeth(updated).map((tooth) => {
+    const info = TEETH.get(tooth.tooth_number);
+    return { ...tooth, universal_label: info?.universal_label ?? String(tooth.tooth_number), fdi: info?.fdi ?? tooth.tooth_number };
+  });
+  return { updated: withLabels, unchanged: teeth.length - changing.length };
+};
+
 export const updateConditionStatus = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const condition = await repo.findConditionScoped(id, actor.organization_id);
   if (!condition) throw notFound('errors.tooth_condition_not_found');

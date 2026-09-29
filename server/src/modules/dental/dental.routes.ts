@@ -2,7 +2,7 @@ import { Router } from 'express';
 import './dental.hooks';
 import * as c from './dental.controller';
 import {
-  validateBulkConditions, validateCreateChart, validateCreateCondition, validatePatientIdParam, validateUpdateChart, validateUpdateCondition, validateUpdateTooth, uuidParam,
+  validateBulkConditions, validateBulkToothStatus, validateCreateChart, validateCreateCondition, validatePatientIdParam, validateUpdateChart, validateUpdateCondition, validateUpdateTooth, uuidParam,
 } from './dental.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
@@ -24,6 +24,7 @@ export const dentalChartRoutes = (() => {
   router.put('/:id', requirePermission('dental_chart', 'write'), validateUpdateChart, validateRequest, c.updateChart);
   router.get('/:id/teeth', requirePermission('dental_chart', 'read'), [uuidParam('id')], validateRequest, c.listTeeth);
   router.post('/:id/conditions/bulk', requirePermission('dental_chart', 'write'), validateBulkConditions, validateRequest, c.addConditionsBulk);
+  router.post('/:id/teeth/status/bulk', requirePermission('dental_chart', 'write'), validateBulkToothStatus, validateRequest, c.setStatusBulk);
   return router;
 })();
 

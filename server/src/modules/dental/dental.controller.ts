@@ -44,6 +44,11 @@ export const addConditionsBulk = async (req: Request, res: Response) => {
   return createdResponse(res, { items }, 'messages.conditions_added');
 };
 
+export const setStatusBulk = async (req: Request, res: Response) => {
+  const result = await dentalService.setStatusBulk(req.params.id as string, req.body, actorOf(req), requestMeta(req));
+  return successResponse(res, result, 'messages.teeth_status_updated');
+};
+
 export const updateCondition = async (req: Request, res: Response) => {
   const condition = await dentalService.updateConditionStatus(req.params.id as string, req.body, actorOf(req));
   return successResponse(res, condition, 'messages.condition_updated');
