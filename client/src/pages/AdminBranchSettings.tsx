@@ -31,6 +31,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  TimeField,
   useToast,
 } from '../components/ui';
 
@@ -358,9 +359,9 @@ export default function AdminBranchSettings() {
     setRoomForm({ ...roomForm, [e.target.name]: e.target.value });
     form.clearField(e.target.name);
   };
-  const onRangeField = (e: ChangeEvent<HTMLInputElement>) => {
-    setRangeForm({ ...rangeForm, [e.target.name]: e.target.value });
-    form.clearField(e.target.name);
+  const onRangeTime = (name: 'start_time' | 'end_time' | 'break_start' | 'break_end') => (value: string) => {
+    setRangeForm((f) => ({ ...f, [name]: value }));
+    form.clearField(name);
   };
 
   return (
@@ -725,10 +726,10 @@ export default function AdminBranchSettings() {
         <form id="range-form" onSubmit={submitRange} className="space-y-ds-4" noValidate>
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
           <div className="grid grid-cols-2 gap-ds-4">
-            <Input required type="time" name="start_time" dir="ltr" label={t('hours.start')} value={rangeForm.start_time} error={form.fieldErrors.start_time} onChange={onRangeField} />
-            <Input required type="time" name="end_time" dir="ltr" label={t('hours.end')} value={rangeForm.end_time} error={form.fieldErrors.end_time} onChange={onRangeField} />
-            <Input type="time" name="break_start" dir="ltr" label={t('hours.break_start')} value={rangeForm.break_start} error={form.fieldErrors.break_start} onChange={onRangeField} />
-            <Input type="time" name="break_end" dir="ltr" label={t('hours.break_end')} value={rangeForm.break_end} error={form.fieldErrors.break_end} onChange={onRangeField} />
+            <TimeField required name="start_time" label={t('hours.start')} value={rangeForm.start_time} error={form.fieldErrors.start_time} onChange={onRangeTime('start_time')} />
+            <TimeField required name="end_time" label={t('hours.end')} value={rangeForm.end_time} error={form.fieldErrors.end_time} onChange={onRangeTime('end_time')} />
+            <TimeField name="break_start" label={t('hours.break_start')} value={rangeForm.break_start} error={form.fieldErrors.break_start} onChange={onRangeTime('break_start')} />
+            <TimeField name="break_end" label={t('hours.break_end')} value={rangeForm.break_end} error={form.fieldErrors.break_end} onChange={onRangeTime('break_end')} />
           </div>
         </form>
       </Modal>
@@ -749,10 +750,10 @@ export default function AdminBranchSettings() {
         <form id="edit-range-form" onSubmit={submitEdit} className="space-y-ds-4" noValidate>
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
           <div className="grid grid-cols-2 gap-ds-4">
-            <Input required type="time" name="start_time" dir="ltr" label={t('hours.start')} value={rangeForm.start_time} error={form.fieldErrors.start_time} onChange={onRangeField} />
-            <Input required type="time" name="end_time" dir="ltr" label={t('hours.end')} value={rangeForm.end_time} error={form.fieldErrors.end_time} onChange={onRangeField} />
-            <Input type="time" name="break_start" dir="ltr" label={t('hours.break_start')} value={rangeForm.break_start} error={form.fieldErrors.break_start} onChange={onRangeField} />
-            <Input type="time" name="break_end" dir="ltr" label={t('hours.break_end')} value={rangeForm.break_end} error={form.fieldErrors.break_end} onChange={onRangeField} />
+            <TimeField required name="start_time" label={t('hours.start')} value={rangeForm.start_time} error={form.fieldErrors.start_time} onChange={onRangeTime('start_time')} />
+            <TimeField required name="end_time" label={t('hours.end')} value={rangeForm.end_time} error={form.fieldErrors.end_time} onChange={onRangeTime('end_time')} />
+            <TimeField name="break_start" label={t('hours.break_start')} value={rangeForm.break_start} error={form.fieldErrors.break_start} onChange={onRangeTime('break_start')} />
+            <TimeField name="break_end" label={t('hours.break_end')} value={rangeForm.break_end} error={form.fieldErrors.break_end} onChange={onRangeTime('break_end')} />
           </div>
           {matchingDays.length > 0 && (
             <Checkbox

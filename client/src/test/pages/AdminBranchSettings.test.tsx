@@ -7,6 +7,7 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
+import { chooseTime } from '../timeField';
 
 // Network functions mocked; the pure branchName helper stays real (013 B006-5).
 vi.mock('../../api/branches', async (importOriginal) => {
@@ -292,9 +293,7 @@ describe('<AdminBranchSettings>', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Edit hours: Monday 16:00–21:00' }));
       const monday = await screen.findByRole('dialog');
-      const end = within(monday).getByLabelText(/Closes/);
-      await userEvent.clear(end);
-      await userEvent.type(end, '22:00');
+      await chooseTime(within(monday).getByLabelText(/Closes/), '22:00');
       await userEvent.click(within(monday).getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(branchesApi.updateWorkingHours).toHaveBeenCalledTimes(1));
       expect(vi.mocked(branchesApi.updateWorkingHours).mock.calls[0]).toEqual(['m1', { start_time: '16:00', end_time: '22:00', break_start: null, break_end: null }]);
