@@ -605,6 +605,18 @@ describe('<Appointments>', () => {
       expect(appointmentsApi.reschedule).not.toHaveBeenCalled();
     });
 
+    it('makes blocks inert while dragging so a drop can land under the dragged block or another block', async () => {
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      const el = block(/10:00–11:00 · Sara Ali/);
+      expect(el).not.toHaveClass('pointer-events-none');
+      fireEvent.dragStart(el, { dataTransfer: transfer() });
+      await waitFor(() => expect(el).toHaveClass('pointer-events-none'));
+      expect(block(/15:00–15:30/)).toHaveClass('pointer-events-none');
+      fireEvent.dragEnd(el);
+      await waitFor(() => expect(el).not.toHaveClass('pointer-events-none'));
+    });
+
     it('does not make a completed block draggable', async () => {
       vi.mocked(appointmentsApi.calendar).mockResolvedValue(day([appt({ id: 'a1', status: 'completed', date: '2030-01-06T00:00:00.000Z', start_time: '10:00', end_time: '11:00' })]));
       renderAppointments();

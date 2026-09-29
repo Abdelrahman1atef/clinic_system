@@ -80,6 +80,8 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
   const { t, i18n } = useTranslation();
   const [dragged, setDragged] = useState<Appointment | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  // Blocks go inert once a drag is under way so a drop lands on the time cell beneath them (including the dragged block's own footprint).
+  const [inert, setInert] = useState(false);
   const rows = Math.max(1, Math.ceil((endMinutes - startMinutes) / step));
   const columns =
     data.view === 'week'
@@ -178,6 +180,7 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
                     const moved = dragged;
                     setHover(null);
                     setDragged(null);
+                    setInert(false);
                     if (!target || !moved) return;
                     e.preventDefault();
                     onMove?.(moved, target);
@@ -192,7 +195,7 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
               return (
                 <div
                   key={a.id}
-                  className="absolute inset-x-1 z-10"
+                  className={cn('absolute inset-x-1 z-10', inert && 'pointer-events-none')}
                   style={{ top, height }}
                   draggable={draggable(a) || undefined}
                   data-draggable={draggable(a) ? 'true' : undefined}
@@ -201,8 +204,10 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
                     e.dataTransfer.setData('text/plain', a.id);
                     e.dataTransfer.effectAllowed = 'move';
                     setDragged(a);
+                    setTimeout(() => setInert(true), 0);
                   }}
                   onDragEnd={() => {
+                    setInert(false);
                     setDragged(null);
                     setHover(null);
                   }}
