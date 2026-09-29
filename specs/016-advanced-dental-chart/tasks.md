@@ -29,7 +29,7 @@ tests must pass **unchanged** (SC-005). A refactor task that needs to edit them 
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline:
+- [X] T001 Baseline:
   - On this branch run `cd client && npm test` and `cd server && npx jest --runInBand --forceExit tests/users/preferences.test.ts`; both must be green.
   - Run `cd client && npm run build` and save the emitted chunk list in the scratchpad, for the bundle check in T041.
 
@@ -40,7 +40,7 @@ tests must pass **unchanged** (SC-005). A refactor task that needs to edit them 
 **Purpose**: the artwork, the preference, the locale keys and a behaviour-preserving split of the Basic renderer.
 Every story depends on this phase.
 
-- [ ] T002 Extraction script `client/scripts/extract-side-teeth.mjs` (Node ESM, not imported by the app) [R1–R3]:
+- [X] T002 Extraction script `client/scripts/extract-side-teeth.mjs` (Node ESM, not imported by the app) [R1–R3]:
   - **Input**: `--src <dir>` reads local files; by default it fetches
     `https://cdn.jsdelivr.net/gh/ZoliQua/React-Advanced-Odontogram@v2.5.0/src/assets/teeth-svgs/measured/{11,12,13,14,15,16,17,31,46}.svg`
     with Node `fetch`. It parses with `jsdom` (existing devDependency) using `new JSDOM(svg, { contentType: 'image/svg+xml' })`.
@@ -69,11 +69,11 @@ Every story depends on this phase.
       61–65, 71–75 and 81–85 (mapping in research R3), `PRIMARY_FALLBACK_SCALE = 0.8` and `SIDE_SOURCE`.
   - **Report**: bytes per template, which templates lack milk art, and the total. Exit non-zero when the total is
     over 160 000 bytes.
-- [ ] T003 Run T002 and commit the generated `client/src/components/dental/anatomical/toothSideShapes.ts`.
+- [X] T003 Run T002 and commit the generated `client/src/components/dental/anatomical/toothSideShapes.ts`.
   - Paste the script's report (sizes, milk-art fallbacks, SHA) into `specs/016-advanced-dental-chart/research.md`
     under R1 as "Extraction run".
   - The file passes `npm run lint` and `tsc -b`.
-- [ ] T004 [P] Artwork integrity test `client/src/test/components/dental/toothSideShapes.test.ts` [R16]:
+- [X] T004 [P] Artwork integrity test `client/src/test/components/dental/toothSideShapes.test.ts` [R16]:
   - every FDI in the four permanent and four deciduous ranges maps to a template;
   - every `SideArt` has a non-empty `outline` and `pulp`;
   - no path contains `#`, `rgb` or `url(`;
@@ -83,12 +83,12 @@ Every story depends on this phase.
   - `SIDE_SOURCE.license === 'MIT'`.
   - `client/public/licenses/THIRD_PARTY_NOTICES.txt` (read with `fs`) names both `react-odontogram` and
     `React-Advanced-Odontogram`, and contains `MIT License` twice (FR-026, after T005).
-- [ ] T005 [P] Licence notices [R14, FR-026]:
+- [X] T005 [P] Licence notices [R14, FR-026]:
   - Create `client/public/licenses/THIRD_PARTY_NOTICES.txt` with the full MIT texts of react-odontogram 0.6.0
     (© Pratik Sharma / biomathcode, used by `toothShapes.ts`) and React-Advanced-Odontogram (© 2026 Zoltán Dul, used
     by `anatomical/toothSideShapes.ts`), each with its repository URL.
   - Add one line to the header comment of `client/src/components/dental/toothShapes.ts` pointing to the notices file.
-- [ ] T006 [P] Server preference [R10, contracts/preferences.md]:
+- [X] T006 [P] Server preference [R10, contracts/preferences.md]:
   - In `server/src/modules/user/user.constants.ts` add `chart_style: ['basic', 'advanced']` to `PREFERENCE_VALUES`.
   - Extend `server/tests/users/preferences.test.ts`:
     - `PATCH { chart_style: 'advanced' }` → 200 and stored;
@@ -96,7 +96,7 @@ Every story depends on this phase.
     - `null` removes the key;
     - the login payload includes it;
     - one audit entry with a per-key diff (reuse the existing helper).
-- [ ] T007 [P] Chart contract types and client preference [R9, R10]:
+- [X] T007 [P] Chart contract types and client preference [R9, R10]:
   - Create `client/src/components/dental/chartView.ts` with `ChartStyle`, `CHART_STYLES`, `WorkView` (moved from
     `Odontogram.tsx`; re-export it there for compatibility), `ChartSelectExtra` and `ChartViewProps` (contracts/ui.md
     §1).
@@ -106,7 +106,7 @@ Every story depends on this phase.
       `PREFERENCE_DEFAULTS.chart_style = 'basic'`.
   - Extend `client/src/test/preferences/store.test.ts`: the default is `basic`; an unknown stored value reads as
     `basic`; `setPreference('chart_style', 'advanced')` updates subscribers.
-- [ ] T008 [P] Locale keys (contracts/ui.md §6) in `client/public/locales/en/translation.json` and
+- [X] T008 [P] Locale keys (contracts/ui.md §6) in `client/public/locales/en/translation.json` and
   `client/public/locales/ar/translation.json`:
   - `dental.chart_style.{title,basic,advanced}`
   - `dental.legend.{canal,post,implant_fixture,apex_lesion,retained_root}`
@@ -114,11 +114,11 @@ Every story depends on this phase.
   - `dental.picker.dentition.{permanent,deciduous,mixed}`
 
   `client/src/test/locales.test.ts` must stay green.
-- [ ] T009 Refactor with no behaviour change: create `client/src/components/dental/chartText.ts` [R9]:
+- [X] T009 Refactor with no behaviour change: create `client/src/components/dental/chartText.ts` [R9]:
   - Move `toothTooltip({ tooth, label, work, planned, docCount }, t)` and `toothAria(label, status, t)` out of
     `Crown` in `client/src/components/dental/Odontogram.tsx`; `Crown` calls them.
   - The Basic tests (`Odontogram.test.tsx`, `DentalChartSection.test.tsx`) pass unchanged.
-- [ ] T010 Refactor with no behaviour change: create `client/src/components/dental/useToothActivation.ts` [R9,
+- [X] T010 Refactor with no behaviour change: create `client/src/components/dental/useToothActivation.ts` [R9,
   contracts/ui.md §1]:
   - It returns `{ onClick, onKeyDown }` for a tooth.
   - Click, Enter and Space call `onSelect(additive = ctrl||meta, extra)`, where `extra = { range: true }` when Shift
@@ -126,7 +126,7 @@ Every story depends on this phase.
   - `Crown` in `Odontogram.tsx` uses it.
   - Make `OdontogramProps` an alias of `ChartViewProps`, and pass the optional third argument through.
   - The Basic tests pass unchanged.
-- [ ] T011 Refactor with no behaviour change: create `client/src/components/dental/ChartLegend.tsx` [R9]:
+- [X] T011 Refactor with no behaviour change: create `client/src/components/dental/ChartLegend.tsx` [R9]:
   - Move `Legend` out of `Odontogram.tsx`, with props `{ style: ChartStyle; showPlanned; showDocs }`.
   - `basic` gives today's items in today's order.
   - `advanced` adds `canal`, `post`, `implant_fixture`, `apex_lesion` and `retained_root`, each with a `data-legend`
