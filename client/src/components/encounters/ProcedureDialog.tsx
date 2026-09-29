@@ -11,6 +11,8 @@ import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
 import SurfacePicker from '../dental/SurfacePicker';
 import ToothNumberInput from '../dental/ToothNumberInput';
+import PickOnChartButton from '../dental/picker/PickOnChartButton';
+import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
 import { isValidToothNumber, surfacesFor } from '../dental/teeth';
 import { DENTAL_PROCEDURE_KINDS, type InitialTooth } from '../dental/work';
 
@@ -18,6 +20,8 @@ export interface ProcedureDialogProps {
   open: boolean;
   encounterId: string;
   patientId: string;
+  /** 016 FR-019: presets the picker's dentition (unknown → adult). */
+  patientDateOfBirth?: string | null;
   procedure: encountersApi.Procedure | null;
   onClose: () => void;
   /** `again` (014 S009-4): the user chose *Save and add another* — the dialog stays open with a fresh form. */
@@ -29,7 +33,7 @@ export interface ProcedureDialogProps {
 }
 
 /** Spec §9 rule 6: pick a service to snapshot name/price (overridable) or go fully custom. */
-export function ProcedureDialog({ open, encounterId, patientId, procedure, onClose, onSaved, initialPlannedItem, initialTooth }: ProcedureDialogProps) {
+export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth }: ProcedureDialogProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const [labelMode] = useToothLabelMode();
@@ -37,6 +41,8 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
   const [saving, setSaving] = useState(false);
   // 013 B010-1: typed text that is not a tooth in the chart's notation — never saved as some other tooth.
   const [toothInvalid, setToothInvalid] = useState(false);
+  // 016 US3: *Pick on chart* swaps the body for the tooth picker; every form value stays in `draft`.
+  const [picking, setPicking] = useState(false);
   // 013 B009-5: cancelling a procedure recorded by mistake is confirmed inside this dialog (modals do not stack).
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   // 014 P6 (S009-4): bumped after *Save and add another* so the form starts over while the dialog stays open.
@@ -77,6 +83,10 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canLinkPlan, open, patientId, resetKey]);
+
+  useEffect(() => {
+    setPicking(false);
+  }, [open]);
 
   useEffect(() => {
     form.reset();
@@ -260,7 +270,7 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
       title={procedure ? t('common.edit') : t('encounter.add_procedure')}
       size="lg"
       footer={
-        confirmingCancel ? (
+        picking ? undefined : confirmingCancel ? (
           <>
             <Button variant="secondary" onClick={() => setConfirmingCancel(false)}>{t('encounter.procedure.keep')}</Button>
             <Button variant="danger" isLoading={saving} onClick={cancelProcedure}>{t('encounter.procedure.cancel_action')}</Button>
@@ -281,7 +291,22 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
         )
       }
     >
-      <form id="procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
+      {picking && (
+        <ToothPickerPanel
+          mode="single"
+          value={validTooth ? [toothNumber] : []}
+          teeth={teeth.length > 0 ? teeth : undefined}
+          patientId={patientId}
+          patientDateOfBirth={patientDateOfBirth}
+          onConfirm={([n]) => {
+            setToothInvalid(false);
+            changeTooth(String(n));
+            setPicking(false);
+          }}
+          onCancel={() => setPicking(false)}
+        />
+      )}
+      <form hidden={picking} id="procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
         {confirmingCancel && <Alert variant="warning">{t('encounter.procedure.cancel_confirm')}</Alert>}
         {canLinkPlan && (
@@ -306,15 +331,20 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
           <Input type="number" name="unit_price" required dir="ltr" min={0} step="0.01" label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
           <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value) || 1 })} />
           <Input type="number" name="discount" dir="ltr" min={0} step="0.01" label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
-          <ToothNumberInput
-            label={t('encounter.procedure.tooth_number')}
-            value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
-            error={form.fieldErrors.tooth_number}
-            onChange={(n, invalid) => {
-              setToothInvalid(invalid);
-              changeTooth(n == null ? '' : String(n));
-            }}
-          />
+          <div className="flex items-end gap-ds-2">
+            <div className="min-w-0 flex-1">
+              <ToothNumberInput
+                label={t('encounter.procedure.tooth_number')}
+                value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
+                error={form.fieldErrors.tooth_number}
+                onChange={(n, invalid) => {
+                  setToothInvalid(invalid);
+                  changeTooth(n == null ? '' : String(n));
+                }}
+              />
+            </div>
+            <PickOnChartButton onClick={() => setPicking(true)} />
+          </div>
         </div>
         {validTooth && (
           <SurfacePicker

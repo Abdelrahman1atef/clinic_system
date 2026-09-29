@@ -8,6 +8,8 @@ match (`NNN-short-name`).
 > **Numbering note (2026-09-21)**: `002-design-system-adoption` was inserted after feature 001 shipped, shifting every later feature by one. The frozen artifacts under `specs/001-foundation-hardening/` still use the old numbers (002 = rbac, 003 = audit, 004 = auth, 005 = rooms, 006 = appointments, 007 = patient-timeline, 012 = billing).
 >
 > **Numbering note (2026-09-27)**: the Clinic Step Audit (`docs/audits/2026-09-27-step-audit.md`) is implemented first as 013–015, shifting billing and everything after it by three (billing 013 → 016, communication 014 → 017, segmentation 015 → 018, reporting 016 → 019, pilot-readiness 017 → 020, periodontal 018 → 021). Artifacts under `specs/001`–`012` that say "013" for billing mean 016.
+>
+> **Numbering note (2026-09-29)**: the owner's chart and clinical-findings roadmap goes in after 015 and before billing, as 016 advanced-dental-chart, 017 clinical-findings, 018 guided-visit and 019 periodontal-charting. Periodontal charting was post-MVP 021 and is now 019. Everything after it shifts by four: billing 016 → 020, communication 017 → 021, segmentation 018 → 022, reporting 019 → 023, pilot-readiness 020 → 024. Artifacts under `specs/001`–`015` that say "016" for billing mean 020, "017" for communication means 021, and "019" for reporting means 023.
 
 Every prompt below already cites the sections of `docs/mvp-specification-v1.md` it implements and the
 `phases.md` items it covers — keep that when you paste it. Read the cited sections before running
@@ -32,19 +34,40 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 013 | audit-bug-fixes ✅ *implemented 2026-09-27 (branch `013-audit-bug-fixes`)* — the 50 audit bugs + 4 known issues | §5–§11, §16, §17, §18, §20 (MVP v1.5: Scheduled → Checked-in, phone matching) | Phase 6: UI/UX polish, Error handling & edge cases (partial); closes gaps in Phase 2 "Patient CRUD + Search", "Calendar views", "Check-in flow", Phase 3 "Procedure management", "Treatment phases & planned procedures", "Document upload" |
 | 014 | workflow-shortcuts ✅ *implemented 2026-09-27 (branch `014-workflow-shortcuts`)* — audit patterns P1–P6 + small step reductions | §3, §5–§11, §16, §20 (MVP v1.6: per-user preferences) | Phase 6: UI/UX polish (partial) |
 | 015 | workflow-power-tools ✅ *implemented 2026-09-29 (branch `015-workflow-power-tools`, pending the owner's manual walk)* — the larger audit step reductions | §5, §6, §7, §8, §10, §11, §16 (MVP v1.7) | Phase 6: UI/UX polish (partial) |
-| 016 | services-billing-payments | §12, §18, §21 (Billing) | Phase 4: all items |
-| 017 | communication-center | §13, §21 (Communication) | Phase 5: templates, manual send, history, WhatsApp, Bull jobs, reminders, notifications |
-| 018 | segmentation-consent | §14 | Phase 5: Marketing consent, segmentation engine |
-| 019 | reporting-dashboard | §15 | Phase 5: Daily dashboard, revenue / appointment / patient reports |
+| 016 | advanced-dental-chart ✅ *implemented 2026-09-29 (branch `016-advanced-dental-chart`)* — *Basic / Advanced* chart style (side view with roots + top view) and *Pick on chart* | §10, §6 rule 9, §21 (MVP v1.9) | Phase 3: Dental Chart UI (Odontogram) extension; tooth entry in Procedure management, Treatment phases, Document upload |
+| 017 | clinical-findings — bilingual catalogue, findings with certainty and teeth | §9, §7, §10, §19, §20, §21 (MVP v1.10) | Phase 3: Diagnosis management extension, Clinical findings |
+| 018 | guided-visit — visit steps, embedded chart, visit summary | §9, §18 (MVP v1.11) | Phase 3: Clinical encounter UI extension, Guided visit |
+| 019 | periodontal-charting — perio exams, graph, compare (was post-MVP 021) | §10, §18, §19, §20, §21 (MVP v1.12) | Phase 3: Periodontal charting |
+| 020 | services-billing-payments | §12, §18, §21 (Billing) | Phase 4: all items |
+| 021 | communication-center | §13, §21 (Communication) | Phase 5: templates, manual send, history, WhatsApp, Bull jobs, reminders, notifications |
+| 022 | segmentation-consent | §14 | Phase 5: Marketing consent, segmentation engine |
+| 023 | reporting-dashboard | §15 | Phase 5: Daily dashboard, revenue / appointment / patient reports |
 
-Phase 6 (polish, security audit, seeding, deployment, pilot) is run as ordinary tasks once 001–019 are
-complete, or as a final `020-pilot-readiness` feature if it needs a spec.
+Phase 6 (polish, security audit, seeding, deployment, pilot) is run as ordinary tasks once 001–023 are
+complete, or as a final `024-pilot-readiness` feature if it needs a spec.
 
-**Post-MVP (owner decision 2026-09-23):** `021-periodontal-charting` — gum charting (6-site pocket depth,
-gingival margin, bleeding, CAL, mobility, furcation, plaque, 2017 staging/grading). It needs its own MVP spec
-amendment (new §10 subsection) **before** `/speckit-specify`, and is built after 019 (create it with
-`-Number 21` so 020 stays free for pilot-readiness). Inspiration: `ZoliQua/React-Advanced-Odontogram` (MIT) —
-ideas, vocabulary and side-view tooth artwork only; the package itself is not embedded (see the 010a/010b notes).
+**Chart and clinical-findings roadmap (owner decisions 2026-09-29)**: 016–019 come from the owner's review of
+a teammate's prototype (`dental-chart/`, untracked and git-ignored, a separate repo). Its **code is not reused**:
+it is buggy, with DOM scraping of a library, hex CSS, English only, no RTL and wrong Universal letters for 81–85.
+It is a UX reference for the side-view tooth chart and the visit diagnosis screen.
+
+The owner decided:
+- **Advanced chart:** each tooth is drawn as a side view with roots **plus** a five-surface top view. Basic stays
+  today's arch.
+- **Style choice:** a per-user preference, `chart_style`.
+- ***Pick on chart*** in the tooth fields of the procedure, planned-procedure and document dialogs.
+- **Findings catalogue:** dental ICD-10 (K00–K14) plus clinic entries in EN/AR.
+- **Finding lists:** four (diagnoses, symptoms, signs, chronic conditions). A chronic condition is added to the
+  patient's record.
+- **Guided visit:** steps that never block *Complete visit*.
+- **Perio:** "core + history" — six-site probing depth, gingival margin, bleeding and suppuration; mobility and
+  furcation; dated exams with compare. Plaque/gingival indices and 2017 staging/grading are out of scope.
+- **Artwork:** side-view art ported (MIT © 2026 Zoltán Dul) from `ZoliQua/React-Advanced-Odontogram` into a
+  generated source file. The package itself is still not embedded (see the 010a/010b notes).
+- **Stop before implementing.** Each of 016–019 is taken through specify → clarify → MVP spec amendment →
+  plan → tasks → analyze, then **stops before `/speckit-implement`**, which the owner starts per feature.
+- **Branches and versions:** the branches are chained (`016` from `master`, `017` from `016`, and so on)
+  because each MVP spec amendment builds on the previous one (v1.9 → v1.12). They are merged in order.
 
 ---
 
@@ -151,25 +174,49 @@ ideas, vocabulary and side-view tooth artwork only; the package itself is not em
 /speckit-specify Workflow power tools — the larger step reductions of docs/audits/2026-09-27-step-audit.md assigned to 015, per MVP spec v1.7: copy working hours to other days and edit a range across days, multi-day holidays and copying holidays between branches (§5); sign-in after password reset and copying permissions into a new role (§6); next available slot, shaded unavailable cells, drag-to-reschedule and booking straight from a waitlist entry (§8); registering a patient inside the booking dialog (§7/§8); setting one tooth status on several selected teeth and treating a condition straight from the chart (§10); planning from the single-tooth panel and filing the signed acceptance form from the Accept dialog (§11/§16); archive with undo and markers for teeth that have images (§16). Covers phases.md Phase 6 "UI/UX polish" (partial). Every new endpoint is RBAC-guarded per §20 and audited per §17; each FR cites its audit ID.
 ```
 
-### 016 — services-billing-payments
+### 016 — advanced-dental-chart
+
+```
+/speckit-specify Advanced dental chart — a per-user Basic/Advanced chart style and a "Pick on chart" tooth picker — implements MVP Spec §10 Module 6 (v1.9 amendment: chart styles — Basic is today's occlusal arch, unchanged; Advanced draws every tooth as an anatomical buccal side view with roots (upper roots up, lower roots down) plus a five-surface top view (M/O/D/B/L or I) so surfaces stay visible and clickable; both styles draw the same data (§10 rule 7) and are display-only; Advanced additionally shows root-level detail — root canal fill, post, implant fixture replacing the roots, lesion at the apex, root caries/calculus at the neck, retained root; deciduous teeth sit under/over their permanent successors; the chart is always drawn left-to-right with the patient's right on the viewer's left, also in Arabic), §6 rule 9 (new per-user preference `chart_style` basic/advanced, default basic) and §21 (the picker works for a patient without a chart and for users without dental_chart:read by showing a plain dentition); covers phases.md Phase 3 "Dental Chart UI (Odontogram)" (Advanced style) plus tooth entry in "Procedure management", "Treatment phases & planned procedures" and "Document upload" (*Pick on chart*). Side-view artwork ported (MIT) from ZoliQua/React-Advanced-Odontogram by a one-off extraction script — the package itself is not embedded; the dental-chart/ prototype is a UX reference only. No new endpoints, no schema change, no §20 change.
+```
+
+### 017 — clinical-findings
+
+```
+/speckit-specify Clinical findings — a bilingual clinical catalogue and teeth on findings — implements MVP Spec §9 Module 5 (v1.10 amendment: Diagnosis gains a kind — diagnosis / symptom / sign / chronic condition — a certainty for diagnoses (suspected / provisional / confirmed), an optional catalogue item with an Arabic name snapshot, and tooth numbers; a chronic-condition finding is added to the patient's chronic conditions (§7) in the same change and audited; new ClinicalCatalogItem entity seeded per organisation with the dental chapter of ICD-10 (K00–K14) plus common dental symptoms, signs and chronic conditions in English and Arabic, searchable by code, English or Arabic name and synonym, clinic entries maintained by administrators, deactivated instead of deleted, free text still allowed), §7 (chronic conditions), §10 (optional *Add to chart*: a mapped finding on teeth creates tooth conditions or statuses through the existing bulk endpoints), §19 (catalogue indexes), §20 (new clinical_catalog resource: read Owner/Admin/Doctor/Assistant, write Owner/Admin) and §21; covers phases.md Phase 3 "Diagnosis management" (extension) and "Clinical findings". Uses 016's *Pick on chart* for finding teeth. The dental-chart/ prototype's diagnosis screen is a UX reference only; its code is not reused.
+```
+
+### 018 — guided-visit
+
+```
+/speckit-specify Guided visit — implements MVP Spec §9 Module 5 (v1.11 amendment: the visit page shows the encounter flow as steps — Complaint, Findings, Chart, Procedures, Plan, Summary — with completion ticks, never blocking *Complete visit*; the dental chart is embedded in the visit page in the user's chart style instead of a separate window; a visit summary with soft warnings for empty steps before completing) and §18 (encounter flow unchanged); covers phases.md Phase 3 "Clinical encounter UI" (extension) and "Guided visit". Client only — no new endpoints, no schema change, no §20 change. Builds on 016 (chart styles, picker) and 017 (findings).
+```
+
+### 019 — periodontal-charting
+
+```
+/speckit-specify Periodontal charting — implements MVP Spec §10 Module 6 (v1.12 amendment: new *Periodontal charting* subsection — PerioExam per patient, optionally linked to a visit, draft → completed; per permanent tooth: mobility 0–3, furcation 0–3 per entrance on multi-rooted teeth, skipped for missing/implant teeth; per site (mesio-buccal, buccal, disto-buccal, mesio-lingual, lingual, disto-lingual): probing depth, gingival margin, bleeding on probing, suppuration; clinical attachment level computed, not stored; exam summary — bleeding %, mean depth and attachment, sites ≥ 4 mm and ≥ 6 mm; compare with a previous exam), §18 (PerioExam state machine), §19 (tables and indexes), §20 (new perio_chart resource) and §21; covers phases.md Phase 3 "Periodontal charting" (was post-MVP backlog 021, pulled in by the owner 2026-09-29). Keyboard-first entry in the standard probing order; buccal and lingual graph drawn on 016's side-view artwork. Plaque/gingival indices and 2017 staging/grading are out of scope.
+```
+
+### 020 — services-billing-payments
 
 ```
 /speckit-specify Billing and payments — implements Spec §12 Module 8 (Service, ServiceCategory, Invoice, InvoiceItem, Payment entities; invoice status state machine; business rules 1–11 including sequential yearly invoice numbers, 15% VAT default, price snapshots and partial payments; all service, invoice, item and payment endpoints), the Invoice row of §18 and §21 Billing edge cases 1–6; covers phases.md Phase 4 (all items). Invoices can be generated from an encounter or a treatment plan; the patient profile shows total billed, paid and outstanding balance. Service create/update and the services admin UI include the optional `dental_kind` (§12 v1.2, added to the schema by 010b).
 ```
 
-### 017 — communication-center
+### 021 — communication-center
 
 ```
 /speckit-specify Communication center — implements Spec §13 Module 9 (MessageTemplate, Message, Notification entities; placeholders; automated triggers table; business rules 1–9; all template, message and notification endpoints; Redis usage) and §21 Communication edge cases 1–4; covers phases.md Phase 5 "Message templates CRUD", "Message sending (manual)", "Patient communication history", "WhatsApp integration (basic)", "Background job processor (Bull)", "Automated appointment reminders" and "System notifications". Channels are pluggable providers configured by environment variables (WhatsApp Business API, SMS gateway, SMTP); every automated message checks MarketingConsent first and deduplicates by patient + template type + date.
 ```
 
-### 018 — segmentation-consent
+### 022 — segmentation-consent
 
 ```
 /speckit-specify Patient segmentation and marketing consent — implements Spec §14 Module 10 (MarketingConsent and SavedSegment entities; segmentation filter JSON schema and supported fields/operators; business rules 1–6; consent and segment endpoints including preview, export to CSV and bulk send); covers phases.md Phase 5 "Marketing consent management" and "Patient segmentation engine". Marketing campaigns may only target patients with marketing_opt_in = true.
 ```
 
-### 019 — reporting-dashboard
+### 023 — reporting-dashboard
 
 ```
 /speckit-specify Reporting dashboard — implements Spec §15 Module 11 (daily dashboard metrics table; revenue, appointment and patient report tables; all /api/v1/reports endpoints; Redis caching strategy) and the Owner workflow from §1; covers phases.md Phase 5 "Daily dashboard", "Revenue reports", "Appointment reports" and "Patient reports". Respect the §20 rule that Doctors see summary-only reports and Accountants see financial reports only.

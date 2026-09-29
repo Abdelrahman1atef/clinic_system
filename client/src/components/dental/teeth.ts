@@ -4,7 +4,7 @@
  * docs/mvp-specification-v1.md §10 Dental-Specific Constants, v1.1). Mirrors server/src/shared/teeth.ts.
  */
 
-import type { ToothConditionType } from '../../api/dental';
+import type { Tooth, ToothConditionType } from '../../api/dental';
 
 export type Dentition = 'permanent' | 'deciduous';
 export type Arch = 'upper' | 'lower';
@@ -200,3 +200,46 @@ export const CONDITION_TYPE_ORDER: readonly ToothConditionType[] = [
   'caries', 'root_caries', 'fracture', 'attrition', 'abrasion', 'abfraction', 'erosion', 'discoloration', 'calculus',
   'pulpitis', 'pulp_necrosis', 'periapical_lesion', 'abscess', 'periodontitis', 'resorption', 'retained_root', 'other',
 ];
+
+// ---- 016: chart layout helpers that carry no artwork (shared by the Advanced chart and the picker) -----
+
+/** The chart's 16 columns from the patient's right (0) to left (15): FDI position 8 … 1 | 1 … 8. Deciduous teeth
+ * sit under their permanent successors (55 → column 3, 51 → 7, 61 → 8, 65 → 12). */
+export const columnOf = (fdi: number): number => {
+  const quadrant = Math.floor(fdi / 10);
+  const position = fdi % 10;
+  return quadrant === 1 || quadrant === 4 || quadrant === 5 || quadrant === 8 ? 8 - position : 7 + position;
+};
+
+export type ChartBand = 'upper-permanent' | 'upper-deciduous' | 'lower-deciduous' | 'lower-permanent';
+export const CHART_BANDS: readonly ChartBand[] = ['upper-permanent', 'upper-deciduous', 'lower-deciduous', 'lower-permanent'];
+
+export const bandOf = (tooth: { fdi: number; dentition: Dentition | null }): ChartBand => {
+  const quadrant = Math.floor(tooth.fdi / 10);
+  const upper = quadrant === 1 || quadrant === 2 || quadrant === 5 || quadrant === 6;
+  const dentition = tooth.dentition ?? (quadrant > 4 ? 'deciduous' : 'permanent');
+  return `${upper ? 'upper' : 'lower'}-${dentition}` as ChartBand;
+};
+
+/** Reading order — the Advanced chart's tab order and the picker's Shift ranges: band by band from top to bottom,
+ * then by column from left to right. */
+export const readingOrderOf = <T extends { fdi: number; dentition: Dentition | null }>(teeth: readonly T[]): T[] =>
+  [...teeth].sort((a, b) => CHART_BANDS.indexOf(bandOf(a)) - CHART_BANDS.indexOf(bandOf(b)) || columnOf(a.fdi) - columnOf(b.fdi));
+
+/** 016 R12: present, condition-free teeth of a dentition for a chart that has not been read (never sent to the API). */
+export const blankTeeth = (dentition: 'permanent' | 'deciduous' | 'mixed'): Tooth[] =>
+  [...(dentition === 'deciduous' ? [] : PERMANENT_TEETH), ...(dentition === 'permanent' ? [] : DECIDUOUS_TEETH)].map((info) => ({
+    id: `blank-${info.number}`,
+    dental_chart_id: '',
+    tooth_number: info.number,
+    status: 'present',
+    notes: null,
+    dentition: info.dentition,
+    type: info.type,
+    universal_label: info.universal_label,
+    fdi: info.fdi,
+    valid_surfaces: surfacesFor(info.number),
+    conditions: [],
+    procedures: [],
+    procedure_count: 0,
+  }));

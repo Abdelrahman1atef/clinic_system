@@ -849,7 +849,12 @@
       "pulp": "Root canal",
       "pontic": "Pontic",
       "bridge": "Bridge",
-      "planned": "Planned"
+      "planned": "Planned",
+      "canal": "Root canal filling",
+      "post": "Post",
+      "implant_fixture": "Implant fixture",
+      "apex_lesion": "Apical lesion",
+      "retained_root": "Retained root"
     },
     "label_mode": {
       "universal": "Universal",
@@ -1031,6 +1036,28 @@
       "hint_fdi": "11–48, or 51–85 for primary teeth",
       "hint_palmer": "Quadrant and tooth, e.g. UR6 or UL D",
       "invalid": "Not a tooth in {{notation}} numbering"
+    },
+    "chart_style": {
+      "title": "Chart style",
+      "basic": "Basic",
+      "advanced": "Advanced"
+    },
+    "picker": {
+      "open": "Pick on chart",
+      "title_single": "Pick a tooth",
+      "title_multiple": "Pick teeth",
+      "confirm": "Use selection",
+      "back": "Back",
+      "selected": "Selected teeth",
+      "none": "No teeth selected",
+      "hint_single": "Click a tooth to choose it.",
+      "hint_multiple": "Click teeth to add or remove them. Shift+click selects a range.",
+      "loading": "Loading the chart…",
+      "dentition": {
+        "permanent": "Permanent",
+        "deciduous": "Primary",
+        "mixed": "Mixed"
+      }
     }
   },
   "timeline": {

@@ -2,6 +2,7 @@ import { useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { Button, FormField, Toggle } from '../ui';
+import PickOnChartButton from '../dental/picker/PickOnChartButton';
 import { PERMANENT_TEETH, DECIDUOUS_TEETH, toothLabel, type LabelMode } from '../dental/teeth';
 
 export interface TeethPickerProps {
@@ -10,6 +11,8 @@ export interface TeethPickerProps {
   labelMode?: LabelMode;
   name: string;
   label?: string;
+  /** 016 US3: shows *Pick on chart*; the host dialog swaps its body for the picker while picking. */
+  onPickOnChart?: () => void;
 }
 
 /** Contract: contracts/ui.md § TeethPicker — quadrant rows of toggle buttons + a deciduous reveal. */
@@ -32,7 +35,7 @@ const toothByNumber = new Map([...PERMANENT_TEETH, ...DECIDUOUS_TEETH].map((t) =
 /** The picker's reading order, row by row — Shift-click ranges follow it (014 S012-1). */
 const DISPLAY_ORDER = [...QUADRANTS, ...DECIDUOUS_QUADRANTS].flatMap(([, numbers]) => numbers);
 
-export const TeethPicker = ({ value, onChange, labelMode: labelModeProp, name, label }: TeethPickerProps) => {
+export const TeethPicker = ({ value, onChange, labelMode: labelModeProp, name, label, onPickOnChart }: TeethPickerProps) => {
   // 013 B012-6: the chart's notation unless the caller says otherwise.
   const [storedMode] = useToothLabelMode();
   const labelMode = labelModeProp ?? storedMode;
@@ -78,6 +81,11 @@ export const TeethPicker = ({ value, onChange, labelMode: labelModeProp, name, l
     <FormField htmlFor={name} label={label}>
       <div dir="ltr" className="flex flex-col gap-ds-2" id={name}>
         {QUADRANTS.map(([q, nums]) => renderRow(q, nums))}
+        {onPickOnChart && (
+          <div>
+            <PickOnChartButton onClick={onPickOnChart} />
+          </div>
+        )}
         <Toggle checked={showDeciduous} onChange={setShowDeciduous} label={t('documents.teeth_picker.deciduous')} />
         {showDeciduous && DECIDUOUS_QUADRANTS.map(([q, nums]) => renderRow(`d-${q}`, nums))}
       </div>

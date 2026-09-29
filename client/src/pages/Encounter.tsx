@@ -557,6 +557,7 @@ export default function Encounter() {
         open={procedureDialog.open}
         encounterId={encounter.id}
         patientId={encounter.patient.id}
+        patientDateOfBirth={encounter.patient.date_of_birth}
         procedure={procedureDialog.item}
         initialPlannedItem={procedureDialog.planned}
         initialTooth={procedureDialog.item ? null : treatTooth}

@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.8 (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.9 (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -544,7 +544,8 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
    with its allowed values: `last_booking_source` (an appointment source), `tooth_label_mode` (universal / fdi /
    palmer) and `chart_work_view` (existing / planned / both) and, *v1.8*, `time_format` (`12h` / `24h`; the interface shows every
    time of day as 12-hour with AM/PM unless the user chose `24h` — display and time inputs only, storage and the API
-   stay `HH:mm` 24-hour). A missing value means the screen's normal default.
+   stay `HH:mm` 24-hour) and, *v1.9*, `chart_style` (`basic` / `advanced`; the dental chart style of §10 — display
+   only, default `basic`). A missing value means the screen's normal default.
    Preferences are returned with the login payload, and changes are audited like any write. They are conveniences:
    no business rule depends on them.
 10. *v1.7*: a successful password reset (valid, unused link) of an **active** account signs the user in — the
@@ -1120,6 +1121,51 @@ L  = Lingual (Palatal)
 I  = Incisal
 ```
 
+#### Chart Styles (*v1.9*)
+
+The odontogram of rule 7 can be drawn in two **styles**. Each user chooses one (`chart_style`, §6 rule 9), and
+it applies to every chart that user opens (patient profile, visit, *Pick on chart*). The default is Basic. Both
+styles are views of the **same data** and change nothing that is stored.
+
+| Style | Drawing |
+|---|---|
+| **Basic** | The occlusal (top-down) arch, the v1.0–v1.8 drawing, unchanged |
+| **Advanced** | One column per tooth: a buccal **side view** of the whole tooth (crown and roots) plus a **five-surface top view** (M, D, B, L and O, or I on front teeth) on the crown side, with the tooth label |
+
+**Advanced layout**
+- The upper arch is above the lower arch. Upper roots point up and lower roots point down.
+- Within an arch the patient's right is on the viewer's left, around a midline marked *patient's right / patient's
+  left*. The order never mirrors with the interface language.
+- Each tooth has the schematic shape of its type: incisors, canines, premolars and molars, with a typical number of
+  roots. Left and right teeth are mirror images.
+- Deciduous teeth use deciduous shapes and sit in their own row, in the column of the permanent successor (for
+  example 53 under 13). A child chart shows the deciduous rows only; a mixed chart shows both.
+
+**Advanced drawing rules.** Colours and precedence are those of the Basic style: open conditions only, active
+over monitoring. Planned work (§11 rule 11) is drawn with the same shapes, dashed in the planned colour.
+
+| Data | Advanced drawing |
+|---|---|
+| Condition with surfaces | Those surfaces on the top view, and on the side view where visible |
+| Whole-tooth condition | The whole crown |
+| `pulpitis`, `pulp_necrosis` | The pulp coloured |
+| `periapical_lesion`, `abscess` | A lesion at each root tip |
+| `root_caries`, `calculus` | A band at the tooth's neck |
+| `resorption` | The root tinted |
+| `retained_root` | A root stump with a ghost crown |
+| `filling`, `sealant`, `inlay_onlay` | The treated surfaces |
+| `crown`, `bridge_abutment` | A cap over the crown |
+| `veneer` | A facing on the buccal surface |
+| `root_canal` | The canal filled inside the roots |
+| `post_core` | The canal filled, with a post |
+| `implant` kind or status `implant` | A fixture in place of the roots |
+| `bridge_pontic` | A crown without a root |
+| `extraction`, `scaling`, `other` | The Basic style's generic marker |
+| Bridge connector | Between neighbouring same-arch teeth with bridge kinds, as in the Basic style |
+| Status `missing` | A faint ghost with a cross |
+| Status `impacted`, `unerupted` | A dashed outline below the gum line |
+| X-ray/photo marker (§16 rule 14) | As in the Basic style |
+
 ### Business Rules
 
 1. A `DentalChart` is auto-created when a patient's first dental encounter occurs.
@@ -1132,6 +1178,18 @@ I  = Incisal
 8. *v1.2*: when a **completed** procedure of kind `extraction` is recorded on a tooth, the tooth's status becomes `missing`; of kind `implant`, it becomes `implant`. The status change is audited. Cancelling the procedure later does not revert the status (the dentist corrects it by hand), mirroring rule 5.
 9. *v1.2*: one condition can be added to several teeth of the same chart in a single request (bulk add, whole-tooth — no surfaces); each created condition is audited individually and the request is all-or-nothing. *v1.7*: likewise one **status** can be set on several teeth of the same chart in a single all-or-nothing request (the patient must be active, as for one tooth); teeth already at that status are left unchanged, and each changed tooth is audited individually.
 10. *v1.7*: during an encounter in progress, a condition that is active or monitored can be **treated** from the chart: the procedure form opens pre-filled with its tooth and surfaces, a suggested `DentalProcedureKind` (caries/root caries → filling, pulpitis/pulp necrosis/periapical lesion → root_canal, calculus → scaling, retained root → extraction, otherwise none) and the condition among those the procedure resolves (rule 5). Nothing is saved until the procedure is saved.
+11. *v1.9*: the chart styles (*Chart Styles* above) are display-only views of the same data. Every chart action
+    (select, add or edit a condition, bulk condition or status, *Treat*, *Plan*) behaves the same and saves the
+    same data in both styles. On the Advanced style, clicking a surface of the top view selects the tooth and
+    pre-fills that surface in the next *Add condition*.
+12. *v1.9* — **Pick on chart**: tooth-number fields of the encounter procedure form, the planned-procedure form (one
+    tooth) and the document upload/edit form (several teeth) offer choosing the teeth on a chart drawn in the
+    user's style and notation.
+    - One tooth: a click chooses it and returns to the form.
+    - Several teeth: a click toggles a tooth, Shift adds a range, then the user confirms.
+    - The picker returns the stored numbers of this section (Universal 1–32, FDI 51–85).
+    - It shows the patient's teeth when the user may read the chart (`dental_chart:read`) and the chart exists;
+      otherwise it shows a plain dentition, adult or child by rule 2, without reading or creating a chart.
 
 ### API Endpoints
 
@@ -2084,6 +2142,16 @@ migrations/
 | 3 | Multiple encounters same day | Allowed (e.g., morning visit + emergency afternoon) |
 | 4 | Provider leaves mid-encounter | Allow reassigning provider on an open encounter |
 
+### Dental Chart (*v1.9*)
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | *Pick on chart* for a user without `dental_chart:read` (e.g. a receptionist filing an X-ray) | Plain dentition; no chart data is read |
+| 2 | *Pick on chart* for a patient without a chart | Plain dentition (adult/child by §10 rule 2); no chart is created |
+| 3 | Tooth status `implant` without a recorded implant procedure | Drawn as an implant (status decides) |
+| 4 | Retained root with crown work recorded on the same tooth | Both drawn, so the inconsistency is visible |
+| 5 | Unknown `chart_style` value | Basic style |
+
 ### Treatment Plan
 
 | # | Edge Case | Business Rule |
@@ -2274,6 +2342,7 @@ Even though these are excluded from MVP, the architecture must support future ad
 | Document upload                         | P0       |
 | Clinical encounter UI                   | P0       |
 | Follow-up scheduling                    | P1       |
+| Dental chart Advanced style + *Pick on chart* (*v1.9*, feature 016) | P1 |
 
 ---
 

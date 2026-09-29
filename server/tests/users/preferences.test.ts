@@ -69,6 +69,26 @@ describe('/api/v1/users/me/preferences', () => {
     await request(app).patch(URL).set(bearer(token)).send({ time_format: null });
   });
 
+  it('stores chart_style, refuses other values, removes it on null and audits the change (016)', async () => {
+    const ok = await request(app).patch(URL).set(bearer(token)).send({ chart_style: 'advanced' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.chart_style).toBe('advanced');
+    for (const value of ['fancy', 1]) {
+      const bad = await request(app).patch(URL).set(bearer(token)).send({ chart_style: value });
+      expect(bad.status).toBe(400);
+      expect(bad.body.error.map((e: { field: string }) => e.field)).toEqual(['chart_style']);
+    }
+    const login = await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    expect(login.body.data.user.preferences).toMatchObject({ chart_style: 'advanced' });
+
+    await request(app).patch(URL).set(bearer(token)).set('User-Agent', 'jest-prefs-style/1.0').send({ chart_style: 'basic' });
+    const entry = await waitForAudit({ action: 'update', entity_type: 'user', entity_id: ctx.userId, user_agent: 'jest-prefs-style/1.0' });
+    expect(entry.changes).toEqual({ 'preferences.chart_style': { before: 'advanced', after: 'basic' } });
+
+    const cleared = await request(app).patch(URL).set(bearer(token)).send({ chart_style: null });
+    expect(cleared.body.data.chart_style).toBeUndefined();
+  });
+
   it('refuses unknown keys, values outside the list and an empty body with one field error per key', async () => {
     const bad = await request(app).patch(URL).set(bearer(token)).send({ colour: 'red', tooth_label_mode: 'roman' });
     expect(bad.status).toBe(400);

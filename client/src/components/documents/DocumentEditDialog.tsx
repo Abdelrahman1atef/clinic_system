@@ -7,6 +7,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { canSeePrivate, TOOTH_CATEGORIES } from './documents';
 import { TeethPicker } from './TeethPicker';
+import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
 import type { LabelMode } from '../dental/teeth';
 import { Checkbox, Modal, SegmentedControl, Select, Textarea, Input, Button } from '../ui';
 
@@ -16,9 +17,11 @@ export interface DocumentEditDialogProps {
   document: documentsApi.DocumentDto;
   onSaved: (doc: documentsApi.DocumentDto) => void;
   labelMode?: LabelMode;
+  /** 016: presets the *Pick on chart* dentition when the caller has it (unknown → adult). */
+  patientDateOfBirth?: string | null;
 }
 
-export function DocumentEditDialog({ open, onClose, document: doc, onSaved, labelMode }: DocumentEditDialogProps) {
+export function DocumentEditDialog({ open, onClose, document: doc, onSaved, labelMode, patientDateOfBirth }: DocumentEditDialogProps) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { can } = usePermissions();
@@ -28,6 +31,7 @@ export function DocumentEditDialog({ open, onClose, document: doc, onSaved, labe
   const [description, setDescription] = useState(doc.description ?? '');
   const [teeth, setTeeth] = useState<number[]>(doc.tooth_numbers);
   const [isPrivate, setIsPrivate] = useState(doc.is_private);
+  const [picking, setPicking] = useState(false);
   const [visitId, setVisitId] = useState(doc.encounter_id ?? '');
   const [visits, setVisits] = useState<encountersApi.EncounterListItem[]>([]);
   const [saving, setSaving] = useState(false);
@@ -36,6 +40,7 @@ export function DocumentEditDialog({ open, onClose, document: doc, onSaved, labe
 
   useEffect(() => {
     if (!open) return;
+    setPicking(false);
     form.reset();
     setCategory(doc.category);
     setTitle(doc.title ?? '');
@@ -84,6 +89,7 @@ export function DocumentEditDialog({ open, onClose, document: doc, onSaved, labe
       onClose={onClose}
       title={t('documents.edit_dialog.title')}
       footer={
+        picking ? undefined : (
         <div className="flex justify-end gap-ds-2">
           <Button type="button" variant="secondary" onClick={onClose}>
             {t('documents.actions.cancel')}
@@ -92,9 +98,23 @@ export function DocumentEditDialog({ open, onClose, document: doc, onSaved, labe
             {t('common.save')}
           </Button>
         </div>
+        )
       }
     >
-      <div className="flex flex-col gap-ds-4">
+      {picking && (
+        <ToothPickerPanel
+          mode="multiple"
+          value={teeth}
+          patientId={doc.patient_id}
+          patientDateOfBirth={patientDateOfBirth}
+          onConfirm={(numbers) => {
+            setTeeth(numbers);
+            setPicking(false);
+          }}
+          onCancel={() => setPicking(false)}
+        />
+      )}
+      <div hidden={picking} className="flex flex-col gap-ds-4">
         <SegmentedControl
           name="edit-category"
           label={t('documents.upload_dialog.category')}
@@ -118,7 +138,7 @@ export function DocumentEditDialog({ open, onClose, document: doc, onSaved, labe
           onChange={(e) => setDescription(e.target.value)}
           error={form.fieldErrors.description}
         />
-        {showTeeth && <TeethPicker name="edit-teeth" value={teeth} onChange={setTeeth} labelMode={labelMode} />}
+        {showTeeth && <TeethPicker name="edit-teeth" value={teeth} onChange={setTeeth} labelMode={labelMode} onPickOnChart={() => setPicking(true)} />}
         {showVisitPicker && (
           <Select
             name="edit-visit"

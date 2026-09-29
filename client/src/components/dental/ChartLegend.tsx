@@ -1,0 +1,46 @@
+import { useTranslation } from 'react-i18next';
+import { cn } from '../ui';
+import type { ChartStyle } from './chartView';
+
+/** The legend under a chart. Basic keeps today's items in today's order; Advanced adds the root-level ones (016). */
+export function ChartLegend({ style, showPlanned, showDocs }: { style: ChartStyle; showPlanned: boolean; showDocs: boolean }) {
+  const { t } = useTranslation();
+  const items = [
+    { key: 'active', swatch: 'h-3 w-3 rounded-sm bg-danger', label: t('dental.condition_status.active') },
+    { key: 'monitoring', swatch: 'h-3 w-3 rounded-sm bg-warning', label: t('dental.condition_status.monitoring') },
+    { key: 'procedure', swatch: 'h-3 w-3 rounded-full bg-primary', label: t('dental.legend.procedure') },
+    { key: 'implant', swatch: 'h-3 w-3 rounded-sm border border-info bg-info-bg', label: t('dental.tooth_status.implant') },
+    { key: 'missing', swatch: 'h-3 w-3 rounded-sm border border-dashed border-text-faint opacity-60', label: t('dental.tooth_status.missing') },
+    { key: 'dashed', swatch: 'h-3 w-3 rounded-sm border-2 border-dashed border-text-faint', label: `${t('dental.tooth_status.impacted')} / ${t('dental.tooth_status.unerupted')}` },
+    // Existing work (010 amendment B, contract odontogram-work.md).
+    { key: 'restoration', swatch: 'h-3 w-3 rounded-sm bg-accent opacity-60', label: t('dental.legend.restoration') },
+    { key: 'crown', swatch: 'h-3 w-3 rounded-full border-2 border-accent', label: t('dental.legend.crown') },
+    { key: 'veneer', swatch: 'h-3 w-3 rounded-t-full border-t-2 border-accent', label: t('dental.legend.veneer') },
+    { key: 'pulp', swatch: 'h-2 w-2 rounded-full border-2 border-accent', label: t('dental.legend.pulp') },
+    { key: 'pontic', swatch: 'h-3 w-3 rounded-sm border border-accent bg-accent-soft', label: t('dental.legend.pontic') },
+    { key: 'bridge', swatch: 'h-1 w-4 rounded-full bg-accent', label: t('dental.legend.bridge') },
+    // 016 — root-level detail of the Advanced style (MVP §10 *Chart Styles*).
+    ...(style === 'advanced'
+      ? [
+          { key: 'canal', swatch: 'h-3 w-1 rounded-sm bg-accent', label: t('dental.legend.canal') },
+          { key: 'post', swatch: 'h-3 w-0.5 rounded-sm bg-text-secondary', label: t('dental.legend.post') },
+          { key: 'implant_fixture', swatch: 'h-3 w-2 rounded-sm border border-info bg-info-bg', label: t('dental.legend.implant_fixture') },
+          { key: 'apex_lesion', swatch: 'h-3 w-3 rounded-full bg-danger opacity-60', label: t('dental.legend.apex_lesion') },
+          { key: 'retained_root', swatch: 'h-3 w-2 rounded-b-full border border-dashed border-text-faint bg-surface-subtle', label: t('dental.legend.retained_root') },
+        ]
+      : []),
+    // 011 US5 — the planned layer (contract odontogram-planned.md), shown only when the caller draws it.
+    ...(showDocs ? [{ key: 'docs', swatch: 'h-3 w-2 rounded-sm border border-info bg-surface', label: t('dental.legend_docs') }] : []),
+    ...(showPlanned ? [{ key: 'planned', swatch: 'h-3 w-3 rounded-sm border-2 border-dashed border-primary bg-primary-light', label: t('dental.legend.planned') }] : []),
+  ];
+  return (
+    <ul className="flex flex-wrap justify-center gap-x-ds-4 gap-y-ds-1 text-sm text-text-secondary" aria-label={t('dental.legend.title')}>
+      {items.map((item) => (
+        <li key={item.key} className="flex items-center gap-ds-1" data-legend={item.key}>
+          <span aria-hidden="true" className={cn('inline-block shrink-0', item.swatch)} />
+          {item.label}
+        </li>
+      ))}
+    </ul>
+  );
+}

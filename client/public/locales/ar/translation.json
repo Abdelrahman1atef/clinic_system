@@ -849,7 +849,12 @@
       "pulp": "علاج العصب",
       "pontic": "سن جسر معلّق",
       "bridge": "جسر",
-      "planned": "مخطط"
+      "planned": "مخطط",
+      "canal": "حشوة قناة الجذر",
+      "post": "وتد",
+      "implant_fixture": "مثبّت الزرعة",
+      "apex_lesion": "آفة ذروية",
+      "retained_root": "جذر متبقٍّ"
     },
     "label_mode": {
       "universal": "عالمي",
@@ -1031,6 +1036,28 @@
       "hint_fdi": "من 11 إلى 48، أو من 51 إلى 85 للأسنان اللبنية",
       "hint_palmer": "الربع والسن، مثل UR6 أو UL D",
       "invalid": "ليس سنًا في ترقيم {{notation}}"
+    },
+    "chart_style": {
+      "title": "نمط المخطط",
+      "basic": "أساسي",
+      "advanced": "متقدم"
+    },
+    "picker": {
+      "open": "اختيار من المخطط",
+      "title_single": "اختر سنًّا",
+      "title_multiple": "اختر الأسنان",
+      "confirm": "استخدام التحديد",
+      "back": "رجوع",
+      "selected": "الأسنان المحددة",
+      "none": "لم يتم تحديد أسنان",
+      "hint_single": "انقر على سنّ لاختياره.",
+      "hint_multiple": "انقر على الأسنان لإضافتها أو إزالتها. Shift+نقر يحدد نطاقًا.",
+      "loading": "جارٍ تحميل المخطط…",
+      "dentition": {
+        "permanent": "دائمة",
+        "deciduous": "لبنية",
+        "mixed": "مختلطة"
+      }
     }
   },
   "timeline": {

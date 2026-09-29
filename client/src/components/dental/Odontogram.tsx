@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent, type MouseEvent } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Tooth } from '../../api/dental';
 import { cn } from '../ui';
@@ -6,26 +6,17 @@ import { toothLabel, type LabelMode, type ToothSurface } from './teeth';
 import { ARCH_HEIGHT, ARCH_WIDTH, CROWNS, type CrownShape, type Point } from './toothShapes';
 import { CROWN_BY_SLOT, ZONES, placementOf, pointOn, round, severityForSurface, toothSeverity, type Severity } from './geometry';
 import { bridgeConnectors, plannedBridgeConnectors, plannedWorkOf, workOf } from './work';
+import type { ChartViewProps, ChartSelectExtra, WorkView } from './chartView';
+import { toothAria, toothTooltip } from './chartText';
+import { useToothActivation } from './useToothActivation';
+import { ChartLegend } from './ChartLegend';
 
 export type { LabelMode };
 
-/** 011 US5 (contract odontogram-planned.md) — existing work, planned work, or both. */
-export type WorkView = 'existing' | 'planned' | 'both';
+export type { WorkView };
 
-export interface OdontogramProps {
-  teeth: Tooth[];
-  /** Every selected tooth is drawn as selected (FR-028). */
-  selectedToothIds: readonly string[];
-  /** `additive` is true when Ctrl/Cmd was held — toggle the tooth instead of replacing the selection. */
-  onSelect: (tooth: Tooth, additive: boolean) => void;
-  labelMode: LabelMode;
-  /** 011 US5 — which work layer(s) to draw; default keeps 010 callers/tests unchanged. */
-  view?: WorkView;
-  /** 011 US5 — draws the planned layer (gated by the caller on `can('treatment_plans','read')`) and its legend entry. */
-  showPlanned?: boolean;
-  /** 015 R17 (S012-12): tooth number -> live X-rays/photos; a marked tooth gets a documents glyph and a tooltip line. */
-  markedTeeth?: ReadonlyMap<number, number>;
-}
+/** Basic's props are the shared chart contract (016 contracts/ui.md §1). */
+export type OdontogramProps = ChartViewProps;
 
 const QUADRANTS = [1, 2, 3, 4] as const;
 
@@ -93,7 +84,7 @@ interface CrownProps {
   clipId: string;
   label: string;
   selected: boolean;
-  onSelect: (additive: boolean) => void;
+  onSelect: (additive: boolean, extra?: ChartSelectExtra) => void;
   showExisting: boolean;
   showPlanned: boolean;
   docCount: number;
@@ -105,7 +96,6 @@ const NO_PLANNED = plannedWorkOf({ status: 'present', planned: [] });
 /** One tooth: react-odontogram's crown (fill, shading, outline, highlight lines) plus our status and surface layers. */
 function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned, docCount }: CrownProps) {
   const { t } = useTranslation();
-  const statusLabel = t(`dental.tooth_status.${tooth.status}`);
   const severity = toothSeverity(tooth.conditions);
   const work = showExisting ? workOf(tooth) : NO_WORK;
   const planned = showPlanned ? plannedWorkOf(tooth) : NO_PLANNED;
@@ -138,34 +128,22 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
         .map((surface) => [surface, severityForSurface(tooth.conditions, surface)] as const)
         .filter((entry): entry is readonly [ToothSurface, Severity] => entry[1] !== null);
 
-  const openConditions = tooth.conditions
-    .filter((c) => c.status !== 'treated')
-    .map((c) => `${t(`dental.condition_type.${c.condition}`)}${c.surfaces.length ? ` (${c.surfaces.join(', ')})` : ''}`);
-  const workLabels = work.kinds.map((kind) => t(`dental.procedure_kind.${kind}`));
-  const plannedLabels = planned.kinds.length > 0 ? [t('dental.planned.tooltip', { kinds: planned.kinds.map((kind) => t(`dental.procedure_kind.${kind}`)).join(', ') })] : [];
-  const tooltip = [t('dental.tooth_panel.title', { label }), statusLabel, ...openConditions, ...workLabels, ...plannedLabels, ...(docCount > 0 ? [t('dental.docs_count', { count: docCount })] : [])].join(' · ');
-
-  const handleKey = (e: KeyboardEvent<SVGGElement>) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onSelect(e.ctrlKey || e.metaKey);
-    }
-  };
-  const handleClick = (e: MouseEvent<SVGGElement>) => onSelect(e.ctrlKey || e.metaKey);
+  const tooltip = toothTooltip({ tooth, label, work, planned, docCount }, t);
+  const activation = useToothActivation(onSelect);
 
   return (
     <g
       role="button"
       tabIndex={0}
       aria-pressed={selected}
-      aria-label={t('dental.tooth_aria', { label, status: statusLabel })}
+      aria-label={toothAria(label, tooth.status, t)}
       data-tooth-number={tooth.tooth_number}
       className={cn(
         'group cursor-pointer outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         missing ? 'opacity-40' : dashed ? 'opacity-70' : '',
       )}
-      onClick={handleClick}
-      onKeyDown={handleKey}
+      onClick={activation.onClick}
+      onKeyDown={activation.onKeyDown}
     >
       <title>{tooltip}</title>
       <path d={crown.outline} className={work.pontic ? 'fill-accent-soft' : 'fill-surface'} data-work={work.pontic ? 'pontic' : undefined} />
@@ -246,44 +224,12 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
   );
 }
 
-function Legend({ showPlanned, showDocs }: { showPlanned: boolean; showDocs: boolean }) {
-  const { t } = useTranslation();
-  const items = [
-    { key: 'active', swatch: 'h-3 w-3 rounded-sm bg-danger', label: t('dental.condition_status.active') },
-    { key: 'monitoring', swatch: 'h-3 w-3 rounded-sm bg-warning', label: t('dental.condition_status.monitoring') },
-    { key: 'procedure', swatch: 'h-3 w-3 rounded-full bg-primary', label: t('dental.legend.procedure') },
-    { key: 'implant', swatch: 'h-3 w-3 rounded-sm border border-info bg-info-bg', label: t('dental.tooth_status.implant') },
-    { key: 'missing', swatch: 'h-3 w-3 rounded-sm border border-dashed border-text-faint opacity-60', label: t('dental.tooth_status.missing') },
-    { key: 'dashed', swatch: 'h-3 w-3 rounded-sm border-2 border-dashed border-text-faint', label: `${t('dental.tooth_status.impacted')} / ${t('dental.tooth_status.unerupted')}` },
-    // Existing work (010 amendment B, contract odontogram-work.md).
-    { key: 'restoration', swatch: 'h-3 w-3 rounded-sm bg-accent opacity-60', label: t('dental.legend.restoration') },
-    { key: 'crown', swatch: 'h-3 w-3 rounded-full border-2 border-accent', label: t('dental.legend.crown') },
-    { key: 'veneer', swatch: 'h-3 w-3 rounded-t-full border-t-2 border-accent', label: t('dental.legend.veneer') },
-    { key: 'pulp', swatch: 'h-2 w-2 rounded-full border-2 border-accent', label: t('dental.legend.pulp') },
-    { key: 'pontic', swatch: 'h-3 w-3 rounded-sm border border-accent bg-accent-soft', label: t('dental.legend.pontic') },
-    { key: 'bridge', swatch: 'h-1 w-4 rounded-full bg-accent', label: t('dental.legend.bridge') },
-    // 011 US5 — the planned layer (contract odontogram-planned.md), shown only when the caller draws it.
-    ...(showDocs ? [{ key: 'docs', swatch: 'h-3 w-2 rounded-sm border border-info bg-surface', label: t('dental.legend_docs') }] : []),
-    ...(showPlanned ? [{ key: 'planned', swatch: 'h-3 w-3 rounded-sm border-2 border-dashed border-primary bg-primary-light', label: t('dental.legend.planned') }] : []),
-  ];
-  return (
-    <ul className="flex flex-wrap justify-center gap-x-ds-4 gap-y-ds-1 text-sm text-text-secondary" aria-label={t('dental.legend.title')}>
-      {items.map((item) => (
-        <li key={item.key} className="flex items-center gap-ds-1" data-legend={item.key}>
-          <span aria-hidden="true" className={cn('inline-block shrink-0', item.swatch)} />
-          {item.label}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /**
  * Occlusal-view odontogram modelled on react-odontogram's arch (MIT, see toothShapes.ts): four mirrored
  * quadrants of anatomical crowns, patient's right on the viewer's left, always `dir="ltr"` (spec R12).
  * Mixed dentition draws the deciduous teeth on an inner ring.
  */
-export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth }: OdontogramProps) {
+export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false }: OdontogramProps) {
   const { t } = useTranslation();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const selectedIds = new Set(selectedToothIds);
@@ -316,7 +262,7 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
               clipId={clipIdFor(crown.slot)}
               label={toothLabel(tooth, labelMode)}
               selected={selectedIds.has(tooth.id)}
-              onSelect={(additive) => onSelect(tooth, additive)}
+              onSelect={(additive, extra) => (extra ? onSelect(tooth, additive, extra) : onSelect(tooth, additive))}
               showExisting={showExisting}
               showPlanned={drawPlanned}
               docCount={markedTeeth?.get(tooth.tooth_number) ?? 0}
@@ -428,7 +374,7 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
           );
         })}
       </svg>
-      <Legend showPlanned={showPlanned} showDocs={placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)} />
+      {!compact && <ChartLegend style="basic" showPlanned={showPlanned} showDocs={placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)} />}
     </div>
   );
 }
