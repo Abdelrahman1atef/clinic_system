@@ -209,7 +209,7 @@ client/public/locales/{en,ar}/translation.json
 ## Known drift
 
 The constitution's *Known drift* list records the remaining deviations (free-text Service status →
-016, `Branch.code` uniqueness enforced in the service not the DB → 006). Features 001, 003–008 retired
+020, `Branch.code` uniqueness enforced in the service not the DB → 006). Features 001, 003–008 retired
 the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
 repositories, raw form tags, axios outside `api/client.ts`, `en`/`ar` divergence, non-snake_case
 tables, and any route whose behaviour deviates from the §20 matrix.

@@ -39,10 +39,10 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Spec-Driven Development tooling (GitHub Spec Kit) — installed 2026-09-20 (constitution v1.0.0, `specs/README.md` backlog)
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)
-- [x] Patient CRUD + Search — layered with validators and typed enums (feature 001); sequence-safe per-organisation numbering with configurable prefix, `/timeline`, `/appointments`, `/balance` (placeholder until 016), `/duplicates`, `POST /search` (feature 008)
+- [x] Patient CRUD + Search — layered with validators and typed enums (feature 001); sequence-safe per-organisation numbering with configurable prefix, `/timeline`, `/appointments`, `/balance` (placeholder until 020), `/duplicates`, `POST /search` (feature 008)
   - [x] 013 — *Edit patient* page (`/patients/:id/edit`, same form as registration; required fields stay required on update), phone matching across local and international formats (`patients.phone_normalized`, E.164 with the branch country's dialling code, MVP v1.5 §7 rule 3), status filter *All*, inactive flag on duplicates, `POST /patients/search` no longer audited as a create
 - [x] Patient registration page — duplicate pre-check warning, emergency contact, allergies/chronic conditions/medications/tags (feature 008)
-- [x] Patient profile page — alerts card (allergies/chronic/medications/no-show), financial summary card (placeholder until 016), quick actions, filterable unified timeline (appointments + audit) (feature 008)
+- [x] Patient profile page — alerts card (allergies/chronic/medications/no-show), financial summary card (placeholder until 020), quick actions, filterable unified timeline (appointments + audit) (feature 008)
 - [x] Appointment CRUD — typed enums, sequence-backed APT numbers, §19 indexes, `rescheduled_from`, own-scope for doctors, optimistic locking (feature 007)
 - [x] Appointment state machine — §8 transition table with side effects (check-in/out timestamps, cancel reason + who, no-show counter + patient flag), re-book, reschedule = cancel + linked create (feature 007)
 - [x] Calendar views (daily/weekly) — day grid by provider or room, week grid per provider; API `GET /appointments/calendar` (feature 007)
@@ -73,6 +73,10 @@ This document tracks the progress of the Clinic Management System project based 
   - [X] 013 — upload dialog keeps failed files with their reason (retry only what can succeed) and confirms success, visit passed from the chart's tooth card, *Type* and *Teeth* columns in the chart notation, one refresh signal across the profile's documents views
 - [X] Clinical encounter UI
 - [X] Follow-up scheduling
+- [ ] Dental chart — Advanced style (side view with roots + five-surface top view, per-user *Basic / Advanced* preference) and *Pick on chart* in the procedure, planned-procedure and document dialogs (feature 016, MVP v1.9 — specified 2026-09-29)
+- [ ] Clinical findings — bilingual catalogue (ICD-10 K00–K14 + clinic entries), diagnoses / symptoms / signs / chronic conditions with certainty and teeth, *Add to chart* (feature 017, MVP v1.10)
+- [ ] Guided visit — visit steps with ticks, chart embedded in the visit page, visit summary before *Complete visit* (feature 018, MVP v1.11)
+- [ ] Periodontal charting — dated perio exams, six-site depths / margin / bleeding / pus, mobility and furcation, buccal/lingual graph, compare with the previous exam (feature 019, MVP v1.12; was post-MVP 021)
 
 ## Phase 4 — Finance (Estimated: 2 weeks)
 - [ ] Service catalog CRUD
@@ -93,7 +97,7 @@ This document tracks the progress of the Clinic Management System project based 
 - [ ] Message sending (manual)
 - [ ] Patient communication history
 - [ ] WhatsApp integration (basic)
-- [ ] Background job processor (Bull) — ⚠️ partial: BullMQ queue infrastructure + audit worker exist (feature 004); reminder/notification jobs arrive with 017
+- [ ] Background job processor (Bull) — ⚠️ partial: BullMQ queue infrastructure + audit worker exist (feature 004); reminder/notification jobs arrive with 021
 - [ ] Automated appointment reminders
 - [ ] System notifications
 - [ ] Marketing consent management
@@ -106,10 +110,10 @@ This document tracks the progress of the Clinic Management System project based 
 ## Phase 6 — Polish & Pilot (Estimated: 2 weeks)
 - [ ] End-to-end workflow testing
 - [ ] Performance optimization
-- [ ] Redis caching implementation — ⚠️ partial: day lists + slots cached with invalidation (007); patient profile/search cached with invalidation on patient and appointment writes (008); dashboard caches arrive with 019
+- [ ] Redis caching implementation — ⚠️ partial: day lists + slots cached with invalidation (007); patient profile/search cached with invalidation on patient and appointment writes (008); dashboard caches arrive with 023
 - [ ] Security audit (auth, RBAC, injection)
-- [ ] UI/UX polish — ⚠️ progress: 013 fixed the 50 audit bugs (`docs/audits/2026-09-27-step-audit.md`), toasts over dialogs, language toggle on sign-in, translated crash screen; 014 took 43 step reductions (header patient search, profile section bar, one-click choices, context defaults, carried context, row and calendar-block actions, series entry) with per-user preferences (MVP v1.6); 015 (power tools) implemented 2026-09-29 on branch `015-workflow-power-tools` (copy hours/holidays, multi-day holidays, sign-in after reset, copy role permissions, next available + shaded cells + drag-to-reschedule, waitlist booking, quick patient in booking, bulk tooth status, Treat, Plan from the tooth panel, signed form on Accept, archive Undo, image markers; MVP v1.7) — pending the owner's manual walk; pilot polish with 020
-- [ ] Error handling & edge cases — ⚠️ progress: 013 shows the server's reason on refused deletes/status changes, keeps unsaved edits (visit notes, role permissions) behind a leave prompt, route-level crash screen; the rest with 020
+- [ ] UI/UX polish — ⚠️ progress: 013 fixed the 50 audit bugs (`docs/audits/2026-09-27-step-audit.md`), toasts over dialogs, language toggle on sign-in, translated crash screen; 014 took 43 step reductions (header patient search, profile section bar, one-click choices, context defaults, carried context, row and calendar-block actions, series entry) with per-user preferences (MVP v1.6); 015 (power tools) implemented 2026-09-29 on branch `015-workflow-power-tools` (copy hours/holidays, multi-day holidays, sign-in after reset, copy role permissions, next available + shaded cells + drag-to-reschedule, waitlist booking, quick patient in booking, bulk tooth status, Treat, Plan from the tooth panel, signed form on Accept, archive Undo, image markers; MVP v1.7) — pending the owner's manual walk; pilot polish with 024
+- [ ] Error handling & edge cases — ⚠️ progress: 013 shows the server's reason on refused deletes/status changes, keeps unsaved edits (visit notes, role permissions) behind a leave prompt, route-level crash screen; the rest with 024
 - [ ] Data seeding for demo
 - [ ] User documentation / guide
 - [ ] Deployment configuration
