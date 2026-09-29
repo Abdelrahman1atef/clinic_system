@@ -148,17 +148,17 @@ and the choice persists.
 
 ### Tests for User Story 1 (write first)
 
-- [ ] T012 [P] [US1] `client/src/test/components/dental/work.test.ts` [R8]:
+- [X] T012 [P] [US1] `client/src/test/components/dental/work.test.ts` [R8]:
   - `workOf`: `canal` for `root_canal` and `post_core`; `post` only for `post_core`; `implant` for `implant`.
   - The same for `plannedWorkOf`.
   - The existing fields are unchanged for every kind.
-- [ ] T013 [P] [US1] `client/src/test/components/dental/anatomicalLayout.test.ts` [R4, R5]:
+- [X] T013 [P] [US1] `client/src/test/components/dental/anatomicalLayout.test.ts` [R4, R5]:
   - `columnOf`: 18→0, 11→7, 21→8, 28→15, 48→0, 38→15.
   - An adult chart has bands `upper-permanent`, `lower-permanent` in column order 18…28 / 48…38.
   - Transforms: none for q1, `scale(-1,1)` for q2, `scale(-1,-1)` for q3, `scale(1,-1)` for q4.
   - Reading order is upper left→right, then lower left→right.
   - The cross M zone is on the midline side for one tooth of each quadrant.
-- [ ] T014 [P] [US1] `client/src/test/components/dental/chartContract.test.tsx`: one
+- [X] T014 [P] [US1] `client/src/test/components/dental/chartContract.test.tsx`: one
   `describe.each([['basic', Odontogram], ['advanced', AnatomicalChart]])` suite over `adultTeeth` from `fixtures.ts`
   [FR-008, FR-013, FR-015, SC-001]:
   - 32 teeth render as `role="button"`;
@@ -172,7 +172,7 @@ and the choice persists.
   - `[data-planned]` present only for `view` `planned`/`both` with `showPlanned`;
   - `[data-marker="docs"]` and `[data-legend="docs"]` with `markedTeeth`;
   - a missing tooth is crossed.
-- [ ] T015 [P] [US1] `client/src/test/components/dental/AnatomicalChart.test.tsx` [FR-009–FR-012, R8], Advanced
+- [X] T015 [P] [US1] `client/src/test/components/dental/AnatomicalChart.test.tsx` [FR-009–FR-012, R8], Advanced
   only:
   - Work:
     - `root_canal` → `[data-work="canal"]`;
@@ -195,7 +195,7 @@ and the choice persists.
   - Edge case: `retained_root` plus a recorded `crown` on the same tooth draws both `radix` and `cap`.
   - Clicking `[data-cross-surface="D"]` calls `onSelect(tooth, false, { surface: 'D' })`.
   - `compact` hides the legend.
-- [ ] T016 [P] [US1] `client/src/test/components/dental/DentalChartSection.test.tsx` [FR-001, FR-002, FR-027]:
+- [X] T016 [P] [US1] `client/src/test/components/dental/DentalChartSection.test.tsx` [FR-001, FR-002, FR-027]:
   - A `SegmentedControl` named `chart_style` shows `Basic` selected by default, and the Basic `odontogram` test id
     renders.
   - Choosing *Advanced* calls `setPreference('chart_style', 'advanced')`, then `findByTestId('anatomical-chart')`
@@ -204,11 +204,11 @@ and the choice persists.
 
 ### Implementation for User Story 1
 
-- [ ] T017 [US1] `client/src/components/dental/work.ts` [R8]:
+- [X] T017 [US1] `client/src/components/dental/work.ts` [R8]:
   - Add `canal`, `post`, `implant` (booleans) to `ToothWork`, `NONE`, `PlannedWork` and `NO_PLANNED_WORK`.
   - Set `canal` for kinds `root_canal`/`post_core`, `post` for `post_core`, `implant` for `implant`.
   - Existing fields and `DRAWN_KINDS` are unchanged.
-- [ ] T018 [US1] `client/src/components/dental/anatomical/layout.ts` [R4, R5, data-model § Layout]:
+- [X] T018 [US1] `client/src/components/dental/anatomical/layout.ts` [R4, R5, data-model § Layout]:
   - `columnOf(fdi)` and `readingOrderOf(teeth)` live in the art-free `client/src/components/dental/teeth.ts`, so the
     picker never pulls artwork out of the lazy chunk (FR-027). `readingOrderOf` orders band by band from top to
     bottom (upper permanent, upper deciduous, lower deciduous, lower permanent), then by column from left to right.
@@ -218,13 +218,13 @@ and the choice persists.
     ones); side row, cross row (crown side, next to the occlusal plane) and label row (root side) per band;
     `width`/`height`.
   - Pure functions only, with no React.
-- [ ] T019 [US1] `client/src/components/dental/anatomical/zones.ts` [R6, R7]:
+- [X] T019 [US1] `client/src/components/dental/anatomical/zones.ts` [R6, R7]:
   - `CROSS_SIZE = 28`.
   - `crossZones(front: boolean)`: polygon points for B (side-view side), L (occlusal-plane side), M (+x), D, and O
     or I in the quadrant-1 frame.
   - `sideZones(art: SideArt, front: boolean)`: M/D thirds, the O/I band (tip to 20% of the crown height) and B (the
     rest of the crown), in the template frame, honouring `mesialSign`.
-- [ ] T020 [US1] `client/src/components/dental/anatomical/SideTooth.tsx` [R8, contracts/ui.md §3], `React.memo`.
+- [X] T020 [US1] `client/src/components/dental/anatomical/SideTooth.tsx` [R8, contracts/ui.md §3], `React.memo`.
   - **Structure**: one `<g role="button" tabIndex={0} aria-pressed aria-label data-tooth-number data-template
     data-band data-column>` with `<title>` from `chartText`, and activation from `useToothActivation`.
   - **Transformed art group**:
@@ -243,7 +243,7 @@ and the choice persists.
   - **Implant**: the tooth outline is drawn clipped to the crown region, plus `implant` art in
     `fill-info-bg stroke-info`.
   - **Pontic**: crown region only, `fill-accent-soft`.
-- [ ] T021 [US1] `client/src/components/dental/anatomical/AnatomicalChart.tsx` (default export) [R5, R9, R13]:
+- [X] T021 [US1] `client/src/components/dental/anatomical/AnatomicalChart.tsx` (default export) [R5, R9, R13]:
   - **Container**: `<div dir="ltr" data-testid="anatomical-chart">`, then an `overflow-x-auto` wrapper, then
     `<svg className="h-auto w-full min-w-[640px] select-none" role="group" aria-label={t('dental.section_title')}>`.
   - **`<defs>`**: one outline, crown-region and root-region `clipPath` per template, with ids from `useId()`.
@@ -254,13 +254,13 @@ and the choice persists.
       adjacent columns (`data-connector`, `data-planned-connector`);
     - `ChartLegend style="advanced"` unless `compact`.
   - **Props**: `ChartViewProps`.
-- [ ] T022 [US1] `client/src/components/dental/ToothChart.tsx` [R9, contracts/ui.md §2]:
+- [X] T022 [US1] `client/src/components/dental/ToothChart.tsx` [R9, contracts/ui.md §2]:
   - `style` prop, or `usePreference('chart_style')`.
   - `basic` renders `<Odontogram>`.
   - `advanced` renders `<Suspense fallback={<Skeleton variant="block" className="h-64" />}>` around
     `lazy(() => import('./anatomical/AnatomicalChart'))`.
   - `AnatomicalChart` and `toothSideShapes` are imported nowhere else.
-- [ ] T023 [US1] `client/src/components/dental/DentalChartSection.tsx` [FR-001, contracts/ui.md §4]:
+- [X] T023 [US1] `client/src/components/dental/DentalChartSection.tsx` [FR-001, contracts/ui.md §4]:
   - Render `<ToothChart …>` with the same props in place of `<Odontogram>`.
   - Add the `SegmentedControl` (`name="chart_style"`, `size="sm"`, options from `CHART_STYLES`,
     `dental.chart_style.*`) after the work view. It calls `setPreference('chart_style', v)`.
@@ -280,7 +280,7 @@ and the choice persists.
 
 ### Tests for User Story 2 (write first)
 
-- [ ] T024 [P] [US2] `client/src/test/components/dental/DentalChartSection.test.tsx`, with the preference preset
+- [X] T024 [P] [US2] `client/src/test/components/dental/DentalChartSection.test.tsx`, with the preference preset
   to `advanced` [FR-015, FR-016]:
   - Selecting teeth: a click opens `ToothPanel`; Ctrl+click on three teeth shows `SelectionCard` with *Add condition
     to selected* and *Set status*; the region filter *Upper* selects the upper teeth.
@@ -290,17 +290,17 @@ and the choice persists.
     - clicking `[data-cross-surface="D"]` on 37, then *Add condition*, opens `ConditionDialog` with D ticked;
     - selecting another tooth clears the hint;
     - *Edit* on an existing condition ignores the hint.
-- [ ] T025 [P] [US2] `client/src/test/components/dental/ConditionDialog.test.tsx`:
+- [X] T025 [P] [US2] `client/src/test/components/dental/ConditionDialog.test.tsx`:
   - `initialSurfaces={['D']}` in single-tooth add mode starts with D selected in `SurfacePicker`, and it can be
     unticked.
   - It is ignored in edit and bulk modes.
 
 ### Implementation for User Story 2
 
-- [ ] T026 [US2] `client/src/components/dental/ConditionDialog.tsx` [R11]:
+- [X] T026 [US2] `client/src/components/dental/ConditionDialog.tsx` [R11]:
   - Add the optional `initialSurfaces?: string[]` prop, used as the initial surfaces only when adding for one tooth.
   - It is reset each time the dialog opens.
-- [ ] T027 [US2] `client/src/components/dental/DentalChartSection.tsx` [R11, contracts/ui.md §4]:
+- [X] T027 [US2] `client/src/components/dental/DentalChartSection.tsx` [R11, contracts/ui.md §4]:
   - Keep `surfaceHint: { toothId, surface } | null`, set when `onSelect` brings `extra.surface` and the resulting
     selection is exactly that tooth; cleared on any other selection change.
   - Pass `initialSurfaces` when opening *Add condition* for the hinted tooth.
@@ -322,7 +322,7 @@ causes 0 dental requests.
 
 ### Tests for User Story 3 (write first)
 
-- [ ] T028 [P] [US3] `client/src/test/components/dental/labels.test.ts` (or a new `teeth.test.ts`) — `blankTeeth`:
+- [X] T028 [P] [US3] `client/src/test/components/dental/labels.test.ts` (or a new `teeth.test.ts`) — `blankTeeth`:
   - `blankTeeth('permanent')` gives 32 present teeth with ids `blank-1…blank-32`, `valid_surfaces` equal to
     `surfacesFor(n)`, and empty conditions/procedures.
   - `'deciduous'` gives 20 teeth (FDI 51–85).
@@ -357,7 +357,7 @@ causes 0 dental requests.
 
 ### Implementation for User Story 3
 
-- [ ] T031 [US3] `client/src/components/dental/teeth.ts`: `blankTeeth(dentition: 'permanent' | 'deciduous' |
+- [X] T031 [US3] `client/src/components/dental/teeth.ts`: `blankTeeth(dentition: 'permanent' | 'deciduous' |
   'mixed'): Tooth[]` [data-model § Picker state]:
   - Built from `PERMANENT_TEETH`/`DECIDUOUS_TEETH`: `id: \`blank-${n}\``, `dental_chart_id: ''`,
     `status: 'present'`, `notes: null`, `dentition`, `type`, `universal_label`, `fdi`,
@@ -403,7 +403,7 @@ Universal labels read 85 = P and 81 = T.
 
 ### Tests for User Story 4 (write first)
 
-- [ ] T037 [P] [US4] Tests:
+- [X] T037 [P] [US4] Tests:
   - `anatomicalLayout.test.ts`: 55→column 3, 53→5, 51→7, 61→8, 65→12; a child-only chart crops to columns 3–12; a
     mixed chart has four bands in the order upper-permanent, upper-deciduous, lower-deciduous, lower-permanent.
   - `AnatomicalChart.test.tsx`: deciduous teeth carry `data-primary-art` (`milk` or `scaled`, per T003's report).
@@ -412,10 +412,10 @@ Universal labels read 85 = P and 81 = T.
 
 ### Implementation for User Story 4
 
-- [ ] T038 [US4] `client/src/components/dental/anatomical/layout.ts`: deciduous bands (upper-deciduous between
+- [X] T038 [US4] `client/src/components/dental/anatomical/layout.ts`: deciduous bands (upper-deciduous between
   upper-permanent and the midline; lower-deciduous between the midline and lower-permanent), the child-only crop to
   columns 3–12, and heights for mixed charts [R5].
-- [ ] T039 [US4] `client/src/components/dental/anatomical/SideTooth.tsx`:
+- [X] T039 [US4] `client/src/components/dental/anatomical/SideTooth.tsx`:
   - Use `primary` art when the template has it; otherwise permanent art scaled by `PRIMARY_FALLBACK_SCALE` about
     the neck line.
   - Set `data-primary-art`.

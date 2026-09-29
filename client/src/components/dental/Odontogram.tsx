@@ -229,7 +229,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
  * quadrants of anatomical crowns, patient's right on the viewer's left, always `dir="ltr"` (spec R12).
  * Mixed dentition draws the deciduous teeth on an inner ring.
  */
-export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth }: OdontogramProps) {
+export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false }: OdontogramProps) {
   const { t } = useTranslation();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const selectedIds = new Set(selectedToothIds);
@@ -374,7 +374,7 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
           );
         })}
       </svg>
-      <ChartLegend style="basic" showPlanned={showPlanned} showDocs={placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)} />
+      {!compact && <ChartLegend style="basic" showPlanned={showPlanned} showDocs={placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)} />}
     </div>
   );
 }

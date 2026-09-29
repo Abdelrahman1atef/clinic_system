@@ -81,6 +81,75 @@ const roundD = (d) =>
     .replace(/ -/g, '-')
     .trim();
 
+
+/** Largest y and smallest y a path reaches (endpoints plus sampled curves) — the crown tip and the apex. */
+function pathYExtent(d) {
+  const tokens = d.match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? [];
+  let i = 0;
+  let cmd = '';
+  let x = 0;
+  let y = 0;
+  let sx = 0;
+  let sy = 0;
+  let min = Infinity;
+  let max = -Infinity;
+  const see = (py) => {
+    if (py < min) min = py;
+    if (py > max) max = py;
+  };
+  const next = () => parseFloat(tokens[i++]);
+  const cubic = (p0, p1, p2, p3) => {
+    for (let t = 0.125; t < 1; t += 0.125) {
+      const u = 1 - t;
+      see(u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3);
+    }
+  };
+  while (i < tokens.length) {
+    if (/[A-Za-z]/.test(tokens[i])) cmd = tokens[i++];
+    const rel = cmd === cmd.toLowerCase();
+    const up = cmd.toUpperCase();
+    if (up === 'Z') {
+      x = sx;
+      y = sy;
+      continue;
+    }
+    if (up === 'M' || up === 'L' || up === 'T') {
+      const nx = next() + (rel ? x : 0);
+      const ny = next() + (rel ? y : 0);
+      x = nx;
+      y = ny;
+      if (up === 'M') {
+        sx = x;
+        sy = y;
+        cmd = rel ? 'l' : 'L';
+      }
+    } else if (up === 'H') x = next() + (rel ? x : 0);
+    else if (up === 'V') y = next() + (rel ? y : 0);
+    else if (up === 'C') {
+      const [x1, y1, x2, y2, x3, y3] = [next(), next(), next(), next(), next(), next()];
+      const oy = rel ? y : 0;
+      cubic(y, y1 + oy, y2 + oy, y3 + oy);
+      y = y3 + oy;
+      x = x3 + (rel ? x : 0);
+      void x1;
+      void x2;
+    } else if (up === 'S' || up === 'Q') {
+      const [, y1, , y2] = [next(), next(), next(), next()];
+      const oy = rel ? y : 0;
+      see(y1 + oy);
+      y = y2 + oy;
+    } else if (up === 'A') {
+      for (let k = 0; k < 5; k += 1) next();
+      const nx = next() + (rel ? x : 0);
+      const ny = next() + (rel ? y : 0);
+      x = nx;
+      y = ny;
+    } else i += 1;
+    see(y);
+  }
+  return { min, max };
+}
+
 const pts = (attr) => (attr ?? '').trim().split(/[\s,]+/).map(Number);
 const shapeToD = (el) => {
   const a = (n) => parseFloat(el.getAttribute(n) ?? '0');
@@ -170,6 +239,7 @@ function buildArt(doc, key, kind) {
     width: Math.round(w * 10) / 10,
     height: Math.round(h * 10) / 10,
     cejY: Math.round((h - CEJ_Y[key]) * 10) / 10,
+    tipY: Math.round(Math.min(h, Math.max(...outline.map((d) => pathYExtent(d).max))) * 10) / 10,
     mesialSign: mp && dp && mp[0] < dp[0] ? -1 : 1,
     outline: outline.join(' '),
     pulp,
@@ -194,7 +264,7 @@ for (const key of KEYS) {
   report.push({ key, bytes: JSON.stringify(templates[key]).length, milk: Boolean(primary) });
 }
 
-const PROPS = ['width', 'height', 'cejY', 'mesialSign', 'outline', 'pulp', 'canal', 'post', 'radix', 'lesion', 'abscess', 'rootCaries', 'calculus', 'cap', 'veneer', 'implant'];
+const PROPS = ['width', 'height', 'cejY', 'tipY', 'mesialSign', 'outline', 'pulp', 'canal', 'post', 'radix', 'lesion', 'abscess', 'rootCaries', 'calculus', 'cap', 'veneer', 'implant'];
 const lit = (v) => JSON.stringify(v);
 const artLit = (art, indent) => {
   const pad = ' '.repeat(indent);
@@ -221,6 +291,8 @@ export interface SideArt {
   height: number;
   /** Neck line: the crown is y > cejY, the roots y < cejY. */
   cejY: number;
+  /** The lowest point of the outline (the crown tip) — the occlusal edge the tooth is aligned on. */
+  tipY: number;
   /** +1 when mesial faces +x in the template frame. */
   mesialSign: 1 | -1;
   outline: string;

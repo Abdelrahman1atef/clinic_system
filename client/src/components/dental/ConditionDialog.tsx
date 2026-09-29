@@ -15,6 +15,8 @@ export interface ConditionDialogProps {
   /** Bulk mode (FR-029/FR-030): one whole-tooth condition on every listed tooth of the chart. */
   bulk?: { chartId: string; teeth: dentalApi.Tooth[] } | null;
   encounterId?: string;
+  /** 016 R11: surfaces to start with when adding a condition to one tooth — set by a top-view click on the Advanced chart. */
+  initialSurfaces?: string[];
   onClose: () => void;
   onSaved: (saved: dentalApi.ToothCondition | dentalApi.ToothCondition[]) => void;
 }
@@ -22,7 +24,7 @@ const SEVERITIES: dentalApi.ToothConditionSeverity[] = ['mild', 'moderate', 'sev
 
 const emptyDraft = () => ({ condition: 'caries' as dentalApi.ToothConditionType, severity: 'mild' as dentalApi.ToothConditionSeverity, surfaces: [] as string[], description: '' });
 
-export function ConditionDialog({ open, tooth, condition, bulk, encounterId, onClose, onSaved }: ConditionDialogProps) {
+export function ConditionDialog({ open, tooth, condition, bulk, encounterId, initialSurfaces, onClose, onSaved }: ConditionDialogProps) {
   const { t } = useTranslation();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
@@ -35,7 +37,7 @@ export function ConditionDialog({ open, tooth, condition, bulk, encounterId, onC
     setDraft(
       condition
         ? { condition: condition.condition, severity: condition.severity, surfaces: condition.surfaces, description: condition.description ?? '' }
-        : emptyDraft(),
+        : { ...emptyDraft(), surfaces: !bulk && tooth && initialSurfaces ? initialSurfaces.filter((s) => tooth.valid_surfaces.includes(s)) : [] },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, condition]);
