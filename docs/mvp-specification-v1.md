@@ -938,6 +938,7 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | ------------------ | --------- | -------------------- | ---------------------------------- |
 | id                 | UUID      | PK                   |                                    |
 | organization_id    | UUID      | FK → Organization    | One catalogue per organisation     |
+| seed_key           | String    | Optional, max 64; unique per organisation | Set on seeded entries (ICD code or `local:<slug>`); keeps seeding idempotent |
 | kind               | Enum      | diagnosis/symptom/sign/chronic_condition | What the entry records |
 | code_system        | Enum      | icd10_cm/local       | ICD-10-CM (seeded) or clinic-local |
 | code               | String    | Optional, max 32; unique per (organisation, code_system) | e.g. K02.52 |
