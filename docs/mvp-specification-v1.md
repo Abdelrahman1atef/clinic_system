@@ -1326,6 +1326,7 @@ condition is created from an exam.
 | perio_exam_id      | UUID      | FK → PerioExam       |                                    |
 | tooth_number       | Integer   | 1–32 (Universal); unique per exam | Permanent teeth only    |
 | skipped            | Boolean   | Default false        | Not examined (missing, not erupted…) |
+| implant            | Boolean   | Default false        | Preset from the chart's `implant` status; no furcation |
 | mobility           | SmallInt  | Optional, 0–3        |                                    |
 | furcation_b / furcation_l / furcation_m / furcation_d | SmallInt | Optional, 0–3; only entrances of rule P3 | Furcation grade per entrance |
 | notes              | Text      | Optional             |                                    |

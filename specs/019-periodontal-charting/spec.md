@@ -170,7 +170,8 @@ mm are flagged "worse", sites that improved by ≥ 2 mm "better", and the summar
 - **Patient without a dental chart:** the exam starts with every permanent tooth present. Nothing is skipped until
   the user skips teeth. No chart is created.
 - **Child patient:** permanent teeth only. Teeth not yet erupted are skipped by the user.
-- **Implants:** measured like teeth, with no furcation.
+- **Implants:** measured like teeth, with no furcation. Teeth that are implants on the chart are marked as implants
+  in the exam, and furcation is refused for them.
 - **Missing teeth:** skipped. They can be un-skipped if the chart is out of date.
 - **Partly measured exam:** it can be completed. Summaries count measured sites only, and unmeasured sites are
   shown as empty.
@@ -196,7 +197,7 @@ mm are flagged "worse", sites that improved by ≥ 2 mm "better", and the summar
 - **FR-001**: Users with perio write access MUST be able to start a periodontal exam for a patient. It has:
   - a date (default today);
   - an examiner (the user if they are a provider, else chosen from providers);
-  - an optional link to an open visit of the same patient;
+  - an optional link to a visit of the same patient that is not cancelled;
   - notes.
 
   It starts as a draft.

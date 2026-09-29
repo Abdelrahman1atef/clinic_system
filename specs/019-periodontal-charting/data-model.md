@@ -41,6 +41,7 @@ Indexes are `(patient_id, exam_date)` and `(encounter_id)`.
 | perio_exam_id | uuid FK → perio_exams (cascade) | |
 | tooth_number | smallint | Universal 1–32 |
 | skipped | boolean default false | preset from the chart's `missing` teeth when the exam is created |
+| implant | boolean default false | preset from the chart's `implant` teeth when the exam is created; furcation is refused (400 `errors.perio_furcation_entrance`) |
 | mobility | smallint null | 0–3 |
 | furcation_b / furcation_l / furcation_m / furcation_d | smallint null | 0–3; only for entrances returned by `furcationEntrances(tooth_number)`, otherwise 400 |
 | notes | text null | ≤ 500 |

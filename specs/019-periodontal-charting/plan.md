@@ -99,6 +99,7 @@ server/
   src/shared/perio.ts                                            # NEW rules, summary, compare, probing order
   src/modules/perio/{routes,controller,service,repository,validator,constants,timeline}.ts   # NEW
   src/modules/audit/audit.registry.ts                            # perio-exams entry (+ model union)
+  src/modules/dental/dental.service.ts                           # toothStatusesByNumber read helper
   src/app.ts                                                     # mounts
   src/config/locales/{en,ar}/translation.json
   tests/{perio/*, fixtures/perio-reference.json, rbac/matrix.test.ts, architecture/auth-matrix.test.ts,

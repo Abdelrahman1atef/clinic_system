@@ -27,7 +27,8 @@
 - The encounter, if given, must belong to the same patient and not be cancelled (400).
 
 **Result:** the exam is created with 32 tooth readings. Teeth that are `missing` on the patient's chart start
-skipped; if the patient has no chart, none are skipped and no chart is created. The response is 201 with the
+skipped, and teeth that are `implant` are flagged `implant`. If the patient has no chart, none are skipped or
+flagged, and no chart is created. The response is 201 with the
 detail, message `messages.perio_exam_started`.
 
 ## Saving a tooth (`PUT /perio-exams/:id/teeth/:toothNumber`)
