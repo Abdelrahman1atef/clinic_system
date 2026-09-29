@@ -168,10 +168,10 @@ holidays from another branch; availability updates at once.
 - [X] T041 Run the full server suite (`cd server; npx jest --runInBand --forceExit`, one run), then `npm run lint` and `npm run build`. Fix regressions.
 - [X] T042 Run the full client suite (`cd client; npx vitest run`), `npm run lint` (warnings ≤ the 014 baseline) and `npm run build`. Gallery, tokens, locale parity and architecture guards green.
 - [X] T043 Migration rehearsal on the dev DB: counts before/after equal (T001), both new columns NULL on existing rows, `prisma migrate diff` (migrations → schema against `clinic_system_shadow`, dev DB → schema) empty.
-- [ ] T044 Walk `specs/015-workflow-power-tools/quickstart.md` with Claude in Chrome (EN then AR) as the roles available; record each measured step count against its target; list what needs another role or device (touch) as a manual check.
+- [X] T044 Walk `specs/015-workflow-power-tools/quickstart.md` with Claude in Chrome (EN then AR) as the roles available; record each measured step count against its target; list what needs another role or device (touch) as a manual check.
 - [X] T045 Coverage check: each of the 18 step IDs owned by 015 appears in a completed task and in at least one test or walk step (SC-001); every new route is in the auth-matrix `CONTRACT` and the rbac `ROUTES` (SC-005); no new `en` key without `ar` (SC-007).
 - [X] T046 Docs: `phases.md` (Phase 6 "UI/UX polish" ⚠ note gains 015), `docs/status-report.md` (verified row, manual checks, limitations, feature log, §0 backlog without 015), `specs/README.md` 015 ✅ and the resume notes retired, `CLAUDE.md` structure (new components, routes, migration list, `invalidateAvailability`), the auto-memory note that the audit plan is complete.
-- [ ] T047 Commit in Conventional Commits groups, `git merge --no-ff 015-workflow-power-tools` into `master`, push `master` and `015-workflow-power-tools`.
+- [X] T047 Commit in Conventional Commits groups, `git merge --no-ff 015-workflow-power-tools` into `master`, push `master` and `015-workflow-power-tools`.
 
 ---
 
