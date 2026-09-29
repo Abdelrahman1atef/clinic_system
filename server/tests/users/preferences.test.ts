@@ -15,6 +15,12 @@ describe('cleanPreferences', () => {
     });
   });
 
+  it('accepts time_format 12h and 24h only', () => {
+    expect(cleanPreferences({ time_format: '24h' })).toEqual({ time_format: '24h' });
+    expect(cleanPreferences({ time_format: '12h' })).toEqual({ time_format: '12h' });
+    expect(cleanPreferences({ time_format: '13h' })).toEqual({});
+  });
+
   it('reads anything that is not a plain object as no preferences', () => {
     expect(cleanPreferences(null)).toEqual({});
     expect(cleanPreferences('fdi')).toEqual({});
@@ -51,6 +57,16 @@ describe('/api/v1/users/me/preferences', () => {
     const merged = await request(app).patch(URL).set(bearer(token)).send({ last_booking_source: 'phone', chart_work_view: null });
     expect(merged.body.data).toEqual({ tooth_label_mode: 'fdi', last_booking_source: 'phone' });
     expect((await request(app).get(URL).set(bearer(token))).body.data).toEqual(merged.body.data);
+  });
+
+  it('stores time_format and refuses other values', async () => {
+    const ok = await request(app).patch(URL).set(bearer(token)).send({ time_format: '24h' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.time_format).toBe('24h');
+    const bad = await request(app).patch(URL).set(bearer(token)).send({ time_format: '13h' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.map((e: { field: string }) => e.field)).toEqual(['time_format']);
+    await request(app).patch(URL).set(bearer(token)).send({ time_format: null });
   });
 
   it('refuses unknown keys, values outside the list and an empty body with one field error per key', async () => {
