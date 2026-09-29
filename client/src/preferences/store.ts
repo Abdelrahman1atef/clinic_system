@@ -15,21 +15,27 @@ export interface Preferences {
   last_booking_source?: AppointmentSource;
   tooth_label_mode?: LabelMode;
   chart_work_view?: WorkView;
+  /** Display + input only; storage and the API stay HH:mm 24-hour. */
+  time_format?: TimeFormat;
 }
 export type PreferenceKey = keyof Preferences;
 
+export type TimeFormat = '12h' | '24h';
+export const TIME_FORMATS: readonly TimeFormat[] = ['12h', '24h'];
 const WORK_VIEWS: readonly WorkView[] = ['existing', 'planned', 'both'];
 
 export const PREFERENCE_VALUES: { [K in PreferenceKey]-?: readonly NonNullable<Preferences[K]>[] } = {
   last_booking_source: APPOINTMENT_SOURCES,
   tooth_label_mode: LABEL_MODES,
   chart_work_view: WORK_VIEWS,
+  time_format: TIME_FORMATS,
 };
 
 export const PREFERENCE_DEFAULTS: { [K in PreferenceKey]-?: NonNullable<Preferences[K]> } = {
   last_booking_source: 'walk_in',
   tooth_label_mode: 'universal',
   chart_work_view: 'both',
+  time_format: '12h',
 };
 
 /** The per-browser keys used before 014, copied to the account once (research R5). */

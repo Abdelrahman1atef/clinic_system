@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useFormatTime } from '../../utils/time';
 import { Button, cn, type BadgeVariant } from '../ui';
 import type { Appointment, AppointmentStatus, CalendarData, Interval } from '../../api/appointments';
 import { providerName } from '../../api/providers';
@@ -78,6 +79,7 @@ const inside = (intervals: Interval[], from: number, to: number) => intervals.so
 
 export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSelect, onSlotClick, now, canCheckIn, onCheckIn, checkingIn = [], canDrag, canDrop, onMove, moving = [] }: CalendarGridProps) {
   const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
   const [dragged, setDragged] = useState<Appointment | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   // Blocks go inert once a drag is under way so a drop lands on the time cell beneath them (including the dragged block's own footprint).
@@ -127,7 +129,7 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
   };
 
   const cellLabel = (a: Appointment) =>
-    `${a.start_time}–${a.end_time} · ${i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`} · ${t(`appointments.statuses.${a.status}`)}`;
+    `${fmt(a.start_time)}–${fmt(a.end_time)} · ${i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`} · ${t(`appointments.statuses.${a.status}`)}`;
 
   if (columns.length === 0) {
     const holiday = holidayOf(data.from);
@@ -148,7 +150,7 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
         <div className="relative" style={{ height: rows * ROW_HEIGHT }}>
           {Array.from({ length: rows }, (_, i) => (
             <div key={i} className="absolute end-ds-2 text-[11px] tabular-nums text-text-faint" style={{ top: i * ROW_HEIGHT - 7 }} dir="ltr">
-              {fromMinutes(startMinutes + i * step)}
+              {fmt(fromMinutes(startMinutes + i * step))}
             </div>
           ))}
         </div>
@@ -166,7 +168,7 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
                   variant="ghost"
                   className={cn('absolute inset-x-0 h-auto w-full rounded-none border-b border-border/60 p-0 text-transparent hover:bg-primary-light focus-visible:z-10', !onSlotClick && !dragged && 'pointer-events-none', hover === `${col.key}|${time}` && 'bg-primary-light')}
                   style={{ top: i * ROW_HEIGHT, height: ROW_HEIGHT }}
-                  aria-label={`${t('appointments.book_at')} ${col.label} ${time}`}
+                  aria-label={`${t('appointments.book_at')} ${col.label} ${fmt(time)}`}
                   onClick={() => onSlotClick?.(col.date, time, col.key, data.view === 'day' && data.group_by === 'room' && col.key !== 'unassigned' ? col.key : undefined)}
                   tabIndex={onSlotClick ? 0 : -1}
                   onDragOver={(e) => {
@@ -221,7 +223,7 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
                 >
                   <span className="flex flex-col gap-[2px]">
                     <span className="tabular-nums" dir="ltr">
-                      {a.start_time}–{a.end_time}
+                      {fmt(a.start_time)}–{fmt(a.end_time)}
                     </span>
                     <span className="truncate">
                       {i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`}

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useFormatTime } from '../../utils/time';
 import { CalendarClock, CheckCircle2, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import { startVisitFromAppointment } from '../encounters/startVisit';
@@ -27,6 +28,7 @@ type Mode = 'view' | 'cancel' | 'reschedule';
 /** Spec §8 state machine from the UI: each action is one endpoint; cancel needs a reason; reschedule links the new booking. */
 export function AppointmentDialog({ appointment, onClose, onChanged }: AppointmentDialogProps) {
   const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
   const navigate = useNavigate();
   const { can, isProvider } = usePermissions();
   const form = useFieldErrors();
@@ -210,7 +212,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
 
         <DetailCard>
           <DetailRow label={t('appointments.date')} value={<span dir="ltr">{a.date.slice(0, 10)}</span>} />
-          <DetailRow label={t('appointments.time')} value={<span dir="ltr">{a.start_time}–{a.end_time} ({a.duration} {t('appointments.minutes')})</span>} />
+          <DetailRow label={t('appointments.time')} value={<span dir="ltr">{fmt(a.start_time)}–{fmt(a.end_time)} ({a.duration} {t('appointments.minutes')})</span>} />
           <DetailRow label={t('appointments.provider')} value={providerName(a.provider, i18n.language)} />
           <DetailRow label={t('appointments.room')} value={a.room?.name ?? t('appointments.no_room')} />
           <DetailRow
@@ -253,7 +255,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
               <div className="flex flex-wrap gap-ds-2" role="radiogroup" aria-label={t('appointments.available_slots')}>
                 {slots.map((s) => (
                   <Button key={s.start_time} size="sm" variant={newTime === s.start_time ? 'primary' : 'secondary'} role="radio" aria-checked={newTime === s.start_time} onClick={() => setNewTime(s.start_time)}>
-                    <span dir="ltr">{s.start_time}</span>
+                    <span dir="ltr">{fmt(s.start_time)}</span>
                   </Button>
                 ))}
               </div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, Calendar, CalendarPlus, ClipboardList, FileText, Mail, Phone, Pill, ShieldAlert, Tag, User, UserPen, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useFormatTime } from '../utils/time';
 import * as patientsApi from '../api/patients';
 import * as encountersApi from '../api/encounters';
 import * as appointmentsApi from '../api/appointments';
@@ -77,6 +78,7 @@ export default function PatientProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
   const { can, isProvider } = usePermissions();
   const { user } = useAuth();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
@@ -283,7 +285,7 @@ export default function PatientProfile() {
                       <p className="mb-ds-2 text-sm text-text-secondary">
                         {t('patient_profile.todays_appointment', {
                           status: t(`appointments.statuses.${waitingAppointment.status}`),
-                          time: waitingAppointment.start_time,
+                          time: fmt(waitingAppointment.start_time),
                           provider: providerName(waitingAppointment.provider, i18n.language),
                         })}
                       </p>

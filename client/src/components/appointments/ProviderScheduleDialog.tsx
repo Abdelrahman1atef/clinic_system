@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useFormatTime } from '../../utils/time';
 import { Copy, Plus, X } from 'lucide-react';
 import * as providersApi from '../../api/providers';
 import * as branchesApi from '../../api/branches';
@@ -27,6 +28,7 @@ const branchRangeFor = (hours: branchesApi.WorkingHours[] | null, day: number) =
 /** Spec §6 ProviderSchedule editor: weekly ranges with a slot duration, validated server-side against branch hours. */
 export function ProviderScheduleDialog({ provider, onClose, onSaved }: ProviderScheduleDialogProps) {
   const { t } = useTranslation();
+  const fmt = useFormatTime();
   const { user } = useAuth();
   const form = useFieldErrors();
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -128,7 +130,7 @@ export function ProviderScheduleDialog({ provider, onClose, onSaved }: ProviderS
                         <Input type="time" dir="ltr" name={`entries[${index}].start_time`} label={t('hours.start')} value={e.start_time} error={errorFor(index, 'start_time')} onChange={(ev) => patch(index, { start_time: ev.target.value })} className="w-[120px]" />
                         <Input type="time" dir="ltr" name={`entries[${index}].end_time`} label={t('hours.end')} value={e.end_time} error={errorFor(index, 'end_time')} onChange={(ev) => patch(index, { end_time: ev.target.value })} className="w-[120px]" />
                         <Input type="number" dir="ltr" min={5} max={240} step={5} name={`entries[${index}].slot_duration`} label={t('schedule.slot_minutes')} value={e.slot_duration} onChange={(ev) => patch(index, { slot_duration: Number(ev.target.value) })} className="w-[100px]" />
-                        <Button variant="ghost" size="sm" iconOnly aria-label={`${t('hours.remove_range')}: ${t(`hours.days.${day}`)} ${e.start_time}`} onClick={() => removeAt(index)}>
+                        <Button variant="ghost" size="sm" iconOnly aria-label={`${t('hours.remove_range')}: ${t(`hours.days.${day}`)} ${fmt(e.start_time)}`} onClick={() => removeAt(index)}>
                           <X className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       </div>

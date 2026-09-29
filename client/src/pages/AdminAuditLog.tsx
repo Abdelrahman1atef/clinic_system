@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronUp, History, Inbox, RotateCcw, User as UserIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useFormatTime } from '../utils/time';
 import { usePermissions } from '../hooks/usePermissions';
 import * as auditApi from '../api/audit-logs';
 import * as usersApi from '../api/users';
@@ -61,6 +62,7 @@ const formatValue = (value: unknown): string => {
  */
 export default function AdminAuditLog() {
   const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
   const { can } = usePermissions();
   const [params, setParams] = useSearchParams();
   const [data, setData] = useState<auditApi.AuditPage | null>(null);
@@ -152,7 +154,11 @@ export default function AdminAuditLog() {
 
   const entityLabel = (type: string) => t(`audit.entities.${type}`, { defaultValue: type });
   const actionLabel = (action: string) => t(`audit.actions.${action}`, { defaultValue: t(`actions.${action}`, { defaultValue: action }) });
-  const formatTime = (iso: string) => new Date(iso).toLocaleString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const formatTime = (iso: string) => {
+    const d = new Date(iso);
+    const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return `${d.toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB')} ${fmt(hhmm)}`;
+  };
   const pageCount = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
   const entityTypes = meta?.entity_types ?? [];
   const actions = meta?.actions ?? [];

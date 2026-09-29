@@ -62,6 +62,15 @@ describe('<AdminBranchSettings>', () => {
     expect(branchesApi.listRooms).toHaveBeenCalledWith('br1', false);
   });
 
+  it('shows working-hours pills in 12-hour time by default and 24-hour when set', async () => {
+    const twelve = renderSettings({ ...doctorUser, preferences: {} });
+    expect(await screen.findByText('9:00 AM–1:00 PM')).toBeInTheDocument();
+    expect(screen.getByText('4:00 PM–8:00 PM')).toBeInTheDocument();
+    twelve.unmount();
+    renderSettings({ ...doctorUser, preferences: { time_format: '24h' } });
+    expect(await screen.findByText('09:00–13:00')).toBeInTheDocument();
+  });
+
   it('creates a room from the modal', async () => {
     vi.mocked(branchesApi.createRoom).mockResolvedValue({ ...rooms[0], id: 'r3', name: 'Chair 2' });
     renderSettings();

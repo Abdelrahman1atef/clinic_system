@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useFormatTime } from '../../utils/time';
 import { CalendarSearch } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as patientsApi from '../../api/patients';
@@ -55,6 +56,7 @@ const isReturning = async (patient: patientsApi.Patient): Promise<boolean> => {
  */
 export function BookAppointmentDialog({ open, onClose, onBooked, providers, rooms, initial, onAddToWaitlist, waitlistId }: BookAppointmentDialogProps) {
   const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
   const { isApprover, can } = usePermissions();
   const form = useFieldErrors();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(initial?.patient ?? null);
@@ -287,7 +289,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
                   onClick={() => setStartTime(s.start_time)}
                   className={cn('tabular-nums')}
                 >
-                  <span dir="ltr">{s.start_time}</span>
+                  <span dir="ltr">{fmt(s.start_time)}</span>
                 </Button>
               ))}
             </div>
