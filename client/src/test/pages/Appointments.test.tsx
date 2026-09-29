@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Appointments from '../../pages/Appointments';
 import * as appointmentsApi from '../../api/appointments';
@@ -20,7 +20,7 @@ import { switchLanguage } from '../setup';
 // Keep the real constants/helpers, mock only the network functions.
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
-  return { ...actual, list: vi.fn(), calendar: vi.fn(), slots: vi.fn(), get: vi.fn(), book: vi.fn(), update: vi.fn(), cancel: vi.fn(), checkIn: vi.fn(), start: vi.fn(), complete: vi.fn(), noShow: vi.fn(), reschedule: vi.fn() };
+  return { ...actual, list: vi.fn(), calendar: vi.fn(), slots: vi.fn(), get: vi.fn(), book: vi.fn(), update: vi.fn(), cancel: vi.fn(), checkIn: vi.fn(), start: vi.fn(), complete: vi.fn(), noShow: vi.fn(), reschedule: vi.fn(), nextAvailable: vi.fn() };
 });
 vi.mock('../../api/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/providers')>();
@@ -56,7 +56,23 @@ const a2 = appt({ id: 'a2', appointment_number: 'APT-00002', provider_id: 'u3', 
 const dayData: appointmentsApi.CalendarData = {
   view: 'day', from: '2026-10-04', to: '2026-10-04', days: ['2026-10-04'], group_by: 'provider', total: 2,
   groups: [{ key: 'u2', label: 'Dina Doctor', items: [a1] }, { key: 'u3', label: 'Omar Ortho', items: [a2] }],
+  availability: [{ date: '2026-10-04', holiday: null, open: [{ start_time: '09:00', end_time: '13:00' }], providers: { u2: [{ start_time: '09:00', end_time: '13:00' }], u3: [{ start_time: '09:00', end_time: '13:00' }] } }],
 };
+
+/** 015 R7 day data on a far-future Sunday: open 09:00-17:00 with a 13:00-14:00 break; Omar starts at 11:00. */
+const shadedDay = (over: Partial<appointmentsApi.CalendarData> = {}): appointmentsApi.CalendarData => ({
+  view: 'day', from: '2030-01-06', to: '2030-01-06', days: ['2030-01-06'], group_by: 'provider', total: 0,
+  groups: [{ key: 'u2', label: 'Dina Doctor', items: [] }, { key: 'u3', label: 'Omar Ortho', items: [] }],
+  availability: [{
+    date: '2030-01-06', holiday: null,
+    open: [{ start_time: '09:00', end_time: '13:00' }, { start_time: '14:00', end_time: '17:00' }],
+    providers: {
+      u2: [{ start_time: '09:00', end_time: '13:00' }, { start_time: '14:00', end_time: '17:00' }],
+      u3: [{ start_time: '11:00', end_time: '13:00' }, { start_time: '14:00', end_time: '17:00' }],
+    },
+  }],
+  ...over,
+});
 
 const renderAppointments = (user?: typeof doctorUser) =>
   renderPage(<ToastProvider><Appointments /></ToastProvider>, { route: '/appointments', path: '/appointments', ...(user ? { user } : {}) });
@@ -411,5 +427,211 @@ describe('<Appointments>', () => {
     renderAppointments();
     await userEvent.click(await screen.findByRole('button', { name: /^Check in: .*Sara Ali/ }));
     expect(await screen.findByText('Appointment is not for today')).toBeInTheDocument();
+  });
+
+  // ---- 015 US1 - Next available, shaded calendar, inline registration -------------------------------
+  describe('015 US1', () => {
+    const openBooking = async () => {
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      await userEvent.click(screen.getByRole('button', { name: 'Book appointment' }));
+      return screen.findByRole('dialog');
+    };
+
+    it('Next available sets the date and selects the slot, and the booking carries them', async () => {
+      vi.mocked(appointmentsApi.nextAvailable).mockReset().mockResolvedValue({ date: '2030-02-03', start_time: '11:30', end_time: '12:00', duration: 30 });
+      vi.mocked(patientsApi.search).mockResolvedValue([{ id: 'p9', patient_number: 'P-00009', first_name: 'Nour', last_name: 'Said', phone: '+966500000009', status: 'active' }]);
+      vi.mocked(appointmentsApi.book).mockResolvedValue(appt({ id: 'a9', appointment_number: 'APT-00009' }));
+      const dialog = await openBooking();
+      await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Search patient' }), 'Nour{enter}');
+      await userEvent.click(await within(dialog).findByRole('option', { name: /Nour Said/ }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Next available' }));
+      expect(appointmentsApi.nextAvailable).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2' }));
+      await waitFor(() => expect(within(dialog).getByLabelText(/^Date/)).toHaveValue('2030-02-03'));
+      await waitFor(() => expect(appointmentsApi.slots).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u2', date: '2030-02-03' })));
+      expect(await within(dialog).findByRole('radio', { name: '11:30' })).toHaveAttribute('aria-checked', 'true');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Book appointment' }));
+      await waitFor(() => expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ date: '2030-02-03', start_time: '11:30' })));
+    });
+
+    it('says so when there is no free slot in the next 60 days', async () => {
+      vi.mocked(appointmentsApi.nextAvailable).mockReset().mockResolvedValue(null);
+      const dialog = await openBooking();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Next available' }));
+      expect(await within(dialog).findByText('No free slot in the next 60 days')).toBeInTheDocument();
+    });
+
+    it('shades time before opening, in the break and in the past, and keeps the rest bookable', async () => {
+      vi.mocked(appointmentsApi.calendar).mockResolvedValue(shadedDay());
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      expect(screen.getByRole('button', { name: 'Book at Dina Doctor 09:00' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Book at Omar Ortho 09:00' })).toBeNull(); // before Omar's start
+      expect(screen.getByRole('button', { name: 'Book at Omar Ortho 11:00' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Book at Dina Doctor 13:00' })).toBeNull(); // the break
+      expect(screen.queryByRole('button', { name: 'Book at Dina Doctor 13:30' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Book at Dina Doctor 14:00' })).toBeInTheDocument();
+      expect(document.querySelectorAll('.cal-unavailable').length).toBeGreaterThan(0);
+      expect(document.querySelector('.cal-unavailable')).toHaveAttribute('aria-hidden', 'true');
+      cleanup();
+      const past = shadedDay();
+      past.days = ['2020-01-05'];
+      past.from = '2020-01-05';
+      past.availability = past.availability.map((d) => ({ ...d, date: '2020-01-05' }));
+      vi.mocked(appointmentsApi.calendar).mockResolvedValue(past);
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      expect(screen.queryByRole('button', { name: /^Book at/ })).toBeNull();
+    });
+
+    it('lists both working doctors on an empty day', async () => {
+      vi.mocked(appointmentsApi.calendar).mockResolvedValue(shadedDay());
+      renderAppointments();
+      expect(await screen.findByRole('gridcell', { name: 'Dina Doctor' })).toBeInTheDocument();
+      expect(screen.getByRole('gridcell', { name: 'Omar Ortho' })).toBeInTheDocument();
+    });
+
+    it('shows the holiday name and offers no bookable cell on a holiday', async () => {
+      vi.mocked(appointmentsApi.calendar).mockResolvedValue(shadedDay({ availability: [{ date: '2030-01-06', holiday: 'Eid', open: [], providers: { u2: [], u3: [] } }] }));
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      expect(screen.getAllByText('Holiday: Eid').length).toBeGreaterThan(0);
+      expect(screen.queryByRole('button', { name: /^Book at/ })).toBeNull();
+      cleanup();
+      vi.mocked(appointmentsApi.calendar).mockResolvedValue(shadedDay({ groups: [], availability: [{ date: '2030-01-06', holiday: 'Eid', open: [], providers: {} }] }));
+      renderAppointments();
+      expect(await screen.findByText('Holiday: Eid')).toBeInTheDocument();
+    });
+
+    it('preselects the room of the clicked room column', async () => {
+      vi.mocked(appointmentsApi.calendar).mockImplementation(async (q) =>
+        q.group_by === 'room' ? shadedDay({ group_by: 'room', groups: [{ key: 'r1', label: 'Chair 1', items: [] }] }) : shadedDay()
+      );
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      await userEvent.selectOptions(screen.getByLabelText('Group by'), 'room');
+      await userEvent.click(await screen.findByRole('button', { name: 'Book at Chair 1 10:00' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByLabelText(/^Room/)).toHaveValue('r1');
+    });
+
+    it('registers a new patient inside the booking dialog and keeps the other details', async () => {
+      vi.mocked(patientsApi.search).mockResolvedValue([]);
+      vi.mocked(patientsApi.duplicates).mockResolvedValue([]);
+      vi.mocked(patientsApi.create).mockResolvedValue({ id: 'p77', patient_number: 'P-00077', first_name: 'Nora', last_name: 'Nasser', phone: '0500001234', status: 'active' } as patientsApi.Patient);
+      const dialog = await openBooking();
+      await userEvent.selectOptions(within(dialog).getByLabelText(/Provider/), 'u3');
+      await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Search patient' }), 'Nora Nasser{enter}');
+      expect(await within(dialog).findByText('No patients found')).toBeInTheDocument();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'New patient' }));
+      const quick = await screen.findByRole('dialog', { name: 'Register a new patient' });
+      expect(within(quick).getByLabelText(/first name/i)).toHaveValue('Nora');
+      expect(within(quick).getByLabelText(/last name/i)).toHaveValue('Nasser');
+      await userEvent.type(within(quick).getByLabelText(/Phone/), '0500001234');
+      await userEvent.click(within(quick).getByRole('button', { name: 'Register patient' }));
+      await waitFor(() => expect(patientsApi.create).toHaveBeenCalledWith(expect.objectContaining({ first_name: 'Nora', last_name: 'Nasser', phone: '0500001234', branch_id: 'br1' })));
+      expect(await within(dialog).findByText('Nora Nasser')).toBeInTheDocument();
+      expect(within(dialog).getByLabelText(/Provider/)).toHaveValue('u3');
+    });
+
+    it('offers no New patient without patients:create', async () => {
+      renderAppointments({ ...doctorUser, permissions: [...doctorUser.permissions] });
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      await userEvent.click(screen.getByRole('button', { name: 'Book appointment' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).queryByRole('button', { name: 'New patient' })).toBeNull();
+    });
+  });
+
+  // ---- 015 US2: drag to reschedule (S007-6) ----------------------------------------------------------
+  describe('drag to reschedule', () => {
+    const dragged = appt({ id: 'a1', date: '2030-01-06T00:00:00.000Z', start_time: '10:00', end_time: '11:00', duration: 60 });
+    const others = appt({ id: 'a2', appointment_number: 'APT-00002', provider_id: 'u3', date: '2030-01-06T00:00:00.000Z', start_time: '15:00', end_time: '15:30', provider: { id: 'u3', first_name: 'Omar', last_name: 'Ortho', first_name_ar: null, last_name_ar: null, specialty: null } });
+    const day = (items = [dragged], extra = [others]) => shadedDay({ groups: [{ key: 'u2', label: 'Dina Doctor', items }, { key: 'u3', label: 'Omar Ortho', items: extra }] });
+    const doctorWithUpdate = { ...doctorUser, permissions: [...doctorUser.permissions, 'appointments:update'], scopes: { ...doctorUser.scopes, 'appointments:update': 'own' } };
+
+    /** jsdom has no DataTransfer — a stub with the two methods the grid uses. */
+    const transfer = () => ({ data: {} as Record<string, string>, effectAllowed: '', setData(k: string, v: string) { this.data[k] = v; }, getData(k: string) { return this.data[k]; } });
+    const block = (name: RegExp) => screen.getByRole('button', { name }).parentElement as HTMLElement;
+    const cell = (label: string, time: string) => screen.getByRole('button', { name: `Book at ${label} ${time}` });
+    const dragTo = (from: HTMLElement, to: HTMLElement) => {
+      const dt = transfer();
+      fireEvent.dragStart(from, { dataTransfer: dt });
+      fireEvent.dragOver(to, { dataTransfer: dt });
+      fireEvent.drop(to, { dataTransfer: dt });
+      return dt;
+    };
+
+    beforeEach(() => {
+      vi.mocked(appointmentsApi.calendar).mockResolvedValue(day());
+      vi.mocked(appointmentsApi.reschedule).mockReset();
+    });
+
+    it('opens the confirmation with old and new values on a drop and posts on confirm', async () => {
+      vi.mocked(appointmentsApi.reschedule).mockResolvedValue(appt({ id: 'a9', appointment_number: 'APT-00009', start_time: '10:30' }));
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      const dt = dragTo(block(/10:00–11:00 · Sara Ali/), cell('Dina Doctor', '10:30'));
+      expect(dt.data['text/plain']).toBe('a1');
+      const dialog = await screen.findByRole('dialog', { name: 'Confirm reschedule' });
+      expect(dialog).toHaveTextContent('10:00–11:00');
+      expect(dialog).toHaveTextContent('10:30–11:30');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Reschedule' }));
+      await waitFor(() => expect(appointmentsApi.reschedule).toHaveBeenCalledWith('a1', { date: '2030-01-06', start_time: '10:30', provider_id: 'u2' }));
+      expect(await screen.findByText('Appointment APT-00009 rescheduled')).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Confirm reschedule' })).toBeNull());
+    });
+
+    it('carries the provider of the column it is dropped on', async () => {
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      dragTo(block(/10:00–11:00 · Sara Ali/), cell('Omar Ortho', '12:00'));
+      const dialog = await screen.findByRole('dialog', { name: 'Confirm reschedule' });
+      expect(dialog).toHaveTextContent('Omar Ortho');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Reschedule' }));
+      await waitFor(() => expect(appointmentsApi.reschedule).toHaveBeenCalledWith('a1', expect.objectContaining({ start_time: '12:00', provider_id: 'u3' })));
+    });
+
+    it('does nothing on shaded time or on the same place', async () => {
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      // Omar starts at 11:00, so 09:00 in his column is shaded — there is no cell to drop on.
+      expect(screen.queryByRole('button', { name: 'Book at Omar Ortho 09:00' })).toBeNull();
+      dragTo(block(/10:00–11:00 · Sara Ali/), cell('Dina Doctor', '10:00'));
+      expect(screen.queryByRole('dialog', { name: 'Confirm reschedule' })).toBeNull();
+      const shaded = document.querySelector('[data-unavailable="true"]') as HTMLElement;
+      dragTo(block(/10:00–11:00 · Sara Ali/), shaded);
+      expect(screen.queryByRole('dialog', { name: 'Confirm reschedule' })).toBeNull();
+      expect(appointmentsApi.reschedule).not.toHaveBeenCalled();
+    });
+
+    it('does not make a completed block draggable', async () => {
+      vi.mocked(appointmentsApi.calendar).mockResolvedValue(day([appt({ id: 'a1', status: 'completed', date: '2030-01-06T00:00:00.000Z', start_time: '10:00', end_time: '11:00' })]));
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      const el = block(/Sara Ali · Completed/);
+      expect(el).not.toHaveAttribute('draggable');
+      dragTo(el, cell('Dina Doctor', '10:30'));
+      expect(screen.queryByRole('dialog', { name: 'Confirm reschedule' })).toBeNull();
+    });
+
+    it('lets a doctor drop only in their own column and drag only their own blocks', async () => {
+      renderAppointments(doctorWithUpdate);
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      expect(block(/15:00–15:30/)).not.toHaveAttribute('draggable');
+      dragTo(block(/10:00–11:00 · Sara Ali/), cell('Omar Ortho', '12:00'));
+      expect(screen.queryByRole('dialog', { name: 'Confirm reschedule' })).toBeNull();
+      dragTo(block(/10:00–11:00 · Sara Ali/), cell('Dina Doctor', '12:00'));
+      expect(await screen.findByRole('dialog', { name: 'Confirm reschedule' })).toBeInTheDocument();
+    });
+
+    it('keeps the same drop targets in the Arabic layout', async () => {
+      await switchLanguage('ar');
+      renderAppointments();
+      await screen.findByRole('gridcell', { name: 'Dina Doctor' });
+      const from = screen.getByRole('button', { name: /10:00–11:00 · سارة علي/ }).parentElement as HTMLElement;
+      dragTo(from, screen.getByRole('button', { name: /Dina Doctor 10:30$/ }));
+      expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    });
   });
 });

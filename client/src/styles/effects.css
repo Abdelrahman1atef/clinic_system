@@ -49,6 +49,17 @@
   }
 }
 
+/* Non-working hours on the calendar (015 R7) — token-only hatching. */
+.cal-unavailable {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-surface-subtle) 0,
+    var(--color-surface-subtle) 6px,
+    var(--color-border) 6px,
+    var(--color-border) 7px
+  );
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;

@@ -326,3 +326,20 @@ describe('<Odontogram>', () => {
     }
   });
 });
+
+/** 015 R17 (S012-12) — the documents marker on teeth with X-rays or photos. */
+describe('<Odontogram> — documents markers', () => {
+  it('draws the marker only on marked teeth, adds the count to the tooltip and shows the legend entry', () => {
+    const { container } = renderChart([toothFor(3), toothFor(14)], { markedTeeth: new Map([[14, 2]]) });
+    expect(toothButton(container, 14).querySelector('[data-marker="docs"]')).not.toBeNull();
+    expect(toothButton(container, 3).querySelector('[data-marker="docs"]')).toBeNull();
+    expect(toothButton(container, 14).querySelector('title')?.textContent).toContain('2 X-rays / photos');
+    expect(container.querySelector('[data-legend="docs"]')).not.toBeNull();
+  });
+
+  it('shows neither markers nor the legend entry when nothing is marked', () => {
+    const { container } = renderChart([toothFor(14)], { markedTeeth: new Map() });
+    expect(container.querySelector('[data-marker="docs"]')).toBeNull();
+    expect(container.querySelector('[data-legend="docs"]')).toBeNull();
+  });
+});

@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ListOrdered, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import * as waitlistApi from '../api/waitlist';
 import * as providersApi from '../api/providers';
+import * as branchesApi from '../api/branches';
+import * as appointmentsApi from '../api/appointments';
+import type * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import WaitlistEntryDialog from '../components/appointments/WaitlistEntryDialog';
+import BookAppointmentDialog from '../components/appointments/BookAppointmentDialog';
+import { localToday } from '../utils/date';
 import {
   Alert, AvatarCell, Badge, Button, Modal, PageHeader, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, useToast, type BadgeVariant,
@@ -19,6 +25,7 @@ export default function Waitlist() {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const toast = useToast();
+  const { user } = useAuth();
   const [entries, setEntries] = useState<waitlistApi.WaitlistEntry[]>([]);
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [statusFilter, setStatusFilter] = useState<waitlistApi.WaitlistStatus | ''>('');
@@ -26,6 +33,9 @@ export default function Waitlist() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<waitlistApi.WaitlistEntry | null>(null);
+  // 015 R10 (S007-8): *Book* opens the booking dialog in place with the entry's patient, doctor and preferred date.
+  const [booking, setBooking] = useState<waitlistApi.WaitlistEntry | null>(null);
+  const [rooms, setRooms] = useState<branchesApi.Room[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -45,6 +55,17 @@ export default function Waitlist() {
   useEffect(() => {
     providersApi.list().then(setProviders).catch(() => setProviders([]));
   }, []);
+
+  useEffect(() => {
+    if (!user?.branch_id) return;
+    branchesApi.listRooms(user.branch_id).then(setRooms).catch(() => setRooms([]));
+  }, [user?.branch_id]);
+
+  const booked = (appointment: appointmentsApi.Appointment) => {
+    setBooking(null);
+    toast.show({ variant: 'success', message: t('waitlist.booked_toast', { number: appointment.appointment_number }) });
+    void load();
+  };
 
   const added = async () => {
     toast.show({ variant: 'success', message: t('waitlist.added') });
@@ -77,6 +98,11 @@ export default function Waitlist() {
 
   const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium' }) : '—');
   const canWrite = can('appointments', 'update');
+  const canBook = canWrite && can('appointments', 'create');
+  const preferredDay = (e: waitlistApi.WaitlistEntry) => {
+    const day = e.preferred_date?.slice(0, 10);
+    return day && day >= localToday() ? day : undefined;
+  };
 
   return (
     <div>
@@ -132,10 +158,22 @@ export default function Waitlist() {
                   <TableCell>{e.provider ? providersApi.providerName(e.provider, i18n.language) : t('waitlist.any_provider')}</TableCell>
                   <TableCell><span dir="ltr">{formatDate(e.preferred_date)}</span> · {t(`waitlist.times.${e.preferred_time}`)}</TableCell>
                   <TableCell className="tabular-nums">{e.priority}</TableCell>
-                  <TableCell><Badge variant={STATUS_VARIANT[e.status]}>{t(`waitlist.statuses.${e.status}`)}</Badge></TableCell>
+                  <TableCell>
+                    <Badge variant={STATUS_VARIANT[e.status]}>{t(`waitlist.statuses.${e.status}`)}</Badge>
+                    {e.appointment && (
+                      <p className="mt-ds-1 text-sm text-text-secondary">
+                        {t('waitlist.booked_as', { number: e.appointment.appointment_number, date: formatDate(e.appointment.date), time: e.appointment.start_time })}
+                      </p>
+                    )}
+                  </TableCell>
                   <TableCell align="end">
                     {canWrite && (
                       <TableActions>
+                        {canBook && (e.status === 'waiting' || e.status === 'contacted') && (
+                          <Button variant="secondary" size="sm" aria-label={`${t('waitlist.book')}: ${e.patient.first_name} ${e.patient.last_name}`} onClick={() => setBooking(e)}>
+                            {t('waitlist.book')}
+                          </Button>
+                        )}
                         {NEXT[e.status].map((s) => (
                           <Button key={s} variant="ghost" size="sm" onClick={() => move(e, s)}>{t(`waitlist.mark.${s}`)}</Button>
                         ))}
@@ -154,6 +192,15 @@ export default function Waitlist() {
         </Table>
       </TableCard>
 
+      <BookAppointmentDialog
+        open={booking !== null}
+        onClose={() => setBooking(null)}
+        onBooked={booked}
+        providers={providers}
+        rooms={rooms}
+        waitlistId={booking?.id}
+        initial={booking ? { patient: booking.patient as unknown as patientsApi.Patient, provider_id: booking.provider_id ?? undefined, date: preferredDay(booking) } : undefined}
+      />
       <WaitlistEntryDialog open={open} onClose={() => setOpen(false)} onAdded={() => void added()} providers={providers} />
 
       <Modal open={confirm !== null} onClose={() => setConfirm(null)} title={t('common.confirm')} size="sm" footer={<><Button variant="secondary" onClick={() => setConfirm(null)}>{t('common.cancel')}</Button><Button variant="danger" onClick={remove}>{t('common.delete')}</Button></>}>

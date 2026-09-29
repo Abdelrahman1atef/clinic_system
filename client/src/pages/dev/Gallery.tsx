@@ -380,6 +380,15 @@ export default function Gallery() {
           >
             ×7
           </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              toast.show({ variant: 'success', message: t('gallery.toast_action_message'), duration: 10000, action: { label: t('gallery.toast_action'), onClick: () => undefined } })
+            }
+          >
+            {t('gallery.toast_action')}
+          </Button>
         </Row>
       </Section>
 

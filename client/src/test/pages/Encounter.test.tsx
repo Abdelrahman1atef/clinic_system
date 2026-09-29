@@ -18,7 +18,7 @@ import * as documentsApi from '../../api/documents';
 vi.mock('../../api/dental');
 vi.mock('../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/documents')>();
-  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn() };
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), toothCounts: vi.fn() };
 });
 vi.mock('../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
@@ -78,6 +78,7 @@ describe('<Encounter>', () => {
     vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [] } as never);
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([]);
     vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
   });
 
   it('renders the open encounter with actions visible', async () => {
@@ -282,6 +283,56 @@ describe('<Encounter>', () => {
     await user.click(btn);
     expect(await screen.findByText('No dental chart yet')).toBeInTheDocument();
     expect(dentalApi.getChart).toHaveBeenCalledWith('p1');
+  });
+
+  it('Treat on a caries condition opens the procedure dialog for that tooth, surface, kind and condition (S010-3)', async () => {
+    const user = userEvent.setup();
+    const { adultTeeth, conditionFor } = await import('../components/dental/fixtures');
+    const withDental = { ...doctorUser, permissions: [...doctorUser.permissions, 'dental_chart:read', 'dental_chart:write'] };
+    const caries = conditionFor({ id: 'c-caries', tooth_record_id: 't14', condition: 'caries', surfaces: ['O'], status: 'active' });
+    const teeth = adultTeeth({ 14: { conditions: [caries] } });
+    vi.mocked(dentalApi.getChart).mockResolvedValue({ id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' });
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(teeth);
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    vi.mocked(encountersApi.addProcedure).mockResolvedValue({ id: 'pr1', name: 'Composite filling', status: 'completed', quantity: 1, unit_price: '350.00', discount: '0.00', total_price: '350.00', tooth_number: 14, tooth_surface: ['O'] } as never);
+
+    renderEncounter(withDental);
+    await user.click(await screen.findByText('Dental chart'));
+    await screen.findByTestId('odontogram');
+    await user.click(document.querySelector('g[data-tooth-number="14"]') as unknown as Element);
+    await user.click(await screen.findByRole('button', { name: 'Treat' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Add procedure' });
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Tooth number/)).toHaveValue('14'));
+    expect(dialog.querySelector('[data-surface="O"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dialog).getByLabelText('Kind of work')).toHaveValue('filling');
+    const resolves = await within(dialog).findByRole('checkbox', { name: /Caries/ });
+    expect(resolves).toBeChecked();
+
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Composite filling');
+    await user.type(within(dialog).getByLabelText(/Unit price/), '350');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() =>
+      expect(encountersApi.addProcedure).toHaveBeenCalledWith(
+        'e1',
+        expect.objectContaining({ tooth_number: 14, tooth_surface: ['O'], dental: expect.objectContaining({ kind: 'filling', resolves_condition_ids: ['c-caries'] }) }),
+      ),
+    );
+  });
+
+  it('does not offer Treat without dental_chart:write', async () => {
+    const user = userEvent.setup();
+    const { adultTeeth, conditionFor } = await import('../components/dental/fixtures');
+    const readOnly = { ...doctorUser, permissions: [...doctorUser.permissions, 'dental_chart:read'] };
+    vi.mocked(dentalApi.getChart).mockResolvedValue({ id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' });
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(adultTeeth({ 14: { conditions: [conditionFor({ id: 'c1', condition: 'caries' })] } }));
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    renderEncounter(readOnly);
+    await user.click(await screen.findByText('Dental chart'));
+    await screen.findByTestId('odontogram');
+    await user.click(document.querySelector('g[data-tooth-number="14"]') as unknown as Element);
+    await screen.findByText('Tooth 14');
+    expect(screen.queryByRole('button', { name: 'Treat' })).not.toBeInTheDocument();
   });
 
   it('opens "New plan from this visit" for a treatment_plans writer and passes encounter_id on create', async () => {

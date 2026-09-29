@@ -9,17 +9,34 @@ import { adminUser } from '../../mocks/api';
 import { adultTeeth, conditionFor, workFor } from './fixtures';
 import * as documentsApi from '../../../api/documents';
 import * as usersApi from '../../../api/users';
+import * as treatmentPlansApi from '../../../api/treatment-plans';
+import * as servicesApi from '../../../api/services';
+import { makeApiError } from '../../mocks/api';
+import { DocumentsRefreshProvider } from '../../../components/documents/DocumentsRefresh';
+import { useDocumentsRefresh } from '../../../components/documents/documents-refresh';
 import { flushPreferences, getPreference } from '../../../preferences/store';
 
 vi.mock('../../../api/dental');
 vi.mock('../../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/documents')>();
-  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn() };
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), toothCounts: vi.fn() };
+});
+vi.mock('../../../api/treatment-plans', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/treatment-plans')>();
+  return { ...actual, listForPatient: vi.fn(), get: vi.fn() };
+});
+vi.mock('../../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/services')>();
+  return { ...actual, list: vi.fn() };
 });
 
 const CHART: dentalApi.DentalChart = { id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' };
 const writer = { ...adminUser, roles: ['doctor'], permissions: [...adminUser.permissions, 'dental_chart:read', 'dental_chart:write'] };
 const reader = { ...adminUser, roles: ['assistant'], permissions: ['patients:read', 'dental_chart:read'] };
+
+beforeEach(() => {
+  vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
+});
 
 const toothButton = (n: number) => document.querySelector(`g[data-tooth-number="${n}"]`) as SVGGElement;
 const pressedTeeth = () => Array.from(document.querySelectorAll('g[data-tooth-number][aria-pressed="true"]')).map((g) => Number(g.getAttribute('data-tooth-number')));
@@ -303,5 +320,129 @@ describe('<DentalChartSection> — tooth documents (012 US6)', () => {
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
     const target = scrollIntoView.mock.contexts.at(-1) as HTMLElement;
     expect(within(target).getByRole('button', { name: 'Add condition to selected' })).toBeInTheDocument();
+  });
+});
+
+/** 015 US3 — bulk status, single-tooth planning, documents markers. */
+describe('<DentalChartSection> — 015 US3', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(dentalApi.getChart).mockReset();
+    vi.mocked(dentalApi.listTeeth).mockReset();
+    vi.mocked(dentalApi.setStatusBulk).mockReset().mockResolvedValue({ updated: [], unchanged: 0 });
+    vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
+    vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [] } as never);
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [] });
+  });
+
+  it('sets one status for every selected tooth in one request and keeps the selection (S010-2b)', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth());
+    await user.click(screen.getByRole('button', { name: 'Lower' }));
+    const selected = pressedTeeth();
+    expect(selected.length).toBeGreaterThan(1);
+
+    await user.click(within(screen.getByTestId('selection-card')).getByRole('radio', { name: 'Missing' }));
+
+    await waitFor(() => expect(dentalApi.setStatusBulk).toHaveBeenCalledTimes(1));
+    const [chartId, ids, status] = vi.mocked(dentalApi.setStatusBulk).mock.calls[0];
+    expect(chartId).toBe('chart1');
+    expect(status).toBe('missing');
+    expect([...ids].sort()).toEqual(selected.map((n) => `t${n}`).sort());
+    expect(await screen.findByText(`${selected.length} teeth set to Missing`)).toBeInTheDocument();
+    await waitFor(() => expect(dentalApi.listTeeth).toHaveBeenCalledTimes(2));
+    expect(pressedTeeth()).toEqual(selected);
+    expect(screen.getByTestId('selection-card')).toBeInTheDocument();
+  });
+
+  it('shows the refusal message and keeps the selection when the request fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(dentalApi.setStatusBulk).mockRejectedValue(makeApiError(409, 'Patient is inactive'));
+    await renderSection(adultTeeth());
+    await user.click(screen.getByRole('button', { name: 'Upper' }));
+    await user.click(within(screen.getByTestId('selection-card')).getByRole('radio', { name: 'Implant' }));
+    expect(await screen.findByText('Patient is inactive')).toBeInTheDocument();
+    expect(pressedTeeth().length).toBeGreaterThan(1);
+  });
+
+  it('offers no Set status to a reader', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth(), reader);
+    await user.click(screen.getByRole('button', { name: 'Upper' }));
+    expect(within(screen.getByTestId('selection-card')).queryByText('Set status')).not.toBeInTheDocument();
+  });
+
+  const renderPlanning = async (user: typeof writer, allowPlan: boolean) => {
+    vi.mocked(dentalApi.getChart).mockResolvedValue(CHART);
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(adultTeeth());
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    renderPage(<ToastProvider><DentalChartSection patientId="p1" allowPlan={allowPlan} /></ToastProvider>, { user });
+    await screen.findByTestId('odontogram');
+  };
+  const planner = { ...writer, permissions: [...writer.permissions, 'treatment_plans:write'] };
+
+  it('plans a procedure for the one selected tooth (S011-4)', async () => {
+    const user = userEvent.setup();
+    await renderPlanning(planner, true);
+    await user.click(toothButton(14));
+    await user.click(await screen.findByRole('button', { name: 'Plan procedure' }));
+    expect(await screen.findByRole('dialog', { name: 'Plan procedure for 1 tooth' })).toBeInTheDocument();
+  });
+
+  it('hides Plan procedure in the encounter modal (allowPlan off) and without treatment_plans:write', async () => {
+    const user = userEvent.setup();
+    await renderPlanning(planner, false);
+    await user.click(toothButton(14));
+    await screen.findByText('Tooth 14');
+    expect(screen.queryByRole('button', { name: 'Plan procedure' })).not.toBeInTheDocument();
+    cleanup();
+
+    await renderPlanning(writer, true);
+    await user.click(toothButton(14));
+    await screen.findByText('Tooth 14');
+    expect(screen.queryByRole('button', { name: 'Plan procedure' })).not.toBeInTheDocument();
+  });
+
+  it('marks teeth that have X-rays or photos and puts their documents card before the panel (S012-12)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(documentsApi.toothCounts).mockResolvedValue({ '14': 2 });
+    await renderSection(adultTeeth());
+    await waitFor(() => expect(toothButton(14).querySelector('[data-marker="docs"]')).not.toBeNull());
+    expect(toothButton(3).querySelector('[data-marker="docs"]')).toBeNull();
+
+    await user.click(toothButton(14));
+    const card = await screen.findByText('X-rays & photos');
+    const panel = await screen.findByText('Tooth 14');
+    expect(card.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('does not ask for tooth counts without documents:read', async () => {
+    const noDocs = { ...writer, permissions: ['dental_chart:read', 'dental_chart:write'] };
+    await renderSection(adultTeeth(), noDocs);
+    expect(documentsApi.toothCounts).not.toHaveBeenCalled();
+  });
+
+  it('asks again when a document of the patient changes', async () => {
+    const user = userEvent.setup();
+    function Bump() {
+      const { bump } = useDocumentsRefresh();
+      return <button onClick={bump}>bump-documents</button>;
+    }
+    vi.mocked(dentalApi.getChart).mockResolvedValue(CHART);
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(adultTeeth());
+    renderPage(
+      <ToastProvider>
+        <DocumentsRefreshProvider>
+          <Bump />
+          <DentalChartSection patientId="p1" />
+        </DocumentsRefreshProvider>
+      </ToastProvider>,
+      { user: writer },
+    );
+    await screen.findByTestId('odontogram');
+    await waitFor(() => expect(documentsApi.toothCounts).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByText('bump-documents'));
+    await waitFor(() => expect(documentsApi.toothCounts).toHaveBeenCalledTimes(2));
   });
 });

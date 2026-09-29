@@ -76,12 +76,28 @@ export interface BookInput {
   chief_complaint?: string;
   notes?: string;
   override_conflicts?: boolean;
+  /** 015 R10: consume this waitlist entry in the same transaction (needs appointments update as well as create). */
+  waitlist_id?: string;
 }
 
 export interface CalendarGroup {
   key: string;
   label: string;
   items: Appointment[];
+}
+
+/** Minutes-of-day interval as the server sends it (HH:mm). */
+export interface Interval {
+  start_time: string;
+  end_time: string;
+}
+
+/** 015 R7: what can be booked on one shown day. */
+export interface DayAvailability {
+  date: string;
+  holiday: string | null;
+  open: Interval[];
+  providers: Record<string, Interval[]>;
 }
 
 export interface CalendarData {
@@ -91,6 +107,7 @@ export interface CalendarData {
   days: string[];
   group_by: 'provider' | 'room';
   groups: CalendarGroup[];
+  availability: DayAvailability[];
   total: number;
 }
 
@@ -125,6 +142,17 @@ export const calendar = async (q: { view: 'day' | 'week'; date: string; provider
 
 export const slots = async (q: { provider_id: string; date: string; service_id?: string; duration?: number }): Promise<SlotsData> =>
   (await api.get<SlotsData>('/appointments/slots', { params: clean(q) })).data;
+
+export interface NextAvailable {
+  date: string;
+  start_time: string;
+  end_time: string;
+  duration: number;
+}
+
+/** 015 R6: the first free slot in the next 60 days, or null. */
+export const nextAvailable = async (q: { provider_id: string; from?: string; duration?: number; service_id?: string }): Promise<NextAvailable | null> =>
+  (await api.get<NextAvailable | null>('/appointments/next-available', { params: clean(q) })).data;
 
 export const get = async (id: string): Promise<Appointment> => (await api.get<Appointment>(`/appointments/${id}`)).data;
 

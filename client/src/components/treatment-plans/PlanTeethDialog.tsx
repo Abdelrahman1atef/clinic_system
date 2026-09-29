@@ -128,7 +128,7 @@ export function PlanTeethDialog({ open, patientId, teeth, onClose, onSaved }: Pl
     <Modal
       open={open}
       onClose={onClose}
-      title={t('dental.planned.dialog.title', { count: teeth.length })}
+      title={teeth.length === 1 ? t('dental.planned.dialog.title_one') : t('dental.planned.dialog.title', { count: teeth.length })}
       size="lg"
       footer={
         <>

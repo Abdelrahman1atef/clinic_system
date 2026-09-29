@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DENTAL_PROCEDURE_KINDS, bridgeConnectors, plannedWorkOf, workOf } from '../../../components/dental/work';
+import { DENTAL_PROCEDURE_KINDS, bridgeConnectors, kindForCondition, plannedWorkOf, workOf } from '../../../components/dental/work';
 import type { DentalProcedureKind, PlannedToothItem } from '../../../api/dental';
 import { toothFor, workFor } from './fixtures';
 
@@ -130,4 +130,26 @@ describe('bridgeConnectors (FR-037)', () => {
     const teeth = [withWork(29, workFor('bridge_abutment')), { ...toothFor(30), status: 'missing' as const }, withWork(31, workFor('bridge_abutment'))];
     expect(pairs(teeth)).toEqual([]);
   });
+});
+
+/** 015 R13 (MVP §10 rule 10) — the procedure kind *Treat* suggests for a condition. */
+describe('kindForCondition', () => {
+  it.each([
+    ['caries', 'filling'],
+    ['root_caries', 'filling'],
+    ['pulpitis', 'root_canal'],
+    ['pulp_necrosis', 'root_canal'],
+    ['periapical_lesion', 'root_canal'],
+    ['calculus', 'scaling'],
+    ['retained_root', 'extraction'],
+  ] as const)('%s -> %s', (condition, kind) => {
+    expect(kindForCondition(condition)).toBe(kind);
+  });
+
+  it.each(['fracture', 'abscess', 'periodontitis', 'erosion', 'other', 'attrition', 'abrasion', 'abfraction', 'discoloration', 'resorption'] as const)(
+    '%s has no obvious kind',
+    (condition) => {
+      expect(kindForCondition(condition)).toBeNull();
+    },
+  );
 });

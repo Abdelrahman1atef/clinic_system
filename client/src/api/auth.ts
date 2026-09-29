@@ -44,6 +44,6 @@ export const forgotPassword = async (email: string): Promise<void> => {
   await api.post('/auth/forgot-password', { email });
 };
 
-export const resetPassword = async (token: string, newPassword: string): Promise<void> => {
-  await api.post('/auth/reset-password', { token, newPassword });
-};
+/** 015 R4: an active account comes back signed in (the login payload); an inactive one gets `null`. */
+export const resetPassword = async (token: string, newPassword: string): Promise<LoginResult | null> =>
+  (await api.post<LoginResult | null>('/auth/reset-password', { token, newPassword })).data;

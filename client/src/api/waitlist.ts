@@ -21,6 +21,8 @@ export interface WaitlistEntry {
   patient: { id: string; patient_number: string; first_name: string; last_name: string; phone: string };
   provider: { id: string; first_name: string; last_name: string } | null;
   service: { id: string; name: string } | null;
+  /** 015 R10: the appointment a booked entry became. */
+  appointment?: { id: string; appointment_number: string; date: string; start_time: string } | null;
 }
 
 export interface WaitlistInput {

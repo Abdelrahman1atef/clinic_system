@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
+import { Button } from './Button';
 import { cn } from './cn';
 import { IconWrapper, type IconWrapperVariant } from './IconWrapper';
 import { useTopLayerHost } from './topLayer';
@@ -12,6 +13,8 @@ export interface ToastOptions {
   message: string;
   /** Milliseconds before auto-dismiss (default 4000). */
   duration?: number;
+  /** One optional action (e.g. Undo) rendered as a small ghost button after the message. */
+  action?: { label: string; onClick: () => void };
 }
 
 interface ToastItem extends ToastOptions {
@@ -61,10 +64,10 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const show = useCallback(
-    ({ variant, message, duration = DEFAULT_TOAST_DURATION }: ToastOptions) => {
+    ({ variant, message, duration = DEFAULT_TOAST_DURATION, action }: ToastOptions) => {
       const id = nextId.current++;
       setItems((prev) => {
-        const next = [...prev, { id, variant, message, duration }];
+        const next = [...prev, { id, variant, message, duration, action }];
         while (next.length > MAX_TOASTS) {
           const dropped = next.shift()!;
           const timer = timers.current.get(dropped.id);
@@ -97,6 +100,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
           tabIndex={0}
           onClick={() => dismiss(item.id)}
           onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
             if (e.key === 'Enter' || e.key === ' ') dismiss(item.id);
           }}
           className={cn(
@@ -110,6 +114,19 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
             {iconFor[item.variant].icon}
           </IconWrapper>
           <p className="min-w-0 flex-1 text-md text-text">{item.message}</p>
+          {item.action && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                item.action!.onClick();
+                dismiss(item.id);
+              }}
+            >
+              {item.action.label}
+            </Button>
+          )}
         </div>
       ))}
     </div>

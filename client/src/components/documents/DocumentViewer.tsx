@@ -9,6 +9,7 @@ import { canArchive, downloadDocument, formatSize, isPreviewable, formatTeeth } 
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import type { LabelMode } from '../dental/teeth';
 import { DocumentEditDialog } from './DocumentEditDialog';
+import { useArchiveWithUndo } from './useArchiveWithUndo';
 import { Alert, Badge, Button, Modal, Skeleton } from '../ui';
 
 export interface DocumentViewerProps {
@@ -38,7 +39,6 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labe
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const [confirmingArchive, setConfirmingArchive] = useState(false);
 
   useEffect(() => {
     let revoke: string | null = null;
@@ -60,13 +60,18 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labe
           setPreviewUrl(url);
         }
       })
-      .catch((err: unknown) => setError(isApiError(err) ? err.message : t('errors.unexpected')))
+      .catch((err: unknown) => setError(isApiError(err) ? (err.status === 404 ? t('documents.not_available') : err.message) : t('errors.unexpected')))
       .finally(() => setLoading(false));
 
     return () => {
       if (revoke) URL.revokeObjectURL(revoke);
     };
   }, [documentId, t]);
+
+  const { archive, restore } = useArchiveWithUndo((updated) => {
+    setDoc(updated);
+    onChanged?.(updated);
+  });
 
   const index = documentId && siblings ? siblings.indexOf(documentId) : -1;
   const previousId = index > 0 ? siblings![index - 1] : null;
@@ -103,30 +108,6 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labe
     }
   };
 
-  const handleArchive = async () => {
-    if (!doc) return;
-    try {
-      const updated = await documentsApi.archive(doc.id);
-      setDoc(updated);
-      setConfirmingArchive(false);
-      onChanged?.(updated);
-      toast.show({ variant: 'success', message: t('documents.toast.archived') });
-    } catch (err) {
-      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
-    }
-  };
-
-  const handleRestore = async () => {
-    if (!doc) return;
-    try {
-      const updated = await documentsApi.restore(doc.id);
-      setDoc(updated);
-      onChanged?.(updated);
-      toast.show({ variant: 'success', message: t('documents.toast.restored') });
-    } catch (err) {
-      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
-    }
-  };
 
   const footer = doc ? (
     <div className="flex flex-wrap justify-end gap-ds-2">
@@ -148,24 +129,13 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labe
           {t('documents.actions.edit')}
         </Button>
       )}
-      {archivable && !doc.archived_at && !confirmingArchive && (
-        <Button type="button" variant="danger" onClick={() => setConfirmingArchive(true)}>
+      {archivable && !doc.archived_at && (
+        <Button type="button" variant="danger" onClick={() => void archive(doc)}>
           {t('documents.actions.archive')}
         </Button>
       )}
-      {archivable && !doc.archived_at && confirmingArchive && (
-        <>
-          <span className="self-center text-sm text-text-secondary">{t('documents.confirm_archive')}</span>
-          <Button type="button" variant="secondary" onClick={() => setConfirmingArchive(false)}>
-            {t('documents.actions.cancel')}
-          </Button>
-          <Button type="button" variant="danger" onClick={handleArchive}>
-            {t('documents.actions.archive')}
-          </Button>
-        </>
-      )}
       {archivable && doc.archived_at && (
-        <Button type="button" variant="secondary" onClick={handleRestore}>
+        <Button type="button" variant="secondary" onClick={() => void restore(doc)}>
           {t('documents.actions.restore')}
         </Button>
       )}

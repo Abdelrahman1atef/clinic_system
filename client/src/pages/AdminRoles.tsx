@@ -48,7 +48,7 @@ const sameGrants = (a: GrantMap, b: GrantMap) => {
   return true;
 };
 
-const emptyRole = { name: '', slug: '', description: '' };
+const emptyRole = { name: '', slug: '', description: '', copy_from_role_id: '' };
 
 /**
  * Roles & permissions (spec §6, §20). One role at a time: a resource × action matrix of toggles,
@@ -171,7 +171,12 @@ export default function AdminRoles() {
     reset();
     setSaving(true);
     try {
-      const created = await rolesApi.create({ name: form.name, slug: form.slug, description: form.description || undefined });
+      const created = await rolesApi.create({
+        name: form.name,
+        slug: form.slug,
+        description: form.description || undefined,
+        ...(form.copy_from_role_id ? { copy_from_role_id: form.copy_from_role_id } : {}),
+      });
       setRoles((prev) => [...prev, created]);
       setSelectedId(created.id);
       setCreating(false);
@@ -375,6 +380,14 @@ export default function AdminRoles() {
           <Input ref={firstField} required name="name" label={t('roles.role_name')} value={form.name} error={fieldErrors.name} onChange={handleFormChange} />
           <Input required name="slug" dir="ltr" label={t('roles.slug')} hint={t('roles.slug_hint')} value={form.slug} error={fieldErrors.slug} onChange={handleFormChange} />
           <Input name="description" label={t('roles.description')} value={form.description} error={fieldErrors.description} onChange={handleFormChange} />
+          <Select
+            name="copy_from_role_id"
+            label={t('roles.copy_from')}
+            value={form.copy_from_role_id}
+            error={fieldErrors.copy_from_role_id}
+            onChange={(e) => setForm((prev) => ({ ...prev, copy_from_role_id: e.target.value }))}
+            options={[{ value: '', label: t('roles.copy_none') }, ...roles.map((r) => ({ value: r.id, label: roleDisplayName(r.slug, t) }))]}
+          />
         </form>
       </Modal>
 

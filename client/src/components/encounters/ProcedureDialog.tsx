@@ -12,7 +12,7 @@ import { Alert, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
 import SurfacePicker from '../dental/SurfacePicker';
 import ToothNumberInput from '../dental/ToothNumberInput';
 import { isValidToothNumber, surfacesFor } from '../dental/teeth';
-import { DENTAL_PROCEDURE_KINDS } from '../dental/work';
+import { DENTAL_PROCEDURE_KINDS, type InitialTooth } from '../dental/work';
 
 export interface ProcedureDialogProps {
   open: boolean;
@@ -24,10 +24,12 @@ export interface ProcedureDialogProps {
   onSaved: (procedure: encountersApi.Procedure, options?: { again?: boolean }) => void;
   /** 014 P5 (S011-3): a new procedure started from a planned item — pre-filled and linked to it. */
   initialPlannedItem?: treatmentPlansApi.PlannedProcedureView | null;
+  /** 015 R13 (S010-3): a new procedure started with *Treat* on a condition — tooth, surfaces, kind and resolved conditions filled in. */
+  initialTooth?: InitialTooth | null;
 }
 
 /** Spec §9 rule 6: pick a service to snapshot name/price (overridable) or go fully custom. */
-export function ProcedureDialog({ open, encounterId, patientId, procedure, onClose, onSaved, initialPlannedItem }: ProcedureDialogProps) {
+export function ProcedureDialog({ open, encounterId, patientId, procedure, onClose, onSaved, initialPlannedItem, initialTooth }: ProcedureDialogProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const [labelMode] = useToothLabelMode();
@@ -90,10 +92,11 @@ export function ProcedureDialog({ open, encounterId, patientId, procedure, onClo
           }
         : {
             service_id: initialPlannedItem?.service_id ?? '', name: initialPlannedItem?.name ?? '', description: '',
-            tooth_number: initialPlannedItem?.tooth_number != null ? String(initialPlannedItem.tooth_number) : '',
-            tooth_surface: initialPlannedItem?.tooth_surfaces ?? [], quantity: 1, unit_price: initialPlannedItem?.estimated_price ?? '',
+            tooth_number: initialPlannedItem?.tooth_number != null ? String(initialPlannedItem.tooth_number) : initialTooth ? String(initialTooth.tooth_number) : '',
+            tooth_surface: initialPlannedItem?.tooth_surfaces ?? initialTooth?.surfaces ?? [], quantity: 1, unit_price: initialPlannedItem?.estimated_price ?? '',
             discount: initialPlannedItem?.discount ?? '0', notes: '',
-            kind: initialPlannedItem?.dental_kind ?? 'other', material: '', shade: '', resolves_condition_ids: [],
+            kind: initialPlannedItem?.dental_kind ?? initialTooth?.kind ?? 'other', material: '', shade: '',
+            resolves_condition_ids: initialTooth?.resolves_condition_ids ?? [],
           }
     );
     setPlannedProcedureId(procedure?.planned_procedure_id ?? (initialPlannedItem?.id ?? ''));

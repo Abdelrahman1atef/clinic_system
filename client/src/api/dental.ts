@@ -155,6 +155,10 @@ export const addCondition = async (toothId: string, body: ConditionInput): Promi
 export const addConditionsBulk = async (chartId: string, body: BulkConditionInput): Promise<ToothCondition[]> =>
   (await api.post<{ items: ToothCondition[] }>(`/dental-charts/${chartId}/conditions/bulk`, body)).data.items;
 
+/** 015 R12: the same status for several teeth of a chart in one request (unchanged teeth are skipped). */
+export const setStatusBulk = async (chartId: string, toothIds: string[], status: ToothStatus): Promise<{ updated: Tooth[]; unchanged: number }> =>
+  (await api.post<{ updated: Tooth[]; unchanged: number }>(`/dental-charts/${chartId}/teeth/status/bulk`, { tooth_ids: toothIds, status })).data;
+
 export const updateCondition = async (id: string, body: ConditionUpdateInput): Promise<ToothCondition> =>
   (await api.put<ToothCondition>(`/tooth-conditions/${id}`, body)).data;
 

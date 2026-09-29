@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Search } from 'lucide-react';
+import { Search, UserPlus } from 'lucide-react';
 import * as patientsApi from '../../api/patients';
 import { Badge, Button, Input } from '../ui';
 
@@ -13,6 +13,8 @@ export interface PatientPickerProps {
   onError?: (err: unknown) => void;
   /** Show the repeat no-show badge on the selected patient (booking). */
   showNoShow?: boolean;
+  /** 015 R11: offers *New patient* under the results and when nothing was found; receives what was typed. */
+  onCreateNew?: (query: string) => void;
 }
 
 const patientDisplayName = (p: Pick<patientsApi.Patient, 'first_name' | 'last_name'> & { first_name_ar?: string | null; last_name_ar?: string | null }, lng?: string) =>
@@ -23,15 +25,17 @@ const patientDisplayName = (p: Pick<patientsApi.Patient, 'first_name' | 'last_na
  * waitlist, the appointment list filter and the treatment-plans patient filter. Enter in the search box
  * searches; it never submits a surrounding form.
  */
-export default function PatientPicker({ value, onChange, label, onError, showNoShow = false }: PatientPickerProps) {
+export default function PatientPicker({ value, onChange, label, onError, showNoShow = false, onCreateNew }: PatientPickerProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<patientsApi.Patient[]>([]);
+  const [searched, setSearched] = useState(false);
 
   const search = async () => {
     if (!query.trim()) return;
     try {
       setResults(await patientsApi.search(query.trim()));
+      setSearched(true);
     } catch (err) {
       onError?.(err);
     }
@@ -40,6 +44,7 @@ export default function PatientPicker({ value, onChange, label, onError, showNoS
   const pick = (p: patientsApi.Patient | null) => {
     onChange(p);
     setResults([]);
+    setSearched(false);
     if (!p) setQuery('');
   };
 
@@ -68,7 +73,10 @@ export default function PatientPicker({ value, onChange, label, onError, showNoS
               aria-label={t('appointments.search_patient')}
               placeholder={t('patients.search_placeholder')}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearched(false);
+              }}
               className="flex-1"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -93,6 +101,13 @@ export default function PatientPicker({ value, onChange, label, onError, showNoS
                 </li>
               ))}
             </ul>
+          )}
+          {searched && results.length === 0 && <p className="text-sm text-text-secondary">{t('patients.no_results')}</p>}
+          {onCreateNew && (
+            <Button variant="secondary" size="sm" onClick={() => onCreateNew(query.trim())}>
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              {t('patients.new_patient')}
+            </Button>
           )}
         </div>
       )}

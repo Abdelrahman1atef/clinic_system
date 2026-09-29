@@ -120,3 +120,7 @@ export const fetchFile = async (id: string, opts: { inline?: boolean } = {}): Pr
   });
   return res.data;
 };
+
+/** 015 R17: live X-ray and photo counts per tooth number, for the dental-chart markers. */
+export const toothCounts = async (patientId: string): Promise<Record<string, number>> =>
+  (await api.get<{ counts: Record<string, number> }>(`/patients/${patientId}/documents/tooth-counts`)).data.counts;

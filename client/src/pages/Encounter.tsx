@@ -10,6 +10,7 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import { DiagnosisDialog } from '../components/encounters/DiagnosisDialog';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
 import DentalChartSection from '../components/dental/DentalChartSection';
+import type { InitialTooth } from '../components/dental/work';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlansCard';
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
@@ -58,6 +59,8 @@ export default function Encounter() {
   const [diagnosisDialog, setDiagnosisDialog] = useState<{ open: boolean; item: encountersApi.Diagnosis | null }>({ open: false, item: null });
   const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null; planned?: treatmentPlansApi.PlannedProcedureView }>({ open: false, item: null });
   const [dentalChartOpen, setDentalChartOpen] = useState(false);
+  // 015 R13: *Treat* on a chart condition hands its tooth, surfaces and kind to the procedure dialog.
+  const [treatTooth, setTreatTooth] = useState<InitialTooth | null>(null);
   const [attachFiles, setAttachFiles] = useState<File[] | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -556,10 +559,15 @@ export default function Encounter() {
         patientId={encounter.patient.id}
         procedure={procedureDialog.item}
         initialPlannedItem={procedureDialog.planned}
-        onClose={() => setProcedureDialog({ open: false, item: null })}
+        initialTooth={procedureDialog.item ? null : treatTooth}
+        onClose={() => {
+          setProcedureDialog({ open: false, item: null });
+          setTreatTooth(null);
+        }}
         onSaved={(saved, options) => {
           // 014 S009-4: *Save and add another* keeps the dialog open (without the planned item it started from).
           setProcedureDialog(options?.again ? { open: true, item: null } : { open: false, item: null });
+          setTreatTooth(null);
           setEncounter((e) => e && { ...e, procedures: upsertById(e.procedures, saved) });
           setPlansVersion((v) => v + 1);
           if (saved.status === 'cancelled') toast.show({ variant: 'success', message: t('encounter.procedure.cancelled_toast') });
@@ -579,7 +587,20 @@ export default function Encounter() {
         title={t('encounter.dental_chart')}
         size="lg"
       >
-        <DentalChartSection patientId={encounter.patient.id} encounterId={isOpen ? encounter.id : undefined} patientDateOfBirth={encounter.patient.date_of_birth} />
+        <DentalChartSection
+          patientId={encounter.patient.id}
+          encounterId={isOpen ? encounter.id : undefined}
+          patientDateOfBirth={encounter.patient.date_of_birth}
+          onTreat={
+            isOpen && canUpdate && can('dental_chart', 'write')
+              ? (initial) => {
+                  setTreatTooth(initial);
+                  setDentalChartOpen(false);
+                  setProcedureDialog({ open: true, item: null });
+                }
+              : undefined
+          }
+        />
       </Modal>
 
       <Modal

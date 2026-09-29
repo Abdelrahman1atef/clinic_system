@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Building2, CalendarOff, Clock, DoorOpen, Plus, Star, Trash2, X } from 'lucide-react';
+import { Building2, CalendarOff, Clock, Copy, DoorOpen, Plus, Star, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -14,6 +14,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Chip,
   cn,
   Input,
   Modal,
@@ -38,10 +39,14 @@ const ROOM_STATUSES: branchesApi.RoomStatus[] = ['active', 'inactive', 'maintena
 
 const emptyBranch = { name: '', name_ar: '', code: '', city: '', phone: '', is_main: false };
 const emptyRoom = { name: '', code: '', type: 'exam' as branchesApi.RoomType, capacity: '1', status: 'active' as branchesApi.RoomStatus, notes: '' };
-const emptyHoliday = { name: '', date: '', is_recurring: false };
+const emptyHoliday = { name: '', date: '', end_date: '', is_recurring: false };
 const emptyRange = { start_time: '09:00', end_time: '17:00', break_start: '', break_end: '' };
 
 const statusVariant = (status: branchesApi.RoomStatus) => (status === 'active' ? 'success' : status === 'maintenance' ? 'warning' : 'neutral');
+
+/** 015 US5: two ranges are "the same" when start, end and break match — the ones *Apply to every day* repeats. */
+const sameRange = (a: branchesApi.WorkingHours, b: branchesApi.WorkingHours) =>
+  a.start_time === b.start_time && a.end_time === b.end_time && (a.break_start ?? '') === (b.break_start ?? '') && (a.break_end ?? '') === (b.break_end ?? '');
 
 /** A holiday's next date: its own date, or — when recurring — this year's (or next year's) same day. */
 const nextOccurrence = (h: branchesApi.Holiday, today: string): string => {
@@ -85,6 +90,14 @@ export default function AdminBranchSettings() {
   const [holidayForm, setHolidayForm] = useState(emptyHoliday);
   const [rangeDay, setRangeDay] = useState<number | null>(null);
   const [rangeForm, setRangeForm] = useState(emptyRange);
+  // 015 US5: edit a range (optionally on every matching day), copy a day, holiday range clash, copy holidays.
+  const [editRange, setEditRange] = useState<branchesApi.WorkingHours | null>(null);
+  const [applyMatching, setApplyMatching] = useState(false);
+  const [copyDay, setCopyDay] = useState<number | null>(null);
+  const [copyTargets, setCopyTargets] = useState<number[]>([]);
+  const [clashDates, setClashDates] = useState<string[] | null>(null);
+  const [copyHolidaysOpen, setCopyHolidaysOpen] = useState(false);
+  const [copySource, setCopySource] = useState('');
   const [confirm, setConfirm] = useState<{ kind: 'room' | 'holiday' | 'hours'; id: string; label: string } | null>(null);
   // 013 B006-3: deleted rooms are hidden unless asked for — then they can be reactivated.
   const [showInactive, setShowInactive] = useState(false);
@@ -131,14 +144,16 @@ export default function AdminBranchSettings() {
   const dayName = (d: number) => t(`hours.days.${d}`);
   const formatDate = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium' });
 
-  const run = async (action: () => Promise<void>, successKey: string) => {
+  /** Runs a write; the action may return interpolation values for the success toast, `onError` sees a failure first. */
+  const run = async (action: () => Promise<Record<string, string | number> | void>, successKey: string, onError?: (err: unknown) => void) => {
     setSaving(true);
     form.reset();
     try {
-      await action();
-      toast.show({ variant: 'success', message: t(successKey) });
+      const params = await action();
+      toast.show({ variant: 'success', message: t(successKey, params ?? {}) });
       return true;
     } catch (err) {
+      onError?.(err);
       form.setFromError(err);
       return false;
     } finally {
@@ -216,6 +231,51 @@ export default function AdminBranchSettings() {
     if (ok) setRangeDay(null);
   };
 
+  // 015 US5 (S006-2): edit a range from its pill; the checkbox repeats the edit on every day with the same range.
+  const matchingDays = editRange ? hours.filter((h) => h.id !== editRange.id && sameRange(h, editRange)) : [];
+  const openEdit = (range: branchesApi.WorkingHours) => {
+    form.reset();
+    setRangeForm({ start_time: range.start_time, end_time: range.end_time, break_start: range.break_start ?? '', break_end: range.break_end ?? '' });
+    setApplyMatching(false);
+    setEditRange(range);
+  };
+  const submitEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editRange) return;
+    const payload = {
+      start_time: rangeForm.start_time,
+      end_time: rangeForm.end_time,
+      break_start: rangeForm.break_start || null,
+      break_end: rangeForm.break_end || null,
+      ...(applyMatching && matchingDays.length > 0 ? { apply_to_matching: true } : {}),
+    };
+    const ok = await run(async () => {
+      await branchesApi.updateWorkingHours(editRange.id, payload);
+      await loadBranch(branchId);
+    }, 'hours.saved');
+    if (ok) setEditRange(null);
+  };
+
+  // 015 US5 (S006-1): copy one day's ranges onto other days.
+  const rangesText = (day: number) => {
+    const ranges = hours.filter((h) => h.day_of_week === day);
+    return ranges.length === 0 ? t('hours.closed') : ranges.map((r) => `${r.start_time}–${r.end_time}`).join(', ');
+  };
+  const openCopy = (day: number) => {
+    form.reset();
+    setCopyTargets([]);
+    setCopyDay(day);
+  };
+  const toggleTarget = (day: number) => setCopyTargets((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
+  const submitCopy = async (e: FormEvent) => {
+    e.preventDefault();
+    if (copyDay === null || copyTargets.length === 0) return;
+    const ok = await run(async () => {
+      setHours(await branchesApi.copyWorkingHours(branchId, copyDay, [...copyTargets].sort((a, b) => a - b)));
+    }, 'branch_settings.hours_copied');
+    if (ok) setCopyDay(null);
+  };
+
   // ---- holidays
   const submitHoliday = (e: FormEvent) => {
     e.preventDefault();
@@ -223,10 +283,18 @@ export default function AdminBranchSettings() {
   };
 
   const saveHoliday = async (again: boolean) => {
+    setClashDates(null);
     const ok = await run(async () => {
-      await branchesApi.createHoliday(branchId, { name: holidayForm.name, date: holidayForm.date, is_recurring: holidayForm.is_recurring });
+      if (holidayForm.end_date) {
+        await branchesApi.createHolidayRange(branchId, { name: holidayForm.name, date: holidayForm.date, end_date: holidayForm.end_date, is_recurring: holidayForm.is_recurring });
+      } else {
+        await branchesApi.createHoliday(branchId, { name: holidayForm.name, date: holidayForm.date, is_recurring: holidayForm.is_recurring });
+      }
       await loadBranch(branchId);
-    }, 'holidays.created');
+    }, 'holidays.created', (err) => {
+      const dates = isApiError(err) && err.status === 409 ? (err.details as { dates?: string[] } | undefined)?.dates : undefined;
+      if (dates?.length) setClashDates(dates);
+    });
     if (!ok) return;
     if (again) {
       setHolidayForm((prev) => ({ ...emptyHoliday, is_recurring: prev.is_recurring }));
@@ -235,6 +303,24 @@ export default function AdminBranchSettings() {
       setHolidayOpen(false);
       setHolidayForm(emptyHoliday);
     }
+  };
+
+  // 015 US5 (S006-4b): copy another branch's upcoming and recurring holidays here.
+  const otherBranches = branches.filter((b) => b.id !== branchId);
+  const openCopyHolidays = () => {
+    form.reset();
+    setCopySource(otherBranches[0]?.id ?? '');
+    setCopyHolidaysOpen(true);
+  };
+  const submitCopyHolidays = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!copySource) return;
+    const ok = await run(async () => {
+      const result = await branchesApi.copyHolidays(branchId, copySource);
+      await loadBranch(branchId);
+      return { created: result.created.length, skipped: result.skipped.length };
+    }, 'branch_settings.holidays_copied');
+    if (ok) setCopyHolidaysOpen(false);
   };
 
   // ---- deletes
@@ -447,8 +533,23 @@ export default function AdminBranchSettings() {
                           {ranges.length === 0 && <span className="text-sm text-text-faint">{t('hours.closed')}</span>}
                           {ranges.map((range) => (
                             <span key={range.id} className="inline-flex items-center gap-ds-1 rounded-pill border border-border bg-bg px-ds-3 py-ds-1 text-sm tabular-nums" dir="ltr">
-                              <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
-                              {range.start_time}–{range.end_time}
+                              {canWrite ? (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-auto gap-ds-1 px-0 py-0 font-normal text-text hover:bg-transparent"
+                                  aria-label={`${t('branch_settings.edit_range')}: ${dayName(day)} ${range.start_time}–${range.end_time}`}
+                                  onClick={() => openEdit(range)}
+                                >
+                                  <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
+                                  {range.start_time}–{range.end_time}
+                                </Button>
+                              ) : (
+                                <>
+                                  <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
+                                  {range.start_time}–{range.end_time}
+                                </>
+                              )}
                               {range.break_start && range.break_end && (
                                 <span className="text-text-faint">
                                   ({t('hours.break')} {range.break_start}–{range.break_end})
@@ -468,6 +569,12 @@ export default function AdminBranchSettings() {
                             </span>
                           ))}
                         </div>
+                        {canWrite && ranges.length > 0 && (
+                          <Button variant="ghost" size="sm" onClick={() => openCopy(day)} aria-label={`${t('branch_settings.copy_to')}: ${dayName(day)}`}>
+                            <Copy className="h-4 w-4" aria-hidden="true" />
+                            {t('branch_settings.copy_to')}
+                          </Button>
+                        )}
                         {canWrite && (
                           <Button variant="secondary" size="sm" onClick={() => openRange(day)} aria-label={`${t('hours.add_range')}: ${dayName(day)}`}>
                             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -484,10 +591,18 @@ export default function AdminBranchSettings() {
                 title={t('branch_settings.section_for', { section: t('holidays.title'), branch: selectedName })}
                 actions={
                   canWrite && (
-                    <Button size="sm" onClick={() => { form.reset(); setHolidayForm(emptyHoliday); setHolidayOpen(true); }}>
-                      <CalendarOff className="h-4 w-4" aria-hidden="true" />
-                      {t('holidays.add_holiday')}
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-ds-3">
+                      {otherBranches.length > 0 && (
+                        <Button variant="secondary" size="sm" onClick={openCopyHolidays}>
+                          <Copy className="h-4 w-4" aria-hidden="true" />
+                          {t('branch_settings.copy_holidays')}
+                        </Button>
+                      )}
+                      <Button size="sm" onClick={() => { form.reset(); setClashDates(null); setHolidayForm(emptyHoliday); setHolidayOpen(true); }}>
+                        <CalendarOff className="h-4 w-4" aria-hidden="true" />
+                        {t('holidays.add_holiday')}
+                      </Button>
+                    </div>
                   )
                 }
               >
@@ -616,6 +731,92 @@ export default function AdminBranchSettings() {
         </form>
       </Modal>
 
+      {/* Edit-range dialog (015 US5) */}
+      <Modal
+        open={editRange !== null}
+        onClose={() => setEditRange(null)}
+        title={editRange === null ? '' : `${t('branch_settings.edit_range')} — ${dayName(editRange.day_of_week)}`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEditRange(null)}>{t('common.cancel')}</Button>
+            <Button type="submit" form="edit-range-form" isLoading={saving}>{t('common.save')}</Button>
+          </>
+        }
+      >
+        <form id="edit-range-form" onSubmit={submitEdit} className="space-y-ds-4" noValidate>
+          {form.banner && <Alert variant="error">{form.banner}</Alert>}
+          <div className="grid grid-cols-2 gap-ds-4">
+            <Input required type="time" name="start_time" dir="ltr" label={t('hours.start')} value={rangeForm.start_time} error={form.fieldErrors.start_time} onChange={onRangeField} />
+            <Input required type="time" name="end_time" dir="ltr" label={t('hours.end')} value={rangeForm.end_time} error={form.fieldErrors.end_time} onChange={onRangeField} />
+            <Input type="time" name="break_start" dir="ltr" label={t('hours.break_start')} value={rangeForm.break_start} error={form.fieldErrors.break_start} onChange={onRangeField} />
+            <Input type="time" name="break_end" dir="ltr" label={t('hours.break_end')} value={rangeForm.break_end} error={form.fieldErrors.break_end} onChange={onRangeField} />
+          </div>
+          {matchingDays.length > 0 && (
+            <Checkbox
+              label={t('branch_settings.apply_to_matching')}
+              hint={matchingDays.map((h) => dayName(h.day_of_week)).join(', ')}
+              checked={applyMatching}
+              onChange={(e) => setApplyMatching(e.target.checked)}
+            />
+          )}
+        </form>
+      </Modal>
+
+      {/* Copy-day dialog (015 US5) */}
+      <Modal
+        open={copyDay !== null}
+        onClose={() => setCopyDay(null)}
+        title={copyDay === null ? '' : `${t('branch_settings.copy_to')} — ${dayName(copyDay)}`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCopyDay(null)}>{t('common.cancel')}</Button>
+            <Button type="submit" form="copy-hours-form" disabled={copyTargets.length === 0} isLoading={saving}>{t('branch_settings.copy_action')}</Button>
+          </>
+        }
+      >
+        <form id="copy-hours-form" onSubmit={submitCopy} className="space-y-ds-4" noValidate>
+          {form.banner && <Alert variant="error">{form.banner}</Alert>}
+          <p className="text-md text-text-secondary">{t('branch_settings.copy_to_hint', { day: copyDay === null ? '' : dayName(copyDay) })}</p>
+          <div className="flex flex-wrap gap-ds-2">
+            {DAYS.filter((d) => d !== copyDay).map((d) => (
+              <Chip key={d} size="md" pressed={copyTargets.includes(d)} onClick={() => toggleTarget(d)}>
+                <span>{dayName(d)}</span>
+                <span className="text-sm text-text-faint tabular-nums" dir="ltr">{rangesText(d)}</span>
+              </Chip>
+            ))}
+          </div>
+        </form>
+      </Modal>
+
+      {/* Copy-holidays dialog (015 US5) */}
+      <Modal
+        open={copyHolidaysOpen}
+        onClose={() => setCopyHolidaysOpen(false)}
+        title={t('branch_settings.copy_holidays')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCopyHolidaysOpen(false)}>{t('common.cancel')}</Button>
+            <Button type="submit" form="copy-holidays-form" disabled={!copySource} isLoading={saving}>{t('branch_settings.copy_action')}</Button>
+          </>
+        }
+      >
+        <form id="copy-holidays-form" onSubmit={submitCopyHolidays} className="space-y-ds-4" noValidate>
+          {form.banner && <Alert variant="error">{form.banner}</Alert>}
+          <Select
+            name="source_branch_id"
+            label={t('branch_settings.copy_holidays_from')}
+            hint={t('branch_settings.copy_holidays_hint')}
+            value={copySource}
+            error={form.fieldErrors.source_branch_id}
+            onChange={(e) => setCopySource(e.target.value)}
+            options={otherBranches.map((b) => ({ value: b.id, label: branchesApi.branchName(b, i18n.language) }))}
+          />
+        </form>
+      </Modal>
+
       {/* Holiday dialog */}
       <Modal
         open={holidayOpen}
@@ -633,7 +834,17 @@ export default function AdminBranchSettings() {
         <form id="holiday-form" onSubmit={submitHoliday} className="space-y-ds-4" noValidate>
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
           <Input ref={holidayNameRef} required name="name" label={t('holidays.name')} value={holidayForm.name} error={form.fieldErrors.name} onChange={(e) => { setHolidayForm({ ...holidayForm, name: e.target.value }); form.clearField('name'); }} />
-          <Input required type="date" name="date" dir="ltr" label={t('holidays.date')} value={holidayForm.date} error={form.fieldErrors.date} onChange={(e) => { setHolidayForm({ ...holidayForm, date: e.target.value }); form.clearField('date'); }} />
+          <Input required type="date" name="date" dir="ltr" label={t('holidays.date')} value={holidayForm.date} error={form.fieldErrors.date} onChange={(e) => { setHolidayForm({ ...holidayForm, date: e.target.value }); form.clearField('date'); setClashDates(null); }} />
+          <Input
+            type="date"
+            name="end_date"
+            dir="ltr"
+            label={t('branch_settings.holiday_to')}
+            value={holidayForm.end_date}
+            min={holidayForm.date || undefined}
+            error={form.fieldErrors.end_date ?? (clashDates ? t('branch_settings.holiday_clash', { dates: clashDates.map(formatDate).join(', ') }) : undefined)}
+            onChange={(e) => { setHolidayForm({ ...holidayForm, end_date: e.target.value }); form.clearField('end_date'); setClashDates(null); }}
+          />
           <Checkbox label={t('holidays.recurring')} checked={holidayForm.is_recurring} onChange={(e) => setHolidayForm({ ...holidayForm, is_recurring: e.target.checked })} />
         </form>
       </Modal>

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CalendarSearch } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as patientsApi from '../../api/patients';
 import * as providersApi from '../../api/providers';
@@ -9,6 +10,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../ui';
 import PatientPicker from '../patients/PatientPicker';
+import QuickPatientDialog from '../patients/QuickPatientDialog';
 import type { WaitlistPrefill } from './WaitlistEntryDialog';
 import { localToday } from '../../utils/date';
 import { getPreference, setPreference } from '../../preferences/store';
@@ -23,6 +25,8 @@ export interface BookAppointmentDialogProps {
   initial?: BookingInitial;
   /** 014 P4 (S007-7): offered when the caller may add to the waitlist — hands over what is already chosen. */
   onAddToWaitlist?: (prefill: WaitlistPrefill) => void;
+  /** 015 R10: the waitlist entry this booking fulfils — it becomes *booked* in the same transaction. */
+  waitlistId?: string;
 }
 
 export interface BookingInitial {
@@ -30,6 +34,7 @@ export interface BookingInitial {
   start_time?: string;
   provider_id?: string;
   patient?: patientsApi.Patient;
+  room_id?: string;
   type?: appointmentsApi.AppointmentType;
   source?: appointmentsApi.AppointmentSource;
 }
@@ -48,9 +53,9 @@ const isReturning = async (patient: patientsApi.Patient): Promise<boolean> => {
  * Spec §8 booking: pick a patient (search), a provider and a date → the free slots for that day are
  * fetched and offered as chips; room/type/priority/complaint are optional.
  */
-export function BookAppointmentDialog({ open, onClose, onBooked, providers, rooms, initial, onAddToWaitlist }: BookAppointmentDialogProps) {
+export function BookAppointmentDialog({ open, onClose, onBooked, providers, rooms, initial, onAddToWaitlist, waitlistId }: BookAppointmentDialogProps) {
   const { t, i18n } = useTranslation();
-  const { isApprover } = usePermissions();
+  const { isApprover, can } = usePermissions();
   const form = useFieldErrors();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(initial?.patient ?? null);
   const [providerId, setProviderId] = useState(initial?.provider_id ?? providers[0]?.id ?? '');
@@ -58,7 +63,11 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const [slots, setSlots] = useState<appointmentsApi.SlotsData | null>(null);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [startTime, setStartTime] = useState(initial?.start_time ?? '');
-  const [roomId, setRoomId] = useState('');
+  const [roomId, setRoomId] = useState(initial?.room_id ?? '');
+  // 015 R10/R11: *Next available* and inline registration.
+  const [finding, setFinding] = useState(false);
+  const [noneFound, setNoneFound] = useState(false);
+  const [registering, setRegistering] = useState<{ query: string } | null>(null);
   const [type, setType] = useState<appointmentsApi.AppointmentType>(initial?.type ?? 'new');
   const [typeTouched, setTypeTouched] = useState(false);
   const [priority, setPriority] = useState<appointmentsApi.AppointmentPriority>('normal');
@@ -75,7 +84,8 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     setProviderId(initial?.provider_id ?? providers[0]?.id ?? '');
     setDate(initial?.date ?? localToday());
     setStartTime(initial?.start_time ?? '');
-    setRoomId('');
+    setRoomId(initial?.room_id ?? '');
+    setNoneFound(false);
     setOverride(false);
     // 014 R9: every opening starts from the presets (type/source/priority used to leak between bookings).
     setType(initial?.type ?? 'new');
@@ -143,6 +153,26 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     </Button>
   );
 
+  // 015 R6 (S007-1b): the first free slot of the chosen doctor from the chosen date on.
+  const findNextAvailable = async () => {
+    setFinding(true);
+    setNoneFound(false);
+    form.reset();
+    try {
+      const next = await appointmentsApi.nextAvailable({ provider_id: providerId, from: date });
+      if (!next) {
+        setNoneFound(true);
+        return;
+      }
+      setDate(next.date);
+      setStartTime(next.start_time);
+    } catch (err) {
+      form.setFromError(err);
+    } finally {
+      setFinding(false);
+    }
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     form.reset();
@@ -163,6 +193,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
         source,
         chief_complaint: complaint || undefined,
         override_conflicts: override || undefined,
+        waitlist_id: waitlistId,
       });
       setPreference('last_booking_source', source);
       onBooked(created);
@@ -175,6 +206,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   };
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -197,7 +229,14 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
       <form id="book-appointment-form" onSubmit={submit} className="space-y-ds-5" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
 
-        <PatientPicker label={t('appointments.patient')} value={patient} onChange={setPatient} onError={form.setFromError} showNoShow />
+        <PatientPicker
+          label={t('appointments.patient')}
+          value={patient}
+          onChange={setPatient}
+          onError={form.setFromError}
+          showNoShow
+          onCreateNew={can('patients', 'create') ? (query) => setRegistering({ query }) : undefined}
+        />
 
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Select
@@ -209,7 +248,14 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
             onChange={(e) => { setProviderId(e.target.value); setStartTime(''); }}
             options={providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))}
           />
-          <Input type="date" name="date" required dir="ltr" label={t('appointments.date')} value={date} min={localToday()} error={form.fieldErrors.date} onChange={(e) => { setDate(e.target.value); setStartTime(''); }} />
+          <Input type="date" name="date" required dir="ltr" label={t('appointments.date')} value={date} min={localToday()} error={form.fieldErrors.date} onChange={(e) => { setDate(e.target.value); setStartTime(''); setNoneFound(false); }} />
+        </div>
+        <div className="space-y-ds-2">
+          <Button variant="secondary" size="sm" isLoading={finding} disabled={!providerId || finding} onClick={() => void findNextAvailable()}>
+            <CalendarSearch className="h-4 w-4" aria-hidden="true" />
+            {t('appointments.next_available')}
+          </Button>
+          {noneFound && <Alert variant="info">{t('appointments.next_available_none')}</Alert>}
         </div>
 
         <section className="space-y-ds-2">
@@ -260,6 +306,16 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
         {canOverride && <Checkbox label={t('appointments.override_conflicts')} hint={t('appointments.override_hint')} checked={override} onChange={(e) => setOverride(e.target.checked)} />}
       </form>
     </Modal>
+    <QuickPatientDialog
+      open={!!registering}
+      onClose={() => setRegistering(null)}
+      query={registering?.query}
+      onCreated={(created) => {
+        setPatient(created);
+        setRegistering(null);
+      }}
+    />
+    </>
   );
 }
 

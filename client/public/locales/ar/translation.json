@@ -109,7 +109,12 @@
     "all": "الكل",
     "status_active": "نشط",
     "status_inactive": "غير نشط",
-    "status_deceased": "متوفى"
+    "status_deceased": "متوفى",
+    "new_patient": "مريض جديد",
+    "no_results": "لم يتم العثور على مرضى",
+    "quick_register_title": "تسجيل مريض جديد",
+    "quick_register_submit": "تسجيل المريض",
+    "use_this_patient": "استخدام هذا المريض"
   },
   "patient_profile": {
     "timeline": "الجدول الزمني للمريض",
@@ -167,6 +172,11 @@
     "title": "المواعيد",
     "book": "حجز موعد",
     "book_title": "حجز موعد جديد",
+    "reschedule_confirm_title": "تأكيد إعادة الجدولة",
+    "move_from": "الحالي",
+    "move_to": "الجديد",
+    "rescheduled": "تمت إعادة جدولة الموعد {{number}}",
+    "drag_hint": "اسحب موعدًا مجدولًا أو مؤكدًا إلى وقت متاح لإعادة جدولته.",
     "booked": "تم حجز الموعد {{number}}",
     "patient": "المريض",
     "provider": "مقدم الخدمة",
@@ -255,7 +265,10 @@
     "my_schedule": "جدولي",
     "add_to_waitlist": "إضافة إلى قائمة الانتظار",
     "open_profile": "فتح الملف",
-    "checked_in_patient": "تم تسجيل حضور {{name}}"
+    "checked_in_patient": "تم تسجيل حضور {{name}}",
+    "next_available": "أقرب موعد متاح",
+    "next_available_none": "لا يوجد موعد متاح خلال الـ 60 يومًا القادمة",
+    "holiday_column": "عطلة: {{name}}"
   },
   "users": {
     "title": "إدارة المستخدمين",
@@ -286,6 +299,8 @@
     "new_role_title": "إنشاء دور مخصص",
     "slug": "المعرّف",
     "slug_hint": "أحرف صغيرة وأرقام وشرطات سفلية",
+    "copy_from": "نسخ الصلاحيات من",
+    "copy_none": "البدء بدون صلاحيات",
     "description": "الوصف",
     "select_role": "الدور",
     "system": {
@@ -366,7 +381,9 @@
   },
   "gallery": {
     "title": "معرض المكونات",
-    "subtitle": "كل عناصر نظام التصميم بجميع أشكالها — مرجع للمطورين"
+    "subtitle": "كل عناصر نظام التصميم بجميع أشكالها — مرجع للمطورين",
+    "toast_action": "تراجع",
+    "toast_action_message": "تم نقل الموعد"
   },
   "messages": {
     "user_created": "تم إنشاء المستخدم بنجاح"
@@ -482,6 +499,7 @@
     "passwords_mismatch": "كلمتا المرور غير متطابقتين",
     "reset_button": "تعيين كلمة المرور الجديدة",
     "reset_success": "تم إعادة تعيين كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.",
+    "reset_signed_in": "تم تسجيل دخولك بكلمة المرور الجديدة",
     "invalid_link": "رابط إعادة التعيين غير صالح. اطلب رابطًا جديدًا من صفحة تسجيل الدخول.",
     "session_expired": "انتهت جلستك، يرجى تسجيل الدخول مجددًا.",
     "request_new_link": "اطلب رابطًا جديدًا"
@@ -503,7 +521,19 @@
     "delete_confirm": "هل تريد حذف «{{name}}»؟",
     "main_locked_hint": "هذا هو الفرع الرئيسي. لتغييره، اجعل فرعًا آخر رئيسيًا.",
     "managing": "قيد الإدارة",
-    "section_for": "{{section}} — {{branch}}"
+    "section_for": "{{section}} — {{branch}}",
+    "edit_range": "تعديل ساعات العمل",
+    "apply_to_matching": "تطبيق على كل يوم له نفس الفترة",
+    "copy_to": "نسخ إلى…",
+    "copy_to_hint": "اختر الأيام التي ستحصل على ساعات {{day}}. يتم استبدال ساعاتها الحالية.",
+    "copy_action": "نسخ",
+    "hours_copied": "تم نسخ ساعات العمل",
+    "holiday_to": "إلى (اختياري)",
+    "holiday_clash": "توجد عطلة مسجلة في: {{dates}}",
+    "copy_holidays": "نسخ العطلات من…",
+    "copy_holidays_from": "النسخ من فرع",
+    "copy_holidays_hint": "تُنسخ العطلات القادمة والسنوية، ويتم تخطي التواريخ المسجلة هنا.",
+    "holidays_copied": "تم نسخ {{created}} عطلة، و{{skipped}} موجودة مسبقًا"
   },
   "rooms": {
     "title": "الغرف",
@@ -595,7 +625,10 @@
       "contacted": "تم التواصل",
       "booked": "تم الحجز",
       "expired": "إنهاء"
-    }
+    },
+    "book": "حجز",
+    "booked_toast": "تم حجز الموعد {{number}} من قائمة الانتظار",
+    "booked_as": "تم الحجز · {{number}} · {{date}} {{time}}"
   },
   "schedule": {
     "title": "الجدول — {{name}}",
@@ -735,6 +768,12 @@
     "attach_document": "إرفاق مستند"
   },
   "dental": {
+    "set_status": "تحديد الحالة",
+    "bulk_status_done": "تم تعيين حالة {{status}} لـ {{count}} أسنان",
+    "treat": "علاج",
+    "plan_this_tooth": "تخطيط إجراء",
+    "legend_docs": "أشعة / صور",
+    "docs_count": "{{count}} أشعة / صور",
     "section_title": "مخطط الأسنان",
     "empty_title": "لا يوجد مخطط أسنان بعد",
     "empty_description": "سيتم إنشاء مخطط الأسنان تلقائيًا عند الزيارة الأولى.",
@@ -941,6 +980,7 @@
       "draft_hint": "مسودة أو خطة جديدة",
       "dialog": {
         "title": "تخطيط إجراء لـ {{count}} أسنان",
+        "title_one": "تخطيط إجراء لسن واحد",
         "plan": "الخطة",
         "new_plan": "خطة جديدة...",
         "new_plan_title": "عنوان الخطة الجديدة",
@@ -1020,6 +1060,10 @@
     "empty": "لا توجد خطط علاج بعد."
   },
   "treatment_plan": {
+    "acceptance_form_title": "نموذج قبول موقّع {{number}}",
+    "signed_form": "النموذج الموقّع",
+    "signed_file": "ملف النموذج الموقّع (اختياري)",
+    "retry_accept": "إعادة المحاولة",
     "status": {
       "draft": "مسودة",
       "presented": "معروضة",
@@ -1137,6 +1181,10 @@
     }
   },
   "documents": {
+    "archived_toast": "تمت أرشفة {{name}}",
+    "undo": "تراجع",
+    "restore": "استعادة",
+    "not_available": "هذا المستند غير متاح.",
     "title": "المستندات",
     "upload": "رفع",
     "upload_only_note": "يمكنك رفع المستندات ولكن لا يمكنك عرضها.",

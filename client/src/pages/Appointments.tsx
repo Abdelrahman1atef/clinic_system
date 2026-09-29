@@ -13,6 +13,8 @@ import { Alert, Badge, Button, Card, Input, PageHeader, Select, Skeleton, useToa
 import CalendarGrid, { STATUS_VARIANT, toMinutes } from '../components/appointments/CalendarGrid';
 import BookAppointmentDialog, { type BookingInitial } from '../components/appointments/BookAppointmentDialog';
 import WaitlistEntryDialog, { type WaitlistPrefill } from '../components/appointments/WaitlistEntryDialog';
+import RescheduleConfirmDialog from '../components/appointments/RescheduleConfirmDialog';
+import type { MoveTarget } from '../components/appointments/CalendarGrid';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
 import AppointmentList from '../components/appointments/AppointmentList';
 import { ProviderScheduleDialog } from '../components/appointments/ProviderScheduleDialog';
@@ -97,12 +99,14 @@ export default function Appointments() {
     void load();
   }, [load]);
 
+  // 015 R7: the grid spans the earliest to the latest opening of the days shown (the weekly hours until the calendar
+  // arrives, 08:00-18:00 when nothing is open).
   const bounds = useMemo(() => {
-    const open = hours.filter((h) => h.is_open);
-    const start = open.length ? Math.min(...open.map((h) => toMinutes(h.start_time))) : 8 * 60;
-    const end = open.length ? Math.max(...open.map((h) => toMinutes(h.end_time))) : 18 * 60;
-    return { start, end };
-  }, [hours]);
+    const shown = data?.availability?.flatMap((d) => d.open) ?? [];
+    const starts = shown.length ? shown.map((i) => toMinutes(i.start_time)) : hours.filter((h) => h.is_open).map((h) => toMinutes(h.start_time));
+    const ends = shown.length ? shown.map((i) => toMinutes(i.end_time)) : hours.filter((h) => h.is_open).map((h) => toMinutes(h.end_time));
+    return starts.length ? { start: Math.min(...starts), end: Math.max(...ends) } : { start: 8 * 60, end: 18 * 60 };
+  }, [data, hours]);
 
   const counts = useMemo(() => {
     const all = data?.groups.flatMap((g) => g.items) ?? [];
@@ -138,6 +142,19 @@ export default function Appointments() {
       checkingInNow.current.delete(a.id);
       setCheckingIn((ids) => ids.filter((id) => id !== a.id));
     }
+  };
+
+  // 015 US2 (S007-6): dragging a block onto an open cell asks for confirmation, then reschedules.
+  const [move, setMove] = useState<{ appointment: appointmentsApi.Appointment; target: MoveTarget } | null>(null);
+  const canMove = can('appointments', 'update');
+  const canDrag = (a: appointmentsApi.Appointment) =>
+    canMove && ['scheduled', 'confirmed'].includes(a.status) && (canFully('appointments', 'update') || a.provider_id === user?.id);
+  const canDrop = (key: string) => canFully('appointments', 'update') || data?.view === 'week' || data?.group_by === 'room' || key === user?.id;
+  const onMoved = (appointment: appointmentsApi.Appointment) => {
+    setMove(null);
+    toast.show({ variant: 'success', message: t('appointments.rescheduled', { number: appointment.appointment_number }) });
+    setListVersion((v) => v + 1);
+    void load();
   };
 
   const onChanged = (appointment: appointmentsApi.Appointment) => {
@@ -226,6 +243,8 @@ export default function Appointments() {
         </div>
       </Card>
 
+      {view !== 'list' && canMove && <p className="mb-ds-3 text-sm text-text-secondary">{t('appointments.drag_hint')}</p>}
+
       {view === 'list' ? (
         <AppointmentList
           startDate={date}
@@ -252,7 +271,10 @@ export default function Appointments() {
             canCheckIn={canCheckIn}
             onCheckIn={(a) => void checkIn(a)}
             checkingIn={checkingIn}
-            onSlotClick={can('appointments', 'create') ? (day, time, key) => setBooking({ open: true, initial: { date: day, start_time: time, provider_id: data.view === 'day' && data.group_by === 'provider' && key !== 'unassigned' ? key : providerId || undefined } }) : undefined}
+            canDrag={canDrag}
+            canDrop={canDrop}
+            onMove={(appointment, target) => setMove({ appointment, target })}
+            onSlotClick={can('appointments', 'create') ? (day, time, key, roomId) => setBooking({ open: true, initial: { date: day, start_time: time, room_id: roomId, provider_id: data.view === 'day' && data.group_by === 'provider' && key !== 'unassigned' ? key : providerId || undefined } }) : undefined}
           />
         ) : null}
       </Card>
@@ -283,6 +305,14 @@ export default function Appointments() {
         }}
         providers={providers}
         initial={waitlist.initial}
+      />
+      <RescheduleConfirmDialog
+        appointment={move?.appointment ?? null}
+        target={move?.target ?? null}
+        providers={providers}
+        rooms={rooms}
+        onClose={() => setMove(null)}
+        onDone={onMoved}
       />
       <AppointmentDialog appointment={selected} onClose={() => setSelected(null)} onChanged={onChanged} />
       <ProviderScheduleDialog
