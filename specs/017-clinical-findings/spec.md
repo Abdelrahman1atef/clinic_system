@@ -196,7 +196,7 @@ used it still shows its name.
 - **Chronic condition already on the patient:** compared case-insensitively with both the English and the Arabic
   name, so no duplicate is added.
 - **Patient inactive (archived):** findings can still be recorded on an open visit, as today. The chronic-condition
-  addition follows the same rule as other patient changes during a visit.
+  addition still happens, because it is part of the visit record, not a profile edit.
 - **Completed or cancelled visit:** no finding can be added, changed or removed until an administrator reopens it
   (§9 rule 9, as today).
 - **Doctor limited to their own visits:** they record findings only on their own visits, as today.
@@ -277,7 +277,7 @@ used it still shows its name.
   preset to its kind. The search list shows code, name in the interface language and the other language's name.
   Entries already on the visit are marked. The last option is *Add "…" as free text*.
 - **FR-013**: Role and certainty MUST be changeable with one click on the finding's row; each change is saved and
-  audited as an update. Teeth MUST be editable with *Pick on chart* (016) or typed. Notes and description are
+  audited as an update. Teeth MUST be editable with *Pick on chart* (016) on the row, or with the teeth grid in the finding's dialog. Notes and description are
   edited in the finding's dialog.
 - **FR-014**: Adding, changing and removing findings MUST follow today's diagnosis rules:
   - only on an in-progress visit;
