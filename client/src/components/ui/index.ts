@@ -2,6 +2,7 @@ export { cn } from './cn';
 export { Button, buttonClassName, type ButtonProps, type ButtonVariant, type ButtonSize } from './Button';
 export { Input, type InputProps, controlClasses } from './Input';
 export { Select, type SelectProps, type SelectOption } from './Select';
+export { TimeField, type TimeFieldProps } from './TimeField';
 export { Textarea, type TextareaProps } from './Textarea';
 export { Toggle, type ToggleProps } from './Toggle';
 export { Checkbox, type CheckboxProps } from './Checkbox';
