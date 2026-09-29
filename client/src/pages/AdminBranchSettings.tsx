@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Building2, CalendarOff, Clock, Copy, DoorOpen, Plus, Star, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useFormatTime } from '../utils/time';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -30,6 +31,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  TimeField,
   useToast,
 } from '../components/ui';
 
@@ -68,6 +70,7 @@ const sortHolidays = (list: branchesApi.Holiday[], today: string) => {
 /** Spec §5 Module 1 — branches, rooms, weekly working hours and holidays of the organisation. */
 export default function AdminBranchSettings() {
   const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
   const { user } = useAuth();
   const { can } = usePermissions();
   const toast = useToast();
@@ -259,7 +262,7 @@ export default function AdminBranchSettings() {
   // 015 US5 (S006-1): copy one day's ranges onto other days.
   const rangesText = (day: number) => {
     const ranges = hours.filter((h) => h.day_of_week === day);
-    return ranges.length === 0 ? t('hours.closed') : ranges.map((r) => `${r.start_time}–${r.end_time}`).join(', ');
+    return ranges.length === 0 ? t('hours.closed') : ranges.map((r) => `${fmt(r.start_time)}–${fmt(r.end_time)}`).join(', ');
   };
   const openCopy = (day: number) => {
     form.reset();
@@ -356,9 +359,9 @@ export default function AdminBranchSettings() {
     setRoomForm({ ...roomForm, [e.target.name]: e.target.value });
     form.clearField(e.target.name);
   };
-  const onRangeField = (e: ChangeEvent<HTMLInputElement>) => {
-    setRangeForm({ ...rangeForm, [e.target.name]: e.target.value });
-    form.clearField(e.target.name);
+  const onRangeTime = (name: 'start_time' | 'end_time' | 'break_start' | 'break_end') => (value: string) => {
+    setRangeForm((f) => ({ ...f, [name]: value }));
+    form.clearField(name);
   };
 
   return (
@@ -538,16 +541,16 @@ export default function AdminBranchSettings() {
                                   variant="ghost"
                                   size="sm"
                                   className="h-auto gap-ds-1 px-0 py-0 font-normal text-text hover:bg-transparent"
-                                  aria-label={`${t('branch_settings.edit_range')}: ${dayName(day)} ${range.start_time}–${range.end_time}`}
+                                  aria-label={`${t('branch_settings.edit_range')}: ${dayName(day)} ${fmt(range.start_time)}–${fmt(range.end_time)}`}
                                   onClick={() => openEdit(range)}
                                 >
                                   <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
-                                  {range.start_time}–{range.end_time}
+                                  {fmt(range.start_time)}–{fmt(range.end_time)}
                                 </Button>
                               ) : (
                                 <>
                                   <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
-                                  {range.start_time}–{range.end_time}
+                                  {fmt(range.start_time)}–{fmt(range.end_time)}
                                 </>
                               )}
                               {range.break_start && range.break_end && (
@@ -560,8 +563,8 @@ export default function AdminBranchSettings() {
                                   variant="ghost"
                                   size="sm"
                                   iconOnly
-                                  aria-label={`${t('hours.remove_range')}: ${dayName(day)} ${range.start_time}–${range.end_time}`}
-                                  onClick={() => openConfirm({ kind: 'hours', id: range.id, label: `${dayName(day)} ${range.start_time}–${range.end_time}` })}
+                                  aria-label={`${t('hours.remove_range')}: ${dayName(day)} ${fmt(range.start_time)}–${fmt(range.end_time)}`}
+                                  onClick={() => openConfirm({ kind: 'hours', id: range.id, label: `${dayName(day)} ${fmt(range.start_time)}–${fmt(range.end_time)}` })}
                                 >
                                   <X className="h-3 w-3" aria-hidden="true" />
                                 </Button>
@@ -723,10 +726,10 @@ export default function AdminBranchSettings() {
         <form id="range-form" onSubmit={submitRange} className="space-y-ds-4" noValidate>
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
           <div className="grid grid-cols-2 gap-ds-4">
-            <Input required type="time" name="start_time" dir="ltr" label={t('hours.start')} value={rangeForm.start_time} error={form.fieldErrors.start_time} onChange={onRangeField} />
-            <Input required type="time" name="end_time" dir="ltr" label={t('hours.end')} value={rangeForm.end_time} error={form.fieldErrors.end_time} onChange={onRangeField} />
-            <Input type="time" name="break_start" dir="ltr" label={t('hours.break_start')} value={rangeForm.break_start} error={form.fieldErrors.break_start} onChange={onRangeField} />
-            <Input type="time" name="break_end" dir="ltr" label={t('hours.break_end')} value={rangeForm.break_end} error={form.fieldErrors.break_end} onChange={onRangeField} />
+            <TimeField required name="start_time" label={t('hours.start')} value={rangeForm.start_time} error={form.fieldErrors.start_time} onChange={onRangeTime('start_time')} />
+            <TimeField required name="end_time" label={t('hours.end')} value={rangeForm.end_time} error={form.fieldErrors.end_time} onChange={onRangeTime('end_time')} />
+            <TimeField name="break_start" label={t('hours.break_start')} value={rangeForm.break_start} error={form.fieldErrors.break_start} onChange={onRangeTime('break_start')} />
+            <TimeField name="break_end" label={t('hours.break_end')} value={rangeForm.break_end} error={form.fieldErrors.break_end} onChange={onRangeTime('break_end')} />
           </div>
         </form>
       </Modal>
@@ -747,10 +750,10 @@ export default function AdminBranchSettings() {
         <form id="edit-range-form" onSubmit={submitEdit} className="space-y-ds-4" noValidate>
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
           <div className="grid grid-cols-2 gap-ds-4">
-            <Input required type="time" name="start_time" dir="ltr" label={t('hours.start')} value={rangeForm.start_time} error={form.fieldErrors.start_time} onChange={onRangeField} />
-            <Input required type="time" name="end_time" dir="ltr" label={t('hours.end')} value={rangeForm.end_time} error={form.fieldErrors.end_time} onChange={onRangeField} />
-            <Input type="time" name="break_start" dir="ltr" label={t('hours.break_start')} value={rangeForm.break_start} error={form.fieldErrors.break_start} onChange={onRangeField} />
-            <Input type="time" name="break_end" dir="ltr" label={t('hours.break_end')} value={rangeForm.break_end} error={form.fieldErrors.break_end} onChange={onRangeField} />
+            <TimeField required name="start_time" label={t('hours.start')} value={rangeForm.start_time} error={form.fieldErrors.start_time} onChange={onRangeTime('start_time')} />
+            <TimeField required name="end_time" label={t('hours.end')} value={rangeForm.end_time} error={form.fieldErrors.end_time} onChange={onRangeTime('end_time')} />
+            <TimeField name="break_start" label={t('hours.break_start')} value={rangeForm.break_start} error={form.fieldErrors.break_start} onChange={onRangeTime('break_start')} />
+            <TimeField name="break_end" label={t('hours.break_end')} value={rangeForm.break_end} error={form.fieldErrors.break_end} onChange={onRangeTime('break_end')} />
           </div>
           {matchingDays.length > 0 && (
             <Checkbox

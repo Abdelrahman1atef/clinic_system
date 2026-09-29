@@ -38,6 +38,7 @@ import {
   TableHeaderCell,
   TableRow,
   Textarea,
+  TimeField,
   Timeline,
   TimelineItem,
   Toggle,
@@ -60,7 +61,7 @@ export const COMPONENTS = [
   'StatCard', 'StatsGrid', 'PageHeader', 'Table', 'TableHead', 'TableBody', 'TableRow', 'TableHeaderCell', 'TableCell',
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
-  'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger',
+  'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField',
 ] as const;
 
 const BADGES: BadgeVariant[] = ['success', 'warning', 'info', 'danger', 'primary', 'secondary', 'neutral'];
@@ -91,6 +92,7 @@ export default function Gallery() {
   const [toggled, setToggled] = useState(false);
   const [severity, setSeverity] = useState<string | null>('moderate');
   const [chipOn, setChipOn] = useState(true);
+  const [time, setTime] = useState('13:05');
   const firstField = useRef<HTMLInputElement>(null);
 
   return (
@@ -167,6 +169,14 @@ export default function Gallery() {
         </Row>
         <Row caption="disabled">
           <SegmentedControl name="g-segmented-off" aria-label="disabled" options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} value="a" onChange={() => {}} disabled />
+        </Row>
+      </Section>
+
+      <Section name="TimeField">
+        <Row caption="value / error / disabled">
+          <TimeField name="g-time" label={t('hours.start')} value={time} onChange={setTime} hint={time || '—'} />
+          <TimeField name="g-time-err" label={t('hours.end')} value="" onChange={() => {}} error={t('common.required_field')} required />
+          <TimeField name="g-time-off" label={t('hours.break_start')} value="09:00" onChange={() => {}} disabled />
         </Row>
       </Section>
 

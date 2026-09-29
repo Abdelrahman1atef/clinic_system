@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ListOrdered, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useFormatTime } from '../utils/time';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import * as waitlistApi from '../api/waitlist';
@@ -23,6 +24,7 @@ const NEXT: Record<waitlistApi.WaitlistStatus, waitlistApi.WaitlistStatus[]> = {
 /** Spec §8 Waitlist (basic): add with preferences, work the queue, entries expire after their preferred date. */
 export default function Waitlist() {
   const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
   const { can } = usePermissions();
   const toast = useToast();
   const { user } = useAuth();
@@ -162,7 +164,7 @@ export default function Waitlist() {
                     <Badge variant={STATUS_VARIANT[e.status]}>{t(`waitlist.statuses.${e.status}`)}</Badge>
                     {e.appointment && (
                       <p className="mt-ds-1 text-sm text-text-secondary">
-                        {t('waitlist.booked_as', { number: e.appointment.appointment_number, date: formatDate(e.appointment.date), time: e.appointment.start_time })}
+                        {t('waitlist.booked_as', { number: e.appointment.appointment_number, date: formatDate(e.appointment.date), time: fmt(e.appointment.start_time) })}
                       </p>
                     )}
                   </TableCell>

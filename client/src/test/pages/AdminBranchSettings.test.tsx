@@ -7,6 +7,7 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
+import { chooseTime } from '../timeField';
 
 // Network functions mocked; the pure branchName helper stays real (013 B006-5).
 vi.mock('../../api/branches', async (importOriginal) => {
@@ -60,6 +61,15 @@ describe('<AdminBranchSettings>', () => {
     expect(screen.getAllByText('Closed')).toHaveLength(6);
     expect(screen.getByText('National Day')).toBeInTheDocument();
     expect(branchesApi.listRooms).toHaveBeenCalledWith('br1', false);
+  });
+
+  it('shows working-hours pills in 12-hour time by default and 24-hour when set', async () => {
+    const twelve = renderSettings({ ...doctorUser, preferences: {} });
+    expect(await screen.findByText('9:00 AM–1:00 PM')).toBeInTheDocument();
+    expect(screen.getByText('4:00 PM–8:00 PM')).toBeInTheDocument();
+    twelve.unmount();
+    renderSettings({ ...doctorUser, preferences: { time_format: '24h' } });
+    expect(await screen.findByText('09:00–13:00')).toBeInTheDocument();
   });
 
   it('creates a room from the modal', async () => {
@@ -283,9 +293,7 @@ describe('<AdminBranchSettings>', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Edit hours: Monday 16:00–21:00' }));
       const monday = await screen.findByRole('dialog');
-      const end = within(monday).getByLabelText(/Closes/);
-      await userEvent.clear(end);
-      await userEvent.type(end, '22:00');
+      await chooseTime(within(monday).getByLabelText(/Closes/), '22:00');
       await userEvent.click(within(monday).getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(branchesApi.updateWorkingHours).toHaveBeenCalledTimes(1));
       expect(vi.mocked(branchesApi.updateWorkingHours).mock.calls[0]).toEqual(['m1', { start_time: '16:00', end_time: '22:00', break_start: null, break_end: null }]);

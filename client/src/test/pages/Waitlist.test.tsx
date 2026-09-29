@@ -12,6 +12,10 @@ import { renderPage } from '../render';
 import * as appointmentsApi from '../../api/appointments';
 import { adminUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
+import { timeValue } from '../timeField';
+
+// The schedule has loaded once the first range shows its 09:00 opening time.
+const scheduleLoaded = (dialog: HTMLElement) => waitFor(() => expect(timeValue(within(dialog).getAllByLabelText('Opens')[0])).toBe('09:00'));
 
 vi.mock('../../api/waitlist', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/waitlist')>();
@@ -134,7 +138,7 @@ describe('<ProviderScheduleDialog>', () => {
     renderPage(<ToastProvider><ProviderScheduleDialog provider={{ id: 'u2', first_name: 'Dina', last_name: 'Doctor' }} onClose={onClose} /></ToastProvider>);
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveAccessibleName('Schedule — Dina Doctor');
-    expect(await within(dialog).findByDisplayValue('09:00')).toBeInTheDocument();
+    await scheduleLoaded(dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add hours: Monday' }));
     const starts = within(dialog).getAllByLabelText('Opens');
     expect(starts).toHaveLength(2);
@@ -152,7 +156,7 @@ describe('<ProviderScheduleDialog>', () => {
     vi.mocked(providersApi.setSchedule).mockRejectedValue(makeApiError(400, 'Validation failed', { 'entries[0].start_time': 'The schedule must fall within the branch working hours' }));
     renderPage(<ToastProvider><ProviderScheduleDialog provider={{ id: 'u2', first_name: 'Dina', last_name: 'Doctor' }} onClose={() => {}} /></ToastProvider>);
     const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByDisplayValue('09:00');
+    await scheduleLoaded(dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     expect(await within(dialog).findByText('The schedule must fall within the branch working hours')).toBeInTheDocument();
   });
@@ -164,14 +168,14 @@ describe('<ProviderScheduleDialog>', () => {
   it('marks closed days and starts a new range from the branch hours of that day', async () => {
     renderSchedule();
     const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByDisplayValue('09:00');
+    await scheduleLoaded(dialog);
     await waitFor(() => expect(within(dialog).queryByRole('button', { name: 'Add hours: Friday' })).toBeNull());
     expect(within(dialog).getAllByText('Branch closed').length).toBe(2);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add hours: Tuesday' }));
     const starts = within(dialog).getAllByLabelText('Opens');
     const ends = within(dialog).getAllByLabelText('Closes');
-    expect(starts.at(-1)).toHaveValue('09:00');
-    expect(ends.at(-1)).toHaveValue('13:00');
+    expect(timeValue(starts.at(-1)!)).toBe('09:00');
+    expect(timeValue(ends.at(-1)!)).toBe('13:00');
   });
 
   it("copies a day's ranges to the other open days and saves them in one request", async () => {
@@ -182,7 +186,7 @@ describe('<ProviderScheduleDialog>', () => {
     vi.mocked(providersApi.setSchedule).mockResolvedValue([]);
     renderSchedule();
     const dialog = await screen.findByRole('dialog');
-    await within(dialog).findAllByDisplayValue('09:00');
+    await scheduleLoaded(dialog);
     await waitFor(() => expect(within(dialog).queryByRole('button', { name: 'Add hours: Friday' })).toBeNull());
     await userEvent.click(within(dialog).getByRole('button', { name: 'Copy to other open days: Sunday' }));
     const chooser = within(dialog).getByRole('group', { name: 'Copy to other open days' });

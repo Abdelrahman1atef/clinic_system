@@ -38,8 +38,8 @@ describe('<RescheduleConfirmDialog>', () => {
     renderDialog();
     const dialog = screen.getByRole('dialog', { name: 'Confirm reschedule' });
     expect(dialog).toHaveTextContent('Sara Ali');
-    expect(dialog).toHaveTextContent('10:00–11:00');
-    expect(dialog).toHaveTextContent('10:30');
+    expect(dialog).toHaveTextContent('10:00 AM–11:00 AM');
+    expect(dialog).toHaveTextContent('10:30 AM');
     expect(dialog).toHaveTextContent('Dina Doctor');
     expect(dialog).toHaveTextContent('Omar Ortho');
     expect(dialog).toHaveTextContent('Chair 1');

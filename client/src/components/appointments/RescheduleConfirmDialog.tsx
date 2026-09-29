@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useFormatTime } from '../../utils/time';
 import { ArrowRight } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as providersApi from '../../api/providers';
@@ -27,6 +28,7 @@ export interface RescheduleConfirmDialogProps {
 /** 015 US2 (S007-6): confirms a drag-to-reschedule — old and new place side by side, optional reason. */
 export function RescheduleConfirmDialog({ appointment, target, providers, rooms, onClose, onDone }: RescheduleConfirmDialogProps) {
   const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,15 +68,15 @@ export function RescheduleConfirmDialog({ appointment, target, providers, rooms,
 
   const before = appointment && [
     appointment.date.slice(0, 10),
-    `${appointment.start_time}–${appointment.end_time}`,
+    `${fmt(appointment.start_time)}–${fmt(appointment.end_time)}`,
     providerLabel(appointment.provider_id),
     roomLabel(appointment.room_id),
   ];
   const after = appointment && target && [
     target.date,
-    `${target.start_time}–${(() => {
+    `${fmt(target.start_time)}–${(() => {
       const end = Number(target.start_time.slice(0, 2)) * 60 + Number(target.start_time.slice(3)) + appointment.duration;
-      return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+      return fmt(`${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`);
     })()}`,
     providerLabel(target.provider_id ?? appointment.provider_id),
     roomLabel(target.room_id ?? appointment.room_id),

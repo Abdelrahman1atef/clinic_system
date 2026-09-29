@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useFormatTime } from '../../utils/time';
 import { CalendarDays } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as providersApi from '../../api/providers';
@@ -35,6 +36,7 @@ export interface AppointmentListProps {
  */
 export default function AppointmentList({ startDate, providers, rooms, lockedProviderId, onSelect, reloadKey }: AppointmentListProps) {
   const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
   const [from, setFrom] = useState(startDate);
   const [to, setTo] = useState(addDays(startDate, 6));
   const [providerId, setProviderId] = useState('');
@@ -160,7 +162,7 @@ export default function AppointmentList({ startDate, providers, rooms, lockedPro
                     </Button>
                   </TableCell>
                   <TableCell><span dir="ltr">{a.date.slice(0, 10)}</span></TableCell>
-                  <TableCell><span dir="ltr">{a.start_time}–{a.end_time}</span></TableCell>
+                  <TableCell><span dir="ltr">{fmt(a.start_time)}–{fmt(a.end_time)}</span></TableCell>
                   <TableCell>{patientLabel(a)}</TableCell>
                   <TableCell>{providersApi.providerName(a.provider, i18n.language)}</TableCell>
                   <TableCell>{a.room?.name ?? t('appointments.no_room')}</TableCell>

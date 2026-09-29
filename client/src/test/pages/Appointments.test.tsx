@@ -105,6 +105,17 @@ describe('<Appointments>', () => {
     expect(appointmentsApi.calendar).toHaveBeenCalledWith(expect.objectContaining({ view: 'day', group_by: 'provider' }));
   });
 
+  it('shows the calendar in 12-hour time by default and in 24-hour time when the preference says so', async () => {
+    const twelve = renderAppointments({ ...adminUser, preferences: {} } as typeof doctorUser);
+    expect(await screen.findByRole('button', { name: /9:00 AM–9:30 AM · Sara Ali · Scheduled/ })).toBeInTheDocument();
+    expect(screen.getAllByText('9:00 AM').length).toBeGreaterThan(0);
+    expect(screen.queryByText('09:00')).not.toBeInTheDocument();
+    twelve.unmount();
+    renderAppointments({ ...adminUser, preferences: { time_format: '24h' } } as typeof doctorUser);
+    expect(await screen.findByRole('button', { name: /09:00–09:30 · Sara Ali · Scheduled/ })).toBeInTheDocument();
+    expect(screen.getAllByText('09:00').length).toBeGreaterThan(0);
+  });
+
   it('switches to the week view for one provider and navigates dates', async () => {
     const weekData: appointmentsApi.CalendarData = { ...dayData, view: 'week', from: '2026-10-04', to: '2026-10-10', days: ['2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09', '2026-10-10'], groups: [dayData.groups[0]] };
     vi.mocked(appointmentsApi.calendar).mockImplementation(async (q) => (q.view === 'week' ? weekData : dayData));
@@ -336,7 +347,7 @@ describe('<Appointments>', () => {
 
   it("starts from the user's last booking source and remembers the one used", async () => {
     vi.mocked(appointmentsApi.book).mockResolvedValue(appt({ id: 'a9', appointment_number: 'APT-00009' }));
-    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: '2026-09-01T00:00:00.000Z' } }, { ...adminUser, preferences: { last_booking_source: 'phone' } });
+    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: '2026-09-01T00:00:00.000Z' } }, { ...adminUser, preferences: { last_booking_source: 'phone', time_format: '24h' } });
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByLabelText(/^Source/)).toHaveValue('phone');
     await userEvent.selectOptions(within(dialog).getByLabelText(/^Source/), 'referral');
@@ -345,6 +356,13 @@ describe('<Appointments>', () => {
     await waitFor(() => expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ source: 'referral', type: 'follow_up' })));
     await flushPreferences();
     expect(usersApi.updateMyPreferences).toHaveBeenLastCalledWith({ last_booking_source: 'referral' });
+  });
+
+  it('labels slot chips in 12-hour time by default', async () => {
+    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: '2026-09-01T00:00:00.000Z' } }, { ...adminUser, preferences: {} });
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByRole('radio', { name: '11:00 AM' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: '11:30 AM' })).toBeInTheDocument();
   });
 
   // ---- 014 US4 (S007-7) — no free slot → waitlist, pre-filled ---------------------------------------

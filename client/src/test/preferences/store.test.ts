@@ -18,6 +18,7 @@ describe('preferences store', () => {
     expect(getPreference('tooth_label_mode')).toBe('universal');
     expect(getPreference('chart_work_view')).toBe('both');
     expect(getPreference('last_booking_source')).toBe('walk_in');
+    expect(getPreference('time_format')).toBe('12h');
     hydratePreferences({ tooth_label_mode: 'fdi', last_booking_source: 'bogus' });
     expect(getPreference('tooth_label_mode')).toBe('fdi');
     expect(getPreference('last_booking_source')).toBe('walk_in');

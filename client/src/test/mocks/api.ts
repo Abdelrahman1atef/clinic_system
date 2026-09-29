@@ -21,7 +21,7 @@ export const adminUser = {
   ],
   /** 013 R6: owner grants are all full-scope. */
   scopes: undefined as Record<string, string> | undefined,
-  preferences: {} as Record<string, unknown>,
+  preferences: { time_format: '24h' } as Record<string, unknown>,
   is_provider: true,
 };
 adminUser.scopes = Object.fromEntries(adminUser.permissions.map((p) => [p, 'all']));
@@ -54,7 +54,7 @@ export const receptionistUser = {
   roles: ['receptionist'],
   permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'documents:upload'],
   scopes: undefined as Record<string, string> | undefined,
-  preferences: {} as Record<string, unknown>,
+  preferences: { time_format: '24h' } as Record<string, unknown>,
 };
 receptionistUser.scopes = Object.fromEntries(receptionistUser.permissions.map((p) => [p, 'all']));
 
