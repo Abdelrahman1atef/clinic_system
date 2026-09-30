@@ -233,9 +233,10 @@ export default function PatientProfile() {
           <DetailCard>
             <div className="flex flex-col items-center gap-ds-3 text-center md:col-span-2">
               <Avatar name={fullName} size="lg" gender={patient.gender} />
-              <p className="text-lg font-semibold text-text">{fullName}</p>
-              <p className="text-md text-text-secondary tabular-nums" dir="ltr">
-                {patient.patient_number}
+              <p className="flex items-center gap-ds-3 text-lg">
+                <span className="font-semibold text-text">{fullName}</span>
+                <span aria-hidden="true" className="h-5 w-px bg-border" />
+                <span className="text-md text-text-secondary tabular-nums" dir="ltr">{patient.patient_number}</span>
               </p>
             </div>
             <DetailRow label={t('add_patient.phone')} icon={<Phone />} value={<span dir="ltr">{patient.phone}</span>} />
