@@ -210,7 +210,7 @@ export default function PatientProfile() {
   return (
     <DocumentsRefreshContext.Provider value={documentsRefresh}>
     <div>
-      <PageHeader title={fullName} icon={<User />} actions={<Badge variant="primary" size="lg">{patient.patient_number}</Badge>} />
+      <PageHeader title={t('patients.title')} icon={<User />} />
 
       <ProfileSectionBar sections={sections} />
 
@@ -233,6 +233,7 @@ export default function PatientProfile() {
           <DetailCard>
             <div className="flex flex-col items-center gap-ds-3 text-center md:col-span-2">
               <Avatar name={fullName} size="lg" gender={patient.gender} />
+              <p className="text-lg font-semibold text-text">{fullName}</p>
               <p className="text-md text-text-secondary tabular-nums" dir="ltr">
                 {patient.patient_number}
               </p>
