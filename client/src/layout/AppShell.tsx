@@ -14,11 +14,11 @@ export default function AppShell() {
   }, [i18n.language]);
 
   return (
-    <div className="flex h-dvh bg-bg text-text">
+    <div className="flex h-dvh overflow-hidden bg-bg text-text">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopHeader />
-        <main className="min-w-0 flex-1 overflow-y-auto p-ds-7">
+        <main className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-ds-7">
           <div className="mx-auto max-w-content">
             <Outlet />
           </div>

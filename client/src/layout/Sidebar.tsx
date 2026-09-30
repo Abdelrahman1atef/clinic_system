@@ -39,7 +39,7 @@ export default function Sidebar() {
         <span className="truncate text-lg font-bold text-text">{t('common.app_name')}</span>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-[14px] py-ds-4">
+      <nav className="flex-1 overflow-y-auto overscroll-contain px-[14px] py-ds-4">
         {sections.map((section) => (
           <div key={section.labelKey}>
             <div className="mb-[10px] mt-ds-5 px-[14px] text-[11px] font-bold uppercase tracking-[0.8px] text-text-faint first:mt-0">
