@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, ClipboardList, FileText, Paperclip, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, Trash2, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, ClipboardList, FileText, Paperclip, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, XCircle } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
-import { DiagnosisDialog } from '../components/encounters/DiagnosisDialog';
+import { EncounterFindingsCard } from '../components/encounters/findings/EncounterFindingsCard';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import type { InitialTooth } from '../components/dental/work';
@@ -56,7 +56,6 @@ export default function Encounter() {
   const [followUp, setFollowUp] = useState({ follow_up_needed: false, follow_up_date: '', follow_up_notes: '' });
   const [busy, setBusy] = useState(false);
 
-  const [diagnosisDialog, setDiagnosisDialog] = useState<{ open: boolean; item: encountersApi.Diagnosis | null }>({ open: false, item: null });
   const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null; planned?: treatmentPlansApi.PlannedProcedureView }>({ open: false, item: null });
   const [dentalChartOpen, setDentalChartOpen] = useState(false);
   // 015 R13: *Treat* on a chart condition hands its tooth, surfaces and kind to the procedure dialog.
@@ -251,6 +250,14 @@ export default function Encounter() {
     }
   };
 
+  /** 017 §9 rule 13: a chronic condition also reached the patient — reload the alerts only, keeping every draft. */
+  const refreshAlerts = () => {
+    encountersApi
+      .get(encounter.id)
+      .then((fresh) => setEncounter((e) => e && { ...e, patient: fresh.patient }))
+      .catch(() => undefined);
+  };
+
   // MVP v1.5 §9 rule 10: the follow-up (and any pending notes) are saved before leaving for the booking.
   const bookFollowUp = async () => {
     setBusy(true);
@@ -273,8 +280,9 @@ export default function Encounter() {
     <DocumentsRefreshProvider>
     <div>
       {/* 014 P5 (S009-5 / S012-10): the visit's main actions stay in view while the page scrolls. */}
-      <div className="sticky top-0 z-20 -mx-ds-2 bg-bg px-ds-2 pt-ds-2">
+      <div className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-4 border-b border-border bg-bg px-ds-7 pt-ds-7 shadow-xs">
       <PageHeader
+        className="mb-ds-2"
         title={t('encounter.title', { number: encounter.encounter_number })}
         icon={<Stethoscope />}
         actions={
@@ -413,53 +421,13 @@ export default function Encounter() {
             </div>
           </Card>
 
-          <Card
-            title={t('encounter.diagnoses')}
-            actions={
-              isOpen && canUpdate && (
-                <Button size="sm" onClick={() => setDiagnosisDialog({ open: true, item: null })}>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {t('encounter.add_diagnosis')}
-                </Button>
-              )
-            }
-          >
-            <div className="md:col-span-2">
-              {encounter.diagnoses.length === 0 ? (
-                <EmptyState icon={<FileText />} title={t('encounter.no_diagnoses')} className="py-ds-4" />
-              ) : (
-                <Table>
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>{t('encounter.diagnosis.name')}</TableHeaderCell>
-                      <TableHeaderCell>{t('encounter.diagnosis.type')}</TableHeaderCell>
-                      <TableHeaderCell>{t('encounter.diagnosis.severity')}</TableHeaderCell>
-                      {isOpen && canUpdate && <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>}
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {encounter.diagnoses.map((d) => (
-                      <TableRow key={d.id}>
-                        <TableCell>{d.name}</TableCell>
-                        <TableCell>{t(`encounter.diagnosis.type_${d.type}`)}</TableCell>
-                        <TableCell>{d.severity ? t(`encounter.diagnosis.severity_${d.severity}`) : '—'}</TableCell>
-                        {isOpen && canUpdate && (
-                          <TableCell align="end">
-                            <TableActions>
-                              <Button variant="ghost" size="sm" onClick={() => setDiagnosisDialog({ open: true, item: d })}>{t('common.edit')}</Button>
-                              <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setRemoveDiagnosisId(d.id)}>
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              </Button>
-                            </TableActions>
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </div>
-          </Card>
+          {/* 017: diagnoses, symptoms, signs and chronic conditions — catalogue search, one-click role/certainty, teeth. */}
+          <EncounterFindingsCard
+            encounter={encounter}
+            onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
+            onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
+            onChronicSaved={refreshAlerts}
+          />
 
           <Card
             title={t('encounter.procedures')}
@@ -542,21 +510,11 @@ export default function Encounter() {
         </div>
       </div>
 
-      <DiagnosisDialog
-        open={diagnosisDialog.open}
-        encounterId={encounter.id}
-        diagnosis={diagnosisDialog.item}
-        hasPrimary={encounter.diagnoses.some((d) => d.type === 'primary')}
-        onClose={() => setDiagnosisDialog({ open: false, item: null })}
-        onSaved={(saved) => {
-          setDiagnosisDialog({ open: false, item: null });
-          setEncounter((e) => e && { ...e, diagnoses: upsertById(e.diagnoses, saved) });
-        }}
-      />
       <ProcedureDialog
         open={procedureDialog.open}
         encounterId={encounter.id}
         patientId={encounter.patient.id}
+        patientDateOfBirth={encounter.patient.date_of_birth}
         procedure={procedureDialog.item}
         initialPlannedItem={procedureDialog.planned}
         initialTooth={procedureDialog.item ? null : treatTooth}

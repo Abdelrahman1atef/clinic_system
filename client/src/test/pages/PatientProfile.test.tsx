@@ -12,6 +12,7 @@ import { renderPage } from '../render';
 import { makeApiError, adminUser, doctorUser, ownerNonProvider } from '../mocks/api';
 import * as appointmentsApi from '../../api/appointments';
 import * as encountersApi from '../../api/encounters';
+import { switchLanguage } from '../setup';
 
 vi.mock('../../api/patients');
 vi.mock('../../api/dental');
@@ -58,6 +59,9 @@ const BASE_TIMELINE: patientsApi.Timeline = {
 
 const BASE_BALANCE: patientsApi.Balance = { total_billed: 0, total_paid: 0, outstanding: 0, currency: null, pending_module: 'billing' };
 
+/** The timeline lives in a dialog opened from the quick actions. */
+const openTimeline = async () => userEvent.click(await screen.findByRole('button', { name: /^(Patient Timeline|الجدول الزمني للمريض)$/ }));
+
 describe('<PatientProfile>', () => {
   beforeEach(() => {
     vi.mocked(patientsApi.get).mockReset();
@@ -79,9 +83,44 @@ describe('<PatientProfile>', () => {
   it('renders demographics, tags and the timeline', async () => {
     vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await openTimeline();
     expect(await screen.findByText('Sara Ali')).toBeInTheDocument();
     expect(screen.getByText('VIP')).toBeInTheDocument();
     expect(await screen.findByText('Appointment APT-1 at 09:00 (follow_up)')).toBeInTheDocument();
+  });
+
+  describe('visit timeline title with diagnoses (017 R10)', () => {
+    const visit = (params: Record<string, unknown>): patientsApi.Timeline => ({
+      items: [{ id: 'e1', type: 'encounter', date: '2026-09-20T09:00:00.000Z', title_key: 'timeline.encounter', title_params: { number: 'ENC-00007', ...params }, status: 'completed', ref: { entity_type: 'encounter', id: 'e1' } }],
+      total: 1,
+      types: ['encounter'],
+    });
+
+    it('lists the diagnoses in the visit title', async () => {
+      vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+      vi.mocked(patientsApi.timeline).mockResolvedValue(visit({ diagnoses: 'Pulpitis, Caries', diagnoses_ar: 'التهاب اللب، تسوس' }));
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await openTimeline();
+      expect((await screen.findAllByText(/Visit ENC-00007 . Pulpitis, Caries/))[0]).toBeInTheDocument();
+    });
+
+    it('uses the Arabic names in Arabic', async () => {
+      await switchLanguage('ar');
+      vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+      vi.mocked(patientsApi.timeline).mockResolvedValue(visit({ diagnoses: 'Pulpitis, Caries', diagnoses_ar: 'التهاب اللب، تسوس' }));
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await openTimeline();
+      expect((await screen.findAllByText(/التهاب اللب، تسوس/))[0]).toBeInTheDocument();
+      await switchLanguage('en');
+    });
+
+    it('keeps the plain title for a visit without diagnoses', async () => {
+      vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+      vi.mocked(patientsApi.timeline).mockResolvedValue(visit({ diagnoses: '', diagnoses_ar: '' }));
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await openTimeline();
+      expect((await screen.findAllByText('Visit ENC-00007'))[0]).toBeInTheDocument();
+    });
   });
 
   it('shows the not-found message for a 404', async () => {
@@ -106,6 +145,7 @@ describe('<PatientProfile>', () => {
   it('re-fetches the timeline filtered by type', async () => {
     vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await openTimeline();
     await screen.findByText('Sara Ali');
     // 014 P2 (S008-7): one click on a type chip.
     const group = await screen.findByRole('radiogroup', { name: 'Filter by type' });
@@ -232,6 +272,7 @@ describe('<PatientProfile>', () => {
       user: readerWithPlans,
       extraRoutes: <Route path="/treatment-plans/:id" element={<div>Plan detail page</div>} />,
     });
+    await openTimeline();
     await userEvent.click(await screen.findByText('Open'));
     expect(await screen.findByText('Plan detail page')).toBeInTheDocument();
   });
@@ -264,6 +305,7 @@ describe('<PatientProfile>', () => {
     vi.mocked(documentsApi.fetchFile).mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }));
 
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await openTimeline();
 
     await screen.findByText('Document uploaded: X-ray scan');
     expect(screen.getAllByText('X-ray').length).toBeGreaterThan(0);
@@ -397,6 +439,7 @@ describe('<PatientProfile>', () => {
     URL.createObjectURL = vi.fn(() => 'blob:x');
     URL.revokeObjectURL = vi.fn();
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+    await openTimeline();
     await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
     const listCalls = vi.mocked(documentsApi.list).mock.calls.length;
     const timelineCalls = vi.mocked(patientsApi.timeline).mock.calls.length;
@@ -410,7 +453,7 @@ describe('<PatientProfile>', () => {
     vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: { ...adminUser, permissions: ['patients:read', 'appointments:read'] } });
     const bar = await screen.findByRole('navigation', { name: 'Profile sections' });
-    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Overview', 'Timeline']);
+    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Overview']);
   });
 
   it('jumps to a section from the bar (S008-9)', async () => {

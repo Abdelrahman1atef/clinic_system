@@ -155,9 +155,9 @@ export default function AppointmentList({ startDate, providers, rooms, lockedPro
               <TableEmpty message={t('appointments.no_appointments')} colSpan={COLUMNS} icon={<CalendarDays />} />
             ) : (
               data.items.map((a) => (
-                <TableRow key={a.id}>
+                <TableRow key={a.id} className="cursor-pointer" onClick={() => onSelect(a)}>
                   <TableCell>
-                    <Button variant="ghost" size="sm" onClick={() => onSelect(a)}>
+                    <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); onSelect(a); }}>
                       <span dir="ltr">{a.appointment_number}</span>
                     </Button>
                   </TableCell>

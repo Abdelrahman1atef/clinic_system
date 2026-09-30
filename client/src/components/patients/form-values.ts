@@ -3,6 +3,8 @@ import type * as patientsApi from '../../api/patients';
 /** Values of the registration/edit form (013 B008-2, research R12) — lists are comma-separated text. */
 export interface PatientFormValues {
   first_name: string;
+  /** Optional second name (first · second · family). */
+  middle_name: string;
   last_name: string;
   phone: string;
   email: string;
@@ -19,6 +21,7 @@ export interface PatientFormValues {
 
 export const EMPTY_PATIENT_FORM: PatientFormValues = {
   first_name: '',
+  middle_name: '',
   last_name: '',
   phone: '',
   email: '',
@@ -47,6 +50,7 @@ const toIsoDate = (date: string) => new Date(date).toISOString();
 /** Stored patient → form values. */
 export const toFormValues = (p: patientsApi.Patient): PatientFormValues => ({
   first_name: p.first_name,
+  middle_name: p.middle_name ?? '',
   last_name: p.last_name,
   phone: p.phone,
   email: p.email ?? '',
@@ -64,6 +68,7 @@ export const toFormValues = (p: patientsApi.Patient): PatientFormValues => ({
 export const toCreateInput = (v: PatientFormValues, branch_id: string): patientsApi.CreatePatientInput => ({
   branch_id,
   first_name: v.first_name,
+  middle_name: v.middle_name || undefined,
   last_name: v.last_name,
   phone: v.phone,
   gender: v.gender || undefined,

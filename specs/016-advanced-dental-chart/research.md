@@ -41,6 +41,12 @@ Decisions for [plan.md](./plan.md). Spec: [spec.md](./spec.md) (clarified 2026-0
 - **Provenance**: toothgen's `spec.py` says the drawings follow dental-anatomy textbook figures. The owner accepted
   shipping them with attribution (spec Clarifications, 2026-09-29). This is recorded here, and the notices are in R14.
 
+- **Extraction run** (2026-09-29, `node scripts/extract-side-teeth.mjs --src <local copies>`; Node's `fetch` timed out on this machine, so the nine files were downloaded with curl from the same mirror URL):
+  - Source: `ZoliQua/React-Advanced-Odontogram` tag `v2.5.0`, commit `c8c7f6f6ab113c9bc3ef541190c73d9b22354ea6` (`git ls-remote`).
+  - Output: 123 656 bytes (budget 160 000). Bytes per template: 11 ≈ 9.7 KB, 12 ≈ 10 KB, 13 ≈ 10 KB, 14 ≈ 16 KB, 15 ≈ 29 KB, 16 ≈ 13 KB, 17 ≈ 13 KB, 31 ≈ 9.5 KB, 46 ≈ 12.9 KB.
+  - Templates **without** milk-tooth art (deciduous teeth use the permanent art scaled by 0.8): **16, 17, 46**. Templates 11, 12, 13, 14, 15 and 31 have it.
+  - The layers sit directly on `path`/`g` ids (`tooth-base`, `tooth-healthy-pulp`, `endo-filling`, …), not under wrapper groups; no kept shape or ancestor has a transform.
+
 ## R2 — Template frame and the neck line (CEJ)
 
 - **Decision**:

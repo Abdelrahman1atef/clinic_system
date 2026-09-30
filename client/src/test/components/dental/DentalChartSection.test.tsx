@@ -49,7 +49,7 @@ const renderSection = async (teeth: dentalApi.Tooth[], user = writer) => {
     vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
   }
   renderPage(<ToastProvider><DentalChartSection patientId="p1" encounterId="e1" /></ToastProvider>, { user });
-  await screen.findByTestId('odontogram');
+  await screen.findByTestId((user as { preferences?: { chart_style?: string } }).preferences?.chart_style === 'advanced' ? 'anatomical-chart' : 'odontogram');
 };
 
 describe('<DentalChartSection> — amendment A', () => {
@@ -444,5 +444,68 @@ describe('<DentalChartSection> — 015 US3', () => {
     await waitFor(() => expect(documentsApi.toothCounts).toHaveBeenCalledTimes(1));
     await user.click(screen.getByText('bump-documents'));
     await waitFor(() => expect(documentsApi.toothCounts).toHaveBeenCalledTimes(2));
+  });
+});
+
+const advanced = { ...writer, preferences: { chart_style: 'advanced' } };
+
+describe('<DentalChartSection> — 016 chart style', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(dentalApi.getChart).mockReset();
+    vi.mocked(dentalApi.listTeeth).mockReset();
+  });
+
+  it('shows Basic by default and switches to Advanced through the preference (FR-001, FR-002, FR-027)', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth());
+    const style = screen.getByRole('radiogroup', { name: 'Chart style' });
+    expect(within(style).getByRole('radio', { name: 'Basic' })).toBeChecked();
+    expect(screen.queryByTestId('anatomical-chart')).not.toBeInTheDocument();
+
+    await user.click(within(style).getByRole('radio', { name: 'Advanced' }));
+    expect(getPreference('chart_style')).toBe('advanced');
+    expect(await screen.findByTestId('anatomical-chart')).toBeInTheDocument();
+    expect(screen.queryByTestId('odontogram')).not.toBeInTheDocument();
+    await flushPreferences();
+    expect(usersApi.updateMyPreferences).toHaveBeenLastCalledWith({ chart_style: 'advanced' });
+  });
+
+  it('renders Advanced directly when the account says so', async () => {
+    await renderSection(adultTeeth(), advanced);
+    expect(screen.getByRole('radio', { name: 'Advanced' })).toBeChecked();
+  });
+
+  it('selects, multi-selects, filters and keeps the selection after a save on Advanced (FR-015)', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth(), advanced);
+    await user.click(toothButton(3));
+    expect(pressedTeeth()).toEqual([3]);
+    await user.keyboard('{Control>}');
+    await user.click(toothButton(14));
+    await user.click(toothButton(20));
+    await user.keyboard('{/Control}');
+    const card = screen.getByTestId('selection-card');
+    expect(within(card).getByRole('button', { name: 'Add condition to selected' })).toBeInTheDocument();
+    expect(within(card).getByLabelText('Set status')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Upper' }));
+    expect(pressedTeeth()).toHaveLength(16);
+
+    toothButton(30).focus();
+    await user.keyboard('{Enter}');
+    expect(pressedTeeth()).toEqual([30]);
+  });
+
+  it('pre-fills Add condition with the surface clicked on the top view, and drops it when the selection moves (FR-016)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    await renderSection(adultTeeth(), advanced);
+    // Universal 19 is FDI 36 — a molar, so its surfaces are M, D, B, L and O.
+    await user.click(document.querySelector('g[data-tooth-number="19"] [data-cross-surface="D"]')!);
+    expect(pressedTeeth()).toEqual([19]);
+    await user.click(await screen.findByRole('button', { name: 'Add condition' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.querySelector('[data-surface="D"]')).toHaveAttribute('aria-pressed', 'true');
   });
 });

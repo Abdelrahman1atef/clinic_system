@@ -8,14 +8,16 @@ import * as servicesApi from '../../api/services';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { addDays, addMonths, localToday } from '../../utils/date';
-import { adminUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
+import { adminUser, assistantUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import * as dentalApi from '../../api/dental';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as providersApi from '../../api/providers';
 import * as documentsApi from '../../api/documents';
+import * as catalogApi from '../../api/clinical-catalog';
 
 vi.mock('../../api/dental');
+vi.mock('../../api/clinical-catalog');
 vi.mock('../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/documents')>();
   return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), toothCounts: vi.fn() };
@@ -57,6 +59,12 @@ const detail = (over: Partial<encountersApi.EncounterDetail> = {}): encountersAp
   ...over,
 });
 
+/** A finding as the API returns it (a diagnosis unless overridden). */
+export const finding = (over: Partial<encountersApi.Diagnosis> = {}): encountersApi.Diagnosis => ({
+  id: 'd1', encounter_id: 'e1', patient_id: 'p1', kind: 'diagnosis', name: 'Pulpitis', name_ar: null, code: null, type: 'primary', certainty: 'confirmed',
+  catalog_item_id: null, catalog_item: null, tooth_numbers: [], severity: null, description: null, notes: null, created_at: '', ...over,
+});
+
 const service: servicesApi.Service = { id: 's1', name: 'Composite filling', duration: 45, price: '350.00', status: 'active', dental_kind: 'filling' };
 
 const renderEncounter = (user = doctorUser) => renderPage(<ToastProvider><Encounter /></ToastProvider>, { route: '/encounters/e1', path: '/encounters/:id', user });
@@ -72,6 +80,8 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.reopen).mockReset();
     vi.mocked(encountersApi.addDiagnosis).mockReset();
     vi.mocked(encountersApi.addProcedure).mockReset();
+    vi.mocked(catalogApi.mostUsed).mockReset().mockResolvedValue([]);
+    vi.mocked(catalogApi.search).mockReset().mockResolvedValue([]);
     vi.mocked(dentalApi.getChart).mockReset().mockResolvedValue(null);
     vi.mocked(dentalApi.listTeeth).mockReset();
     vi.mocked(treatmentPlansApi.create).mockReset().mockResolvedValue({ id: 'tp1' } as never);
@@ -106,29 +116,32 @@ describe('<Encounter>', () => {
     expect(screen.queryByText('Reopen visit')).not.toBeInTheDocument();
   });
 
-  it('adds a diagnosis', async () => {
+  /** Types `text` in the findings search and takes the free-text option — opens the finding dialog. */
+  const openFreeText = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+    const search = await screen.findByRole('combobox', { name: 'Search findings' });
+    await user.click(search);
+    await user.type(search, text);
+    await user.click(await screen.findByRole('option', { name: 'Add "' + text + '" as free text' }));
+    return screen.findByRole('dialog');
+  };
+
+  it('adds a diagnosis from the free-text option of the findings search', async () => {
     const user = userEvent.setup();
-    vi.mocked(encountersApi.addDiagnosis).mockResolvedValue({ id: 'd1', encounter_id: 'e1', patient_id: 'p1', name: 'Pulpitis', code: null, type: 'primary', severity: null, description: null, notes: null, created_at: '' });
-    vi.mocked(encountersApi.get)
-      .mockResolvedValueOnce(detail())
-      .mockResolvedValueOnce(detail({ diagnoses: [{ id: 'd1', encounter_id: 'e1', patient_id: 'p1', name: 'Pulpitis', code: null, type: 'primary', severity: null, description: null, notes: null, created_at: '' }] }));
+    vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding());
     renderEncounter();
-    const btn = await screen.findByText('Add diagnosis');
-    await user.click(btn);
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/^Name/), 'Pulpitis');
+    const dialog = await openFreeText(user, 'Pulpitis');
+    expect(within(dialog).getByLabelText(/^Name \(English\)/)).toHaveValue('Pulpitis');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     // 014 S009-3: the visit had no diagnosis, so the first one is Primary without a click.
-    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'Pulpitis', type: 'primary' })));
+    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ kind: 'diagnosis', name: 'Pulpitis', type: 'primary', certainty: 'confirmed' })));
     expect(await screen.findByText('Pulpitis')).toBeInTheDocument();
   });
 
   it('starts the next diagnosis as Secondary once a primary exists (014 S009-3)', async () => {
     const user = userEvent.setup();
-    vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [{ id: 'd1', encounter_id: 'e1', patient_id: 'p1', name: 'Pulpitis', code: null, type: 'primary', severity: null, description: null, notes: null, created_at: '' }] }));
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [finding()] }));
     renderEncounter();
-    await user.click(await screen.findByText('Add diagnosis'));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openFreeText(user, 'Caries');
     expect(within(dialog).getByRole('radio', { name: 'Secondary' })).toHaveAttribute('aria-checked', 'true');
   });
 
@@ -272,7 +285,7 @@ describe('<Encounter>', () => {
   it('renders in Arabic', async () => {
     await switchLanguage('ar');
     renderEncounter();
-    expect(await screen.findByText('التشخيصات')).toBeInTheDocument();
+    expect(await screen.findByText('الموجودات السريرية')).toBeInTheDocument();
   });
 
   it('opens the Dental chart modal for a user with dental_chart:read', async () => {
@@ -515,7 +528,7 @@ describe('<Encounter>', () => {
   });
 
   // ---- 013 US3 ------------------------------------------------------------------------------------
-  const pulpitis: encountersApi.Diagnosis = { id: 'd1', encounter_id: 'e1', patient_id: 'p1', name: 'Pulpitis', code: null, type: 'primary', severity: null, description: null, notes: null, created_at: '' };
+  const pulpitis: encountersApi.Diagnosis = finding();
   const renderWithRoutes = (user = doctorUser) =>
     renderPage(<Encounter />, {
       route: '/encounters/e1',
@@ -539,9 +552,7 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(pulpitis);
     renderEncounter();
     const box = await typeNotes(user, 'Deep caries on 14');
-    await user.click(screen.getByText('Add diagnosis'));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/^Name/), 'Pulpitis');
+    const dialog = await openFreeText(user, 'Pulpitis');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByText('Pulpitis')).toBeInTheDocument();
     expect(box).toHaveValue('Deep caries on 14');
@@ -605,7 +616,7 @@ describe('<Encounter>', () => {
     renderEncounter();
     await typeNotes(user, 'Draft');
     await switchLanguage('ar');
-    expect(await screen.findByText('التشخيصات')).toBeInTheDocument();
+    expect(await screen.findByText('الموجودات السريرية')).toBeInTheDocument();
     expect(encountersApi.get).toHaveBeenCalledTimes(1);
     expect(screen.getByDisplayValue('Draft')).toBeInTheDocument();
   });
@@ -751,6 +762,78 @@ describe('<Encounter>', () => {
     expect(encountersApi.addProcedure).toHaveBeenCalledTimes(2);
     expect(screen.getByText('Scaling')).toBeInTheDocument();
     expect(screen.getByText('Polishing')).toBeInTheDocument();
+  });
+
+  // ---- 017: findings ---------------------------------------------------------------------------------
+  it('removes a finding after confirming', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [finding()] }));
+    vi.mocked(encountersApi.removeDiagnosis).mockResolvedValue({ id: 'd1' });
+    renderEncounter();
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(encountersApi.removeDiagnosis).toHaveBeenCalledWith('d1'));
+    await waitFor(() => expect(screen.queryByText('Pulpitis')).toBeNull());
+  });
+
+  it('reloads only the patient alerts after a chronic condition was saved, keeping unsaved notes', async () => {
+    const user = userEvent.setup();
+    const chronic = finding({ id: 'd8', kind: 'chronic_condition', type: null, certainty: null, name: 'Hypertension' });
+    vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(chronic);
+    vi.mocked(encountersApi.get)
+      .mockResolvedValueOnce(detail())
+      .mockResolvedValueOnce(detail({
+        patient: { ...detail().patient, alerts: { allergies: null, chronic_conditions: 'Hypertension', current_medications: null, no_show_flag: false } },
+        diagnoses: [chronic],
+      }));
+    renderEncounter();
+    const box = await typeNotes(user, 'Draft note');
+    await user.click(await screen.findByRole('radio', { name: 'Chronic condition' }));
+    const search = await screen.findByRole('combobox', { name: 'Search findings' });
+    await user.click(search);
+    await user.type(search, 'Hypertension');
+    await user.click(await screen.findByRole('option', { name: 'Add "Hypertension" as free text' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText(/Chronic conditions?:/i)).toBeInTheDocument();
+    expect(box).toHaveValue('Draft note');
+    expect(encountersApi.get).toHaveBeenCalledTimes(2);
+  });
+
+  describe('assistant (record-findings, no visit update)', () => {
+    beforeEach(() => {
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [finding()] }));
+    });
+
+    it('offers symptoms and signs only, and hides every write control of the visit', async () => {
+      renderEncounter(assistantUser);
+      await screen.findByText('Visit ENC-00001');
+      expect(await screen.findByRole('radio', { name: 'Symptom' })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Sign' })).toBeInTheDocument();
+      expect(screen.queryByRole('radio', { name: 'Diagnosis' })).toBeNull();
+      expect(screen.queryByRole('radio', { name: 'Chronic condition' })).toBeNull();
+      expect(screen.queryByText('Complete visit')).toBeNull();
+      expect(screen.queryByText('Cancel visit')).toBeNull();
+      expect(screen.queryByText('Save notes')).toBeNull();
+      expect(screen.queryByText('Add procedure')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+      expect(screen.getByLabelText(/Clinical notes/)).toBeDisabled();
+    });
+
+    it('records a symptom', async () => {
+      const user = userEvent.setup();
+      vi.mocked(catalogApi.mostUsed).mockResolvedValue([
+        { id: 's1', kind: 'symptom', code_system: 'local', code: null, name: 'Toothache', name_ar: 'ألم في السن', synonyms: [], dental_condition: null, tooth_status: null, is_system: true, is_active: true },
+      ]);
+      vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding({ id: 'd6', kind: 'symptom', type: null, certainty: null, name: 'Toothache' }));
+      renderEncounter(assistantUser);
+      await user.click(await screen.findByRole('radio', { name: 'Symptom' }));
+      const search = await screen.findByRole('combobox', { name: 'Search findings' });
+      await user.click(search);
+      await user.click(await screen.findByRole('option', { name: /Toothache/ }));
+      await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'symptom', catalog_item_id: 's1' }));
+      expect(await screen.findByRole('heading', { name: 'Symptoms' })).toBeInTheDocument();
+    });
   });
 });
 

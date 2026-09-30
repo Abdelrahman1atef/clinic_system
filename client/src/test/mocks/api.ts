@@ -16,7 +16,7 @@ export const adminUser = {
     'organization:read', 'organization:write', 'branches:read', 'branches:write', 'users:read', 'users:write', 'roles:read', 'roles:write',
     'patients:read', 'patients:create', 'patients:update', 'patients:delete', 'audit_logs:read',
     'appointments:read', 'appointments:create', 'appointments:update', 'appointments:delete',
-    'encounters:read', 'encounters:create', 'encounters:update', 'services:read',
+    'encounters:read', 'encounters:create', 'encounters:update', 'encounters:record_findings', 'services:read',
     'documents:read', 'documents:upload',
   ],
   /** 013 R6: owner grants are all full-scope. */
@@ -35,11 +35,11 @@ export const doctorUser = {
   last_name: 'Doctor',
   is_provider: true,
   roles: ['doctor'],
-  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'encounters:read', 'encounters:create', 'encounters:update', 'services:read', 'documents:read', 'documents:upload'],
+  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'encounters:read', 'encounters:create', 'encounters:update', 'encounters:record_findings', 'services:read', 'documents:read', 'documents:upload'],
   /** Spec §20 (a): a doctor's appointment/encounter grants are own-records only. */
   scopes: {
     'branches:read': 'all', 'patients:read': 'all', 'appointments:read': 'own', 'appointments:create': 'own', 'encounters:read': 'own',
-    'encounters:create': 'own', 'encounters:update': 'own', 'services:read': 'all', 'documents:read': 'all', 'documents:upload': 'all',
+    'encounters:create': 'own', 'encounters:update': 'own', 'encounters:record_findings': 'own', 'services:read': 'all', 'documents:read': 'all', 'documents:upload': 'all',
   } as Record<string, string> | undefined,
 };
 
@@ -60,3 +60,22 @@ receptionistUser.scopes = Object.fromEntries(receptionistUser.permissions.map((p
 
 /** The seeded owner as shipped: every grant, but not a provider (013 B009-6). */
 export const ownerNonProvider = { ...adminUser, id: 'u4', email: 'owner@clinic.com', first_name: 'Omar', last_name: 'Owner', is_provider: false };
+
+/**
+ * 017: an assistant — reads visits (own scope, widened to the branch's in-progress visits by record-findings) and
+ * records symptoms and signs, but cannot write a visit's notes, procedures or diagnoses (spec §20 note d).
+ */
+export const assistantUser = {
+  ...adminUser,
+  id: 'u5',
+  email: 'assistant@clinic.com',
+  first_name: 'Amal',
+  last_name: 'Assistant',
+  is_provider: false,
+  roles: ['assistant'],
+  permissions: ['branches:read', 'patients:read', 'appointments:read', 'encounters:read', 'encounters:record_findings', 'dental_chart:read', 'services:read', 'documents:read', 'documents:upload', 'clinical_catalog:read'],
+  scopes: {
+    'branches:read': 'all', 'patients:read': 'all', 'appointments:read': 'own', 'encounters:read': 'own', 'encounters:record_findings': 'all',
+    'dental_chart:read': 'all', 'services:read': 'all', 'documents:read': 'all', 'documents:upload': 'all', 'clinical_catalog:read': 'all',
+  } as Record<string, string> | undefined,
+};

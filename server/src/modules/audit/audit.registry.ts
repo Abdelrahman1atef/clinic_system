@@ -11,7 +11,7 @@ export interface AuditedResource {
   model:
     | 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday' | 'appointment'
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
-    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document';
+    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -51,7 +51,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false },
   { route: 'waitlist', entityType: 'waitlist_entry', model: 'waitlistEntry', sensitiveRead: false },
   { route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true },
-  { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', sensitiveRead: false },
+  { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', include: { catalog_item: { select: { dental_condition: true, tooth_status: true } } }, sensitiveRead: false },
   { route: 'procedures', entityType: 'procedure', model: 'procedure', sensitiveRead: false },
   { route: 'dental-chart', entityType: 'dental_chart', model: 'dentalChart', sensitiveRead: false },
   { route: 'dental-charts', entityType: 'dental_chart', model: 'dentalChart', sensitiveRead: false },
@@ -81,6 +81,8 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     readSubs: ['download'],
     softDelete: true,
   },
+  // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
+  { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
 ];
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);

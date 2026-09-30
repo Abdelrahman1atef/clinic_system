@@ -26,3 +26,29 @@ export const addMonths = (date: string, months: number): string => {
   target.setUTCDate(Math.min(d, lastDay));
   return target.toISOString().slice(0, 10);
 };
+
+export interface AgeParts { years: number; months: number; days: number }
+
+/**
+ * Full age on `today` (both YYYY-MM-DD): completed years, then months, then days. The day borrow uses the length of
+ * the month before `today`'s month, so 31 Jan → 1 Mar reads 1 month 1 day (or 0 months 29 days in a leap year).
+ */
+export const ageParts = (birth: string, today: string = localToday()): AgeParts | null => {
+  const [by, bm, bd] = birth.slice(0, 10).split('-').map(Number);
+  const [ty, tm, td] = today.split('-').map(Number);
+  if (!by || !bm || !bd || by > ty || (by === ty && (bm > tm || (bm === tm && bd > td)))) return null;
+  let years = ty - by;
+  let months = tm - bm;
+  let days = td - bd;
+  if (days < 0) {
+    months -= 1;
+    const previousMonthLength = new Date(Date.UTC(ty, tm - 1, 0)).getUTCDate();
+    // A birth day past the end of the previous month counts from that month's last day (31 Jan → 1 Mar = 1 month 1 day).
+    days = td + previousMonthLength - Math.min(bd, previousMonthLength);
+  }
+  if (months < 0) {
+    years -= 1;
+    months += 12;
+  }
+  return { years, months, days };
+};

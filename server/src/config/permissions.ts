@@ -64,8 +64,12 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('encounters', 'read',                       true,  true,  'own',      'own',     false,     false),
   row('encounters', 'create',                     true,  true,  true,       false,     false,     false),
   row('encounters', 'update',                     true,  true,  'own',      false,     false,     false),
+  // 017 (MVP v1.10 §20 note d): symptoms/signs by assistants — `all` reads as "in-progress visits of the user's branch"
+  row('encounters', 'record_findings',            true,  true,  'own',      true,      false,     false),
   row('dental_chart', 'read',                     true,  true,  true,       true,      false,     false),
   row('dental_chart', 'write',                    true,  true,  true,       false,     false,     false),
+  row('clinical_catalog', 'read',                 true,  true,  true,       true,      false,     false),
+  row('clinical_catalog', 'write',                true,  true,  false,      false,     false,     false),
   row('treatment_plans', 'read',                  true,  true,  true,       true,      'summary', true),
   row('treatment_plans', 'write',                 true,  true,  true,       false,     false,     false),
   row('services', 'read',                         true,  true,  true,       true,      true,      true),

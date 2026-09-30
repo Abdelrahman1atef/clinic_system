@@ -44,14 +44,15 @@ describe('<EditPatient> (013 B008-2)', () => {
     expect(screen.getByLabelText(/^Phone/)).toHaveValue('+966500000001');
     expect(screen.getByLabelText(/Date of Birth/)).toHaveValue('1990-05-01');
     expect(screen.getByRole('radio', { name: 'Female' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByLabelText(/Allergies/)).toHaveValue('Penicillin');
+    expect(screen.getByRole('button', { name: 'Remove Penicillin' })).toBeInTheDocument();
   });
 
   it('sends only the changed fields, clears an emptied one with null, and returns to the profile', async () => {
     renderEdit();
-    const allergies = await screen.findByLabelText(/Allergies/);
-    await userEvent.clear(allergies);
-    await userEvent.type(allergies, 'Penicillin, Latex');
+    const allergies = await screen.findByRole('combobox', { name: /Allergies/ });
+    await userEvent.click(allergies);
+    await userEvent.type(allergies, 'Latex');
+    await userEvent.click(await screen.findByRole('option', { name: 'Add "Latex"' }));
     await userEvent.clear(screen.getByLabelText(/^Phone/));
     await userEvent.type(screen.getByLabelText(/^Phone/), '0501234567');
     await userEvent.clear(screen.getByLabelText(/Email/));

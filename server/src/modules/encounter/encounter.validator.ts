@@ -1,7 +1,7 @@
 import { body, query } from 'express-validator';
-import { enumIn, msg, optionalBoolean, optionalString, pagination, requiredString, uuidBody, uuidParam } from '../../shared/validation';
+import { enumIn, msg, optionalBoolean, optionalString, pagination, uuidBody, uuidParam } from '../../shared/validation';
 import {
-  DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_STATUSES, PROCEDURE_STATUSES,
+  CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_STATUSES, FINDING_KINDS, MAX_FINDING_TEETH, PROCEDURE_STATUSES,
 } from './encounter.constants';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
 
@@ -51,23 +51,56 @@ export const validateListEncounters = [
   ...pagination(),
 ];
 
-export const validateDiagnosis = [
-  requiredString('name', 255),
+const toothNumbers = body('tooth_numbers')
+  .optional({ values: 'null' })
+  .isArray({ max: MAX_FINDING_TEETH })
+  .withMessage(msg('validation.invalid_value', 'tooth_numbers'))
+  .bail()
+  .custom((arr: unknown[]) => arr.every((v) => Number.isInteger(v) && isValidToothNumber(Number(v))))
+  .withMessage(msg('validation.invalid_value', 'tooth_numbers'))
+  .customSanitizer((arr: number[]) => [...new Set(arr)]);
+
+/** Kind-only fields (spec §9 rule 11): on create the kind is in the body, defaulting to a diagnosis. */
+const diagnosisOnlyOnCreate = (field: 'certainty' | 'type', key: string) =>
+  body(field)
+    .optional({ values: 'null' })
+    .custom((_value, { req }) => (req.body?.kind ?? 'diagnosis') === 'diagnosis')
+    .withMessage(msg(key, field));
+
+const findingFields = [
+  optionalString('name_ar', 255),
   optionalString('code', 32),
-  enumIn('type', DIAGNOSIS_TYPES),
   enumIn('severity', DIAGNOSIS_SEVERITIES),
+  toothNumbers,
   optionalString('description', 2000),
   optionalString('notes', 2000),
+];
+
+export const validateDiagnosis = [
+  enumIn('kind', FINDING_KINDS),
+  uuidBody('catalog_item_id', true),
+  // A catalogue finding takes its names from the catalogue; a free-text one must be named.
+  body('name')
+    .if((_value: unknown, { req }: { req: { body?: { catalog_item_id?: unknown } } }) => !req.body?.catalog_item_id)
+    .trim()
+    .notEmpty()
+    .withMessage(msg('validation.required', 'name'))
+    .bail()
+    .isLength({ max: 255 })
+    .withMessage(msg('validation.max_length', 'name', { max: 255 })),
+  enumIn('type', DIAGNOSIS_TYPES),
+  enumIn('certainty', CERTAINTIES),
+  diagnosisOnlyOnCreate('certainty', 'errors.certainty_diagnosis_only'),
+  diagnosisOnlyOnCreate('type', 'errors.type_diagnosis_only'),
+  ...findingFields,
 ];
 
 export const validateDiagnosisUpdate = [
   uuidParam('id'),
   optionalString('name', 255),
-  optionalString('code', 32),
   enumIn('type', DIAGNOSIS_TYPES),
-  enumIn('severity', DIAGNOSIS_SEVERITIES),
-  optionalString('description', 2000),
-  optionalString('notes', 2000),
+  enumIn('certainty', CERTAINTIES),
+  ...findingFields,
 ];
 
 export const validateDiagnosisId = [uuidParam('id')];

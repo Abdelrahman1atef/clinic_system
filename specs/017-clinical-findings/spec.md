@@ -72,7 +72,7 @@ confirmed), and can still type a finding that is not in the catalogue.
 **Why this priority**: it is the core of the feature. Coded, bilingual diagnoses replace free text, and doctors
 record them in fewer steps.
 
-**Independent Test**: in an open visit, add "K02.1" by code, "pulpitis" by English name and "التهاب اللب" by Arabic
+**Independent Test**: in an open visit, add "K02.52" by code, "pulpitis" by English name and "التهاب اللب" by Arabic
 name. Mark one as primary and set certainties. Check the saved findings show the code and both names in both
 interface languages.
 
@@ -138,7 +138,7 @@ records it on those teeth of the patient's dental chart, linked to the visit.
 **Why this priority**: it joins the diagnosis to the chart, so the dentist records a caries once rather than twice.
 Recording the diagnosis alone is still useful, so this comes after US1 and US2.
 
-**Independent Test**: record "K02.1 caries of dentine" on teeth 36 and 46 with *Pick on chart*, press *Add to
+**Independent Test**: record "K02.52 caries into dentin" on teeth 36 and 46 with *Pick on chart*, press *Add to
 chart*, and see active caries on 36 and 46 on the chart, linked to this visit.
 
 **Acceptance Scenarios**:

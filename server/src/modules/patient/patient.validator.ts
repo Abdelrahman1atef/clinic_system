@@ -4,10 +4,24 @@ import {
 } from '../../shared/validation';
 import { BLOOD_TYPE_LITERALS, GENDERS, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES } from './patient.constants';
 
+/** Date of birth is required to register a patient (age drives the chart type and minor rules); an update may omit it but never blank it. */
+const requiredPastDate = (field: string) =>
+  body(field)
+    .notEmpty()
+    .withMessage(msg('validation.required', field))
+    .bail()
+    .isISO8601()
+    .withMessage(msg('validation.invalid_date', field))
+    .bail()
+    .custom((value: string) => new Date(value).getTime() <= Date.now())
+    .withMessage(msg('validation.future_date', field))
+    .toDate();
+
 const optionalFields = [
+  optionalString('middle_name', 100),
+  optionalString('middle_name_ar', 100),
   optionalString('first_name_ar', 100),
   optionalString('last_name_ar', 100),
-  optionalPastDate('date_of_birth'),
   enumIn('gender', GENDERS),
   optionalString('national_id', 50),
   phone('phone_secondary', true),
@@ -38,6 +52,7 @@ export const validateCreatePatient = [
   requiredString('first_name', 100),
   requiredString('last_name', 100),
   phone('phone'),
+  requiredPastDate('date_of_birth'),
   ...optionalFields,
 ];
 
@@ -49,6 +64,7 @@ export const validateUpdatePatient = [
   body('last_name').optional().trim().notEmpty().withMessage(msg('validation.required', 'last_name')).bail()
     .isLength({ max: 100 }).withMessage(msg('validation.max_length', 'last_name', { max: 100 })),
   phone('phone', 'when-present'),
+  body('date_of_birth').optional().notEmpty().withMessage(msg('validation.required', 'date_of_birth')).bail().isISO8601().withMessage(msg('validation.invalid_date', 'date_of_birth')).bail().custom((v: string) => new Date(v).getTime() <= Date.now()).withMessage(msg('validation.future_date', 'date_of_birth')).toDate(),
   ...optionalFields,
 ];
 

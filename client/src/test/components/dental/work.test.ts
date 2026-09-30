@@ -153,3 +153,18 @@ describe('kindForCondition', () => {
     },
   );
 });
+
+describe('016 root-level flags', () => {
+  const w = (kind: string) => ({ id: kind, kind, surfaces: [] }) as never;
+  const item = (kind: string) => ({ dental_kind: kind, surfaces: [] }) as never;
+  it('sets canal, post and implant from the kind', () => {
+    expect(workOf({ status: 'present', procedures: [w('root_canal')] })).toMatchObject({ canal: true, post: false, implant: false });
+    expect(workOf({ status: 'present', procedures: [w('post_core')] })).toMatchObject({ canal: true, post: true });
+    expect(workOf({ status: 'present', procedures: [w('implant')] })).toMatchObject({ implant: true, canal: false });
+    expect(workOf({ status: 'present', procedures: [w('filling')] })).toMatchObject({ canal: false, post: false, implant: false });
+  });
+  it('does the same for planned work, including an implant on a missing tooth', () => {
+    expect(plannedWorkOf({ status: 'present', planned: [item('post_core')] })).toMatchObject({ canal: true, post: true });
+    expect(plannedWorkOf({ status: 'missing', planned: [item('implant')] })).toMatchObject({ implant: true });
+  });
+});

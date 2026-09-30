@@ -7,6 +7,7 @@ dotenv.config();
 // Imported after dotenv so the shared Prisma client and env validation see the .env values.
 import prisma from '../src/config/db';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
+import { seedOrganization } from '../src/modules/clinical-catalog/clinical-catalog.service';
 
 /**
  * Bootstrap seed — safe to run repeatedly (every step is an upsert).
@@ -38,6 +39,7 @@ async function main() {
 
   await syncCatalogue();
   await provisionDefaultRoles(org.id);
+  await seedOrganization(org.id);
   const owner = await prisma.role.findUniqueOrThrow({ where: { organization_id_slug: { organization_id: org.id, slug: 'owner' } } });
 
   const password_hash = await bcrypt.hash(ADMIN_PASSWORD, 10);

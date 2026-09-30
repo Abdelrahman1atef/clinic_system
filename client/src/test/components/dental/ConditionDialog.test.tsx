@@ -118,3 +118,23 @@ describe('<ConditionDialog>', () => {
     expect(screen.getByRole('radio', { name: 'Mild' })).toHaveAttribute('aria-checked', 'true');
   });
 });
+
+describe('<ConditionDialog> initialSurfaces (016 R11)', () => {
+  it('starts a single-tooth add with the given surface ticked, and it can be unticked', async () => {
+    const user = userEvent.setup();
+    render(<ConditionDialog open tooth={tooth} initialSurfaces={['D']} onClose={() => {}} onSaved={() => {}} />);
+    expect(zone('D')).toHaveAttribute('aria-pressed', 'true');
+    expect(zone('M')).toHaveAttribute('aria-pressed', 'false');
+    await user.click(zone('D'));
+    expect(zone('D')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('is ignored when editing and in bulk mode', () => {
+    const { unmount } = render(<ConditionDialog open tooth={tooth} condition={existing} initialSurfaces={['D']} onClose={() => {}} onSaved={() => {}} />);
+    expect(zone('D')).toHaveAttribute('aria-pressed', 'false');
+    expect(zone('M')).toHaveAttribute('aria-pressed', 'true');
+    unmount();
+    render(<ConditionDialog open bulk={{ chartId: 'chart1', teeth: [tooth] }} initialSurfaces={['D']} onClose={() => {}} onSaved={() => {}} />);
+    expect(document.querySelector('[data-surface="D"]')).toBeNull();
+  });
+});

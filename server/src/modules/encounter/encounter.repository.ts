@@ -11,6 +11,9 @@ const PATIENT_SUMMARY_SELECT = {
 
 const PROVIDER_SELECT = { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, is_provider: true } as const;
 
+/** 017: the chart mapping of a finding's catalogue entry — drives *Add to chart* (research R9). */
+const CATALOG_MAPPING = { select: { dental_condition: true, tooth_status: true } } as const;
+
 const APPOINTMENT_SELECT = { id: true, appointment_number: true, status: true, date: true, start_time: true } as const;
 
 export const LIST_INCLUDE = {
@@ -23,7 +26,7 @@ export const DETAIL_INCLUDE = {
   patient: { select: PATIENT_SUMMARY_SELECT },
   provider: { select: PROVIDER_SELECT },
   appointment: { select: APPOINTMENT_SELECT },
-  diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const } },
+  diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const }, include: { catalog_item: CATALOG_MAPPING } },
   procedures: {
     orderBy: { created_at: 'asc' as const },
     include: {
@@ -51,6 +54,8 @@ export interface ListFilters {
   status?: Prisma.EncounterWhereInput['status'];
   from?: Date;
   to?: Date;
+  /** 017 R3: record-findings holders see their own visits plus the in-progress visits of the branch. */
+  ownOrOpenFor?: string;
 }
 
 const whereOf = (f: ListFilters): Prisma.EncounterWhereInput => ({
@@ -58,6 +63,7 @@ const whereOf = (f: ListFilters): Prisma.EncounterWhereInput => ({
   branch: { organization_id: f.organization_id },
   ...(f.patient_id ? { patient_id: f.patient_id } : {}),
   ...(f.provider_id ? { provider_id: f.provider_id } : {}),
+  ...(f.ownOrOpenFor ? { OR: [{ provider_id: f.ownOrOpenFor }, { status: 'in_progress' as const }] } : {}),
   ...(f.status ? { status: f.status } : {}),
   ...(f.from || f.to ? { encounter_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
 });
@@ -92,14 +98,37 @@ export const findProvider = (id: string, organization_id: string) =>
 
 // ---- diagnoses ----------------------------------------------------------------------------------
 
-export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) => prisma.diagnosis.create({ data });
+export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) =>
+  prisma.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING } });
+
+/**
+ * 017 research R4: a chronic-condition finding and the patient's chronic-conditions list change together.
+ * The patient row is locked (`FOR UPDATE`) so two concurrent findings cannot lose each other's entry;
+ * `entryFor` decides, from the current list, what to append (null = already there, leave the list alone).
+ */
+export const createChronicFinding = (
+  data: Prisma.DiagnosisUncheckedCreateInput,
+  entryFor: (existing: string[]) => string | null,
+) =>
+  prisma.$transaction(async (tx) => {
+    const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING } });
+    const rows = await tx.$queryRaw<{ chronic_conditions: string[] | null }[]>`
+      SELECT chronic_conditions FROM patients WHERE id = ${data.patient_id}::uuid FOR UPDATE`;
+    const before = rows[0]?.chronic_conditions ?? [];
+    const entry = entryFor(before);
+    if (entry === null) return { created, before, after: before, changed: false };
+    const after = [...before, entry];
+    await tx.patient.update({ where: { id: data.patient_id }, data: { chronic_conditions: after } });
+    return { created, before, after, changed: true };
+  });
 
 export const findDiagnosisById = (id: string) => prisma.diagnosis.findFirst({ where: { id, deleted_at: null } });
 
 export const findDiagnosesByEncounter = (encounter_id: string) =>
-  prisma.diagnosis.findMany({ where: { encounter_id, deleted_at: null }, orderBy: { created_at: 'asc' } });
+  prisma.diagnosis.findMany({ where: { encounter_id, deleted_at: null }, orderBy: { created_at: 'asc' }, include: { catalog_item: CATALOG_MAPPING } });
 
-export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdateInput) => prisma.diagnosis.update({ where: { id }, data });
+export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdateInput) =>
+  prisma.diagnosis.update({ where: { id }, data, include: { catalog_item: CATALOG_MAPPING } });
 
 export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
 
@@ -135,5 +164,8 @@ export const findForTimeline = (patient_id: string) =>
     where: { patient_id },
     orderBy: { encounter_date: 'desc' },
     take: 100,
-    include: { diagnoses: { where: { deleted_at: null }, select: { name: true } }, procedures: { select: { name: true } } },
+    include: {
+      diagnoses: { where: { deleted_at: null }, select: { name: true, name_ar: true, kind: true, type: true } },
+      procedures: { select: { name: true } },
+    },
   });

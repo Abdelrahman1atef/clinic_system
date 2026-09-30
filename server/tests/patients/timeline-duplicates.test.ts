@@ -14,7 +14,7 @@ describe('patients: numbering, duplicates, timeline, search', () => {
   let token: string;
 
   const register = (body: Record<string, unknown>) =>
-    request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', ...body });
+    request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', date_of_birth: '1990-01-01', ...body });
 
   beforeAll(async () => {
     await resetDb();

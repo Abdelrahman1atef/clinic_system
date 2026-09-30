@@ -56,7 +56,7 @@ export const Pagination = ({ page, pageCount, onChange, siblings = 1, className 
                 size="sm"
                 onClick={go(item)}
                 aria-current={item === page ? 'page' : undefined}
-                className={cn('min-w-9', item === page && 'border-primary bg-primary text-white hover:bg-primary-hover')}
+                className={cn('min-w-9', item === page && 'border-primary bg-primary-light text-primary-strong hover:bg-primary-light')}
               >
                 {item}
               </Button>
