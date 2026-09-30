@@ -132,6 +132,29 @@
     "no_tags": "لا توجد إشارات",
     "not_found": "المريض غير موجود",
     "na": "غ/م",
+    "age": "العمر",
+    "age_sep": "، ",
+    "age_years": "{{count}} سنة",
+    "age_months": "{{count}} شهر",
+    "age_days": "{{count}} يوم",
+    "age_years_zero": "{{count}} سنة",
+    "age_years_one": "سنة",
+    "age_years_two": "سنتان",
+    "age_years_few": "{{count}} سنوات",
+    "age_years_many": "{{count}} سنة",
+    "age_years_other": "{{count}} سنة",
+    "age_months_zero": "{{count}} شهر",
+    "age_months_one": "شهر",
+    "age_months_two": "شهران",
+    "age_months_few": "{{count}} أشهر",
+    "age_months_many": "{{count}} شهرًا",
+    "age_months_other": "{{count}} شهر",
+    "age_days_zero": "{{count}} يوم",
+    "age_days_one": "يوم",
+    "age_days_two": "يومان",
+    "age_days_few": "{{count}} أيام",
+    "age_days_many": "{{count}} يومًا",
+    "age_days_other": "{{count}} يوم",
     "alert_allergies": "الحساسية",
     "alert_chronic": "الأمراض المزمنة",
     "alert_medications": "الأدوية الحالية",
@@ -174,7 +197,15 @@
     "section_chart": "المخطط",
     "section_documents": "المستندات",
     "section_timeline": "السجل الزمني",
-    "upload_document": "رفع مستند"
+    "upload_document": "رفع مستند",
+    "walk_in_checkin": {
+      "button": "تسجيل حضور بدون موعد",
+      "title": "تسجيل حضور بدون موعد",
+      "hint": "يحجز المريض في أقرب وقت متاح اليوم لدى مقدم الخدمة ويسجّل حضوره. ثم يبدأ مقدم الخدمة الزيارة.",
+      "confirm": "تسجيل الحضور",
+      "no_slot": "لا يوجد وقت متاح لدى مقدم الخدمة اليوم.",
+      "done": "تم تسجيل الحضور للساعة {{time}}. يمكن لمقدم الخدمة بدء الزيارة."
+    }
   },
   "appointments": {
     "title": "المواعيد",
@@ -357,6 +388,7 @@
   },
   "add_patient": {
     "title": "تسجيل مريض جديد",
+    "middle_name": "الاسم الثاني",
     "first_name": "الاسم الأول",
     "last_name": "اسم العائلة",
     "phone": "رقم الهاتف",
@@ -376,7 +408,7 @@
     "chronic_conditions": "الأمراض المزمنة",
     "current_medications": "الأدوية الحالية",
     "tags": "الوسوم",
-    "list_hint": "مفصولة بفواصل",
+    "list_hint": "اختر من القائمة أو اكتب بنفسك",
     "gender_unspecified": "غير محدد",
     "register_and_book": "تسجيل وحجز موعد",
     "book_for_patient": "حجز موعد لهذا المريض"
@@ -385,7 +417,8 @@
     "main": "الرئيسية",
     "administration": "الإدارة",
     "visits": "الزيارات",
-    "treatment_plans": "خطط العلاج"
+    "treatment_plans": "خطط العلاج",
+    "clinical_catalog": "الفهرس السريري"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -413,7 +446,8 @@
     "messages": "الرسائل",
     "segmentation": "التقسيم",
     "reports": "التقارير",
-    "audit_logs": "سجل التدقيق"
+    "audit_logs": "سجل التدقيق",
+    "clinical_catalog": "الفهرس السريري"
   },
   "actions": {
     "read": "قراءة",
@@ -423,7 +457,8 @@
     "delete": "حذف",
     "refund": "استرداد",
     "upload": "رفع",
-    "send": "إرسال"
+    "send": "إرسال",
+    "record_findings": "تسجيل النتائج"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -773,7 +808,84 @@
       "month1": "+شهر",
       "month6": "+6 أشهر"
     },
-    "attach_document": "إرفاق مستند"
+    "attach_document": "إرفاق مستند",
+    "findings": {
+      "title": "الموجودات السريرية",
+      "search_label": "ابحث في الموجودات",
+      "search_placeholder": "ابحث بالرمز أو الاسم…",
+      "add_free_text": "إضافة \"{{text}}\" كنص حر",
+      "on_this_visit": "في هذه الزيارة",
+      "groups": {
+        "diagnosis": "التشخيصات",
+        "symptom": "الأعراض",
+        "sign": "العلامات",
+        "chronic_condition": "الأمراض المزمنة"
+      },
+      "kind": {
+        "all": "الكل",
+        "diagnosis": "تشخيص",
+        "symptom": "عَرَض",
+        "sign": "علامة",
+        "chronic_condition": "مرض مزمن"
+      },
+      "certainty": {
+        "suspected": "مشتبه به",
+        "provisional": "مبدئي",
+        "confirmed": "مؤكد"
+      },
+      "role": {
+        "primary": "رئيسي",
+        "secondary": "ثانوي"
+      },
+      "add_to_chart": "إضافة إلى المخطط",
+      "added_to_chart": "أُضيف إلى المخطط",
+      "added_to_chart_toast": "تمت الإضافة إلى مخطط الأسنان",
+      "already_on_chart": "موجودة بالفعل على المخطط — لم تتم إضافة شيء",
+      "not_on_chart": "هذه الأسنان غير موجودة في المخطط: {{teeth}}",
+      "chronic_hint": "ستُضاف أيضًا إلى الأمراض المزمنة للمريض.",
+      "teeth": "الأسنان",
+      "most_used": "الأكثر استخدامًا",
+      "name_en": "الاسم (بالإنجليزية)",
+      "name_ar": "الاسم (بالعربية)",
+      "role_label": "الدور",
+      "certainty_label": "درجة اليقين",
+      "dialog_add": "إضافة: {{kind}}",
+      "dialog_edit": "تعديل: {{kind}}",
+      "no_findings": "لم تُسجَّل موجودات في هذه الزيارة بعد",
+      "remove_confirm": "هل تريد حذف هذه الموجودة من الزيارة؟",
+      "saving_failed": "تعذّر حفظ التغيير"
+    },
+    "steps": {
+      "label": "خطوات الزيارة",
+      "complaint": "الشكوى",
+      "findings": "النتائج",
+      "chart": "المخطط",
+      "procedures": "الإجراءات",
+      "plan": "الخطة",
+      "summary": "الملخص",
+      "mark_reviewed": "تأكيد مراجعة المخطط",
+      "reviewed": "تمت مراجعة المخطط",
+      "undo_reviewed": "تراجع"
+    },
+    "summary": {
+      "title": "ملخص الزيارة",
+      "go_to": "اذهب إلى الخطوة",
+      "not_recorded": "غير مسجل",
+      "conditions_added": "الحالات المضافة",
+      "visit_total": "إجمالي الزيارة",
+      "plans": "خطط العلاج",
+      "documents": "المستندات",
+      "follow_up": "المتابعة",
+      "follow_up_none": "لا تلزم متابعة",
+      "warning": {
+        "no_complaint": "لم تُسجَّل شكوى رئيسية أو ملاحظات",
+        "no_diagnosis": "لم يُسجَّل تشخيص",
+        "no_procedure": "لم يُسجَّل إجراء",
+        "unsaved_notes": "سيتم حفظ الملاحظات غير المحفوظة عند إتمام الزيارة",
+        "follow_up_no_date": "المتابعة مطلوبة ولكن بدون تاريخ",
+        "follow_up_not_booked": "المتابعة مطلوبة ولكن لا يوجد موعد محجوز"
+      }
+    }
   },
   "dental": {
     "set_status": "تحديد الحالة",
@@ -849,7 +961,12 @@
       "pulp": "علاج العصب",
       "pontic": "سن جسر معلّق",
       "bridge": "جسر",
-      "planned": "مخطط"
+      "planned": "مخطط",
+      "canal": "حشوة قناة الجذر",
+      "post": "وتد",
+      "implant_fixture": "مثبّت الزرعة",
+      "apex_lesion": "آفة ذروية",
+      "retained_root": "جذر متبقٍّ"
     },
     "label_mode": {
       "universal": "عالمي",
@@ -1031,6 +1148,28 @@
       "hint_fdi": "من 11 إلى 48، أو من 51 إلى 85 للأسنان اللبنية",
       "hint_palmer": "الربع والسن، مثل UR6 أو UL D",
       "invalid": "ليس سنًا في ترقيم {{notation}}"
+    },
+    "chart_style": {
+      "title": "نمط المخطط",
+      "basic": "أساسي",
+      "advanced": "متقدم"
+    },
+    "picker": {
+      "open": "اختيار من المخطط",
+      "title_single": "اختر سنًّا",
+      "title_multiple": "اختر الأسنان",
+      "confirm": "استخدام التحديد",
+      "back": "رجوع",
+      "selected": "الأسنان المحددة",
+      "none": "لم يتم تحديد أسنان",
+      "hint_single": "انقر على سنّ لاختياره.",
+      "hint_multiple": "انقر على الأسنان لإضافتها أو إزالتها. Shift+نقر يحدد نطاقًا.",
+      "loading": "جارٍ تحميل المخطط…",
+      "dentition": {
+        "permanent": "دائمة",
+        "deciduous": "لبنية",
+        "mixed": "مختلطة"
+      }
     }
   },
   "timeline": {
@@ -1045,7 +1184,8 @@
     "audit_export": "تم تصدير السجل",
     "audit_print": "تمت طباعة السجل",
     "treatment_plan": "خطة العلاج {{number}} - {{title}}",
-    "document": "تم رفع مستند: {{title}}"
+    "document": "تم رفع مستند: {{title}}",
+    "encounter_with_diagnoses": "زيارة {{number}} — {{diagnoses}}"
   },
   "treatment_plans": {
     "title": "خطط العلاج",
@@ -1292,5 +1432,47 @@
     "placeholder": "ابحث عن مريض بالاسم أو الرقم أو الهاتف",
     "results": "المرضى المطابقون",
     "none": "لا يوجد مرضى مطابقون"
+  },
+  "catalog": {
+    "title": "الفهرس السريري",
+    "add": "إضافة بند",
+    "edit": "تعديل البند",
+    "code": "الرمز",
+    "name_en": "الاسم (بالإنجليزية)",
+    "name_ar": "الاسم (بالعربية)",
+    "synonyms": "المرادفات",
+    "synonym_add": "إضافة مرادف",
+    "mapping": "الربط بالمخطط",
+    "mapping_none": "بدون ربط بالمخطط",
+    "source": {
+      "system": "مُدرج مسبقًا",
+      "clinic": "العيادة"
+    },
+    "status": {
+      "active": "نشط",
+      "inactive": "غير نشط",
+      "all": "الكل"
+    },
+    "deactivate": "إلغاء التفعيل",
+    "reactivate": "إعادة التفعيل",
+    "system_hint": "بند مُدرج مسبقًا: الرمز والاسم الإنجليزي والنوع ثابتة.",
+    "empty": "لا توجد بنود في الفهرس",
+    "kind": "النوع",
+    "search": "ابحث في الفهرس",
+    "saved": "تم حفظ بند الفهرس",
+    "synonym_remove": "إزالة المرادف {{name}}",
+    "total": "{{count}} بند"
+  },
+  "chip_list": {
+    "add": "إضافة \"{{text}}\"",
+    "remove": "إزالة {{text}}"
+  },
+  "combobox": {
+    "results": "يوجد {{count}} نتيجة",
+    "loading": "جارٍ التحميل…",
+    "no_results": "لا توجد نتائج"
+  },
+  "stepbar": {
+    "completed": "مكتمل"
   }
 }

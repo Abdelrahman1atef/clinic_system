@@ -83,6 +83,13 @@ describe('treatment-plans: plans', () => {
     expect(ok.status).toBe(201);
     expect(ok.body.data.encounter.id).toBe(encounter.id);
 
+    // 018: the list responses carry the visit a plan was created from.
+    const patientList = await request(app).get(`/api/v1/patients/${patientId}/treatment-plans`).set(bearer(token));
+    expect(patientList.status).toBe(200);
+    expect(patientList.body.data.items.find((p: { id: string }) => p.id === ok.body.data.id).encounter_id).toBe(encounter.id);
+    const fullList = await request(app).get('/api/v1/treatment-plans').set(bearer(token));
+    expect(fullList.body.data.items.find((p: { id: string }) => p.id === ok.body.data.id).encounter_id).toBe(encounter.id);
+
     const otherPatient = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-TP-2', first_name: 'Other', last_name: 'P', phone: '+966500002000' } });
     const otherEncounter = await prisma.encounter.create({
       data: {

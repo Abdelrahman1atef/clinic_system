@@ -4,6 +4,7 @@ import * as encounterService from './encounter.service';
 import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
+import * as permissionService from '../permission/permission.service';
 
 const actorOf = (req: Request): encounterService.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
@@ -12,6 +13,23 @@ const actorOf = (req: Request): encounterService.Actor => {
 
 const scopeOf = (req: Request): encounterService.Scope => (resolvedPermission(req)?.scope === 'own' ? 'own' : 'all');
 
+/**
+ * 017 research R3: the caller's finding access, resolved once per request. A caller whose read scope is `own` and
+ * who holds `encounters:record_findings` with scope `all` (an assistant) also reaches the in-progress visits of
+ * their branch; diagnoses and chronic conditions additionally need `encounters:update`.
+ */
+const findingAccessOf = async (req: Request): Promise<encounterService.FindingAccess> => {
+  const held = (await permissionService.effectivePermissions(currentUser(req).id)) ?? [];
+  const grant = (action: string) => held.find((p) => p.resource === 'encounters' && p.action === action)?.scope;
+  const read = grant('read') === 'own' || grant('read') === undefined ? 'own' : 'all';
+  const update = grant('update');
+  return {
+    scope: (update ?? read) === 'own' ? 'own' : 'all',
+    widen: read === 'own' && grant('record_findings') === 'all',
+    canDiagnose: update !== undefined,
+  };
+};
+
 const queryOf = <T>(req: Request) => matchedData(req, { locations: ['query'] }) as T;
 
 export const createEncounter = async (req: Request, res: Response) => {
@@ -19,11 +37,15 @@ export const createEncounter = async (req: Request, res: Response) => {
   return createdResponse(res, encounter, 'messages.encounter_created');
 };
 
-export const listEncounters = async (req: Request, res: Response) =>
-  successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actorOf(req), scopeOf(req)));
+export const listEncounters = async (req: Request, res: Response) => {
+  const access = await findingAccessOf(req);
+  return successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actorOf(req), scopeOf(req), access.widen));
+};
 
-export const getEncounter = async (req: Request, res: Response) =>
-  successResponse(res, await encounterService.getEncounterDetail(req.params.id as string, actorOf(req), scopeOf(req)));
+export const getEncounter = async (req: Request, res: Response) => {
+  const access = await findingAccessOf(req);
+  return successResponse(res, await encounterService.getEncounterDetail(req.params.id as string, actorOf(req), scopeOf(req), access.widen));
+};
 
 export const updateEncounter = async (req: Request, res: Response) => {
   const encounter = await encounterService.updateEncounter(req.params.id as string, req.body, actorOf(req), scopeOf(req));
@@ -46,20 +68,22 @@ export const reopenEncounter = async (req: Request, res: Response) => {
 };
 
 export const addDiagnosis = async (req: Request, res: Response) => {
-  const diagnosis = await encounterService.addDiagnosis(req.params.id as string, req.body, actorOf(req), scopeOf(req));
+  const diagnosis = await encounterService.addDiagnosis(req.params.id as string, req.body, actorOf(req), await findingAccessOf(req));
   return createdResponse(res, diagnosis, 'messages.diagnosis_added');
 };
 
-export const listDiagnoses = async (req: Request, res: Response) =>
-  successResponse(res, await encounterService.listDiagnoses(req.params.id as string, actorOf(req), scopeOf(req)));
+export const listDiagnoses = async (req: Request, res: Response) => {
+  const access = await findingAccessOf(req);
+  return successResponse(res, await encounterService.listDiagnoses(req.params.id as string, actorOf(req), scopeOf(req), access.widen));
+};
 
 export const updateDiagnosis = async (req: Request, res: Response) => {
-  const diagnosis = await encounterService.updateDiagnosis(req.params.id as string, req.body, actorOf(req), scopeOf(req));
+  const diagnosis = await encounterService.updateDiagnosis(req.params.id as string, req.body, actorOf(req), await findingAccessOf(req));
   return successResponse(res, diagnosis, 'messages.diagnosis_updated');
 };
 
 export const removeDiagnosis = async (req: Request, res: Response) => {
-  const result = await encounterService.removeDiagnosis(req.params.id as string, actorOf(req), scopeOf(req));
+  const result = await encounterService.removeDiagnosis(req.params.id as string, actorOf(req), await findingAccessOf(req));
   return successResponse(res, result, 'messages.diagnosis_removed');
 };
 

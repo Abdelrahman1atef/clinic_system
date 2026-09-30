@@ -1,14 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, CalendarPlus, CheckCircle2, ClipboardList, FileText, Paperclip, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, Trash2, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardList, FileText, Paperclip, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, XCircle } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
+import * as patientsApi from '../api/patients';
+import type { Tooth } from '../api/dental';
+import type { DocumentDto } from '../api/documents';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
+import { useScrollSpy } from '../hooks/useScrollSpy';
 import { useFieldErrors } from '../hooks/useFieldErrors';
-import { DiagnosisDialog } from '../components/encounters/DiagnosisDialog';
+import { EncounterFindingsCard } from '../components/encounters/findings/EncounterFindingsCard';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
+import { FollowUpCard } from '../components/encounters/FollowUpCard';
+import { VisitSummaryCard } from '../components/encounters/VisitSummaryCard';
+import { visitSteps, type StepId } from '../components/encounters/visitSteps';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import type { InitialTooth } from '../components/dental/work';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
@@ -16,10 +23,9 @@ import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlans
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
-import { addDays, addMonths, localToday } from '../utils/date';
 import { ACCEPT } from '../components/documents/documents';
 import {
-  Alert, Badge, Button, Card, Checkbox, Chip, DetailCard, FileTrigger, DetailRow, EmptyState, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
+  Alert, Badge, Button, Card, DetailCard, FileTrigger, DetailRow, EmptyState, Modal, PageHeader, Skeleton, StepBar, Table, TableActions, TableBody, TableCell,
   TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
 } from '../components/ui';
 
@@ -30,12 +36,9 @@ const upsertById = <T extends { id: string }>(rows: T[], row: T) =>
   rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
 
 const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chief_complaint ?? '', clinical_notes: e.clinical_notes ?? '', examination_notes: e.examination_notes ?? '' });
-const FOLLOW_UP_SHORTCUTS = [
-  { key: 'week1', date: (d: string) => addDays(d, 7) },
-  { key: 'week2', date: (d: string) => addDays(d, 14) },
-  { key: 'month1', date: (d: string) => addMonths(d, 1) },
-  { key: 'month6', date: (d: string) => addMonths(d, 6) },
-] as const;
+const STEP_IDS: readonly StepId[] = ['complaint', 'findings', 'chart', 'procedures', 'plan', 'summary'];
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.follow_up_needed, follow_up_date: e.follow_up_date?.slice(0, 10) ?? '', follow_up_notes: e.follow_up_notes ?? '' });
 
@@ -56,9 +59,16 @@ export default function Encounter() {
   const [followUp, setFollowUp] = useState({ follow_up_needed: false, follow_up_date: '', follow_up_notes: '' });
   const [busy, setBusy] = useState(false);
 
-  const [diagnosisDialog, setDiagnosisDialog] = useState<{ open: boolean; item: encountersApi.Diagnosis | null }>({ open: false, item: null });
   const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null; planned?: treatmentPlansApi.PlannedProcedureView }>({ open: false, item: null });
-  const [dentalChartOpen, setDentalChartOpen] = useState(false);
+  // 018 R4: the chart is inline — `chartVersion` reloads its teeth in place after a save that changes it.
+  const [chartVersion, setChartVersion] = useState(0);
+  const [teeth, setTeeth] = useState<Tooth[]>([]);
+  const [documents, setDocuments] = useState<DocumentDto[]>([]);
+  // *Mark chart reviewed* (§9 rule 16): page session only, reset with the visit.
+  const [chartReviewed, setChartReviewed] = useState(false);
+  const [upcoming, setUpcoming] = useState<patientsApi.Appointment[] | null>(null);
+  const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
   // 015 R13: *Treat* on a chart condition hands its tooth, surfaces and kind to the procedure dialog.
   const [treatTooth, setTreatTooth] = useState<InitialTooth | null>(null);
   const [attachFiles, setAttachFiles] = useState<File[] | null>(null);
@@ -114,6 +124,46 @@ export default function Encounter() {
       .catch(() => setPlans([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canReadPlans, encounter?.patient.id, plansVersion]);
+
+  // 018 R2: the visible height of the sticky header (its top padding sits above the viewport), for `scroll-mt`.
+  useEffect(() => {
+    if (!headerEl || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setHeaderHeight(Math.max(0, headerEl.offsetHeight - (parseFloat(getComputedStyle(headerEl).paddingTop) || 0)) + 8);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(headerEl);
+    return () => observer.disconnect();
+  }, [headerEl]);
+
+  useEffect(() => {
+    setChartReviewed(false);
+    setTeeth([]);
+    setDocuments([]);
+  }, [id]);
+
+  // 018 R6: does the patient already have an upcoming appointment for the follow-up? (summary warning)
+  const patientId = encounter?.patient.id;
+  const openVisit = encounter?.status === 'in_progress';
+  const followUpWanted = followUp.follow_up_needed;
+  const canReadAppointments = can('appointments', 'read');
+  useEffect(() => {
+    if (!patientId || !openVisit || !followUpWanted || !canReadAppointments) {
+      setUpcoming(null);
+      return;
+    }
+    let live = true;
+    patientsApi
+      .appointments(patientId, { take: 20 })
+      .then((page) => live && setUpcoming(page.items))
+      .catch(() => live && setUpcoming(null));
+    return () => {
+      live = false;
+    };
+  }, [patientId, openVisit, followUpWanted, canReadAppointments]);
+
+  const canChart = can('dental_chart', 'read');
+  const stepIds = STEP_IDS.filter((s) => (s === 'chart' ? canChart : s === 'plan' ? canReadPlans : true));
+  const currentStep = useScrollSpy(stepIds.map((s) => `step-${s}`), headerHeight);
 
   if (loading) {
     return (
@@ -251,6 +301,14 @@ export default function Encounter() {
     }
   };
 
+  /** 017 §9 rule 13: a chronic condition also reached the patient — reload the alerts only, keeping every draft. */
+  const refreshAlerts = () => {
+    encountersApi
+      .get(encounter.id)
+      .then((fresh) => setEncounter((e) => e && { ...e, patient: fresh.patient }))
+      .catch(() => undefined);
+  };
+
   // MVP v1.5 §9 rule 10: the follow-up (and any pending notes) are saved before leaving for the booking.
   const bookFollowUp = async () => {
     setBusy(true);
@@ -269,12 +327,43 @@ export default function Encounter() {
   const activeProcedures = encounter.procedures.filter((p) => p.status !== 'cancelled');
   const visitTotal = activeProcedures.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
 
+  const steps = visitSteps({ encounter, findings: encounter.diagnoses, teeth, plans, reviewed: chartReviewed, canSee: { chart: canChart, plan: canReadPlans } });
+
+  /** 018 R2: scroll a step's section just under the sticky header and move focus to it. */
+  const goToStep = (step: StepId) => {
+    const section = document.getElementById(`step-${step}`);
+    if (!section) return;
+    section.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    section.focus({ preventScroll: true });
+  };
+
+  const sectionProps = (step: StepId) => ({
+    id: `step-${step}`,
+    tabIndex: -1,
+    'aria-label': t(`encounter.steps.${step}`),
+    className: 'scroll-mt-[var(--visit-header-h)] space-y-ds-5 focus:outline-none',
+  });
+
+  const canTreat = isOpen && canUpdate && can('dental_chart', 'write');
+  const documentsCard =
+    can('documents', 'read') || can('documents', 'upload') ? (
+      <EncounterDocumentsCard
+        patientId={encounter.patient.id}
+        encounterId={encounter.id}
+        encounterStatus={encounter.status}
+        attachFiles={attachFiles}
+        onAttachHandled={() => setAttachFiles(null)}
+        onLoaded={setDocuments}
+      />
+    ) : null;
+
   return (
     <DocumentsRefreshProvider>
-    <div>
+    <div style={{ '--visit-header-h': `${headerHeight}px` } as CSSProperties}>
       {/* 014 P5 (S009-5 / S012-10): the visit's main actions stay in view while the page scrolls. */}
-      <div className="sticky top-0 z-20 -mx-ds-2 bg-bg px-ds-2 pt-ds-2">
+      <div ref={setHeaderEl} className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-4 border-b border-border bg-bg px-ds-7 pt-ds-7 shadow-xs">
       <PageHeader
+        className="mb-ds-2"
         title={t('encounter.title', { number: encounter.encounter_number })}
         icon={<Stethoscope />}
         actions={
@@ -293,8 +382,8 @@ export default function Encounter() {
                 {t('encounter.attach_document')}
               </FileTrigger>
             )}
-            {can('dental_chart', 'read') && (
-              <Button variant="secondary" size="sm" onClick={() => setDentalChartOpen(true)}>
+            {canChart && (
+              <Button variant="secondary" size="sm" onClick={() => goToStep('chart')}>
                 {t('encounter.dental_chart')}
               </Button>
             )}
@@ -304,6 +393,13 @@ export default function Encounter() {
             </Button>
           </div>
         }
+      />
+      {/* 018: the visit as steps — guidance, never a gate (§9 rule 16). */}
+      <StepBar
+        label={t('encounter.steps.label')}
+        steps={steps.map((step) => ({ id: step.id, label: t(`encounter.steps.${step.id}`), done: step.done }))}
+        current={currentStep?.replace('step-', '') ?? null}
+        onSelect={(step) => goToStep(step as StepId)}
       />
       </div>
 
@@ -352,211 +448,192 @@ export default function Encounter() {
                     {t('encounter.actions.reopen')}
                   </Button>
                 )}
-                {isOpen && can('treatment_plans', 'write') && (
-                  <Button variant="secondary" onClick={() => setPlanDialogOpen(true)}>
-                    <ClipboardList className="h-4 w-4" aria-hidden="true" />
-                    {t('encounter.plans.new_from_visit')}
-                  </Button>
-                )}
               </div>
             </DetailCard>
           )}
-
-          <DetailCard title={t('encounter.follow_up')}>
-            <div className="md:col-span-2 space-y-ds-3">
-              <Checkbox
-                label={t('encounter.follow_up_needed')}
-                checked={followUp.follow_up_needed}
-                disabled={!isOpen || !canUpdate}
-                onChange={(e) => setFollowUp({ ...followUp, follow_up_needed: e.target.checked })}
-              />
-              {followUp.follow_up_needed && (
-                <>
-                  <Input type="date" name="follow_up_date" dir="ltr" label={t('encounter.follow_up_date')} value={followUp.follow_up_date} disabled={!isOpen || !canUpdate} error={form.fieldErrors.follow_up_date} onChange={(e) => setFollowUp({ ...followUp, follow_up_date: e.target.value })} />
-                  {/* 014 P4 (S009-7): the usual intervals in one click, counted from today. */}
-                  {isOpen && canUpdate && (
-                    <div className="flex flex-wrap gap-ds-2" role="group" aria-label={t('encounter.follow_up_shortcuts')}>
-                      {FOLLOW_UP_SHORTCUTS.map((s) => (
-                        <Chip key={s.key} onClick={() => setFollowUp({ ...followUp, follow_up_date: s.date(localToday()) })}>
-                          {t(`encounter.follow_up_in.${s.key}`)}
-                        </Chip>
-                      ))}
-                    </div>
-                  )}
-                  <Textarea name="follow_up_notes" label={t('encounter.follow_up_notes')} value={followUp.follow_up_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setFollowUp({ ...followUp, follow_up_notes: e.target.value })} rows={2} />
-                </>
-              )}
-              {isOpen && canUpdate && (
-                <div className="flex flex-wrap gap-ds-2">
-                  <Button size="sm" variant="secondary" isLoading={busy} onClick={saveFollowUp}>{t('common.save')}</Button>
-                  {followUp.follow_up_needed && (
-                    <Button size="sm" variant="secondary" isLoading={busy} onClick={bookFollowUp}>
-                      <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-                      {t('encounter.book_follow_up')}
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
-          </DetailCard>
         </div>
 
         <div className="space-y-ds-5 md:col-span-2">
-          <Card title={t('encounter.chief_complaint')}>
-            <div className="space-y-ds-4 md:col-span-2">
-              <Textarea name="chief_complaint" value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, chief_complaint: e.target.value })} rows={2} />
-              <Textarea name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, clinical_notes: e.target.value })} rows={3} />
-              <Textarea name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, examination_notes: e.target.value })} rows={3} />
+          <section {...sectionProps('complaint')}>
+            <Card title={t('encounter.chief_complaint')}>
+              <div className="space-y-ds-4 md:col-span-2">
+                <Textarea name="chief_complaint" value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, chief_complaint: e.target.value })} rows={2} />
+                <Textarea name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, clinical_notes: e.target.value })} rows={3} />
+                <Textarea name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, examination_notes: e.target.value })} rows={3} />
+                {isOpen && canUpdate && (
+                  <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
+                )}
+              </div>
+            </Card>
+
+          </section>
+
+          {/* 017: diagnoses, symptoms, signs and chronic conditions — catalogue search, one-click role/certainty, teeth. */}
+          <section {...sectionProps('findings')}>
+            <EncounterFindingsCard
+              encounter={encounter}
+              onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
+              onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
+              onChronicSaved={refreshAlerts}
+              onChartChanged={() => setChartVersion((v) => v + 1)}
+            />
+          </section>
+
+          {canChart ? (
+            <section {...sectionProps('chart')}>
+              <DentalChartSection
+                patientId={encounter.patient.id}
+                encounterId={isOpen ? encounter.id : undefined}
+                patientDateOfBirth={encounter.patient.date_of_birth}
+                allowPlan={isOpen && can('treatment_plans', 'write')}
+                refreshKey={chartVersion}
+                onTeethChange={setTeeth}
+                onPlanChange={() => setPlansVersion((v) => v + 1)}
+                onTreat={
+                  canTreat
+                    ? (initial) => {
+                        setTreatTooth(initial);
+                        setProcedureDialog({ open: true, item: null });
+                      }
+                    : undefined
+                }
+              />
               {isOpen && canUpdate && (
-                <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
+                <div className="flex flex-wrap items-center gap-ds-3">
+                  {chartReviewed ? (
+                    <>
+                      <Badge variant="success" size="lg">
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        {t('encounter.steps.reviewed')}
+                      </Badge>
+                      <Button variant="ghost" size="sm" onClick={() => setChartReviewed(false)}>{t('encounter.steps.undo_reviewed')}</Button>
+                    </>
+                  ) : (
+                    <Button variant="secondary" size="sm" onClick={() => setChartReviewed(true)}>{t('encounter.steps.mark_reviewed')}</Button>
+                  )}
+                </div>
               )}
-            </div>
-          </Card>
+              {documentsCard}
+            </section>
+          ) : (
+            documentsCard
+          )}
 
-          <Card
-            title={t('encounter.diagnoses')}
-            actions={
-              isOpen && canUpdate && (
-                <Button size="sm" onClick={() => setDiagnosisDialog({ open: true, item: null })}>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {t('encounter.add_diagnosis')}
-                </Button>
-              )
-            }
-          >
-            <div className="md:col-span-2">
-              {encounter.diagnoses.length === 0 ? (
-                <EmptyState icon={<FileText />} title={t('encounter.no_diagnoses')} className="py-ds-4" />
-              ) : (
-                <Table>
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>{t('encounter.diagnosis.name')}</TableHeaderCell>
-                      <TableHeaderCell>{t('encounter.diagnosis.type')}</TableHeaderCell>
-                      <TableHeaderCell>{t('encounter.diagnosis.severity')}</TableHeaderCell>
-                      {isOpen && canUpdate && <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>}
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {encounter.diagnoses.map((d) => (
-                      <TableRow key={d.id}>
-                        <TableCell>{d.name}</TableCell>
-                        <TableCell>{t(`encounter.diagnosis.type_${d.type}`)}</TableCell>
-                        <TableCell>{d.severity ? t(`encounter.diagnosis.severity_${d.severity}`) : '—'}</TableCell>
-                        {isOpen && canUpdate && (
-                          <TableCell align="end">
-                            <TableActions>
-                              <Button variant="ghost" size="sm" onClick={() => setDiagnosisDialog({ open: true, item: d })}>{t('common.edit')}</Button>
-                              <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setRemoveDiagnosisId(d.id)}>
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              </Button>
-                            </TableActions>
-                          </TableCell>
-                        )}
+          <section {...sectionProps('procedures')}>
+            <Card
+              title={t('encounter.procedures')}
+              actions={
+                isOpen && canUpdate && (
+                  <Button size="sm" onClick={() => setProcedureDialog({ open: true, item: null })}>
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    {t('encounter.add_procedure')}
+                  </Button>
+                )
+              }
+            >
+              <div className="md:col-span-2">
+                {encounter.procedures.length === 0 ? (
+                  <EmptyState icon={<FileText />} title={t('encounter.no_procedures')} className="py-ds-4" />
+                ) : (
+                  <Table>
+                    <TableHead>
+                      <TableRow>
+                        <TableHeaderCell>{t('encounter.procedure.name')}</TableHeaderCell>
+                        <TableHeaderCell>{t('encounter.procedure.quantity')}</TableHeaderCell>
+                        <TableHeaderCell>{t('encounter.procedure.total')}</TableHeaderCell>
+                        <TableHeaderCell>{t('encounter.procedure.status')}</TableHeaderCell>
+                        {isOpen && canUpdate && <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>}
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </div>
-          </Card>
-
-          <Card
-            title={t('encounter.procedures')}
-            actions={
-              isOpen && canUpdate && (
-                <Button size="sm" onClick={() => setProcedureDialog({ open: true, item: null })}>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {t('encounter.add_procedure')}
-                </Button>
-              )
-            }
-          >
-            <div className="md:col-span-2">
-              {encounter.procedures.length === 0 ? (
-                <EmptyState icon={<FileText />} title={t('encounter.no_procedures')} className="py-ds-4" />
-              ) : (
-                <Table>
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>{t('encounter.procedure.name')}</TableHeaderCell>
-                      <TableHeaderCell>{t('encounter.procedure.quantity')}</TableHeaderCell>
-                      <TableHeaderCell>{t('encounter.procedure.total')}</TableHeaderCell>
-                      <TableHeaderCell>{t('encounter.procedure.status')}</TableHeaderCell>
-                      {isOpen && canUpdate && <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>}
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {encounter.procedures.map((p) => (
-                      <TableRow key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
-                        <TableCell>
-                          {p.name}
-                          {canReadPlans && p.treatment_plan_id && (
-                            <Badge variant="info" className="ms-ds-2">
-                              {plans.find((plan) => plan.id === p.treatment_plan_id)?.plan_number ?? ''}
-                            </Badge>
+                    </TableHead>
+                    <TableBody>
+                      {encounter.procedures.map((p) => (
+                        <TableRow key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
+                          <TableCell>
+                            {p.name}
+                            {canReadPlans && p.treatment_plan_id && (
+                              <Badge variant="info" className="ms-ds-2">
+                                {plans.find((plan) => plan.id === p.treatment_plan_id)?.plan_number ?? ''}
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="tabular-nums">{p.quantity}</TableCell>
+                          <TableCell><span dir="ltr">{p.total_price}</span></TableCell>
+                          <TableCell><Badge variant={p.status === 'cancelled' ? 'danger' : 'success'}>{t(`encounter.procedure.status_${p.status}`)}</Badge></TableCell>
+                          {isOpen && canUpdate && (
+                            <TableCell align="end">
+                              <TableActions>
+                                <Button variant="ghost" size="sm" onClick={() => setProcedureDialog({ open: true, item: p })}>{t('common.edit')}</Button>
+                              </TableActions>
+                            </TableCell>
                           )}
-                        </TableCell>
-                        <TableCell className="tabular-nums">{p.quantity}</TableCell>
-                        <TableCell><span dir="ltr">{p.total_price}</span></TableCell>
-                        <TableCell><Badge variant={p.status === 'cancelled' ? 'danger' : 'success'}>{t(`encounter.procedure.status_${p.status}`)}</Badge></TableCell>
-                        {isOpen && canUpdate && (
-                          <TableCell align="end">
-                            <TableActions>
-                              <Button variant="ghost" size="sm" onClick={() => setProcedureDialog({ open: true, item: p })}>{t('common.edit')}</Button>
-                            </TableActions>
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-              {encounter.procedures.length > 0 && (
-                <p className="mt-ds-3 text-end text-md font-semibold text-text" data-testid="visit-total">
-                  {t('encounter.procedure.visit_total')}: <span dir="ltr">{visitTotal}</span>
-                </p>
-              )}
-            </div>
-          </Card>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+                {encounter.procedures.length > 0 && (
+                  <p className="mt-ds-3 text-end text-md font-semibold text-text" data-testid="visit-total">
+                    {t('encounter.procedure.visit_total')}: <span dir="ltr">{visitTotal}</span>
+                  </p>
+                )}
+              </div>
+            </Card>
+
+          </section>
 
           {canReadPlans && (
-            <EncounterPlansCard
-              plans={plans}
-              patientId={encounter.patient.id}
-              canRecord={isOpen && canUpdate && can('treatment_plans', 'write')}
-              onRecord={(planned) => setProcedureDialog({ open: true, item: null, planned })}
-              version={plansVersion}
-            />
+            <section {...sectionProps('plan')}>
+              <EncounterPlansCard
+                plans={plans}
+                patientId={encounter.patient.id}
+                canRecord={isOpen && canUpdate && can('treatment_plans', 'write')}
+                onRecord={(planned) => setProcedureDialog({ open: true, item: null, planned })}
+                version={plansVersion}
+              />
+              {isOpen && can('treatment_plans', 'write') && (
+                <Button variant="secondary" onClick={() => setPlanDialogOpen(true)}>
+                  <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                  {t('encounter.plans.new_from_visit')}
+                </Button>
+              )}
+            </section>
           )}
 
-          {(can('documents', 'read') || can('documents', 'upload')) && (
-            <EncounterDocumentsCard
-              patientId={encounter.patient.id}
-              encounterId={encounter.id}
-              encounterStatus={encounter.status}
-              attachFiles={attachFiles}
-              onAttachHandled={() => setAttachFiles(null)}
+          <section {...sectionProps('summary')}>
+            <VisitSummaryCard
+              encounter={encounter}
+              findings={encounter.diagnoses}
+              teeth={teeth}
+              plans={plans}
+              documents={documents}
+              notesDirty={notesDirty}
+              followUp={followUp}
+              upcomingAppointments={upcoming}
+              followUpCard={
+                <FollowUpCard
+                  value={followUp}
+                  onChange={setFollowUp}
+                  disabled={!isOpen || !canUpdate}
+                  onSave={saveFollowUp}
+                  onBook={bookFollowUp}
+                  saving={busy}
+                  dateError={form.fieldErrors.follow_up_date}
+                />
+              }
+              canComplete={isOpen && isProvider}
+              onComplete={() => setConfirmAction('complete')}
+              onBookFollowUp={isOpen && canUpdate ? bookFollowUp : undefined}
+              onGoTo={goToStep}
             />
-          )}
+          </section>
         </div>
       </div>
 
-      <DiagnosisDialog
-        open={diagnosisDialog.open}
-        encounterId={encounter.id}
-        diagnosis={diagnosisDialog.item}
-        hasPrimary={encounter.diagnoses.some((d) => d.type === 'primary')}
-        onClose={() => setDiagnosisDialog({ open: false, item: null })}
-        onSaved={(saved) => {
-          setDiagnosisDialog({ open: false, item: null });
-          setEncounter((e) => e && { ...e, diagnoses: upsertById(e.diagnoses, saved) });
-        }}
-      />
       <ProcedureDialog
         open={procedureDialog.open}
         encounterId={encounter.id}
         patientId={encounter.patient.id}
+        patientDateOfBirth={encounter.patient.date_of_birth}
         procedure={procedureDialog.item}
         initialPlannedItem={procedureDialog.planned}
         initialTooth={procedureDialog.item ? null : treatTooth}
@@ -570,6 +647,7 @@ export default function Encounter() {
           setTreatTooth(null);
           setEncounter((e) => e && { ...e, procedures: upsertById(e.procedures, saved) });
           setPlansVersion((v) => v + 1);
+          setChartVersion((v) => v + 1);
           if (saved.status === 'cancelled') toast.show({ variant: 'success', message: t('encounter.procedure.cancelled_toast') });
         }}
       />
@@ -580,28 +658,6 @@ export default function Encounter() {
         title={t('encounter.unsaved.title')}
         message={t('encounter.unsaved.message')}
       />
-
-      <Modal
-        open={dentalChartOpen}
-        onClose={() => setDentalChartOpen(false)}
-        title={t('encounter.dental_chart')}
-        size="lg"
-      >
-        <DentalChartSection
-          patientId={encounter.patient.id}
-          encounterId={isOpen ? encounter.id : undefined}
-          patientDateOfBirth={encounter.patient.date_of_birth}
-          onTreat={
-            isOpen && canUpdate && can('dental_chart', 'write')
-              ? (initial) => {
-                  setTreatTooth(initial);
-                  setDentalChartOpen(false);
-                  setProcedureDialog({ open: true, item: null });
-                }
-              : undefined
-          }
-        />
-      </Modal>
 
       <Modal
         open={cancelOpen}

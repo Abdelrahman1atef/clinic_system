@@ -18,6 +18,8 @@ export interface Patient {
   id: string;
   patient_number: string;
   first_name: string;
+  middle_name?: string | null;
+  middle_name_ar?: string | null;
   last_name: string;
   first_name_ar?: string | null;
   last_name_ar?: string | null;
@@ -65,6 +67,8 @@ export interface DuplicateMatch {
 export interface CreatePatientInput {
   branch_id: string;
   first_name: string;
+  middle_name?: string;
+  middle_name_ar?: string;
   last_name: string;
   first_name_ar?: string;
   last_name_ar?: string;

@@ -11,7 +11,8 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { startVisitFromAppointment } from '../components/encounters/startVisit';
-import { localToday } from '../utils/date';
+import { WalkInCheckInDialog } from '../components/appointments/WalkInCheckInDialog';
+import { ageParts, localToday } from '../utils/date';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PatientPlansSection } from '../components/treatment-plans/PatientPlansSection';
@@ -28,15 +29,16 @@ import {
   Button,
   DetailCard,
   FileTrigger,
+  Modal,
   DetailRow,
   EmptyState,
-  PageHeader,
   SegmentedControl,
   Skeleton,
   StatCard,
   StatsGrid,
   Timeline,
   TimelineItem,
+  useToast,
   type TimelineMarker,
 } from '../components/ui';
 
@@ -85,8 +87,11 @@ export default function PatientProfile() {
   // 013 B009-7: the patient's appointment with this provider today that is waiting for its visit.
   const [waitingAppointment, setWaitingAppointment] = useState<appointmentsApi.Appointment | null>(null);
   const [startingVisit, setStartingVisit] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [visitError, setVisitError] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
+  const [walkInOpen, setWalkInOpen] = useState(false);
+  const toast = useToast();
   const [documentViewerId, setDocumentViewerId] = useState<string | null>(null);
   // 014 P5 (S012-1): *Upload document* opens the file picker straight away.
   const [uploadFiles, setUploadFiles] = useState<File[] | null>(null);
@@ -169,7 +174,6 @@ export default function PatientProfile() {
   const sections = useMemo<ProfileSection[]>(() => {
     const list: ProfileSection[] = [
       { id: 'overview', label: t('patient_profile.section_overview') },
-      { id: 'timeline', label: t('patient_profile.section_timeline') },
     ];
     if (can('treatment_plans', 'read')) list.push({ id: 'plans', label: t('patient_profile.section_plans') });
     if (can('dental_chart', 'read')) list.push({ id: 'chart', label: t('patient_profile.section_chart') });
@@ -198,15 +202,17 @@ export default function PatientProfile() {
   if (error) return <Alert variant="error">{error}</Alert>;
   if (!patient) return <EmptyState icon={<User />} title={t('patient_profile.not_found')} />;
 
-  const fullName = `${patient.first_name} ${patient.last_name}`;
+  const fullName = [patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(' ');
+  const age = patient.date_of_birth ? ageParts(patient.date_of_birth) : null;
+  const ageText = age
+    ? [t('patient_profile.age_years', { count: age.years }), t('patient_profile.age_months', { count: age.months }), t('patient_profile.age_days', { count: age.days })].join(t('patient_profile.age_sep'))
+    : t('patient_profile.na');
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
   const money = (value: number) => `${value.toFixed(2)} ${balance?.currency ?? ''}`.trim();
 
   return (
     <DocumentsRefreshContext.Provider value={documentsRefresh}>
     <div>
-      <PageHeader title={fullName} icon={<User />} actions={<Badge variant="primary" size="lg">{patient.patient_number}</Badge>} />
-
       <ProfileSectionBar sections={sections} />
 
       <div id="overview" className="scroll-mt-[72px]">
@@ -224,27 +230,32 @@ export default function PatientProfile() {
       ))}
 
       <div className="grid gap-ds-6 md:grid-cols-3">
-        <div className="space-y-ds-5 md:col-span-1">
+        <div className="md:col-span-2">
           <DetailCard>
             <div className="flex flex-col items-center gap-ds-3 text-center md:col-span-2">
-              <Avatar name={fullName} size="lg" />
-              <p className="text-md text-text-secondary tabular-nums" dir="ltr">
-                {patient.patient_number}
+              <Avatar name={fullName} size="lg" gender={patient.gender} />
+              <p className="flex items-center gap-ds-3 text-lg">
+                <span className="font-semibold text-text">{fullName}</span>
+                <span aria-hidden="true" className="h-5 w-px bg-border" />
+                <span className="text-md text-text-secondary tabular-nums" dir="ltr">{patient.patient_number}</span>
               </p>
             </div>
-            <DetailRow label={t('add_patient.phone')} icon={<Phone />} value={<span dir="ltr">{patient.phone}</span>} full />
-            <DetailRow label={t('add_patient.email')} icon={<Mail />} value={patient.email || t('patient_profile.na')} full />
+            <DetailRow label={t('add_patient.phone')} icon={<Phone />} value={<span dir="ltr">{patient.phone}</span>} />
+            <DetailRow label={t('add_patient.email')} icon={<Mail />} value={patient.email || t('patient_profile.na')} />
+            <DetailRow
+              label={t('patient_profile.age')}
+              icon={<Calendar />}
+              value={ageText}
+            />
             <DetailRow
               label={t('add_patient.dob')}
               icon={<Calendar />}
               value={patient.date_of_birth ? dateFmt(patient.date_of_birth) : t('patient_profile.na')}
-              full
             />
             <DetailRow
               label={t('patient_profile.last_visit')}
               icon={<Calendar />}
               value={patient.last_visit_date ? dateFmt(patient.last_visit_date) : t('patient_profile.na')}
-              full
             />
             <DetailRow
               label={t('patient_profile.tags')}
@@ -263,9 +274,15 @@ export default function PatientProfile() {
               }
             />
           </DetailCard>
+        </div>
 
+        <div className="md:col-span-1">
           <DetailCard title={t('patient_profile.quick_actions')}>
             <div className="flex flex-col gap-ds-2 md:col-span-2">
+              <Button variant="secondary" onClick={() => setTimelineOpen(true)}>
+                <Calendar className="h-4 w-4" aria-hidden="true" />
+                {t('patient_profile.timeline')}
+              </Button>
               <Button onClick={() => navigate('/appointments', { state: { bookPatient: patient } })}>
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />
                 {t('patient_profile.book_appointment')}
@@ -310,6 +327,13 @@ export default function PatientProfile() {
                   )}
                 </>
               )}
+              {/* Front desk: a walk-in is booked into today's next free slot and checked in; the provider opens the visit from it. */}
+              {!canStartVisits && can('appointments', 'create') && can('appointments', 'update') && patient.status === 'active' && (
+                <Button variant="secondary" onClick={() => setWalkInOpen(true)}>
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                  {t('patient_profile.walk_in_checkin.button')}
+                </Button>
+              )}
               {can('documents', 'upload') && (
                 <FileTrigger name="profile-upload-document" variant="secondary" size="md" accept={ACCEPT} multiple onFiles={setUploadFiles}>
                   <FileText className="h-4 w-4" aria-hidden="true" />
@@ -330,58 +354,6 @@ export default function PatientProfile() {
           </DetailCard>
         </div>
 
-        <div id="timeline" className="scroll-mt-[72px] md:col-span-2">
-          <DetailCard title={t('patient_profile.timeline')}>
-            {/* 014 P2 (S008-7): the type filter is one click. */}
-            <div className="md:col-span-2">
-              <SegmentedControl
-                name="timeline_type"
-                aria-label={t('patient_profile.filter_type')}
-                wrap
-                value={typeFilter}
-                onChange={(value) => handleTypeChange(value ?? '')}
-                options={[
-                  { value: '', label: t('patient_profile.all_types') },
-                  ...(timeline?.types ?? []).map((type) => ({ value: type, label: t(`patient_profile.type_${type}`, { defaultValue: type }) })),
-                ]}
-              />
-            </div>
-            <div className="md:col-span-2">
-              {!timeline?.items.length ? (
-                <EmptyState icon={<Calendar />} title={t('patient_profile.no_timeline')} className="py-ds-6" />
-              ) : (
-                <Timeline className="max-h-[420px] overflow-y-auto pe-ds-2">
-                  {timeline.items.map((item) => {
-                    const marker = markerFor(item.status);
-                    const titleText = t(item.title_key, item.title_params ?? {});
-                    return (
-                      <TimelineItem key={item.id} marker={marker} date={dateFmt(item.date)} title={titleText}>
-                        {item.type === 'encounter' && item.ref ? (
-                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/encounters/${item.ref!.id}`)}>
-                            {item.description || titleText}
-                          </Button>
-                        ) : item.type === 'treatment_plan' && item.ref ? (
-                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/treatment-plans/${item.ref!.id}`)}>
-                            {t('patient_profile.open')}
-                          </Button>
-                        ) : item.type === 'document' && item.ref ? (
-                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => setDocumentViewerId(item.ref!.id)}>
-                            {t('patient_profile.open')}
-                          </Button>
-                        ) : (
-                          item.description && <span>{item.description}</span>
-                        )}
-                        <Badge className="ms-ds-2" variant={badgeVariant(marker)}>
-                          {statusLabel(t, item.type, item.status)}
-                        </Badge>
-                      </TimelineItem>
-                    );
-                  })}
-                </Timeline>
-              )}
-            </div>
-          </DetailCard>
-        </div>
       </div>
       </div>
 
@@ -410,6 +382,64 @@ export default function PatientProfile() {
         <StatCard label={t('patient_profile.outstanding')} value={balance ? money(balance.outstanding) : '—'} icon={<Wallet />} iconVariant="amber" />
       </StatsGrid>
 
+      <Modal open={timelineOpen} onClose={() => setTimelineOpen(false)} title={t('patient_profile.timeline')} size="lg">
+          <div className="space-y-ds-4">
+            {/* 014 P2 (S008-7): the type filter is one click. */}
+            <div>
+              <SegmentedControl
+                name="timeline_type"
+                aria-label={t('patient_profile.filter_type')}
+                wrap
+                value={typeFilter}
+                onChange={(value) => handleTypeChange(value ?? '')}
+                options={[
+                  { value: '', label: t('patient_profile.all_types') },
+                  ...(timeline?.types ?? []).map((type) => ({ value: type, label: t(`patient_profile.type_${type}`, { defaultValue: type }) })),
+                ]}
+              />
+            </div>
+            <div>
+              {!timeline?.items.length ? (
+                <EmptyState icon={<Calendar />} title={t('patient_profile.no_timeline')} className="py-ds-6" />
+              ) : (
+                <Timeline className="max-h-[420px] overflow-y-auto pe-ds-2">
+                  {timeline.items.map((item) => {
+                    const marker = markerFor(item.status);
+                    // 017 R10: a visit with diagnoses shows them in its title (the Arabic names in Arabic).
+                    const params = item.title_params ?? {};
+                    const withDiagnoses = item.title_key === 'timeline.encounter' && !!params.diagnoses;
+                    const titleText = withDiagnoses
+                      ? t('timeline.encounter_with_diagnoses', { ...params, diagnoses: i18n.language.startsWith('ar') && params.diagnoses_ar ? params.diagnoses_ar : params.diagnoses })
+                      : t(item.title_key, params);
+                    return (
+                      <TimelineItem key={item.id} marker={marker} date={dateFmt(item.date)} title={titleText}>
+                        {item.type === 'encounter' && item.ref ? (
+                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/encounters/${item.ref!.id}`)}>
+                            {item.description || titleText}
+                          </Button>
+                        ) : item.type === 'treatment_plan' && item.ref ? (
+                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/treatment-plans/${item.ref!.id}`)}>
+                            {t('patient_profile.open')}
+                          </Button>
+                        ) : item.type === 'document' && item.ref ? (
+                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => setDocumentViewerId(item.ref!.id)}>
+                            {t('patient_profile.open')}
+                          </Button>
+                        ) : (
+                          item.description && <span>{item.description}</span>
+                        )}
+                        <Badge className="ms-ds-2" variant={badgeVariant(marker)}>
+                          {statusLabel(t, item.type, item.status)}
+                        </Badge>
+                      </TimelineItem>
+                    );
+                  })}
+                </Timeline>
+              )}
+            </div>
+          </div>
+      </Modal>
+
       {can('documents', 'upload') && (
         <DocumentUploadDialog
           open={uploadFiles !== null}
@@ -417,6 +447,7 @@ export default function PatientProfile() {
           onClose={() => setUploadFiles(null)}
           onUploaded={bumpDocuments}
           patientId={patient.id}
+          patientDateOfBirth={patient.date_of_birth}
         />
       )}
 
@@ -424,6 +455,16 @@ export default function PatientProfile() {
         documentId={documentViewerId}
         onClose={() => setDocumentViewerId(null)}
         onChanged={bumpDocuments}
+      />
+
+      <WalkInCheckInDialog
+        open={walkInOpen}
+        patientId={patient.id}
+        onClose={() => setWalkInOpen(false)}
+        onDone={(appointment) => {
+          setWalkInOpen(false);
+          toast.show({ variant: 'success', message: t('patient_profile.walk_in_checkin.done', { time: fmt(appointment.start_time) }) });
+        }}
       />
 
       <PlanFormDialog

@@ -3,7 +3,7 @@ import * as usersApi from '../api/users';
 import { USER_KEY } from '../api/client';
 import { APPOINTMENT_SOURCES, type AppointmentSource } from '../api/appointments';
 import { LABEL_MODES, type LabelMode } from '../components/dental/teeth';
-import type { WorkView } from '../components/dental/Odontogram';
+import { CHART_STYLES, type ChartStyle, type WorkView } from '../components/dental/chartView';
 
 /**
  * 014 research R5 (MVP v1.6 §6 rule 9): the signed-in user's remembered interface choices. One module-level
@@ -15,6 +15,8 @@ export interface Preferences {
   last_booking_source?: AppointmentSource;
   tooth_label_mode?: LabelMode;
   chart_work_view?: WorkView;
+  /** 016: Basic arch or Advanced side views + top view. */
+  chart_style?: ChartStyle;
   /** Display + input only; storage and the API stay HH:mm 24-hour. */
   time_format?: TimeFormat;
 }
@@ -28,6 +30,7 @@ export const PREFERENCE_VALUES: { [K in PreferenceKey]-?: readonly NonNullable<P
   last_booking_source: APPOINTMENT_SOURCES,
   tooth_label_mode: LABEL_MODES,
   chart_work_view: WORK_VIEWS,
+  chart_style: CHART_STYLES,
   time_format: TIME_FORMATS,
 };
 
@@ -35,6 +38,7 @@ export const PREFERENCE_DEFAULTS: { [K in PreferenceKey]-?: NonNullable<Preferen
   last_booking_source: 'walk_in',
   tooth_label_mode: 'universal',
   chart_work_view: 'both',
+  chart_style: 'basic',
   time_format: '12h',
 };
 

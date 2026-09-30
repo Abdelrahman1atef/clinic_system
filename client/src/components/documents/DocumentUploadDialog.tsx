@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { canSeePrivate, precheck, ACCEPT, MAX_FILES, TOOTH_CATEGORIES } from './documents';
 import { TeethPicker } from './TeethPicker';
+import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
 import type { LabelMode } from '../dental/teeth';
 import { Alert, Button, Checkbox, FilePicker, Input, Modal, SegmentedControl, Select, Textarea, useToast } from '../ui';
 import { localToday } from '../../utils/date';
@@ -16,6 +17,8 @@ export interface DocumentUploadDialogProps {
   onClose: () => void;
   onUploaded: (docs: documentsApi.DocumentDto[]) => void;
   patientId: string;
+  /** 016: presets the *Pick on chart* dentition when the caller has it (unknown → adult). */
+  patientDateOfBirth?: string | null;
   encounterId?: string;
   defaultCategory?: documentsApi.DocumentCategory;
   defaultTeeth?: number[];
@@ -44,6 +47,7 @@ export function DocumentUploadDialog({
   onClose,
   onUploaded,
   patientId,
+  patientDateOfBirth,
   encounterId,
   defaultCategory,
   defaultTeeth,
@@ -58,6 +62,8 @@ export function DocumentUploadDialog({
   const [category, setCategory] = useState<documentsApi.DocumentCategory>(defaultCategory ?? 'other');
   const [description, setDescription] = useState('');
   const [teeth, setTeeth] = useState<number[]>(defaultTeeth ?? []);
+  // 016 US3: *Pick on chart* swaps the body for the tooth picker; the form and the file queue stay mounted.
+  const [picking, setPicking] = useState(false);
   const [isPrivate, setIsPrivate] = useState(false);
   const [visitId, setVisitId] = useState('');
   const [visits, setVisits] = useState<encountersApi.EncounterListItem[]>([]);
@@ -68,6 +74,7 @@ export function DocumentUploadDialog({
 
   useEffect(() => {
     if (!open) return;
+    setPicking(false);
     setRows([]);
     if (initialFiles?.length) addFiles(initialFiles, []);
     setCategory(defaultCategory ?? 'other');
@@ -207,7 +214,20 @@ export function DocumentUploadDialog({
 
   return (
     <Modal open={open} onClose={onClose} title={t('documents.upload_dialog.title')} size="lg">
-      <div className="flex flex-col gap-ds-4">
+      {picking && (
+        <ToothPickerPanel
+          mode="multiple"
+          value={teeth}
+          patientId={patientId}
+          patientDateOfBirth={patientDateOfBirth}
+          onConfirm={(numbers) => {
+            setTeeth(numbers);
+            setPicking(false);
+          }}
+          onCancel={() => setPicking(false)}
+        />
+      )}
+      <div hidden={picking} className="flex flex-col gap-ds-4">
         {listError && <Alert variant="error">{listError}</Alert>}
         <FilePicker name="document-files" accept={ACCEPT} multiple onFiles={addFiles} />
 
@@ -252,7 +272,7 @@ export function DocumentUploadDialog({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
-        {showTeeth && <TeethPicker name="teeth" value={teeth} onChange={setTeeth} labelMode={labelMode} />}
+        {showTeeth && <TeethPicker name="teeth" value={teeth} onChange={setTeeth} labelMode={labelMode} onPickOnChart={() => setPicking(true)} />}
         {showVisitPicker && (
           <Select
             name="visit"

@@ -51,7 +51,7 @@ describe('requirePermission middleware', () => {
 
   it('applies a grant change on the next request', async () => {
     const { token } = await createUserWithRoles(app, ctx, ['receptionist']);
-    const patient = { branch_id: ctx.branchId, first_name: 'Grant', last_name: 'Probe', phone: '+966500000123' };
+    const patient = { branch_id: ctx.branchId, first_name: 'Grant', last_name: 'Probe', phone: '+966500000123', date_of_birth: '1990-01-01', gender: 'male' };
     expect((await request(app).post('/api/v1/patients').set(bearer(token)).send(patient)).status).toBe(201);
 
     const role = (await request(app).get(`/api/v1/roles/${ctx.roles.receptionist}`).set(bearer(ownerToken))).body.data;

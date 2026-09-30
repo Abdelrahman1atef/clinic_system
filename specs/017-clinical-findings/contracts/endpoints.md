@@ -14,6 +14,7 @@ keys). Every write is audited (§17).
 | `q` | optional, ≤ 100 characters. Folded (research R5) and split into terms; every term must match `search_text` |
 | `kind` | optional `diagnosis`/`symptom`/`sign`/`chronic_condition` |
 | `include_inactive` | optional boolean; honoured only for `clinical_catalog:write` holders (admin page) |
+| `status` | optional `active`/`inactive`/`all` for the admin listing (`all=true`); `inactive` and `all` are honoured only for `clinical_catalog:write` holders, otherwise the listing falls back to active entries (added at implementation; `include_inactive=true` equals `status=all`) |
 | `page`, `limit` | admin listing only, used when `include_inactive` or `all=true`; `limit` ≤ 100 |
 
 **Results**:
@@ -85,12 +86,12 @@ A disallowed kind gives 403 `errors.finding_kind_forbidden`.
   otherwise.
 - `chronic_condition` also appends to the patient (§9 rule 13), with a service audit of the patient update and the
   patient caches cleared.
-- The response is 201 with the finding.
+- The response is 201 with the finding. Every finding response (create, update, list, visit detail) also carries `catalog_item: { dental_condition, tooth_status } | null`, the entry's chart mapping that drives *Add to chart* (added at implementation).
 
 ### `PUT /api/v1/diagnoses/:id`
 
 - `kind` and `catalog_item_id` give 400 `errors.finding_kind_immutable`.
-- `name`, `code` and `name_ar` may change only on free-text findings (no `catalog_item_id`).
+- `name`, `code` and `name_ar` may change only on free-text findings (no `catalog_item_id`); on a catalogue finding they give 400 `errors.finding_snapshot_locked`.
 - `certainty` and `type` are allowed only for diagnoses.
 - It never touches the patient's chronic conditions.
 

@@ -1,0 +1,151 @@
+import type { ReactNode } from 'react';
+import { CalendarPlus, CheckCircle2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { Appointment } from '../../api/patients';
+import type { Diagnosis, EncounterDetail } from '../../api/encounters';
+import type { Tooth } from '../../api/dental';
+import type { DocumentDto } from '../../api/documents';
+import type { PlanSummary } from '../../api/treatment-plans';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
+import { toothLabel } from '../dental/teeth';
+import { Alert, Button, Card } from '../ui';
+import { summaryWarnings } from './summaryWarnings';
+import type { StepId } from './visitSteps';
+
+export interface VisitSummaryCardProps {
+  encounter: EncounterDetail;
+  findings: Diagnosis[];
+  teeth: Tooth[];
+  plans: PlanSummary[];
+  documents: DocumentDto[];
+  notesDirty: boolean;
+  followUp: { follow_up_needed: boolean; follow_up_date: string };
+  /** `null` = not loaded (or not allowed): no booking warning then. */
+  upcomingAppointments: Appointment[] | null;
+  followUpCard: ReactNode;
+  canComplete: boolean;
+  onComplete: () => void;
+  onBookFollowUp?: () => void;
+  onGoTo: (step: StepId) => void;
+}
+
+const KINDS = ['diagnosis', 'symptom', 'sign', 'chronic_condition'] as const;
+
+/**
+ * 018 research R6 (FR-012 to FR-014): the recap of the visit before completing it — what was recorded, soft
+ * warnings for what was not, the follow-up and *Complete visit*. Fed by the page's state, no requests of its own.
+ */
+export function VisitSummaryCard({
+  encounter, findings, teeth, plans, documents, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete, onBookFollowUp, onGoTo,
+}: VisitSummaryCardProps) {
+  const { t } = useTranslation();
+  const [labelMode] = useToothLabelMode();
+  const warnings = summaryWarnings({ encounter, findings, notesDirty, followUp, upcomingAppointments });
+  const notRecorded = <span className="text-text-secondary">{t('encounter.summary.not_recorded')}</span>;
+
+  const active = encounter.procedures.filter((p) => p.status !== 'cancelled');
+  const total = active.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
+
+  const added = teeth.flatMap((tooth) =>
+    tooth.conditions.filter((c) => c.encounter_id === encounter.id).map((c) => ({ id: c.id, text: `${toothLabel(tooth, labelMode)} · ${t(`dental.condition_type.${c.condition}`)}` }))
+  );
+
+  const planIds = new Set([...plans.filter((p) => p.encounter_id === encounter.id).map((p) => p.id), ...active.flatMap((p) => (p.treatment_plan_id ? [p.treatment_plan_id] : []))]);
+  const visitPlans = plans.filter((p) => planIds.has(p.id));
+
+  const row = (step: StepId, label: string, value: ReactNode) => (
+    <div key={step + label} className="flex items-start justify-between gap-ds-3 border-b border-border py-ds-3 last:border-b-0">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-text-secondary">{label}</p>
+        <div className="mt-1 break-words text-md text-text">{value}</div>
+      </div>
+      <Button variant="ghost" size="sm" className="shrink-0" onClick={() => onGoTo(step)} aria-label={`${t('encounter.summary.go_to')}: ${label}`}>
+        {t('encounter.summary.go_to')}
+      </Button>
+    </div>
+  );
+
+  return (
+    <Card title={t('encounter.summary.title')}>
+      <div className="space-y-ds-4">
+        {warnings.length > 0 && (
+          <Alert variant="warning">
+            <ul className="space-y-ds-1" data-testid="summary-warnings">
+              {warnings.map((w) => (
+                <li key={w} className="flex flex-wrap items-center gap-ds-2">
+                  <span>{t(`encounter.summary.warning.${w}`)}</span>
+                  {w === 'follow_up_not_booked' && onBookFollowUp && (
+                    <Button size="sm" variant="secondary" onClick={onBookFollowUp}>
+                      <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                      {t('encounter.book_follow_up')}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        )}
+
+        <div>
+          {row('complaint', t('encounter.chief_complaint'), encounter.chief_complaint?.trim() || encounter.clinical_notes?.trim() ? (
+            <>
+              {encounter.chief_complaint && <p>{encounter.chief_complaint}</p>}
+              {encounter.clinical_notes && <p className="text-text-secondary">{encounter.clinical_notes}</p>}
+            </>
+          ) : notRecorded)}
+
+          {row('findings', t('encounter.steps.findings'), findings.length === 0 ? notRecorded : (
+            <ul className="space-y-ds-1">
+              {KINDS.filter((k) => findings.some((f) => f.kind === k)).map((k) => (
+                <li key={k}>
+                  <span className="font-medium">{t(`encounter.findings.groups.${k}`)}: </span>
+                  {findings.filter((f) => f.kind === k).map((f) => f.name).join(', ')}
+                </li>
+              ))}
+            </ul>
+          ))}
+
+          {row('chart', t('encounter.summary.conditions_added'), added.length === 0 ? notRecorded : (
+            <ul className="space-y-ds-1">{added.map((c) => <li key={c.id}>{c.text}</li>)}</ul>
+          ))}
+
+          {row('procedures', t('encounter.procedures'), active.length === 0 ? notRecorded : (
+            <>
+              <ul className="space-y-ds-1">
+                {active.map((p) => (
+                  <li key={p.id}>
+                    {p.name}
+                    {p.tooth_number !== null && <span className="text-text-secondary"> · {p.tooth_number}</span>}
+                    <span className="text-text-secondary"> · <span dir="ltr">{p.total_price}</span></span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-ds-2 font-semibold">{t('encounter.summary.visit_total')}: <span dir="ltr">{total}</span></p>
+            </>
+          ))}
+
+          {row('plan', t('encounter.summary.plans'), visitPlans.length === 0 ? notRecorded : (
+            <ul className="space-y-ds-1">{visitPlans.map((p) => <li key={p.id}>{p.plan_number} · {p.title}</li>)}</ul>
+          ))}
+
+          {row('chart', t('encounter.summary.documents'), documents.length === 0 ? notRecorded : (
+            <ul className="space-y-ds-1">{documents.map((d) => <li key={d.id}>{d.title || d.file_name}</li>)}</ul>
+          ))}
+        </div>
+
+        {followUpCard}
+
+        {canComplete && (
+          <div className="flex justify-end">
+            <Button onClick={onComplete}>
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              {t('encounter.actions.complete')}
+            </Button>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+export default VisitSummaryCard;

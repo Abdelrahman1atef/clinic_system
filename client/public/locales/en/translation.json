@@ -132,6 +132,29 @@
     "no_tags": "No tags",
     "not_found": "Patient not found",
     "na": "N/A",
+    "age": "Age",
+    "age_sep": ", ",
+    "age_years": "{{count}} years",
+    "age_months": "{{count}} months",
+    "age_days": "{{count}} days",
+    "age_years_one": "{{count}} year",
+    "age_years_other": "{{count}} years",
+    "age_years_zero": "{{count}} years",
+    "age_years_two": "{{count}} years",
+    "age_years_few": "{{count}} years",
+    "age_years_many": "{{count}} years",
+    "age_months_one": "{{count}} month",
+    "age_months_other": "{{count}} months",
+    "age_months_zero": "{{count}} months",
+    "age_months_two": "{{count}} months",
+    "age_months_few": "{{count}} months",
+    "age_months_many": "{{count}} months",
+    "age_days_one": "{{count}} day",
+    "age_days_other": "{{count}} days",
+    "age_days_zero": "{{count}} days",
+    "age_days_two": "{{count}} days",
+    "age_days_few": "{{count}} days",
+    "age_days_many": "{{count}} days",
     "alert_allergies": "Allergies",
     "alert_chronic": "Chronic conditions",
     "alert_medications": "Current medications",
@@ -174,7 +197,15 @@
     "section_chart": "Chart",
     "section_documents": "Documents",
     "section_timeline": "Timeline",
-    "upload_document": "Upload document"
+    "upload_document": "Upload document",
+    "walk_in_checkin": {
+      "button": "Walk-in check-in",
+      "title": "Walk-in check-in",
+      "hint": "Books the patient into the provider's next free slot today and checks them in. The provider then starts the visit.",
+      "confirm": "Check in",
+      "no_slot": "This provider has no free slot today.",
+      "done": "Checked in for {{time}}. The provider can start the visit."
+    }
   },
   "appointments": {
     "title": "Appointments",
@@ -357,6 +388,7 @@
   },
   "add_patient": {
     "title": "Register New Patient",
+    "middle_name": "Second name",
     "first_name": "First Name",
     "last_name": "Last Name",
     "phone": "Phone",
@@ -376,7 +408,7 @@
     "chronic_conditions": "Chronic conditions",
     "current_medications": "Current medications",
     "tags": "Tags",
-    "list_hint": "Comma-separated",
+    "list_hint": "Pick from the list or type your own",
     "gender_unspecified": "Not specified",
     "register_and_book": "Register and book",
     "book_for_patient": "Book for this patient"
@@ -385,7 +417,8 @@
     "main": "Main",
     "administration": "Administration",
     "visits": "Visits",
-    "treatment_plans": "Treatment plans"
+    "treatment_plans": "Treatment plans",
+    "clinical_catalog": "Clinical catalogue"
   },
   "gallery": {
     "title": "Component gallery",
@@ -413,7 +446,8 @@
     "messages": "Messages",
     "segmentation": "Segmentation",
     "reports": "Reports",
-    "audit_logs": "Audit logs"
+    "audit_logs": "Audit logs",
+    "clinical_catalog": "Clinical catalogue"
   },
   "actions": {
     "read": "Read",
@@ -423,7 +457,8 @@
     "delete": "Delete",
     "refund": "Refund",
     "upload": "Upload",
-    "send": "Send"
+    "send": "Send",
+    "record_findings": "Record findings"
   },
   "audit": {
     "title": "Audit log",
@@ -773,7 +808,84 @@
       "month1": "+1 month",
       "month6": "+6 months"
     },
-    "attach_document": "Attach document"
+    "attach_document": "Attach document",
+    "findings": {
+      "title": "Clinical findings",
+      "search_label": "Search findings",
+      "search_placeholder": "Search by code or name…",
+      "add_free_text": "Add \"{{text}}\" as free text",
+      "on_this_visit": "On this visit",
+      "groups": {
+        "diagnosis": "Diagnoses",
+        "symptom": "Symptoms",
+        "sign": "Signs",
+        "chronic_condition": "Chronic conditions"
+      },
+      "kind": {
+        "all": "All",
+        "diagnosis": "Diagnosis",
+        "symptom": "Symptom",
+        "sign": "Sign",
+        "chronic_condition": "Chronic condition"
+      },
+      "certainty": {
+        "suspected": "Suspected",
+        "provisional": "Provisional",
+        "confirmed": "Confirmed"
+      },
+      "role": {
+        "primary": "Primary",
+        "secondary": "Secondary"
+      },
+      "add_to_chart": "Add to chart",
+      "added_to_chart": "Added to chart",
+      "added_to_chart_toast": "Added to the dental chart",
+      "already_on_chart": "Already on the chart — nothing added",
+      "not_on_chart": "These teeth are not on the chart: {{teeth}}",
+      "chronic_hint": "It will also be added to the patient's chronic conditions.",
+      "teeth": "Teeth",
+      "most_used": "Most used",
+      "name_en": "Name (English)",
+      "name_ar": "Name (Arabic)",
+      "role_label": "Role",
+      "certainty_label": "Certainty",
+      "dialog_add": "Add: {{kind}}",
+      "dialog_edit": "Edit: {{kind}}",
+      "no_findings": "No findings recorded on this visit yet",
+      "remove_confirm": "Remove this finding from the visit?",
+      "saving_failed": "The change could not be saved"
+    },
+    "steps": {
+      "label": "Visit steps",
+      "complaint": "Complaint",
+      "findings": "Findings",
+      "chart": "Chart",
+      "procedures": "Procedures",
+      "plan": "Plan",
+      "summary": "Summary",
+      "mark_reviewed": "Mark chart reviewed",
+      "reviewed": "Chart reviewed",
+      "undo_reviewed": "Undo"
+    },
+    "summary": {
+      "title": "Visit summary",
+      "go_to": "Go to step",
+      "not_recorded": "Not recorded",
+      "conditions_added": "Conditions added",
+      "visit_total": "Visit total",
+      "plans": "Treatment plans",
+      "documents": "Documents",
+      "follow_up": "Follow-up",
+      "follow_up_none": "No follow-up needed",
+      "warning": {
+        "no_complaint": "No chief complaint or notes recorded",
+        "no_diagnosis": "No diagnosis recorded",
+        "no_procedure": "No procedure recorded",
+        "unsaved_notes": "Unsaved notes will be saved when you complete the visit",
+        "follow_up_no_date": "Follow-up is needed but has no date",
+        "follow_up_not_booked": "Follow-up is needed but no appointment is booked"
+      }
+    }
   },
   "dental": {
     "set_status": "Set status",
@@ -849,7 +961,12 @@
       "pulp": "Root canal",
       "pontic": "Pontic",
       "bridge": "Bridge",
-      "planned": "Planned"
+      "planned": "Planned",
+      "canal": "Root canal filling",
+      "post": "Post",
+      "implant_fixture": "Implant fixture",
+      "apex_lesion": "Apical lesion",
+      "retained_root": "Retained root"
     },
     "label_mode": {
       "universal": "Universal",
@@ -1031,6 +1148,28 @@
       "hint_fdi": "11–48, or 51–85 for primary teeth",
       "hint_palmer": "Quadrant and tooth, e.g. UR6 or UL D",
       "invalid": "Not a tooth in {{notation}} numbering"
+    },
+    "chart_style": {
+      "title": "Chart style",
+      "basic": "Basic",
+      "advanced": "Advanced"
+    },
+    "picker": {
+      "open": "Pick on chart",
+      "title_single": "Pick a tooth",
+      "title_multiple": "Pick teeth",
+      "confirm": "Use selection",
+      "back": "Back",
+      "selected": "Selected teeth",
+      "none": "No teeth selected",
+      "hint_single": "Click a tooth to choose it.",
+      "hint_multiple": "Click teeth to add or remove them. Shift+click selects a range.",
+      "loading": "Loading the chart…",
+      "dentition": {
+        "permanent": "Permanent",
+        "deciduous": "Primary",
+        "mixed": "Mixed"
+      }
     }
   },
   "timeline": {
@@ -1045,7 +1184,8 @@
     "audit_export": "Record exported",
     "audit_print": "Record printed",
     "treatment_plan": "Treatment plan {{number}} - {{title}}",
-    "document": "Document uploaded: {{title}}"
+    "document": "Document uploaded: {{title}}",
+    "encounter_with_diagnoses": "Visit {{number}} — {{diagnoses}}"
   },
   "treatment_plans": {
     "title": "Treatment plans",
@@ -1292,5 +1432,47 @@
     "placeholder": "Find a patient by name, number or phone",
     "results": "Matching patients",
     "none": "No patients found"
+  },
+  "catalog": {
+    "title": "Clinical catalogue",
+    "add": "Add entry",
+    "edit": "Edit entry",
+    "code": "Code",
+    "name_en": "Name (English)",
+    "name_ar": "Name (Arabic)",
+    "synonyms": "Synonyms",
+    "synonym_add": "Add synonym",
+    "mapping": "Chart mapping",
+    "mapping_none": "No chart mapping",
+    "source": {
+      "system": "Seeded",
+      "clinic": "Clinic"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "all": "All"
+    },
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate",
+    "system_hint": "Seeded entry: the code, English name and kind are fixed.",
+    "empty": "No catalogue entries found",
+    "kind": "Kind",
+    "search": "Search the catalogue",
+    "saved": "Catalogue entry saved",
+    "synonym_remove": "Remove synonym {{name}}",
+    "total": "{{count}} entries"
+  },
+  "chip_list": {
+    "add": "Add \"{{text}}\"",
+    "remove": "Remove {{text}}"
+  },
+  "combobox": {
+    "results": "{{count}} results available",
+    "loading": "Loading…",
+    "no_results": "No results"
+  },
+  "stepbar": {
+    "completed": "Completed"
   }
 }

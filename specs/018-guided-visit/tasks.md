@@ -28,10 +28,10 @@ pass unchanged, apart from location queries for the moved follow-up card.
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline:
-  - `cd client && npm test`: green on this branch, with 017 in place.
-  - Record the current step count of the audit's typical visit (S009) and of *Treat* on tooth 14 (S010-3) in the
-    scratchpad, for T029.
+- [X] T001 Baseline:
+  - `cd client && npm test`: green on this branch, with 017 in place (merged `master` into the branch first — it was cut before 017 merged).
+  - The step counts of the audit's typical visit (S009) and of *Treat* on tooth 14 (S010-3) are taken from the audit
+    (`docs/audits/2026-09-27-step-audit.md`); the recount is the owner's manual walk (T020).
 
 ---
 
@@ -39,7 +39,7 @@ pass unchanged, apart from location queries for the moved follow-up card.
 
 **Purpose**: the kit step bar, the scroll spy, the pure step rules, the plan `encounter_id` and the locale keys.
 
-- [ ] T002 [P] Kit `client/src/components/ui/StepBar.tsx`, exported from `ui/index.ts` [R1, contracts/ui.md §1]:
+- [X] T002 [P] Kit `client/src/components/ui/StepBar.tsx`, exported from `ui/index.ts` [R1, contracts/ui.md §1]:
   - Tests in `client/src/test/ui/StepBar.test.tsx`:
     - `nav` with its label;
     - `ol` / `li`;
@@ -50,12 +50,12 @@ pass unchanged, apart from location queries for the moved follow-up card.
     - it renders mirrored under `dir="rtl"`.
   - Gallery entry in `client/src/pages/dev/Gallery.tsx` (en/ar). `gallery.test`, `design-system.test` and
     `tokens.test` stay green.
-- [ ] T003 [P] `client/src/hooks/useScrollSpy.ts` + `client/src/test/hooks/useScrollSpy.test.ts` [R2]:
+- [X] T003 [P] `client/src/hooks/useScrollSpy.ts` + `client/src/test/hooks/useScrollSpy.test.ts` [R2]:
   - With a mocked `IntersectionObserver`, it returns the top-most intersecting id.
   - It builds `rootMargin` from the offset.
   - Without `IntersectionObserver`, it returns the first id.
   - On unmount it disconnects.
-- [ ] T004 [P] `client/src/components/encounters/visitSteps.ts` + `client/src/test/components/encounters/visitSteps.test.ts` [R5, FR-005, data-model]:
+- [X] T004 [P] `client/src/components/encounters/visitSteps.ts` + `client/src/test/components/encounters/visitSteps.test.ts` [R5, FR-005, data-model]:
   - One case per rule in research R5.
   - Saved values only; drafts are ignored.
   - Cancelled procedures don't count.
@@ -64,13 +64,13 @@ pass unchanged, apart from location queries for the moved follow-up card.
   - A plan with this `encounter_id` counts, as does a procedure with `planned_procedure_id`.
   - `chart` and `plan` are dropped when `canSee` is false.
   - `summary` is done only when the visit is completed.
-- [ ] T005 [P] Plan summaries gain `encounter_id` [R5]:
+- [X] T005 [P] Plan summaries gain `encounter_id` [R5]:
   - `server/src/modules/treatment-plan/treatment-plan.service.ts` `serializeSummary` adds `encounter_id:
     plan.encounter_id`, so the list include must select it.
   - `client/src/api/treatment-plans.ts`: `PlanSummary.encounter_id: string | null`.
   - Test: `server/tests/treatment-plans/plans.test.ts` — a plan created with `encounter_id` shows it in
     `GET /patients/:id/treatment-plans` and `GET /treatment-plans`.
-- [ ] T006 [P] Locale keys (contracts/ui.md §8) in both `client/public/locales/{en,ar}/translation.json`.
+- [X] T006 [P] Locale keys (contracts/ui.md §8) in both `client/public/locales/{en,ar}/translation.json`.
   `locales.test` stays green.
 
 **Checkpoint**: the kit, the hook and the rules are tested, and the plan list carries `encounter_id`.
@@ -86,7 +86,7 @@ stays in view.
 
 ### Tests for User Story 1 (write first)
 
-- [ ] T007 [P] [US1] `client/src/test/pages/Encounter.test.tsx` [FR-001–FR-006]:
+- [X] T007 [P] [US1] `client/src/test/pages/Encounter.test.tsx` [FR-001–FR-006]:
   - **Bar**:
     - the bar is inside the sticky wrapper (`closest('.sticky')`);
     - it has six steps for a doctor with chart and plan access;
@@ -102,7 +102,7 @@ stays in view.
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] `client/src/pages/Encounter.tsx` [R2, R3, contracts/ui.md §3]:
+- [X] T008 [US1] `client/src/pages/Encounter.tsx` [R2, R3, contracts/ui.md §3]:
   - **Sections**: wrap the existing cards in `<section id="step-…" aria-labelledby className="scroll-mt-[var(--visit-header-h)]">`,
     in step order (complaint, findings, chart placeholder, procedures, plan).
   - **Header**: render `StepBar` inside the sticky wrapper. Measure the wrapper with `ResizeObserver`, which sets
@@ -127,14 +127,14 @@ with the selection kept.
 
 ### Tests for User Story 2 (write first)
 
-- [ ] T009 [P] [US2] `client/src/test/components/dental/DentalChartSection.test.tsx` [R4]:
+- [X] T009 [P] [US2] `client/src/test/components/dental/DentalChartSection.test.tsx` [R4]:
   - changing `refreshKey` calls `listTeeth` again and keeps the selected tooth;
   - `onTeethChange` receives the teeth after load and after refresh;
   - `onPlanChange` fires after `PlanTeethDialog` saves;
   - with `encounterId`, a plan newly created by `PlanTeethDialog` is sent with `encounter_id` (in
     `client/src/test/components/treatment-plans/PlanTeethDialog.test.tsx`);
   - the profile usage (no new props) is unchanged.
-- [ ] T010 [P] [US2] `client/src/test/pages/Encounter.test.tsx` [FR-007–FR-011, SC-001, SC-004]:
+- [X] T010 [P] [US2] `client/src/test/pages/Encounter.test.tsx` [FR-007–FR-011, SC-001, SC-004]:
   - **Rewrite the three chart-modal tests** (l.278, 288, 323):
     - the chart renders inline in `#step-chart`, with no dialog;
     - *Treat* on 14 opens *Add procedure* pre-filled directly;
@@ -149,7 +149,7 @@ with the selection kept.
 
 ### Implementation for User Story 2
 
-- [ ] T011 [US2] `client/src/components/dental/DentalChartSection.tsx` [R4, contracts/ui.md §4]:
+- [X] T011 [US2] `client/src/components/dental/DentalChartSection.tsx` [R4, contracts/ui.md §4]:
   - Add the optional `refreshKey`, handled by an effect that calls `refreshTeeth()` on change, skipping the first
     render.
   - Add `onTeethChange`, called after `load` and `refreshTeeth`.
@@ -157,7 +157,7 @@ with the selection kept.
   - `client/src/components/treatment-plans/PlanTeethDialog.tsx` gains an optional `encounterId`, sent on `create`,
     and `DentalChartSection` passes its `encounterId` to it.
   - T009 passes.
-- [ ] T012 [US2] `client/src/pages/Encounter.tsx` [R3, R4]:
+- [X] T012 [US2] `client/src/pages/Encounter.tsx` [R3, R4]:
   - **Chart section**:
     - Remove the chart `Modal` and the `dentalChartOpen` state.
     - Render `DentalChartSection` inline in `#step-chart`, with `allowPlan`, `onTreat` (without closing),
@@ -182,7 +182,7 @@ diagnosis recorded", and completing still works.
 
 ### Tests for User Story 3 (write first)
 
-- [ ] T013 [P] [US3] `client/src/test/components/encounters/VisitSummaryCard.test.tsx` [FR-012–FR-014]:
+- [X] T013 [P] [US3] `client/src/test/components/encounters/VisitSummaryCard.test.tsx` [FR-012–FR-014]:
   - **Recap**:
     - rows for the complaint, findings by kind, conditions added (only those with this `encounter_id`),
       procedures with the total, plans, documents and follow-up;
@@ -192,7 +192,7 @@ diagnosis recorded", and completing still works.
     - `follow_up_not_booked` uses `upcomingAppointments`;
     - there are no warnings on a completed visit.
   - ***Complete***: shown only with `canComplete`, and it calls `onComplete`.
-- [ ] T014 [P] [US3] `client/src/test/pages/Encounter.test.tsx` [FR-012–FR-014]:
+- [X] T014 [P] [US3] `client/src/test/pages/Encounter.test.tsx` [FR-012–FR-014]:
   - **Follow-up**: the follow-up card is inside `#step-summary`; the existing follow-up tests (save toast, date
     chips, *Book follow-up* saves first) pass with updated location queries.
   - ***Complete* from the summary**: it opens the same confirm and saves pending notes first (the call order is
@@ -201,11 +201,11 @@ diagnosis recorded", and completing still works.
 
 ### Implementation for User Story 3
 
-- [ ] T015 [US3] `client/src/components/encounters/FollowUpCard.tsx`: extract l.365–401 of `Encounter.tsx` unchanged
+- [X] T015 [US3] `client/src/components/encounters/FollowUpCard.tsx`: extract l.365–401 of `Encounter.tsx` unchanged
   in behaviour, with props per contracts/ui.md §6.
-- [ ] T016 [US3] `client/src/components/documents/EncounterDocumentsCard.tsx`: add the optional `onLoaded(docs)`,
+- [X] T016 [US3] `client/src/components/documents/EncounterDocumentsCard.tsx`: add the optional `onLoaded(docs)`,
   called after each list load. Its own tests stay green.
-- [ ] T017 [US3] `client/src/components/encounters/VisitSummaryCard.tsx` with the `summaryWarnings` helper [R6,
+- [X] T017 [US3] `client/src/components/encounters/VisitSummaryCard.tsx` with the `summaryWarnings` helper [R6,
   contracts/ui.md §7]:
   - **Data**: the upcoming-appointment check through `patientsApi.appointments(patientId, { take: 20 })`, re-run
     after *Book follow-up* returns.
@@ -220,22 +220,22 @@ diagnosis recorded", and completing still works.
 
 ## Phase 6: Polish & Cross-Cutting
 
-- [ ] T018 Assistant path walk (017 × 018): the steps are read-only except *Findings*. Automated coverage is T014
+- [X] T018 Assistant path walk (017 × 018): the steps are read-only except *Findings*. Automated coverage is T014
   plus 017's T019. Add any missing case to `client/src/test/pages/Encounter.test.tsx`.
-- [ ] T019 Full suites:
+- [X] T019 Full suites:
   - `cd client && npm test && npm run lint && npm run build`;
   - `cd server && npx jest --runInBand --forceExit tests/treatment-plans` (plus the whole suite once).
 - [ ] T020 Quickstart walk, `specs/018-guided-visit/quickstart.md` steps 1–10, in English and Arabic (owner,
   manual).
   - Include the step recount against T001's baseline (SC-001, SC-003).
   - Record the result in `docs/status-report.md`.
-- [ ] T021 Docs:
+- [X] T021 Docs:
   - `phases.md`: tick "Guided visit".
   - `docs/status-report.md`.
   - `specs/README.md`: mark 018 implemented.
   - `CLAUDE.md` structure: `ui/StepBar`, `hooks/useScrollSpy`, `components/encounters/{visitSteps,VisitSummaryCard,FollowUpCard}`,
     and the new `DentalChartSection` props.
-- [ ] T022 Finish per CLAUDE.md: commit, `git merge --no-ff` into `master` (after 016 and 017 are merged), and push
+- [X] T022 Finish per CLAUDE.md: commit, `git merge --no-ff` into `master` (after 016 and 017 are merged), and push
   `master` and `018-guided-visit`. **Only as the last step of an owner-started `/speckit-implement`.**
 
 ---

@@ -10,12 +10,17 @@ import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { Alert, Button, Input, Modal, Select, Textarea } from '../ui';
 import SurfacePicker from '../dental/SurfacePicker';
 import ToothNumberInput from '../dental/ToothNumberInput';
+import PickOnChartButton from '../dental/picker/PickOnChartButton';
+import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
 import { isValidToothNumber, surfacesFor } from '../dental/teeth';
 import { DENTAL_PROCEDURE_KINDS } from '../dental/work';
 
 export interface PlannedProcedureDialogProps {
   open: boolean;
   phaseId: string;
+  /** 016 US3: the patient whose chart *Pick on chart* reads. */
+  patientId?: string;
+  patientDateOfBirth?: string | null;
   item: treatmentPlansApi.PlannedProcedureView | null;
   /** Prices are locked (research R6): shown disabled with a hint. */
   pricesLocked?: boolean;
@@ -45,7 +50,7 @@ const changedItemFields = (item: treatmentPlansApi.PlannedProcedureView, input: 
 };
 
 /** T025 — add or edit a planned procedure: service picker, tooth/surfaces, kind, pricing. */
-export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = false, contentLocked = false, onClose, onSaved }: PlannedProcedureDialogProps) {
+export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOfBirth, item, pricesLocked = false, contentLocked = false, onClose, onSaved }: PlannedProcedureDialogProps) {
   const { t, i18n } = useTranslation();
   const form = useFieldErrors();
   const [labelMode] = useToothLabelMode();
@@ -54,6 +59,8 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
   const [resetKey, setResetKey] = useState(0);
   // 013 B010-1: the typed tooth is read in the chart's notation; an unreadable one blocks the save.
   const [toothInvalid, setToothInvalid] = useState(false);
+  // 016 US3: *Pick on chart* swaps the body for the tooth picker; the form state stays in `draft`.
+  const [picking, setPicking] = useState(false);
   const [services, setServices] = useState<servicesApi.Service[]>([]);
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [draft, setDraft] = useState({
@@ -66,6 +73,10 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
     servicesApi.list().then((r) => setServices(r.items)).catch(() => setServices([]));
     providersApi.list().then(setProviders).catch(() => setProviders([]));
   }, []);
+
+  useEffect(() => {
+    setPicking(false);
+  }, [open]);
 
   useEffect(() => {
     form.reset();
@@ -152,7 +163,7 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
       title={item ? t('treatment_plan.dialog.item_edit_title') : t('treatment_plan.dialog.item_new_title')}
       size="lg"
       footer={
-        <>
+        picking ? undefined : <>
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
           {!item && (
             <Button variant="secondary" disabled={saving} onClick={() => void save(true)}>{t('common.save_and_add_another')}</Button>
@@ -161,7 +172,21 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
         </>
       }
     >
-      <form id="planned-procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
+      {picking && patientId && (
+        <ToothPickerPanel
+          mode="single"
+          value={validTooth ? [toothNumber] : []}
+          patientId={patientId}
+          patientDateOfBirth={patientDateOfBirth}
+          onConfirm={([n]) => {
+            setToothInvalid(false);
+            changeTooth(String(n));
+            setPicking(false);
+          }}
+          onCancel={() => setPicking(false)}
+        />
+      )}
+      <form hidden={picking} id="planned-procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
         {pricesLocked && <Alert variant="info">{t('treatment_plan.hints.prices_locked')}</Alert>}
         <Select
@@ -174,16 +199,21 @@ export function PlannedProcedureDialog({ open, phaseId, item, pricesLocked = fal
         />
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="name" required disabled={contentLocked} label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          <ToothNumberInput
-            disabled={contentLocked}
-            label={t('treatment_plan.dialog.tooth_number')}
-            value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
-            error={form.fieldErrors.tooth_number}
-            onChange={(n, invalid) => {
-              setToothInvalid(invalid);
-              changeTooth(n == null ? '' : String(n));
-            }}
-          />
+          <div className="flex items-end gap-ds-2">
+            <div className="min-w-0 flex-1">
+              <ToothNumberInput
+                disabled={contentLocked}
+                label={t('treatment_plan.dialog.tooth_number')}
+                value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
+                error={form.fieldErrors.tooth_number}
+                onChange={(n, invalid) => {
+                  setToothInvalid(invalid);
+                  changeTooth(n == null ? '' : String(n));
+                }}
+              />
+            </div>
+            {patientId && <PickOnChartButton disabled={contentLocked} onClick={() => setPicking(true)} />}
+          </div>
           <Input
             type="number" name="estimated_price" dir="ltr" min={0} step="0.01" disabled={pricesLocked}
             label={t('encounter.procedure.unit_price')} value={draft.estimated_price} error={form.fieldErrors.estimated_price}

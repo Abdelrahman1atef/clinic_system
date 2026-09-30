@@ -15,10 +15,12 @@ export interface EncounterDocumentsCardProps {
   /** 014 P5 (S012-10): files picked with *Attach document* in the visit header — the upload dialog opens with them. */
   attachFiles?: File[] | null;
   onAttachHandled?: () => void;
+  /** 018: the visit summary lists the documents — called with the list after every load. */
+  onLoaded?: (docs: documentsApi.DocumentDto[]) => void;
 }
 
 /** Contract: contracts/ui.md § ToothDocumentsCard / EncounterDocumentsCard (US4). */
-export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus, attachFiles, onAttachHandled }: EncounterDocumentsCardProps) {
+export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus, attachFiles, onAttachHandled, onLoaded }: EncounterDocumentsCardProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const canRead = can('documents', 'read');
@@ -38,7 +40,12 @@ export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus
 
   const load = useCallback(() => {
     if (!canRead) return;
-    documentsApi.list(patientId, { encounter_id: encounterId }).then((res) => setItems(res.items));
+    documentsApi.list(patientId, { encounter_id: encounterId }).then((res) => {
+      setItems(res.items);
+      onLoaded?.(res.items);
+    });
+    // `onLoaded` is a plain callback: a new identity must not reload the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canRead, patientId, encounterId]);
 
   useEffect(() => {

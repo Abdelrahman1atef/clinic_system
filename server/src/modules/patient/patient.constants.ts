@@ -21,7 +21,7 @@ export const BLOOD_TYPE_TO_LITERAL: Record<$Enums.BloodType, BloodTypeLiteral> =
 export const PREFERRED_LANGUAGES = ['en', 'ar'] as const;
 
 export const PATIENT_CREATE_FIELDS = [
-  'branch_id', 'first_name', 'last_name', 'first_name_ar', 'last_name_ar', 'date_of_birth', 'gender', 'national_id',
+  'branch_id', 'first_name', 'middle_name', 'last_name', 'first_name_ar', 'middle_name_ar', 'last_name_ar', 'date_of_birth', 'gender', 'national_id',
   'phone', 'phone_secondary', 'whatsapp_number', 'email', 'address', 'city', 'country', 'blood_type',
   'emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relation', 'preferred_language',
   'occupation', 'referral_source', 'referred_by_patient_id', 'medical_notes', 'allergies', 'chronic_conditions',

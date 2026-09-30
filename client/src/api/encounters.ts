@@ -1,12 +1,17 @@
 import api from './client';
-import type { DentalProcedureKind } from './dental';
+import type { DentalProcedureKind, ToothConditionType, ToothStatus } from './dental';
 
 export type EncounterStatus = 'in_progress' | 'completed' | 'cancelled';
 export type DiagnosisType = 'primary' | 'secondary';
+/** 017 (spec §9 v1.10): what a visit finding records. */
+export type FindingKind = 'diagnosis' | 'symptom' | 'sign' | 'chronic_condition';
+export type DiagnosisCertainty = 'suspected' | 'provisional' | 'confirmed';
 export type DiagnosisSeverity = 'mild' | 'moderate' | 'severe';
 export type ProcedureStatus = 'completed' | 'cancelled';
 
 export const ENCOUNTER_STATUSES: EncounterStatus[] = ['in_progress', 'completed', 'cancelled'];
+export const FINDING_KINDS: FindingKind[] = ['diagnosis', 'symptom', 'sign', 'chronic_condition'];
+export const DIAGNOSIS_CERTAINTIES: DiagnosisCertainty[] = ['suspected', 'provisional', 'confirmed'];
 export const DIAGNOSIS_TYPES: DiagnosisType[] = ['primary', 'secondary'];
 export const DIAGNOSIS_SEVERITIES: DiagnosisSeverity[] = ['mild', 'moderate', 'severe'];
 export const TOOTH_SURFACES = ['M', 'O', 'D', 'B', 'L', 'I'] as const;
@@ -35,7 +40,16 @@ export interface Diagnosis {
   patient_id: string;
   name: string;
   code: string | null;
-  type: DiagnosisType;
+  name_ar: string | null;
+  kind: FindingKind;
+  /** Diagnoses only; null for the other kinds. */
+  type: DiagnosisType | null;
+  /** Diagnoses only; null for other kinds and for diagnoses recorded before v1.10. */
+  certainty: DiagnosisCertainty | null;
+  catalog_item_id: string | null;
+  /** The catalogue entry's chart mapping (drives *Add to chart*); null for free text. */
+  catalog_item: { dental_condition: ToothConditionType | null; tooth_status: ToothStatus | null } | null;
+  tooth_numbers: number[];
   severity: DiagnosisSeverity | null;
   description: string | null;
   notes: string | null;
@@ -138,9 +152,17 @@ export interface UpdateInput {
 }
 
 export interface DiagnosisInput {
-  name: string;
+  /** Required unless `catalog_item_id` is given (the server then copies code and names). */
+  name?: string;
   code?: string;
+  name_ar?: string;
+  /** Create only. */
+  kind?: FindingKind;
+  /** Create only. */
+  catalog_item_id?: string;
   type?: DiagnosisType;
+  certainty?: DiagnosisCertainty;
+  tooth_numbers?: number[];
   severity?: DiagnosisSeverity;
   description?: string;
   notes?: string;

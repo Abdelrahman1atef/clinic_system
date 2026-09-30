@@ -4,12 +4,14 @@ import { pick } from '../../shared/validation';
 import * as organizationRepository from './organization.repository';
 import { ORGANIZATION_CREATE_FIELDS, ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
 import * as permissionService from '../permission/permission.service';
+import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 
 /** Spec §6 rule 1: a new organisation is born with the six system roles and their §20 grants. */
 export const createOrganization = async (body: Record<string, unknown>) => {
   const data = pick(body, ORGANIZATION_CREATE_FIELDS) as Prisma.OrganizationCreateInput;
   const organization = await organizationRepository.create(data);
   await permissionService.provisionDefaultRoles(organization.id);
+  await clinicalCatalogService.seedOrganization(organization.id);
   return organization;
 };
 

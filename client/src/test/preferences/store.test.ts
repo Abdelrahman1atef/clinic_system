@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
 import * as usersApi from '../../api/users';
 import {
   cleanPreferences, flushPreferences, getPreference, hydratePreferences, migrateLegacyPreferences, refreshPreferences,
-  resetPreferences, setPreference,
+  resetPreferences, setPreference, usePreference,
 } from '../../preferences/store';
 
 /** 014 research R5 — FR-045…FR-047. */
@@ -22,6 +23,16 @@ describe('preferences store', () => {
     hydratePreferences({ tooth_label_mode: 'fdi', last_booking_source: 'bogus' });
     expect(getPreference('tooth_label_mode')).toBe('fdi');
     expect(getPreference('last_booking_source')).toBe('walk_in');
+  });
+
+  it('016: chart_style defaults to basic, an unknown stored value reads as basic and a change notifies subscribers', () => {
+    expect(getPreference('chart_style')).toBe('basic');
+    hydratePreferences({ chart_style: 'fancy' } as never);
+    expect(getPreference('chart_style')).toBe('basic');
+    const { result } = renderHook(() => usePreference('chart_style'));
+    expect(result.current).toBe('basic');
+    act(() => setPreference('chart_style', 'advanced'));
+    expect(result.current).toBe('advanced');
   });
 
   it('keeps only known keys with allowed values', () => {

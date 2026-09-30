@@ -1,0 +1,28 @@
+import { Request, Response } from 'express';
+import { matchedData } from 'express-validator';
+import * as catalogService from './clinical-catalog.service';
+import * as permissionService from '../permission/permission.service';
+import { successResponse, createdResponse } from '../../utils/response';
+import { currentUser } from '../../middleware/auth.middleware';
+
+const orgOf = (req: Request) => currentUser(req).organization_id;
+
+export const searchCatalog = async (req: Request, res: Response) => {
+  const query = matchedData(req, { locations: ['query'] }) as catalogService.SearchQuery;
+  // Inactive entries are for the admin page: only `clinical_catalog:write` holders may ask for them.
+  const held = (await permissionService.effectivePermissions(currentUser(req).id)) ?? [];
+  const canManage = held.some((p) => p.resource === 'clinical_catalog' && p.action === 'write');
+  return successResponse(res, await catalogService.search(orgOf(req), query, canManage));
+};
+
+export const createCatalogItem = async (req: Request, res: Response) =>
+  createdResponse(res, await catalogService.createItem(req.body, orgOf(req)), 'messages.catalog_item_added');
+
+export const updateCatalogItem = async (req: Request, res: Response) =>
+  successResponse(res, await catalogService.updateItem(req.params.id as string, req.body, orgOf(req)), 'messages.catalog_item_updated');
+
+export const deactivateCatalogItem = async (req: Request, res: Response) =>
+  successResponse(res, await catalogService.setActive(req.params.id as string, false, orgOf(req)), 'messages.catalog_item_updated');
+
+export const activateCatalogItem = async (req: Request, res: Response) =>
+  successResponse(res, await catalogService.setActive(req.params.id as string, true, orgOf(req)), 'messages.catalog_item_updated');

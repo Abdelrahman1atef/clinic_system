@@ -29,3 +29,6 @@ export { FilePicker, type FilePickerProps } from './FilePicker';
 export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } from './SegmentedControl';
 export { Chip, type ChipProps } from './Chip';
 export { FileTrigger, type FileTriggerProps } from './FileTrigger';
+export { Combobox, type ComboboxProps } from './Combobox';
+export { ChipListInput, type ChipListInputProps } from './ChipListInput';
+export { StepBar, type StepBarProps, type StepBarStep } from './StepBar';

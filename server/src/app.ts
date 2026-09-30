@@ -15,6 +15,7 @@ import patientRoutes from './modules/patient/patient.routes';
 import permissionRoutes from './modules/permission/permission.routes';
 import auditRoutes from './modules/audit/audit.routes';
 import roomRoutes, { branchRoomRoutes } from './modules/room/room.routes';
+import clinicalCatalogRoutes from './modules/clinical-catalog/clinical-catalog.routes';
 import workingHoursRoutes, { branchWorkingHoursRoutes } from './modules/working-hours/working-hours.routes';
 import holidayRoutes, { branchHolidayRoutes } from './modules/holiday/holiday.routes';
 import appointmentRoutes from './modules/appointment/appointment.routes';
@@ -72,6 +73,7 @@ app.use('/api/v1/treatment-plans', planRoutes);
 app.use('/api/v1/treatment-phases', phaseRoutes);
 app.use('/api/v1/planned-procedures', plannedProcedureRoutes);
 app.use('/api/v1/documents', documentRoutes);
+app.use('/api/v1/clinical-catalog', clinicalCatalogRoutes);
 
 // Unknown routes and errors always answer with the standard envelope
 app.use(notFoundHandler);

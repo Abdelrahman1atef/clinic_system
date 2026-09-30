@@ -25,6 +25,7 @@ export const PREFERENCE_VALUES = {
   last_booking_source: Object.values($Enums.AppointmentSource) as readonly string[],
   tooth_label_mode: ['universal', 'fdi', 'palmer'],
   chart_work_view: ['existing', 'planned', 'both'],
+  chart_style: ['basic', 'advanced'],
   time_format: ['12h', '24h'],
 } as const satisfies Record<string, readonly string[]>;
 

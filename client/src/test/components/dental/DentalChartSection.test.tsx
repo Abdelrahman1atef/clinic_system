@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -23,7 +24,7 @@ vi.mock('../../../api/documents', async (importOriginal) => {
 });
 vi.mock('../../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/treatment-plans')>();
-  return { ...actual, listForPatient: vi.fn(), get: vi.fn() };
+  return { ...actual, listForPatient: vi.fn(), get: vi.fn(), create: vi.fn(), addPhase: vi.fn(), addItemsForTeeth: vi.fn() };
 });
 vi.mock('../../../api/services', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/services')>();
@@ -49,7 +50,7 @@ const renderSection = async (teeth: dentalApi.Tooth[], user = writer) => {
     vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
   }
   renderPage(<ToastProvider><DentalChartSection patientId="p1" encounterId="e1" /></ToastProvider>, { user });
-  await screen.findByTestId('odontogram');
+  await screen.findByTestId((user as { preferences?: { chart_style?: string } }).preferences?.chart_style === 'advanced' ? 'anatomical-chart' : 'odontogram');
 };
 
 describe('<DentalChartSection> — amendment A', () => {
@@ -444,5 +445,124 @@ describe('<DentalChartSection> — 015 US3', () => {
     await waitFor(() => expect(documentsApi.toothCounts).toHaveBeenCalledTimes(1));
     await user.click(screen.getByText('bump-documents'));
     await waitFor(() => expect(documentsApi.toothCounts).toHaveBeenCalledTimes(2));
+  });
+});
+
+const advanced = { ...writer, preferences: { chart_style: 'advanced' } };
+
+describe('<DentalChartSection> — 016 chart style', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(dentalApi.getChart).mockReset();
+    vi.mocked(dentalApi.listTeeth).mockReset();
+  });
+
+  it('shows Basic by default and switches to Advanced through the preference (FR-001, FR-002, FR-027)', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth());
+    const style = screen.getByRole('radiogroup', { name: 'Chart style' });
+    expect(within(style).getByRole('radio', { name: 'Basic' })).toBeChecked();
+    expect(screen.queryByTestId('anatomical-chart')).not.toBeInTheDocument();
+
+    await user.click(within(style).getByRole('radio', { name: 'Advanced' }));
+    expect(getPreference('chart_style')).toBe('advanced');
+    expect(await screen.findByTestId('anatomical-chart')).toBeInTheDocument();
+    expect(screen.queryByTestId('odontogram')).not.toBeInTheDocument();
+    await flushPreferences();
+    expect(usersApi.updateMyPreferences).toHaveBeenLastCalledWith({ chart_style: 'advanced' });
+  });
+
+  it('renders Advanced directly when the account says so', async () => {
+    await renderSection(adultTeeth(), advanced);
+    expect(screen.getByRole('radio', { name: 'Advanced' })).toBeChecked();
+  });
+
+  it('selects, multi-selects, filters and keeps the selection after a save on Advanced (FR-015)', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth(), advanced);
+    await user.click(toothButton(3));
+    expect(pressedTeeth()).toEqual([3]);
+    await user.keyboard('{Control>}');
+    await user.click(toothButton(14));
+    await user.click(toothButton(20));
+    await user.keyboard('{/Control}');
+    const card = screen.getByTestId('selection-card');
+    expect(within(card).getByRole('button', { name: 'Add condition to selected' })).toBeInTheDocument();
+    expect(within(card).getByLabelText('Set status')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Upper' }));
+    expect(pressedTeeth()).toHaveLength(16);
+
+    toothButton(30).focus();
+    await user.keyboard('{Enter}');
+    expect(pressedTeeth()).toEqual([30]);
+  });
+
+  it('pre-fills Add condition with the surface clicked on the top view, and drops it when the selection moves (FR-016)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    await renderSection(adultTeeth(), advanced);
+    // Universal 19 is FDI 36 — a molar, so its surfaces are M, D, B, L and O.
+    await user.click(document.querySelector('g[data-tooth-number="19"] [data-cross-surface="D"]')!);
+    expect(pressedTeeth()).toEqual([19]);
+    await user.click(await screen.findByRole('button', { name: 'Add condition' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.querySelector('[data-surface="D"]')).toHaveAttribute('aria-pressed', 'true');
+  });
+  // ---- 018 (guided visit, research R4): refreshKey / onTeethChange / onPlanChange ---------------------------------
+  it('reloads the teeth in place when refreshKey changes, keeping the selection, and reports the teeth (018)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(dentalApi.getChart).mockResolvedValue(CHART);
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(adultTeeth());
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    const onTeethChange = vi.fn();
+    const Host = () => {
+      const [key, setKey] = useState(0);
+      return (
+        <>
+          <button onClick={() => setKey((k) => k + 1)}>bump</button>
+          <DentalChartSection patientId="p1" encounterId="e1" refreshKey={key} onTeethChange={onTeethChange} />
+        </>
+      );
+    };
+    renderPage(<ToastProvider><Host /></ToastProvider>, { user: writer });
+    await screen.findByTestId('odontogram');
+    await waitFor(() => expect(onTeethChange).toHaveBeenCalledTimes(1));
+    expect(onTeethChange.mock.calls[0][0]).toHaveLength(32);
+    await user.click(toothButton(14));
+    expect(pressedTeeth()).toEqual([14]);
+
+    const withCaries = adultTeeth({ 14: { conditions: [conditionFor({ id: 'c9', condition: 'caries', encounter_id: 'e1' })] } });
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(withCaries);
+    await user.click(screen.getByRole('button', { name: 'bump' }));
+    await waitFor(() => expect(dentalApi.listTeeth).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onTeethChange).toHaveBeenCalledTimes(2));
+    expect(onTeethChange.mock.calls[1][0].find((t: dentalApi.Tooth) => t.tooth_number === 14).conditions).toHaveLength(1);
+    expect(pressedTeeth()).toEqual([14]);
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
+  it('calls onPlanChange after planning a tooth, and a plan it creates carries the visit (018)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(dentalApi.getChart).mockResolvedValue(CHART);
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(adultTeeth());
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(treatmentPlansApi.create).mockReset().mockResolvedValue({ id: 'newplan' } as treatmentPlansApi.PlanDetail);
+    vi.mocked(treatmentPlansApi.addPhase).mockReset().mockResolvedValue({ id: 'newphase' } as treatmentPlansApi.TreatmentPhase);
+    vi.mocked(treatmentPlansApi.addItemsForTeeth).mockReset().mockResolvedValue({} as treatmentPlansApi.PlanDetail);
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [{ id: 's1', name: 'Fissure sealant', duration: 20, price: '60.00', status: 'active', dental_kind: 'sealant' }] });
+    const onPlanChange = vi.fn();
+    const planningUser = { ...writer, permissions: [...writer.permissions, 'treatment_plans:write'] };
+    renderPage(<ToastProvider><DentalChartSection patientId="p1" encounterId="e1" allowPlan onPlanChange={onPlanChange} /></ToastProvider>, { user: planningUser });
+    await screen.findByTestId('odontogram');
+    await user.click(toothButton(14));
+    await user.click(await screen.findByRole('button', { name: 'Plan procedure' }));
+    await user.type(await screen.findByLabelText(/New plan title/), 'From the chart');
+    await user.type(screen.getByLabelText(/New phase name/), 'Phase 1');
+    await user.selectOptions(screen.getByLabelText(/Service/), 's1');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(onPlanChange).toHaveBeenCalledTimes(1));
+    expect(treatmentPlansApi.create).toHaveBeenCalledWith({ patient_id: 'p1', title: 'From the chart', encounter_id: 'e1' });
   });
 });

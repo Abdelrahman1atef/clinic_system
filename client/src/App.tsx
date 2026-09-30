@@ -15,6 +15,7 @@ import EditPatient from './pages/EditPatient';
 import PatientProfile from './pages/PatientProfile';
 import AdminRoles from './pages/AdminRoles';
 import AdminAuditLog from './pages/AdminAuditLog';
+import AdminClinicalCatalog from './pages/AdminClinicalCatalog';
 import AdminBranchSettings from './pages/AdminBranchSettings';
 import Appointments from './pages/Appointments';
 import Waitlist from './pages/Waitlist';
@@ -64,6 +65,7 @@ export function AppRoutes() {
         <Route path="admin/users" element={<RequirePermission permission="users:read"><AdminUsers /></RequirePermission>} />
         <Route path="admin/roles" element={<RequirePermission permission="roles:read"><AdminRoles /></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><AdminOrg /></RequirePermission>} />
+        <Route path="admin/clinical-catalog" element={<RequirePermission permission="clinical_catalog:read"><AdminClinicalCatalog /></RequirePermission>} />
         <Route path="admin/audit-logs" element={<RequirePermission permission="audit_logs:read"><AdminAuditLog /></RequirePermission>} />
         <Route path="admin/branch" element={<RequirePermission permission="branches:read"><AdminBranchSettings /></RequirePermission>} />
         {/* Developer-only component gallery (not linked from navigation). */}

@@ -45,7 +45,7 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
       .post('/api/v1/patients')
       .set(bearer(token))
       .set('Accept-Language', 'ar')
-      .send({ branch_id: ctx.branchId, first_name: 'X', last_name: 'Y' });
+      .send({ branch_id: ctx.branchId, first_name: 'X', last_name: 'Y', date_of_birth: '1990-01-01', gender: 'male' });
     expect(res.status).toBe(400);
     expect(res.body.message).toBe(msg('errors.validation_error', 'ar'));
     expect(res.body.error).toEqual([{ field: 'phone', message: msgWith('validation.required', { field: field('phone', 'ar') }, 'ar') }]);
@@ -122,7 +122,7 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     expect(found.body.data.map((p: { id: string }) => p.id)).toContain(patientId);
 
     const minor = await request(app).post('/api/v1/patients').set(bearer(token)).send({
-      branch_id: ctx.branchId, first_name: 'Kid', last_name: 'Young', phone: '+966500000900', date_of_birth: '2020-01-01',
+      branch_id: ctx.branchId, first_name: 'Kid', last_name: 'Young', phone: '+966500000900', date_of_birth: '2020-01-01', gender: 'male',
       emergency_contact_name: 'Parent', emergency_contact_phone: '+966500000901',
     });
     expect(minor.status).toBe(201);
@@ -131,10 +131,17 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     expect((noContact.body.error as { field: string }[]).map((e) => e.field)).toEqual(['emergency_contact_name']);
   });
 
-  it('stores no gender when none is chosen (013 B001-2)', async () => {
-    const res = await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'No', last_name: 'Gender', phone: '+966500000910' });
-    expect(res.status).toBe(201);
-    expect(res.body.data.gender).toBeNull();
+  it('requires a gender to register a patient, and never lets an update blank it (MVP v1.14)', async () => {
+    const base = { branch_id: ctx.branchId, first_name: 'No', last_name: 'Gender', phone: '+966500000910', date_of_birth: '1990-01-01' };
+    const missing = await request(app).post('/api/v1/patients').set(bearer(token)).send(base);
+    expect(missing.status).toBe(400);
+    expect((missing.body.error as { field: string }[]).map((e) => e.field)).toEqual(['gender']);
+    const created = await request(app).post('/api/v1/patients').set(bearer(token)).send({ ...base, gender: 'female' });
+    expect(created.status).toBe(201);
+    const blank = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ gender: null });
+    expect(blank.status).toBe(400);
+    const untouched = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ city: 'Riyadh' });
+    expect(untouched.status).toBe(200);
   });
 
   it('soft-deletes the patient', async () => {
@@ -161,5 +168,27 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     expect(res.body.status).toBe('success');
     expect(res.body.data.status).toBe('ok');
     expect(typeof res.body.data.timestamp).toBe('string');
+  });
+
+  it('requires the date of birth to register a patient, and never lets an update blank it', async () => {
+    const missing = await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'No', last_name: 'Dob', phone: '+966500000920' });
+    expect(missing.status).toBe(400);
+    expect((missing.body.error as { field: string }[]).map((e) => e.field)).toContain('date_of_birth');
+    const created = await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'Has', last_name: 'Dob', phone: '+966500000921', date_of_birth: '1990-01-01', gender: 'male' });
+    expect(created.status).toBe(201);
+    const blank = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ date_of_birth: null });
+    expect(blank.status).toBe(400);
+    const untouched = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ city: 'Riyadh' });
+    expect(untouched.status).toBe(200);
+  });
+
+  it('keeps an optional second name, in both languages', async () => {
+    const created = await request(app).post('/api/v1/patients').set(bearer(token)).send({
+      branch_id: ctx.branchId, first_name: 'Omar', middle_name: 'Khaled', last_name: 'Nasser', middle_name_ar: 'خالد', phone: '+966500000930', date_of_birth: '1985-03-04', gender: 'male',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({ middle_name: 'Khaled', middle_name_ar: 'خالد' });
+    const updated = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ middle_name: 'Khalid' });
+    expect(updated.body.data.middle_name).toBe('Khalid');
   });
 });
