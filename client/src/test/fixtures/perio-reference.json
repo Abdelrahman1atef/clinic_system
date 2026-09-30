@@ -1,0 +1,122 @@
+{
+  "exam_a": [
+    {
+      "tooth_number": 3, "skipped": false, "mobility": 1, "furcation": { "b": 1, "m": null, "d": 0 },
+      "sites": {
+        "mb": { "probing_depth": 4, "gingival_margin": 1, "bleeding": true, "suppuration": false },
+        "b": { "probing_depth": 3, "gingival_margin": 0, "bleeding": false, "suppuration": false },
+        "db": { "probing_depth": 5, "gingival_margin": 1, "bleeding": true, "suppuration": false },
+        "ml": { "probing_depth": 6, "gingival_margin": 2, "bleeding": true, "suppuration": true },
+        "l": { "probing_depth": 3, "gingival_margin": null, "bleeding": false, "suppuration": false },
+        "dl": { "probing_depth": 4, "gingival_margin": 1, "bleeding": false, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 8, "skipped": false, "mobility": 0, "furcation": {},
+      "sites": {
+        "mb": { "probing_depth": 2, "gingival_margin": 0, "bleeding": false, "suppuration": false },
+        "b": { "probing_depth": 2, "gingival_margin": -1, "bleeding": false, "suppuration": false },
+        "db": { "probing_depth": 3, "gingival_margin": 0, "bleeding": false, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 9, "skipped": true, "mobility": 3, "furcation": {},
+      "sites": {
+        "mb": { "probing_depth": 9, "gingival_margin": 0, "bleeding": true, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 19, "skipped": false, "mobility": null, "furcation": { "b": null, "l": 2 },
+      "sites": {
+        "mb": { "probing_depth": 12, "gingival_margin": 0, "bleeding": true, "suppuration": false },
+        "b": { "probing_depth": 4, "gingival_margin": 2, "bleeding": false, "suppuration": false },
+        "db": { "probing_depth": null, "gingival_margin": 1, "bleeding": false, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 25, "skipped": false, "mobility": null, "furcation": {},
+      "sites": {
+        "b": { "probing_depth": 1, "gingival_margin": -2, "bleeding": false, "suppuration": false }
+      }
+    }
+  ],
+  "exam_b": [
+    {
+      "tooth_number": 3, "skipped": false, "mobility": 1, "furcation": { "b": 1, "m": null, "d": 0 },
+      "sites": {
+        "mb": { "probing_depth": 3, "gingival_margin": 1, "bleeding": false, "suppuration": false },
+        "b": { "probing_depth": 3, "gingival_margin": 0, "bleeding": false, "suppuration": false },
+        "db": { "probing_depth": 2, "gingival_margin": 1, "bleeding": false, "suppuration": false },
+        "ml": { "probing_depth": 6, "gingival_margin": 2, "bleeding": true, "suppuration": false },
+        "l": { "probing_depth": 5, "gingival_margin": null, "bleeding": false, "suppuration": false },
+        "dl": { "probing_depth": 4, "gingival_margin": 1, "bleeding": false, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 8, "skipped": false, "mobility": 0, "furcation": {},
+      "sites": {
+        "mb": { "probing_depth": 2, "gingival_margin": 0, "bleeding": false, "suppuration": false },
+        "b": { "probing_depth": 4, "gingival_margin": -1, "bleeding": true, "suppuration": false },
+        "db": { "probing_depth": 3, "gingival_margin": 0, "bleeding": false, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 9, "skipped": false, "mobility": 0, "furcation": {},
+      "sites": {
+        "mb": { "probing_depth": 3, "gingival_margin": 0, "bleeding": false, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 19, "skipped": false, "mobility": null, "furcation": { "b": null, "l": 2 },
+      "sites": {
+        "mb": { "probing_depth": 10, "gingival_margin": 0, "bleeding": true, "suppuration": false },
+        "b": { "probing_depth": 4, "gingival_margin": 2, "bleeding": false, "suppuration": false },
+        "db": { "probing_depth": 3, "gingival_margin": 1, "bleeding": false, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 25, "skipped": false, "mobility": null, "furcation": {},
+      "sites": {
+        "b": { "probing_depth": 1, "gingival_margin": -2, "bleeding": false, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 30, "skipped": false, "mobility": 2, "furcation": {},
+      "sites": {
+        "mb": { "probing_depth": 5, "gingival_margin": 0, "bleeding": true, "suppuration": true }
+      }
+    }
+  ],
+  "summary_a": {
+    "bop_pct": 33.3, "mean_pd": 4.1, "mean_cal": 4.5, "sites_ge4": 6, "sites_ge6": 2,
+    "mobile_teeth": 1, "furcation_teeth": 2, "measured_teeth": 4, "measured_sites": 12
+  },
+  "summary_b": {
+    "bop_pct": 26.7, "mean_pd": 3.9, "mean_cal": 4.1, "sites_ge4": 7, "sites_ge6": 2,
+    "mobile_teeth": 2, "furcation_teeth": 2, "measured_teeth": 6, "measured_sites": 15
+  },
+  "summary_empty": {
+    "bop_pct": null, "mean_pd": null, "mean_cal": null, "sites_ge4": 0, "sites_ge6": 0,
+    "mobile_teeth": 0, "furcation_teeth": 0, "measured_teeth": 0, "measured_sites": 0
+  },
+  "compare": {
+    "changes": [
+      { "tooth_number": 3, "site": "mb", "pd_a": 4, "pd_b": 3, "delta_pd": -1, "cal_a": 5, "cal_b": 4, "delta_cal": -1, "flag": null },
+      { "tooth_number": 3, "site": "b", "pd_a": 3, "pd_b": 3, "delta_pd": 0, "cal_a": 3, "cal_b": 3, "delta_cal": 0, "flag": null },
+      { "tooth_number": 3, "site": "db", "pd_a": 5, "pd_b": 2, "delta_pd": -3, "cal_a": 6, "cal_b": 3, "delta_cal": -3, "flag": "better" },
+      { "tooth_number": 3, "site": "ml", "pd_a": 6, "pd_b": 6, "delta_pd": 0, "cal_a": 8, "cal_b": 8, "delta_cal": 0, "flag": null },
+      { "tooth_number": 3, "site": "l", "pd_a": 3, "pd_b": 5, "delta_pd": 2, "cal_a": null, "cal_b": null, "delta_cal": null, "flag": "worse" },
+      { "tooth_number": 3, "site": "dl", "pd_a": 4, "pd_b": 4, "delta_pd": 0, "cal_a": 5, "cal_b": 5, "delta_cal": 0, "flag": null },
+      { "tooth_number": 8, "site": "mb", "pd_a": 2, "pd_b": 2, "delta_pd": 0, "cal_a": 2, "cal_b": 2, "delta_cal": 0, "flag": null },
+      { "tooth_number": 8, "site": "b", "pd_a": 2, "pd_b": 4, "delta_pd": 2, "cal_a": 1, "cal_b": 3, "delta_cal": 2, "flag": "worse" },
+      { "tooth_number": 8, "site": "db", "pd_a": 3, "pd_b": 3, "delta_pd": 0, "cal_a": 3, "cal_b": 3, "delta_cal": 0, "flag": null },
+      { "tooth_number": 19, "site": "mb", "pd_a": 12, "pd_b": 10, "delta_pd": -2, "cal_a": 12, "cal_b": 10, "delta_cal": -2, "flag": "better" },
+      { "tooth_number": 19, "site": "b", "pd_a": 4, "pd_b": 4, "delta_pd": 0, "cal_a": 6, "cal_b": 6, "delta_cal": 0, "flag": null },
+      { "tooth_number": 25, "site": "b", "pd_a": 1, "pd_b": 1, "delta_pd": 0, "cal_a": -1, "cal_b": -1, "delta_cal": 0, "flag": null }
+    ],
+    "summary_delta": {
+      "bop_pct": -6.6, "mean_pd": -0.2, "mean_cal": -0.4, "sites_ge4": 1, "sites_ge6": 0,
+      "mobile_teeth": 1, "furcation_teeth": 0, "measured_teeth": 2, "measured_sites": 3
+    }
+  }
+}

@@ -82,7 +82,7 @@ API, metrics and locale keys.
     - CAL only when both values exist;
     - `summarize` and `compareExams` equal the fixture;
     - `PROBING_ORDER` is the full 4-pass path, with sites in the direction of travel.
-- [ ] T005 [P] Client mirror `client/src/components/perio/metrics.ts` and `client/src/test/components/perio/metrics.test.ts`:
+- [X] T005 [P] Client mirror `client/src/components/perio/metrics.ts` and `client/src/test/components/perio/metrics.test.ts`:
   - copy the fixture to `client/src/test/fixtures/perio-reference.json`;
   - assert identical `summarize` / `compareExams` / `PROBING_ORDER` / `furcationEntrances` results.
 - [X] T006 Module skeleton `server/src/modules/perio/`:
@@ -98,7 +98,7 @@ API, metrics and locale keys.
   - Server locale keys from contracts/ui.md §7.
   - Register the 8 routes in `auth-matrix.test.ts` and `rbac/matrix.test.ts`: reopen for owner and admin only; the
     rest for owner, admin, doctor and assistant.
-- [ ] T007 [P] Client `client/src/api/perio.ts`: types and helpers per data-model.md. Add every client key of
+- [X] T007 [P] Client `client/src/api/perio.ts`: types and helpers per data-model.md. Add every client key of
   contracts/ui.md §7 to both locales; `locales.test` stays green.
 
 **Checkpoint**: migration applied with grants backfilled, the rules match on both sides, and the routes are mounted
@@ -138,7 +138,7 @@ missing teeth and saves every value.
   - a completed exam gets 409 `errors.perio_exam_not_editable`;
   - a stale `expected_updated_at` still saves and returns `overwritten: true`;
   - one audit entry `update perio_tooth_reading` with a site-level diff.
-- [ ] T010 [P] [US1] `client/src/test/components/perio/PerioEntryGrid.test.tsx` [FR-007, FR-008, SC-001, R6]:
+- [X] T010 [P] [US1] `client/src/test/components/perio/PerioEntryGrid.test.tsx` [FR-007, FR-008, SC-001, R6]:
   - Structure: `role="grid"`, `dir="ltr"`, and the cell aria labels.
   - Depth entry:
     - digits fill and advance along `PROBING_ORDER`, including across the midline and from buccal to palatal;
@@ -182,8 +182,8 @@ missing teeth and saves every value.
     - records the audit through `auditService.record` after commit.
 
   T008 and T009 pass.
-- [ ] T012 [US1] `client/src/components/perio/PerioEntryGrid.tsx` [contracts/ui.md §1]: T010 passes.
-- [ ] T013 [US1] Pages and entry points:
+- [X] T012 [US1] `client/src/components/perio/PerioEntryGrid.tsx` [contracts/ui.md §1]: T010 passes.
+- [X] T013 [US1] Pages and entry points:
   - **`client/src/pages/PerioExam.tsx`**: a lazy route `/patients/:patientId/perio/:examId` in `client/src/App.tsx`
     behind `RequirePermission perio_chart:read`. For now it holds the header, the draft edit form and the grid.
   - **`client/src/components/perio/PatientPerioSection.tsx`**: the exam list and *New exam*.
@@ -206,25 +206,25 @@ are as expected.
 
 ### Tests for User Story 2 (write first)
 
-- [ ] T014 [P] [US2] `client/src/test/components/perio/PerioGraph.test.tsx` [FR-009, R7]:
+- [X] T014 [P] [US2] `client/src/test/components/perio/PerioGraph.test.tsx` [FR-009, R7]:
   - four rows, `dir="ltr"`, and 16 columns in `columnOf` order;
   - per tooth, `data-line="cej"`, `"gm"` and `"pocket"` pass through three sites per side;
   - `data-deep-site` appears only where depth ≥ 5;
   - `data-bop` / `data-sup` dots, `data-furcation` with its grade, and `data-mobility`;
   - skipped teeth are faded;
   - a positive margin moves the gum line toward the root on both the upper and the lower rows.
-- [ ] T015 [P] [US2] `client/src/test/components/perio/PerioSummary.test.tsx` [FR-010, SC-003]: the figures from
+- [X] T015 [P] [US2] `client/src/test/components/perio/PerioSummary.test.tsx` [FR-010, SC-003]: the figures from
   the fixture, and the *live* label on drafts.
 
 ### Implementation for User Story 2
 
-- [ ] T016 [US2] `client/src/components/perio/PerioGraph.tsx`:
+- [X] T016 [US2] `client/src/components/perio/PerioGraph.tsx`:
   - imports `SIDE_TEMPLATE_OF` / `SIDE_TEMPLATES` from `components/dental/anatomical/toothSideShapes` (016) and
     `columnOf` from `components/dental/teeth.ts`;
   - `TYPICAL_LENGTH_MM` constant table per template, with its source noted in a comment.
 
   T014 passes.
-- [ ] T017 [US2] `client/src/components/perio/PerioSummary.tsx` (kit `StatsGrid` / `StatCard`). Wire the graph and
+- [X] T017 [US2] `client/src/components/perio/PerioSummary.tsx` (kit `StatsGrid` / `StatCard`). Wire the graph and
   summary into `PerioExam.tsx`. T015 passes.
 
 **Checkpoint**: quickstart step 4 passes. US1 and US2 together are the MVP.
@@ -257,7 +257,7 @@ deltas.
   - only completed exams appear in the timeline, with their params;
   - the timeline is hidden without `perio_chart:read`;
   - the registry audits create, update, complete, reopen and delete.
-- [ ] T020 [P] [US3] Client [FR-014, FR-015, FR-016, SC-004]:
+- [X] T020 [P] [US3] Client [FR-014, FR-015, FR-016, SC-004]:
   - **`client/src/test/pages/PerioExam.test.tsx`**:
     - *Complete* with a confirm (write, draft);
     - *Reopen* only with `perio_chart:reopen` on a completed exam;
@@ -278,7 +278,7 @@ deltas.
   - the client timeline string `timeline.perio_exam`, with a link from `PatientProfile.tsx`.
 
   T018 and T019 pass.
-- [ ] T022 [US3] Client:
+- [X] T022 [US3] Client:
   - lifecycle actions in `PerioExam.tsx`;
   - `client/src/pages/PerioCompare.tsx`, a lazy route `/patients/:patientId/perio/compare` using `compareExams`;
   - the previous completed exam passed as `previous` to the grid;
@@ -297,7 +297,7 @@ deltas.
 
 ## Phase 6: Polish & Cross-Cutting
 
-- [ ] T023 Full suites [FR-017, SC-006]:
+- [ ] T023 Full suites [FR-017, SC-006] (client half done 2026-09-30: 97 files / 924 tests, lint, build with lazy perio chunks; server half pending):
   - `cd server && npx jest --runInBand --forceExit` (the whole suite);
   - `cd client && npm test && npm run lint && npm run build`.
 
@@ -310,7 +310,7 @@ deltas.
   round-trip takes under 1 s. Record the numbers in the status report.
 - [ ] T026 Quickstart walk `specs/019-periodontal-charting/quickstart.md`, steps 1–9, in English and Arabic (owner,
   manual). Record it in `docs/status-report.md`.
-- [ ] T027 Docs:
+- [X] T027 Docs:
   - `phases.md`: tick "Periodontal charting".
   - `docs/status-report.md`.
   - `specs/README.md`: mark 019 implemented.

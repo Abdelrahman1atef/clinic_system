@@ -108,6 +108,12 @@ server/src/
                                      #   treatment-plan.timeline.ts: patient-timeline source) — plans, phases, planned procedures, amend, bulk tooth planning
                                      # document (+ document.timeline.ts: patient-timeline source, document.upload.ts: multer middleware) — upload,
                                      #   list/detail/download, update, archive/restore (012); two routers: documentRoutes, patientDocumentRoutes
+                                     # perio (019: periodontal charting — patientPerioRoutes /patients/:id/perio-exams + perioRoutes /perio-exams; exam draft -> completed -> draft,
+                                     #   reopen = perio_chart:reopen (Owner/Admin); 32 tooth readings are created with the exam (missing teeth skipped, implants flagged via
+                                     #   dental.service.toothStatusesByNumber); PUT /perio-exams/:id/teeth/:n saves one tooth with its sites (last write wins, "overwritten" flag);
+                                     #   completion fixes the summary; perio.timeline.ts = patient-timeline source)
+  shared/perio.ts                    # 019: SPEC §10 periodontal rules as pure functions — furcationEntrances, attachmentLevel, summarize (P6), compareExams (P9),
+                                     # PROBING_ORDER (192 steps); mirrored line by line in client/src/components/perio/metrics.ts, both tested against tests/fixtures/perio-reference.json
   shared/arabic.ts                   # 017: foldSearchText (alef forms, ta marbuta, diacritics, digits) — the catalogue's search_text; mirrored in client/src/utils/arabic.ts
   shared/{errors,guards,validation,queue,mailer,time,cache,sequence}.ts   # AppError factories, denyAll, validator chains, BullMQ, mailer, HH:mm/date helpers,
                                      # Redis read-through cache, nextSequence (per-org counters — patient/encounter numbering)
@@ -120,9 +126,9 @@ server/src/
   shared/phone.ts                    # 013: canonicalPhone(raw, country) → E.164 with the branch country's dialling code (SA/AE/KW/QA/BH/OM/EG/JO),
                                      # phoneSearchNeedle (≥ 6 digits); the SQL twin canonical_phone() lives in the phone_normalized migration (parity-tested)
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
-server/prisma/schema.prisma          # 29 models (snake_case plural via @@map) + 35 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
+server/prisma/schema.prisma          # 32 models (snake_case plural via @@map) + 37 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
-                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, etc.)
+                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, perio_charting — 019: exam/tooth/site tables + perio_chart permission data step, etc.)
 server/scripts/{seed.ts,copy-locales.cjs}
 client/scripts/extract-side-teeth.mjs # 016: one-off generator of anatomical/toothSideShapes.ts (not shipped; `--src <dir>` for local SVGs)
 server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay, permission arrays + per-role document
@@ -142,7 +148,7 @@ client/src/
                                      # setPreference (coalesced PATCH, failures keep the value), one-time migration of the old per-browser keys
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
-  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents,clinical-catalog}.ts   # endpoint helpers — pages never import axios;
+  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents,clinical-catalog,perio}.ts   # endpoint helpers — pages never import axios;
                                      # documents.ts: FormData upload with progress, fetchFile (blob, for preview/download)
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
@@ -196,6 +202,10 @@ client/src/
                                      #   preview via object URL, TIFF/DICOM download-only, Edit/Archive/Restore), DocumentEditDialog,
                                      # PatientDocumentsSection (profile), EncounterDocumentsCard, ToothDocumentsCard (dental chart, one tooth selected),
                                      # documents-refresh.ts + DocumentsRefresh.tsx (013: one documents-changed signal for every view of a patient)
+  components/perio/                  # 019 (MVP v1.12): metrics.ts (mirror of server shared/perio.ts), layout.ts (ARCH_TEETH, screenSites, TYPICAL_LENGTH_MM),
+                                     #   PerioEntryGrid (role=grid of divs, dir=ltr, roving tabindex, event.code keys, probing-order entry, per-tooth save queue with Retry),
+                                     #   PerioGraph (SVG on 016 side art, mm scale), PerioSummary (StatCards, live label), PatientPerioSection (profile section id perio);
+                                     #   the exam and compare pages (PerioExam, PerioCompare) are React.lazy routes in App.tsx behind perio_chart:read
   hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20); canFully (scope), isApprover,
                                      # isProvider (013)
@@ -207,7 +217,7 @@ client/src/
   layout/{AppShell,Sidebar,TopHeader,AuthLayout,LanguageToggle,HeaderPatientSearch}.tsx, navigation.ts   # 264px sidebar (+ Sign out of all devices) +
                                      # 64px header shell with the patient search (014);
                                      # auth ticket card with the language toggle (013)
-  pages/*.tsx, pages/dev/Gallery.tsx # 20 screens (AdminClinicalCatalog, Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, EditPatient, AdminRoles, AdminAuditLog,
+  pages/*.tsx, pages/dev/Gallery.tsx # 22 screens (PerioExam, PerioCompare, AdminClinicalCatalog, Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, EditPatient, AdminRoles, AdminAuditLog,
                                      # AdminBranchSettings, …) + gallery (/dev/gallery) in en/ar
   test/                              # Vitest: ui/, pages/ (incl. Encounter, Encounters, TreatmentPlans, TreatmentPlan), layout/, components/,
                                      # components/dental/, components/treatment-plans/, api/, locales, design-system, tokens, gallery, fonts

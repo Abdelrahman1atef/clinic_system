@@ -205,7 +205,9 @@
       "confirm": "Check in",
       "no_slot": "This provider has no free slot today.",
       "done": "Checked in for {{time}}. The provider can start the visit."
-    }
+    },
+    "section_perio": "Periodontal",
+    "type_perio_exam": "Periodontal exam"
   },
   "appointments": {
     "title": "Appointments",
@@ -447,7 +449,8 @@
     "segmentation": "Segmentation",
     "reports": "Reports",
     "audit_logs": "Audit logs",
-    "clinical_catalog": "Clinical catalogue"
+    "clinical_catalog": "Clinical catalogue",
+    "perio_chart": "Periodontal chart"
   },
   "actions": {
     "read": "Read",
@@ -458,7 +461,8 @@
     "refund": "Refund",
     "upload": "Upload",
     "send": "Send",
-    "record_findings": "Record findings"
+    "record_findings": "Record findings",
+    "reopen": "Reopen"
   },
   "audit": {
     "title": "Audit log",
@@ -1185,7 +1189,8 @@
     "audit_print": "Record printed",
     "treatment_plan": "Treatment plan {{number}} - {{title}}",
     "document": "Document uploaded: {{title}}",
-    "encounter_with_diagnoses": "Visit {{number}} — {{diagnoses}}"
+    "encounter_with_diagnoses": "Visit {{number}} — {{diagnoses}}",
+    "perio_exam": "Periodontal exam {{date}} · BOP {{bop_pct}}%, {{sites_4mm}} sites ≥ 4 mm"
   },
   "treatment_plans": {
     "title": "Treatment plans",
@@ -1474,5 +1479,125 @@
   },
   "stepbar": {
     "completed": "Completed"
+  },
+  "perio": {
+    "section": {
+      "title": "Periodontal charting",
+      "new": "New exam",
+      "compare": "Compare",
+      "empty": "No periodontal exams yet.",
+      "open": "Open",
+      "bop": "BOP",
+      "sites4": "Sites ≥ 4 mm"
+    },
+    "exam": {
+      "title": "Periodontal exam · {{date}}",
+      "new": "New perio exam",
+      "examiner": "Examiner",
+      "visit": "Visit",
+      "open_visit": "Open visit",
+      "date": "Exam date",
+      "notes": "Notes",
+      "complete": "Complete exam",
+      "complete_confirm": "Complete this exam? The summary figures are fixed and the chart becomes read-only.",
+      "reopen": "Reopen exam",
+      "reopen_confirm": "Reopen this exam for editing? The previous summary stays in the audit trail.",
+      "delete": "Delete draft",
+      "delete_confirm": "Delete this draft? This cannot be undone.",
+      "live": "Live",
+      "status": {
+        "draft": "Draft",
+        "completed": "Completed"
+      },
+      "save_details": "Save details",
+      "details_saved": "Exam details saved",
+      "back": "Back to patient",
+      "not_found": "Periodontal exam not found.",
+      "read_only": "This exam is completed and read-only.",
+      "compare": "Compare",
+      "graph": "Graph",
+      "summary": "Summary",
+      "previous_note": "Faint numbers show the depths of the previous completed exam."
+    },
+    "grid": {
+      "label": "Periodontal measurements",
+      "cell": "Tooth {{tooth}}, {{site}}, {{row}}: {{value}}",
+      "empty": "empty",
+      "pass": {
+        "label": "Entry pass",
+        "depth": "Depth",
+        "margin": "Margin"
+      },
+      "skip": "Skip",
+      "unskip": "Skipped",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "save_failed": "Tooth {{tooth}} could not be saved. Your values are still on screen.",
+      "retry": "Retry",
+      "overwritten": "Tooth {{tooth}} was changed elsewhere; your values replaced them.",
+      "announce": "{{value}}, next: tooth {{tooth}}, {{site}}",
+      "help": "Type a depth to fill the site and move on. Press + then 0–5 for 10–15 mm, G to switch between depth and margin, - then a digit for a negative margin, B for bleeding, S for suppuration, X to skip a tooth, and the arrow keys to move. Letter keys work by position on any keyboard layout.",
+      "cell_tooth": "Tooth {{tooth}}, {{row}}: {{value}}"
+    },
+    "side": {
+      "buccal": "Buccal",
+      "palatal": "Palatal",
+      "lingual": "Lingual"
+    },
+    "site": {
+      "mb": "Mesio-buccal",
+      "b": "Buccal",
+      "db": "Disto-buccal",
+      "ml": "Mesio-lingual",
+      "l": "Lingual",
+      "dl": "Disto-lingual",
+      "m": "Mesial",
+      "d": "Distal"
+    },
+    "row": {
+      "pd": "Depth (mm)",
+      "gm": "Margin (mm)",
+      "marks": "Bleeding / pus",
+      "mobility": "Mobility",
+      "furcation": "Furcation"
+    },
+    "summary": {
+      "bop": "Bleeding on probing",
+      "mean_pd": "Mean probing depth",
+      "mean_cal": "Mean attachment loss",
+      "sites_ge4": "Sites ≥ 4 mm",
+      "sites_ge6": "Sites ≥ 6 mm",
+      "mobile": "Mobile teeth",
+      "furcation": "Teeth with furcation",
+      "measured": "Teeth measured",
+      "none": "—"
+    },
+    "legend": {
+      "cej": "Cemento-enamel junction",
+      "gm": "Gingival margin",
+      "pocket": "Pocket base",
+      "deep": "Pocket ≥ 5 mm",
+      "bop": "Bleeding",
+      "sup": "Suppuration",
+      "furcation": "Furcation (grade)",
+      "mobility": "Mobility"
+    },
+    "compare": {
+      "title": "Compare periodontal exams",
+      "exam_a": "Earlier exam",
+      "exam_b": "Later exam",
+      "worse": "Worse",
+      "better": "Better",
+      "delta": "Change",
+      "need_two": "Complete at least two exams to compare them.",
+      "no_sites": "The two exams have no site measured in both.",
+      "flagged": "Changes of 2 mm or more are highlighted."
+    },
+    "entrance": {
+      "b": "B",
+      "l": "L",
+      "m": "M",
+      "d": "D"
+    }
   }
 }

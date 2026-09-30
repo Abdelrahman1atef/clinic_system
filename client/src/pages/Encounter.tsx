@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardList, FileText, Paperc
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import * as patientsApi from '../api/patients';
+import * as perioApi from '../api/perio';
 import type { Tooth } from '../api/dental';
 import type { DocumentDto } from '../api/documents';
 import { isApiError } from '../api/client';
@@ -66,6 +67,7 @@ export default function Encounter() {
   const [documents, setDocuments] = useState<DocumentDto[]>([]);
   // *Mark chart reviewed* (§9 rule 16): page session only, reset with the visit.
   const [chartReviewed, setChartReviewed] = useState(false);
+  const [startingPerio, setStartingPerio] = useState(false);
   const [upcoming, setUpcoming] = useState<patientsApi.Appointment[] | null>(null);
   const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -179,6 +181,19 @@ export default function Encounter() {
 
   const canUpdate = can('encounters', 'update');
   const isOpen = encounter.status === 'in_progress';
+  const canPerio = can('perio_chart', 'write');
+
+  // 019: a periodontal exam started from the visit is linked to it; it changes no step tick or summary figure.
+  const startPerioExam = async () => {
+    setStartingPerio(true);
+    try {
+      const exam = await perioApi.create(encounter.patient.id, { encounter_id: encounter.id });
+      navigate(`/patients/${encounter.patient.id}/perio/${exam.id}`);
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      setStartingPerio(false);
+    }
+  };
   const patientName = `${encounter.patient.first_name} ${encounter.patient.last_name}`;
 
   // 013 B009-1 (MVP v1.5 §9 rule 10): what the doctor typed and has not saved yet.
@@ -498,9 +513,9 @@ export default function Encounter() {
                     : undefined
                 }
               />
-              {isOpen && canUpdate && (
+              {isOpen && (canUpdate || canPerio) && (
                 <div className="flex flex-wrap items-center gap-ds-3">
-                  {chartReviewed ? (
+                  {canUpdate && (chartReviewed ? (
                     <>
                       <Badge variant="success" size="lg">
                         <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -510,6 +525,12 @@ export default function Encounter() {
                     </>
                   ) : (
                     <Button variant="secondary" size="sm" onClick={() => setChartReviewed(true)}>{t('encounter.steps.mark_reviewed')}</Button>
+                  ))}
+                  {canPerio && (
+                    <Button variant="secondary" size="sm" isLoading={startingPerio} onClick={() => void startPerioExam()}>
+                      <Stethoscope className="h-4 w-4" aria-hidden="true" />
+                      {t('perio.exam.new')}
+                    </Button>
                   )}
                 </div>
               )}
