@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import PatientProfile from '../../pages/PatientProfile';
@@ -7,6 +7,8 @@ import * as patientsApi from '../../api/patients';
 import * as dentalApi from '../../api/dental';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as documentsApi from '../../api/documents';
+import * as perioApi from '../../api/perio';
+import { examRow } from '../components/perio/fixtures';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { makeApiError, adminUser, doctorUser, ownerNonProvider, receptionistUser } from '../mocks/api';
@@ -35,6 +37,10 @@ vi.mock('../../api/encounters', async (importOriginal) => {
 vi.mock('../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
   return { ...actual, listForPatient: vi.fn() };
+});
+vi.mock('../../api/perio', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/perio')>();
+  return { ...actual, list: vi.fn(), create: vi.fn() };
 });
 vi.mock('../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/documents')>();
@@ -77,6 +83,8 @@ describe('<PatientProfile>', () => {
     vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(documentsApi.get).mockReset();
+    vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(perioApi.create).mockReset();
     vi.mocked(documentsApi.fetchFile).mockReset();
     vi.mocked(appointmentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(encountersApi.create).mockReset();
@@ -456,6 +464,79 @@ describe('<PatientProfile>', () => {
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: { ...adminUser, permissions: ['patients:read', 'appointments:read'] } });
     const bar = await screen.findByRole('navigation', { name: 'Profile sections' });
     expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Overview']);
+  });
+
+  // ---- 019: periodontal section ------------------------------------------------------------------
+  it('shows the Periodontal section and bar entry only with perio_chart:read', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(perioApi.list).mockResolvedValue([examRow({ id: 'x1' })]);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: adminUser });
+    const bar = await screen.findByRole('navigation', { name: 'Profile sections' });
+    expect(within(bar).getByRole('button', { name: 'Periodontal' })).toBeInTheDocument();
+    const section = document.getElementById('perio') as HTMLElement;
+    expect(within(section).getByText('Periodontal charting')).toBeInTheDocument();
+    expect(await within(section).findByText('Completed')).toBeInTheDocument();
+    expect(within(section).getByText('20.0%')).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Compare' })).toBeDisabled();
+    cleanup();
+
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: { ...adminUser, permissions: ['patients:read', 'dental_chart:read'] } });
+    const bar2 = await screen.findByRole('navigation', { name: 'Profile sections' });
+    expect(within(bar2).queryByRole('button', { name: 'Periodontal' })).toBeNull();
+    expect(document.getElementById('perio')).toBeNull();
+  });
+
+  it('offers New exam only with perio_chart:write, and opens the new exam', async () => {
+    const user = userEvent.setup();
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(perioApi.create).mockResolvedValue({ id: 'nx' } as never);
+    renderPage(<PatientProfile />, {
+      route: '/patients/p1',
+      path: '/patients/:id',
+      user: { ...adminUser, is_provider: true },
+      extraRoutes: <Route path="/patients/:patientId/perio/:examId" element={<p>Perio exam page</p>} />,
+    });
+    expect(await screen.findByText('No periodontal exams yet.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'New exam' }));
+    expect(perioApi.create).toHaveBeenCalledWith('p1', {});
+    expect(await screen.findByText('Perio exam page')).toBeInTheDocument();
+    cleanup();
+
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: { ...adminUser, permissions: ['patients:read', 'perio_chart:read'] } });
+    await screen.findByText('No periodontal exams yet.');
+    expect(screen.queryByRole('button', { name: 'New exam' })).toBeNull();
+  });
+
+  it('asks a non-provider (owner/admin) to name the examiner before starting an exam', async () => {
+    const user = userEvent.setup();
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(providersApi.list).mockResolvedValue([{ id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: 'd@x', specialty: null, branch_id: 'b1' } as providersApi.Provider]);
+    vi.mocked(perioApi.create).mockReset().mockResolvedValue({ id: 'nx' } as never);
+    renderPage(<PatientProfile />, {
+      route: '/patients/p1',
+      path: '/patients/:id',
+      user: { ...adminUser, is_provider: false },
+      extraRoutes: <Route path="/patients/:patientId/perio/:examId" element={<p>Perio exam page</p>} />,
+    });
+    await user.click(await screen.findByRole('button', { name: 'New exam' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(perioApi.create).not.toHaveBeenCalled();
+    await waitFor(() => expect(within(dialog).getByLabelText('Examiner')).toHaveValue('u2'));
+    await user.click(within(dialog).getByRole('button', { name: 'Start exam' }));
+    await waitFor(() => expect(perioApi.create).toHaveBeenCalledWith('p1', { examiner_id: 'u2' }));
+    expect(await screen.findByText('Perio exam page')).toBeInTheDocument();
+  });
+
+  it('enables Compare with two completed exams', async () => {
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(perioApi.list).mockResolvedValue([examRow({ id: 'x1' }), examRow({ id: 'x2', exam_date: '2026-03-01' })]);
+    renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: adminUser });
+    const section = await waitFor(() => {
+      const el = document.getElementById('perio') as HTMLElement;
+      expect(within(el).getAllByText('Completed')).toHaveLength(2);
+      return el;
+    });
+    expect(within(section).getByRole('button', { name: 'Compare' })).toBeEnabled();
   });
 
   it('jumps to a section from the bar (S008-9)', async () => {

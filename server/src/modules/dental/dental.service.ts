@@ -106,6 +106,16 @@ const sortTeeth = <T extends { tooth_number: number }>(teeth: T[]): T[] =>
     return da - db || oa - ob;
   });
 
+/**
+ * 019 (spec §10 P1): status of every tooth stored on the patient's chart, by tooth number. Empty when the
+ * patient has no chart — the chart is never created here. Lets the perio module read the chart without
+ * touching dental tables.
+ */
+export const toothStatusesByNumber = async (patient_id: string): Promise<Map<number, ToothStatus>> => {
+  const teeth = await repo.listToothStatuses(patient_id);
+  return new Map(teeth.map((t) => [t.tooth_number, t.status as ToothStatus]));
+};
+
 // ---- endpoints --------------------------------------------------------------------------------------
 
 export const getChartByPatient = async (patient_id: string, actor: Actor) => {

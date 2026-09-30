@@ -15,8 +15,13 @@ import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as providersApi from '../../api/providers';
 import * as documentsApi from '../../api/documents';
 import * as catalogApi from '../../api/clinical-catalog';
+import * as perioApi from '../../api/perio';
 
 vi.mock('../../api/dental');
+vi.mock('../../api/perio', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/perio')>();
+  return { ...actual, create: vi.fn() };
+});
 vi.mock('../../api/clinical-catalog');
 vi.mock('../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/documents')>();
@@ -1031,6 +1036,37 @@ describe('<Encounter>', () => {
       expect(screen.queryByRole('button', { name: 'Plan procedure' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Mark chart reviewed' })).toBeNull();
       expect(done('summary')).toBe(true);
+    });
+
+    // ---- 019: New perio exam from the Chart step ---------------------------------------------------------------
+    it('starts a linked periodontal exam from the Chart step and opens it, without touching any step tick', async () => {
+      const user = userEvent.setup();
+      await withChart();
+      vi.mocked(perioApi.create).mockReset().mockResolvedValue({ id: 'px1' } as never);
+      renderPage(<ToastProvider><Encounter /></ToastProvider>, {
+        route: '/encounters/e1',
+        path: '/encounters/:id',
+        user: full,
+        extraRoutes: <Route path="/patients/:patientId/perio/:examId" element={<p>Perio exam page</p>} />,
+      });
+      await screen.findByTestId('odontogram');
+      const chartTick = done('chart');
+      await user.click(step('chart').getByRole('button', { name: 'New perio exam' }));
+      expect(perioApi.create).toHaveBeenCalledWith('p1', { encounter_id: 'e1' });
+      expect(await screen.findByText('Perio exam page')).toBeInTheDocument();
+      expect(chartTick).toBe(false);
+    });
+
+    it('hides New perio exam on a completed visit and without perio_chart:write', async () => {
+      await withChart();
+      renderEncounter({ ...full, permissions: full.permissions.filter((p) => !p.startsWith('perio_chart')) });
+      await screen.findByTestId('odontogram');
+      expect(screen.queryByRole('button', { name: 'New perio exam' })).toBeNull();
+      cleanup();
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed' }));
+      renderEncounter(full);
+      await screen.findByTestId('odontogram');
+      expect(screen.queryByRole('button', { name: 'New perio exam' })).toBeNull();
     });
 
     // ---- US3: the summary ----------------------------------------------------------------------------------

@@ -68,7 +68,11 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('encounters', 'record_findings',            true,  true,  'own',      true,      false,     false),
   row('dental_chart', 'read',                     true,  true,  true,       true,      false,     false),
   row('dental_chart', 'write',                    true,  true,  true,       false,     false,     false),
-  row('clinical_catalog', 'read',                 true,  true,  true,       true,      false,     false),
+  // 019 (MVP v1.12 §20): periodontal charting — assistants record, only Owner/Admin reopen a completed exam
+  row('perio_chart', 'read',                      true,  true,  true,       true,      false,     false),
+  row('perio_chart', 'write',                     true,  true,  true,       true,      false,     false),
+  row('perio_chart', 'reopen',                    true,  true,  false,      false,     false,     false),
+  row('clinical_catalog', 'read',                true,  true,  true,       true,      false,     false),
   row('clinical_catalog', 'write',                true,  true,  false,      false,     false,     false),
   row('treatment_plans', 'read',                  true,  true,  true,       true,      'summary', true),
   row('treatment_plans', 'write',                 true,  true,  true,       false,     false,     false),

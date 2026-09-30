@@ -1,0 +1,138 @@
+import { Prisma } from '@prisma/client';
+import prisma from '../../config/db';
+import type { SiteCode } from '../../shared/perio';
+
+/** The only file touching Prisma for periodontal exams (constitution VI). */
+
+export type Tx = Prisma.TransactionClient;
+
+const NAME_SELECT = { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } as const;
+
+/** Header + examiner + the 32 readings with their sites — everything the detail and the live summary need. */
+export const EXAM_INCLUDE = {
+  examiner: { select: NAME_SELECT },
+  teeth: { include: { sites: true }, orderBy: { tooth_number: 'asc' } },
+} satisfies Prisma.PerioExamInclude;
+
+export type ExamRow = Prisma.PerioExamGetPayload<{ include: typeof EXAM_INCLUDE }>;
+export type ReadingRow = ExamRow['teeth'][number];
+
+const scoped = (organization_id: string): Prisma.PerioExamWhereInput => ({
+  deleted_at: null,
+  branch: { organization_id },
+});
+
+export const findPatient = (id: string, organization_id: string) =>
+  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true } });
+
+export const findEncounter = (id: string, organization_id: string) =>
+  prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, patient_id: true, status: true } });
+
+export const findUser = (id: string, organization_id: string) =>
+  prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, is_provider: true, status: true } });
+
+export const findOrganizationTimezone = (id: string) =>
+  prisma.organization.findUnique({ where: { id }, select: { timezone: true } });
+
+export const findById = (id: string, organization_id: string, tx: Tx | typeof prisma = prisma) =>
+  tx.perioExam.findFirst({ where: { id, ...scoped(organization_id) }, include: EXAM_INCLUDE });
+
+export const listForPatient = (patient_id: string, organization_id: string) =>
+  prisma.perioExam.findMany({
+    where: { patient_id, ...scoped(organization_id) },
+    include: EXAM_INCLUDE,
+    orderBy: [{ exam_date: 'desc' }, { created_at: 'desc' }],
+  });
+
+export const findCompletedForTimeline = (patient_id: string, organization_id: string) =>
+  prisma.perioExam.findMany({
+    where: { patient_id, status: 'completed', ...scoped(organization_id) },
+    select: { id: true, exam_date: true, completed_at: true, summary: true, examiner: { select: NAME_SELECT } },
+    orderBy: { completed_at: 'desc' },
+  });
+
+export interface CreateExamInput {
+  branch_id: string;
+  patient_id: string;
+  encounter_id: string | null;
+  examiner_id: string;
+  exam_date: Date;
+  notes: string | null;
+  readings: { tooth_number: number; skipped: boolean; implant: boolean }[];
+}
+
+/** One transaction: the exam and its 32 readings (rule P1). */
+export const createWithReadings = (input: CreateExamInput) =>
+  prisma.perioExam.create({
+    data: {
+      branch_id: input.branch_id,
+      patient_id: input.patient_id,
+      encounter_id: input.encounter_id,
+      examiner_id: input.examiner_id,
+      exam_date: input.exam_date,
+      notes: input.notes,
+      teeth: { create: input.readings },
+    },
+    include: EXAM_INCLUDE,
+  });
+
+/** Research R2 — serialises complete / reopen / tooth saves / header edits of one exam. */
+export const withExamLock = <T>(examId: string, fn: (tx: Tx) => Promise<T>): Promise<T> =>
+  prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM perio_exams WHERE id = ${examId}::uuid FOR UPDATE`;
+    return fn(tx);
+  });
+
+export const updateHeader = (tx: Tx, id: string, data: Prisma.PerioExamUncheckedUpdateInput) =>
+  tx.perioExam.update({ where: { id }, data, include: EXAM_INCLUDE });
+
+export interface ReadingUpdate {
+  skipped?: boolean;
+  mobility?: number | null;
+  furcation_b?: number | null;
+  furcation_l?: number | null;
+  furcation_m?: number | null;
+  furcation_d?: number | null;
+  notes?: string | null;
+}
+
+export interface SiteUpsert {
+  site: SiteCode;
+  probing_depth: number | null;
+  gingival_margin: number | null;
+  bleeding: boolean;
+  suppuration: boolean;
+}
+
+/** Research R4 step 4-5: the reading and its given sites, inside the caller's lock. */
+export const saveReading = async (tx: Tx, readingId: string, update: ReadingUpdate, sites: SiteUpsert[]) => {
+  for (const s of sites) {
+    const { site, ...values } = s;
+    await tx.perioSite.upsert({
+      where: { tooth_reading_id_site: { tooth_reading_id: readingId, site } },
+      create: { tooth_reading_id: readingId, site, ...values },
+      update: values,
+    });
+  }
+  return tx.perioToothReading.update({
+    where: { id: readingId },
+    // Always stamp updated_at: it is the overwrite-notice token (research R4), even when only sites changed.
+    data: { ...update, updated_at: new Date() },
+    include: { sites: true },
+  });
+};
+
+export const complete = (tx: Tx, id: string, data: { summary: Prisma.InputJsonValue; completed_by: string }) =>
+  updateHeader(tx, id, {
+    status: 'completed',
+    summary: data.summary,
+    completed_at: new Date(),
+    completed_by: data.completed_by,
+    was_completed: true,
+  });
+
+export const reopen = (tx: Tx, id: string) =>
+  updateHeader(tx, id, { status: 'draft', summary: Prisma.DbNull, completed_at: null, completed_by: null });
+
+export const softDelete = (tx: Tx, id: string) =>
+  tx.perioExam.update({ where: { id }, data: { deleted_at: new Date() }, select: { id: true, deleted_at: true } });
