@@ -25,6 +25,8 @@ export interface EncounterFindingsCardProps {
   onRemove: (finding: encountersApi.Diagnosis) => void;
   /** After a chronic condition was added — the page refreshes the patient's alerts. */
   onChronicSaved?: () => void;
+  /** 018: *Add to chart* changed the dental chart — the visit page reloads it in place. */
+  onChartChanged?: () => void;
 }
 
 const upsert = (rows: encountersApi.Diagnosis[], row: encountersApi.Diagnosis) =>
@@ -35,7 +37,7 @@ const upsert = (rows: encountersApi.Diagnosis[], row: encountersApi.Diagnosis) =
  * catalogue search (most used on focus), one-click role and certainty, teeth picked on the chart and *Add to chart*.
  * An assistant (record-findings without `encounters:update`) records symptoms and signs only.
  */
-export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronicSaved }: EncounterFindingsCardProps) {
+export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronicSaved, onChartChanged }: EncounterFindingsCardProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const toast = useToast();
@@ -113,6 +115,7 @@ export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronic
     try {
       const result = await addToChart(finding, { patientId: encounter.patient.id, patientDateOfBirth: encounter.patient.date_of_birth, encounterId: encounter.id });
       setCharted((s) => new Set(s).add(finding.id));
+      if (result.added > 0) onChartChanged?.();
       toast.show(
         result.added === 0
           ? { variant: 'info', message: t('encounter.findings.already_on_chart') }

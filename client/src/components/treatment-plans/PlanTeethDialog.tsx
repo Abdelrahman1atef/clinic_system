@@ -10,6 +10,8 @@ export interface PlanTeethDialogProps {
   open: boolean;
   patientId: string;
   teeth: Tooth[];
+  /** 018: the visit the chart is open in — a plan this dialog creates is linked to it. */
+  encounterId?: string;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -21,7 +23,7 @@ const NEW = '__new__';
  * phase -> `addItemsForTeeth`, remembering any plan/phase it created so a retry after a failed bulk
  * call reuses them instead of creating a second one.
  */
-export function PlanTeethDialog({ open, patientId, teeth, onClose, onSaved }: PlanTeethDialogProps) {
+export function PlanTeethDialog({ open, patientId, teeth, encounterId, onClose, onSaved }: PlanTeethDialogProps) {
   const { t } = useTranslation();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
@@ -98,7 +100,7 @@ export function PlanTeethDialog({ open, patientId, teeth, onClose, onSaved }: Pl
     try {
       let planId = planChoice !== NEW ? planChoice : createdPlanId;
       if (!planId) {
-        const created = await treatmentPlansApi.create({ patient_id: patientId, title: newPlanTitle });
+        const created = await treatmentPlansApi.create({ patient_id: patientId, title: newPlanTitle, ...(encounterId ? { encounter_id: encounterId } : {}) });
         planId = created.id;
         setCreatedPlanId(created.id);
       }

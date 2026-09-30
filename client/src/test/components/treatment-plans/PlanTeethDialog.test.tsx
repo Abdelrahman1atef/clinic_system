@@ -69,6 +69,24 @@ describe('<PlanTeethDialog> (011 US7, T063/T064)', () => {
     expect(onSaved).toHaveBeenCalled();
   });
 
+  it('sends the visit on a plan it creates when given an encounterId (018)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.create).mockResolvedValue({ id: 'newplan' } as treatmentPlansApi.PlanDetail);
+    vi.mocked(treatmentPlansApi.addPhase).mockResolvedValue({ id: 'newphase' } as treatmentPlansApi.TreatmentPhase);
+    vi.mocked(treatmentPlansApi.addItemsForTeeth).mockResolvedValue({} as treatmentPlansApi.PlanDetail);
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    render(
+      <ToastProvider>
+        <PlanTeethDialog open patientId="pt1" teeth={teeth} encounterId="e1" onClose={vi.fn()} onSaved={vi.fn()} />
+      </ToastProvider>,
+    );
+    await user.type(await screen.findByLabelText(/New plan title/), 'From visit');
+    await user.type(screen.getByLabelText(/New phase name/), 'Phase 1');
+    await user.selectOptions(screen.getByLabelText(/Service/), 's1');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(treatmentPlansApi.create).toHaveBeenCalledWith({ patient_id: 'pt1', title: 'From visit', encounter_id: 'e1' }));
+  });
+
   it('uses an existing draft plan when chosen', async () => {
     const user = userEvent.setup();
     vi.mocked(treatmentPlansApi.get).mockResolvedValue({ phases: [{ id: 'ph1', phase_number: 1, name: 'Phase A' }] } as unknown as treatmentPlansApi.PlanDetail);

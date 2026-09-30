@@ -134,6 +134,7 @@ const serializeSummary = (plan: PlanDetailRow) => {
     completed_at: plan.completed_at,
     cancelled_at: plan.cancelled_at,
     amends_plan_id: plan.amends_plan_id,
+    encounter_id: plan.encounter_id,
   };
 };
 
@@ -270,7 +271,7 @@ export const listPlans = async (q: ListQuery, actor: Actor) => {
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
   const [rows, total] = await Promise.all([repo.listPlans(where, skip, take), repo.countPlans(where)]);
-  const items = rows.map((r) => ({ ...planSummaryOf(r), plan_number: r.plan_number, title: r.title, patient: r.patient, provider: r.provider, created_at: r.created_at }));
+  const items = rows.map((r) => ({ ...planSummaryOf(r), plan_number: r.plan_number, title: r.title, patient: r.patient, provider: r.provider, created_at: r.created_at, encounter_id: r.encounter_id }));
   return { items, total, skip, take };
 };
 

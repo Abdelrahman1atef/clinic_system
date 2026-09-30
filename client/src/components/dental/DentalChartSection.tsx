@@ -32,11 +32,17 @@ export interface DentalChartSectionProps {
   patientDateOfBirth?: string | null;
   /** 015 R13: *Treat* on a condition — the host (the visit page) opens its procedure dialog with these values. */
   onTreat?: (initial: InitialTooth) => void;
+  /** 018 R4: bump to reload the teeth in place (the selection stays) — the visit page does after a save that changes the chart. */
+  refreshKey?: number;
+  /** 018 R4: the teeth after every load or refresh, so the visit page can tick *Chart* and summarise the visit. */
+  onTeethChange?: (teeth: dentalApi.Tooth[]) => void;
+  /** 018 R4: a plan was created or extended from the chart (*Plan this tooth*). */
+  onPlanChange?: () => void;
 }
 
 const WORK_VIEWS: readonly WorkView[] = ['existing', 'planned', 'both'];
 
-export function DentalChartSection({ patientId, encounterId, allowPlan = false, patientDateOfBirth, onTreat }: DentalChartSectionProps) {
+export function DentalChartSection({ patientId, encounterId, allowPlan = false, patientDateOfBirth, onTreat, refreshKey, onTeethChange, onPlanChange }: DentalChartSectionProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const { show } = useToast();
@@ -140,6 +146,12 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (!loading) onTeethChange?.(teeth);
+    // Only a change of the teeth is news; the callback's identity is not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teeth, loading]);
+
   // 013 B010-2 (P7): after a save only the teeth reload — the selected tooth, its panel and cards stay open
   // and the chart is never swapped for a skeleton. Selection is by tooth id, so it survives the reload.
   const refreshTeeth = async () => {
@@ -150,6 +162,15 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
       show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }
   };
+
+  // 018 R4: the visit page bumps `refreshKey` after a save that changes the chart; the first render is the load above.
+  const lastRefreshKey = useRef(refreshKey);
+  useEffect(() => {
+    if (refreshKey === lastRefreshKey.current) return;
+    lastRefreshKey.current = refreshKey;
+    void refreshTeeth();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
 
   const initChart = async () => {
     setInitialising(true);
@@ -402,9 +423,11 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           open={planTeethOpen}
           patientId={patientId}
           teeth={selectedTeeth}
+          encounterId={encounterId}
           onClose={() => setPlanTeethOpen(false)}
           onSaved={() => {
             setPlanTeethOpen(false);
+            onPlanChange?.();
             show({ variant: 'success', message: t('dental.planned.dialog.added_toast', { count: selectedTeeth.length }) });
             clearSelection();
             void refreshTeeth();

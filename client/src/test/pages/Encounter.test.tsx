@@ -67,6 +67,11 @@ export const finding = (over: Partial<encountersApi.Diagnosis> = {}): encounters
 
 const service: servicesApi.Service = { id: 's1', name: 'Composite filling', duration: 45, price: '350.00', status: 'active', dental_kind: 'filling' };
 
+/** 018: the visit repeats its content in *Summary* — look inside one step's section (call after the page has loaded). */
+const step = (id: string) => within(document.getElementById(`step-${id}`) as HTMLElement);
+/** The sticky header (title, actions and the step bar). */
+const header = () => within(document.querySelector('[data-testid="step-bar"]')!.closest('.sticky') as HTMLElement);
+
 const renderEncounter = (user = doctorUser) => renderPage(<ToastProvider><Encounter /></ToastProvider>, { route: '/encounters/e1', path: '/encounters/:id', user });
 
 describe('<Encounter>', () => {
@@ -94,7 +99,7 @@ describe('<Encounter>', () => {
   it('renders the open encounter with actions visible', async () => {
     renderEncounter();
     expect(await screen.findByText('Visit ENC-00001')).toBeInTheDocument();
-    expect(screen.getByText('Complete visit')).toBeInTheDocument();
+    expect(header().getByRole('button', { name: 'Complete visit' })).toBeInTheDocument();
     expect(screen.getByText('Cancel visit')).toBeInTheDocument();
   });
 
@@ -103,7 +108,7 @@ describe('<Encounter>', () => {
     renderEncounter();
     await screen.findByText('Visit ENC-00001');
     await waitFor(() => expect(documentsApi.list).toHaveBeenCalled());
-    const documentsCard = screen.getByText('Documents').closest('section') ?? document.body;
+    const documentsCard = screen.getByRole('heading', { name: 'Documents' }).closest('section') ?? document.body;
     expect(within(documentsCard as HTMLElement).queryByText('Upload')).toBeNull();
   });
 
@@ -134,7 +139,7 @@ describe('<Encounter>', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     // 014 S009-3: the visit had no diagnosis, so the first one is Primary without a click.
     await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ kind: 'diagnosis', name: 'Pulpitis', type: 'primary', certainty: 'confirmed' })));
-    expect(await screen.findByText('Pulpitis')).toBeInTheDocument();
+    expect(await step('findings').findByText('Pulpitis')).toBeInTheDocument();
   });
 
   it('starts the next diagnosis as Secondary once a primary exists (014 S009-3)', async () => {
@@ -251,7 +256,8 @@ describe('<Encounter>', () => {
     const user = userEvent.setup();
     vi.mocked(encountersApi.complete).mockResolvedValue(detail({ status: 'completed', end_time: '2026-10-04T09:30:00.000Z' }));
     renderEncounter();
-    await user.click(await screen.findByText('Complete visit'));
+    await screen.findByText('Visit ENC-00001');
+    await user.click(header().getByRole('button', { name: 'Complete visit' }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(encountersApi.complete).toHaveBeenCalledWith('e1'));
   });
@@ -288,13 +294,12 @@ describe('<Encounter>', () => {
     expect(await screen.findByText('الموجودات السريرية')).toBeInTheDocument();
   });
 
-  it('opens the Dental chart modal for a user with dental_chart:read', async () => {
-    const user = userEvent.setup();
+  it('renders the chart inline in the Chart step, with no dialog (018 FR-007)', async () => {
     const withDental = { ...doctorUser, permissions: [...doctorUser.permissions, 'dental_chart:read'] };
     renderEncounter(withDental);
-    const btn = await screen.findByText('Dental chart');
-    await user.click(btn);
-    expect(await screen.findByText('No dental chart yet')).toBeInTheDocument();
+    await screen.findByText('Visit ENC-00001');
+    expect(await step('chart').findByText('No dental chart yet')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(dentalApi.getChart).toHaveBeenCalledWith('p1');
   });
 
@@ -310,9 +315,10 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.addProcedure).mockResolvedValue({ id: 'pr1', name: 'Composite filling', status: 'completed', quantity: 1, unit_price: '350.00', discount: '0.00', total_price: '350.00', tooth_number: 14, tooth_surface: ['O'] } as never);
 
     renderEncounter(withDental);
-    await user.click(await screen.findByText('Dental chart'));
+    await screen.findByText('Visit ENC-00001');
     await screen.findByTestId('odontogram');
     await user.click(document.querySelector('g[data-tooth-number="14"]') as unknown as Element);
+    expect(screen.queryByRole('dialog')).toBeNull();
     await user.click(await screen.findByRole('button', { name: 'Treat' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Add procedure' });
@@ -331,6 +337,12 @@ describe('<Encounter>', () => {
         expect.objectContaining({ tooth_number: 14, tooth_surface: ['O'], dental: expect.objectContaining({ kind: 'filling', resolves_condition_ids: ['c-caries'] }) }),
       ),
     );
+    // 018 FR-009: the chart reloads in place — the tooth stays selected — and Chart and Procedures tick.
+    // Initial load, the procedure dialog's own read, then the in-place refresh after the save.
+    await waitFor(() => expect(vi.mocked(dentalApi.listTeeth).mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(screen.getByText('Tooth 14')).toBeInTheDocument();
+    await waitFor(() => expect(header().getByRole('button', { name: /Chart/ })).toHaveAttribute('data-done', 'true'));
+    expect(header().getByRole('button', { name: /Procedures/ })).toHaveAttribute('data-done', 'true');
   });
 
   it('does not offer Treat without dental_chart:write', async () => {
@@ -341,7 +353,6 @@ describe('<Encounter>', () => {
     vi.mocked(dentalApi.listTeeth).mockResolvedValue(adultTeeth({ 14: { conditions: [conditionFor({ id: 'c1', condition: 'caries' })] } }));
     vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
     renderEncounter(readOnly);
-    await user.click(await screen.findByText('Dental chart'));
     await screen.findByTestId('odontogram');
     await user.click(document.querySelector('g[data-tooth-number="14"]') as unknown as Element);
     await screen.findByText('Tooth 14');
@@ -459,7 +470,8 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.get).mockResolvedValue(detail({ procedures: [linkedProcedure] }));
     vi.mocked(encountersApi.updateProcedure).mockResolvedValue({ ...linkedProcedure, planned_procedure_id: null, treatment_plan_id: null });
     renderEncounter(withPlanWrite);
-    await screen.findByText('Composite filling');
+    await screen.findByText('Visit ENC-00001');
+    await step('procedures').findByText('Composite filling');
     await user.click(screen.getAllByText('Edit')[0]);
     const dialog = await screen.findByRole('dialog');
     const picker = await within(dialog).findByLabelText(/From treatment plan/) as HTMLSelectElement;
@@ -493,15 +505,16 @@ describe('<Encounter>', () => {
     };
     vi.mocked(encountersApi.get).mockResolvedValue(detail({ procedures: [linkedProcedure] }));
     renderEncounter(withPlanWrite);
-    expect(await screen.findByText('Treatment plans')).toBeInTheDocument();
-    expect(await screen.findByText('TP-00001')).toBeInTheDocument();
+    await screen.findByText('Visit ENC-00001');
+    expect(await step('plan').findByText('Treatment plans')).toBeInTheDocument();
+    expect(await step('procedures').findByText('TP-00001')).toBeInTheDocument();
   });
 
   it('hides the plans card and procedure plan badges without treatment_plans:read', async () => {
     vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [] } as never);
     renderEncounter();
     await screen.findByText('Visit ENC-00001');
-    expect(screen.queryByText('Treatment plans')).not.toBeInTheDocument();
+    expect(document.getElementById('step-plan')).toBeNull();
     expect(screen.queryByText('TP-00001')).not.toBeInTheDocument();
   });
 
@@ -523,7 +536,7 @@ describe('<Encounter>', () => {
       take: 20,
     });
     renderEncounter();
-    expect(await screen.findByText('X-ray')).toBeInTheDocument();
+    expect((await screen.findAllByText('X-ray')).length).toBeGreaterThan(0);
     expect(documentsApi.list).toHaveBeenCalledWith('p1', { encounter_id: 'e1' });
   });
 
@@ -554,7 +567,7 @@ describe('<Encounter>', () => {
     const box = await typeNotes(user, 'Deep caries on 14');
     const dialog = await openFreeText(user, 'Pulpitis');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-    expect(await screen.findByText('Pulpitis')).toBeInTheDocument();
+    expect(await step('findings').findByText('Pulpitis')).toBeInTheDocument();
     expect(box).toHaveValue('Deep caries on 14');
     expect(encountersApi.get).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Loading...')).toBeNull();
@@ -566,7 +579,7 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.complete).mockResolvedValue(detail({ status: 'completed', clinical_notes: 'Deep caries on 14' }));
     renderEncounter();
     await typeNotes(user, 'Deep caries on 14');
-    await user.click(screen.getByText('Complete visit'));
+    await user.click(header().getByRole('button', { name: 'Complete visit' }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(encountersApi.complete).toHaveBeenCalledWith('e1'));
     expect(encountersApi.update).toHaveBeenCalledWith('e1', expect.objectContaining({ clinical_notes: 'Deep caries on 14' }));
@@ -578,7 +591,7 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.update).mockRejectedValue(makeApiError(400, 'Notes are too long'));
     renderEncounter();
     await typeNotes(user, 'Deep caries on 14');
-    await user.click(screen.getByText('Complete visit'));
+    await user.click(header().getByRole('button', { name: 'Complete visit' }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(await screen.findByText('Notes are too long')).toBeInTheDocument();
     expect(encountersApi.complete).not.toHaveBeenCalled();
@@ -633,7 +646,7 @@ describe('<Encounter>', () => {
     vi.mocked(encountersApi.updateProcedure).mockReset().mockResolvedValue({ ...filling, status: 'cancelled' });
     renderEncounter();
     expect(await screen.findByTestId('visit-total')).toHaveTextContent('150.00');
-    await user.click(within(screen.getByText('Filling').closest('tr')!).getByRole('button', { name: 'Edit' }));
+    await user.click(within(step('procedures').getByText('Filling').closest('tr')!).getByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Cancel procedure' }));
     await user.click(within(dialog).getByRole('button', { name: 'Keep procedure' }));
@@ -655,7 +668,8 @@ describe('<Encounter>', () => {
       }],
     }));
     renderEncounter();
-    await user.click(within((await screen.findByText('Filling')).closest('tr')!).getByRole('button', { name: 'Edit' }));
+    await screen.findByText('Visit ENC-00001');
+    await user.click(within((await step('procedures').findByText('Filling')).closest('tr')!).getByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByRole('button', { name: 'Cancel procedure' })).toBeNull();
   });
@@ -722,7 +736,8 @@ describe('<Encounter>', () => {
     const user = userEvent.setup();
     vi.mocked(encountersApi.get).mockResolvedValue(detail());
     renderEncounter();
-    const complete = await screen.findByRole('button', { name: 'Complete visit' });
+    await screen.findByText('Visit ENC-00001');
+    const complete = header().getByRole('button', { name: 'Complete visit' });
     expect(complete.closest('.sticky')).not.toBeNull();
     await user.click(complete);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -760,8 +775,8 @@ describe('<Encounter>', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(encountersApi.addProcedure).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('Scaling')).toBeInTheDocument();
-    expect(screen.getByText('Polishing')).toBeInTheDocument();
+    expect(step('procedures').getByText('Scaling')).toBeInTheDocument();
+    expect(step('procedures').getByText('Polishing')).toBeInTheDocument();
   });
 
   // ---- 017: findings ---------------------------------------------------------------------------------
@@ -795,7 +810,8 @@ describe('<Encounter>', () => {
     await user.type(search, 'Hypertension');
     await user.click(await screen.findByRole('option', { name: 'Add "Hypertension" as free text' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save Changes' }));
-    expect(await screen.findByText(/Chronic conditions?:/i)).toBeInTheDocument();
+    // The alert banner (a paragraph) — the summary's own "Chronic conditions:" label is a span.
+    await waitFor(() => expect(screen.getAllByText(/Chronic conditions?:/i).some((el) => el.tagName === 'P')).toBe(true));
     expect(box).toHaveValue('Draft note');
     expect(encountersApi.get).toHaveBeenCalledTimes(2);
   });
@@ -833,6 +849,252 @@ describe('<Encounter>', () => {
       await user.click(await screen.findByRole('option', { name: /Toothache/ }));
       await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'symptom', catalog_item_id: 's1' }));
       expect(await screen.findByRole('heading', { name: 'Symptoms' })).toBeInTheDocument();
+    });
+  });
+
+  // ---- 018: the guided visit ---------------------------------------------------------------------------------
+  describe('guided visit (018)', () => {
+    const CHART = { id: 'chart1', patient_id: 'p1', chart_type: 'adult' as const, notes: null, last_updated_at: '', created_at: '' };
+    const full = { ...doctorUser, permissions: [...doctorUser.permissions, 'dental_chart:read', 'dental_chart:write', 'treatment_plans:read', 'treatment_plans:write'] };
+    const stepButton = (id: string) => document.querySelector(`[data-testid="step-bar"] [data-step="${id}"]`) as HTMLElement;
+    const stepIds = () => Array.from(document.querySelectorAll('[data-testid="step-bar"] [data-step]')).map((b) => b.getAttribute('data-step'));
+    const done = (id: string) => stepButton(id).getAttribute('data-done') === 'true';
+    const scrollSpy = vi.fn();
+    const proc = (over: Partial<encountersApi.Procedure> = {}): encountersApi.Procedure => ({
+      id: 'pr1', encounter_id: 'e1', patient_id: 'p1', service_id: null, provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Filling', description: null, tooth_number: null, tooth_surface: [], quantity: 1, unit_price: '100.00', discount: '0.00',
+      total_price: '100.00', status: 'completed', treatment_plan_id: null, planned_procedure_id: null, notes: null, performed_at: '', dental: null, ...over,
+    });
+
+    beforeEach(() => {
+      scrollSpy.mockReset();
+      Element.prototype.scrollIntoView = scrollSpy;
+    });
+
+    it('shows six steps in the sticky header for a doctor with chart and plan access', async () => {
+      renderEncounter(full);
+      await screen.findByText('Visit ENC-00001');
+      expect(stepButton('complaint').closest('.sticky')).not.toBeNull();
+      expect(stepIds()).toEqual(['complaint', 'findings', 'chart', 'procedures', 'plan', 'summary']);
+    });
+
+    it('drops Plan without treatment_plans:read and Chart without dental_chart:read', async () => {
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      expect(stepIds()).toEqual(['complaint', 'findings', 'procedures', 'summary']);
+      cleanup();
+      renderEncounter({ ...doctorUser, permissions: [...doctorUser.permissions, 'dental_chart:read'] });
+      await screen.findByText('Visit ENC-00001');
+      expect(stepIds()).toEqual(['complaint', 'findings', 'chart', 'procedures', 'summary']);
+    });
+
+    it('ticks Complaint only for a saved complaint, Findings and Procedures as they are recorded (FR-005)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ chief_complaint: null }));
+      vi.mocked(encountersApi.update).mockResolvedValue(detail({ chief_complaint: 'Toothache' }));
+      vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding());
+      vi.mocked(encountersApi.addProcedure).mockResolvedValue(proc());
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      expect(done('complaint')).toBe(false);
+
+      await user.type(document.querySelector('textarea[name="chief_complaint"]') as HTMLElement, 'Toothache');
+      expect(done('complaint')).toBe(false);
+      await user.click(screen.getByRole('button', { name: 'Save notes' }));
+      await waitFor(() => expect(done('complaint')).toBe(true));
+
+      expect(done('findings')).toBe(false);
+      const dialog = await openFreeText(user, 'Pulpitis');
+      await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(done('findings')).toBe(true));
+
+      expect(done('procedures')).toBe(false);
+      await user.click(await screen.findByText('Add procedure'));
+      const procDialog = await screen.findByRole('dialog');
+      await user.type(within(procDialog).getByLabelText(/^Name/), 'Filling');
+      await user.type(within(procDialog).getByLabelText(/^Unit price/), '100');
+      await user.click(within(procDialog).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(done('procedures')).toBe(true));
+    });
+
+    it('clears the Findings tick when the last finding is removed', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [finding()] }));
+      vi.mocked(encountersApi.removeDiagnosis).mockResolvedValue({ id: 'd1' });
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      expect(done('findings')).toBe(true);
+      await user.click(within(document.getElementById('step-findings') as HTMLElement).getByRole('button', { name: 'Delete' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(done('findings')).toBe(false));
+    });
+
+    it('ticks Plan for a plan created in this visit', async () => {
+      vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [{ id: 'tp1', plan_number: 'TP-00001', title: 'Plan', encounter_id: 'e1' }] } as never);
+      renderEncounter(full);
+      await screen.findByText('Visit ENC-00001');
+      await waitFor(() => expect(done('plan')).toBe(true));
+    });
+
+    it('scrolls a step into view and focuses it when its button is clicked (FR-004)', async () => {
+      const user = userEvent.setup();
+      renderEncounter(full);
+      await screen.findByText('Visit ENC-00001');
+      await user.click(stepButton('plan'));
+      const section = document.getElementById('step-plan');
+      expect(scrollSpy.mock.contexts[0]).toBe(section);
+      expect(document.activeElement).toBe(section);
+    });
+
+    it('the header Dental chart button is a shortcut to the Chart step', async () => {
+      const user = userEvent.setup();
+      renderEncounter(full);
+      await screen.findByText('Visit ENC-00001');
+      await user.click(header().getByRole('button', { name: 'Dental chart' }));
+      expect(scrollSpy.mock.contexts[0]).toBe(document.getElementById('step-chart'));
+    });
+
+    it('never blocks: completes a visit with unticked steps', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ chief_complaint: null }));
+      vi.mocked(encountersApi.complete).mockResolvedValue(detail({ status: 'completed' }));
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      expect(done('findings')).toBe(false);
+      await user.click(header().getByRole('button', { name: 'Complete visit' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm' }));
+      await waitFor(() => expect(encountersApi.complete).toHaveBeenCalledWith('e1'));
+    });
+
+    it('moves New treatment plan into the Plan step', async () => {
+      renderEncounter(full);
+      await screen.findByText('Visit ENC-00001');
+      expect(within(document.getElementById('step-plan') as HTMLElement).getByRole('button', { name: 'New treatment plan' })).toBeInTheDocument();
+    });
+
+    // ---- US2: the chart inside the visit -------------------------------------------------------------------
+    const withChart = async (teeth = adultTeethOf()) => {
+      vi.mocked(dentalApi.getChart).mockResolvedValue(CHART);
+      vi.mocked(dentalApi.listTeeth).mockResolvedValue(teeth);
+      vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    };
+    const adultTeethOf = () => fixtures.adultTeeth();
+    let fixtures: typeof import('../components/dental/fixtures');
+    beforeEach(async () => {
+      fixtures = await import('../components/dental/fixtures');
+    });
+
+    it('offers Plan procedure from the inline chart on an open visit with treatment_plans:write', async () => {
+      const user = userEvent.setup();
+      await withChart();
+      renderEncounter(full);
+      await screen.findByTestId('odontogram');
+      await user.click(document.querySelector('g[data-tooth-number="14"]') as unknown as Element);
+      expect(await screen.findByRole('button', { name: 'Plan procedure' })).toBeInTheDocument();
+    });
+
+    it('Mark chart reviewed ticks Chart and Undo clears it', async () => {
+      const user = userEvent.setup();
+      await withChart();
+      renderEncounter(full);
+      await screen.findByTestId('odontogram');
+      expect(done('chart')).toBe(false);
+      await user.click(screen.getByRole('button', { name: 'Mark chart reviewed' }));
+      expect(done('chart')).toBe(true);
+      expect(screen.getByText('Chart reviewed')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(done('chart')).toBe(false);
+      expect(screen.getByRole('button', { name: 'Mark chart reviewed' })).toBeInTheDocument();
+    });
+
+    it('ticks Chart for a condition added in this visit but not for one from another visit', async () => {
+      await withChart(fixtures.adultTeeth({ 14: { conditions: [fixtures.conditionFor({ id: 'c1', condition: 'caries', encounter_id: 'e1' })] } }));
+      renderEncounter(full);
+      await screen.findByTestId('odontogram');
+      await waitFor(() => expect(done('chart')).toBe(true));
+      cleanup();
+      await withChart(fixtures.adultTeeth({ 14: { conditions: [fixtures.conditionFor({ id: 'c2', condition: 'caries', encounter_id: 'other' })] } }));
+      renderEncounter(full);
+      await screen.findByTestId('odontogram');
+      expect(done('chart')).toBe(false);
+    });
+
+    it('shows a read-only chart on a completed visit: no Treat, no Plan, no Mark chart reviewed', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed' }));
+      await withChart(fixtures.adultTeeth({ 14: { conditions: [fixtures.conditionFor({ id: 'c1', condition: 'caries' })] } }));
+      renderEncounter(full);
+      await screen.findByTestId('odontogram');
+      await user.click(document.querySelector('g[data-tooth-number="14"]') as unknown as Element);
+      await screen.findByText('Tooth 14');
+      expect(screen.queryByRole('button', { name: 'Treat' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Plan procedure' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Mark chart reviewed' })).toBeNull();
+      expect(done('summary')).toBe(true);
+    });
+
+    // ---- US3: the summary ----------------------------------------------------------------------------------
+    it('carries the follow-up card inside the Summary step', async () => {
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      const summary = document.getElementById('step-summary') as HTMLElement;
+      expect(within(summary).getByLabelText('Follow-up needed')).toBeInTheDocument();
+      expect(within(summary).getByText('Visit summary')).toBeInTheDocument();
+    });
+
+    it('warns "No diagnosis recorded" in the summary and still completes', async () => {
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      expect(within(document.getElementById('step-summary') as HTMLElement).getByText('No diagnosis recorded')).toBeInTheDocument();
+    });
+
+    it('Complete visit from the summary opens the same confirm and saves pending notes first', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.update).mockResolvedValue(detail({ clinical_notes: 'Deep caries on 14' }));
+      vi.mocked(encountersApi.complete).mockResolvedValue(detail({ status: 'completed', clinical_notes: 'Deep caries on 14' }));
+      renderEncounter();
+      await typeNotes(user, 'Deep caries on 14');
+      expect(within(document.getElementById('step-summary') as HTMLElement).getByText(/Unsaved notes will be saved/)).toBeInTheDocument();
+      await user.click(within(document.getElementById('step-summary') as HTMLElement).getByRole('button', { name: 'Complete visit' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm' }));
+      await waitFor(() => expect(encountersApi.complete).toHaveBeenCalledWith('e1'));
+      expect(vi.mocked(encountersApi.update).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(encountersApi.complete).mock.invocationCallOrder[0]);
+    });
+
+    it('recounts the recorded visit in the summary (procedures with the total)', async () => {
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [finding()], procedures: [proc(), proc({ id: 'pr2', name: 'Scaling', total_price: '50.00' })] }));
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      const summary = within(document.getElementById('step-summary') as HTMLElement);
+      expect(summary.getByText('Pulpitis')).toBeInTheDocument();
+      expect(summary.getByText(/Scaling/)).toBeInTheDocument();
+      expect(summary.getByText('150.00')).toBeInTheDocument();
+      expect(summary.queryByText('No diagnosis recorded')).toBeNull();
+    });
+
+    it('warns when a needed follow-up has no booked appointment, from the patient appointments', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ follow_up_needed: true, follow_up_date: addDays(localToday(), 7) }));
+      const patientsApi = await import('../../api/patients');
+      const spy = vi.spyOn(patientsApi, 'appointments').mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);
+      renderEncounter(full);
+      await screen.findByText('Visit ENC-00001');
+      expect(await within(document.getElementById('step-summary') as HTMLElement).findByText(/no appointment is booked/)).toBeInTheDocument();
+      expect(spy).toHaveBeenCalledWith('p1', { take: 20 });
+      spy.mockRestore();
+      void user;
+    });
+
+    it('lets an assistant record findings but keeps every other step and the summary read-only', async () => {
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [finding()] }));
+      renderEncounter(assistantUser);
+      await screen.findByText('Visit ENC-00001');
+      const summary = within(document.getElementById('step-summary') as HTMLElement);
+      expect(summary.queryByRole('button', { name: 'Complete visit' })).toBeNull();
+      expect(summary.getByLabelText('Follow-up needed')).toBeDisabled();
+      expect(summary.queryByRole('button', { name: 'Save Changes' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Mark chart reviewed' })).toBeNull();
+      expect(await screen.findByRole('radio', { name: 'Symptom' })).toBeInTheDocument();
     });
   });
 });

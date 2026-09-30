@@ -37,6 +37,8 @@ export interface PlanSummary extends PlanTotals {
   completed_at: string | null;
   cancelled_at: string | null;
   amends_plan_id: string | null;
+  /** 018: the visit the plan was created from, if any. */
+  encounter_id?: string | null;
 }
 
 export interface PlannedProcedureView {

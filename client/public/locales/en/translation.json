@@ -846,6 +846,37 @@
       "no_findings": "No findings recorded on this visit yet",
       "remove_confirm": "Remove this finding from the visit?",
       "saving_failed": "The change could not be saved"
+    },
+    "steps": {
+      "label": "Visit steps",
+      "complaint": "Complaint",
+      "findings": "Findings",
+      "chart": "Chart",
+      "procedures": "Procedures",
+      "plan": "Plan",
+      "summary": "Summary",
+      "mark_reviewed": "Mark chart reviewed",
+      "reviewed": "Chart reviewed",
+      "undo_reviewed": "Undo"
+    },
+    "summary": {
+      "title": "Visit summary",
+      "go_to": "Go to step",
+      "not_recorded": "Not recorded",
+      "conditions_added": "Conditions added",
+      "visit_total": "Visit total",
+      "plans": "Treatment plans",
+      "documents": "Documents",
+      "follow_up": "Follow-up",
+      "follow_up_none": "No follow-up needed",
+      "warning": {
+        "no_complaint": "No chief complaint or notes recorded",
+        "no_diagnosis": "No diagnosis recorded",
+        "no_procedure": "No procedure recorded",
+        "unsaved_notes": "Unsaved notes will be saved when you complete the visit",
+        "follow_up_no_date": "Follow-up is needed but has no date",
+        "follow_up_not_booked": "Follow-up is needed but no appointment is booked"
+      }
     }
   },
   "dental": {
@@ -1432,5 +1463,8 @@
     "results": "{{count}} results available",
     "loading": "Loading…",
     "no_results": "No results"
+  },
+  "stepbar": {
+    "completed": "Completed"
   }
 }

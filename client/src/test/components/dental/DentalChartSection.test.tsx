@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -23,7 +24,7 @@ vi.mock('../../../api/documents', async (importOriginal) => {
 });
 vi.mock('../../../api/treatment-plans', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/treatment-plans')>();
-  return { ...actual, listForPatient: vi.fn(), get: vi.fn() };
+  return { ...actual, listForPatient: vi.fn(), get: vi.fn(), create: vi.fn(), addPhase: vi.fn(), addItemsForTeeth: vi.fn() };
 });
 vi.mock('../../../api/services', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/services')>();
@@ -507,5 +508,61 @@ describe('<DentalChartSection> — 016 chart style', () => {
     await user.click(await screen.findByRole('button', { name: 'Add condition' }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog.querySelector('[data-surface="D"]')).toHaveAttribute('aria-pressed', 'true');
+  });
+  // ---- 018 (guided visit, research R4): refreshKey / onTeethChange / onPlanChange ---------------------------------
+  it('reloads the teeth in place when refreshKey changes, keeping the selection, and reports the teeth (018)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(dentalApi.getChart).mockResolvedValue(CHART);
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(adultTeeth());
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    const onTeethChange = vi.fn();
+    const Host = () => {
+      const [key, setKey] = useState(0);
+      return (
+        <>
+          <button onClick={() => setKey((k) => k + 1)}>bump</button>
+          <DentalChartSection patientId="p1" encounterId="e1" refreshKey={key} onTeethChange={onTeethChange} />
+        </>
+      );
+    };
+    renderPage(<ToastProvider><Host /></ToastProvider>, { user: writer });
+    await screen.findByTestId('odontogram');
+    await waitFor(() => expect(onTeethChange).toHaveBeenCalledTimes(1));
+    expect(onTeethChange.mock.calls[0][0]).toHaveLength(32);
+    await user.click(toothButton(14));
+    expect(pressedTeeth()).toEqual([14]);
+
+    const withCaries = adultTeeth({ 14: { conditions: [conditionFor({ id: 'c9', condition: 'caries', encounter_id: 'e1' })] } });
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(withCaries);
+    await user.click(screen.getByRole('button', { name: 'bump' }));
+    await waitFor(() => expect(dentalApi.listTeeth).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onTeethChange).toHaveBeenCalledTimes(2));
+    expect(onTeethChange.mock.calls[1][0].find((t: dentalApi.Tooth) => t.tooth_number === 14).conditions).toHaveLength(1);
+    expect(pressedTeeth()).toEqual([14]);
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
+  it('calls onPlanChange after planning a tooth, and a plan it creates carries the visit (018)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(dentalApi.getChart).mockResolvedValue(CHART);
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(adultTeeth());
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
+    vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(treatmentPlansApi.create).mockReset().mockResolvedValue({ id: 'newplan' } as treatmentPlansApi.PlanDetail);
+    vi.mocked(treatmentPlansApi.addPhase).mockReset().mockResolvedValue({ id: 'newphase' } as treatmentPlansApi.TreatmentPhase);
+    vi.mocked(treatmentPlansApi.addItemsForTeeth).mockReset().mockResolvedValue({} as treatmentPlansApi.PlanDetail);
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [{ id: 's1', name: 'Fissure sealant', duration: 20, price: '60.00', status: 'active', dental_kind: 'sealant' }] });
+    const onPlanChange = vi.fn();
+    const planningUser = { ...writer, permissions: [...writer.permissions, 'treatment_plans:write'] };
+    renderPage(<ToastProvider><DentalChartSection patientId="p1" encounterId="e1" allowPlan onPlanChange={onPlanChange} /></ToastProvider>, { user: planningUser });
+    await screen.findByTestId('odontogram');
+    await user.click(toothButton(14));
+    await user.click(await screen.findByRole('button', { name: 'Plan procedure' }));
+    await user.type(await screen.findByLabelText(/New plan title/), 'From the chart');
+    await user.type(screen.getByLabelText(/New phase name/), 'Phase 1');
+    await user.selectOptions(screen.getByLabelText(/Service/), 's1');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(onPlanChange).toHaveBeenCalledTimes(1));
+    expect(treatmentPlansApi.create).toHaveBeenCalledWith({ patient_id: 'p1', title: 'From the chart', encounter_id: 'e1' });
   });
 });
