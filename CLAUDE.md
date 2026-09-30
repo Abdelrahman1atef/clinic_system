@@ -152,7 +152,8 @@ client/src/
                                      # SegmentedControl (single choice, radiogroup, RTL-aware arrows), Chip (toggle/action), FileTrigger (button that
                                      #   opens the file picker directly — the second kit file input) — 014;
                                      # Toast takes an optional action button (015, e.g. *Undo*);
-                                     # Combobox (017: async search-as-you-type listbox, footer option, most-used on focus)
+                                     # Combobox (017: async search-as-you-type listbox, footer option, most-used on focus);
+                                     # StepBar (018: numbered steps with completion ticks, aria-current="step", scrolls sideways when narrow)
   components/patients/QuickPatientDialog.tsx   # 015: register a patient inside the booking dialog (returns the new patient)
   components/appointments/RescheduleConfirmDialog.tsx   # 015: confirm a drag-to-reschedule (cancel + linked create)
   components/documents/useArchiveWithUndo.ts   # 015: archive with a 10 s Undo toast
@@ -166,7 +167,10 @@ client/src/
   components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog (+ Start visit, transitions gated by api/appointments
                                      # canTransition), ProviderScheduleDialog (014: branch hours, *Copy to other open days*), AppointmentList (013 list
                                      # view), WaitlistEntryDialog (014, extracted from the Waitlist page; *Add to waitlist* from booking)
-  components/encounters/             # FindingDialog (017; was DiagnosisDialog), findings/ (EncounterFindingsCard — catalogue search + groups, FindingRow — one-click role/certainty/teeth,
+  components/encounters/             # 018 (MVP v1.11): visitSteps.ts (pure completion marks: saved values only, never blocking), summaryWarnings.ts (soft warnings, open visit only),
+                                     #   VisitSummaryCard (recap + warnings + follow-up + *Complete visit*), FollowUpCard (moved into *Summary*); the page is six `#step-*` sections under a sticky StepBar,
+                                     #   the chart is inline (no modal), `chartVersion` → DentalChartSection `refreshKey`;
+                                     # FindingDialog (017; was DiagnosisDialog), findings/ (EncounterFindingsCard — catalogue search + groups, FindingRow — one-click role/certainty/teeth,
                                      #   addToChart.ts — mapped finding → dental chart via the bulk endpoints), ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set;
                                      # 013: ToothNumberInput, Cancel procedure), startVisit.ts (start or resume the visit of an appointment, 013)
   components/dental/                 # teeth.ts (mirrors shared/teeth.ts; toothLabel Universal/FDI/Palmer), geometry.ts (zones, region filters), summary.ts, toothShapes.ts (react-odontogram crowns, MIT — generated),
@@ -175,7 +179,8 @@ client/src/
                                      #   connectors, Ctrl/Cmd multi-select), ToothPanel (+ Planned work card), ConditionDialog (single/edit/bulk),
                                      # SelectionCard (+ Plan procedure action, 011), DentalSummary,
                                      # ChartSettingsDialog, DentalChartSection (patient-profile section + encounter modal; label mode + work-view in
-                                     #   localStorage, region quick-select, allowPlan prop for the profile's Plan procedure dialog),
+                                     #   localStorage, region quick-select, allowPlan prop for the profile's Plan procedure dialog;
+                                     #   018: refreshKey (reload teeth in place, selection kept), onTeethChange, onPlanChange; PlanTeethDialog encounterId links a new plan to the visit),
                                      # ToothNumberInput (013: tooth typed in the chart's notation, live tooth-name hint; parseToothLabel in teeth.ts)
                                      # 016 (MVP v1.9): chartView.ts (ChartStyle/ChartViewProps/ChartSelectExtra — the contract both renderers implement),
                                      #   ToothChart.tsx (style switch by the `chart_style` preference, React.lazy Advanced), ChartLegend.tsx, chartText.ts,
@@ -195,6 +200,7 @@ client/src/
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20); canFully (scope), isApprover,
                                      # isProvider (013)
   hooks/{useUnsavedChangesGuard,useToothLabelMode}.ts   # 013: leave guard; the chart notation shared across views (localStorage dental.labelMode)
+  hooks/useScrollSpy.ts              # 018: top-most section in view (IntersectionObserver, first id without it) — the visit's step bar
   context/AuthContext.tsx            # token/refresh_token/user in localStorage; logout revokes on the API; listens for auth:session-expired;
                                      # hydrates/resets the preferences store (014)
   context/sessionReturn.ts           # 014: last email in sessionStorage after a session expiry; returnPath (sign-in → the page you were on)
@@ -233,5 +239,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/017-clinical-findings/plan.md
+at specs/018-guided-visit/plan.md
 <!-- SPECKIT END -->

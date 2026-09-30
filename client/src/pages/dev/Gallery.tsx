@@ -12,6 +12,7 @@ import {
   Chip,
   Combobox,
   ChipListInput,
+  StepBar,
   DetailCard,
   DetailRow,
   EmptyState,
@@ -63,7 +64,7 @@ export const COMPONENTS = [
   'StatCard', 'StatsGrid', 'PageHeader', 'Table', 'TableHead', 'TableBody', 'TableRow', 'TableHeaderCell', 'TableCell',
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
-  'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField', 'Combobox', 'ChipListInput',
+  'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField', 'Combobox', 'ChipListInput', 'StepBar',
 ] as const;
 
 const BADGES: BadgeVariant[] = ['success', 'warning', 'info', 'danger', 'primary', 'secondary', 'neutral'];
@@ -175,6 +176,17 @@ export default function Gallery() {
         </Row>
         <Row caption="disabled">
           <SegmentedControl name="g-segmented-off" aria-label="disabled" options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} value="a" onChange={() => {}} disabled />
+        </Row>
+      </Section>
+
+      <Section name="StepBar">
+        <Row caption="steps / done / current">
+          <StepBar
+            label={t('encounter.steps.label')}
+            steps={(['complaint', 'findings', 'chart', 'procedures', 'plan', 'summary'] as const).map((id, i) => ({ id, label: t(`encounter.steps.${id}`), done: i < 2 }))}
+            current="chart"
+            onSelect={() => undefined}
+          />
         </Row>
       </Section>
 

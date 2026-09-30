@@ -846,6 +846,37 @@
       "no_findings": "لم تُسجَّل موجودات في هذه الزيارة بعد",
       "remove_confirm": "هل تريد حذف هذه الموجودة من الزيارة؟",
       "saving_failed": "تعذّر حفظ التغيير"
+    },
+    "steps": {
+      "label": "خطوات الزيارة",
+      "complaint": "الشكوى",
+      "findings": "النتائج",
+      "chart": "المخطط",
+      "procedures": "الإجراءات",
+      "plan": "الخطة",
+      "summary": "الملخص",
+      "mark_reviewed": "تمت مراجعة المخطط",
+      "reviewed": "تمت مراجعة المخطط",
+      "undo_reviewed": "تراجع"
+    },
+    "summary": {
+      "title": "ملخص الزيارة",
+      "go_to": "اذهب إلى الخطوة",
+      "not_recorded": "غير مسجل",
+      "conditions_added": "الحالات المضافة",
+      "visit_total": "إجمالي الزيارة",
+      "plans": "خطط العلاج",
+      "documents": "المستندات",
+      "follow_up": "المتابعة",
+      "follow_up_none": "لا تلزم متابعة",
+      "warning": {
+        "no_complaint": "لم تُسجَّل شكوى رئيسية أو ملاحظات",
+        "no_diagnosis": "لم يُسجَّل تشخيص",
+        "no_procedure": "لم يُسجَّل إجراء",
+        "unsaved_notes": "سيتم حفظ الملاحظات غير المحفوظة عند إتمام الزيارة",
+        "follow_up_no_date": "المتابعة مطلوبة ولكن بدون تاريخ",
+        "follow_up_not_booked": "المتابعة مطلوبة ولكن لا يوجد موعد محجوز"
+      }
     }
   },
   "dental": {
@@ -1432,5 +1463,8 @@
     "results": "يوجد {{count}} نتيجة",
     "loading": "جارٍ التحميل…",
     "no_results": "لا توجد نتائج"
+  },
+  "stepbar": {
+    "completed": "مكتمل"
   }
 }

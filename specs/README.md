@@ -36,7 +36,7 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 015 | workflow-power-tools ✅ *implemented 2026-09-29 (branch `015-workflow-power-tools`, pending the owner's manual walk)* — the larger audit step reductions | §5, §6, §7, §8, §10, §11, §16 (MVP v1.7) | Phase 6: UI/UX polish (partial) |
 | 016 | advanced-dental-chart ✅ *implemented 2026-09-29 (branch `016-advanced-dental-chart`)* — *Basic / Advanced* chart style (side view with roots + top view) and *Pick on chart* | §10, §6 rule 9, §21 (MVP v1.9) | Phase 3: Dental Chart UI (Odontogram) extension; tooth entry in Procedure management, Treatment phases, Document upload |
 | 017 | clinical-findings ✅ *implemented 2026-09-30 (branch `017-clinical-findings`, pending the owner's manual walk and Arabic-name review)* — bilingual catalogue, findings with certainty and teeth | §9, §7, §10, §19, §20, §21 (MVP v1.10) | Phase 3: Diagnosis management extension, Clinical findings |
-| 018 | guided-visit — visit steps, embedded chart, visit summary | §9, §18 (MVP v1.11) | Phase 3: Clinical encounter UI extension, Guided visit |
+| 018 | guided-visit ✅ *implemented 2026-09-30 (branch `018-guided-visit`, pending the owner's manual walk)* — visit steps, embedded chart, visit summary | §9, §18 (MVP v1.11) | Phase 3: Clinical encounter UI extension, Guided visit |
 | 019 | periodontal-charting — perio exams, graph, compare (was post-MVP 021) | §10, §18, §19, §20, §21 (MVP v1.12) | Phase 3: Periodontal charting |
 | 020 | services-billing-payments | §12, §18, §21 (Billing) | Phase 4: all items |
 | 021 | communication-center | §13, §21 (Communication) | Phase 5: templates, manual send, history, WhatsApp, Bull jobs, reminders, notifications |
