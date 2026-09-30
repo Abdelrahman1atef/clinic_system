@@ -1,16 +1,21 @@
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
+import { foldSearchText } from '../../shared/arabic';
+import { isValidToothNumber } from '../../shared/teeth';
 import { parseDate } from '../../shared/time';
 import { money, roundMoney } from '../../shared/money';
 import * as repo from './encounter.repository';
 import * as appointmentService from '../appointment/appointment.service';
 import * as permissionService from '../permission/permission.service';
+import * as auditService from '../audit/audit.service';
+import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import { invalidatePatient } from '../patient/patient.service';
 import { runBeforeProcedureSave, runEncounterCancelled, runEncounterOpened, runProcedureSaved } from '../../shared/clinical-hooks';
 import {
-  DIAGNOSIS_FIELDS, ENCOUNTER_CREATE_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, OPENABLE_APPOINTMENT_STATUSES,
-  PROCEDURE_CREATE_FIELDS, PROCEDURE_UPDATE_FIELDS, type EncounterStatus,
+  DIAGNOSER_KINDS, DIAGNOSIS_FIELDS, DIAGNOSIS_SNAPSHOT_FIELDS, DIAGNOSIS_UPDATE_IMMUTABLE, ENCOUNTER_CREATE_FIELDS,
+  ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, MAX_FINDING_TEETH, OPENABLE_APPOINTMENT_STATUSES, PROCEDURE_CREATE_FIELDS,
+  PROCEDURE_UPDATE_FIELDS, type EncounterStatus, type FindingKind,
 } from './encounter.constants';
 
 export interface Actor {
@@ -94,13 +99,20 @@ const assertTransition = (from: EncounterStatus, to: EncounterStatus) => {
   if (!ENCOUNTER_TRANSITIONS[from].includes(to)) throw new AppError(409, 'errors.invalid_encounter_transition', undefined, { from, to });
 };
 
-const scoped = (filters: repo.ListFilters, scope: Scope, actor: Actor): repo.ListFilters =>
-  scope === 'own' ? { ...filters, provider_id: actor.id } : filters;
+/**
+ * `widen` (017 research R3): the caller holds `encounters:record_findings` with scope `all` while their read
+ * scope is `own` (an assistant) — they also see the in-progress visits of their branch.
+ */
+const scoped = (filters: repo.ListFilters, scope: Scope, actor: Actor, widen = false): repo.ListFilters => {
+  if (scope !== 'own') return filters;
+  return widen ? { ...filters, ownOrOpenFor: actor.id } : { ...filters, provider_id: actor.id };
+};
 
 /** Own scope on a single record answers 404, never 403 — research R4. */
-export const getEncounter = async (id: string, actor: Actor, scope: Scope) => {
+export const getEncounter = async (id: string, actor: Actor, scope: Scope, widen = false) => {
   const row = await repo.findById(id, actor.organization_id);
-  if (!row || (scope === 'own' && row.provider_id !== actor.id)) throw notFound('errors.encounter_not_found');
+  const openInBranch = widen && row?.status === 'in_progress' && row.branch_id === actor.branch_id;
+  if (!row || (scope === 'own' && row.provider_id !== actor.id && !openInBranch)) throw notFound('errors.encounter_not_found');
   return row;
 };
 
@@ -190,7 +202,7 @@ export interface ListQuery {
   take?: number;
 }
 
-export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope) => {
+export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, widen = false) => {
   const filters = scoped(
     {
       branch_id: actor.branch_id,
@@ -202,7 +214,8 @@ export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope) =
       to: q.to ? parseDate(q.to) : undefined,
     },
     scope,
-    actor
+    actor,
+    widen
   );
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
@@ -210,7 +223,8 @@ export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope) =
   return { items: items.map(serializeListItem), total, skip, take };
 };
 
-export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope) => serializeDetail(await getEncounter(id, actor, scope));
+export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope, widen = false) =>
+  serializeDetail(await getEncounter(id, actor, scope, widen));
 
 // ---- update / lifecycle --------------------------------------------------------------------------
 
@@ -291,49 +305,141 @@ export const reopenEncounter = async (id: string, actor: Actor, scope: Scope) =>
   return serializeDetail(updated);
 };
 
-// ---- diagnoses ------------------------------------------------------------------------------------
+// ---- findings (diagnoses, symptoms, signs, chronic conditions — spec §9 v1.10) ----------------------
 
-export const addDiagnosis = async (encounterId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
-  const encounter = await getEncounter(encounterId, actor, scope);
-  assertEditable(encounter);
-  const data = pick(body, DIAGNOSIS_FIELDS) as Record<string, unknown>;
-  const created = await repo.createDiagnosis({
-    encounter_id: encounterId,
-    patient_id: encounter.patient_id,
-    name: data.name as string,
-    code: (data.code as string | undefined) ?? null,
-    type: (data.type as never) ?? 'secondary',
-    severity: (data.severity as never) ?? null,
-    description: (data.description as string | undefined) ?? null,
-    notes: (data.notes as string | undefined) ?? null,
-  });
-  await invalidatePatient(encounter.patient_id, encounter.branch_id);
-  return created;
+/** 017 research R3: what the caller may do with findings, resolved once per request from their grants. */
+export interface FindingAccess {
+  /** Locates the encounter: `own` = the caller's visits (plus open branch visits when `widen`). */
+  scope: Scope;
+  widen: boolean;
+  /** `encounters:update` is held — diagnoses and chronic conditions need it; symptoms and signs need only record-findings. */
+  canDiagnose: boolean;
+}
+
+const FINDING_DEFAULTS: FindingAccess = { scope: 'all', widen: false, canDiagnose: true };
+
+/** Spec §9 rule 14 / §20 note (d): per-kind permission. */
+const assertKindAllowed = (kind: FindingKind, access: FindingAccess) => {
+  if (DIAGNOSER_KINDS.includes(kind) && !access.canDiagnose) throw forbidden('errors.finding_kind_forbidden');
 };
 
-export const listDiagnoses = async (encounterId: string, actor: Actor, scope: Scope) => {
-  const encounter = await getEncounter(encounterId, actor, scope);
+const dedupeTeeth = (value: unknown): number[] => {
+  const teeth = Array.isArray(value) ? [...new Set(value.map(Number))] : [];
+  if (teeth.length > MAX_FINDING_TEETH || !teeth.every(isValidToothNumber)) {
+    throw validationError([{ field: 'tooth_numbers', key: 'validation.invalid_value' }]);
+  }
+  return teeth;
+};
+
+/** Spec §9 rule 13: the entry the patient's list gains — `name / name_ar`, or the single name. */
+const chronicEntry = (name: string, name_ar: string | null) => (name_ar ? `${name} / ${name_ar}` : name);
+
+/** Case-, spacing- and slash-spacing-insensitive comparison of chronic-condition strings. */
+const chronicKey = (s: string) => foldSearchText(s).replace(/\s*\/\s*/g, '/');
+
+export const addDiagnosis = async (encounterId: string, body: Record<string, unknown>, actor: Actor, access: FindingAccess = FINDING_DEFAULTS) => {
+  const encounter = await getEncounter(encounterId, actor, access.scope, access.widen);
+  const data = pick(body, DIAGNOSIS_FIELDS) as Record<string, unknown>;
+  const kind = (data.kind as FindingKind | undefined) ?? 'diagnosis';
+  assertKindAllowed(kind, access);
+  assertEditable(encounter);
+
+  let name = data.name as string | undefined;
+  let name_ar = (data.name_ar as string | undefined) ?? null;
+  let code = (data.code as string | undefined) ?? null;
+  const catalog_item_id = (data.catalog_item_id as string | undefined) ?? null;
+  if (catalog_item_id) {
+    // The server copies the catalogue entry: whatever name or code was sent is ignored (SC-006 snapshot).
+    const item = await clinicalCatalogService.findActiveForOrg(catalog_item_id, actor.organization_id);
+    if (item.kind !== kind) throw badRequest('errors.catalog_item_kind_mismatch');
+    name = item.name;
+    name_ar = item.name_ar;
+    code = item.code;
+  }
+  if (kind !== 'diagnosis' && (data.type != null || data.certainty != null)) {
+    throw badRequest(data.certainty != null ? 'errors.certainty_diagnosis_only' : 'errors.type_diagnosis_only');
+  }
+
+  const row: Prisma.DiagnosisUncheckedCreateInput = {
+    encounter_id: encounterId,
+    patient_id: encounter.patient_id,
+    kind,
+    catalog_item_id,
+    name: name as string,
+    name_ar,
+    code,
+    type: kind === 'diagnosis' ? ((data.type as never) ?? 'secondary') : null,
+    certainty: kind === 'diagnosis' ? ((data.certainty as never) ?? 'confirmed') : null,
+    severity: (data.severity as never) ?? null,
+    tooth_numbers: dedupeTeeth(data.tooth_numbers ?? []),
+    description: (data.description as string | undefined) ?? null,
+    notes: (data.notes as string | undefined) ?? null,
+  };
+
+  if (kind !== 'chronic_condition') {
+    const created = await repo.createDiagnosis(row);
+    await invalidatePatient(encounter.patient_id, encounter.branch_id);
+    return created;
+  }
+
+  // Spec §9 rule 13 / research R4: the finding and the patient's chronic-conditions list change together.
+  const entry = chronicEntry(row.name, row.name_ar ?? null);
+  const known = new Set([row.name, row.name_ar, entry].filter((s): s is string => !!s).map(chronicKey));
+  const result = await repo.createChronicFinding(row, (existing) => (existing.some((c) => known.has(chronicKey(c))) ? null : entry));
+  if (result.changed) {
+    void auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'update',
+      entity_type: 'patient',
+      entity_id: encounter.patient_id,
+      description: `finding:${result.created.id}`,
+      changes: { chronic_conditions: { before: result.before, after: result.after } },
+    });
+  }
+  await invalidatePatient(encounter.patient_id, encounter.branch_id);
+  return result.created;
+};
+
+export const listDiagnoses = async (encounterId: string, actor: Actor, scope: Scope, widen = false) => {
+  const encounter = await getEncounter(encounterId, actor, scope, widen);
   return repo.findDiagnosesByEncounter(encounter.id);
 };
 
-const loadDiagnosisEncounter = async (diagnosisId: string, actor: Actor, scope: Scope) => {
+const loadDiagnosisEncounter = async (diagnosisId: string, actor: Actor, access: FindingAccess) => {
   const diagnosis = await repo.findDiagnosisById(diagnosisId);
   if (!diagnosis) throw notFound('errors.diagnosis_not_found');
-  const encounter = await getEncounter(diagnosis.encounter_id, actor, scope);
+  const encounter = await getEncounter(diagnosis.encounter_id, actor, access.scope, access.widen);
   return { diagnosis, encounter };
 };
 
-export const updateDiagnosis = async (diagnosisId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
-  const { encounter } = await loadDiagnosisEncounter(diagnosisId, actor, scope);
+export const updateDiagnosis = async (diagnosisId: string, body: Record<string, unknown>, actor: Actor, access: FindingAccess = FINDING_DEFAULTS) => {
+  const { diagnosis, encounter } = await loadDiagnosisEncounter(diagnosisId, actor, access);
+  assertKindAllowed(diagnosis.kind, access);
   assertEditable(encounter);
   const data = pick(body, DIAGNOSIS_FIELDS) as Record<string, unknown>;
+
+  if (DIAGNOSIS_UPDATE_IMMUTABLE.some((f) => f in data)) throw badRequest('errors.finding_kind_immutable');
+  if (diagnosis.catalog_item_id && DIAGNOSIS_SNAPSHOT_FIELDS.some((f) => f in data)) throw badRequest('errors.finding_snapshot_locked');
+  if (diagnosis.kind !== 'diagnosis') {
+    if (data.certainty != null) throw badRequest('errors.certainty_diagnosis_only');
+    if (data.type != null) throw badRequest('errors.type_diagnosis_only');
+    delete data.type;
+    delete data.certainty;
+  } else if (data.type === null) {
+    delete data.type; // a diagnosis always has a role; a null would only blank it
+  }
+  if ('tooth_numbers' in data) data.tooth_numbers = dedupeTeeth(data.tooth_numbers ?? []);
+
   const updated = await repo.updateDiagnosis(diagnosisId, data as Prisma.DiagnosisUncheckedUpdateInput);
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
   return updated;
 };
 
-export const removeDiagnosis = async (diagnosisId: string, actor: Actor, scope: Scope) => {
-  const { encounter } = await loadDiagnosisEncounter(diagnosisId, actor, scope);
+export const removeDiagnosis = async (diagnosisId: string, actor: Actor, access: FindingAccess = FINDING_DEFAULTS) => {
+  const { diagnosis, encounter } = await loadDiagnosisEncounter(diagnosisId, actor, access);
+  assertKindAllowed(diagnosis.kind, access);
   assertEditable(encounter);
   await repo.softDeleteDiagnosis(diagnosisId);
   await invalidatePatient(encounter.patient_id, encounter.branch_id);

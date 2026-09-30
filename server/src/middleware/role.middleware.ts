@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import { AuthRequest } from './auth.middleware';
 import { errorResponse } from '../utils/response';
 import * as permissionService from '../modules/permission/permission.service';
+import { SCOPE_RANK } from '../modules/permission/permission.constants';
 import type { PermissionScope } from '../modules/permission/permission.constants';
 
 /** What the gate resolved for this request — controllers read `scope` to narrow queries (own/summary/financial). */
@@ -13,6 +14,8 @@ export interface ResolvedPermission {
 
 export interface PermissionRequest extends AuthRequest {
   permission?: ResolvedPermission;
+  /** Every grant `requireAnyPermission` matched (017) — services read it for per-kind rules. */
+  permissions?: ResolvedPermission[];
 }
 
 /** Role gate by slug (spec §6). Prefer `requirePermission`; this exists for role-only rules such as "owners only". */
@@ -79,6 +82,36 @@ export const requirePermissions = (...pairs: [resource: string, action: string][
       }
     }
     req.permission = first;
+    return next();
+  };
+};
+
+/**
+ * Any-of gate (research R3, 017-clinical-findings): passes when the caller holds at least one of the pairs.
+ * `req.permission` is the most permissive matched grant and `req.permissions` lists all matched grants, so a
+ * service can apply a per-kind rule on top. Same 401/403 semantics as `requirePermission`.
+ */
+export const requireAnyPermission = (...pairs: [resource: string, action: string][]) => {
+  return async (req: PermissionRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return errorResponse(res, 401, 'errors.unauthorized');
+    }
+    const held = await permissionService.effectivePermissions(req.user.id);
+    if (!held) {
+      return errorResponse(res, 401, 'errors.account_inactive');
+    }
+    const matched: ResolvedPermission[] = [];
+    for (const [resource, action] of pairs) {
+      const grant = held.find((p) => p.resource === resource && p.action === action);
+      if (grant) {
+        matched.push({ resource, action, scope: grant.scope });
+      }
+    }
+    if (matched.length === 0) {
+      return errorResponse(res, 403, 'errors.forbidden');
+    }
+    req.permissions = matched;
+    req.permission = matched.reduce((best, m) => (SCOPE_RANK[m.scope] > SCOPE_RANK[best.scope] ? m : best));
     return next();
   };
 };

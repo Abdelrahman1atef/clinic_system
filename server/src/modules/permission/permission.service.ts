@@ -1,3 +1,4 @@
+import { seedOrganization } from '../clinical-catalog/clinical-catalog.service';
 import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SCOPE_RANK, SYSTEM_ROLES, permissionKey } from './permission.constants';
 import type { PermissionScope } from './permission.constants';
 import * as permissionRepository from './permission.repository';
@@ -74,5 +75,6 @@ export const provisionAllOrganizations = async () => {
   await syncCatalogue();
   for (const id of await permissionRepository.findOrganizationIds()) {
     await provisionDefaultRoles(id);
+    await seedOrganization(id);
   }
 };

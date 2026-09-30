@@ -16,13 +16,15 @@ interface GuardedRoute {
   path: (ctx: MatrixCtx) => string;
   permission: `${string}:${string}` | `${string}:${string}`[];
   body?: (ctx: SeededContext) => Record<string, unknown>;
+  /** 017: `permission` is an any-of list (`requireAnyPermission`) instead of all-of. */
+  any?: boolean;
 }
 
 type MatrixCtx = SeededContext & {
   patientId: string; customRoleId: string; encounterId: string; diagnosisId: string; procedureId: string;
   dentalChartId: string; toothId: string; conditionId: string;
   serviceId: string; planId: string; phaseId: string; itemId: string; presentedPlanId: string;
-  documentId: string;
+  documentId: string; catalogItemId: string;
 };
 
 const ROUTES: GuardedRoute[] = [
@@ -58,13 +60,21 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => '/api/v1/patients', permission: 'patients:create', body: (c) => ({ branch_id: c.branchId, first_name: 'Probe', last_name: 'P', phone: `+9665${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}` }) },
   { method: 'put', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:update', body: () => ({ city: 'Riyadh' }) },
   { method: 'delete', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:delete' },
+  // 017-clinical-findings contracts/endpoints.md § Test registration
+  { method: 'get', path: () => '/api/v1/clinical-catalog', permission: 'clinical_catalog:read' },
+  { method: 'post', path: () => '/api/v1/clinical-catalog', permission: 'clinical_catalog:write', body: () => ({ kind: 'diagnosis', name: 'Probe entry', name_ar: 'بند اختبار', code: `X${Math.random().toString(36).slice(2, 8).toUpperCase()}` }) },
+  { method: 'put', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}`, permission: 'clinical_catalog:write', body: () => ({ name_ar: 'بند اختبار معدل' }) },
+  { method: 'post', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}/deactivate`, permission: 'clinical_catalog:write' },
+  { method: 'post', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}/activate`, permission: 'clinical_catalog:write' },
   { method: 'get', path: () => '/api/v1/encounters', permission: 'encounters:read' },
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}`, permission: 'encounters:read' },
   { method: 'post', path: () => '/api/v1/encounters', permission: 'encounters:create', body: (c) => ({ patient_id: (c as MatrixCtx).patientId }) },
   { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}`, permission: 'encounters:update', body: () => ({ clinical_notes: 'probe' }) },
-  { method: 'post', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: 'encounters:update', body: () => ({ name: 'Probe diagnosis' }) },
+  // 017: finding writes are any-of (encounters:update | encounters:record_findings); the probes are symptoms, which either grant may record.
+  { method: 'post', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: ['encounters:update', 'encounters:record_findings'], any: true, body: () => ({ kind: 'symptom', name: 'Probe symptom' }) },
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: 'encounters:read' },
-  { method: 'put', path: (c) => `/api/v1/diagnoses/${c.diagnosisId}`, permission: 'encounters:update', body: () => ({ notes: 'probe' }) },
+  { method: 'put', path: (c) => `/api/v1/diagnoses/${c.diagnosisId}`, permission: ['encounters:update', 'encounters:record_findings'], any: true, body: () => ({ notes: 'probe' }) },
+  { method: 'delete', path: (c) => `/api/v1/diagnoses/${c.diagnosisId}`, permission: ['encounters:update', 'encounters:record_findings'], any: true },
   { method: 'post', path: (c) => `/api/v1/encounters/${c.encounterId}/procedures`, permission: 'encounters:update', body: () => ({ name: 'Probe procedure', unit_price: 10 }) },
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/procedures`, permission: 'encounters:read' },
   { method: 'put', path: (c) => `/api/v1/procedures/${c.procedureId}`, permission: 'encounters:update', body: () => ({ notes: 'probe' }) },
@@ -122,7 +132,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -140,10 +150,14 @@ describe('spec §20 permission matrix', () => {
         encounter_number: 'ENC-MATRIX', encounter_date: new Date('2030-01-01T00:00:00.000Z'), chief_complaint: 'Probe',
       },
     });
-    const diagnosis = await prisma.diagnosis.create({ data: { encounter_id: encounter.id, patient_id: patient.id, name: 'Probe diagnosis' } });
+    const diagnosis = await prisma.diagnosis.create({ data: { encounter_id: encounter.id, patient_id: patient.id, kind: 'symptom', name: 'Probe symptom' } });
     const procedure = await prisma.procedure.create({
       data: { encounter_id: encounter.id, patient_id: patient.id, provider_id: ctx.userId, name: 'Probe procedure', unit_price: 10, total_price: 10 },
     });
+    const catalogItem = await prisma.clinicalCatalogItem.create({
+      data: { organization_id: ctx.organizationId, kind: 'diagnosis', code_system: 'local', code: 'PROBE1', name: 'Probe entry', name_ar: 'بند', search_text: 'probe1 probe entry بند' },
+    });
+    ctx.catalogItemId = catalogItem.id;
     ctx.encounterId = encounter.id;
     ctx.diagnosisId = diagnosis.id;
     ctx.procedureId = procedure.id;
@@ -259,7 +273,7 @@ describe('spec §20 permission matrix', () => {
   describe.each(SYSTEM_ROLE_SLUGS)('as %s', (slug) => {
     it.each(ordered.map((r) => [r.method.toUpperCase(), r.permission, r] as const))('%s needing %s', async (_m, permission, route) => {
       const required = Array.isArray(permission) ? permission : [permission];
-      const allowed = required.every((p) => grants(slug).has(p));
+      const allowed = route.any ? required.some((p) => grants(slug).has(p)) : required.every((p) => grants(slug).has(p));
       const req = request(app)[route.method](route.path(ctx)).set(bearer(tokens[slug]));
       const res = route.body ? await req.send(route.body(ctx)) : await req;
       if (allowed) {

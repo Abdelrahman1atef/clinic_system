@@ -10,6 +10,7 @@ import {
   Card,
   Checkbox,
   Chip,
+  Combobox,
   DetailCard,
   DetailRow,
   EmptyState,
@@ -61,12 +62,15 @@ export const COMPONENTS = [
   'StatCard', 'StatsGrid', 'PageHeader', 'Table', 'TableHead', 'TableBody', 'TableRow', 'TableHeaderCell', 'TableCell',
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
-  'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField',
+  'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField', 'Combobox',
 ] as const;
 
 const BADGES: BadgeVariant[] = ['success', 'warning', 'info', 'danger', 'primary', 'secondary', 'neutral'];
 const ICONS: IconWrapperVariant[] = ['primary', 'blue', 'amber', 'green', 'neutral'];
 const TOASTS: ToastVariant[] = ['success', 'error', 'info', 'warning'];
+
+const GALLERY_CODES = ['K02.1', 'K02.52', 'K04.0', 'K05.31', 'K08.1'];
+const loadGalleryCodes = async (q: string) => GALLERY_CODES.filter((c) => c.toLowerCase().includes(q.toLowerCase()));
 
 const Section = ({ name, children }: { name: string; children: ReactNode }) => (
   <Card className="mb-ds-5" id={name.toLowerCase()}>
@@ -177,6 +181,29 @@ export default function Gallery() {
           <TimeField name="g-time" label={t('hours.start')} value={time} onChange={setTime} hint={time || '—'} />
           <TimeField name="g-time-err" label={t('hours.end')} value="" onChange={() => {}} error={t('common.required_field')} required />
           <TimeField name="g-time-off" label={t('hours.break_start')} value="09:00" onChange={() => {}} disabled />
+        </Row>
+      </Section>
+
+      <Section name="Combobox">
+        <Row caption="most used / footer">
+          <div className="w-full max-w-[360px]">
+            <Combobox
+              name="g-combobox"
+              label={t('encounter.findings.search_label')}
+              placeholder={t('encounter.findings.search_placeholder')}
+              minChars={0}
+              loadOptions={loadGalleryCodes}
+              getKey={(c) => c}
+              renderOption={(c) => <Badge variant="neutral">{c}</Badge>}
+              onSelect={() => undefined}
+              footer={(q) => ({ label: t('encounter.findings.add_free_text', { text: q }), onSelect: () => undefined })}
+            />
+          </div>
+        </Row>
+        <Row caption="disabled">
+          <div className="w-full max-w-[360px]">
+            <Combobox name="g-combobox-off" label={t('encounter.findings.search_label')} loadOptions={loadGalleryCodes} getKey={(c) => c} renderOption={(c) => c} onSelect={() => undefined} disabled />
+          </div>
         </Row>
       </Section>
 

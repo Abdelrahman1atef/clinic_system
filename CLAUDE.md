@@ -89,7 +89,8 @@ server/src/
                                      #   STORAGE_DRIVER since 012 — STORAGE_DRIVER throws at import when it is not 'local'), winston
   config/permissions.ts              # SPEC §20 IN CODE: catalogue + default grants per system role (synced to DB at boot)
   middleware/{auth,role,audit,error,validate}.middleware.ts   # role: requirePermission(resource, action) DB-resolved per request, requirePermissions(...pairs)
-                                     #   for routes needing several grants at once (012, one effectivePermissions lookup);
+                                     #   for routes needing several grants at once (012, one effectivePermissions lookup); requireAnyPermission(...pairs)
+                                     #   passes on any one grant and sets req.permissions (017: finding writes = encounters:update | record_findings);
                                      # audit: spec §17 capture (snapshot → response → diff → queue) driven by modules/audit/audit.registry.ts
                                      #   (readSubs: sub-paths that count as a sensitive read e.g. /download; softDelete: DELETE takes a before-snapshot, 012)
   modules/<m>/<m>.{routes,controller,service,repository,validator,constants}.ts
@@ -97,12 +98,17 @@ server/src/
                                      # appointment (+ appointment.availability.ts: slots/refusals), waitlist, provider (schedules),
                                      # role, user (+ GET/PATCH /users/me/preferences: self-service, validated keys, service-recorded audit — 014),
                                      # patient, permission, audit (+ audit.queue.ts, audit.registry.ts),
-                                     # encounter (+ encounter.timeline.ts: patient-timeline source), service (read-only catalogue for procedures),
+                                     # encounter (+ encounter.timeline.ts: patient-timeline source; 017: findings — a diagnosis row has a kind (diagnosis/symptom/sign/
+                                     #   chronic_condition), certainty, catalogue snapshot, teeth; chronic findings append to the patient in one transaction; assistants see
+                                     #   the branch's in-progress visits — FindingAccess), service (read-only catalogue for procedures),
+                                     # clinical-catalog (017: per-organisation bilingual catalogue — search / most used / admin list / create / update / (de)activate,
+                                     #   clinical-catalog.seed.ts = 202 ICD-10-CM K00–K14 codes + symptoms, signs, chronic conditions; seedOrganization is insert-only),
                                      # dental (+ dental.hooks.ts: registers onEncounterOpened/beforeProcedureSave/onProcedureSaved),
                                      # treatment-plan (+ treatment-plan.hooks.ts: registers the clinical-hooks v2 link/complete/revert handlers,
                                      #   treatment-plan.timeline.ts: patient-timeline source) — plans, phases, planned procedures, amend, bulk tooth planning
                                      # document (+ document.timeline.ts: patient-timeline source, document.upload.ts: multer middleware) — upload,
                                      #   list/detail/download, update, archive/restore (012); two routers: documentRoutes, patientDocumentRoutes
+  shared/arabic.ts                   # 017: foldSearchText (alef forms, ta marbuta, diacritics, digits) — the catalogue's search_text; mirrored in client/src/utils/arabic.ts
   shared/{errors,guards,validation,queue,mailer,time,cache,sequence}.ts   # AppError factories, denyAll, validator chains, BullMQ, mailer, HH:mm/date helpers,
                                      # Redis read-through cache, nextSequence (per-org counters — patient/encounter numbering)
   shared/teeth.ts                    # tooth numbering/anatomy: Universal 1-32 permanent, FDI 51-85 deciduous, surfacesFor, dedupeSurfaces
@@ -114,9 +120,9 @@ server/src/
   shared/phone.ts                    # 013: canonicalPhone(raw, country) → E.164 with the branch country's dialling code (SA/AE/KW/QA/BH/OM/EG/JO),
                                      # phoneSearchNeedle (≥ 6 digits); the SQL twin canonical_phone() lives in the phone_normalized migration (parity-tested)
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
-server/prisma/schema.prisma          # 28 models (snake_case plural via @@map) + 32 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
+server/prisma/schema.prisma          # 29 models (snake_case plural via @@map) + 35 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
-                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, etc.)
+                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, etc.)
 server/scripts/{seed.ts,copy-locales.cjs}
 client/scripts/extract-side-teeth.mjs # 016: one-off generator of anatomical/toothSideShapes.ts (not shipped; `--src <dir>` for local SVGs)
 server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay, permission arrays + per-role document
@@ -130,12 +136,13 @@ client/src/
   main.tsx, App.tsx, i18n.ts         # ErrorBoundary → ToastProvider → data router (createBrowserRouter since 013, for useBlocker; RouteCrashScreen
                                      # errorElement); i18n skips the HTTP backend under Vitest
   utils/date.ts                      # 013: localToday() / addDays() — the clinic's calendar day, never toISOString()'s UTC day; addMonths (014)
+  utils/arabic.ts                    # 017: foldSearchText mirror (marks a catalogue result already on the visit)
   utils/series.ts                    # 014: nextInSeries (Chair 9 → Chair 10, R-09 → R-10) for *Save and add another*; slugify (role slugs)
   preferences/store.ts               # 014 (MVP v1.6): per-user preferences — hydrate from login/restore, usePreference (useSyncExternalStore),
                                      # setPreference (coalesced PATCH, failures keep the value), one-time migration of the old per-browser keys
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
-  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents}.ts   # endpoint helpers — pages never import axios;
+  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents,clinical-catalog}.ts   # endpoint helpers — pages never import axios;
                                      # documents.ts: FormData upload with progress, fetchFile (blob, for preview/download)
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
@@ -144,7 +151,8 @@ client/src/
                                      # topLayer.ts (013: open modals register here and toasts portal into the top one — visible above ::backdrop);
                                      # SegmentedControl (single choice, radiogroup, RTL-aware arrows), Chip (toggle/action), FileTrigger (button that
                                      #   opens the file picker directly — the second kit file input) — 014;
-                                     # Toast takes an optional action button (015, e.g. *Undo*)
+                                     # Toast takes an optional action button (015, e.g. *Undo*);
+                                     # Combobox (017: async search-as-you-type listbox, footer option, most-used on focus)
   components/patients/QuickPatientDialog.tsx   # 015: register a patient inside the booking dialog (returns the new patient)
   components/appointments/RescheduleConfirmDialog.tsx   # 015: confirm a drag-to-reschedule (cancel + linked create)
   components/documents/useArchiveWithUndo.ts   # 015: archive with a 10 s Undo toast
@@ -158,7 +166,8 @@ client/src/
   components/appointments/           # CalendarGrid, BookAppointmentDialog, AppointmentDialog (+ Start visit, transitions gated by api/appointments
                                      # canTransition), ProviderScheduleDialog (014: branch hours, *Copy to other open days*), AppointmentList (013 list
                                      # view), WaitlistEntryDialog (014, extracted from the Waitlist page; *Add to waitlist* from booking)
-  components/encounters/             # DiagnosisDialog, ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set;
+  components/encounters/             # FindingDialog (017; was DiagnosisDialog), findings/ (EncounterFindingsCard — catalogue search + groups, FindingRow — one-click role/certainty/teeth,
+                                     #   addToChart.ts — mapped finding → dental chart via the bulk endpoints), ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set;
                                      # 013: ToothNumberInput, Cancel procedure), startVisit.ts (start or resume the visit of an appointment, 013)
   components/dental/                 # teeth.ts (mirrors shared/teeth.ts; toothLabel Universal/FDI/Palmer), geometry.ts (zones, region filters), summary.ts, toothShapes.ts (react-odontogram crowns, MIT — generated),
                                      # work.ts (existing + planned work by procedure kind: workOf, bridgeConnectors, plannedWorkOf, plannedBridgeConnectors),
@@ -192,7 +201,7 @@ client/src/
   layout/{AppShell,Sidebar,TopHeader,AuthLayout,LanguageToggle,HeaderPatientSearch}.tsx, navigation.ts   # 264px sidebar (+ Sign out of all devices) +
                                      # 64px header shell with the patient search (014);
                                      # auth ticket card with the language toggle (013)
-  pages/*.tsx, pages/dev/Gallery.tsx # 19 screens (Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, EditPatient, AdminRoles, AdminAuditLog,
+  pages/*.tsx, pages/dev/Gallery.tsx # 20 screens (AdminClinicalCatalog, Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, EditPatient, AdminRoles, AdminAuditLog,
                                      # AdminBranchSettings, …) + gallery (/dev/gallery) in en/ar
   test/                              # Vitest: ui/, pages/ (incl. Encounter, Encounters, TreatmentPlans, TreatmentPlan), layout/, components/,
                                      # components/dental/, components/treatment-plans/, api/, locales, design-system, tokens, gallery, fonts
@@ -224,5 +233,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/016-advanced-dental-chart/plan.md
+at specs/017-clinical-findings/plan.md
 <!-- SPECKIT END -->
