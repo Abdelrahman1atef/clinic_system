@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Inbox, Search, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -37,6 +37,7 @@ type Filters = { q: string; gender: patientsApi.Gender | ''; status: patientsApi
 const EMPTY: Filters = { q: '', gender: '', status: 'active', tags: '' };
 
 export default function PatientsList() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { can } = usePermissions();
   const { t } = useTranslation();
@@ -208,7 +209,7 @@ export default function PatientsList() {
               <TableEmpty message={t('patients.no_patients')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               patients.map((patient) => (
-                <TableRow key={patient.id}>
+                <TableRow key={patient.id} className="cursor-pointer" onClick={() => navigate(`/patients/${patient.id}`)}>
                   <TableCell className="font-medium text-primary tabular-nums" dir="ltr">
                     {patient.patient_number}
                   </TableCell>
@@ -226,7 +227,7 @@ export default function PatientsList() {
                   </TableCell>
                   <TableCell align="end">
                     <TableActions>
-                      <Link to={`/patients/${patient.id}`} className={buttonClassName({ variant: 'ghost', size: 'sm' })}>
+                      <Link to={`/patients/${patient.id}`} onClick={(e) => e.stopPropagation()} className={buttonClassName({ variant: 'ghost', size: 'sm' })}>
                         {t('patients.view_profile')}
                       </Link>
                     </TableActions>
