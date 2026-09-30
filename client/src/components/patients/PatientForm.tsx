@@ -68,13 +68,13 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
         <Input required type="tel" dir="ltr" label={t('add_patient.phone')} name="phone" value={values.phone} error={fieldErrors.phone} onChange={handleChange} />
         <Input type="email" dir="ltr" label={t('add_patient.email')} name="email" value={values.email} error={fieldErrors.email} onChange={handleChange} />
         <Input required type="date" label={t('add_patient.dob')} name="date_of_birth" value={values.date_of_birth} error={fieldErrors.date_of_birth} onChange={handleChange} />
-        {/* 014 P2 (S001-2): one click, nothing preselected (013 B001-2); click again to clear. */}
+        {/* 014 P2 (S001-2): one click, nothing preselected (013 B001-2); required to register (MVP v1.14). */}
         <SegmentedControl
           label={t('add_patient.gender')}
           name="gender"
+          required
           value={values.gender || null}
           error={fieldErrors.gender}
-          allowDeselect
           onChange={(value) => setField('gender', value ?? '')}
           options={GENDERS.map((g) => ({ value: g, label: t(`add_patient.${g}`) }))}
         />

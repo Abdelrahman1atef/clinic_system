@@ -32,7 +32,7 @@ describe('audit middleware', () => {
     const res = await request(app)
       .post('/api/v1/patients')
       .set(bearer(token))
-      .send({ branch_id: ctx.branchId, first_name: 'Audit', last_name: 'Create', phone: '+966500001111', date_of_birth: '1990-01-01' });
+      .send({ branch_id: ctx.branchId, first_name: 'Audit', last_name: 'Create', phone: '+966500001111', date_of_birth: '1990-01-01', gender: 'male' });
     expect(res.status).toBe(201);
     const entry = await waitForAudit({ action: 'create', entity_type: 'patient', entity_id: res.body.data.id });
     expect(entry.user_id).toBe(ctx.userId);
