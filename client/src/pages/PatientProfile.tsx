@@ -31,7 +31,6 @@ import {
   Modal,
   DetailRow,
   EmptyState,
-  PageHeader,
   SegmentedControl,
   Skeleton,
   StatCard,
@@ -210,8 +209,6 @@ export default function PatientProfile() {
   return (
     <DocumentsRefreshContext.Provider value={documentsRefresh}>
     <div>
-      <PageHeader title={t('patients.title')} icon={<User />} />
-
       <ProfileSectionBar sections={sections} />
 
       <div id="overview" className="scroll-mt-[72px]">
