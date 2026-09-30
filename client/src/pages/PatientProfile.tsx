@@ -11,7 +11,7 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { startVisitFromAppointment } from '../components/encounters/startVisit';
-import { localToday } from '../utils/date';
+import { ageParts, localToday } from '../utils/date';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PatientPlansSection } from '../components/treatment-plans/PatientPlansSection';
@@ -28,6 +28,7 @@ import {
   Button,
   DetailCard,
   FileTrigger,
+  Modal,
   DetailRow,
   EmptyState,
   PageHeader,
@@ -85,6 +86,7 @@ export default function PatientProfile() {
   // 013 B009-7: the patient's appointment with this provider today that is waiting for its visit.
   const [waitingAppointment, setWaitingAppointment] = useState<appointmentsApi.Appointment | null>(null);
   const [startingVisit, setStartingVisit] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [visitError, setVisitError] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [documentViewerId, setDocumentViewerId] = useState<string | null>(null);
@@ -169,7 +171,6 @@ export default function PatientProfile() {
   const sections = useMemo<ProfileSection[]>(() => {
     const list: ProfileSection[] = [
       { id: 'overview', label: t('patient_profile.section_overview') },
-      { id: 'timeline', label: t('patient_profile.section_timeline') },
     ];
     if (can('treatment_plans', 'read')) list.push({ id: 'plans', label: t('patient_profile.section_plans') });
     if (can('dental_chart', 'read')) list.push({ id: 'chart', label: t('patient_profile.section_chart') });
@@ -199,6 +200,10 @@ export default function PatientProfile() {
   if (!patient) return <EmptyState icon={<User />} title={t('patient_profile.not_found')} />;
 
   const fullName = `${patient.first_name} ${patient.last_name}`;
+  const age = patient.date_of_birth ? ageParts(patient.date_of_birth) : null;
+  const ageText = age
+    ? [t('patient_profile.age_years', { count: age.years }), t('patient_profile.age_months', { count: age.months }), t('patient_profile.age_days', { count: age.days })].join(t('patient_profile.age_sep'))
+    : t('patient_profile.na');
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
   const money = (value: number) => `${value.toFixed(2)} ${balance?.currency ?? ''}`.trim();
 
@@ -224,7 +229,7 @@ export default function PatientProfile() {
       ))}
 
       <div className="grid gap-ds-6 md:grid-cols-3">
-        <div className="space-y-ds-5 md:col-span-1">
+        <div className="md:col-span-2">
           <DetailCard>
             <div className="flex flex-col items-center gap-ds-3 text-center md:col-span-2">
               <Avatar name={fullName} size="lg" gender={patient.gender} />
@@ -232,19 +237,22 @@ export default function PatientProfile() {
                 {patient.patient_number}
               </p>
             </div>
-            <DetailRow label={t('add_patient.phone')} icon={<Phone />} value={<span dir="ltr">{patient.phone}</span>} full />
-            <DetailRow label={t('add_patient.email')} icon={<Mail />} value={patient.email || t('patient_profile.na')} full />
+            <DetailRow label={t('add_patient.phone')} icon={<Phone />} value={<span dir="ltr">{patient.phone}</span>} />
+            <DetailRow label={t('add_patient.email')} icon={<Mail />} value={patient.email || t('patient_profile.na')} />
+            <DetailRow
+              label={t('patient_profile.age')}
+              icon={<Calendar />}
+              value={ageText}
+            />
             <DetailRow
               label={t('add_patient.dob')}
               icon={<Calendar />}
               value={patient.date_of_birth ? dateFmt(patient.date_of_birth) : t('patient_profile.na')}
-              full
             />
             <DetailRow
               label={t('patient_profile.last_visit')}
               icon={<Calendar />}
               value={patient.last_visit_date ? dateFmt(patient.last_visit_date) : t('patient_profile.na')}
-              full
             />
             <DetailRow
               label={t('patient_profile.tags')}
@@ -263,9 +271,15 @@ export default function PatientProfile() {
               }
             />
           </DetailCard>
+        </div>
 
+        <div className="md:col-span-1">
           <DetailCard title={t('patient_profile.quick_actions')}>
             <div className="flex flex-col gap-ds-2 md:col-span-2">
+              <Button variant="secondary" onClick={() => setTimelineOpen(true)}>
+                <Calendar className="h-4 w-4" aria-hidden="true" />
+                {t('patient_profile.timeline')}
+              </Button>
               <Button onClick={() => navigate('/appointments', { state: { bookPatient: patient } })}>
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />
                 {t('patient_profile.book_appointment')}
@@ -330,10 +344,38 @@ export default function PatientProfile() {
           </DetailCard>
         </div>
 
-        <div id="timeline" className="scroll-mt-[72px] md:col-span-2">
-          <DetailCard title={t('patient_profile.timeline')}>
+      </div>
+      </div>
+
+      {can('treatment_plans', 'read') && (
+        <div id="plans" className="mt-ds-6 scroll-mt-[72px]">
+          <PatientPlansSection patientId={patient.id} onNewPlan={() => setPlanDialogOpen(true)} />
+        </div>
+      )}
+
+      {can('dental_chart', 'read') && (
+        <div id="chart" className="mt-ds-6 scroll-mt-[72px]">
+          <DentalChartSection patientId={patient.id} allowPlan patientDateOfBirth={patient.date_of_birth} />
+        </div>
+      )}
+
+      {(can('documents', 'read') || can('documents', 'upload')) && (
+        <div id="documents" className="mt-ds-6 scroll-mt-[72px]">
+          <PatientDocumentsSection patientId={patient.id} />
+        </div>
+      )}
+
+      {/* 014 R3: billing placeholders leave the first row until billing (016) fills them. */}
+      <StatsGrid className="mt-ds-6 md:grid-cols-3 xl:grid-cols-3">
+        <StatCard label={t('patient_profile.total_billed')} value={balance ? money(balance.total_billed) : '—'} icon={<Wallet />} />
+        <StatCard label={t('patient_profile.total_paid')} value={balance ? money(balance.total_paid) : '—'} icon={<Wallet />} iconVariant="green" />
+        <StatCard label={t('patient_profile.outstanding')} value={balance ? money(balance.outstanding) : '—'} icon={<Wallet />} iconVariant="amber" />
+      </StatsGrid>
+
+      <Modal open={timelineOpen} onClose={() => setTimelineOpen(false)} title={t('patient_profile.timeline')} size="lg">
+          <div className="space-y-ds-4">
             {/* 014 P2 (S008-7): the type filter is one click. */}
-            <div className="md:col-span-2">
+            <div>
               <SegmentedControl
                 name="timeline_type"
                 aria-label={t('patient_profile.filter_type')}
@@ -346,7 +388,7 @@ export default function PatientProfile() {
                 ]}
               />
             </div>
-            <div className="md:col-span-2">
+            <div>
               {!timeline?.items.length ? (
                 <EmptyState icon={<Calendar />} title={t('patient_profile.no_timeline')} className="py-ds-6" />
               ) : (
@@ -385,35 +427,8 @@ export default function PatientProfile() {
                 </Timeline>
               )}
             </div>
-          </DetailCard>
-        </div>
-      </div>
-      </div>
-
-      {can('treatment_plans', 'read') && (
-        <div id="plans" className="mt-ds-6 scroll-mt-[72px]">
-          <PatientPlansSection patientId={patient.id} onNewPlan={() => setPlanDialogOpen(true)} />
-        </div>
-      )}
-
-      {can('dental_chart', 'read') && (
-        <div id="chart" className="mt-ds-6 scroll-mt-[72px]">
-          <DentalChartSection patientId={patient.id} allowPlan patientDateOfBirth={patient.date_of_birth} />
-        </div>
-      )}
-
-      {(can('documents', 'read') || can('documents', 'upload')) && (
-        <div id="documents" className="mt-ds-6 scroll-mt-[72px]">
-          <PatientDocumentsSection patientId={patient.id} />
-        </div>
-      )}
-
-      {/* 014 R3: billing placeholders leave the first row until billing (016) fills them. */}
-      <StatsGrid className="mt-ds-6 md:grid-cols-3 xl:grid-cols-3">
-        <StatCard label={t('patient_profile.total_billed')} value={balance ? money(balance.total_billed) : '—'} icon={<Wallet />} />
-        <StatCard label={t('patient_profile.total_paid')} value={balance ? money(balance.total_paid) : '—'} icon={<Wallet />} iconVariant="green" />
-        <StatCard label={t('patient_profile.outstanding')} value={balance ? money(balance.outstanding) : '—'} icon={<Wallet />} iconVariant="amber" />
-      </StatsGrid>
+          </div>
+      </Modal>
 
       {can('documents', 'upload') && (
         <DocumentUploadDialog

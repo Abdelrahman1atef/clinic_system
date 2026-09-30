@@ -45,7 +45,7 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
       .post('/api/v1/patients')
       .set(bearer(token))
       .set('Accept-Language', 'ar')
-      .send({ branch_id: ctx.branchId, first_name: 'X', last_name: 'Y' });
+      .send({ branch_id: ctx.branchId, first_name: 'X', last_name: 'Y', date_of_birth: '1990-01-01' });
     expect(res.status).toBe(400);
     expect(res.body.message).toBe(msg('errors.validation_error', 'ar'));
     expect(res.body.error).toEqual([{ field: 'phone', message: msgWith('validation.required', { field: field('phone', 'ar') }, 'ar') }]);
@@ -132,7 +132,7 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
   });
 
   it('stores no gender when none is chosen (013 B001-2)', async () => {
-    const res = await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'No', last_name: 'Gender', phone: '+966500000910' });
+    const res = await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'No', last_name: 'Gender', phone: '+966500000910', date_of_birth: '1990-01-01' });
     expect(res.status).toBe(201);
     expect(res.body.data.gender).toBeNull();
   });
@@ -161,5 +161,17 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     expect(res.body.status).toBe('success');
     expect(res.body.data.status).toBe('ok');
     expect(typeof res.body.data.timestamp).toBe('string');
+  });
+
+  it('requires the date of birth to register a patient, and never lets an update blank it', async () => {
+    const missing = await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'No', last_name: 'Dob', phone: '+966500000920' });
+    expect(missing.status).toBe(400);
+    expect((missing.body.error as { field: string }[]).map((e) => e.field)).toContain('date_of_birth');
+    const created = await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'Has', last_name: 'Dob', phone: '+966500000921', date_of_birth: '1990-01-01' });
+    expect(created.status).toBe(201);
+    const blank = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ date_of_birth: null });
+    expect(blank.status).toBe(400);
+    const untouched = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ city: 'Riyadh' });
+    expect(untouched.status).toBe(200);
   });
 });

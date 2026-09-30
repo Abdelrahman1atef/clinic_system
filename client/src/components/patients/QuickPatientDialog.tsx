@@ -124,7 +124,7 @@ export default function QuickPatientDialog({ open, onClose, query = '', onCreate
           <Input required label={t('add_patient.first_name')} name="first_name" value={values.first_name} error={form.fieldErrors.first_name} onChange={(e) => setField('first_name', e.target.value)} />
           <Input required label={t('add_patient.last_name')} name="last_name" value={values.last_name} error={form.fieldErrors.last_name} onChange={(e) => setField('last_name', e.target.value)} />
           <Input required type="tel" dir="ltr" label={t('add_patient.phone')} name="phone" value={values.phone} error={form.fieldErrors.phone} onChange={(e) => setField('phone', e.target.value)} />
-          <Input type="date" label={t('add_patient.dob')} name="date_of_birth" value={values.date_of_birth} error={form.fieldErrors.date_of_birth} onChange={(e) => setField('date_of_birth', e.target.value)} />
+          <Input required type="date" label={t('add_patient.dob')} name="date_of_birth" value={values.date_of_birth} error={form.fieldErrors.date_of_birth} onChange={(e) => setField('date_of_birth', e.target.value)} />
           <SegmentedControl
             label={t('add_patient.gender')}
             name="gender"
