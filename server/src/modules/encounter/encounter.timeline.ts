@@ -2,6 +2,12 @@
 import * as repo from './encounter.repository';
 import { registerTimelineSource } from '../patient/patient.timeline';
 
+/** 017 R10: diagnosis-kind findings only, primary first. */
+const diagnosesOf = (rows: Awaited<ReturnType<typeof repo.findForTimeline>>[number]['diagnoses']) =>
+  rows
+    .filter((d) => d.kind === 'diagnosis')
+    .sort((a, b) => Number(b.type === 'primary') - Number(a.type === 'primary'));
+
 registerTimelineSource({
   type: 'encounter',
   load: async (patientId) => {
@@ -14,7 +20,8 @@ registerTimelineSource({
       title_params: {
         number: e.encounter_number,
         complaint: e.chief_complaint ?? '',
-        diagnoses: e.diagnoses.map((d) => d.name).join(', '),
+        diagnoses: diagnosesOf(e.diagnoses).map((d) => d.name).join(', '),
+        diagnoses_ar: diagnosesOf(e.diagnoses).map((d) => d.name_ar || d.name).join('، '),
         procedures: e.procedures.map((p) => p.name).join(', '),
       },
       status: e.status,
