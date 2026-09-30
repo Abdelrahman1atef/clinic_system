@@ -227,7 +227,7 @@ export default function PatientProfile() {
         <div className="space-y-ds-5 md:col-span-1">
           <DetailCard>
             <div className="flex flex-col items-center gap-ds-3 text-center md:col-span-2">
-              <Avatar name={fullName} size="lg" />
+              <Avatar name={fullName} size="lg" gender={patient.gender} />
               <p className="text-md text-text-secondary tabular-nums" dir="ltr">
                 {patient.patient_number}
               </p>

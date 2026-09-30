@@ -17,7 +17,7 @@ export interface PatientFormProps {
   secondarySubmit?: { label: string; onSubmit: (values: PatientFormValues) => Promise<void> };
 }
 
-const GENDERS = ['male', 'female', 'other'] as const;
+const GENDERS = ['male', 'female'] as const;
 
 /** The patient registration form, shared by *Add patient* and *Edit patient* (013 B008-2, research R12). */
 export default function PatientForm({ initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit }: PatientFormProps) {

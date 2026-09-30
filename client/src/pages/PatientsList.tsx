@@ -213,7 +213,7 @@ export default function PatientsList() {
                     {patient.patient_number}
                   </TableCell>
                   <TableCell>
-                    <AvatarCell name={`${patient.first_name} ${patient.last_name}`} />
+                    <AvatarCell name={`${patient.first_name} ${patient.last_name}`} gender={patient.gender} />
                   </TableCell>
                   <TableCell>
                     <div dir="ltr" className="text-start">

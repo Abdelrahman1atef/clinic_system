@@ -66,11 +66,12 @@ export interface AvatarCellProps {
   name: string;
   sub?: string;
   src?: string;
+  gender?: string | null;
 }
 
-export const AvatarCell = ({ name, sub, src }: AvatarCellProps) => (
+export const AvatarCell = ({ name, sub, src, gender }: AvatarCellProps) => (
   <div className="flex min-w-0 items-center gap-ds-2">
-    <Avatar size="sm" name={name} src={src} />
+    <Avatar size="sm" name={name} src={src} gender={gender} />
     <div className="min-w-0">
       <div className="truncate text-md font-medium text-text" title={name}>
         {name}

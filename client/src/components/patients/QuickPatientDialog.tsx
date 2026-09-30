@@ -16,7 +16,7 @@ export interface QuickPatientDialogProps {
 }
 
 const DUPLICATE_DEBOUNCE_MS = 500;
-const GENDERS = ['male', 'female', 'other'] as const;
+const GENDERS = ['male', 'female'] as const;
 
 /**
  * 015 R11 (S008-2): register a walk-in from inside the booking dialog — the five fields the front desk has at hand,
