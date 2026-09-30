@@ -35,7 +35,7 @@ that changes the behaviour they cover.
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline:
+- [X] T001 Baseline:
   - Record the rehearsal baseline in the scratchpad: `SELECT count(*) FROM diagnoses`, `SELECT count(*) FROM role_permissions`, and the list of organisations.
   - Confirm Postgres (5433) and Redis are up.
   - Confirm the server and client suites are green on this branch.
@@ -47,7 +47,7 @@ that changes the behaviour they cover.
 **Purpose**: schema, permissions, Arabic folding, the catalogue module with seed and search, and the kit
 `Combobox`. Every story depends on this phase.
 
-- [ ] T002 Schema and migration [data-model.md, R1, R2]:
+- [X] T002 Schema and migration [data-model.md, R1, R2]:
   - **`server/prisma/schema.prisma`**:
     - enums `ClinicalFindingKind`, `DiagnosisCertainty` and `ClinicalCodeSystem`, each with a `/// Spec §9 (v1.10)` comment;
     - model `ClinicalCatalogItem` with `@@map("clinical_catalog_items")`, all columns and the four indexes of data-model.md, including GIN `search_text(ops: raw("gin_trgm_ops"))`;
@@ -62,17 +62,17 @@ that changes the behaviour they cover.
     - Apply with `npm run prisma:deploy` on the test DB.
     - Run `prisma generate`.
     - `prisma migrate diff` against the shadow DB is empty.
-- [ ] T003 [P] `server/src/config/permissions.ts` [R2]:
+- [X] T003 [P] `server/src/config/permissions.ts` [R2]:
   - Add `row('clinical_catalog','read', true,true,true,true,false,false)`, `row('clinical_catalog','write', true,true,false,false,false,false)` and `row('encounters','record_findings', true,true,'own',true,false,false)`.
   - Add the client labels `resources.clinical_catalog` and `actions.record_findings` in both locales.
   - `server/tests/rbac/role-permissions.test.ts` and the matrix spot checks stay green.
-- [ ] T004 [P] Migration grant test `server/tests/migrations/clinical-findings-grants.test.ts` [FR-006, R2]:
+- [X] T004 [P] Migration grant test `server/tests/migrations/clinical-findings-grants.test.ts` [FR-006, R2]:
   - Create an organisation with system roles as they were **before** the pairs existed: delete the 3 pairs' `role_permissions`.
   - Re-run the migration's data-step SQL, read from the migration file.
   - Assert the defaults above, including doctor `own`.
   - Assert that a second run changes nothing.
   - Assert that a pre-existing custom grant is left untouched.
-- [ ] T005 [P] `server/src/shared/arabic.ts` exporting `foldSearchText(s)`, plus `server/tests/shared/arabic.test.ts` [R5]:
+- [X] T005 [P] `server/src/shared/arabic.ts` exporting `foldSearchText(s)`, plus `server/tests/shared/arabic.test.ts` [R5]:
   - each mapping (أ إ آ ٱ→ا, ة→ه, ى→ي, ؤ→و, ئ→ي);
   - diacritics U+064B–U+065F and U+0670, and tatweel;
   - Arabic-Indic digits;
@@ -80,11 +80,11 @@ that changes the behaviour they cover.
   - whitespace collapse.
 
   Mirror it in `client/src/utils/arabic.ts` with `client/src/test/utils/arabic.test.ts`, using the same table-driven cases.
-- [ ] T006 [P] `server/src/middleware/role.middleware.ts`: `requireAnyPermission(...pairs)` [R3]:
+- [X] T006 [P] `server/src/middleware/role.middleware.ts`: `requireAnyPermission(...pairs)` [R3]:
   - It passes when the caller holds any pair and sets `req.permission` to the best matched grant plus `req.permissions` (all matched).
   - Otherwise it answers 403 `errors.forbidden`.
   - Unit test in `server/tests/middleware/role.middleware.test.ts`.
-- [ ] T007 Catalogue seed data `server/src/modules/clinical-catalog/clinical-catalog.seed.ts` [R6, FR-002, FR-003]:
+- [X] T007 Catalogue seed data `server/src/modules/clinical-catalog/clinical-catalog.seed.ts` [R6, FR-002, FR-003]:
   - A frozen, typed array: every billable ICD-10-CM FY2026 code in K00–K14, with its official English title.
   - Plus about 25 symptoms, 25 signs and 25 chronic conditions. Chronic conditions use ICD-10-CM codes where one exists (E11.9, I10, D68.9, J45.909, I25.10, N18.9, E03.9, K21.9, M81.0, B20…); others are `local` with no code.
   - Every entry has `seed_key` (code, or `local:<slug>`), `kind`, `code_system`, `name`, `name_ar` and `synonyms` (EN + AR).
@@ -97,7 +97,7 @@ that changes the behaviour they cover.
     - a mapping only on diagnosis kinds;
     - never both mappings;
     - every `dental_condition` / `tooth_status` is a valid enum value.
-- [ ] T008 Catalogue module `server/src/modules/clinical-catalog/` (`routes`, `controller`, `service`, `repository`, `validator`, `constants`) [contracts/endpoints.md, R5, R11]:
+- [X] T008 Catalogue module `server/src/modules/clinical-catalog/` (`routes`, `controller`, `service`, `repository`, `validator`, `constants`) [contracts/endpoints.md, R5, R11]:
   - **Repository**:
     - `search(orgId, terms, kind)` and `mostUsed(orgId, kind, since)`, both as `$queryRaw`;
     - `list` (paginated admin), `findById`, `create`, `update`, `setActive`;
@@ -116,7 +116,7 @@ that changes the behaviour they cover.
     - `permission.service.provisionAllOrganizations` (after roles);
     - `server/scripts/seed.ts`.
   - Register the 5 routes in `auth-matrix.test.ts` and `rbac/matrix.test.ts`.
-- [ ] T009 [P] Catalogue tests in `server/tests/clinical-catalog/`:
+- [X] T009 [P] Catalogue tests in `server/tests/clinical-catalog/`:
   - **`seed.test.ts`**:
     - a new organisation is seeded;
     - a second seed adds nothing;
@@ -145,7 +145,7 @@ that changes the behaviour they cover.
     - deactivate/activate idempotent;
     - audit entries (create, update with diff);
     - doctor write 403, doctor read 200, receptionist read 403.
-- [ ] T010 [P] Kit `client/src/components/ui/Combobox.tsx`, exported from `ui/index.ts` [R7, contracts/ui.md §1]:
+- [X] T010 [P] Kit `client/src/components/ui/Combobox.tsx`, exported from `ui/index.ts` [R7, contracts/ui.md §1]:
   - Tests in `client/src/test/ui/Combobox.test.tsx`:
     - aria roles and attributes;
     - ↑/↓/Home/End/Enter/Escape;
@@ -156,7 +156,7 @@ that changes the behaviour they cover.
     - the live region count;
     - RTL rendering.
   - Gallery entry in `client/src/pages/dev/Gallery.tsx` (en/ar); `gallery.test.tsx`, `design-system.test.ts` and `tokens.test.ts` stay green.
-- [ ] T011 [P] Client API and locales:
+- [X] T011 [P] Client API and locales:
   - **`client/src/api/clinical-catalog.ts`**: `search`, `mostUsed`, `list`, `create`, `update`, `deactivate`, `activate`, `CatalogItem` type.
   - **`client/src/api/encounters.ts`**: `FindingKind`, `DiagnosisCertainty`; `Diagnosis`/`DiagnosisInput` gain `kind`, `certainty`, `catalog_item_id`, `name_ar`, `tooth_numbers`; `type` becomes nullable.
   - **Locales**: every key of contracts/ui.md §7 in `client/public/locales/{en,ar}/translation.json`; `client/src/test/locales.test.ts` is green.
@@ -170,12 +170,12 @@ API, and the `Combobox` is in the kit.
 
 **Goal**: pick coded, bilingual diagnoses from the catalogue (or type them), with one-click role and certainty.
 
-**Independent Test**: spec US1. "K02.1" is found by code, "pulpitis" by English and "التهاب اللب" by Arabic. Role and
+**Independent Test**: spec US1. "K02.52" is found by code, "pulpitis" by English and "التهاب اللب" by Arabic. Role and
 certainty are set, and the saved findings show the code and both names in both languages.
 
 ### Tests for User Story 1 (write first)
 
-- [ ] T012 [P] [US1] `server/tests/encounters/findings.test.ts` [FR-007–FR-010, FR-014, R1]:
+- [X] T012 [P] [US1] `server/tests/encounters/findings.test.ts` [FR-007–FR-010, FR-014, R1]:
   - **Defaults**: `kind` defaults to `diagnosis`; certainty defaults to `confirmed` for diagnoses and is `null` for other kinds.
   - **Kind-only fields**: `certainty` on a symptom gives 400 `errors.certainty_diagnosis_only`; `type` on a sign gives 400.
   - **Catalogue link**:
@@ -187,7 +187,7 @@ certainty are set, and the saved findings show the code and both names in both l
   - **Snapshot**: a catalogue edit after recording leaves the finding unchanged (SC-006).
   - **Rules kept**: a completed visit gives 409; soft delete; audit entries.
   - Update the existing `server/tests/encounters/diagnoses.test.ts` expectations for the new fields (existing tests otherwise unchanged).
-- [ ] T013 [P] [US1] `client/src/test/components/encounters/EncounterFindingsCard.test.tsx` [FR-012, FR-013, SC-001]:
+- [X] T013 [P] [US1] `client/src/test/components/encounters/EncounterFindingsCard.test.tsx` [FR-012, FR-013, SC-001]:
   - focus shows the most used;
   - typing "k02" lists results with code, name and the other-language name;
   - picking adds a diagnosis, the first as primary;
@@ -199,7 +199,7 @@ certainty are set, and the saved findings show the code and both names in both l
 
 ### Implementation for User Story 1
 
-- [ ] T014 [US1] Server findings rules [R1, contracts/endpoints.md]:
+- [X] T014 [US1] Server findings rules [R1, contracts/endpoints.md]:
   - **Validator** (`server/src/modules/encounter/encounter.validator.ts`): `kind`, `certainty`, `catalog_item_id`, `name_ar`, `tooth_numbers` (validated with `isValidToothNumber`, deduped, ≤ 52), and the kind rules.
   - **Constants** (`encounter.constants.ts`): `FINDING_KINDS`, `CERTAINTIES`; `DIAGNOSIS_FIELDS` += new fields; `DIAGNOSIS_UPDATE_IMMUTABLE`.
   - **Service** (`encounter.service.ts`, `addDiagnosis` / `updateDiagnosis`):
@@ -210,7 +210,7 @@ certainty are set, and the saved findings show the code and both names in both l
     - the free-text-only name edits.
   - **Repository** (`encounter.repository.ts`): select the new columns.
   - T012 passes.
-- [ ] T015 [US1] `client/src/components/encounters/FindingDialog.tsx` (rename and evolve `DiagnosisDialog.tsx`) [contracts/ui.md §3]:
+- [X] T015 [US1] `client/src/components/encounters/FindingDialog.tsx` (rename and evolve `DiagnosisDialog.tsx`) [contracts/ui.md §3]:
   - kind heading;
   - free-text name, code and `name_ar`;
   - role and certainty for diagnoses;
@@ -218,7 +218,7 @@ certainty are set, and the saved findings show the code and both names in both l
   - severity, description, notes;
   - the chronic hint;
   - `useFieldErrors`.
-- [ ] T016 [US1] `client/src/components/encounters/findings/EncounterFindingsCard.tsx` and `FindingRow.tsx` [contracts/ui.md §2]:
+- [X] T016 [US1] `client/src/components/encounters/findings/EncounterFindingsCard.tsx` and `FindingRow.tsx` [contracts/ui.md §2]:
   - the kind `SegmentedControl` and the `Combobox` (search / most used via `api/clinical-catalog`);
   - groups;
   - one-click role and certainty with rollback;
@@ -243,7 +243,7 @@ alerts on the profile and the next visit show the bilingual entry.
 
 ### Tests for User Story 2 (write first)
 
-- [ ] T017 [P] [US2] `server/tests/encounters/chronic.test.ts` [FR-015, FR-016, R4, SC-004]:
+- [X] T017 [P] [US2] `server/tests/encounters/chronic.test.ts` [FR-015, FR-016, R4, SC-004]:
   - a doctor **without** `patients:update` records E11.9, and `chronic_conditions` gains "Type 2 diabetes mellitus without complications / <ar>";
   - a single-name free-text chronic condition adds that name;
   - skipped when the list already holds the EN name, the AR name or the combined form (in any case or spacing);
@@ -252,7 +252,7 @@ alerts on the profile and the next visit show the bilingual entry.
   - editing or deleting the finding leaves the patient list unchanged;
   - atomic: a forced failure after the append rolls both back;
   - an archived (inactive) patient's open visit still appends (spec edge case).
-- [ ] T018 [P] [US2] `server/tests/encounters/assistant-findings.test.ts` [FR-014a, R3]:
+- [X] T018 [P] [US2] `server/tests/encounters/assistant-findings.test.ts` [FR-014a, R3]:
   - **Visibility**:
     - an assistant lists `GET /encounters` and sees in-progress visits of their branch only (not completed, not other branches);
     - `GET /encounters/:id` of a completed visit → 404.
@@ -267,7 +267,7 @@ alerts on the profile and the next visit show the bilingual entry.
     - a doctor with own scope still cannot reach another doctor's visit (404);
     - a receptionist → 403.
   - **Replays**: `rbac/matrix.test.ts` marks the 3 finding routes `any: true` with `['encounters:update','encounters:record_findings']` and supports the flag in its replay helper.
-- [ ] T019 [P] [US2] Client tests:
+- [X] T019 [P] [US2] Client tests:
   - **`EncounterFindingsCard.test.tsx`**:
     - kind filters (symptom, sign, chronic) put picks in the right group;
     - no role or certainty on non-diagnoses;
@@ -280,18 +280,18 @@ alerts on the profile and the next visit show the bilingual entry.
 
 ### Implementation for User Story 2
 
-- [ ] T020 [US2] Chronic append in `server/src/modules/encounter/encounter.service.ts` and `encounter.repository.ts` [R4]:
+- [X] T020 [US2] Chronic append in `server/src/modules/encounter/encounter.service.ts` and `encounter.repository.ts` [R4]:
   - Inside `addDiagnosis` for `chronic_condition`: one `prisma.$transaction` (create, then the patient row `FOR UPDATE` — repository `lockPatientChronic(tx, patientId)`, then the conditional update).
   - After commit: `auditService.record` for the patient update when changed, then `invalidatePatient`.
   - T017 passes.
-- [ ] T021 [US2] Assistant visibility and per-kind guard [R3]:
+- [X] T021 [US2] Assistant visibility and per-kind guard [R3]:
   - **Routes** (`encounter.routes.ts`): the 3 finding routes switch to `requireAnyPermission(['encounters','update'],['encounters','record_findings'])`.
   - **Service** (`encounter.service.ts`):
     - `scoped()` / `getEncounter` accept a `widenForFindings` flag, computed in the controller from `effectivePermissions` (own `encounters:read` + `record_findings` scope `all`), meaning `provider_id = actor` OR (`status = in_progress` AND `branch_id = actor.branch_id`);
     - the per-kind check against `req.permissions`: diagnosis/chronic need `encounters:update` in scope, else 403 `errors.finding_kind_forbidden`.
   - **Repository**: support the OR filter.
   - T018 passes.
-- [ ] T022 [US2] Client:
+- [X] T022 [US2] Client:
   - **`EncounterFindingsCard`**: `canDiagnose` / `canRecordFindings` gating of kinds (contracts/ui.md §2).
   - **`pages/Encounter.tsx`**:
     - the assistant view hides the controls listed in contracts/ui.md §4;
@@ -306,12 +306,12 @@ alerts on the profile and the next visit show the bilingual entry.
 
 **Goal**: teeth on findings via *Pick on chart*, and *Add to chart* for mapped findings.
 
-**Independent Test**: spec US3. K02.1 on 36 and 46, then *Add to chart*, gives active caries on both, linked to the
+**Independent Test**: spec US3. K02.52 on 36 and 46, then *Add to chart*, gives active caries on both, linked to the
 visit.
 
 ### Tests for User Story 3 (write first)
 
-- [ ] T023 [P] [US3] `client/src/test/components/encounters/addToChart.test.ts` and `EncounterFindingsCard.test.tsx` [FR-011, FR-017, FR-018, R9, SC-005]:
+- [X] T023 [P] [US3] `client/src/test/components/encounters/addToChart.test.ts` and `EncounterFindingsCard.test.tsx` [FR-011, FR-017, FR-018, R9, SC-005]:
   - **Picking teeth**: *Pick on chart* opens `ToothPickerDialog` (multiple); confirming saves `tooth_numbers` and shows chips in the notation.
   - **Condition mapping**: *Add to chart* maps numbers to ids and calls `addConditionsBulk` with `{ condition: 'caries', severity: finding.severity ?? 'moderate', encounter_id }`.
   - **Status mapping**: calls `setStatusBulk(…, 'missing')`.
@@ -322,7 +322,7 @@ visit.
 
 ### Implementation for User Story 3
 
-- [ ] T024 [US3] `client/src/components/encounters/findings/addToChart.ts` (pure orchestration over `api/dental`) and the row wiring in `FindingRow.tsx`:
+- [X] T024 [US3] `client/src/components/encounters/findings/addToChart.ts` (pure orchestration over `api/dental`) and the row wiring in `FindingRow.tsx`:
   - **Teeth**: chips via `toothLabel` and `useToothLabelMode`; `PickOnChartButton` → `ToothPickerDialog` (016) with `patientId`/`patientDateOfBirth`; confirm → `updateDiagnosis({ tooth_numbers })`.
   - ***Add to chart***: per R9.
 
@@ -342,7 +342,7 @@ their names.
 
 ### Tests for User Story 4 (write first)
 
-- [ ] T025 [P] [US4] `client/src/test/pages/AdminClinicalCatalog.test.tsx` [FR-005, contracts/ui.md §6]:
+- [X] T025 [P] [US4] `client/src/test/pages/AdminClinicalCatalog.test.tsx` [FR-005, contracts/ui.md §6]:
   - lists with filters and pagination;
   - add a clinic entry (both names, synonyms as chips, mapping);
   - editing a seeded entry disables code, English name and kind, showing the hint;
@@ -353,7 +353,7 @@ their names.
 
 ### Implementation for User Story 4
 
-- [ ] T026 [US4] `client/src/pages/AdminClinicalCatalog.tsx`, with the route in `client/src/App.tsx` (`RequirePermission clinical_catalog:read`) and the nav item in `client/src/layout/navigation.ts` (main section after *Treatment plans*, `BookMarked`) [R11]. T025 passes.
+- [X] T026 [US4] `client/src/pages/AdminClinicalCatalog.tsx`, with the route in `client/src/App.tsx` (`RequirePermission clinical_catalog:read`) and the nav item in `client/src/layout/navigation.ts` (main section after *Treatment plans*, `BookMarked`) [R11]. T025 passes.
 
 **Checkpoint**: quickstart step 1 and step 7 (snapshot) pass.
 
@@ -361,23 +361,23 @@ their names.
 
 ## Phase 7: Polish & Cross-Cutting
 
-- [ ] T027 [P] Timeline [FR-019, R10]:
+- [X] T027 [P] Timeline [FR-019, R10]:
   - **Server**: `server/src/modules/encounter/encounter.timeline.ts` passes `diagnoses` and `diagnoses_ar` (diagnosis kind, primary first; `diagnoses_ar` falls back to English). Test in `server/tests/encounters/timeline.test.ts` (or the existing timeline test).
   - **Client**: `client/src/pages/PatientProfile.tsx` uses `timeline.encounter_with_diagnoses` when present, with `diagnoses_ar` in Arabic. Test in `client/src/test/pages/PatientProfile.test.tsx`.
-- [ ] T028 Full suites:
+- [X] T028 Full suites:
   - `cd server && npx jest --runInBand --forceExit` (whole suite);
   - `cd client && npm test && npm run lint && npm run build`;
   - the server locale parity and client locale, token and design-system tests are green.
-- [ ] T029 Migration rehearsal on a copy of the dev DB with the T001 baseline:
+- [X] T029 Migration rehearsal on a copy of the dev DB with the T001 baseline:
   - the diagnoses count is unchanged;
   - every existing row has `kind = diagnosis`, `certainty IS NULL` and its `type` unchanged;
   - the grants are present per data-model.md;
   - the boot seed filled every organisation's catalogue;
   - a second boot adds nothing.
-- [ ] T030 Performance check [SC-003]: with 1,000 catalogue rows (fixture), `GET /clinical-catalog?q=…` answers in < 500 ms locally. Record it in the status report.
-- [ ] T031 Owner review of the seeded Arabic names (quickstart step 1). Record it in `docs/status-report.md`.
-- [ ] T032 Quickstart walk `specs/017-clinical-findings/quickstart.md` steps 1–9 in English and Arabic (owner, manual).
-- [ ] T033 Docs:
+- [X] T030 Performance check [SC-003]: with 1,000 catalogue rows (fixture), `GET /clinical-catalog?q=…` answers in < 500 ms locally. Record it in the status report.
+- [ ] T031 (owner, manual — recorded as M26 in docs/status-report.md) Owner review of the seeded Arabic names (quickstart step 1). Record it in `docs/status-report.md`.
+- [ ] T032 (owner, manual — M26) Quickstart walk `specs/017-clinical-findings/quickstart.md` steps 1–9 in English and Arabic (owner, manual).
+- [X] T033 Docs:
   - `phases.md`: tick "Clinical findings" with a summary.
   - `docs/status-report.md`.
   - `specs/README.md`: mark 017 implemented.
@@ -387,7 +387,7 @@ their names.
     - `ui/Combobox`, `components/encounters/findings/`;
     - `pages/AdminClinicalCatalog`;
     - the model and enum counts.
-- [ ] T034 Finish per CLAUDE.md: commit, `git merge --no-ff` into `master` (after 016 is merged), and push `master` and `017-clinical-findings`. **Only as the last step of an owner-started `/speckit-implement`.**
+- [X] T034 Finish per CLAUDE.md: commit, `git merge --no-ff` into `master` (after 016 is merged), and push `master` and `017-clinical-findings`. **Only as the last step of an owner-started `/speckit-implement`.**
 
 ---
 
