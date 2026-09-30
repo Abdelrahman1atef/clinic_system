@@ -100,21 +100,22 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
 
   return (
-    <DetailCard title={t('documents.title')}>
-      {error && <Alert variant="error">{error}</Alert>}
-      {canUpload && (
-        <div className="mb-ds-3 flex justify-end">
-          <Button type="button" onClick={() => setUploadOpen(true)}>
+    <DetailCard
+      title={t('documents.title')}
+      actions={
+        canUpload && (
+          <Button type="button" size="sm" onClick={() => setUploadOpen(true)}>
             {t('documents.upload')}
           </Button>
-        </div>
-      )}
-
+        )
+      }
+    >
+      {error && <Alert variant="error">{error}</Alert>}
       {!canRead && canUpload && <Alert variant="info">{t('documents.upload_only_note')}</Alert>}
 
       {canRead && (
         <>
-          <FilterBar>
+          <FilterBar className="mb-ds-4 items-end border-b border-border pb-ds-4">
             <FilterBarItem>
               <Select
                 name="documents-category"
