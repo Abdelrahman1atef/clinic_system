@@ -50,7 +50,7 @@ export default function ProfileSectionBar({ sections }: { sections: ProfileSecti
           variant="ghost"
           size="sm"
           aria-current={active === s.id ? 'true' : undefined}
-          className={cn(active === s.id && 'bg-primary-light text-primary-strong hover:bg-primary-light')}
+          className={cn(active === s.id && 'bg-primary font-semibold text-white shadow-primary hover:bg-primary-hover hover:text-white')}
           onClick={() => go(s.id)}
         >
           {s.label}
