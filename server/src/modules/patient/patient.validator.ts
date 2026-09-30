@@ -53,6 +53,7 @@ export const validateCreatePatient = [
   requiredString('last_name', 100),
   phone('phone'),
   requiredPastDate('date_of_birth'),
+  body('gender').notEmpty().withMessage(msg('validation.required', 'gender')).bail().isIn(GENDERS as unknown as string[]).withMessage(msg('validation.invalid_value', 'gender', { values: GENDERS.join(', ') })),
   ...optionalFields,
 ];
 
@@ -65,6 +66,8 @@ export const validateUpdatePatient = [
     .isLength({ max: 100 }).withMessage(msg('validation.max_length', 'last_name', { max: 100 })),
   phone('phone', 'when-present'),
   body('date_of_birth').optional().notEmpty().withMessage(msg('validation.required', 'date_of_birth')).bail().isISO8601().withMessage(msg('validation.invalid_date', 'date_of_birth')).bail().custom((v: string) => new Date(v).getTime() <= Date.now()).withMessage(msg('validation.future_date', 'date_of_birth')).toDate(),
+  // Gender is required to register (MVP v1.14); an update may omit it but never blank it.
+  body('gender').optional().notEmpty().withMessage(msg('validation.required', 'gender')),
   ...optionalFields,
 ];
 
