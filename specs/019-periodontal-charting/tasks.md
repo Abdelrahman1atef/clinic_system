@@ -20,6 +20,10 @@ MVP spec v1.12 is commit `1ec066d`. This feature depends on 016 (`toothSideShape
 **Organization**: by the spec's user stories. FR, rule (P1–P9) or research IDs are in brackets.
 
 **Constraints**:
+- **Rebased on the current `master` (2026-09-30, analyze pass)**: 016, 017, 018, the gender-required rule (MVP v1.14)
+  and the walk-in check-in are in. 019 keeps its own amendment number, v1.12; 020 takes v1.15.
+- **Gender**: any test that creates a patient through `POST /patients` sends `gender` (required since v1.14). Tests
+  that seed patients with Prisma are unaffected.
 - Run one server Jest run at a time (`npx jest --runInBand --forceExit`). Stop the API dev server before
   `prisma generate`.
 - Put every UI string in `client/public/locales/{en,ar}` and every API message in `server/src/config/locales/{en,ar}`.
@@ -37,7 +41,7 @@ MVP spec v1.12 is commit `1ec066d`. This feature depends on 016 (`toothSideShape
 - [ ] T001 Baseline:
   - Record the `role_permissions` count and the list of organisations in the scratchpad.
   - Confirm Postgres and Redis are up.
-  - Confirm the suites are green on this branch (016–018 in place).
+  - Confirm the suites are green on this branch (016–018 and `master` merged in).
 
 ---
 
@@ -68,7 +72,7 @@ API, metrics and locale keys.
   - existing organisation roles get the defaults;
   - running it twice is a no-op;
   - custom grants are untouched.
-- [ ] T004 [P] `server/src/shared/perio.ts` [R3, P2–P6, P9]:
+- [ ] T004 [P] `server/src/shared/perio.ts` [FR-005, R3, P2–P6, P9]:
   - exports `SITE_CODES`, `BUCCAL`, `LINGUAL`, `furcationEntrances`, `attachmentLevel`, `summarize`,
     `compareExams` and `PROBING_ORDER`.
   - Fixture `server/tests/fixtures/perio-reference.json`: two exams with hand-computed summaries and deltas,
@@ -134,7 +138,7 @@ missing teeth and saves every value.
   - a completed exam gets 409 `errors.perio_exam_not_editable`;
   - a stale `expected_updated_at` still saves and returns `overwritten: true`;
   - one audit entry `update perio_tooth_reading` with a site-level diff.
-- [ ] T010 [P] [US1] `client/src/test/components/perio/PerioEntryGrid.test.tsx` [FR-007, SC-001, R6]:
+- [ ] T010 [P] [US1] `client/src/test/components/perio/PerioEntryGrid.test.tsx` [FR-007, FR-008, SC-001, R6]:
   - Structure: `role="grid"`, `dir="ltr"`, and the cell aria labels.
   - Depth entry:
     - digits fill and advance along `PROBING_ORDER`, including across the midline and from buccal to palatal;
@@ -183,9 +187,9 @@ missing teeth and saves every value.
   - **`client/src/pages/PerioExam.tsx`**: a lazy route `/patients/:patientId/perio/:examId` in `client/src/App.tsx`
     behind `RequirePermission perio_chart:read`. For now it holds the header, the draft edit form and the grid.
   - **`client/src/components/perio/PatientPerioSection.tsx`**: the exam list and *New exam*.
-  - **`client/src/pages/PatientProfile.tsx`**: section `perio` and its `ProfileSectionBar` entry, gated by
+  - **`client/src/pages/PatientProfile.tsx`**: section `perio` (an id-anchored block like `plans`, `chart` and `documents`) and its `ProfileSectionBar` entry, gated by
     `perio_chart:read`.
-  - **Tests**: `client/src/test/pages/PerioExam.test.tsx` (load, then the grid; draft header edit) and
+  - **Tests** (any patient created through the API sends `gender`): `client/src/test/pages/PerioExam.test.tsx` (load, then the grid; draft header edit) and
     `client/src/test/pages/PatientProfile.test.tsx` (section and entry shown only with read access; *New exam*
     only with write).
 
@@ -253,7 +257,7 @@ deltas.
   - only completed exams appear in the timeline, with their params;
   - the timeline is hidden without `perio_chart:read`;
   - the registry audits create, update, complete, reopen and delete.
-- [ ] T020 [P] [US3] Client:
+- [ ] T020 [P] [US3] Client [FR-014, FR-015, FR-016, SC-004]:
   - **`client/src/test/pages/PerioExam.test.tsx`**:
     - *Complete* with a confirm (write, draft);
     - *Reopen* only with `perio_chart:reopen` on a completed exam;
@@ -279,7 +283,11 @@ deltas.
   - `client/src/pages/PerioCompare.tsx`, a lazy route `/patients/:patientId/perio/compare` using `compareExams`;
   - the previous completed exam passed as `previous` to the grid;
   - *Compare* in `PatientPerioSection`;
-  - *New perio exam* in the 018 *Chart* step of `client/src/pages/Encounter.tsx`.
+  - *New perio exam* in the 018 *Chart* step of `client/src/pages/Encounter.tsx`: a secondary `Button` in the row
+    beside *Mark chart reviewed* (inside `#step-chart`, below the chart), shown on an open visit with
+    `perio_chart:write`. A perio exam linked to the visit does **not** change any step tick (the *Chart* tick keeps
+    018's rule: a condition or tooth procedure recorded in the visit, or *Mark chart reviewed*); the visit summary is
+    unchanged.
 
   T020 passes.
 
@@ -289,7 +297,7 @@ deltas.
 
 ## Phase 6: Polish & Cross-Cutting
 
-- [ ] T023 Full suites:
+- [ ] T023 Full suites [FR-017, SC-006]:
   - `cd server && npx jest --runInBand --forceExit` (the whole suite);
   - `cd client && npm test && npm run lint && npm run build`.
 
@@ -310,7 +318,7 @@ deltas.
     enum counts.
 - [ ] T028 Finish per CLAUDE.md:
   - commit;
-  - `git merge --no-ff` into `master`, after 016–018 are merged;
+  - `git merge --no-ff` into `master` (016–018 are already merged);
   - push `master` and `019-periodontal-charting`.
 
   **Only as the last step of an owner-started `/speckit-implement`.**
