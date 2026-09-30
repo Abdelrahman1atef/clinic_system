@@ -240,8 +240,20 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
     <Card
       title={t('dental.section_title')}
       actions={
-        <div className="flex flex-wrap items-center gap-ds-3">
-          {canReadPlans && (
+        canWrite && (
+          <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
+            {t('dental.settings_dialog.title')}
+          </Button>
+        )
+      }
+    >
+      {!canWrite && <p className="mb-ds-3 text-md text-text-secondary">{t('dental.read_only_notice')}</p>}
+
+      {/* Chart controls, each with a caption, in one toolbar under the title. */}
+      <div className="mb-ds-4 flex flex-wrap items-end gap-x-ds-6 gap-y-ds-3 border-b border-border pb-ds-4">
+        {canReadPlans && (
+          <div className="flex flex-col gap-ds-1">
+            <span className="text-sm font-medium text-text-secondary">{t('dental.work_view.title')}</span>
             <div className="flex items-center gap-ds-1" role="group" aria-label={t('dental.work_view.title')}>
               {WORK_VIEWS.map((view) => (
                 <Button
@@ -255,7 +267,10 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
                 </Button>
               ))}
             </div>
-          )}
+          </div>
+        )}
+        <div className="flex flex-col gap-ds-1">
+          <span className="text-sm font-medium text-text-secondary">{t('dental.chart_style.title')}</span>
           <SegmentedControl
             name="chart_style"
             aria-label={t('dental.chart_style.title')}
@@ -264,6 +279,9 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
             value={chartStyle}
             onChange={changeChartStyle}
           />
+        </div>
+        <div className="flex flex-col gap-ds-1">
+          <span className="text-sm font-medium text-text-secondary">{t('dental.toggle_label_mode')}</span>
           <Select
             name="label_mode"
             aria-label={t('dental.toggle_label_mode')}
@@ -271,17 +289,10 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
             onChange={(e) => changeLabelMode(e.target.value as LabelMode)}
             options={LABEL_MODES.map((mode) => ({ value: mode, label: t(`dental.label_mode.${mode}`) }))}
           />
-          {canWrite && (
-            <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
-              {t('dental.settings_dialog.title')}
-            </Button>
-          )}
         </div>
-      }
-    >
-      {!canWrite && <p className="mb-ds-3 text-md text-text-secondary">{t('dental.read_only_notice')}</p>}
+      </div>
 
-      <FilterBar className="mb-ds-3 items-center justify-center">
+      <FilterBar className="mb-ds-4 items-center justify-center">
         <span className="text-sm text-text-secondary">{t('dental.filters.label')}</span>
         {REGION_FILTERS.map((filter) => (
           <Button
