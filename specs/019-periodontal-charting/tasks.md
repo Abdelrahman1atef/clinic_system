@@ -38,7 +38,7 @@ MVP spec v1.12 is commit `1ec066d`. This feature depends on 016 (`toothSideShape
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline:
+- [X] T001 Baseline:
   - Record the `role_permissions` count and the list of organisations in the scratchpad.
   - Confirm Postgres and Redis are up.
   - Confirm the suites are green on this branch (016–018 and `master` merged in).
@@ -50,7 +50,7 @@ MVP spec v1.12 is commit `1ec066d`. This feature depends on 016 (`toothSideShape
 **Purpose**: schema and permissions, the shared rules with a parity fixture, the module skeleton, and the client
 API, metrics and locale keys.
 
-- [ ] T002 Schema and migration [data-model.md, R1]:
+- [X] T002 Schema and migration [data-model.md, R1]:
   - In `server/prisma/schema.prisma`:
     - enums `PerioExamStatus` and `PerioSiteCode`;
     - models `PerioExam` (`@@map("perio_exams")`), `PerioToothReading` (`perio_tooth_readings`) and `PerioSite`
@@ -62,7 +62,7 @@ API, metrics and locale keys.
     - system-role grants per data-model.md;
     - `ON CONFLICT DO NOTHING`.
   - Deploy to the test DB, run `prisma generate`, and check the diff is empty.
-- [ ] T003 [P] `server/src/config/permissions.ts`: add three rows:
+- [X] T003 [P] `server/src/config/permissions.ts`: add three rows:
   - `row('perio_chart','read', true,true,true,true,false,false)`
   - `row('perio_chart','write', true,true,true,true,false,false)`
   - `row('perio_chart','reopen', true,true,false,false,false,false)`
@@ -72,7 +72,7 @@ API, metrics and locale keys.
   - existing organisation roles get the defaults;
   - running it twice is a no-op;
   - custom grants are untouched.
-- [ ] T004 [P] `server/src/shared/perio.ts` [FR-005, R3, P2–P6, P9]:
+- [X] T004 [P] `server/src/shared/perio.ts` [FR-005, R3, P2–P6, P9]:
   - exports `SITE_CODES`, `BUCCAL`, `LINGUAL`, `furcationEntrances`, `attachmentLevel`, `summarize`,
     `compareExams` and `PROBING_ORDER`.
   - Fixture `server/tests/fixtures/perio-reference.json`: two exams with hand-computed summaries and deltas,
@@ -85,7 +85,7 @@ API, metrics and locale keys.
 - [ ] T005 [P] Client mirror `client/src/components/perio/metrics.ts` and `client/src/test/components/perio/metrics.test.ts`:
   - copy the fixture to `client/src/test/fixtures/perio-reference.json`;
   - assert identical `summarize` / `compareExams` / `PROBING_ORDER` / `furcationEntrances` results.
-- [ ] T006 Module skeleton `server/src/modules/perio/`:
+- [X] T006 Module skeleton `server/src/modules/perio/`:
   - files: `perio.routes`, `perio.controller`, `perio.service`, `perio.repository`, `perio.validator`,
     `perio.constants`;
   - `perio.constants`: `PERIO_TRANSITIONS`, `assertPerioTransition`, `EXAM_FIELDS`;
@@ -116,7 +116,7 @@ missing teeth and saves every value.
 
 ### Tests for User Story 1 (write first)
 
-- [ ] T008 [P] [US1] `server/tests/perio/exams.test.ts` [FR-001, FR-002, P1]:
+- [X] T008 [P] [US1] `server/tests/perio/exams.test.ts` [FR-001, FR-002, P1]:
   - Start:
     - 32 readings, with the chart's missing teeth skipped and implant teeth flagged `implant`;
     - without a chart, none are skipped and no chart is created;
@@ -129,7 +129,7 @@ missing teeth and saves every value.
     - the detail has teeth, sites and `attachment_level`;
     - a foreign organisation gets 404.
   - Header update: allowed only while the exam is a draft.
-- [ ] T009 [P] [US1] `server/tests/perio/teeth.test.ts` [FR-003, FR-004, FR-006, P3, P4, R4]:
+- [X] T009 [P] [US1] `server/tests/perio/teeth.test.ts` [FR-003, FR-004, FR-006, P3, P4, R4]:
   - saving a tooth with sites (`null` clears a value, omitted fields are unchanged);
   - range limits: depth 16, margin −6 or 11, and grade 4 each get 400;
   - `furcation.l` on an upper molar, any furcation on 8, and any furcation on a tooth flagged `implant` each get
@@ -163,7 +163,7 @@ missing teeth and saves every value.
 
 ### Implementation for User Story 1
 
-- [ ] T011 [US1] Server start, read and tooth save in `perio.service.ts` / `perio.repository.ts` / `perio.controller.ts`
+- [X] T011 [US1] Server start, read and tooth save in `perio.service.ts` / `perio.repository.ts` / `perio.controller.ts`
   [R2, R4, contracts/endpoints.md]:
   - `startExam`:
     - skipped and implant teeth come from a new read helper
@@ -241,7 +241,7 @@ deltas.
 
 ### Tests for User Story 3 (write first)
 
-- [ ] T018 [P] [US3] `server/tests/perio/lifecycle.test.ts` [FR-011, FR-012, FR-012a, P7, P8]:
+- [X] T018 [P] [US3] `server/tests/perio/lifecycle.test.ts` [FR-011, FR-012, FR-012a, P7, P8]:
   - Complete: fixes `summary`, `completed_*` and `was_completed`, and can complete a partly measured exam.
   - Transitions:
     - completing an already completed exam gets 409 `errors.invalid_perio_transition`;
@@ -252,7 +252,7 @@ deltas.
     - a never-completed draft is soft-deleted;
     - a completed or reopened exam gets 409 `errors.perio_exam_not_deletable`.
   - Assistant: may start, save, complete and delete a draft, and gets 403 on reopen.
-- [ ] T019 [P] [US3] `server/tests/perio/timeline.test.ts` [FR-013] and `server/tests/perio/registry.test.ts`
+- [X] T019 [P] [US3] `server/tests/perio/timeline.test.ts` [FR-013] and `server/tests/perio/registry.test.ts`
   [R5]:
   - only completed exams appear in the timeline, with their params;
   - the timeline is hidden without `perio_chart:read`;
@@ -272,7 +272,7 @@ deltas.
 
 ### Implementation for User Story 3
 
-- [ ] T021 [US3] Server:
+- [X] T021 [US3] Server:
   - `completeExam`, `reopenExam` (route guard `perio_chart:reopen`) and `deleteExam` in `perio.service.ts`;
   - the timeline source in `server/src/modules/perio/perio.timeline.ts`, imported by `perio.routes.ts`;
   - the client timeline string `timeline.perio_exam`, with a link from `PatientProfile.tsx`.

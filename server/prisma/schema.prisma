@@ -305,11 +305,11 @@ model Organization {
   created_at            DateTime           @default(now())
   updated_at            DateTime           @updatedAt
 
-  branches          Branch[]
-  users             User[]
-  roles             Role[]
-  audit_logs        AuditLog[]
-  sequence_counters SequenceCounter[]
+  branches               Branch[]
+  users                  User[]
+  roles                  Role[]
+  audit_logs             AuditLog[]
+  sequence_counters      SequenceCounter[]
   clinical_catalog_items ClinicalCatalogItem[]
 
   @@map("organizations")
@@ -346,6 +346,7 @@ model Branch {
   encounters         Encounter[]
   treatment_plans    TreatmentPlan[]
   documents          Document[]
+  perio_exams        PerioExam[]
 
   @@unique([organization_id, code])
   @@map("branches")
@@ -373,20 +374,22 @@ model User {
   created_at      DateTime   @default(now())
   updated_at      DateTime   @updatedAt
 
-  organization       Organization       @relation(fields: [organization_id], references: [id])
-  branch             Branch             @relation(fields: [branch_id], references: [id])
-  appointments       Appointment[]
-  user_roles         UserRole[]
-  audit_logs         AuditLog[]
-  provider_schedules ProviderSchedule[]
-  waitlist_entries   WaitlistEntry[]    @relation("WaitlistProvider")
-  encounters         Encounter[]        @relation("EncounterProvider")
-  encounters_created Encounter[]        @relation("EncounterCreatedBy")
-  procedures         Procedure[]
-  treatment_plans    TreatmentPlan[]    @relation("TreatmentPlanProvider")
-  planned_procedures PlannedProcedure[] @relation("PlannedProcedureProvider")
-  documents_uploaded Document[]         @relation("DocumentUploadedBy")
-  documents_archived Document[]         @relation("DocumentArchivedBy")
+  organization          Organization       @relation(fields: [organization_id], references: [id])
+  branch                Branch             @relation(fields: [branch_id], references: [id])
+  appointments          Appointment[]
+  user_roles            UserRole[]
+  audit_logs            AuditLog[]
+  provider_schedules    ProviderSchedule[]
+  waitlist_entries      WaitlistEntry[]    @relation("WaitlistProvider")
+  encounters            Encounter[]        @relation("EncounterProvider")
+  encounters_created    Encounter[]        @relation("EncounterCreatedBy")
+  procedures            Procedure[]
+  treatment_plans       TreatmentPlan[]    @relation("TreatmentPlanProvider")
+  planned_procedures    PlannedProcedure[] @relation("PlannedProcedureProvider")
+  documents_uploaded    Document[]         @relation("DocumentUploadedBy")
+  documents_archived    Document[]         @relation("DocumentArchivedBy")
+  perio_exams_examined  PerioExam[]        @relation("PerioExamExaminer")
+  perio_exams_completed PerioExam[]        @relation("PerioExamCompletedBy")
 
   @@map("users")
 }
@@ -575,6 +578,7 @@ model Patient {
   dental_chart     DentalChart?
   treatment_plans  TreatmentPlan[]
   documents        Document[]
+  perio_exams      PerioExam[]
 
   @@index([branch_id, status])
   @@index([phone])
@@ -710,6 +714,7 @@ model Encounter {
   tooth_conditions ToothCondition[]
   treatment_plans  TreatmentPlan[]
   documents        Document[]
+  perio_exams      PerioExam[]
 
   @@index([patient_id, encounter_date])
   @@index([branch_id, encounter_date])
@@ -753,22 +758,22 @@ model Diagnosis {
 /// Spec §9 (v1.10): the organisation's bilingual clinical catalogue. Seeded rows (`is_system`, `seed_key`) are
 /// insert-only; entries are deactivated, never deleted. `search_text` is derived by the service (Arabic-folded).
 model ClinicalCatalogItem {
-  id               String               @id @default(uuid()) @db.Uuid
-  organization_id  String               @db.Uuid
-  seed_key         String?              @db.VarChar(64)
+  id               String              @id @default(uuid()) @db.Uuid
+  organization_id  String              @db.Uuid
+  seed_key         String?             @db.VarChar(64)
   kind             ClinicalFindingKind
   code_system      ClinicalCodeSystem
-  code             String?              @db.VarChar(32)
-  name             String               @db.VarChar(255)
-  name_ar          String               @db.VarChar(255)
-  synonyms         String[]             @default([])
-  search_text      String               @default("") @db.Text
+  code             String?             @db.VarChar(32)
+  name             String              @db.VarChar(255)
+  name_ar          String              @db.VarChar(255)
+  synonyms         String[]            @default([])
+  search_text      String              @default("") @db.Text
   dental_condition ToothConditionType?
   tooth_status     ToothStatus?
-  is_system        Boolean              @default(false)
-  is_active        Boolean              @default(true)
-  created_at       DateTime             @default(now())
-  updated_at       DateTime             @updatedAt
+  is_system        Boolean             @default(false)
+  is_active        Boolean             @default(true)
+  created_at       DateTime            @default(now())
+  updated_at       DateTime            @updatedAt
 
   organization Organization @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   diagnoses    Diagnosis[]
@@ -1073,4 +1078,90 @@ model Document {
   @@index([patient_id, created_at])
   @@index([encounter_id])
   @@map("documents")
+}
+
+/// Spec §10 (v1.12) — §18 Periodontal Exam states.
+enum PerioExamStatus {
+  draft
+  completed
+}
+
+/// Spec §10 (v1.12) — six probing sites (lingual = palatal on upper teeth).
+enum PerioSiteCode {
+  mb
+  b
+  db
+  ml
+  l
+  dl
+}
+
+/// Spec §10 (v1.12) Periodontal Charting — one exam of one patient on one date.
+model PerioExam {
+  id            String          @id @default(uuid()) @db.Uuid
+  branch_id     String          @db.Uuid
+  patient_id    String          @db.Uuid
+  encounter_id  String?         @db.Uuid
+  examiner_id   String          @db.Uuid
+  exam_date     DateTime        @db.Date
+  status        PerioExamStatus @default(draft)
+  notes         String?         @db.Text
+  /// Set on completion: the P6 figures at that moment.
+  summary       Json?
+  completed_at  DateTime?
+  completed_by  String?         @db.Uuid
+  /// True once ever completed - such an exam can never be deleted.
+  was_completed Boolean         @default(false)
+  deleted_at    DateTime?
+  created_at    DateTime        @default(now())
+  updated_at    DateTime        @updatedAt
+
+  branch    Branch              @relation(fields: [branch_id], references: [id])
+  patient   Patient             @relation(fields: [patient_id], references: [id])
+  encounter Encounter?          @relation(fields: [encounter_id], references: [id])
+  examiner  User                @relation("PerioExamExaminer", fields: [examiner_id], references: [id])
+  completer User?               @relation("PerioExamCompletedBy", fields: [completed_by], references: [id])
+  teeth     PerioToothReading[]
+
+  @@index([patient_id, exam_date])
+  @@index([encounter_id])
+  @@map("perio_exams")
+}
+
+/// Spec §10 (v1.12) - one of the 32 permanent teeth of an exam.
+model PerioToothReading {
+  id            String   @id @default(uuid()) @db.Uuid
+  perio_exam_id String   @db.Uuid
+  tooth_number  Int      @db.SmallInt
+  skipped       Boolean  @default(false)
+  implant       Boolean  @default(false)
+  mobility      Int?     @db.SmallInt
+  furcation_b   Int?     @db.SmallInt
+  furcation_l   Int?     @db.SmallInt
+  furcation_m   Int?     @db.SmallInt
+  furcation_d   Int?     @db.SmallInt
+  notes         String?  @db.Text
+  updated_at    DateTime @updatedAt
+
+  exam  PerioExam   @relation(fields: [perio_exam_id], references: [id], onDelete: Cascade)
+  sites PerioSite[]
+
+  @@unique([perio_exam_id, tooth_number])
+  @@map("perio_tooth_readings")
+}
+
+/// Spec §10 (v1.12) - one probing site of a tooth reading (created on the tooth's first save).
+model PerioSite {
+  id               String        @id @default(uuid()) @db.Uuid
+  tooth_reading_id String        @db.Uuid
+  site             PerioSiteCode
+  probing_depth    Int?          @db.SmallInt
+  gingival_margin  Int?          @db.SmallInt
+  bleeding         Boolean       @default(false)
+  suppuration      Boolean       @default(false)
+
+  tooth_reading PerioToothReading @relation(fields: [tooth_reading_id], references: [id], onDelete: Cascade)
+
+  @@unique([tooth_reading_id, site])
+  @@map("perio_sites")
 }

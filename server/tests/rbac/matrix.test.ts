@@ -24,7 +24,7 @@ type MatrixCtx = SeededContext & {
   patientId: string; customRoleId: string; encounterId: string; diagnosisId: string; procedureId: string;
   dentalChartId: string; toothId: string; conditionId: string;
   serviceId: string; planId: string; phaseId: string; itemId: string; presentedPlanId: string;
-  documentId: string; catalogItemId: string;
+  documentId: string; catalogItemId: string; perioExamId: string;
 };
 
 const ROUTES: GuardedRoute[] = [
@@ -113,6 +113,16 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/documents`, permission: 'documents:read' },
   { method: 'get', path: (c) => `/api/v1/documents/${(c as MatrixCtx).documentId}`, permission: 'documents:read' },
   { method: 'get', path: (c) => `/api/v1/documents/${(c as MatrixCtx).documentId}/download`, permission: 'documents:read' },
+
+  // 019 periodontal charting (MVP v1.12 §20): reopen is Owner/Admin only, the rest also doctor and assistant
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/perio-exams`, permission: 'perio_chart:read' },
+  { method: 'post', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/perio-exams`, permission: 'perio_chart:write', body: () => ({}) },
+  { method: 'get', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:read' },
+  { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:write', body: () => ({ notes: 'probe' }) },
+  { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/teeth/3`, permission: 'perio_chart:write', body: () => ({ mobility: 1 }) },
+  { method: 'post', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/complete`, permission: 'perio_chart:write' },
+  { method: 'post', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/reopen`, permission: 'perio_chart:reopen' },
+  { method: 'delete', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:write' },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -132,7 +142,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -194,6 +204,15 @@ describe('spec §20 permission matrix', () => {
       data: { treatment_phase_id: presentedPhase.id, service_id: service.id, name: 'Presented item', estimated_price: 80, discount: 0, final_price: 80, sort_order: 1 },
     });
     ctx.presentedPlanId = presentedPlan.id;
+
+    // 019 — one draft periodontal exam for the perio probes.
+    const perioExam = await prisma.perioExam.create({
+      data: { branch_id: ctx.branchId, patient_id: patient.id, examiner_id: ctx.userId, exam_date: new Date('2030-01-01T00:00:00.000Z') },
+    });
+    await prisma.perioToothReading.createMany({
+      data: Array.from({ length: 32 }, (_, i) => ({ perio_exam_id: perioExam.id, tooth_number: i + 1 })),
+    });
+    ctx.perioExamId = perioExam.id;
 
     // 012-documents (T063) — one shared public document, uploaded by the seeded owner, for the
     // read/detail/download probes (read-permission cells don't depend on who uploaded it).
