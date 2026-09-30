@@ -11,6 +11,7 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { startVisitFromAppointment } from '../components/encounters/startVisit';
+import { WalkInCheckInDialog } from '../components/appointments/WalkInCheckInDialog';
 import { ageParts, localToday } from '../utils/date';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
@@ -37,6 +38,7 @@ import {
   StatsGrid,
   Timeline,
   TimelineItem,
+  useToast,
   type TimelineMarker,
 } from '../components/ui';
 
@@ -88,6 +90,8 @@ export default function PatientProfile() {
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [visitError, setVisitError] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
+  const [walkInOpen, setWalkInOpen] = useState(false);
+  const toast = useToast();
   const [documentViewerId, setDocumentViewerId] = useState<string | null>(null);
   // 014 P5 (S012-1): *Upload document* opens the file picker straight away.
   const [uploadFiles, setUploadFiles] = useState<File[] | null>(null);
@@ -323,6 +327,13 @@ export default function PatientProfile() {
                   )}
                 </>
               )}
+              {/* Front desk: a walk-in is booked into today's next free slot and checked in; the provider opens the visit from it. */}
+              {!canStartVisits && can('appointments', 'create') && can('appointments', 'update') && patient.status === 'active' && (
+                <Button variant="secondary" onClick={() => setWalkInOpen(true)}>
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                  {t('patient_profile.walk_in_checkin.button')}
+                </Button>
+              )}
               {can('documents', 'upload') && (
                 <FileTrigger name="profile-upload-document" variant="secondary" size="md" accept={ACCEPT} multiple onFiles={setUploadFiles}>
                   <FileText className="h-4 w-4" aria-hidden="true" />
@@ -444,6 +455,16 @@ export default function PatientProfile() {
         documentId={documentViewerId}
         onClose={() => setDocumentViewerId(null)}
         onChanged={bumpDocuments}
+      />
+
+      <WalkInCheckInDialog
+        open={walkInOpen}
+        patientId={patient.id}
+        onClose={() => setWalkInOpen(false)}
+        onDone={(appointment) => {
+          setWalkInOpen(false);
+          toast.show({ variant: 'success', message: t('patient_profile.walk_in_checkin.done', { time: fmt(appointment.start_time) }) });
+        }}
       />
 
       <PlanFormDialog

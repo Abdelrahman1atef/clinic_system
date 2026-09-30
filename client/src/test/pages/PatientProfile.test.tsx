@@ -9,9 +9,11 @@ import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as documentsApi from '../../api/documents';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { makeApiError, adminUser, doctorUser, ownerNonProvider } from '../mocks/api';
+import { makeApiError, adminUser, doctorUser, ownerNonProvider, receptionistUser } from '../mocks/api';
 import * as appointmentsApi from '../../api/appointments';
 import * as encountersApi from '../../api/encounters';
+import * as providersApi from '../../api/providers';
+import { localToday } from '../../utils/date';
 import { switchLanguage } from '../setup';
 
 vi.mock('../../api/patients');
@@ -23,7 +25,7 @@ vi.mock('../../api/providers', async (importOriginal) => {
 });
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
-  return { ...actual, list: vi.fn() };
+  return { ...actual, list: vi.fn(), nextAvailable: vi.fn(), book: vi.fn(), checkIn: vi.fn() };
 });
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
@@ -492,5 +494,57 @@ describe('<PatientProfile>', () => {
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: { ...adminUser, permissions: adminUser.permissions.filter((p) => p !== 'documents:upload') } });
     await screen.findByText('Sara Ali');
     expect(screen.queryByRole('button', { name: 'Upload document' })).toBeNull();
+  });
+  describe('walk-in check-in for the front desk', () => {
+    const front = { ...receptionistUser, permissions: [...receptionistUser.permissions, 'appointments:update'] };
+    const provider = { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: 'd@x', specialty: null, branch_id: 'b1' } as providersApi.Provider;
+
+    beforeEach(() => {
+      vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+      vi.mocked(providersApi.list).mockResolvedValue([provider]);
+      vi.mocked(appointmentsApi.nextAvailable).mockReset();
+      vi.mocked(appointmentsApi.book).mockReset().mockResolvedValue({ id: 'a9', start_time: '10:30' } as appointmentsApi.Appointment);
+      vi.mocked(appointmentsApi.checkIn).mockReset().mockResolvedValue({ id: 'a9', start_time: '10:30', status: 'checked_in' } as appointmentsApi.Appointment);
+    });
+
+    it('offers it to a receptionist (no visit start) and not to a provider', async () => {
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: front });
+      await screen.findByText('Sara Ali');
+      expect(screen.getByRole('button', { name: 'Walk-in check-in' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Walk-in visit' })).toBeNull();
+    });
+
+    it('books the next free slot today as a walk-in and checks the patient in', async () => {
+      const user = userEvent.setup();
+      const today = localToday();
+      vi.mocked(appointmentsApi.nextAvailable).mockResolvedValue({ date: today, start_time: '10:30', end_time: '11:00', duration: 30 });
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: front });
+      await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
+      const dialog = await screen.findByRole('dialog');
+      await waitFor(() => expect(within(dialog).getByLabelText('Provider')).toHaveValue('u2'));
+      await user.click(within(dialog).getByRole('button', { name: 'Check in' }));
+      await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a9'));
+      expect(appointmentsApi.nextAvailable).toHaveBeenCalledWith({ provider_id: 'u2', from: today });
+      expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'u2', date: today, start_time: '10:30', source: 'walk_in' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('says so when the provider has no free slot today, and books nothing', async () => {
+      const user = userEvent.setup();
+      vi.mocked(appointmentsApi.nextAvailable).mockResolvedValue({ date: '2099-01-01', start_time: '09:00', end_time: '09:30', duration: 30 });
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: front });
+      await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
+      const dialog = await screen.findByRole('dialog');
+      await waitFor(() => expect(within(dialog).getByLabelText('Provider')).toHaveValue('u2'));
+      await user.click(within(dialog).getByRole('button', { name: 'Check in' }));
+      expect(await within(dialog).findByText('This provider has no free slot today.')).toBeInTheDocument();
+      expect(appointmentsApi.book).not.toHaveBeenCalled();
+    });
+
+    it('is not offered without appointment booking rights', async () => {
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: { ...receptionistUser, permissions: ['patients:read', 'appointments:read'] } });
+      await screen.findByText('Sara Ali');
+      expect(screen.queryByRole('button', { name: 'Walk-in check-in' })).toBeNull();
+    });
   });
 });
