@@ -493,18 +493,38 @@ describe('<PatientProfile>', () => {
     renderPage(<PatientProfile />, {
       route: '/patients/p1',
       path: '/patients/:id',
-      user: adminUser,
+      user: { ...adminUser, is_provider: true },
       extraRoutes: <Route path="/patients/:patientId/perio/:examId" element={<p>Perio exam page</p>} />,
     });
     expect(await screen.findByText('No periodontal exams yet.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'New exam' }));
-    expect(perioApi.create).toHaveBeenCalledWith('p1');
+    expect(perioApi.create).toHaveBeenCalledWith('p1', {});
     expect(await screen.findByText('Perio exam page')).toBeInTheDocument();
     cleanup();
 
     renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id', user: { ...adminUser, permissions: ['patients:read', 'perio_chart:read'] } });
     await screen.findByText('No periodontal exams yet.');
     expect(screen.queryByRole('button', { name: 'New exam' })).toBeNull();
+  });
+
+  it('asks a non-provider (owner/admin) to name the examiner before starting an exam', async () => {
+    const user = userEvent.setup();
+    vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+    vi.mocked(providersApi.list).mockResolvedValue([{ id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: 'd@x', specialty: null, branch_id: 'b1' } as providersApi.Provider]);
+    vi.mocked(perioApi.create).mockReset().mockResolvedValue({ id: 'nx' } as never);
+    renderPage(<PatientProfile />, {
+      route: '/patients/p1',
+      path: '/patients/:id',
+      user: { ...adminUser, is_provider: false },
+      extraRoutes: <Route path="/patients/:patientId/perio/:examId" element={<p>Perio exam page</p>} />,
+    });
+    await user.click(await screen.findByRole('button', { name: 'New exam' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(perioApi.create).not.toHaveBeenCalled();
+    await waitFor(() => expect(within(dialog).getByLabelText('Examiner')).toHaveValue('u2'));
+    await user.click(within(dialog).getByRole('button', { name: 'Start exam' }));
+    await waitFor(() => expect(perioApi.create).toHaveBeenCalledWith('p1', { examiner_id: 'u2' }));
+    expect(await screen.findByText('Perio exam page')).toBeInTheDocument();
   });
 
   it('enables Compare with two completed exams', async () => {

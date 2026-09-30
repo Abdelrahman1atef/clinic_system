@@ -58,6 +58,27 @@ describe('<PerioExam>', () => {
     expect(perioApi.get).toHaveBeenCalledWith('e1');
   });
 
+  it('redraws the graph and the live summary after a tooth is saved, without a reload', async () => {
+    const user = userEvent.setup();
+    vi.mocked(perioApi.saveTooth).mockImplementation(async (_id, toothNumber) => {
+      const base = examDetail().teeth.find((t) => t.tooth_number === toothNumber)!;
+      return {
+        overwritten: false,
+        tooth: { ...base, sites: { db: { probing_depth: 6, gingival_margin: 1, bleeding: true, suppuration: false, attachment_level: 7 } } },
+      };
+    });
+    renderExam();
+    await screen.findByRole('grid');
+    expect(document.querySelectorAll('[data-testid="perio-graph"] [data-deep-site]')).toHaveLength(0);
+    const cell = document.querySelector('[data-cell="2:pd:db"]') as HTMLElement;
+    cell.focus();
+    await user.keyboard('6');
+    await user.keyboard('{ArrowRight}{Home}');
+    await waitFor(() => expect(perioApi.saveTooth).toHaveBeenCalled());
+    await waitFor(() => expect(document.querySelectorAll('[data-testid="perio-graph"] [data-deep-site]').length).toBeGreaterThan(0));
+    expect(document.querySelectorAll('[data-testid="perio-graph"] [data-bop]').length).toBeGreaterThan(0);
+  });
+
   it('shows a not-found state', async () => {
     vi.mocked(perioApi.get).mockRejectedValue(Object.assign(new Error('nf'), { status: 404 }));
     renderExam();

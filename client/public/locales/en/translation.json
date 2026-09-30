@@ -1517,7 +1517,9 @@
       "compare": "Compare",
       "graph": "Graph",
       "summary": "Summary",
-      "previous_note": "Faint numbers show the depths of the previous completed exam."
+      "previous_note": "Faint numbers show the depths of the previous completed exam.",
+      "start": "Start exam",
+      "examiner_hint": "Choose the provider who is examining the patient."
     },
     "grid": {
       "label": "Periodontal measurements",

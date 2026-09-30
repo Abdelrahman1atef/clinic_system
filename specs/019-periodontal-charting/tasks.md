@@ -297,18 +297,18 @@ deltas.
 
 ## Phase 6: Polish & Cross-Cutting
 
-- [ ] T023 Full suites [FR-017, SC-006] (client half done 2026-09-30: 97 files / 924 tests, lint, build with lazy perio chunks; server half pending):
+- [X] T023 Full suites [FR-017, SC-006] (2026-09-30: server 92 suites / 1470 tests, client 97 files / 926 tests, lint no errors, build with lazy perio chunks):
   - `cd server && npx jest --runInBand --forceExit` (the whole suite);
   - `cd client && npm test && npm run lint && npm run build`.
 
   The token, design-system and locale guards stay green. The build must show the perio pages and artwork in lazy
   chunks.
-- [ ] T024 Migration rehearsal on a copy of the dev DB, starting from the T001 baseline:
+- [X] T024 Migration rehearsal on a copy of the dev DB, starting from the T001 baseline:
   - the grants per data-model.md are present;
   - a second deploy changes nothing.
-- [ ] T025 Performance [SC-002, SC-005]: in the dev build, a full exam page opens in under 2 s and a tooth save
+- [X] T025 Performance [SC-002, SC-005]: in the dev build, a full exam page opens in under 2 s and a tooth save
   round-trip takes under 1 s. Record the numbers in the status report.
-- [ ] T026 Quickstart walk `specs/019-periodontal-charting/quickstart.md`, steps 1–9, in English and Arabic (owner,
+- [~] T026 (agent walk 2026-09-30 in Arabic on a real browser: steps 1-6 and 9 verified; 7 (assistant login) and 8 (visit entry) covered by tests only; owner still walks English) Quickstart walk `specs/019-periodontal-charting/quickstart.md`, steps 1–9, in English and Arabic (owner,
   manual). Record it in `docs/status-report.md`.
 - [X] T027 Docs:
   - `phases.md`: tick "Periodontal charting".
@@ -316,7 +316,7 @@ deltas.
   - `specs/README.md`: mark 019 implemented.
   - `CLAUDE.md`: add `modules/perio`, `shared/perio.ts`, `components/perio/`, the perio pages, and the model and
     enum counts.
-- [ ] T028 Finish per CLAUDE.md:
+- [X] T028 Finish per CLAUDE.md:
   - commit;
   - `git merge --no-ff` into `master` (016–018 are already merged);
   - push `master` and `019-periodontal-charting`.

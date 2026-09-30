@@ -10,6 +10,7 @@ import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { PerioEntryGrid } from '../components/perio/PerioEntryGrid';
 import { PerioGraph } from '../components/perio/PerioGraph';
+import { summarize } from '../components/perio/metrics';
 import { PerioSummary } from '../components/perio/PerioSummary';
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select, Skeleton, Textarea, useToast } from '../components/ui';
 
@@ -78,6 +79,16 @@ export default function PerioExam() {
   const saveTooth = useCallback(
     (toothNumber: number, body: perioApi.SaveToothBody) => {
       const promise = perioApi.saveTooth(examId, toothNumber, body);
+      // The graph and the live summary follow every saved tooth (no reload needed).
+      promise.then(
+        ({ tooth }) =>
+          setExam((current) => {
+            if (!current) return current;
+            const teeth = current.teeth.map((existing) => (existing.tooth_number === tooth.tooth_number ? tooth : existing));
+            return current.status === 'draft' ? { ...current, teeth, summary: { ...summarize(teeth), live: true } } : { ...current, teeth };
+          }),
+        () => undefined
+      );
       pending.current.add(promise);
       const done = () => pending.current.delete(promise);
       promise.then(done, done);

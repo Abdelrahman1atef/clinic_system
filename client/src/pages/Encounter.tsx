@@ -187,7 +187,7 @@ export default function Encounter() {
   const startPerioExam = async () => {
     setStartingPerio(true);
     try {
-      const exam = await perioApi.create(encounter.patient.id, { encounter_id: encounter.id });
+      const exam = await perioApi.create(encounter.patient.id, { encounter_id: encounter.id, ...(isProvider ? {} : { examiner_id: encounter.provider.id }) });
       navigate(`/patients/${encounter.patient.id}/perio/${exam.id}`);
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });

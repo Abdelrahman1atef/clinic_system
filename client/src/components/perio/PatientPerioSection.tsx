@@ -6,12 +6,14 @@ import * as perioApi from '../../api/perio';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Badge, Button, DetailCard, EmptyState } from '../ui';
+import { ExaminerDialog } from './ExaminerDialog';
 
 /** 019 contracts/ui.md §5: the patient profile's periodontal exams — newest first, with *New exam* and *Compare*. */
 export function PatientPerioSection({ patientId }: { patientId: string }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { can } = usePermissions();
+  const { can, isProvider } = usePermissions();
+  const [examinerOpen, setExaminerOpen] = useState(false);
   const [items, setItems] = useState<perioApi.PerioExamRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -28,11 +30,12 @@ export function PatientPerioSection({ patientId }: { patientId: string }) {
     load();
   }, [load]);
 
-  const start = async () => {
+  // A provider is the examiner; anyone else names one (spec P1).
+  const start = async (examinerId?: string) => {
     setCreating(true);
     setError(null);
     try {
-      const exam = await perioApi.create(patientId);
+      const exam = await perioApi.create(patientId, examinerId ? { examiner_id: examinerId } : {});
       navigate(`/patients/${patientId}/perio/${exam.id}`);
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
@@ -54,7 +57,7 @@ export function PatientPerioSection({ patientId }: { patientId: string }) {
             {t('perio.section.compare')}
           </Button>
           {can('perio_chart', 'write') && (
-            <Button variant="secondary" size="sm" isLoading={creating} onClick={() => void start()}>
+            <Button variant="secondary" size="sm" isLoading={creating} onClick={() => (isProvider ? void start() : setExaminerOpen(true))}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t('perio.section.new')}
             </Button>
@@ -93,6 +96,7 @@ export function PatientPerioSection({ patientId }: { patientId: string }) {
           ))
         )}
       </div>
+      <ExaminerDialog open={examinerOpen} busy={creating} error={examinerOpen ? error : null} onClose={() => setExaminerOpen(false)} onStart={(id) => void start(id)} />
     </DetailCard>
   );
 }
