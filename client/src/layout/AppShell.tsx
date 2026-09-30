@@ -18,7 +18,7 @@ export default function AppShell() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopHeader />
-        <main className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-ds-7">
+        <main className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain p-ds-7">
           <div className="mx-auto max-w-content">
             <Outlet />
           </div>
