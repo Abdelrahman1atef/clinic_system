@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LABEL_MODES, TEETH, defaultChartType, parseToothLabel, toothLabel, toothNameParts } from '../../../components/dental/teeth';
+import { LABEL_MODES, TEETH, blankTeeth, defaultChartType, surfacesFor, parseToothLabel, toothLabel, toothNameParts } from '../../../components/dental/teeth';
 import { inRegion, selectRegion } from '../../../components/dental/geometry';
 import { adultTeeth, toothFor } from './fixtures';
 
@@ -119,5 +119,21 @@ describe('defaultChartType (013 B010-3, mirrors §10 rule 2)', () => {
     expect(defaultChartType('2014-09-27', '2026-09-27')).toBe('adult');
     expect(defaultChartType('2014-09-28', '2026-09-27')).toBe('child');
     expect(defaultChartType('2021-01-01T00:00:00.000Z', '2026-09-27')).toBe('child');
+  });
+});
+
+describe('blankTeeth (016 R12)', () => {
+  it('builds present, condition-free teeth for a dentition', () => {
+    const permanent = blankTeeth('permanent');
+    expect(permanent).toHaveLength(32);
+    expect(permanent[0]).toMatchObject({ id: 'blank-1', status: 'present', conditions: [], procedures: [], dental_chart_id: '' });
+    expect(permanent.every((t) => t.valid_surfaces.join() === surfacesFor(t.tooth_number).join())).toBe(true);
+    expect(blankTeeth('deciduous')).toHaveLength(20);
+    expect(blankTeeth('mixed')).toHaveLength(52);
+  });
+
+  it('labels the lower right deciduous teeth P (81) to T (85) as the ADA does', () => {
+    expect(label(81, 'universal')).toBe('P');
+    expect(label(85, 'universal')).toBe('T');
   });
 });

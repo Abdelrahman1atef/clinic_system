@@ -21,6 +21,8 @@ const FILL = new Set<DentalProcedureKind>(['filling', 'sealant', 'inlay_onlay'])
 const RING = new Set<DentalProcedureKind>(['crown', 'implant', 'bridge_abutment', 'bridge_pontic']);
 const PULP = new Set<DentalProcedureKind>(['root_canal', 'post_core']);
 const BRIDGE = new Set<DentalProcedureKind>(['bridge_abutment', 'bridge_pontic']);
+// 016 R8: root-level drawings of the Advanced chart.
+const CANAL = new Set<DentalProcedureKind>(['root_canal', 'post_core']);
 
 /** 015 R13 (MVP §10 rule 10): the procedure kind that treats a condition, or null when there is no obvious one. */
 export const kindForCondition = (condition: ToothConditionType): DentalProcedureKind | null => {
@@ -57,13 +59,19 @@ export interface ToothWork {
   pulp: boolean;
   pontic: boolean;
   bridge: boolean;
+  /** 016: root canal filling (kinds root_canal, post_core). */
+  canal: boolean;
+  /** 016: post (kind post_core). */
+  post: boolean;
+  /** 016: implant fixture (kind implant). */
+  implant: boolean;
   /** The tooth has existing work but none with its own drawing — keeps the generic marker. */
   generic: boolean;
   /** Kinds of the work shown on the tooth, in spec order. */
   kinds: DentalProcedureKind[];
 }
 
-const NONE: ToothWork = { fill: null, ring: false, veneer: false, pulp: false, pontic: false, bridge: false, generic: false, kinds: [] };
+const NONE: ToothWork = { fill: null, ring: false, veneer: false, pulp: false, pontic: false, bridge: false, canal: false, post: false, implant: false, generic: false, kinds: [] };
 
 export const workOf = (tooth: Pick<Tooth, 'status' | 'procedures'>): ToothWork => {
   const work = tooth.procedures ?? [];
@@ -87,6 +95,9 @@ export const workOf = (tooth: Pick<Tooth, 'status' | 'procedures'>): ToothWork =
     pulp: work.some((p) => PULP.has(p.kind)),
     pontic: present('bridge_pontic'),
     bridge: work.some((p) => BRIDGE.has(p.kind)),
+    canal: work.some((p) => CANAL.has(p.kind)),
+    post: present('post_core'),
+    implant: present('implant'),
     generic: !work.some((p) => DRAWN.has(p.kind)),
     kinds: DENTAL_PROCEDURE_KINDS.filter(present),
   };
@@ -145,13 +156,16 @@ export interface PlannedWork {
   pulp: boolean;
   pontic: boolean;
   bridge: boolean;
+  canal: boolean;
+  post: boolean;
+  implant: boolean;
   extraction: boolean;
   marker: boolean;
   kinds: DentalProcedureKind[];
 }
 
 const NO_PLANNED_WORK: PlannedWork = {
-  fill: null, ring: false, veneer: false, pulp: false, pontic: false, bridge: false, extraction: false, marker: false, kinds: [],
+  fill: null, ring: false, veneer: false, pulp: false, pontic: false, bridge: false, canal: false, post: false, implant: false, extraction: false, marker: false, kinds: [],
 };
 
 const hasNoShape = (kind: DentalProcedureKind | null): boolean => kind === null || kind === 'scaling' || kind === 'other';
@@ -166,7 +180,7 @@ export const plannedWorkOf = (tooth: { status: Tooth['status']; planned?: readon
   if (tooth.status === 'missing') {
     const pontic = present('bridge_pontic');
     const ring = pontic || present('implant');
-    return { ...NO_PLANNED_WORK, ring, pontic, bridge: pontic, kinds: kinds.filter((k) => k === 'implant' || k === 'bridge_pontic') };
+    return { ...NO_PLANNED_WORK, ring, pontic, bridge: pontic, implant: present('implant'), kinds: kinds.filter((k) => k === 'implant' || k === 'bridge_pontic') };
   }
 
   const fills = items.filter((i) => i.dental_kind && FILL.has(i.dental_kind));
@@ -180,6 +194,9 @@ export const plannedWorkOf = (tooth: { status: Tooth['status']; planned?: readon
     pulp: items.some((i) => i.dental_kind && PULP.has(i.dental_kind)),
     pontic: present('bridge_pontic'),
     bridge: items.some((i) => i.dental_kind && BRIDGE.has(i.dental_kind)),
+    canal: items.some((i) => i.dental_kind && CANAL.has(i.dental_kind)),
+    post: present('post_core'),
+    implant: present('implant'),
     extraction: present('extraction'),
     marker: items.some((i) => hasNoShape(i.dental_kind)),
     kinds,

@@ -95,28 +95,28 @@
 ### Application Process Map
 
 ```mermaid
-graph TD
-    subgraph "Client Layer"
+flowchart TD
+    subgraph ClientLayer ["Client Layer"]
         Browser["Browser / React SPA"]
     end
 
-    subgraph "Edge Layer"
+    subgraph EdgeLayer ["Edge Layer"]
         CDN["CDN / Cloudflare"]
         DNS["DNS Provider"]
     end
 
-    subgraph "Application Layer"
+    subgraph ApplicationLayer ["Application Layer"]
         Nginx["Nginx Reverse Proxy"]
         API["Express API - Port 5000"]
         Worker["BullMQ Worker Process"]
     end
 
-    subgraph "Data Layer"
+    subgraph DataLayer ["Data Layer"]
         PG[("PostgreSQL 15")]
         Redis[("Redis 7")]
     end
 
-    subgraph "External Services"
+    subgraph ExternalServices ["External Services"]
         SMTP["SMTP Provider"]
         WhatsApp["WhatsApp API"]
         SMS["SMS Gateway"]
@@ -189,8 +189,8 @@ A single VPS can safely run all components (Nginx + Node.js API + PostgreSQL + R
 ### Level 0 — Local Development
 
 ```mermaid
-graph LR
-    subgraph "Developer Machine"
+flowchart LR
+    subgraph DeveloperMachine ["Developer Machine"]
         Client["Vite Dev Server :5173"]
         Server["Nodemon / ts-node :5000"]
         PG["Docker: PostgreSQL :5433"]
@@ -222,16 +222,16 @@ graph LR
 ### Level 1 — Small Production (1–10 Clinics)
 
 ```mermaid
-graph LR
-    subgraph "Frontend"
+flowchart LR
+    subgraph Frontend ["Frontend"]
         V["Cloudflare Pages<br/>React SPA"]
     end
-    subgraph "Backend"
+    subgraph Backend ["Backend"]
         R["Railway<br/>Express API"]
         RPG["Railway<br/>PostgreSQL"]
         RRD["Railway<br/>Redis"]
     end
-    subgraph "Storage"
+    subgraph Storage ["Storage"]
         CF["Cloudflare R2<br/>File Uploads"]
     end
     V --> R
@@ -259,21 +259,21 @@ graph LR
 ### Level 2 — Growing SaaS (10–50 Clinics)
 
 ```mermaid
-graph TD
-    subgraph "Edge"
+flowchart TD
+    subgraph Edge ["Edge"]
         CF["Cloudflare CDN + DNS"]
     end
-    subgraph "VPS: Hetzner CX23/CX33"
+    subgraph VPS ["VPS: Hetzner CX23/CX33"]
         Nginx["Nginx Reverse Proxy"]
         Docker["Docker Engine"]
-        subgraph "Containers"
+        subgraph Containers ["Containers"]
             API["Express API Container"]
             Worker["BullMQ Worker Container"]
             PG["PostgreSQL Container"]
             Redis["Redis Container"]
         end
     end
-    subgraph "External"
+    subgraph External ["External"]
         R2["Cloudflare R2<br/>Object Storage"]
         Backup["Backblaze B2<br/>Backup Storage"]
     end
@@ -316,24 +316,24 @@ graph TD
 ### Level 3 — Medium SaaS (50–200 Clinics)
 
 ```mermaid
-graph TD
-    subgraph "Edge"
+flowchart TD
+    subgraph Edge ["Edge"]
         CF["Cloudflare CDN + WAF"]
     end
-    subgraph "Load Balancer"
+    subgraph LoadBalancer ["Load Balancer"]
         LB["Nginx / HAProxy"]
     end
-    subgraph "App Servers x2"
+    subgraph AppServers ["App Servers x2"]
         API1["Express API no. 1"]
         API2["Express API no. 2"]
         W1["Worker no. 1"]
         W2["Worker no. 2"]
     end
-    subgraph "Data Layer - Separate"
+    subgraph DataLayer ["Data Layer - Separate"]
         PG[("Managed PostgreSQL<br/>DigitalOcean/Hetzner")]
         Redis[("Managed Redis<br/>or dedicated instance")]
     end
-    subgraph "Storage"
+    subgraph Storage ["Storage"]
         R2["Cloudflare R2"]
         B2["Backblaze B2 - Backups"]
     end
@@ -368,12 +368,12 @@ graph TD
 ### Level 4 — Large Production (200–1000+ Clinics)
 
 ```mermaid
-graph TD
-    subgraph "AWS / Cloud"
+flowchart TD
+    subgraph AWS ["AWS / Cloud"]
         R53["Route 53 DNS"]
         CFront["CloudFront CDN"]
         ALB["Application Load Balancer"]
-        subgraph "ECS Fargate Cluster"
+        subgraph ECS ["ECS Fargate Cluster"]
             API1["API Task no. 1"]
             API2["API Task no. 2"]
             API3["API Task no. 3"]

@@ -499,6 +499,7 @@ export default function TreatmentPlan() {
         <PlannedProcedureDialog
           open={itemDialog.open}
           phaseId={itemDialog.phaseId}
+          patientId={plan?.patient.id}
           item={itemDialog.item}
           pricesLocked={itemDialog.item ? !actions.canEditPrices : !createActions.canEditPrices}
           contentLocked={itemDialog.item ? !actions.canEditContent : false}

@@ -73,7 +73,7 @@ This document tracks the progress of the Clinic Management System project based 
   - [X] 013 — upload dialog keeps failed files with their reason (retry only what can succeed) and confirms success, visit passed from the chart's tooth card, *Type* and *Teeth* columns in the chart notation, one refresh signal across the profile's documents views
 - [X] Clinical encounter UI
 - [X] Follow-up scheduling
-- [ ] Dental chart — Advanced style (side view with roots + five-surface top view, per-user *Basic / Advanced* preference) and *Pick on chart* in the procedure, planned-procedure and document dialogs (feature 016, MVP v1.9 — specified 2026-09-29)
+- [x] Dental chart — Advanced style (side view with roots + five-surface top view, per-user *Basic / Advanced* preference) and *Pick on chart* in the procedure, planned-procedure and document dialogs (feature 016, MVP v1.9 — implemented 2026-09-29: artwork ported from React-Advanced-Odontogram (MIT) by a one-off script into a lazy chunk, `chart_style` preference, shared chart contract, Advanced renderer, surface pre-fill, `ToothPickerPanel` in three dialogs)
 - [ ] Clinical findings — bilingual catalogue (ICD-10 K00–K14 + clinic entries), diagnoses / symptoms / signs / chronic conditions with certainty and teeth, *Add to chart* (feature 017, MVP v1.10)
 - [ ] Guided visit — visit steps with ticks, chart embedded in the visit page, visit summary before *Complete visit* (feature 018, MVP v1.11)
 - [ ] Periodontal charting — dated perio exams, six-site depths / margin / bleeding / pus, mobility and furcation, buccal/lingual graph, compare with the previous exam (feature 019, MVP v1.12; was post-MVP 021)

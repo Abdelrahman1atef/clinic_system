@@ -6,6 +6,7 @@
  * label anchors) is derived from it so surface overlays follow each tooth's orientation on the arch:
  * mesial = direction toward the previous tooth along the arch, outward = its perpendicular away from
  * the mouth, bounds = the outline's getBBox(). Extracted once from the package's dist bundle.
+ * Licence text: /licenses/THIRD_PARTY_NOTICES.txt (public/licenses/).
  */
 export interface Point {
   x: number;

@@ -11,3 +11,55 @@ uploads/
 # Design reference material (not project source) - see specs/002-design-system-adoption when created
 ClinicHub-Front/
 Fonts/
+
+# Logs
+*.log
+logs
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.tern-project
+.project
+.classpath
+.settings/
+*.pyc
+__pycache__/
+*.py
+
+# Testing
+coverage/
+
+# Other
+.DS_Store
+.DS_Store?
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+dev.db
+
+# Claude files
+.claude/
+CLAUDE.md
+specs/README.md
+**/*_output.md
+
+dental-chart/
+ClinicHub-Front/

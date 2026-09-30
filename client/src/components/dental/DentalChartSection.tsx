@@ -4,8 +4,8 @@ import * as dentalApi from '../../api/dental';
 import * as documentsApi from '../../api/documents';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
-import { Button, Card, EmptyState, FilterBar, Select, Skeleton, useToast } from '../ui';
-import Odontogram from './Odontogram';
+import { Button, Card, EmptyState, FilterBar, SegmentedControl, Select, Skeleton, useToast } from '../ui';
+import ToothChart from './ToothChart';
 import ToothPanel from './ToothPanel';
 import ConditionDialog from './ConditionDialog';
 import ChartSettingsDialog from './ChartSettingsDialog';
@@ -19,7 +19,7 @@ import { LABEL_MODES, defaultChartType, type LabelMode } from './teeth';
 import { localToday } from '../../utils/date';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { REGION_FILTERS, selectRegion, type RegionFilter } from './geometry';
-import type { WorkView } from './Odontogram';
+import { CHART_STYLES, type ChartSelectExtra, type ChartStyle, type WorkView } from './chartView';
 import { setPreference, usePreference } from '../../preferences/store';
 
 export interface DentalChartSectionProps {
@@ -59,6 +59,10 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   const [labelMode, setLabelMode] = useToothLabelMode();
   // 014 FR-046: the work view follows the user (per-user preference).
   const workView = usePreference('chart_work_view');
+  // 016: the drawing style follows the user too.
+  const chartStyle = usePreference('chart_style');
+  // 016 R11: a top-view surface click pre-fills *Add condition* for that one tooth.
+  const [surfaceHint, setSurfaceHint] = useState<{ toothId: string; surface: string } | null>(null);
   const [conditionDialog, setConditionDialog] = useState<{ open: boolean; condition: dentalApi.ToothCondition | null; bulk: boolean }>({ open: false, condition: null, bulk: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [planTeethOpen, setPlanTeethOpen] = useState(false);
@@ -81,18 +85,21 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
 
   const markedTeeth = useMemo(() => new Map(Object.entries(toothCounts).map(([n, count]) => [Number(n), count] as const)), [toothCounts]);
 
-  const selectTooth = (tooth: dentalApi.Tooth, additive: boolean) => {
+  const selectTooth = useCallback((tooth: dentalApi.Tooth, additive: boolean, extra?: ChartSelectExtra) => {
     setFilters(new Set());
     setSelectedIds((prev) => (additive ? (prev.includes(tooth.id) ? prev.filter((id) => id !== tooth.id) : [...prev, tooth.id]) : [tooth.id]));
+    // Only the last click's surface counts, and only while that tooth is the whole selection (see initialSurfaces below).
+    setSurfaceHint(extra?.surface ? { toothId: tooth.id, surface: extra.surface } : null);
     // The arch is tall; bring the detail panel into view once it has rendered.
     requestAnimationFrame(() => panelRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }));
-  };
+  }, []);
 
   const toggleFilter = (filter: RegionFilter) => {
     const next = new Set(filters);
     if (next.has(filter)) next.delete(filter);
     else next.add(filter);
     setFilters(next);
+    setSurfaceHint(null);
     const selected = selectRegion(teeth, next);
     setSelectedIds(selected);
     // 014 P5 (S010-4): the selection card (below the chart) comes into view once a region picks several teeth.
@@ -103,6 +110,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   };
 
   const clearSelection = () => {
+    setSurfaceHint(null);
     setFilters(new Set());
     setSelectedIds([]);
   };
@@ -110,6 +118,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   const load = useCallback(async () => {
     setLoading(true);
     setSelectedIds([]);
+    setSurfaceHint(null);
     setFilters(new Set());
     try {
       const chartResult = await dentalApi.getChart(patientId);
@@ -174,6 +183,10 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
 
   const changeWorkView = (next: WorkView) => {
     setPreference('chart_work_view', next);
+  };
+
+  const changeChartStyle = (next: ChartStyle | null) => {
+    if (next) setPreference('chart_style', next);
   };
 
   const selectedTeeth = teeth.filter((t2) => selectedIds.includes(t2.id));
@@ -243,6 +256,14 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
               ))}
             </div>
           )}
+          <SegmentedControl
+            name="chart_style"
+            aria-label={t('dental.chart_style.title')}
+            size="sm"
+            options={CHART_STYLES.map((style) => ({ value: style, label: t(`dental.chart_style.${style}`) }))}
+            value={chartStyle}
+            onChange={changeChartStyle}
+          />
           <Select
             name="label_mode"
             aria-label={t('dental.toggle_label_mode')}
@@ -278,7 +299,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
         </Button>
       </FilterBar>
 
-      <Odontogram
+      <ToothChart
         teeth={teeth}
         selectedToothIds={selectedIds}
         onSelect={selectTooth}
@@ -349,6 +370,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           tooth={selectedTooth}
           condition={conditionDialog.condition}
           bulk={conditionDialog.bulk ? { chartId: chart.id, teeth: selectedTeeth } : null}
+          initialSurfaces={selectedTooth && surfaceHint?.toothId === selectedTooth.id ? [surfaceHint.surface] : undefined}
           encounterId={encounterId}
           onClose={closeConditionDialog}
           onSaved={(saved) => {
