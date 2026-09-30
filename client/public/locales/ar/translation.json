@@ -380,6 +380,7 @@
   },
   "add_patient": {
     "title": "تسجيل مريض جديد",
+    "middle_name": "الاسم الثاني",
     "first_name": "الاسم الأول",
     "last_name": "اسم العائلة",
     "phone": "رقم الهاتف",
@@ -399,7 +400,7 @@
     "chronic_conditions": "الأمراض المزمنة",
     "current_medications": "الأدوية الحالية",
     "tags": "الوسوم",
-    "list_hint": "مفصولة بفواصل",
+    "list_hint": "اختر من القائمة أو اكتب بنفسك",
     "gender_unspecified": "غير محدد",
     "register_and_book": "تسجيل وحجز موعد",
     "book_for_patient": "حجز موعد لهذا المريض"
@@ -831,6 +832,7 @@
       "add_to_chart": "إضافة إلى المخطط",
       "added_to_chart": "أُضيف إلى المخطط",
       "added_to_chart_toast": "تمت الإضافة إلى مخطط الأسنان",
+      "already_on_chart": "موجودة بالفعل على المخطط — لم تتم إضافة شيء",
       "not_on_chart": "هذه الأسنان غير موجودة في المخطط: {{teeth}}",
       "chronic_hint": "ستُضاف أيضًا إلى الأمراض المزمنة للمريض.",
       "teeth": "الأسنان",
@@ -1421,6 +1423,10 @@
     "saved": "تم حفظ بند الفهرس",
     "synonym_remove": "إزالة المرادف {{name}}",
     "total": "{{count}} بند"
+  },
+  "chip_list": {
+    "add": "إضافة \"{{text}}\"",
+    "remove": "إزالة {{text}}"
   },
   "combobox": {
     "results": "يوجد {{count}} نتيجة",

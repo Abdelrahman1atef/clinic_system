@@ -11,6 +11,7 @@ import {
   Checkbox,
   Chip,
   Combobox,
+  ChipListInput,
   DetailCard,
   DetailRow,
   EmptyState,
@@ -62,7 +63,7 @@ export const COMPONENTS = [
   'StatCard', 'StatsGrid', 'PageHeader', 'Table', 'TableHead', 'TableBody', 'TableRow', 'TableHeaderCell', 'TableCell',
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
-  'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField', 'Combobox',
+  'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField', 'Combobox', 'ChipListInput',
 ] as const;
 
 const BADGES: BadgeVariant[] = ['success', 'warning', 'info', 'danger', 'primary', 'secondary', 'neutral'];
@@ -93,6 +94,7 @@ export default function Gallery() {
   const toast = useToast();
   const [modalOpen, setModalOpen] = useState(false);
   const [page, setPage] = useState(3);
+  const [chipList, setChipList] = useState<string[]>(['Penicillin']);
   const [toggled, setToggled] = useState(false);
   const [severity, setSeverity] = useState<string | null>('moderate');
   const [chipOn, setChipOn] = useState(true);
@@ -203,6 +205,14 @@ export default function Gallery() {
         <Row caption="disabled">
           <div className="w-full max-w-[360px]">
             <Combobox name="g-combobox-off" label={t('encounter.findings.search_label')} loadOptions={loadGalleryCodes} getKey={(c) => c} renderOption={(c) => c} onSelect={() => undefined} disabled />
+          </div>
+        </Row>
+      </Section>
+
+      <Section name="ChipListInput">
+        <Row caption="pick or type, chips remove on click">
+          <div className="w-full max-w-[360px]">
+            <ChipListInput name="g-chip-list" label={t('add_patient.allergies')} hint={t('add_patient.list_hint')} value={chipList} onChange={setChipList} options={['Penicillin', 'Latex', 'Nuts', 'Aspirin']} />
           </div>
         </Row>
       </Section>

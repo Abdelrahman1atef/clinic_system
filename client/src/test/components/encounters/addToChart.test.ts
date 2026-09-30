@@ -65,6 +65,24 @@ describe('addToChart (017 research R9)', () => {
     expect(dentalApi.setStatusBulk).not.toHaveBeenCalled();
   });
 
+  it('skips teeth that already have the condition active and adds only the others', async () => {
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue([
+      { id: 't3', tooth_number: 3, conditions: [{ condition: 'caries', status: 'active' }] },
+      { id: 't14', tooth_number: 14, conditions: [{ condition: 'caries', status: 'treated' }] },
+    ] as unknown as dentalApi.Tooth[]);
+    const result = await addToChart(condition(), ctx);
+    expect(dentalApi.addConditionsBulk).toHaveBeenCalledWith('ch1', expect.objectContaining({ tooth_ids: ['t14'] }));
+    expect(result).toEqual({ added: 1, skipped: 1 });
+  });
+
+  it('sends nothing when every tooth already has the condition', async () => {
+    vi.mocked(dentalApi.listTeeth).mockResolvedValue(
+      teeth.map((tooth) => ({ ...tooth, conditions: [{ condition: 'caries', status: 'active' }] })) as unknown as dentalApi.Tooth[],
+    );
+    expect(await addToChart(condition(), ctx)).toEqual({ added: 0, skipped: 2 });
+    expect(dentalApi.addConditionsBulk).not.toHaveBeenCalled();
+  });
+
   it('does nothing without a mapping or without teeth', async () => {
     await addToChart(condition({ catalog_item: null }), ctx);
     await addToChart(condition({ tooth_numbers: [] }), ctx);

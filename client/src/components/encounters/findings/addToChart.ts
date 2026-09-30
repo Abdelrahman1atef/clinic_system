@@ -34,9 +34,9 @@ export interface AddToChartContext {
  * is created (by the patient's age) when there is none; a condition is linked to the visit. All-or-nothing: when a
  * tooth is missing from the chart, nothing is sent and `TeethNotOnChartError` names the missing ones.
  */
-export const addToChart = async (finding: Pick<Diagnosis, 'tooth_numbers' | 'severity' | 'catalog_item'>, ctx: AddToChartContext): Promise<void> => {
+export const addToChart = async (finding: Pick<Diagnosis, 'tooth_numbers' | 'severity' | 'catalog_item'>, ctx: AddToChartContext): Promise<{ added: number; skipped: number }> => {
   const action = chartActionOf(finding);
-  if (!action || finding.tooth_numbers.length === 0) return;
+  if (!action || finding.tooth_numbers.length === 0) return { added: 0, skipped: 0 };
 
   const chart =
     (await dentalApi.getChart(ctx.patientId)) ??
@@ -48,13 +48,22 @@ export const addToChart = async (finding: Pick<Diagnosis, 'tooth_numbers' | 'sev
 
   const tooth_ids = finding.tooth_numbers.map((n) => idOf.get(n) as string);
   if (action.kind === 'condition') {
-    await dentalApi.addConditionsBulk(chart.id, {
-      tooth_ids,
-      condition: action.condition,
-      severity: finding.severity ?? 'moderate',
-      encounter_id: ctx.encounterId,
-    });
-  } else {
-    await dentalApi.setStatusBulk(chart.id, tooth_ids, action.status);
+    // Pressing the button twice (or after a reload) must not stack the same condition: a tooth that already has it
+    // active is left alone.
+    const already = new Set(
+      teeth.filter((tooth) => tooth.conditions?.some((c) => c.condition === action.condition && c.status === 'active')).map((tooth) => tooth.id),
+    );
+    const pending = tooth_ids.filter((id) => !already.has(id));
+    if (pending.length > 0) {
+      await dentalApi.addConditionsBulk(chart.id, {
+        tooth_ids: pending,
+        condition: action.condition,
+        severity: finding.severity ?? 'moderate',
+        encounter_id: ctx.encounterId,
+      });
+    }
+    return { added: pending.length, skipped: tooth_ids.length - pending.length };
   }
+  const { updated } = await dentalApi.setStatusBulk(chart.id, tooth_ids, action.status);
+  return { added: updated.length, skipped: tooth_ids.length - updated.length };
 };

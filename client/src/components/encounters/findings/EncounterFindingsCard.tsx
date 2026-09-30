@@ -111,9 +111,13 @@ export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronic
   const toChart = async (finding: encountersApi.Diagnosis) => {
     setCharting(finding.id);
     try {
-      await addToChart(finding, { patientId: encounter.patient.id, patientDateOfBirth: encounter.patient.date_of_birth, encounterId: encounter.id });
+      const result = await addToChart(finding, { patientId: encounter.patient.id, patientDateOfBirth: encounter.patient.date_of_birth, encounterId: encounter.id });
       setCharted((s) => new Set(s).add(finding.id));
-      toast.show({ variant: 'success', message: t('encounter.findings.added_to_chart_toast') });
+      toast.show(
+        result.added === 0
+          ? { variant: 'info', message: t('encounter.findings.already_on_chart') }
+          : { variant: 'success', message: t('encounter.findings.added_to_chart_toast') },
+      );
     } catch (err) {
       if (err instanceof TeethNotOnChartError) {
         const teeth = err.missing.map((n) => (TEETH.get(n) ? toothLabel(TEETH.get(n)!, labelMode) : String(n))).join(', ');

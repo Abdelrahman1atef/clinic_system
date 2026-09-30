@@ -18,6 +18,8 @@ const requiredPastDate = (field: string) =>
     .toDate();
 
 const optionalFields = [
+  optionalString('middle_name', 100),
+  optionalString('middle_name_ar', 100),
   optionalString('first_name_ar', 100),
   optionalString('last_name_ar', 100),
   enumIn('gender', GENDERS),

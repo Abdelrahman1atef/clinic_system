@@ -198,7 +198,7 @@ export default function PatientProfile() {
   if (error) return <Alert variant="error">{error}</Alert>;
   if (!patient) return <EmptyState icon={<User />} title={t('patient_profile.not_found')} />;
 
-  const fullName = `${patient.first_name} ${patient.last_name}`;
+  const fullName = [patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(' ');
   const age = patient.date_of_birth ? ageParts(patient.date_of_birth) : null;
   const ageText = age
     ? [t('patient_profile.age_years', { count: age.years }), t('patient_profile.age_months', { count: age.months }), t('patient_profile.age_days', { count: age.days })].join(t('patient_profile.age_sep'))

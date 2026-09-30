@@ -30,3 +30,4 @@ export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } fr
 export { Chip, type ChipProps } from './Chip';
 export { FileTrigger, type FileTriggerProps } from './FileTrigger';
 export { Combobox, type ComboboxProps } from './Combobox';
+export { ChipListInput, type ChipListInputProps } from './ChipListInput';

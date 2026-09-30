@@ -527,8 +527,11 @@ model Patient {
   branch_id                  String          @db.Uuid
   patient_number             String          @unique
   first_name                 String
+  /// 017 follow-up (MVP v1.13): optional second name — first · second · family.
+  middle_name                String?
   last_name                  String
   first_name_ar              String?
+  middle_name_ar             String?
   last_name_ar               String?
   date_of_birth              DateTime?       @db.Date
   gender                     Gender?

@@ -174,4 +174,14 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     const untouched = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ city: 'Riyadh' });
     expect(untouched.status).toBe(200);
   });
+
+  it('keeps an optional second name, in both languages', async () => {
+    const created = await request(app).post('/api/v1/patients').set(bearer(token)).send({
+      branch_id: ctx.branchId, first_name: 'Omar', middle_name: 'Khaled', last_name: 'Nasser', middle_name_ar: 'خالد', phone: '+966500000930', date_of_birth: '1985-03-04',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({ middle_name: 'Khaled', middle_name_ar: 'خالد' });
+    const updated = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ middle_name: 'Khalid' });
+    expect(updated.body.data.middle_name).toBe('Khalid');
+  });
 });

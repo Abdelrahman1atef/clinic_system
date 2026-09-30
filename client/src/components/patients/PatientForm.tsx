@@ -1,8 +1,9 @@
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Input, SegmentedControl, Textarea } from '../ui';
-import type { PatientFormValues } from './form-values';
+import { Alert, Button, ChipListInput, Input, SegmentedControl } from '../ui';
+import { splitList, type PatientFormValues } from './form-values';
+import { ALLERGY_OPTIONS, CHRONIC_OPTIONS, MEDICATION_OPTIONS, TAG_OPTIONS } from './medical-options';
 
 export interface PatientFormProps {
   initialValues: PatientFormValues;
@@ -57,9 +58,13 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
       {banner && <Alert variant="error">{banner}</Alert>}
       {notice}
 
-      <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-3">
         <Input required label={t('add_patient.first_name')} name="first_name" value={values.first_name} error={fieldErrors.first_name} onChange={handleChange} />
+        <Input label={t('add_patient.middle_name')} name="middle_name" value={values.middle_name} error={fieldErrors.middle_name} onChange={handleChange} />
         <Input required label={t('add_patient.last_name')} name="last_name" value={values.last_name} error={fieldErrors.last_name} onChange={handleChange} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-2">
         <Input required type="tel" dir="ltr" label={t('add_patient.phone')} name="phone" value={values.phone} error={fieldErrors.phone} onChange={handleChange} />
         <Input type="email" dir="ltr" label={t('add_patient.email')} name="email" value={values.email} error={fieldErrors.email} onChange={handleChange} />
         <Input required type="date" label={t('add_patient.dob')} name="date_of_birth" value={values.date_of_birth} error={fieldErrors.date_of_birth} onChange={handleChange} />
@@ -99,16 +104,23 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
       <div className="border-t border-border pt-ds-5">
         <h3 className="mb-ds-4 text-md font-semibold text-text">{t('add_patient.medical_info')}</h3>
         <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-2">
-          {(['allergies', 'chronic_conditions', 'current_medications', 'tags'] as const).map((field) => (
-            <Textarea
+          {(
+            [
+              ['allergies', ALLERGY_OPTIONS],
+              ['chronic_conditions', CHRONIC_OPTIONS],
+              ['current_medications', MEDICATION_OPTIONS],
+              ['tags', TAG_OPTIONS],
+            ] as const
+          ).map(([field, options]) => (
+            <ChipListInput
               key={field}
+              name={field}
               label={t(`add_patient.${field}`)}
               hint={t('add_patient.list_hint')}
-              name={field}
-              value={values[field]}
+              options={options}
+              value={splitList(values[field])}
               error={fieldErrors[field]}
-              onChange={handleChange}
-              rows={2}
+              onChange={(next) => setField(field, next.join(', '))}
             />
           ))}
         </div>

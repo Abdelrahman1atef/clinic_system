@@ -380,6 +380,7 @@
   },
   "add_patient": {
     "title": "Register New Patient",
+    "middle_name": "Second name",
     "first_name": "First Name",
     "last_name": "Last Name",
     "phone": "Phone",
@@ -399,7 +400,7 @@
     "chronic_conditions": "Chronic conditions",
     "current_medications": "Current medications",
     "tags": "Tags",
-    "list_hint": "Comma-separated",
+    "list_hint": "Pick from the list or type your own",
     "gender_unspecified": "Not specified",
     "register_and_book": "Register and book",
     "book_for_patient": "Book for this patient"
@@ -831,6 +832,7 @@
       "add_to_chart": "Add to chart",
       "added_to_chart": "Added to chart",
       "added_to_chart_toast": "Added to the dental chart",
+      "already_on_chart": "Already on the chart — nothing added",
       "not_on_chart": "These teeth are not on the chart: {{teeth}}",
       "chronic_hint": "It will also be added to the patient's chronic conditions.",
       "teeth": "Teeth",
@@ -1421,6 +1423,10 @@
     "saved": "Catalogue entry saved",
     "synonym_remove": "Remove synonym {{name}}",
     "total": "{{count}} entries"
+  },
+  "chip_list": {
+    "add": "Add \"{{text}}\"",
+    "remove": "Remove {{text}}"
   },
   "combobox": {
     "results": "{{count}} results available",
