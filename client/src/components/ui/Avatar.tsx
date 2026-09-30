@@ -1,4 +1,3 @@
-import { Mars, Venus } from 'lucide-react';
 import { cn } from './cn';
 
 export interface AvatarProps {
@@ -11,6 +10,21 @@ export interface AvatarProps {
   gender?: string | null;
   className?: string;
 }
+
+/** Person figures (head + body): male has shoulders, female a dress-shaped body. Drawn in currentColor. */
+const PersonMale = ({ className }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <circle cx="12" cy="7" r="4" />
+    <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2z" />
+  </svg>
+);
+
+const PersonFemale = ({ className }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <circle cx="12" cy="6" r="3.8" />
+    <path d="M12 11c-2 0-3.2 1.4-3.8 3.4L5.5 21h13l-2.7-6.6C15.2 12.4 14 11 12 11z" />
+  </svg>
+);
 
 const iconSizes = { sm: 'h-4 w-4', md: 'h-5 w-5', lg: 'h-10 w-10', xl: 'h-12 w-12' };
 
@@ -47,7 +61,7 @@ export const Avatar = ({ name, src, alt, size = 'md', shape = 'circle', gender, 
         className
       )}
     >
-      {gender === 'male' ? <Mars className={iconSizes[size]} aria-hidden="true" /> : gender === 'female' ? <Venus className={iconSizes[size]} aria-hidden="true" /> : initialsOf(name)}
+      {gender === 'male' ? <PersonMale className={iconSizes[size]} /> : gender === 'female' ? <PersonFemale className={iconSizes[size]} /> : initialsOf(name)}
     </span>
   );
 };
