@@ -385,7 +385,8 @@
     "main": "الرئيسية",
     "administration": "الإدارة",
     "visits": "الزيارات",
-    "treatment_plans": "خطط العلاج"
+    "treatment_plans": "خطط العلاج",
+    "clinical_catalog": "الفهرس السريري"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -413,7 +414,8 @@
     "messages": "الرسائل",
     "segmentation": "التقسيم",
     "reports": "التقارير",
-    "audit_logs": "سجل التدقيق"
+    "audit_logs": "سجل التدقيق",
+    "clinical_catalog": "الفهرس السريري"
   },
   "actions": {
     "read": "قراءة",
@@ -423,7 +425,8 @@
     "delete": "حذف",
     "refund": "استرداد",
     "upload": "رفع",
-    "send": "إرسال"
+    "send": "إرسال",
+    "record_findings": "تسجيل النتائج"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -773,7 +776,52 @@
       "month1": "+شهر",
       "month6": "+6 أشهر"
     },
-    "attach_document": "إرفاق مستند"
+    "attach_document": "إرفاق مستند",
+    "findings": {
+      "title": "الموجودات السريرية",
+      "search_label": "ابحث في الموجودات",
+      "search_placeholder": "ابحث بالرمز أو الاسم…",
+      "add_free_text": "إضافة \"{{text}}\" كنص حر",
+      "on_this_visit": "في هذه الزيارة",
+      "groups": {
+        "diagnosis": "التشخيصات",
+        "symptom": "الأعراض",
+        "sign": "العلامات",
+        "chronic_condition": "الأمراض المزمنة"
+      },
+      "kind": {
+        "all": "الكل",
+        "diagnosis": "تشخيص",
+        "symptom": "عَرَض",
+        "sign": "علامة",
+        "chronic_condition": "مرض مزمن"
+      },
+      "certainty": {
+        "suspected": "مشتبه به",
+        "provisional": "مبدئي",
+        "confirmed": "مؤكد"
+      },
+      "role": {
+        "primary": "رئيسي",
+        "secondary": "ثانوي"
+      },
+      "add_to_chart": "إضافة إلى المخطط",
+      "added_to_chart": "أُضيف إلى المخطط",
+      "added_to_chart_toast": "تمت الإضافة إلى مخطط الأسنان",
+      "not_on_chart": "هذه الأسنان غير موجودة في المخطط: {{teeth}}",
+      "chronic_hint": "ستُضاف أيضًا إلى الأمراض المزمنة للمريض.",
+      "teeth": "الأسنان",
+      "most_used": "الأكثر استخدامًا",
+      "name_en": "الاسم (بالإنجليزية)",
+      "name_ar": "الاسم (بالعربية)",
+      "role_label": "الدور",
+      "certainty_label": "درجة اليقين",
+      "dialog_add": "إضافة: {{kind}}",
+      "dialog_edit": "تعديل: {{kind}}",
+      "no_findings": "لم تُسجَّل موجودات في هذه الزيارة بعد",
+      "remove_confirm": "هل تريد حذف هذه الموجودة من الزيارة؟",
+      "saving_failed": "تعذّر حفظ التغيير"
+    }
   },
   "dental": {
     "set_status": "تحديد الحالة",
@@ -1072,7 +1120,8 @@
     "audit_export": "تم تصدير السجل",
     "audit_print": "تمت طباعة السجل",
     "treatment_plan": "خطة العلاج {{number}} - {{title}}",
-    "document": "تم رفع مستند: {{title}}"
+    "document": "تم رفع مستند: {{title}}",
+    "encounter_with_diagnoses": "زيارة {{number}} — {{diagnoses}}"
   },
   "treatment_plans": {
     "title": "خطط العلاج",
@@ -1319,5 +1368,40 @@
     "placeholder": "ابحث عن مريض بالاسم أو الرقم أو الهاتف",
     "results": "المرضى المطابقون",
     "none": "لا يوجد مرضى مطابقون"
+  },
+  "catalog": {
+    "title": "الفهرس السريري",
+    "add": "إضافة بند",
+    "edit": "تعديل البند",
+    "code": "الرمز",
+    "name_en": "الاسم (بالإنجليزية)",
+    "name_ar": "الاسم (بالعربية)",
+    "synonyms": "المرادفات",
+    "synonym_add": "إضافة مرادف",
+    "mapping": "الربط بالمخطط",
+    "mapping_none": "بدون ربط بالمخطط",
+    "source": {
+      "system": "مُدرج مسبقًا",
+      "clinic": "العيادة"
+    },
+    "status": {
+      "active": "نشط",
+      "inactive": "غير نشط",
+      "all": "الكل"
+    },
+    "deactivate": "إلغاء التفعيل",
+    "reactivate": "إعادة التفعيل",
+    "system_hint": "بند مُدرج مسبقًا: الرمز والاسم الإنجليزي والنوع ثابتة.",
+    "empty": "لا توجد بنود في الفهرس",
+    "kind": "النوع",
+    "search": "ابحث في الفهرس",
+    "saved": "تم حفظ بند الفهرس",
+    "synonym_remove": "إزالة المرادف {{name}}",
+    "total": "{{count}} بند"
+  },
+  "combobox": {
+    "results": "يوجد {{count}} نتيجة",
+    "loading": "جارٍ التحميل…",
+    "no_results": "لا توجد نتائج"
   }
 }

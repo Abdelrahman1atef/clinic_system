@@ -353,7 +353,12 @@ export default function PatientProfile() {
                 <Timeline className="max-h-[420px] overflow-y-auto pe-ds-2">
                   {timeline.items.map((item) => {
                     const marker = markerFor(item.status);
-                    const titleText = t(item.title_key, item.title_params ?? {});
+                    // 017 R10: a visit with diagnoses shows them in its title (the Arabic names in Arabic).
+                    const params = item.title_params ?? {};
+                    const withDiagnoses = item.title_key === 'timeline.encounter' && !!params.diagnoses;
+                    const titleText = withDiagnoses
+                      ? t('timeline.encounter_with_diagnoses', { ...params, diagnoses: i18n.language.startsWith('ar') && params.diagnoses_ar ? params.diagnoses_ar : params.diagnoses })
+                      : t(item.title_key, params);
                     return (
                       <TimelineItem key={item.id} marker={marker} date={dateFmt(item.date)} title={titleText}>
                         {item.type === 'encounter' && item.ref ? (

@@ -385,7 +385,8 @@
     "main": "Main",
     "administration": "Administration",
     "visits": "Visits",
-    "treatment_plans": "Treatment plans"
+    "treatment_plans": "Treatment plans",
+    "clinical_catalog": "Clinical catalogue"
   },
   "gallery": {
     "title": "Component gallery",
@@ -413,7 +414,8 @@
     "messages": "Messages",
     "segmentation": "Segmentation",
     "reports": "Reports",
-    "audit_logs": "Audit logs"
+    "audit_logs": "Audit logs",
+    "clinical_catalog": "Clinical catalogue"
   },
   "actions": {
     "read": "Read",
@@ -423,7 +425,8 @@
     "delete": "Delete",
     "refund": "Refund",
     "upload": "Upload",
-    "send": "Send"
+    "send": "Send",
+    "record_findings": "Record findings"
   },
   "audit": {
     "title": "Audit log",
@@ -773,7 +776,52 @@
       "month1": "+1 month",
       "month6": "+6 months"
     },
-    "attach_document": "Attach document"
+    "attach_document": "Attach document",
+    "findings": {
+      "title": "Clinical findings",
+      "search_label": "Search findings",
+      "search_placeholder": "Search by code or name…",
+      "add_free_text": "Add \"{{text}}\" as free text",
+      "on_this_visit": "On this visit",
+      "groups": {
+        "diagnosis": "Diagnoses",
+        "symptom": "Symptoms",
+        "sign": "Signs",
+        "chronic_condition": "Chronic conditions"
+      },
+      "kind": {
+        "all": "All",
+        "diagnosis": "Diagnosis",
+        "symptom": "Symptom",
+        "sign": "Sign",
+        "chronic_condition": "Chronic condition"
+      },
+      "certainty": {
+        "suspected": "Suspected",
+        "provisional": "Provisional",
+        "confirmed": "Confirmed"
+      },
+      "role": {
+        "primary": "Primary",
+        "secondary": "Secondary"
+      },
+      "add_to_chart": "Add to chart",
+      "added_to_chart": "Added to chart",
+      "added_to_chart_toast": "Added to the dental chart",
+      "not_on_chart": "These teeth are not on the chart: {{teeth}}",
+      "chronic_hint": "It will also be added to the patient's chronic conditions.",
+      "teeth": "Teeth",
+      "most_used": "Most used",
+      "name_en": "Name (English)",
+      "name_ar": "Name (Arabic)",
+      "role_label": "Role",
+      "certainty_label": "Certainty",
+      "dialog_add": "Add: {{kind}}",
+      "dialog_edit": "Edit: {{kind}}",
+      "no_findings": "No findings recorded on this visit yet",
+      "remove_confirm": "Remove this finding from the visit?",
+      "saving_failed": "The change could not be saved"
+    }
   },
   "dental": {
     "set_status": "Set status",
@@ -1072,7 +1120,8 @@
     "audit_export": "Record exported",
     "audit_print": "Record printed",
     "treatment_plan": "Treatment plan {{number}} - {{title}}",
-    "document": "Document uploaded: {{title}}"
+    "document": "Document uploaded: {{title}}",
+    "encounter_with_diagnoses": "Visit {{number}} — {{diagnoses}}"
   },
   "treatment_plans": {
     "title": "Treatment plans",
@@ -1319,5 +1368,40 @@
     "placeholder": "Find a patient by name, number or phone",
     "results": "Matching patients",
     "none": "No patients found"
+  },
+  "catalog": {
+    "title": "Clinical catalogue",
+    "add": "Add entry",
+    "edit": "Edit entry",
+    "code": "Code",
+    "name_en": "Name (English)",
+    "name_ar": "Name (Arabic)",
+    "synonyms": "Synonyms",
+    "synonym_add": "Add synonym",
+    "mapping": "Chart mapping",
+    "mapping_none": "No chart mapping",
+    "source": {
+      "system": "Seeded",
+      "clinic": "Clinic"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "all": "All"
+    },
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate",
+    "system_hint": "Seeded entry: the code, English name and kind are fixed.",
+    "empty": "No catalogue entries found",
+    "kind": "Kind",
+    "search": "Search the catalogue",
+    "saved": "Catalogue entry saved",
+    "synonym_remove": "Remove synonym {{name}}",
+    "total": "{{count}} entries"
+  },
+  "combobox": {
+    "results": "{{count}} results available",
+    "loading": "Loading…",
+    "no_results": "No results"
   }
 }

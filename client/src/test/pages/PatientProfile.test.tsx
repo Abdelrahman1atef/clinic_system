@@ -12,6 +12,7 @@ import { renderPage } from '../render';
 import { makeApiError, adminUser, doctorUser, ownerNonProvider } from '../mocks/api';
 import * as appointmentsApi from '../../api/appointments';
 import * as encountersApi from '../../api/encounters';
+import { switchLanguage } from '../setup';
 
 vi.mock('../../api/patients');
 vi.mock('../../api/dental');
@@ -82,6 +83,37 @@ describe('<PatientProfile>', () => {
     expect(await screen.findByText('Sara Ali')).toBeInTheDocument();
     expect(screen.getByText('VIP')).toBeInTheDocument();
     expect(await screen.findByText('Appointment APT-1 at 09:00 (follow_up)')).toBeInTheDocument();
+  });
+
+  describe('visit timeline title with diagnoses (017 R10)', () => {
+    const visit = (params: Record<string, unknown>): patientsApi.Timeline => ({
+      items: [{ id: 'e1', type: 'encounter', date: '2026-09-20T09:00:00.000Z', title_key: 'timeline.encounter', title_params: { number: 'ENC-00007', ...params }, status: 'completed', ref: { entity_type: 'encounter', id: 'e1' } }],
+      total: 1,
+      types: ['encounter'],
+    });
+
+    it('lists the diagnoses in the visit title', async () => {
+      vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+      vi.mocked(patientsApi.timeline).mockResolvedValue(visit({ diagnoses: 'Pulpitis, Caries', diagnoses_ar: 'التهاب اللب، تسوس' }));
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+      expect((await screen.findAllByText(/Visit ENC-00007 . Pulpitis, Caries/))[0]).toBeInTheDocument();
+    });
+
+    it('uses the Arabic names in Arabic', async () => {
+      await switchLanguage('ar');
+      vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+      vi.mocked(patientsApi.timeline).mockResolvedValue(visit({ diagnoses: 'Pulpitis, Caries', diagnoses_ar: 'التهاب اللب، تسوس' }));
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+      expect((await screen.findAllByText(/التهاب اللب، تسوس/))[0]).toBeInTheDocument();
+      await switchLanguage('en');
+    });
+
+    it('keeps the plain title for a visit without diagnoses', async () => {
+      vi.mocked(patientsApi.get).mockResolvedValue(BASE_PATIENT);
+      vi.mocked(patientsApi.timeline).mockResolvedValue(visit({ diagnoses: '', diagnoses_ar: '' }));
+      renderPage(<PatientProfile />, { route: '/patients/p1', path: '/patients/:id' });
+      expect((await screen.findAllByText('Visit ENC-00007'))[0]).toBeInTheDocument();
+    });
   });
 
   it('shows the not-found message for a 404', async () => {
