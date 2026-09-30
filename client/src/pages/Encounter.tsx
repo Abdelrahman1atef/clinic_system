@@ -280,8 +280,9 @@ export default function Encounter() {
     <DocumentsRefreshProvider>
     <div>
       {/* 014 P5 (S009-5 / S012-10): the visit's main actions stay in view while the page scrolls. */}
-      <div className="sticky top-0 z-20 -mx-ds-2 bg-bg px-ds-2 pt-ds-2">
+      <div className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-4 border-b border-border bg-bg px-ds-7 pt-ds-7 shadow-xs">
       <PageHeader
+        className="mb-ds-2"
         title={t('encounter.title', { number: encounter.encounter_number })}
         icon={<Stethoscope />}
         actions={

@@ -42,7 +42,7 @@ export default function ProfileSectionBar({ sections }: { sections: ProfileSecti
   return (
     <nav
       aria-label={t('patient_profile.sections')}
-      className="sticky top-0 z-20 -mx-ds-2 mb-ds-5 flex flex-wrap gap-ds-1 border-b border-border bg-bg px-ds-2 py-ds-2"
+      className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-6 mb-ds-5 flex flex-wrap gap-ds-1 border-b border-border bg-bg px-ds-7 pb-ds-2 pt-ds-7 shadow-xs"
     >
       {sections.map((s) => (
         <Button
