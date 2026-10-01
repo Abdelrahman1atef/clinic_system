@@ -19,11 +19,16 @@ decision that uses them; integration points come from a code survey of `021-clin
 
 ### R2 — Dependency on 020 (front-desk intake)
 
-- **Decision**: 021 is implemented after 020. 021 reads the intake only through registries 020 provides or through
-  a summary source 020 registers (R4). The *Record intake* actions on the Today board call 020's endpoints. Recall
-  rows (rule P20) are added to 020's follow-up list as a second row kind (`recall`), through a source registry in
-  020's follow-up service. Names follow 020's plan; if 020's plan names differ, 021's tasks adopt them.
-- **Rationale**: 020 has a spec only (no plan); fixing names here would pre-empt its plan.
+- **Decision**: 021 is implemented after 020, which is now implemented and merged (2026-10-01, MVP v1.15).
+  - **Reading the intake**: through 020's lookups `forAppointment`, `forEncounter` and `latestForPatient`
+    (`server/src/modules/intake/intake.service.ts`; no access check, the caller checks). The hub's `intake` summary
+    source (R4) is written in 021 as `intake.summary.ts` in 020's module, because the summary registry is 021's.
+  - **Recording**: the *Record intake* actions on the Today board open 020's `IntakeDialog` and call 020's
+    endpoints (`PUT /appointments/:appointmentId/intake`).
+  - **Recall rows** (rule P20): a second row kind, `recall`, registered with 020's `registerFollowUpSource`
+    (`server/src/modules/follow-up/follow-up.sources.ts`).
+  - The full list of 020 names is in tasks.md under T002.
+- **Rationale**: the names were left open while 020 had only a spec; they are fixed now that its code exists.
 - **Alternatives**: build intake inside 021 (rejected: owner kept 020 separate).
 
 ## Part C — Patient hub
