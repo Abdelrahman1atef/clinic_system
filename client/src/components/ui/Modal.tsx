@@ -47,8 +47,11 @@ export const Modal = ({ open, onClose, title, footer, size = 'md', initialFocusR
     return pushLayer(ref.current);
   }, [open]);
 
-  // Escape → the browser fires "cancel"; keep our state in charge of closing.
+  // Escape → the browser fires "cancel"; keep our state in charge of closing. React hands a nested Modal's cancel
+  // event to this handler too (the intake dialog opens inside the appointment dialog): only the dialog that fired
+  // it closes.
   const handleCancel = (e: SyntheticEvent<HTMLDialogElement>) => {
+    if (e.target !== e.currentTarget) return;
     e.preventDefault();
     onClose();
   };
