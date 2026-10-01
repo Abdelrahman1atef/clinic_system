@@ -8,6 +8,8 @@ import {
 } from './user.constants';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
+import { nowInZone } from '../../shared/time';
+import { buildAlerts } from './user.alerts';
 
 const HASH_ROUNDS = 10;
 
@@ -136,4 +138,23 @@ export const updatePreferences = async (actor: SelfActor, patch: Record<string, 
     });
   }
   return after;
+};
+
+/**
+ * 021 US17 (MVP v1.16 §6 rule 12): the caller's alerts — self-service, worked out by the registered sources from the
+ * caller's own grants and scopes, the organisation's calendar day and whether they are a provider. Nothing is stored.
+ */
+export const alertsFor = async (actor: SelfActor) => {
+  const [profile, grants] = await Promise.all([userRepository.findAlertProfile(actor.id), permissionService.effectivePermissions(actor.id)]);
+  if (!profile) throw notFound('errors.user_not_found');
+  const effective = grants ?? [];
+  return buildAlerts({
+    id: actor.id,
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    is_provider: profile.is_provider,
+    permissions: new Set(permissionService.permissionKeys(effective)),
+    scopes: permissionService.permissionScopes(effective),
+    today: nowInZone(profile.organization.timezone).date,
+  });
 };

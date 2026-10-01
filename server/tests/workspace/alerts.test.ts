@@ -35,8 +35,12 @@ describe('GET /users/me/alerts', () => {
     return visit.id;
   };
 
-  const patient = async (label: string) =>
-    (await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: `P-ALERT-${label}`, first_name: label, last_name: 'Patient', phone: `+9665000071${label.length}${encounterSeq}` } })).id;
+  let patientSeq = 0;
+  const patient = async (label: string) => {
+    patientSeq += 1;
+    const phone = `+96650000${String(7300 + patientSeq)}`;
+    return (await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: `P-ALERT-${label}`, first_name: label, last_name: 'Patient', phone } })).id;
+  };
 
   /** A provider whose only role holds exactly these grants (a custom role). */
   const providerWith = async (label: string, grants: [string, string][]) => {
@@ -65,12 +69,19 @@ describe('GET /users/me/alerts', () => {
     await createAppointment(ctx, { status: 'checked_in', startTime: '10:00', date: dayFromToday(-1) });
     ids.otherWaiting = (await createAppointment(ctx, { status: 'checked_in', startTime: '10:30', providerId: ctx.otherDoctor.id })).id;
 
-    ids.due = await completedVisit({ providerId: ctx.doctor.id, patientId: ctx.patientId, followUpDate: dayFromToday(3) });
+    // Sara is booked with the doctor today (she is waiting), so her own follow-ups with him need no alert: use Lina.
+    ids.lina = (
+      await prisma.patient.create({
+        data: { branch_id: ctx.branchId, patient_number: 'P-ALERT-LINA', first_name: 'Lina', last_name: 'Saad', first_name_ar: 'لينا', last_name_ar: 'سعد', phone: '+966500007200' },
+      })
+    ).id;
+    ids.due = await completedVisit({ providerId: ctx.doctor.id, patientId: ids.lina, followUpDate: dayFromToday(3) });
     ids.dueToday = await completedVisit({ providerId: ctx.otherDoctor.id, patientId: ctx.otherPatientId, followUpDate: today() });
-    await completedVisit({ providerId: ctx.doctor.id, patientId: ctx.otherPatientId, followUpDate: dayFromToday(8) });
-    await completedVisit({ providerId: ctx.doctor.id, patientId: ctx.otherPatientId, followUpDate: dayFromToday(-1) });
-    await completedVisit({ providerId: ctx.doctor.id, patientId: ctx.otherPatientId, followUpDate: dayFromToday(2), needed: false });
-    await completedVisit({ providerId: ctx.doctor.id, patientId: ctx.otherPatientId, followUpDate: dayFromToday(2), status: 'in_progress' });
+    // Each left out for its own reason (a patient of its own, with no booking and no other visit).
+    await completedVisit({ providerId: ctx.doctor.id, patientId: await patient('Later'), followUpDate: dayFromToday(8) });
+    await completedVisit({ providerId: ctx.doctor.id, patientId: await patient('Overdue'), followUpDate: dayFromToday(-1) });
+    await completedVisit({ providerId: ctx.doctor.id, patientId: await patient('NotNeeded'), followUpDate: dayFromToday(2), needed: false });
+    await completedVisit({ providerId: ctx.doctor.id, patientId: await patient('Open'), followUpDate: dayFromToday(2), status: 'in_progress' });
     // Done: a later completed visit with the same doctor.
     const donePatient = await patient('Done');
     await completedVisit({ providerId: ctx.doctor.id, patientId: donePatient, followUpDate: dayFromToday(2) });
@@ -98,7 +109,7 @@ describe('GET /users/me/alerts', () => {
     });
     expect(due).toEqual({
       kind: 'follow_up_due', severity: 'info', title_key: 'alerts.follow_up_due', link: `/encounters/${ids.due}`,
-      params: { name: 'Sara Ali', name_ar: 'سارة علي', date: dayFromToday(3), encounter_id: ids.due },
+      params: { name: 'Lina Saad', name_ar: 'لينا سعد', date: dayFromToday(3), encounter_id: ids.due },
     });
   });
 
@@ -122,7 +133,7 @@ describe('GET /users/me/alerts', () => {
     expect((await alerts(ctx.accountant.token)).body.data).toEqual({ count: 0, items: [] });
 
     const noAppointments = await providerWith('alerts_no_appointments', [['encounters', 'read']]);
-    await createAppointment(ctx, { status: 'checked_in', startTime: '12:00', providerId: noAppointments.id });
+    await createAppointment(ctx, { status: 'checked_in', startTime: '12:00', providerId: noAppointments.id, patientId: ctx.otherPatientId });
     await completedVisit({ providerId: noAppointments.id, patientId: ctx.patientId, followUpDate: dayFromToday(1) });
     expect(kinds((await alerts(noAppointments.token)).body.data.items)).toEqual(['follow_up_due']);
 
@@ -141,9 +152,10 @@ describe('GET /users/me/alerts', () => {
   });
 
   it('stays open to the sources of later stories (coverage, recalls), filtered by their grant; a failing source is skipped', async () => {
+    // A stand-in for US19's source; its grant is one the receptionist holds and the accountant does not.
     const unregister = registerAlertSource({
       kind: 'coverage_expiring',
-      permission: 'patients:read',
+      permission: 'appointments:read',
       load: async () => [{ kind: 'coverage_expiring', severity: 'danger', title_key: 'alerts.coverage_expiring', params: { name: 'Sara Ali' }, link: `/patients/${ctx.patientId}?coverage=1` }],
     });
     const unregisterBroken = registerAlertSource({

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import './appointment.summary';
+import './appointment.alerts';
 import * as c from './appointment.controller';
 import {
   validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,

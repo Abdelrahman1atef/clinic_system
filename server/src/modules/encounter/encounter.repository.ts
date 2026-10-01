@@ -196,6 +196,47 @@ export const findRecentForPatient = (patient_id: string, organization_id: string
     take,
   });
 
+/**
+ * 021 US17 (MVP v1.16 §6 rule 12): completed visits whose follow-up falls between two days (inclusive), of active
+ * patients — the bell's `follow_up_due` candidates. `provider_id` narrows them for an own-scope reader.
+ */
+export const findFollowUpsDue = (organization_id: string, from: Date, to: Date, provider_id: string | undefined) =>
+  prisma.encounter.findMany({
+    where: {
+      branch: { organization_id },
+      status: 'completed',
+      follow_up_needed: true,
+      follow_up_date: { gte: from, lte: to },
+      patient: { status: 'active' },
+      ...(provider_id ? { provider_id } : {}),
+    },
+    select: {
+      id: true, patient_id: true, provider_id: true, start_time: true, follow_up_date: true,
+      patient: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+    },
+    orderBy: [{ follow_up_date: 'asc' }, { start_time: 'asc' }],
+  });
+
+/** The completed visits of these patients with these providers — a later one means the follow-up took place. */
+export const findCompletedVisitStarts = (organization_id: string, patient_ids: string[], provider_ids: string[]) =>
+  prisma.encounter.findMany({
+    where: { branch: { organization_id }, status: 'completed', patient_id: { in: patient_ids }, provider_id: { in: provider_ids } },
+    select: { patient_id: true, provider_id: true, start_time: true },
+  });
+
+/** Appointments of these patients with these providers from a day on that are still to come or under way — booked. */
+export const findBookedPairs = (organization_id: string, patient_ids: string[], provider_ids: string[], from: Date) =>
+  prisma.appointment.findMany({
+    where: {
+      branch: { organization_id },
+      status: { in: ['scheduled', 'confirmed', 'checked_in', 'in_progress'] },
+      date: { gte: from },
+      patient_id: { in: patient_ids },
+      provider_id: { in: provider_ids },
+    },
+    select: { patient_id: true, provider_id: true },
+  });
+
 /** 021 hub summary: findings still suspected or provisional, outside cancelled visits, newest first. */
 export const findOpenFindings = (patient_id: string, organization_id: string, provider_id: string | undefined, take: number) =>
   prisma.diagnosis.findMany({

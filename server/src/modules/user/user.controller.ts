@@ -54,6 +54,12 @@ export const getMyPreferences = async (req: Request, res: Response) => {
   return successResponse(res, preferences);
 };
 
+/** 021 US17 (MVP v1.16 §6 rule 12) — self-service: always the caller's own alerts, derived on every read. */
+export const getMyAlerts = async (req: Request, res: Response) => {
+  const alerts = await userService.alertsFor(selfOf(req));
+  return successResponse(res, alerts);
+};
+
 export const updateMyPreferences = async (req: Request, res: Response) => {
   const preferences = await userService.updatePreferences(selfOf(req), req.body as Record<string, unknown>, requestContext(req));
   return successResponse(res, preferences);

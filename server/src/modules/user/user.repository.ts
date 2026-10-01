@@ -29,6 +29,10 @@ export const findByEmail = (email: string) => prisma.user.findUnique({ where: { 
 export const findPreferences = async (id: string) =>
   (await prisma.user.findUnique({ where: { id }, select: { preferences: true } }))?.preferences ?? null;
 
+/** 021 US17: what the alert sources need to know about the caller — a provider? the organisation's time zone. */
+export const findAlertProfile = (id: string) =>
+  prisma.user.findUnique({ where: { id }, select: { is_provider: true, organization: { select: { timezone: true } } } });
+
 export const setPreferences = async (id: string, preferences: Prisma.InputJsonObject) =>
   (await prisma.user.update({ where: { id }, data: { preferences }, select: { preferences: true } })).preferences;
 

@@ -276,6 +276,14 @@ export const findHolidayName = async (branch_id: string, date: Date): Promise<st
   return recurring.find((h) => h.date.toISOString().slice(5, 10) === monthDay)?.name ?? null;
 };
 
+/** 021 US17 (MVP v1.16 §6 rule 12): the provider's patients checked in on a date and not yet in the chair, longest wait first. */
+export const findWaitingForProvider = (organization_id: string, provider_id: string, date: Date) =>
+  prisma.appointment.findMany({
+    where: { branch: { organization_id }, provider_id, date, status: 'checked_in' },
+    select: { id: true, check_in_time: true, patient: { select: NAME_SELECT } },
+    orderBy: [{ check_in_time: 'asc' }, { start_time: 'asc' }],
+  });
+
 /** Providers for the board's filter: the branch's active providers (as for the calendar). */
 export const findBoardProviders = (organization_id: string, branch_id: string, ids?: string[]) =>
   prisma.user.findMany({
