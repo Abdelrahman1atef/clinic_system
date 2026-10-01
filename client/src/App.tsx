@@ -12,7 +12,7 @@ import AdminOrg from './pages/AdminOrg';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
 import EditPatient from './pages/EditPatient';
-import PatientProfile from './pages/PatientProfile';
+import PatientHub from './pages/PatientHub';
 import AdminRoles from './pages/AdminRoles';
 import AdminAuditLog from './pages/AdminAuditLog';
 import AdminClinicalCatalog from './pages/AdminClinicalCatalog';
@@ -73,7 +73,7 @@ export function AppRoutes() {
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="patients" element={<PatientsList />} />
         <Route path="patients/new" element={<AddPatient />} />
-        <Route path="patients/:id" element={<PatientProfile />} />
+        <Route path="patients/:id" element={<PatientHub />} />
         <Route path="patients/:id/edit" element={<RequirePermission permission="patients:update"><EditPatient /></RequirePermission>} />
         <Route path="patients/:patientId/perio/compare" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioCompare /></LazyPage></RequirePermission>} />
         <Route path="patients/:patientId/perio/:examId" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioExam /></LazyPage></RequirePermission>} />

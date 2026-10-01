@@ -134,7 +134,8 @@ export interface ListResult {
 
 const clean = (q: Record<string, unknown>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '' && v !== null));
 
-export const list = async (q: { date?: string; from?: string; to?: string; provider_id?: string; room_id?: string; patient_id?: string; status?: AppointmentStatus; skip?: number; take?: number } = {}): Promise<ListResult> =>
+/** `order` (021, FR-007): `desc` lists the newest first — the hub's past appointments; the default is oldest first. */
+export const list = async (q: { date?: string; from?: string; to?: string; provider_id?: string; room_id?: string; patient_id?: string; status?: AppointmentStatus; order?: 'asc' | 'desc'; skip?: number; take?: number } = {}): Promise<ListResult> =>
   (await api.get<ListResult>('/appointments', { params: clean(q) })).data;
 
 export const calendar = async (q: { view: 'day' | 'week'; date: string; provider_id?: string; room_id?: string; group_by?: 'provider' | 'room' }): Promise<CalendarData> =>

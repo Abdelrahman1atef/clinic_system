@@ -1,4 +1,7 @@
 import api from './client';
+import type { ToothConditionType } from './dental';
+import type { Intake } from './intake';
+import type { PerioSummaryFigures } from './perio';
 
 export interface Appointment {
   id: string;
@@ -135,10 +138,117 @@ export interface TimelineItemData {
   ref?: { entity_type: string; id: string } | null;
 }
 
+/** MVP v1.16 §7 rule 11 (021 research R5): cursor paging — `next_cursor` is null on the last page. */
 export interface Timeline {
   items: TimelineItemData[];
-  total: number;
   types: string[];
+  next_cursor: string | null;
+}
+
+export interface TimelineQuery {
+  types?: string[];
+  /** The `next_cursor` of the previous page. */
+  before?: string;
+  /** 1–100, default 50 on the server. */
+  limit?: number;
+}
+
+// ---- 021 patient hub summary (MVP v1.16 §7 rule 8) -------------------------------------------------------
+
+export interface SummaryPerson {
+  id: string;
+  name: string;
+  name_ar: string | null;
+}
+
+export interface SummaryAppointment {
+  id: string;
+  appointment_number: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  type: string;
+  status: string;
+  provider: SummaryPerson;
+}
+
+export interface SummaryEncounter {
+  id: string;
+  encounter_number: string;
+  date: string;
+  status: string;
+  chief_complaint: string | null;
+  provider: SummaryPerson;
+  findings_count: number;
+  procedures_count: number;
+}
+
+export interface SummaryFinding {
+  id: string;
+  name: string;
+  name_ar: string | null;
+  code: string | null;
+  certainty: 'suspected' | 'provisional';
+  tooth_numbers: number[];
+  encounter_id: string;
+  created_at: string;
+}
+
+export interface SummaryPerioExam {
+  id: string;
+  exam_date: string;
+  examiner: SummaryPerson;
+  summary: PerioSummaryFigures | null;
+}
+
+/** The periodontal assessment of the last exam — filled once 021 US11 ships; null until then. */
+export interface SummaryPerioAssessment {
+  status: string;
+  stage: string | null;
+  grade: string | null;
+  extent: string | null;
+  next_recall_date: string | null;
+}
+
+export interface SummaryPerio {
+  last_exam: SummaryPerioExam;
+  previous_exam: SummaryPerioExam | null;
+  assessment: SummaryPerioAssessment | null;
+}
+
+export interface SummaryPlan {
+  id: string;
+  plan_number: string;
+  title: string;
+  status: string;
+  completed_items: number;
+  total_items: number;
+}
+
+export interface SummaryDocument {
+  id: string;
+  title: string | null;
+  file_name: string;
+  category: string;
+  mime_type: string;
+  created_at: string;
+}
+
+/**
+ * `GET /patients/:id/summary`: the hub's header and Overview in one read. A part is absent when the user may not
+ * read it (§20) and null (an empty list for lists) when there is nothing.
+ */
+export interface PatientSummary {
+  patient: Patient;
+  next_appointment?: SummaryAppointment | null;
+  upcoming_appointments?: SummaryAppointment[] | null;
+  recent_encounters?: SummaryEncounter[] | null;
+  open_findings?: SummaryFinding[] | null;
+  conditions_by_type?: Partial<Record<ToothConditionType, number>> | null;
+  perio?: SummaryPerio | null;
+  active_plans?: SummaryPlan[] | null;
+  recent_documents?: SummaryDocument[] | null;
+  intake?: Intake | null;
 }
 
 export interface Balance {
@@ -171,8 +281,14 @@ export const update = async (id: string, input: UpdatePatientInput): Promise<Pat
 
 export const remove = async (id: string): Promise<Patient> => (await api.delete<Patient>(`/patients/${id}`)).data;
 
-export const timeline = async (id: string, params: { types?: string[]; take?: number } = {}): Promise<Timeline> =>
-  (await api.get<Timeline>(`/patients/${id}/timeline`, { params: { types: params.types?.join(','), take: params.take } })).data;
+export const summary = async (id: string): Promise<PatientSummary> => (await api.get<PatientSummary>(`/patients/${id}/summary`)).data;
+
+export const timeline = async (id: string, params: TimelineQuery = {}): Promise<Timeline> =>
+  (
+    await api.get<Timeline>(`/patients/${id}/timeline`, {
+      params: { types: params.types?.length ? params.types.join(',') : undefined, before: params.before, limit: params.limit },
+    })
+  ).data;
 
 export const appointments = async (id: string, params: { skip?: number; take?: number } = {}): Promise<Page<Appointment>> =>
   (await api.get<Page<Appointment>>(`/patients/${id}/appointments`, { params })).data;

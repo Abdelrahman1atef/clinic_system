@@ -1,0 +1,255 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AlertTriangle, CalendarClock, MoreHorizontal, Pill, ShieldAlert, Stethoscope, UserX } from 'lucide-react';
+import type * as patientsApi from '../../../api/patients';
+import { useFormatTime } from '../../../utils/time';
+import { ageParts, localToday } from '../../../utils/date';
+import { useMediaQuery } from '../../../hooks/useMediaQuery';
+import { Alert, Avatar, Badge, Button, Chip, FileTrigger, Popover, cn } from '../../ui';
+
+/** One quick action of the header (FR-009) — a button, or a file picker for *Upload document*. */
+export interface HubAction {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  variant?: 'primary' | 'secondary';
+  busy?: boolean;
+  onClick?: () => void;
+  files?: { name: string; accept: string; onFiles: (files: File[]) => void };
+}
+
+/** The provider's appointment of today that waits for its visit (013 B009-7). */
+export interface TodaysVisit {
+  text: string;
+  label: string;
+  busy: boolean;
+  onStart: () => void;
+}
+
+export interface PatientHubHeaderProps {
+  summary: patientsApi.PatientSummary;
+  actions: HubAction[];
+  todays?: TodaysVisit | null;
+  error?: string | null;
+  onDismissError?: () => void;
+  onOpenAppointment: (appointmentId: string) => void;
+  onOpenPerio: () => void;
+}
+
+const patientName = (p: Pick<patientsApi.Patient, 'first_name' | 'middle_name' | 'last_name'>) => [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(' ');
+
+const patientNameAr = (p: Pick<patientsApi.Patient, 'first_name_ar' | 'middle_name_ar' | 'last_name_ar'>) =>
+  [p.first_name_ar, p.middle_name_ar, p.last_name_ar].filter(Boolean).join(' ');
+
+/** A clinical alert as a chip that lists its items (or says what it means) when pressed (ui §2). */
+function AlertChip({ label, items, icon, detail }: { label: string; items: string[]; icon: ReactNode; detail?: string }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Chip
+        ref={anchor}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className="max-w-[280px] border-danger-bg bg-danger-bg text-danger-text hover:bg-danger-bg hover:text-danger-text"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="inline-flex shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+          {icon}
+        </span>
+        <span className="truncate">
+          <span className="font-semibold">{label}</span>
+          {items.length > 0 && <>: {items.join(', ')}</>}
+        </span>
+      </Chip>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={label} placement="bottom">
+        {items.length > 0 ? (
+          <ul className="list-disc space-y-ds-1 ps-ds-5 text-md text-text">
+            {items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="max-w-[280px] text-md text-text">{detail}</p>
+        )}
+      </Popover>
+    </>
+  );
+}
+
+/** Renders the quick actions in a row (wide screens) or as the items of the *More* menu. */
+function ActionList({ actions, layout, onDone }: { actions: HubAction[]; layout: 'row' | 'menu'; onDone?: () => void }) {
+  const itemClass = layout === 'menu' ? 'w-full justify-start' : undefined;
+  return (
+    <>
+      {actions.map((action) =>
+        action.files ? (
+          <FileTrigger
+            key={action.id}
+            name={action.files.name}
+            accept={action.files.accept}
+            multiple
+            variant="secondary"
+            size="sm"
+            className={itemClass}
+            onFiles={(files) => {
+              action.files!.onFiles(files);
+              onDone?.();
+            }}
+          >
+            {action.icon}
+            {action.label}
+          </FileTrigger>
+        ) : (
+          <Button
+            key={action.id}
+            variant={action.variant ?? 'secondary'}
+            size="sm"
+            isLoading={action.busy}
+            className={itemClass}
+            onClick={() => {
+              action.onClick?.();
+              onDone?.();
+            }}
+          >
+            {action.icon}
+            {action.label}
+          </Button>
+        )
+      )}
+    </>
+  );
+}
+
+/**
+ * 021 contracts/ui.md §2 (FR-001, FR-009–FR-011): the patient hub's header — who the patient is, the alerts, the
+ * next appointment and the periodontal status, and the quick actions (a *More* menu on narrow screens). The balance
+ * has its place here once billing (022) exists; nothing of billing is shown before (FR-010).
+ */
+export function PatientHubHeader({ summary, actions, todays, error, onDismissError, onOpenAppointment, onOpenPerio }: PatientHubHeaderProps) {
+  const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
+  const wide = useMediaQuery('(min-width: 768px)');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const { patient } = summary;
+  const arabic = i18n.language.startsWith('ar');
+  const locale = arabic ? 'ar-SA' : 'en-GB';
+
+  const name = patientName(patient);
+  const nameAr = patientNameAr(patient);
+  const age = patient.date_of_birth ? ageParts(patient.date_of_birth.slice(0, 10), localToday()) : null;
+  const dob = patient.date_of_birth ? new Date(`${patient.date_of_birth.slice(0, 10)}T00:00:00`).toLocaleDateString(locale) : null;
+  const fullAge = age
+    ? [t('patient_profile.age_years', { count: age.years }), t('patient_profile.age_months', { count: age.months }), t('patient_profile.age_days', { count: age.days })].join(t('patient_profile.age_sep'))
+    : null;
+  const dayFmt = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(locale);
+  const personName = (p: patientsApi.SummaryPerson) => (arabic && p.name_ar ? p.name_ar : p.name);
+
+  const alerts: { key: string; label: string; items: string[]; icon: ReactNode }[] = [];
+  if (patient.allergies?.length) alerts.push({ key: 'allergies', label: t('patient_profile.alert_allergies'), items: patient.allergies, icon: <AlertTriangle /> });
+  if (patient.chronic_conditions?.length) alerts.push({ key: 'chronic', label: t('patient_profile.alert_chronic'), items: patient.chronic_conditions, icon: <ShieldAlert /> });
+  if (patient.current_medications?.length) alerts.push({ key: 'medications', label: t('patient_profile.alert_medications'), items: patient.current_medications, icon: <Pill /> });
+
+  const next = summary.next_appointment;
+  const perio = summary.perio;
+  const bop = perio?.last_exam.summary?.bop_pct;
+  const assessment = perio?.assessment ?? null;
+  const recallPast = !!assessment?.next_recall_date && assessment.next_recall_date < localToday();
+
+  const meta = [
+    { key: 'number', value: <span className="tabular-nums" dir="ltr">{patient.patient_number}</span> },
+    ...(age ? [{ key: 'age', value: <span title={[fullAge, t('hub.header.born', { date: dob })].join(' · ')}>{t('patient_profile.age_years', { count: age.years })}</span> }] : []),
+    ...(patient.gender ? [{ key: 'gender', value: <span>{t(`add_patient.${patient.gender}`)}</span> }] : []),
+    { key: 'phone', value: <span className="tabular-nums" dir="ltr">{patient.phone}</span> },
+    ...(patient.national_id ? [{ key: 'national_id', value: <span>{t('hub.header.national_id', { value: patient.national_id })}</span> }] : []),
+    // Part F (021 US18/US19) adds the nationality and the file type here.
+  ];
+
+  return (
+    <div className="space-y-ds-3 pb-ds-3">
+      <div className="flex flex-wrap items-start gap-ds-4">
+        {/* Part F (US18) puts the patient's photo here; initials until then. */}
+        <Avatar name={name} size="lg" />
+        <div className="min-w-0 flex-1 space-y-ds-2">
+          <div>
+            <div className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1">
+              <h1 className="text-h2 text-text">{name}</h1>
+              {patient.status !== 'active' && <Badge variant="danger">{t(`patients.status_${patient.status}`)}</Badge>}
+            </div>
+            {nameAr && (
+              <p className="text-md text-text-secondary" dir="rtl" lang="ar">
+                {nameAr}
+              </p>
+            )}
+          </div>
+          <p className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 text-sm text-text-secondary">
+            {meta.map((item, i) => (
+              <span key={item.key} className="inline-flex items-center gap-ds-3">
+                {i > 0 && <span aria-hidden="true" className="h-3 w-px bg-border" />}
+                {item.value}
+              </span>
+            ))}
+          </p>
+          <div className="flex flex-wrap items-center gap-ds-2">
+            {alerts.map((alert) => (
+              <AlertChip key={alert.key} label={alert.label} items={alert.items} icon={alert.icon} />
+            ))}
+            {patient.no_show_flag && <AlertChip label={t('hub.header.no_show')} items={[]} detail={t('patient_profile.no_show_warning')} icon={<UserX />} />}
+            {next && (
+              <Chip aria-label={t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })} onClick={() => onOpenAppointment(next.id)}>
+                <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })}
+              </Chip>
+            )}
+            {perio && (
+              <Chip onClick={onOpenPerio}>
+                <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('hub.header.perio', { date: dayFmt(perio.last_exam.exam_date), bop: bop == null ? '—' : `${bop.toFixed(1)}%` })}
+                {assessment?.stage && <Badge variant="info">{t('hub.header.stage_grade', { stage: assessment.stage, grade: assessment.grade ?? '—' })}</Badge>}
+                {assessment?.next_recall_date && (
+                  <Badge variant={recallPast ? 'warning' : 'neutral'}>{t('hub.header.recall_due', { date: dayFmt(assessment.next_recall_date) })}</Badge>
+                )}
+              </Chip>
+            )}
+          </div>
+        </div>
+        {/* FR-010: the balance takes its place here once billing (022) exists. */}
+        <div className={cn('flex flex-wrap items-center gap-ds-2', wide ? 'max-w-[55%] justify-end' : 'w-full')} role="group" aria-label={t('hub.actions.label')}>
+          {todays && (
+            <div className="flex items-center gap-ds-2 rounded-sm border border-primary bg-primary-light px-ds-3 py-ds-1" data-testid="todays-appointment">
+              <span className="text-sm text-text">{todays.text}</span>
+              <Button size="sm" isLoading={todays.busy} onClick={todays.onStart}>
+                {todays.label}
+              </Button>
+            </div>
+          )}
+          {wide ? (
+            <ActionList actions={actions} layout="row" />
+          ) : (
+            actions.length > 0 && (
+              <>
+                <Button ref={moreRef} variant="secondary" size="sm" aria-expanded={moreOpen} aria-haspopup="dialog" onClick={() => setMoreOpen((v) => !v)}>
+                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                  {t('hub.actions.more')}
+                </Button>
+                <Popover open={moreOpen} onClose={() => setMoreOpen(false)} anchor={moreRef} label={t('hub.actions.label')} placement="bottom">
+                  <div className="flex min-w-[220px] flex-col gap-ds-2">
+                    <ActionList actions={actions} layout="menu" onDone={() => setMoreOpen(false)} />
+                  </div>
+                </Popover>
+              </>
+            )
+          )}
+        </div>
+      </div>
+      {error && (
+        <Alert variant="error" onDismiss={onDismissError}>
+          {error}
+        </Alert>
+      )}
+    </div>
+  );
+}
+
+export default PatientHubHeader;

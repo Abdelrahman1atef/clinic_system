@@ -170,12 +170,6 @@
     "coming_soon": "Coming with {{module}}",
     "module_clinical": "clinical module",
     "module_billing": "billing module",
-    "filter_type": "Filter by type",
-    "all_types": "All types",
-    "type_appointment": "Appointments",
-    "type_audit": "Activity",
-    "type_encounter": "Visits",
-    "no_timeline": "No activity yet.",
     "treatment_plans": {
       "title": "Treatment plans",
       "new_plan": "New plan",
@@ -185,18 +179,10 @@
       "hide_closed": "Hide completed/cancelled ({{count}})",
       "view_all": "View all plans"
     },
-    "type_treatment_plan": "Treatment plan",
-    "type_document": "Document",
-    "open": "Open",
     "edit_patient": "Edit patient",
     "walk_in_visit": "Walk-in visit",
     "todays_appointment": "{{status}} {{time}} · {{provider}}",
     "sections": "Profile sections",
-    "section_overview": "Overview",
-    "section_plans": "Plans",
-    "section_chart": "Chart",
-    "section_documents": "Documents",
-    "section_timeline": "Timeline",
     "upload_document": "Upload document",
     "walk_in_checkin": {
       "button": "Walk-in check-in",
@@ -205,9 +191,7 @@
       "confirm": "Check in",
       "no_slot": "This provider has no free slot today.",
       "done": "Checked in for {{time}}. The provider can start the visit."
-    },
-    "section_perio": "Periodontal",
-    "type_perio_exam": "Periodontal exam"
+    }
   },
   "appointments": {
     "title": "Appointments",
@@ -710,7 +694,10 @@
       "completed": "Completed",
       "cancelled": "Cancelled"
     },
-    "chip_today": "Today"
+    "chip_today": "Today",
+    "patient_filter": "Patient: {{name}}",
+    "remove_patient_filter": "Remove the patient filter: {{name}}",
+    "this_patient": "this patient"
   },
   "encounter": {
     "title": "Visit {{number}}",
@@ -1624,7 +1611,113 @@
     "micro": {},
     "research": {}
   },
-  "hub": {},
+  "hub": {
+    "tabs": {
+      "label": "Patient sections",
+      "overview": "Overview",
+      "visits": "Visits",
+      "appointments": "Appointments",
+      "chart": "Chart",
+      "perio": "Periodontal",
+      "plans": "Plans",
+      "documents": "Documents",
+      "timeline": "Timeline"
+    },
+    "header": {
+      "born": "born {{date}}",
+      "national_id": "ID {{value}}",
+      "no_show": "Repeated no-shows",
+      "next_appointment": "Next: {{date}} {{time}} · {{provider}}",
+      "perio": "Perio {{date}} · BOP {{bop}}",
+      "stage_grade": "Stage {{stage}} · Grade {{grade}}",
+      "recall_due": "Recall due {{date}}"
+    },
+    "actions": {
+      "label": "Patient actions",
+      "more": "More",
+      "open_visit": "Open visit",
+      "new_perio_exam": "New perio exam"
+    },
+    "overview": {
+      "alerts": "Clinical alerts",
+      "findings": "Open findings",
+      "conditions": "Conditions by type",
+      "intake": "Latest intake",
+      "plans": "Active plans",
+      "perio": "Periodontal",
+      "visits": "Recent visits",
+      "appointments": "Upcoming appointments",
+      "documents": "Recent documents",
+      "details": "Patient details",
+      "empty_alerts": "No clinical alerts",
+      "empty_findings": "No open findings",
+      "empty_conditions": "No active conditions on the chart",
+      "empty_intake": "No intake recorded",
+      "empty_plans": "No active plans",
+      "empty_perio": "No completed periodontal exam",
+      "empty_visits": "No visits yet",
+      "empty_appointments": "No upcoming appointments",
+      "empty_documents": "No documents",
+      "teeth": "Teeth {{teeth}}",
+      "teeth_count": "{{count}} teeth",
+      "teeth_count_zero": "{{count}} teeth",
+      "teeth_count_one": "{{count}} tooth",
+      "teeth_count_two": "{{count}} teeth",
+      "teeth_count_few": "{{count}} teeth",
+      "teeth_count_many": "{{count}} teeth",
+      "teeth_count_other": "{{count}} teeth",
+      "intake_note_only": "A note only",
+      "intake_recorded": "Recorded {{date}} by {{name}}",
+      "plan_progress": "{{done}} of {{total}} items",
+      "perio_last": "Last exam {{date}}",
+      "perio_since": "Change since the exam of {{date}}",
+      "perio_bop": "Bleeding",
+      "perio_sites4": "Sites ≥ 4 mm",
+      "perio_mean_pd": "Mean depth",
+      "mm": "mm",
+      "trend": {
+        "improved": "Improved",
+        "stable": "No change",
+        "worse": "Worse"
+      }
+    },
+    "visits": {
+      "all_statuses": "All statuses",
+      "all_providers": "All providers",
+      "open_list": "Open in the visits list",
+      "complaint": "Complaint",
+      "findings": "Findings",
+      "empty": "No visits for this patient"
+    },
+    "appointments": {
+      "segment": "Which appointments",
+      "upcoming": "Upcoming",
+      "past": "Past",
+      "number": "Number",
+      "date": "Date and time",
+      "status": "Status",
+      "provider": "Provider",
+      "service": "Service",
+      "room": "Room",
+      "empty_upcoming": "No upcoming appointments",
+      "empty_past": "No past appointments"
+    },
+    "timeline": {
+      "filter": "Filter by type",
+      "all": "All types",
+      "open": "Open",
+      "load_more": "Load more",
+      "empty": "No timeline events",
+      "types": {
+        "appointment": "Appointments",
+        "audit": "Activity",
+        "encounter": "Visits",
+        "treatment_plan": "Plans",
+        "perio_exam": "Periodontal exams",
+        "document": "Documents"
+      }
+    }
+  },
   "today": {},
   "toothHistory": {},
   "visit": {

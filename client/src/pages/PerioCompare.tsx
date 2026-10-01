@@ -85,7 +85,7 @@ export default function PerioCompare() {
       icon={<GitCompare />}
       title={t('perio.compare.title')}
       actions={
-        <Button variant="ghost" onClick={() => navigate(`/patients/${patientId}#perio`)}>
+        <Button variant="ghost" onClick={() => navigate(`/patients/${patientId}?tab=perio`)}>
           <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
           {t('perio.exam.back')}
         </Button>

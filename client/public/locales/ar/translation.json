@@ -170,12 +170,6 @@
     "coming_soon": "قريبًا مع {{module}}",
     "module_clinical": "الوحدة السريرية",
     "module_billing": "وحدة الفوترة",
-    "filter_type": "تصفية حسب النوع",
-    "all_types": "كل الأنواع",
-    "type_appointment": "المواعيد",
-    "type_audit": "النشاط",
-    "type_encounter": "الزيارات",
-    "no_timeline": "لا يوجد نشاط بعد.",
     "treatment_plans": {
       "title": "خطط العلاج",
       "new_plan": "خطة جديدة",
@@ -185,18 +179,10 @@
       "hide_closed": "إخفاء المكتملة/الملغاة ({{count}})",
       "view_all": "عرض كل الخطط"
     },
-    "type_treatment_plan": "خطة علاج",
-    "type_document": "مستند",
-    "open": "فتح",
     "edit_patient": "تعديل بيانات المريض",
     "walk_in_visit": "زيارة بدون موعد",
     "todays_appointment": "{{status}} {{time}} · {{provider}}",
     "sections": "أقسام الملف",
-    "section_overview": "نظرة عامة",
-    "section_plans": "الخطط",
-    "section_chart": "المخطط",
-    "section_documents": "المستندات",
-    "section_timeline": "السجل الزمني",
     "upload_document": "رفع مستند",
     "walk_in_checkin": {
       "button": "تسجيل حضور بدون موعد",
@@ -205,9 +191,7 @@
       "confirm": "تسجيل الحضور",
       "no_slot": "لا يوجد وقت متاح لدى مقدم الخدمة اليوم.",
       "done": "تم تسجيل الحضور للساعة {{time}}. يمكن لمقدم الخدمة بدء الزيارة."
-    },
-    "section_perio": "دواعم السن",
-    "type_perio_exam": "فحص دواعم السن"
+    }
   },
   "appointments": {
     "title": "المواعيد",
@@ -710,7 +694,10 @@
       "completed": "مكتملة",
       "cancelled": "ملغاة"
     },
-    "chip_today": "اليوم"
+    "chip_today": "اليوم",
+    "patient_filter": "المريض: {{name}}",
+    "remove_patient_filter": "إزالة تصفية المريض: {{name}}",
+    "this_patient": "هذا المريض"
   },
   "encounter": {
     "title": "زيارة {{number}}",
@@ -1624,7 +1611,113 @@
     "micro": {},
     "research": {}
   },
-  "hub": {},
+  "hub": {
+    "tabs": {
+      "label": "أقسام ملف المريض",
+      "overview": "نظرة عامة",
+      "visits": "الزيارات",
+      "appointments": "المواعيد",
+      "chart": "المخطط",
+      "perio": "دواعم السن",
+      "plans": "الخطط",
+      "documents": "المستندات",
+      "timeline": "السجل الزمني"
+    },
+    "header": {
+      "born": "تاريخ الميلاد {{date}}",
+      "national_id": "الهوية {{value}}",
+      "no_show": "تكرار عدم الحضور",
+      "next_appointment": "الموعد القادم: {{date}} {{time}} · {{provider}}",
+      "perio": "دواعم السن {{date}} · النزف {{bop}}",
+      "stage_grade": "المرحلة {{stage}} · الدرجة {{grade}}",
+      "recall_due": "موعد المتابعة الدورية {{date}}"
+    },
+    "actions": {
+      "label": "إجراءات المريض",
+      "more": "المزيد",
+      "open_visit": "فتح الزيارة",
+      "new_perio_exam": "فحص دواعم سن جديد"
+    },
+    "overview": {
+      "alerts": "التنبيهات السريرية",
+      "findings": "الموجودات المفتوحة",
+      "conditions": "الحالات حسب النوع",
+      "intake": "آخر قياسات حيوية",
+      "plans": "الخطط النشطة",
+      "perio": "دواعم السن",
+      "visits": "آخر الزيارات",
+      "appointments": "المواعيد القادمة",
+      "documents": "أحدث المستندات",
+      "details": "بيانات المريض",
+      "empty_alerts": "لا توجد تنبيهات سريرية",
+      "empty_findings": "لا توجد موجودات مفتوحة",
+      "empty_conditions": "لا توجد حالات نشطة على المخطط",
+      "empty_intake": "لم تُسجَّل قياسات حيوية",
+      "empty_plans": "لا توجد خطط نشطة",
+      "empty_perio": "لا يوجد فحص مكتمل لدواعم السن",
+      "empty_visits": "لا توجد زيارات بعد",
+      "empty_appointments": "لا توجد مواعيد قادمة",
+      "empty_documents": "لا توجد مستندات",
+      "teeth": "الأسنان {{teeth}}",
+      "teeth_count": "{{count}} سن",
+      "teeth_count_zero": "لا أسنان",
+      "teeth_count_one": "سن واحدة",
+      "teeth_count_two": "سنّان",
+      "teeth_count_few": "{{count}} أسنان",
+      "teeth_count_many": "{{count}} سنًّا",
+      "teeth_count_other": "{{count}} سن",
+      "intake_note_only": "ملاحظة فقط",
+      "intake_recorded": "سُجِّلت في {{date}} بواسطة {{name}}",
+      "plan_progress": "{{done}} من {{total}} بنود",
+      "perio_last": "آخر فحص {{date}}",
+      "perio_since": "التغير منذ فحص {{date}}",
+      "perio_bop": "النزف",
+      "perio_sites4": "مواضع ≥ 4 مم",
+      "perio_mean_pd": "متوسط العمق",
+      "mm": "مم",
+      "trend": {
+        "improved": "تحسّن",
+        "stable": "دون تغيير",
+        "worse": "تراجع"
+      }
+    },
+    "visits": {
+      "all_statuses": "كل الحالات",
+      "all_providers": "كل مقدمي الخدمة",
+      "open_list": "فتح في قائمة الزيارات",
+      "complaint": "الشكوى",
+      "findings": "الموجودات",
+      "empty": "لا توجد زيارات لهذا المريض"
+    },
+    "appointments": {
+      "segment": "أي المواعيد",
+      "upcoming": "القادمة",
+      "past": "السابقة",
+      "number": "الرقم",
+      "date": "التاريخ والوقت",
+      "status": "الحالة",
+      "provider": "مقدم الخدمة",
+      "service": "الخدمة",
+      "room": "الغرفة",
+      "empty_upcoming": "لا توجد مواعيد قادمة",
+      "empty_past": "لا توجد مواعيد سابقة"
+    },
+    "timeline": {
+      "filter": "التصفية حسب النوع",
+      "all": "كل الأنواع",
+      "open": "فتح",
+      "load_more": "عرض المزيد",
+      "empty": "لا توجد أحداث في السجل",
+      "types": {
+        "appointment": "المواعيد",
+        "audit": "النشاط",
+        "encounter": "الزيارات",
+        "treatment_plan": "الخطط",
+        "perio_exam": "فحوصات دواعم السن",
+        "document": "المستندات"
+      }
+    }
+  },
   "today": {},
   "toothHistory": {},
   "visit": {

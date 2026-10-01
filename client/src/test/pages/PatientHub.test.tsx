@@ -101,6 +101,7 @@ const renderHub = ({ route = '/patients/p1', user = hubOwner, extraRoutes }: { r
   );
 
 const header = () => within(screen.getByTestId('hub-header'));
+const findHeader = async () => within(await screen.findByTestId('hub-header'));
 const tabs = () => within(screen.getByRole('tablist', { name: 'Patient sections' }));
 const tabNames = () => tabs().getAllByRole('tab').map((t) => t.textContent);
 const selectedTab = () => tabs().getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.textContent;
@@ -153,7 +154,7 @@ describe('<PatientHub>', () => {
       const user = userEvent.setup();
       vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ patient: { ...PATIENT, allergies: ['Penicillin', 'Latex'] } }));
       renderHub();
-      await user.click(await header().findByRole('button', { name: /Allergies/ }));
+      await user.click(await (await findHeader()).findByRole('button', { name: /Allergies/ }));
       const list = await screen.findByRole('dialog', { name: 'Allergies' });
       expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Penicillin', 'Latex']);
     });
@@ -161,7 +162,7 @@ describe('<PatientHub>', () => {
     it('shows the next appointment and opens it in the appointment dialog', async () => {
       const user = userEvent.setup();
       renderHub();
-      const chip = await header().findByRole('button', { name: /Next:/ });
+      const chip = await (await findHeader()).findByRole('button', { name: /Next:/ });
       expect(chip).toHaveTextContent('09:00');
       expect(chip).toHaveTextContent('Dina Doctor');
       await user.click(chip);
@@ -172,7 +173,7 @@ describe('<PatientHub>', () => {
     it('shows the periodontal status and opens the Periodontal tab from it', async () => {
       const user = userEvent.setup();
       renderHub();
-      const chip = await header().findByRole('button', { name: /BOP/ });
+      const chip = await (await findHeader()).findByRole('button', { name: /BOP/ });
       expect(chip).toHaveTextContent('18.5%');
       await user.click(chip);
       expect(selectedTab()).toBe('Periodontal');
@@ -182,7 +183,7 @@ describe('<PatientHub>', () => {
     it('shows the status of an inactive patient and offers none of the actions the system refuses (FR-011)', async () => {
       vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ patient: { ...PATIENT, status: 'inactive' } }));
       renderHub();
-      await header().findByText('Sara Ali');
+      await (await findHeader()).findByText('Sara Ali');
       expect(header().getByText('Inactive')).toBeInTheDocument();
       for (const name of ['Book appointment', 'Walk-in visit', 'New treatment plan', 'New perio exam']) expect(screen.queryByRole('button', { name })).toBeNull();
       expect(screen.getByRole('button', { name: 'Edit patient' })).toBeInTheDocument();
@@ -191,7 +192,7 @@ describe('<PatientHub>', () => {
 
     it('shows no billing item until billing exists (FR-010)', async () => {
       renderHub();
-      await header().findByText('Sara Ali');
+      await (await findHeader()).findByText('Sara Ali');
       for (const text of ['Total billed', 'Outstanding', 'Record payment', 'Balance']) expect(screen.queryByText(text)).toBeNull();
     });
 
@@ -324,7 +325,7 @@ describe('<PatientHub>', () => {
       const upcoming = (await screen.findByRole('heading', { name: 'Upcoming appointments' })).closest('section') as HTMLElement;
       await user.click(within(upcoming).getByRole('button', { name: /09:00/ }));
       expect(await screen.findByRole('dialog')).toHaveTextContent('APT-00001');
-      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+      await user.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Close' })[0]);
       await user.click(screen.getByRole('button', { name: /Bitewing/ }));
       await waitFor(() => expect(documentsApi.get).toHaveBeenCalledWith('d1'));
     });
@@ -367,7 +368,7 @@ describe('<PatientHub>', () => {
       expect(await screen.findByRole('button', { name: 'New treatment plan' })).toBeInTheDocument();
       cleanup();
       renderHub({ user: adminUser });
-      await header().findByText('Sara Ali');
+      await (await findHeader()).findByText('Sara Ali');
       expect(screen.queryByRole('button', { name: 'New treatment plan' })).toBeNull();
     });
 
@@ -378,7 +379,7 @@ describe('<PatientHub>', () => {
       expect(await screen.findByText('target /patients/p1/edit')).toBeInTheDocument();
       cleanup();
       renderHub({ user: doctorUser });
-      await header().findByText('Sara Ali');
+      await (await findHeader()).findByText('Sara Ali');
       expect(screen.queryByRole('button', { name: 'Edit patient' })).toBeNull();
     });
 
@@ -408,7 +409,7 @@ describe('<PatientHub>', () => {
 
     it('offers no visit actions to a non-provider owner (B009-6)', async () => {
       renderHub({ user: ownerNonProvider });
-      await header().findByText('Sara Ali');
+      await (await findHeader()).findByText('Sara Ali');
       expect(screen.queryByRole('button', { name: 'Walk-in visit' })).toBeNull();
       expect(screen.queryByTestId('todays-appointment')).toBeNull();
     });
@@ -420,7 +421,7 @@ describe('<PatientHub>', () => {
       expect(within(await screen.findByRole('dialog')).getByText('bitewing.jpg')).toBeInTheDocument();
       cleanup();
       renderHub({ user: { ...hubOwner, permissions: hubOwner.permissions.filter((p) => p !== 'documents:upload') } });
-      await header().findByText('Sara Ali');
+      await (await findHeader()).findByText('Sara Ali');
       expect(screen.queryByRole('button', { name: 'Upload document' })).toBeNull();
     });
 
@@ -457,7 +458,7 @@ describe('<PatientHub>', () => {
 
       it('is offered to a receptionist (no visit start) and not to a provider', async () => {
         renderHub({ user: front });
-        await header().findByText('Sara Ali');
+        await (await findHeader()).findByText('Sara Ali');
         expect(screen.getByRole('button', { name: 'Walk-in check-in' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Walk-in visit' })).toBeNull();
       });
@@ -490,7 +491,7 @@ describe('<PatientHub>', () => {
 
       it('is not offered without appointment booking rights', async () => {
         renderHub({ user: { ...receptionistUser, permissions: ['patients:read', 'appointments:read'] } });
-        await header().findByText('Sara Ali');
+        await (await findHeader()).findByText('Sara Ali');
         expect(screen.queryByRole('button', { name: 'Walk-in check-in' })).toBeNull();
       });
     });
@@ -554,7 +555,7 @@ describe('<PatientHub>', () => {
     it('is not offered to a receptionist, and the chart is never read', async () => {
       vi.mocked(patientsApi.summary).mockResolvedValue(receptionistSummary());
       renderHub({ route: '/patients/p1?tab=chart', user: { ...adminUser, roles: ['receptionist'], permissions: ['patients:read', 'appointments:read'] } });
-      await header().findByText('Sara Ali');
+      await (await findHeader()).findByText('Sara Ali');
       expect(screen.queryByRole('tab', { name: 'Chart' })).toBeNull();
       expect(dentalApi.getChart).not.toHaveBeenCalled();
     });
@@ -588,7 +589,7 @@ describe('<PatientHub>', () => {
 
     it('is not offered without treatment_plans:read', async () => {
       renderHub({ route: '/patients/p1?tab=plans', user: adminUser });
-      await header().findByText('Sara Ali');
+      await (await findHeader()).findByText('Sara Ali');
       expect(screen.queryByRole('tab', { name: 'Plans' })).toBeNull();
       expect(selectedTab()).toBe('Overview');
       expect(treatmentPlansApi.listForPatient).not.toHaveBeenCalled();

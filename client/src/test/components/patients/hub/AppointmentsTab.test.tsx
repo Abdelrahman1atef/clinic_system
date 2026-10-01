@@ -56,7 +56,7 @@ describe('<AppointmentsTab>', () => {
     await user.click(await screen.findByText('APT-00001'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/APT-00001/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await user.click(within(dialog).getAllByRole('button', { name: 'Close' })[0]);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 

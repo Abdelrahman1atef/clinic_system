@@ -122,7 +122,7 @@ export default function PerioExam() {
       else if (confirm === 'reopen') await perioApi.reopen(exam.id);
       else {
         await perioApi.remove(exam.id);
-        navigate(`/patients/${patientId || exam.patient_id}#perio`);
+        navigate(`/patients/${patientId || exam.patient_id}?tab=perio`);
         return;
       }
       setConfirm(null);
@@ -149,7 +149,7 @@ export default function PerioExam() {
   if (!exam) return <EmptyState icon={<Stethoscope />} title={t('perio.exam.not_found')} />;
 
   const isDraft = exam.status === 'draft';
-  const backTo = `/patients/${exam.patient_id}#perio`;
+  const backTo = `/patients/${exam.patient_id}?tab=perio`;
   const compareTo = `/patients/${exam.patient_id}/perio/compare${!isDraft && previousCompleted ? `?a=${previousCompleted.id}&b=${exam.id}` : ''}`;
   const dateText = new Date(`${exam.exam_date}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
   const confirmText = confirm ? t(`perio.exam.${confirm}_confirm`) : '';

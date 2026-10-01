@@ -7,44 +7,38 @@ import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Badge, Button, DetailCard, EmptyState } from '../ui';
 import { ExaminerDialog } from './ExaminerDialog';
+import { useStartPerioExam } from './useStartPerioExam';
 
-/** 019 contracts/ui.md §5: the patient profile's periodontal exams — newest first, with *New exam* and *Compare*. */
-export function PatientPerioSection({ patientId }: { patientId: string }) {
+export interface PatientPerioSectionProps {
+  patientId: string;
+  /** 021 FR-011: false for an inactive or deceased patient — the server refuses a new exam for them. */
+  allowNew?: boolean;
+}
+
+/** 019 contracts/ui.md §5: the patient's periodontal exams — newest first, with *New exam* and *Compare*. */
+export function PatientPerioSection({ patientId, allowNew = true }: PatientPerioSectionProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { can, isProvider } = usePermissions();
-  const [examinerOpen, setExaminerOpen] = useState(false);
+  const { can } = usePermissions();
+  const exam = useStartPerioExam(patientId);
   const [items, setItems] = useState<perioApi.PerioExamRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const arabic = i18n.language.startsWith('ar');
+  const error = loadError ?? exam.error;
 
   const load = useCallback(() => {
     perioApi
       .list(patientId)
       .then(setItems)
-      .catch((err: unknown) => setError(isApiError(err) ? err.message : null));
+      .catch((err: unknown) => setLoadError(isApiError(err) ? err.message : null));
   }, [patientId]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  // A provider is the examiner; anyone else names one (spec P1).
-  const start = async (examinerId?: string) => {
-    setCreating(true);
-    setError(null);
-    try {
-      const exam = await perioApi.create(patientId, examinerId ? { examiner_id: examinerId } : {});
-      navigate(`/patients/${patientId}/perio/${exam.id}`);
-    } catch (err) {
-      setError(isApiError(err) ? err.message : t('errors.unexpected'));
-      setCreating(false);
-    }
-  };
-
   const sorted = [...items].sort((a, b) => b.exam_date.localeCompare(a.exam_date));
-  const completed = items.filter((exam) => exam.status === 'completed').length;
+  const completed = items.filter((row) => row.status === 'completed').length;
   const dateFmt = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
 
   return (
@@ -56,8 +50,8 @@ export function PatientPerioSection({ patientId }: { patientId: string }) {
             <GitCompare className="h-4 w-4" aria-hidden="true" />
             {t('perio.section.compare')}
           </Button>
-          {can('perio_chart', 'write') && (
-            <Button variant="secondary" size="sm" isLoading={creating} onClick={() => (isProvider ? void start() : setExaminerOpen(true))}>
+          {can('perio_chart', 'write') && allowNew && (
+            <Button variant="secondary" size="sm" isLoading={exam.creating} onClick={exam.begin}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t('perio.section.new')}
             </Button>
@@ -66,29 +60,39 @@ export function PatientPerioSection({ patientId }: { patientId: string }) {
       }
     >
       <div className="space-y-ds-3 md:col-span-2">
-        {error && <Alert variant="error" onDismiss={() => setError(null)}>{error}</Alert>}
+        {error && (
+          <Alert
+            variant="error"
+            onDismiss={() => {
+              setLoadError(null);
+              exam.setError(null);
+            }}
+          >
+            {error}
+          </Alert>
+        )}
         {sorted.length === 0 ? (
           <EmptyState icon={<Stethoscope />} title={t('perio.section.empty')} className="py-ds-4" />
         ) : (
-          sorted.map((exam) => (
-            <div key={exam.id} data-exam={exam.id} className="flex flex-wrap items-center justify-between gap-ds-3 rounded-md border border-border p-ds-3">
+          sorted.map((row) => (
+            <div key={row.id} data-exam={row.id} className="flex flex-wrap items-center justify-between gap-ds-3 rounded-md border border-border p-ds-3">
               <div>
-                <p className="font-medium text-text">{dateFmt(exam.exam_date)}</p>
-                <p className="text-sm text-text-secondary">{arabic && exam.examiner.name_ar ? exam.examiner.name_ar : exam.examiner.name}</p>
+                <p className="font-medium text-text">{dateFmt(row.exam_date)}</p>
+                <p className="text-sm text-text-secondary">{arabic && row.examiner.name_ar ? row.examiner.name_ar : row.examiner.name}</p>
               </div>
               <div className="flex flex-wrap items-center gap-ds-3 text-sm text-text-secondary">
-                {exam.summary && (
+                {row.summary && (
                   <>
                     <span>
-                      {t('perio.section.bop')} <span className="tabular-nums" dir="ltr">{exam.summary.bop_pct == null ? '—' : `${exam.summary.bop_pct.toFixed(1)}%`}</span>
+                      {t('perio.section.bop')} <span className="tabular-nums" dir="ltr">{row.summary.bop_pct == null ? '—' : `${row.summary.bop_pct.toFixed(1)}%`}</span>
                     </span>
                     <span>
-                      {t('perio.section.sites4')}: <span className="tabular-nums" dir="ltr">{exam.summary.sites_ge4}</span>
+                      {t('perio.section.sites4')}: <span className="tabular-nums" dir="ltr">{row.summary.sites_ge4}</span>
                     </span>
                   </>
                 )}
-                <Badge variant={exam.status === 'completed' ? 'success' : 'warning'}>{t(`perio.exam.status.${exam.status}`)}</Badge>
-                <Button variant="secondary" size="sm" onClick={() => navigate(`/patients/${patientId}/perio/${exam.id}`)}>
+                <Badge variant={row.status === 'completed' ? 'success' : 'warning'}>{t(`perio.exam.status.${row.status}`)}</Badge>
+                <Button variant="secondary" size="sm" onClick={() => navigate(`/patients/${patientId}/perio/${row.id}`)}>
                   {t('perio.section.open')}
                 </Button>
               </div>
@@ -96,7 +100,7 @@ export function PatientPerioSection({ patientId }: { patientId: string }) {
           ))
         )}
       </div>
-      <ExaminerDialog open={examinerOpen} busy={creating} error={examinerOpen ? error : null} onClose={() => setExaminerOpen(false)} onStart={(id) => void start(id)} />
+      <ExaminerDialog open={exam.examinerOpen} busy={exam.creating} error={exam.examinerOpen ? exam.error : null} onClose={exam.closeExaminer} onStart={(id) => void exam.start(id)} />
     </DetailCard>
   );
 }

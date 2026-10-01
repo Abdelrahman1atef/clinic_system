@@ -25,7 +25,7 @@ import { setPreference, usePreference } from '../../preferences/store';
 export interface DentalChartSectionProps {
   patientId: string;
   encounterId?: string;
-  /** 011 US5 (T054) — whether *Plan procedure* may be offered from the selection card (PatientProfile
+  /** 011 US5 (T054) — whether *Plan procedure* may be offered from the selection card (the patient hub
    * passes `true`; the encounter's chart modal never does — modals do not stack). */
   allowPlan?: boolean;
   /** 013 B010-3: presets the adult/child choice when the chart is started (§10 rule 2). */
