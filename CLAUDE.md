@@ -92,7 +92,8 @@ server/src/
                                      #   for routes needing several grants at once (012, one effectivePermissions lookup); requireAnyPermission(...pairs)
                                      #   passes on any one grant and sets req.permissions (017: finding writes = encounters:update | record_findings);
                                      # audit: spec §17 capture (snapshot → response → diff → queue) driven by modules/audit/audit.registry.ts
-                                     #   (readSubs: sub-paths that count as a sensitive read e.g. /download; softDelete: DELETE takes a before-snapshot, 012)
+                                     #   (readSubs: sub-paths that count as a sensitive read e.g. /download; softDelete: DELETE takes a before-snapshot, 012;
+                                     #   selfAudited: sub-paths whose writes are recorded by their own service, e.g. PUT /appointments/:id/intake — 020)
   modules/<m>/<m>.{routes,controller,service,repository,validator,constants}.ts
                                      # existing: auth (Redis refresh tokens, lockout, reset), organization, branch, room, working-hours, holiday,
                                      # appointment (+ appointment.availability.ts: slots/refusals), waitlist, provider (schedules),
@@ -112,6 +113,16 @@ server/src/
                                      #   reopen = perio_chart:reopen (Owner/Admin); 32 tooth readings are created with the exam (missing teeth skipped, implants flagged via
                                      #   dental.service.toothStatusesByNumber); PUT /perio-exams/:id/teeth/:n saves one tooth with its sites (last write wins, "overwritten" flag);
                                      #   completion fixes the summary; perio.timeline.ts = patient-timeline source)
+                                     # intake (020, MVP v1.15: visit intake — appointmentIntakeRoutes /appointments/:appointmentId/intake + encounterIntakeRoutes
+                                     #   /encounters/:encounterId/intake, both mounted before their parent; GET/PUT, one visit_intakes row per appointment and per visit,
+                                     #   resolved at read time (a visit with an appointment reads the appointment's row; a save from the visit stamps encounter_id);
+                                     #   imports the appointment and encounter services, never the reverse; records its own audit entries (create / per-field update /
+                                     #   appointment-side read of `visit_intake`); intakeService.forAppointment / forEncounter / latestForPatient = no-access-check lookups for 021),
+                                     # follow-up (020: GET /follow-ups behind follow_ups:read — rows built in memory from registered sources; follow-up.sources.ts =
+                                     #   registerFollowUpSource / FollowUpRow / FollowUpSource + the built-in `follow_up` source (completed visits with follow_up_needed,
+                                     #   minus later completed visits of the pair and rows over 12 months old unless older=true; booking = earliest scheduled/confirmed appointment))
+  shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
+                                     # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
   shared/perio.ts                    # 019: SPEC §10 periodontal rules as pure functions — furcationEntrances, attachmentLevel, summarize (P6), compareExams (P9),
                                      # PROBING_ORDER (192 steps); mirrored line by line in client/src/components/perio/metrics.ts, both tested against tests/fixtures/perio-reference.json
   shared/arabic.ts                   # 017: foldSearchText (alef forms, ta marbuta, diacritics, digits) — the catalogue's search_text; mirrored in client/src/utils/arabic.ts
@@ -126,9 +137,9 @@ server/src/
   shared/phone.ts                    # 013: canonicalPhone(raw, country) → E.164 with the branch country's dialling code (SA/AE/KW/QA/BH/OM/EG/JO),
                                      # phoneSearchNeedle (≥ 6 digits); the SQL twin canonical_phone() lives in the phone_normalized migration (parity-tested)
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
-server/prisma/schema.prisma          # 32 models (snake_case plural via @@map) + 37 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
+server/prisma/schema.prisma          # 33 models (snake_case plural via @@map) + 38 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
-                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, perio_charting — 019: exam/tooth/site tables + perio_chart permission data step, etc.)
+                                     # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, perio_charting — 019: exam/tooth/site tables + perio_chart permission data step, visit_intake — 020: visit_intakes + GlucoseTiming, three hand-written CHECKs, the encounters follow-up index, encounters:record_intake / follow_ups:read permission data step, etc.)
 server/scripts/{seed.ts,copy-locales.cjs}
 client/scripts/extract-side-teeth.mjs # 016: one-off generator of anatomical/toothSideShapes.ts (not shipped; `--src <dir>` for local SVGs)
 server/tests/                        # Jest: architecture/, middleware/, modules/, rbac/ (§20 matrix replay, permission arrays + per-role document
@@ -136,6 +147,8 @@ server/tests/                        # Jest: architecture/, middleware/, modules
                                      # (plans, lifecycle, state-machine, items, chart, link, timeline, amend, bulk — need Redis, REDIS_DB=1) +
                                      # documents/ (signature, storage, upload, read, privacy, update, archive, encounter-link, timeline, audit —
                                      # UPLOAD_DIR points at an OS temp dir, emptied by global-setup), patients/ (phone matching + TS/SQL parity, 013),
+                                     # intake/ (rules vs the fixture, appointment-intake, encounter-intake, audit) + follow-ups/ (list, sources) +
+                                     # migrations/ (permission data steps replayed: clinical-findings, perio, visit-intake) — 020,
                                      # locales/, config/, setup/
 
 client/src/
@@ -148,7 +161,8 @@ client/src/
                                      # setPreference (coalesced PATCH, failures keep the value), one-time migration of the old per-browser keys
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
-  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents,clinical-catalog,perio}.ts   # endpoint helpers — pages never import axios;
+  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents,clinical-catalog,perio,intake,follow-ups}.ts   # endpoint helpers — pages never import axios;
+                                     # intake.ts / follow-ups.ts (020) also export the objects `intakeApi` / `followUpsApi`;
                                      # documents.ts: FormData upload with progress, fetchFile (blob, for preview/download)
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
@@ -206,6 +220,11 @@ client/src/
                                      #   PerioEntryGrid (role=grid of divs, dir=ltr, roving tabindex, event.code keys, probing-order entry, per-tooth save queue with Retry),
                                      #   PerioGraph (SVG on 016 side art, mm scale), PerioSummary (StatCards, live label), PatientPerioSection (profile section id perio);
                                      #   the exam and compare pages (PerioExam, PerioCompare) are React.lazy routes in App.tsx behind perio_chart:read
+  components/intake/                 # 020 (MVP v1.15): intake.ts (mirror of server shared/intake.ts + parseNumber (Arabic-Indic digits, ٫), canReadOnAppointment /
+                                     #   canRecordOnAppointment / canRecordInVisit, valueWithUnit, rangeHint, summaryLine), IntakeDialog (nine values, Fasting/Random, live BMI,
+                                     #   field checks before sending, patient-file link in a new tab; target = appointment or encounter), IntakeValues (read-only list with units),
+                                     #   AppointmentIntakeSection (inside AppointmentDialog — the front desk's only way to the intake), EncounterIntakeCard (in the visit's
+                                     #   #step-complaint; the page holds the intake and VisitSummaryCard shows it as a row — no step tick, no warning)
   hooks/useFieldErrors.ts            # server field errors → control `error` props + summary banner
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20); canFully (scope), isApprover,
                                      # isProvider (013)
@@ -217,7 +236,7 @@ client/src/
   layout/{AppShell,Sidebar,TopHeader,AuthLayout,LanguageToggle,HeaderPatientSearch}.tsx, navigation.ts   # 264px sidebar (+ Sign out of all devices) +
                                      # 64px header shell with the patient search (014);
                                      # auth ticket card with the language toggle (013)
-  pages/*.tsx, pages/dev/Gallery.tsx # 22 screens (PerioExam, PerioCompare, AdminClinicalCatalog, Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, EditPatient, AdminRoles, AdminAuditLog,
+  pages/*.tsx, pages/dev/Gallery.tsx # 23 screens (FollowUps — 020: /follow-ups, lazy, behind follow_ups:read, nav entry after Waitlist; PerioExam, PerioCompare, AdminClinicalCatalog, Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, EditPatient, AdminRoles, AdminAuditLog,
                                      # AdminBranchSettings, …) + gallery (/dev/gallery) in en/ar
   test/                              # Vitest: ui/, pages/ (incl. Encounter, Encounters, TreatmentPlans, TreatmentPlan), layout/, components/,
                                      # components/dental/, components/treatment-plans/, api/, locales, design-system, tokens, gallery, fonts

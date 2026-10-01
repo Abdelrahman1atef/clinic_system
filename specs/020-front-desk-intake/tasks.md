@@ -46,8 +46,9 @@ MVP spec v1.15 is commit `e5cd54a`. `master` (with 019) is merged into this bran
     recorded on the appointment or in the visit, and the receptionist's follow-up list (feature 020, MVP v1.15)`.
 
   Baseline 2026-10-01: server 92 suites / 1470 tests green, lint and build green; client lint and build green,
-  client suite 940 of 941 green in the full run (one `DentalChartSection` lazy-chart case timed out under load and
-  passed when its file was run alone: 33 of 33). `role_permissions`: 153 for the one organisation of the dev DB.
+  client suite 97 files / 926 tests with 925 green in the full parallel run (one `DentalChartSection` lazy-chart
+  case timed out under load and passed when its file was run alone: 33 of 33). `role_permissions`: 153 for the
+  one organisation of the dev DB.
 
 ---
 
@@ -344,17 +345,28 @@ and see it as booked.
 
 ## Phase 7: Polish & Cross-Cutting
 
-- [ ] T027 Full suites [FR-018, FR-019, SC-004]:
+- [X] T027 Full suites [FR-018, FR-019, SC-004]:
   - `cd server && npx jest --runInBand --forceExit` (the whole suite) and `npm run lint && npm run build`;
   - `cd client && npm test && npm run lint && npm run build`.
 
   The token, design-system and locale guards stay green.
-- [ ] T028 Migration rehearsal on a copy of the dev DB, starting from the T001 baseline (quickstart step 11):
+
+  2026-10-01, all green: server 99 suites / 1637 tests, lint (the one pre-existing warning), build; client 103
+  files / 1015 tests (run as `npm test -- --maxWorkers=3` on a machine short on memory), lint (35 warnings, the
+  baseline count, no errors), build.
+- [X] T028 Migration rehearsal on a copy of the dev DB, starting from the T001 baseline (quickstart step 11):
   - the grants per data-model.md are present;
   - a second deploy changes nothing.
+
+  Done on `clinic_system_rehearsal_020`, copied from the dev DB before the migration was created (a custom role
+  was added to the copy): `role_permissions` 153 → 162, `permissions` 45 → 47, the nine grants with their scopes,
+  no grant on the custom role, the three CHECKs and four indexes present; the second deploy applied nothing and
+  changed no count; `prisma migrate diff` empty. The copy was dropped.
 - [ ] T029 Quickstart walk `specs/020-front-desk-intake/quickstart.md`, steps 1–10, in English and Arabic (owner,
   manual), including the SC-001 (under 90 s) and SC-003 (3 clicks) timings. Record it in `docs/status-report.md`.
-- [ ] T030 Docs:
+
+  Not done by the worker: it is the owner's walk, listed as M28 in `docs/status-report.md` §4.
+- [X] T030 Docs:
   - `phases.md`: tick "Front-desk intake".
   - `docs/status-report.md`: what was built, what was verified, what the owner must walk.
   - `CLAUDE.md`: add `modules/intake`, `modules/follow-up`, `shared/intake.ts`, `components/intake/`, the

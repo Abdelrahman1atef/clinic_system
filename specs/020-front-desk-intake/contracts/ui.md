@@ -120,6 +120,8 @@ No warning is added for a missing intake.
   `follow_ups.no_date`, `follow_ups.filters.{provider, all_providers, not_booked, older}`,
   `follow_ups.columns.{patient, provider, date, note, booking}`
 - `audit.entities.visit_intake`
+- Added during implementation: `intake.glucose_timing.label` (the name of the *Fasting / Random* group),
+  `intake.load_failed`, `follow_ups.retry` (the kit has no shared *Retry* label)
 
 **Server** (`en` and `ar`):
 - `errors.intake_not_editable`, `errors.intake_empty`
