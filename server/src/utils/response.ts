@@ -71,9 +71,11 @@ export const fileResponse = (
     mimeType: string;
     fileName: string;
     inline?: boolean;
+    /** Documents are never cached (`private, no-store`); 021 images may be reused for a few minutes (research R33). */
+    cacheControl?: string;
   }
 ) => {
-  const { stream, size, mimeType, fileName, inline } = opts;
+  const { stream, size, mimeType, fileName, inline, cacheControl = 'private, no-store' } = opts;
   const asciiFallback = fileName.replace(/[^\x20-\x7E]/g, '_').replace(/"/g, '');
   const disposition = inline && PREVIEWABLE_MIME.includes(mimeType) ? 'inline' : 'attachment';
 
@@ -84,11 +86,11 @@ export const fileResponse = (
     `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`
   );
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Cache-Control', cacheControl);
   res.setHeader('Content-Security-Policy', 'sandbox');
 
   stream.on('error', (err) => {
-    logger.error('document file stream error', { error: (err as Error).message });
+    logger.error('file stream error', { error: (err as Error).message });
     res.destroy(err);
   });
   stream.pipe(res);

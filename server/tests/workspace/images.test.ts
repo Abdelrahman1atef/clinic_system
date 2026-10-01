@@ -41,7 +41,9 @@ describe('shared/images', () => {
     const opened = await readImage(key);
     expect(opened?.mimeType).toBe('image/png');
     expect(opened?.size).toBe(png().length);
-    opened?.stream.destroy();
+    const chunks: Buffer[] = [];
+    for await (const chunk of opened!.stream) chunks.push(chunk as Buffer);
+    expect(Buffer.concat(chunks).equals(png())).toBe(true);
     await removeImage(key);
     expect(await readImage(key)).toBeNull();
     // Removing twice (or a key that never existed) is not an error.

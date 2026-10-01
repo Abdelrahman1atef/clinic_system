@@ -57,11 +57,12 @@ export const openSession = async (user: SessionUser, ctx: SessionContext) => {
   const effective = (await permissionService.effectivePermissions(user.id)) ?? [];
   const permissions = permissionService.permissionKeys(effective);
   const scopes = permissionService.permissionScopes(effective);
-  const pair = await issuePair(user, roles, ctx);
+  const [pair, organization] = await Promise.all([issuePair(user, roles, ctx), authRepository.findOrganizationBrief(user.organization_id)]);
 
   const { password_hash: _omitted, ...safeUser } = user;
   // MVP v1.6 §6 rule 9: the user's own interface preferences travel with the session (known keys only).
-  return { ...pair, user: { ...safeUser, preferences: cleanPreferences(user.preferences), roles, permissions, scopes } };
+  // 021 US17: the organisation's name for the top bar (shown while there is no logo).
+  return { ...pair, user: { ...safeUser, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes } };
 };
 
 export const loginUser = async (email: string, password: string, ctx: SessionContext) => {

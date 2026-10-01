@@ -11,6 +11,9 @@ export const findUserByEmail = (email: string) => prisma.user.findUnique({ where
 
 export const findUserById = (id: string) => prisma.user.findUnique({ where: { id } });
 
+/** 021 US17: what the top bar shows without a logo — the organisation's name (any member, no Organization Read). */
+export const findOrganizationBrief = (id: string) => prisma.organization.findUnique({ where: { id }, select: { id: true, name: true, name_ar: true } });
+
 export const updateLastLogin = (id: string) => prisma.user.update({ where: { id }, data: { last_login_at: new Date() } });
 
 export const updatePasswordByEmail = (email: string, password_hash: string) =>

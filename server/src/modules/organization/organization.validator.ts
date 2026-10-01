@@ -4,9 +4,9 @@ import { ORGANIZATION_STATUSES } from './organization.constants';
 
 export const validateOrganizationId = [uuidParam('id')];
 
+// 021 (MVP v1.16 §5): no `logo` here — a free-text logo is refused by the service (422 organization.logo_upload_only).
 const OPTIONAL_FIELDS = [
   optionalString('name_ar', 255),
-  optionalString('logo', 2048),
   optionalEmail('email'),
   optionalString('phone', 30),
   body('website').optional({ values: 'null' }).trim().isURL().withMessage(msg('validation.invalid_value', 'website')),
@@ -27,4 +27,7 @@ export const validateUpdateOrganization = [
   body('name').optional().trim().isLength({ min: 1, max: 255 }).withMessage(msg('validation.max_length', 'name', { max: 255 })),
   ...OPTIONAL_FIELDS,
 ];
+
+/** 021 US17: the multipart `file` (read by `uploadImage` before this chain runs); its format and size are the image helper's. */
+export const validateLogoUpload = [uuidParam('id'), body('file').custom((_value, { req }) => !!req.file).withMessage(msg('image.file_required', 'file'))];
 
