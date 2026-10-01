@@ -270,8 +270,8 @@ file for that purpose. No new place to edit them is added.
 - **FR-018**: Every string MUST exist in English and Arabic, and the new screens MUST mirror correctly in Arabic.
 - **FR-019**: Existing rights MUST be unchanged for every role that does not gain a new permission, and an
   existing custom role MUST NOT gain either new permission on its own.
-- **FR-020**: Every write MUST be audited, and the intake MUST appear in the patient timeline as part of its visit
-  or appointment without adding a separate timeline entry.
+- **FR-020**: Every write MUST be audited. The intake MUST NOT add an entry to the patient timeline; it is reached
+  through its visit or appointment.
 
 ### Key Entities *(include if feature involves data)*
 

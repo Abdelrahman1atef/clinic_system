@@ -119,7 +119,7 @@ No warning is added for a missing intake.
   `follow_ups.book`, `follow_ups.booked`, `follow_ups.booked_on`, `follow_ups.not_booked`, `follow_ups.overdue`,
   `follow_ups.no_date`, `follow_ups.filters.{provider, all_providers, not_booked, older}`,
   `follow_ups.columns.{patient, provider, date, note, booking}`
-- the audit log's label for the `visit_intake` entity type, where the other entity types are labelled
+- `audit.entities.visit_intake`
 
 **Server** (`en` and `ar`):
 - `errors.intake_not_editable`, `errors.intake_empty`

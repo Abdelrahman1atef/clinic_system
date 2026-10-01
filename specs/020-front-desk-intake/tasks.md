@@ -90,7 +90,7 @@ module skeletons, and the client API and locale keys.
   - Test in `server/tests/audit/` (next to the existing `resolveRoute` tests): `PUT /appointments/:id/intake` and
     `PUT /encounters/:id/intake` resolve to `null`; `GET /encounters/:id/intake` resolves to a read of the
     encounter; `GET /appointments/:id/intake` resolves to `null`; existing cases are unchanged.
-  - The client label for the `visit_intake` entity type in both locales, where the audit log labels entity types.
+  - The client label `audit.entities.visit_intake` in both locales.
 - [ ] T007 Module skeletons [R3]:
   - `server/src/modules/intake/`: `intake.routes` (two routers with `mergeParams`), `intake.controller`,
     `intake.service`, `intake.repository`, `intake.validator` (the body of contracts/endpoints.md *Saving*),
@@ -131,6 +131,9 @@ see the values with the body-mass index. The receptionist never reaches a visit.
   - State: a scheduled, confirmed or checked-in appointment of today is accepted; the same statuses on another day
     get 409 `errors.intake_not_editable`; `in_progress` is accepted; `completed`, `cancelled` and `no_show` get 409;
     an inactive patient gets 409 `errors.patient_inactive`.
+  - Kept with its appointment (§21 cases 4–5): after the appointment is cancelled or marked no-show, GET still
+    returns the intake; a new appointment of the same patient, and the appointment created by a reschedule, return
+    `data: null`; two appointments of one patient on the same day each keep their own intake.
   - Scope: a doctor on another provider's appointment gets 404; a foreign organisation gets 404.
   - Reading: GET returns `data: null` before the first save and the intake after; a custom role with only
     `appointments:read` gets 403 on GET and PUT; the response has only the keys of data-model `Intake`.
