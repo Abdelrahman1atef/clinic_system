@@ -189,3 +189,63 @@ Accepts `voice_dictation_enabled` (boolean). Returned in the login payload's org
 
 ### `PATCH /users/me/preferences` — changed
 Accepts the keys of data-model *Preferences* with their typed validation.
+
+## Part F — Clinic workspace
+
+### `GET /appointments/today/stats?date&branch_id` — appointments:read (own scope)
+`data: { booked, waiting, in_chair, done, no_show, new_consultations, follow_ups }` — counts over the same set as
+`GET /appointments/today`.
+
+### `GET /appointments/today` — changed
+Cards add `visit_category` (fixed when an encounter exists, else computed for the card's date),
+`follow_ups_since_consultation`, `coverage: { file_type, company: { id, name, name_ar } | null, status:
+'valid'|'expiring'|'expired' } | null`, `patient.photo_url`, `patient.nationality`.
+
+### `GET /appointments/visit-category?patient_id&provider_id&date` — appointments:read
+`data: { category: 'new_consultation'|'follow_up', anchor: { encounter_id, date } | null, follow_ups_since: n,
+last_follow_up_date: date | null, window_days }`.
+
+### `PUT /encounters/:id/case` — encounters:update (own scope)
+Body `{ closed: boolean }`. In-progress or completed encounters (409 `encounter.cancelled` otherwise). Audit `update`.
+
+### `POST /encounters` — changed
+Response adds `visit_category` (computed and stored in the same transaction).
+
+### `GET /users/me/alerts` — any signed-in user
+`data: { count, items: [{ kind: 'waiting'|'recall_due'|'follow_up_due'|'coverage_expired'|'coverage_expiring',
+severity: 'info'|'warning'|'danger', title_key, params, link }] }`, only from data the caller may read.
+
+### Images — JPEG/PNG only, ≤ 2 MB (422 `image.invalid_type` / `image.too_large`)
+- `POST /organizations/:id/logo` (organization:write), `GET /organizations/:id/logo` (signed-in member).
+- `POST /users/:id/avatar` (users:write), `POST /users/me/avatar` (self), `GET /users/:id/avatar` (signed-in member).
+- `POST /patients/:id/photo` (patients:update), `GET /patients/:id/photo` (patients:read).
+
+Uploads are multipart `file`; reads stream through `fileResponse`; replacing audits an `update` of the owner record.
+
+### `PUT /users/:id` — changed
+Accepts `employee_number` (≤ 30, unique per organisation → 409 `user.employee_number_taken`) and `default_room_id`
+(a room of the user's branch → 422 `user.room_other_branch`).
+
+### `PUT /organizations/:id` — changed (Part F)
+Also accepts `follow_up_window_days` (1–365).
+
+### `POST /patients`, `PUT /patients/:id` — changed
+Accept `nationality` (ISO 3166-1 alpha-2 from the shared list).
+
+### Coverage
+- `GET /patients/:id/coverage` (patients:read) → current coverage with `status`, or `null` (cash).
+- `PUT /patients/:id/coverage` (patients:update) — body per data-model; closes the current one and creates the new
+  one in one transaction; 422 per field (`coverage.discount_required`, `coverage.company_required`,
+  `coverage.expiry_required`, `coverage.pct_range`, `coverage.company_inactive`). Audit `create` + `update`.
+- `GET /patients/:id/coverages` (patients:read) → history, newest first, with `recorded_by`.
+
+### Insurance companies
+- `GET /insurance-companies?include_inactive` (insurance_companies:read).
+- `POST /insurance-companies`, `PUT /insurance-companies/:id` (insurance_companies:write) — `name` unique per
+  organisation (409), `is_active` toggles; never deleted. Audit create/update.
+
+### Search — changed
+- `GET /patients/search?q` matches names (incl. middle, EN/AR), `patient_number`, `national_id`, `email`, all phones
+  canonically, `date_of_birth` when `q` is `YYYY-MM-DD`; results add `photo_url`, `national_id`, `age`.
+- `POST /patients/search` adds `national_id` and the same `q` matching, and filters `nationality`, `file_type`,
+  `insurance_company_id`, `last_visit_from`, `last_visit_to` (with the existing ones), AND-combined, `take` ≤ 100.

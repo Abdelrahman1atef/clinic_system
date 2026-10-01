@@ -29,7 +29,7 @@ coverage for `Tabs` and `Popover`.
    `?tab=perio` lands on Overview.
 2. **Tooth history (US2)** — tooth 3: open *History* from the chart and from the perio grid; filters; links to visit,
    plan, exam, X-ray; perio trend badges.
-3. **Cycle (US3)** — sign in as receptionist → lands on *Today*. Check in, record intake, see *Waiting* with minutes.
+3. **Cycle (US3)** — sign in as receptionist → the dashboard's waiting list (also *Appointments → Today*). Check in, record intake, see *Waiting* with minutes.
    As doctor, *Start visit* from the card → *In chair*. Appointment dialog shows *Open visit*; *Complete* refused with
    a link. Cancel the visit → card back in *Waiting*. Start again and complete → *Done*. Doctor walk-in from the hub →
    appears on the calendar and the board as walk-in. Rebook last week's no-show → booking pre-filled at the next free
@@ -65,6 +65,21 @@ coverage for `Tabs` and `Popover`.
 15. **Research (US15)** — surface areas match the worked example within 1 %; 3D view and glTF download; calibration
     of two examiners' exams (same examiner refused, > 7 days warned); change statistics; microbiology two samples,
     radar and compare.
+16. **Dashboard (US16)** — a doctor with employee number, room and photo signs in: *My card*, own statistics, search
+    box, waiting list below; refresh from the title (stop the API → error alert, last time kept); a follow-up row and
+    a new-consultation row coloured differently, with labels; an accountant still sees the old dashboard.
+17. **Top bar (US17)** — inside an open visit: open and close the waiting-list panel (same scroll place), the bell
+    (expiring-card alert), the user menu (*Sign out of all devices*); collapse the menu and reload (stays collapsed);
+    upload a logo (a 3 MB file is refused).
+18. **Pre-visit (US18)** — select a waiting row: three cards, no visit created; *Start visit* as doctor; the
+    receptionist sees no *Start visit*; a patient without a photo shows initials; upload a patient photo.
+19. **Coverage (US19)** — add two insurance companies; give a patient insurance expiring yesterday (red), then change
+    to cash; history lists both; co-pay 120 % refused; a deactivated company is not offered.
+20. **Visit category (US20)** — complete a new consultation; book the same doctor at +5 days (follow-up, "1st"), +15
+    days (new), another doctor (new); mark *Treatment finished* and book within the window (new); change the window
+    setting — started visits keep their category.
+21. **Search (US21)** — find one patient by WhatsApp local form, national ID, email, birth date and middle name;
+    filter by insurance company + last visit in the past 6 months.
 
 ## Performance checks
 

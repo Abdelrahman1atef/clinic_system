@@ -15,7 +15,16 @@ or encounter, and the §19 indexes in the migration that creates it.
 | enum `FindingLaterality` | `left, right, bilateral, unspecified` |
 | `finding_suggestion_dismissals` (NEW) | `id`, `encounter_id` FK, `rule_key VARCHAR(40)`, `tooth_number SMALLINT`, `dismissed_by` FK users, `created_at`, `updated_at`; UNIQUE `(encounter_id, rule_key, tooth_number)`; rows are never deleted |
 | enum `DocumentCategory` | + `report` |
-| permissions data step | none in this migration (Parts C/D use existing grants) |
+| permissions data step (Parts C/D) | none (existing grants) |
+| `organizations` (Part F) | + `follow_up_window_days SMALLINT NOT NULL DEFAULT 14 CHECK 1–365`; `logo` now holds a storage key |
+| `users` (Part F) | + `employee_number VARCHAR(30) NULL` (UNIQUE `(organization_id, employee_number)` where not null), `default_room_id UUID NULL FK rooms` (same branch — service); `avatar` now holds a storage key |
+| `patients` (Part F) | + `nationality CHAR(2) NULL` (ISO 3166-1 alpha-2, validated against `shared/countries.ts`), `photo_key VARCHAR(255) NULL`, `phone_secondary_normalized` / `whatsapp_normalized VARCHAR(20) NULL` (backfilled with the 013 SQL `canonical_phone()`), B-tree indexes on `national_id`, `email`, both new normalised phones |
+| enum `FileType` | `cash, discount, insurance` |
+| enum `VisitCategory` | `new_consultation, follow_up` |
+| `insurance_companies` (NEW) | `id`, `organization_id`, `name VARCHAR(150)`, `name_ar VARCHAR(150) NULL`, `is_active BOOLEAN DEFAULT true`, timestamps; UNIQUE `(organization_id, name)` |
+| `patient_coverages` (NEW) | `id`, `patient_id`, `file_type "FileType"`, `discount_pct DECIMAL(5,2) NULL`, `insurance_company_id UUID NULL FK`, `insurance_class VARCHAR(50)`, `policy_number VARCHAR(60)`, `policy_name VARCHAR(120)`, `member_number VARCHAR(60)`, `card_expiry DATE NULL`, `copay_pct`, `medication_copay_pct DECIMAL(5,2) NULL` (0–100), `is_current BOOLEAN DEFAULT true`, `valid_from DATE`, `valid_to DATE NULL`, `recorded_by`, timestamps; partial UNIQUE `(patient_id) WHERE is_current`; index `(insurance_company_id)`; CHECKs: discount → `discount_pct` not null; insurance → company and `card_expiry` not null; percentages 0–100 |
+| `encounters` (Part F) | + `visit_category "VisitCategory" NOT NULL DEFAULT 'new_consultation'`, `case_closed BOOLEAN NOT NULL DEFAULT false`, `case_closed_at TIMESTAMPTZ NULL`, `case_closed_by UUID NULL`; index `(patient_id, provider_id, visit_category, started_at)` |
+| permissions data step (Part F) | `insurance_companies:read` (all six system roles), `insurance_companies:write` (Owner, Admin, Accountant) |
 
 **Rules**
 - `rebooked_from` must reference a `no_show` or `cancelled` appointment of the same patient and branch (service).
@@ -229,3 +238,4 @@ Index `(patient_id, sample_date)`. Permission data step: `perio_chart:analyze`, 
 | `chart_layers` | subset of `pulp, bone, ortho` | [ortho] |
 | `chart_summary_grouping` | `jaw \| quadrant \| sextant` | quadrant |
 | `voice_dictation` | boolean | false |
+| `sidebar_collapsed` | boolean | false |

@@ -44,7 +44,7 @@ description (condition + detail, work + material, finding + certainty, plan item
 3/6 · M1 · F2" with trend badge, document title) and a link (visit number, plan, exam date, document). Opened from:
 `ToothPanel` (*History*), perio grid tooth header (context action), visit chart, hub *Conditions by type*.
 
-## 4. Today board (`pages/Today.tsx`, route `/today`, home for appointments readers)
+## 4. Today board (`pages/Today.tsx`, route `/today`; also the waiting list of the dashboard, §11)
 
 `PageHeader` with date picker, branch (multi-branch users), provider filter, *Book* button. Columns per provider
 (stacked cards on narrow screens). Groups: *Not arrived* · *Waiting* (minutes since check-in, warning colour after
@@ -147,5 +147,38 @@ New namespaces in `client/public/locales/{en,ar}/translation.json`: `hub.*`, `to
 `visit.strip.*`, `visit.nextSteps.*`, `suggestions.*`, `dental.detail.*`, `dental.material.*`, `dental.kind.*` (11
 new), `dental.missingDetail.*`, `dental.ortho.*`, `dental.presets.*`, `dental.summaryText.*`, `perio.indices.*`,
 `perio.recession.*`, `perio.order.*`, `perio.copy.*`, `perio.dictation.*`, `perio.assessment.*`, `perio.recall.*`,
-`perio.history.*`, `perio.compare.*`, `perio.micro.*`, `perio.research.*`, `reports.*`, `exchange.*`. About 450
-client keys and 60 server keys (validation and refusal messages), all with `ar` twins (parity tests).
+`perio.history.*`, `perio.compare.*`, `perio.micro.*`, `perio.research.*`, `reports.*`, `exchange.*`, and for Part F
+`topbar.*`, `alerts.*`, `dashboard.*` (extended), `previsit.*`, `coverage.*`, `insuranceCompanies.*`,
+`visitCategory.*`, `search.*`, `countries.*` (ISO list EN/AR). About 600 client keys and 80 server keys (validation
+and refusal messages), all with `ar` twins (parity tests).
+
+## 11. Part F — Clinic workspace
+
+- **Top bar** (`layout/TopHeader.tsx`): logo (`OrgLogo`, name fallback) · `HeaderPatientSearch` · `AlertsBell`
+  (count badge, `Popover` list with links, severity colours) · queue button (the waiting list in a `Modal` sheet
+  over any page) · main-menu button (collapse/expand rail; drawer under `md`) · time-format and language toggles ·
+  `UserMenu` (`Popover`: avatar, name, role, *My profile*, *Sign out*, *Sign out of all devices*). No light/dark
+  control.
+- **Sidebar**: collapsed rail (icons + tooltips) from `sidebar_collapsed`; the user block moves to `UserMenu`.
+- **Dashboard** (`pages/Dashboard.tsx` → `ClinicDashboard` for appointment readers): top row `MyCard` (avatar, name,
+  role; providers: employee number, room, specialty; *My income* only once billing exists) · `TodayStats`
+  (`StatsGrid` of the seven counts) · `PatientSearchBox` (one field + *More filters* `Popover`; results as compact
+  patient cards). Below: `TodayBoard` with a title `Button` "Waiting list" that refreshes, "Updated hh:mm", error
+  `Alert` on failure; rows coloured by visit category (tokens `--color-visit-new`, `--color-visit-followup`,
+  `--color-visit-emergency`) with a legend and a text label.
+- **Pre-visit panel** (`components/patients/PreVisitPanel.tsx`, `Modal` sheet end side): `PatientCard` (avatar, name
+  EN/AR, file number, nationality, national ID, gender, age + date of birth, mobile, debt slot hidden until 022;
+  actions *Open file*, *Start / Open visit* (providers), *Edit*), `VisitFileBox` (appointment type, category badge,
+  file type, company, class, policy number/name, card expiry with status colour, co-pay %, medication co-pay %,
+  follow-ups since the consultation, last follow-up date, *Insurance details*), `DoctorCard` (avatar, name,
+  specialty, room).
+- **Coverage** (`components/patients/CoverageDialog.tsx`): file type `SegmentedControl` (Cash / Discount /
+  Insurance); discount %; company `Combobox` (active companies), class, policy number/name, member number, expiry
+  date, co-pay % and medication co-pay % `Input`s; history `Table`. Entry points: pre-visit box, hub header file-type
+  chip, patient edit page.
+- **Insurance companies admin** (`pages/AdminInsuranceCompanies.tsx`): `Table`, add/edit `Modal`, active `Toggle`.
+- **Visit page**: *Treatment finished* `Toggle` in the actions card (providers); category badge in the strip.
+- **Booking dialog**: type pre-filled from the visit-category endpoint with a hint ("Follow-up — 2nd since 3 Oct").
+- **People**: patient form gains *Nationality* (`Combobox` of countries EN/AR) and *Photo* (`FileTrigger`); user admin
+  gains *Employee number*, *Default room* (`Select` of the branch's rooms) and *Photo*; *My profile* allows the
+  user's own photo; organisation settings gain *Logo* and *Follow-up window (days)*.

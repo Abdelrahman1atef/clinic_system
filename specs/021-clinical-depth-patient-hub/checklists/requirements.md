@@ -42,4 +42,6 @@
 - Scope is very large by owner decision (one feature, every extra). Stories are prioritised P1 → P3 so planning
   and implementation can proceed story by story.
 - Clarify session 2026-10-01: 5 questions answered (hub tabs, voice dictation gate, export rights, risk-factor storage, Today board as home page); all items still pass.
-- Ready for `/speckit-plan` (after the MVP v1.16 amendment).
+- Clarify session 2 (owner's clinic-workspace notes, 2026-10-01): Part F US16–US21, FR-103–FR-130, SC-015–SC-019;
+  all items still pass.
+- Planned, tasked and analysed; ready for `/speckit-implement` once 020 is implemented.

@@ -10,8 +10,11 @@ research.md (R1–R30), data-model.md, contracts/endpoints.md, contracts/ui.md, 
 
 **Tests**: required (constitution IX). In every story write the tests first and see them fail.
 
-**Organization**: by the spec's 15 user stories, in priority order (P1: US1–US6, P2: US7–US12, P3: US13–US15).
-FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
+**Organization**: by the spec's 21 user stories, in priority order (P1: US1–US6 and US16–US20, P2: US7–US12 and
+US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
+
+**ID note**: T152–T177 (Part F, US16–US21) were added after the first analysis (2026-10-01). Execution follows the
+**phase order of this file** (Part F phases sit right after US4; US21 sits after US12), not the ID order.
 
 **Constraints**:
 - **020 first**: 020 (front-desk intake) must be implemented and merged into this branch before T001 completes;
@@ -77,15 +80,25 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
   (self-relation, index `(rebooked_from)`), index `encounters(appointment_id)` if absent, enum `FindingLaterality`
   "left, right, bilateral, unspecified" and `Diagnosis.laterality`, model `FindingSuggestionDismissal`
   (`@@map("finding_suggestion_dismissals")`, "UNIQUE (encounter_id, rule_key, tooth_number)", `rule_key` VarChar(40),
-  with `created_at` and `updated_at`, never deleted), `DocumentCategory` + `report`; run `npm run prisma:migrate -- --name hub_cycle`; append the CHECK
-  "laterality IS NULL OR cardinality(tooth_numbers) = 0".
+  with `created_at` and `updated_at`, never deleted), `DocumentCategory` + `report`; **Part F** (data-model
+  Migration 1 rows): `Organization.follow_up_window_days` "SMALLINT DEFAULT 14 CHECK 1–365"; `User.employee_number`
+  "VARCHAR(30), UNIQUE (organization_id, employee_number) where not null", `User.default_room_id`;
+  `Patient.nationality` "CHAR(2)", `Patient.photo_key`, `phone_secondary_normalized`, `whatsapp_normalized` (backfill
+  with `canonical_phone()`), indexes on `national_id`, `email` and both new phones; enums `FileType` "cash, discount,
+  insurance" and `VisitCategory` "new_consultation, follow_up"; models `InsuranceCompany` (`insurance_companies`,
+  UNIQUE `(organization_id, name)`) and `PatientCoverage` (`patient_coverages`, partial UNIQUE `(patient_id) WHERE
+  is_current`, CHECKs for discount / insurance / 0–100 %); `Encounter.visit_category` "NOT NULL DEFAULT
+  'new_consultation'", `case_closed`, `case_closed_at`, `case_closed_by`, index `(patient_id, provider_id,
+  visit_category, started_at)`; permission data step `insurance_companies:read` (all system roles) and `:write`
+  (Owner, Admin, Accountant) + grant test `server/tests/migrations/hub-cycle-grants.test.ts`; run
+  `npm run prisma:migrate -- --name hub_cycle`; append the CHECK "laterality IS NULL OR cardinality(tooth_numbers) = 0".
 - [ ] T013 Registries: `server/src/modules/patient/patient.summary.ts` (`registerSummarySource({ key, permission?,
   load })`, `buildSummary(patientId, orgId, viewer)`) and `patient.tooth-history.ts` (`registerToothHistorySource`,
   `buildToothHistory`) mirroring `registerTimelineSource` (`patient.timeline.ts:26-37`) [R4, R6].
 - [ ] T014 Clinical hooks: add `registerFindingSuggestionSource` and `registerToothReadingSource` to
   `server/src/shared/clinical-hooks.ts` with typed contexts [R12, R15].
-- [ ] T015 [P] `client/src/utils/homePath.ts` (`homePath(can)` → `/today` with appointments:read else
-  `/dashboard`) + unit test `client/src/test/utils/homePath.test.ts` [R10].
+- [ ] T015 [P] Dashboard switch: `client/src/pages/Dashboard.tsx` renders `ClinicDashboard` (US16) for users with
+  appointments:read and the existing page otherwise; test `client/src/test/pages/Dashboard.switch.test.tsx` [R37].
 - [ ] T016 [P] Tokens in `client/src/styles/tokens.css`: material colours (`--color-material-amalgam` …
   `-metal-framework`), heatmap scale (5 steps), compare classes (improved/stable/worse), research chart colours;
   extend `client/src/test/tokens.test.ts` allow-list [R16].
@@ -223,8 +236,7 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
 - [ ] T052 [US3] Client API `appointments.today()`, `rebook` booking request fields (`serviceId`, `duration`,
   `rebookedFrom`, `notes`) in `pages/Appointments.tsx` `BookingRequest` (`:24`) and the booking dialog.
 - [ ] T053 [US3] `client/src/pages/Today.tsx` + `components/appointments/{TodayBoard,TodayCard}.tsx` (ui §4); route
-  `/today`; `homePath` used by `App.tsx` index (`:70`), `Login.tsx:24`, `ResetPassword.tsx:39` and the sidebar first
-  item (`layout/navigation.ts`).
+  `/today` (Appointments *Today* view); the same `TodayBoard` is reused as the dashboard waiting list in US16 (T173).
 - [ ] T054 [US3] `AppointmentDialog.tsx`: visit line + *Open visit*, refused-complete alert, past *Rebook* →
   booking with *Next available*; `startVisit.ts` unchanged.
 - [ ] T055 [US3] Locale keys `today.*`, appointment refusal/warning keys (server + client).
@@ -263,6 +275,144 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
   [FR-032]; locale `visit.strip.*`, `visit.nextSteps.*`.
 
 **Checkpoint**: P1 Part C/D complete — quickstart walks 1–4.
+
+---
+
+## Phase 6a: US17 — A control bar that is always there (P1, Part F)
+
+**Goal** [FR-108–FR-112, §6 r12, R31–R33]. **Independent test**: quickstart walk 17.
+
+### Tests (write first)
+
+- [ ] T152 [P] [US17] `client/src/test/layout/TopHeader.021.test.tsx` and `Sidebar.021.test.tsx`: logo with name
+  fallback, bell count + list with links, queue panel opens over a visit and returns to the same scroll place, menu
+  button collapses the rail (persisted through `sidebar_collapsed`) and opens a drawer under `md`, user menu (profile,
+  sign out, sign out of all devices — moved from the sidebar), no light/dark control.
+- [ ] T153 [P] [US17] `server/tests/workspace/images.test.ts` (logo: JPEG/PNG ≤ 2 MB only — 422
+  `image.invalid_type` / `image.too_large`, Organization Write only, GET streams for any member, replacement audited,
+  previous file removed) and `server/tests/workspace/alerts.test.ts` (`GET /users/me/alerts`: `waiting` and
+  `follow_up_due` sources, permission filtering, nothing stored; the `coverage_*` source is added in T160 and
+  `recall_due` in T111).
+
+### Implementation
+
+- [ ] T154 [US17] `server/src/shared/images.ts` (`storeImage`, `readImage`, `removeImage` over `shared/storage.ts` +
+  `detectFileType`); `POST`/`GET /organizations/:id/logo` (multer single file, validator, service, audit, auth
+  matrix/§20 replay) [R33].
+- [ ] T155 [US17] Alert registry `server/src/modules/user/user.alerts.ts` (`registerAlertSource`) + route
+  `GET /users/me/alerts`; sources `waiting` (appointment module, providers) and `follow_up_due` (encounter module,
+  ≤ 7 days) [R32].
+- [ ] T156 [US17] Client: `layout/TopHeader.tsx` (`OrgLogo`, `HeaderPatientSearch`, `AlertsBell`,
+  `QueueDrawerButton` → `TodayBoard` compact in a `Modal` sheet, main-menu button, toggles, `UserMenu`),
+  `layout/Sidebar.tsx` rail + drawer (`sidebar_collapsed` preference; user block removed), logo upload in
+  `pages/AdminOrg.tsx` (`FileTrigger`), `client/src/api/{organizations,alerts}.ts`; locale `topbar.*`, `alerts.*`.
+
+---
+
+## Phase 6b: US19 — File type and insurance coverage (P1, Part F)
+
+**Goal** [FR-118–FR-121, §7 r13, R34]. **Independent test**: quickstart walk 19.
+
+### Tests (write first)
+
+- [ ] T157 [P] [US19] `server/tests/workspace/coverage.test.ts`: one current coverage (partial unique), `PUT` closes
+  the current (`valid_to` today) and inserts the new in one transaction, history newest first, field rules
+  ("discount → discount_pct required", "insurance → company and card_expiry required", "percentages 0–100"),
+  inactive company refused (`coverage.company_inactive`), Patients Read/Update, audits; expiry status
+  valid/expiring (≤ 30 days)/expired; `server/tests/workspace/insurance-companies.test.ts`: CRUD, name unique per
+  organisation (409), deactivate never delete, Accountant may write, Doctor may not.
+- [ ] T158 [P] [US19] `client/src/test/components/patients/CoverageDialog.test.tsx` and
+  `client/src/test/pages/AdminInsuranceCompanies.test.tsx`: fields per file type, inactive companies hidden, history
+  table, expired red / expiring flag.
+
+### Implementation
+
+- [ ] T159 [US19] `server/src/modules/insurance-company/*` (routes, controller, service, repository, validator,
+  constants) + rows `insurance_companies:read|write` in `config/permissions.ts` + registry audit + auth matrix/§20
+  replay.
+- [ ] T160 [US19] `server/src/shared/coverage.ts` (status), `patient.coverage.{service,repository,validator}.ts` +
+  routes `GET`/`PUT /patients/:id/coverage`, `GET /patients/:id/coverages`; summary source key `coverage` (hub header
+  file type); alert source `coverage_expired` / `coverage_expiring` (patients booked in the next 7 days).
+- [ ] T161 [US19] Client: `api/coverage.ts`, `components/patients/CoverageDialog.tsx`, `pages/AdminInsuranceCompanies.tsx`
+  (route + admin navigation behind insurance_companies:write), hub header file-type chip opening the dialog; locale
+  `coverage.*`, `insuranceCompanies.*`.
+
+---
+
+## Phase 6c: US20 — New consultation or follow-up (P1, Part F)
+
+**Goal** [FR-122–FR-127, §8 r20, §9 r20–r21, R35]. **Independent test**: quickstart walk 20.
+
+### Tests (write first)
+
+- [ ] T162 [P] [US20] `server/tests/workspace/visit-category.test.ts` with
+  `server/tests/fixtures/visit-category-reference.json`: same doctor within the window (inclusive, organisation time
+  zone), other doctor, day N + 1, closed case, cleared case, cancelled consultation ignored, follow-ups count;
+  `POST /encounters` stores `visit_category` once; setting changes never alter started visits;
+  `PUT /encounters/:id/case` (own scope, cancelled → 409, audited); `GET /appointments/visit-category`; Today cards
+  carry `visit_category` and `follow_ups_since_consultation`; `PUT /organizations/:id` `follow_up_window_days` 1–365.
+- [ ] T163 [P] [US20] Client tests: `BookAppointmentDialog.category.test.tsx` (type pre-filled from the rule with the
+  hint, user choice wins — replaces the returning-patient guess), *Treatment finished* toggle on the visit, category
+  badge in `PatientStrip`, organisation setting field.
+
+### Implementation
+
+- [ ] T164 [US20] `server/src/shared/visit-category.ts` (pure, `shared/time.ts` time zone) + `createEncounter` stores
+  the category (same transaction) + `PUT /encounters/:id/case` + `GET /appointments/visit-category` + Today card
+  fields + organisation validator/constants for `follow_up_window_days` (auth matrix/§20 replay) [R35].
+- [ ] T165 [US20] Client: `BookAppointmentDialog.tsx` (`:101-114` guess replaced), visit actions card *Treatment
+  finished* `Toggle`, category badge, `AdminOrg.tsx` window field; locale `visitCategory.*`.
+
+---
+
+## Phase 6d: US18 — Know the patient before opening the visit (P1, Part F)
+
+**Goal** [FR-113–FR-117, §6 r13, §7 r12, §8 r19]. **Independent test**: quickstart walk 18.
+
+### Tests (write first)
+
+- [ ] T166 [P] [US18] `server/tests/workspace/people.test.ts`: `employee_number` unique per organisation (409
+  `user.employee_number_taken`), `default_room_id` of the user's branch (422 `user.room_other_branch`), avatar upload
+  by Users Write and by the user via `/users/me/avatar`, patient `nationality` from the ISO list (422 otherwise),
+  patient photo upload (Patients Update) / read (Patients Read), image rules as T153.
+- [ ] T167 [P] [US18] `client/src/test/components/patients/PreVisitPanel.test.tsx` (three cards, no visit created until
+  *Start visit*, receptionist without *Start visit*, debt slot hidden), `ImageAvatar.test.tsx` (initials fallback),
+  patient form nationality + photo, user admin employee number / room / photo, hub header fields (FR-001).
+
+### Implementation
+
+- [ ] T168 [US18] Server: user fields + `POST /users/:id/avatar`, `POST /users/me/avatar`, `GET /users/:id/avatar`;
+  patient `nationality` + `POST`/`GET /patients/:id/photo`; `server/src/shared/countries.ts` (ISO 3166-1 alpha-2 with
+  EN/AR names, mirrored in `client/src/utils/countries.ts`); serializers add `photo_url` (auth matrix/§20 replay).
+- [ ] T169 [US18] Client: `ImageAvatar.tsx` (blob fetch through the axios client, session cache), `PatientCard.tsx`,
+  `VisitFileBox.tsx` (coverage + category + follow-ups + *Insurance details*), `DoctorCard.tsx`,
+  `PreVisitPanel.tsx`; patient form *Nationality* + *Photo*; user admin *Employee number*, *Default room*, *Photo*;
+  *My profile* photo; hub header photo, nationality, national ID, file type; locale `previsit.*`, `countries.*`.
+
+---
+
+## Phase 6e: US16 — The clinic dashboard is the home page (P1, Part F)
+
+**Goal** [FR-103–FR-107, §8 r18–r19, R37]. **Independent test**: quickstart walk 16.
+
+### Tests (write first)
+
+- [ ] T170 [P] [US16] `server/tests/workspace/today-stats.test.ts`: the seven counts match `GET /appointments/today`
+  for the same date/branch; own scope for doctors; 403 without appointments:read.
+- [ ] T171 [P] [US16] `client/src/test/pages/ClinicDashboard.test.tsx`: user card per role (provider fields, *My
+  income* hidden until billing), stats own vs branch, search box opens results, waiting-list title refresh (success
+  updates "Updated hh:mm", failure shows an alert and keeps the list), category colours with legend and labels, row →
+  `PreVisitPanel`, accountant keeps the old dashboard (T015).
+
+### Implementation
+
+- [ ] T172 [US16] `GET /appointments/today/stats` route/controller/service (auth matrix/§20 replay).
+- [ ] T173 [US16] Client: `components/dashboard/{ClinicDashboard,MyCard,TodayStats}.tsx`, `PatientSearchBox.tsx`
+  (basic `q`; filters in US21), `TodayBoard` as the waiting list with a refresh-title `Button`, last-refresh time and
+  error state, tokens `--color-visit-new` / `--color-visit-followup` / `--color-visit-emergency` (tokens test
+  allow-list), rows open `PreVisitPanel`; `pages/Dashboard.tsx` switch (T015); locale `dashboard.*`.
+
+**Checkpoint**: P1 Part F complete — quickstart walks 16–20.
 
 ---
 
@@ -499,7 +649,8 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
   reset in `reopenExam` (`:313`); routes `GET`/`PUT /perio-exams/:id/assessment` (auth matrix/§20 replay); the perio
   summary source adds the assessment.
 - [ ] T111 [US11] Recall rows: register a `recall` source in 020's follow-up list service (confirmed assessments with
-  `next_recall_date`, no later completed exam) [R2]; test in `server/tests/perio-depth/recall-follow-up.test.ts`.
+  `next_recall_date`, no later completed exam) [R2]; test in `server/tests/perio-depth/recall-follow-up.test.ts`;
+  also register the `recall_due` alert source of US17 (R32) with its test.
 - [ ] T112 [US11] `PerioAssessmentCard.tsx`, *Add to findings* (visit picker), header perio chip shows stage/grade +
   recall; locale `perio.assessment.*`, `perio.recall.*`. (Stability report PDF is produced in US13 T127.)
 
@@ -528,7 +679,30 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
 - [ ] T118 [US12] `PerioGraph.tsx` fill, implant, mirror (preference), highlights, `compareWith` overlay;
   `PerioOcclusalOverview` plaque/bleeding/missing mode; locale `perio.history.*`, `perio.compare.*`.
 
-**Checkpoint**: P2 complete — quickstart walks 7–12.
+---
+
+## Phase 14a: US21 — Find any patient by any detail (P2, Part F)
+
+**Goal** [FR-128–FR-130, §7 r14, R36]. **Independent test**: quickstart walk 21.
+
+### Tests (write first)
+
+- [ ] T174 [P] [US21] `server/tests/workspace/search.test.ts`: header and full search match first/middle/last names
+  EN/AR, file number, national ID, email, phone / secondary / WhatsApp in local and international forms (canonical),
+  exact birth date for a `YYYY-MM-DD` query; full-search filters nationality, gender, age range, tags, city, referral
+  source, status, file type, insurance company (current coverage), last-visit range, AND-combined, `take` ≤ 100;
+  results carry photo URL, national ID and age.
+- [ ] T175 [P] [US21] `client/src/test/components/patients/PatientSearchBox.filters.test.tsx` (*More filters*
+  `Popover`, chips of active filters, paging, result cards open the pre-visit panel or the hub) and
+  `HeaderPatientSearch.021.test.tsx` (new fields in results).
+
+### Implementation
+
+- [ ] T176 [US21] `patient.repository.ts` header search (`:33-49`) and full search (`:67-89`), `patient.validator.ts`
+  new filters, normalised secondary/WhatsApp phones maintained on create/update (013 pattern) [R36].
+- [ ] T177 [US21] Client: `PatientSearchBox` *More filters*, `HeaderPatientSearch` result fields; locale `search.*`.
+
+**Checkpoint**: P2 complete — quickstart walks 7–12 and 21.
 
 ---
 
@@ -667,6 +841,10 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
 - **Setup (T001–T002)** → **Foundational (T003–T017)** → stories.
 - **P1**: US1 → US2 (tooth history uses the hub drawer entry points); US3 and US4 depend on Foundational only (US4's
   strip uses 020's intake). US5 → US6 (shared rules + migration in US5).
+- **P1 Part F** (after US3/US4, Part F fields are in the `hub_cycle` migration T012): US17 (top bar, images helper,
+  alert registry) → US19 (coverage; adds its alert and summary sources) → US20 (visit category on encounters and
+  Today cards) → US18 (pre-visit panel reads US19 + US20 data) → US16 (dashboard composes everything; reuses the US3
+  `TodayBoard`). US21 (P2) needs US18's cards and US19's coverage filters; `recall_due` alerts arrive with US11 (T111).
 - **P2**: US7 and US8 need US5/US6 (Part A migration and rules); US8's suggestions need US5 detail. US9 → US10 →
   US11 → US12 share the `perio_depth` migration (US9) and the perio grid; US11 also needs 020's follow-up list.
 - **P3**: US13 needs US11 (stability report) for T127 only; US14 needs US6 (work fields), US9 (perio fields) and
@@ -680,12 +858,14 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
 - US1: T018–T021 together; T027–T030 in parallel after T026.
 - US3: T040–T045 together.
 - US14: T129–T133 together.
+- Part F: T152–T153, T157–T158, T162–T163, T166–T167, T170–T171 (tests of each story) can be written together.
 - Part C/D (US1–US4) and Part A (US5–US6) can proceed in parallel after Foundational by different developers.
 
 ## Implementation Strategy
 
 1. **MVP** = Foundational + US1 (the hub) → demo the new patient page.
 2. Add US2–US4 (tooth history and the cycle) → P1 Part C/D shippable.
-3. Add US5–US6 → P1 complete.
-4. P2 in order US7–US12, then P3 US13–US15; each story is a demoable increment with its quickstart walk.
-5. Stop after `/speckit-analyze`; the owner starts `/speckit-implement`.
+3. Add Part F US17 → US19 → US20 → US18 → US16 → the owner's clinic workspace (dashboard, top bar, pre-visit cards).
+4. Add US5–US6 → P1 complete.
+5. P2 in order US7–US12 and US21, then P3 US13–US15; each story is a demoable increment with its quickstart walk.
+6. Stop after `/speckit-analyze`; the owner starts `/speckit-implement`.

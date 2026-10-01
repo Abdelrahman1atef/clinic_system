@@ -124,9 +124,9 @@ decision that uses them; integration points come from a code survey of `021-clin
   (appointment + patient name/number/alert flags + provider + room + `check_in_time` + encounter status/start + 020
   intake flag). Client page `pages/Today.tsx` at `/today`: provider columns (stacked on narrow screens), groups per
   §8 rule 18, live timers computed client-side, polling every 30 s while the tab is visible plus refresh after own
-  actions, date picker and provider filter. Home routing: a `homePath(can)` helper returns `/today` when the user may
-  read appointments, else `/dashboard`; used by the index route (`App.tsx:70`), the login landing
-  (`Login.tsx:24`) and the sidebar's first item. Holiday → *Closed* banner (branch holiday lookup already used by the
+  actions, date picker and provider filter. *Home*: `/dashboard` stays the home route for everyone; for users who may
+  read appointments it renders the clinic dashboard with this board as its waiting list (R37, session 2), otherwise
+  the existing page. Holiday → *Closed* banner (branch holiday lookup already used by the
   calendar).
 - **Alternatives**: server-sent events (rejected: no push infrastructure yet; polling meets "within one minute").
 
@@ -395,6 +395,83 @@ decision that uses them; integration points come from a code survey of `021-clin
     `print` (both already in `AuditAction`). Summary, timeline and tooth history are ordinary reads, not sensitive
     ones (consistent with today's timeline), so no `readSubs` entry is added for them; exports and imports are the
     sensitive actions and are always audited.
+
+## Part F — Clinic workspace (owner notes, clarification session 2)
+
+### R31 — Top bar and collapsible side menu
+
+- **Decision**: `layout/TopHeader.tsx` becomes the control bar: organisation logo (or name) at the start, patient
+  search, bell (`AlertsBell.tsx`), waiting-list button (`QueueDrawerButton.tsx` → kit `Modal` sheet with the
+  `TodayBoard` in compact mode), main-menu button, time-format and language toggles, and a `UserMenu.tsx` (kit
+  `Popover`: profile, sign out, sign out of all devices) — the user block and sign-out buttons move out of
+  `Sidebar.tsx:74-104`. `Sidebar` gets a collapsed rail state (icons only, labels as tooltips) driven by the new
+  `sidebar_collapsed` preference; under the `md` breakpoint it becomes a drawer opened by the menu button (kit
+  `Modal` sheet, start side). The shell already pins the header (`AppShell.tsx:17-25`), so it stays visible inside
+  visits. No light/dark button (dark mode is a later feature).
+- **Alternatives**: keep sign-out in the sidebar (rejected: the owner wants the user button in the bar; a collapsed
+  rail would hide it).
+
+### R32 — Derived alerts
+
+- **Decision**: `GET /users/me/alerts` (self-service) assembled from **alert sources** registered by modules (same
+  registry shape as R4): appointment (patients waiting for me), perio (recalls due ≤ 7 days, needs perio_chart:read),
+  encounter (follow-ups due ≤ 7 days), patient coverage (expired/expiring ≤ 30 days for patients booked in the next 7
+  days). Each `{ kind, severity, title_key, params, link }`. Count shown on the bell; polled with the Today board
+  (30 s while visible). No table (stored notifications are communication 023).
+
+### R33 — Photos and logo
+
+- **Decision**: reuse `shared/storage.ts` (`LocalFileStorage`, atomic writes) and `shared/file-signature.ts`
+  (`detectFileType` — accept `jpeg`/`png` only, ≤ 2 MB) through a small shared helper `shared/images.ts`
+  (`storeImage(kind, ownerId, file)` → key under `images/{org}/{kind}/{id}`); multer single-file middleware like
+  `document.upload.ts`; streaming reads through `fileResponse` with `Cache-Control: private, max-age=300`. Keys stored
+  in `organizations.logo`, `users.avatar`, `patients.photo_key`; the previous file is deleted after the new key is
+  committed (images are not medical records). Client: kit `FileTrigger` + an `ImageAvatar` component (initials
+  fallback) used by every card; images fetched as blobs with the axios client (auth header) and cached per session.
+
+### R34 — Coverage model
+
+- **Decision**: tables `insurance_companies` and `patient_coverages` (data-model Migration 1); a partial unique index
+  `(patient_id) WHERE is_current` guarantees one current coverage; `PUT /patients/:id/coverage` closes the current
+  row and inserts the new one in one transaction (patient-level advisory lock). Expiry status is computed
+  (`expired`, `expiring`, `valid`) in `shared/coverage.ts`, never stored. Module: `coverage` inside the patient module
+  folder (`patient.coverage.{service,repository,validator}.ts`) plus a new `insurance-company` module (full file set).
+  Billing (022) reads the current coverage at invoicing.
+
+### R35 — Visit category
+
+- **Decision**: pure `shared/visit-category.ts`: `categoryFor({ consultations, closedCases, windowDays, day, tz })` →
+  `{ category, anchorEncounterId, followUpsSince, anchorDate }` (inclusive window, organisation time zone via
+  `shared/time.ts`). The encounter service computes it in `createEncounter` (same transaction) and stores
+  `visit_category`; `GET /appointments/visit-category` serves the booking dialog and the pre-visit box; the Today board
+  cards use the fixed value when an encounter exists, else the rule for the card's date (one batched query per
+  board). `BookAppointmentDialog.tsx:101-114`'s returning-patient guess is replaced by the rule. `PUT
+  /encounters/:id/case` sets/clears `case_closed`. Reference cases in `tests/fixtures/visit-category-reference.json`.
+- **Rationale**: owner decision (window per clinic, same doctor); frozen on the encounter so billing (022) and
+  reports never change retroactively.
+
+### R36 — Search across every identifier
+
+- **Decision**: extend `patient.repository.ts` header search (`:33-49`) and full search (`:67-89`): add
+  `middle_name`(_ar), `email`, `national_id` (full search), `phone_secondary` and `whatsapp_number` (canonical
+  comparison — `phone_normalized` today covers only `phone`; add `phone_secondary_normalized` and
+  `whatsapp_normalized` columns maintained like 013's, with the SQL twin `canonical_phone()` backfill in the
+  migration), exact `date_of_birth` when `q` is a date; filters `nationality`, `file_type`, `insurance_company_id`
+  (join on the current coverage), `last_visit_from/to` (`last_visit_date`). Indexes: trigram already on names;
+  B-tree on `national_id`, `email`, the two new normalised phones. Client: `components/patients/PatientSearchBox.tsx`
+  (dashboard) with a *More filters* `Popover`, results as compact patient cards; `HeaderPatientSearch` shares the
+  matcher.
+
+### R37 — Dashboard composition
+
+- **Decision**: `pages/Dashboard.tsx` is rebuilt as the clinic dashboard for appointment readers: a three-column top
+  row (`MyCard.tsx`, `TodayStats.tsx` from `GET /appointments/today/stats`, `PatientSearchBox`) and the `TodayBoard`
+  below (US3) with a title `Button` that refreshes and shows "Updated hh:mm"; visit-category colours from new tokens
+  `--color-visit-new`, `--color-visit-followup`, `--color-visit-emergency` (+ text labels). Selecting a card or a
+  search result opens `PreVisitPanel.tsx` (kit `Modal` sheet, end side) with `PatientCard`, `VisitFileBox`,
+  `DoctorCard`. `homePath` keeps `/dashboard` as the home for everyone; `/today` (R10) remains the Appointments
+  *Today* view. Users without appointments:read see the old placeholder dashboard (unchanged until 025).
+- **Supersedes**: R10's "home = `/today`".
 
 ## Constitution notes
 
