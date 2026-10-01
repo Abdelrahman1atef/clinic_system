@@ -6,6 +6,7 @@ import { seedOrgBranchAdmin, createUserWithRoles, bearer, SeededContext } from '
 import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SYSTEM_ROLE_SLUGS } from '../../src/config/permissions';
 import type { SystemRoleSlug } from '../../src/config/permissions';
 import { storage, documentKey } from '../../src/shared/storage';
+import { nowInZone, parseDate } from '../../src/shared/time';
 
 /**
  * SC-001 / SC-004: every system role is driven against every guarded route and must match the
@@ -25,6 +26,8 @@ type MatrixCtx = SeededContext & {
   dentalChartId: string; toothId: string; conditionId: string;
   serviceId: string; planId: string; phaseId: string; itemId: string; presentedPlanId: string;
   documentId: string; catalogItemId: string; perioExamId: string;
+  /** 020: a checked-in appointment of today for the fixture patient. */
+  appointmentId: string;
 };
 
 const ROUTES: GuardedRoute[] = [
@@ -123,6 +126,11 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/complete`, permission: 'perio_chart:write' },
   { method: 'post', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/reopen`, permission: 'perio_chart:reopen' },
   { method: 'delete', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:write' },
+
+  // 020 front-desk intake (MVP v1.15 §20). Reading on the appointment also needs record_intake or encounters:read; every default
+  // role that reads appointments holds record_intake (the custom-role case is in tests/intake/appointment-intake.test.ts).
+  { method: 'get', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/intake`, permission: 'appointments:read' },
+  { method: 'put', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/intake`, permission: ['appointments:read', 'encounters:record_intake'], body: () => ({ pulse: 72 }) },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -142,7 +150,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -213,6 +221,15 @@ describe('spec §20 permission matrix', () => {
       data: Array.from({ length: 32 }, (_, i) => ({ perio_exam_id: perioExam.id, tooth_number: i + 1 })),
     });
     ctx.perioExamId = perioExam.id;
+
+    // 020 — a checked-in appointment of today (the organisation's day) for the intake probes.
+    const appointment = await prisma.appointment.create({
+      data: {
+        branch_id: ctx.branchId, patient_id: patient.id, provider_id: ctx.userId, created_by: ctx.userId, appointment_number: 'APT-MATRIX',
+        date: parseDate(nowInZone('Asia/Riyadh').date), start_time: '09:00', end_time: '09:30', duration: 30, status: 'checked_in',
+      },
+    });
+    ctx.appointmentId = appointment.id;
 
     // 012-documents (T063) — one shared public document, uploaded by the seeded owner, for the
     // read/detail/download probes (read-permission cells don't depend on who uploaded it).

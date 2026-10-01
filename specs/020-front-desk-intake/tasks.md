@@ -131,7 +131,7 @@ see the values with the body-mass index. The receptionist never reaches a visit.
 
 ### Tests for User Story 1 (write first)
 
-- [ ] T009 [P] [US1] `server/tests/intake/appointment-intake.test.ts` [FR-001, FR-002, FR-005, FR-006, FR-008,
+- [X] T009 [P] [US1] `server/tests/intake/appointment-intake.test.ts` [FR-001, FR-002, FR-005, FR-006, FR-008,
   FR-009, §9 r17–r18]:
   - Record: 201 with the nine values, `bmi`, `glucose_timing` `random` by default, `recorded_by`; a partial intake
     (one value) and a note-only intake are accepted; an empty body gets 400 `errors.intake_empty`.
@@ -150,7 +150,7 @@ see the values with the body-mass index. The receptionist never reaches a visit.
     `appointments:read` gets 403 on GET and PUT; the response has only the keys of data-model `Intake`.
   - Receptionist: can GET and PUT on the appointment; gets 403 on `GET /encounters/:id` and on both visit intake
     routes.
-- [ ] T010 [P] [US1] `server/tests/intake/audit.test.ts` [FR-005, FR-020, R6]:
+- [X] T010 [P] [US1] `server/tests/intake/audit.test.ts` [FR-005, FR-020, R6]:
   - the first save records `create visit_intake` with the values;
   - a changed save records `update visit_intake` with the before and after of the changed fields only;
   - an unchanged save records nothing;
@@ -183,7 +183,7 @@ see the values with the body-mass index. The receptionist never reaches a visit.
 
 ### Implementation for User Story 1
 
-- [ ] T013 [US1] Server appointment routes in `intake.repository.ts` / `intake.service.ts` /
+- [X] T013 [US1] Server appointment routes in `intake.repository.ts` / `intake.service.ts` /
   `intake.controller.ts` / `intake.routes.ts` [R2–R6, contracts/endpoints.md]:
   - repository: `findByAppointment`, `findByEncounter`, `create`, `update`, `latestForPatient`;
   - service: `forAppointment(id)`, `getForAppointment(id, actor, scope)`, `saveForAppointment(id, body, actor,
@@ -194,6 +194,16 @@ see the values with the body-mass index. The receptionist never reaches a visit.
   - register the two routes in `auth-matrix.test.ts` and `rbac/matrix.test.ts` (with `MatrixCtx.appointmentId`).
 
   T009 and T010 pass.
+
+  Notes:
+  - `Branch` has no `timezone` column: today is `nowInZone(branch.organization.timezone).date`
+    (`intake.repository.findBranchTimezone`), the same zone the appointment service uses.
+  - The save functions answer `{ intake, created }` (the controller picks 201 or 200) and take an optional
+    `meta` (IP address and user agent) for the audit entry.
+  - A save that changes no value writes nothing and sets no `updated_by`.
+  - T009 asserts the receptionist's 403 on the two visit intake routes, which T018 creates. Until then the visit
+    router carries a router-level `encounters:read` guard, so the case is green here; T018 replaces it with the
+    per-route guards of R3.
 - [ ] T014 [US1] `client/src/components/intake/IntakeDialog.tsx` and `IntakeValues.tsx` [contracts/ui.md §1–§2]:
   T011 passes.
 - [ ] T015 [US1] `client/src/components/intake/AppointmentIntakeSection.tsx` and its use in

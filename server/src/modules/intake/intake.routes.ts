@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.middleware';
+import { requireAnyPermission, requirePermission, requirePermissions } from '../../middleware/role.middleware';
+import { validateRequest } from '../../middleware/validate.middleware';
+import * as c from './intake.controller';
+import { validateAppointmentIntake, validateSaveAppointmentIntake } from './intake.validator';
 
 /**
  * Spec §9 (v1.15) visit intake endpoints — two routers mounted in `app.ts` with literal prefixes, each before its
@@ -11,5 +15,26 @@ import { authenticate } from '../../middleware/auth.middleware';
 export const appointmentIntakeRoutes = Router({ mergeParams: true });
 appointmentIntakeRoutes.use(authenticate);
 
+// Reading needs Appointments Read together with *Record intake* or Encounters Read (rule 18). The appointment guard
+// runs last so that `req.permission` carries the appointment scope the controller narrows by.
+appointmentIntakeRoutes.get(
+  '/',
+  requireAnyPermission(['encounters', 'record_intake'], ['encounters', 'read']),
+  requirePermission('appointments', 'read'),
+  validateAppointmentIntake,
+  validateRequest,
+  c.getForAppointment
+);
+// `req.permission` is the first pair's grant: the appointment scope.
+appointmentIntakeRoutes.put(
+  '/',
+  requirePermissions(['appointments', 'read'], ['encounters', 'record_intake']),
+  validateSaveAppointmentIntake,
+  validateRequest,
+  c.saveForAppointment
+);
+
 export const encounterIntakeRoutes = Router({ mergeParams: true });
 encounterIntakeRoutes.use(authenticate);
+// Both visit routes need Encounters Read: a holder without it (the Receptionist) is refused here (FR-008).
+encounterIntakeRoutes.use(requirePermission('encounters', 'read'));
