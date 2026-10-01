@@ -31,6 +31,9 @@ export const ENCOUNTER_CREATE_FIELDS = ['appointment_id', 'patient_id', 'chief_c
 
 export const ENCOUNTER_UPDATE_FIELDS = ['chief_complaint', 'clinical_notes', 'examination_notes', 'follow_up_needed', 'follow_up_date', 'follow_up_notes', 'provider_id'] as const;
 
+/** 021 research R11 (MVP v1.16 §9 rule 20): the only fields `PUT /encounters/:id/follow-up` writes. */
+export const ENCOUNTER_FOLLOW_UP_FIELDS = ['follow_up_needed', 'follow_up_date', 'follow_up_notes'] as const;
+
 /** 017: a finding is a diagnosis row of one of four kinds (spec §9 v1.10). `kind` and `catalog_item_id` are create-only. */
 export const DIAGNOSIS_FIELDS = [
   'kind', 'catalog_item_id', 'name', 'name_ar', 'code', 'type', 'certainty', 'severity', 'tooth_numbers', 'description', 'notes',

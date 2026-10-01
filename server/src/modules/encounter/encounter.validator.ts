@@ -1,7 +1,7 @@
 import { body, query } from 'express-validator';
 import { enumIn, msg, optionalBoolean, optionalString, pagination, uuidBody, uuidParam } from '../../shared/validation';
 import {
-  CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_STATUSES, FINDING_KINDS, MAX_FINDING_TEETH, PROCEDURE_STATUSES,
+  CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_STATUSES, FINDING_KINDS, MAX_FINDING_TEETH, PROCEDURE_STATUSES,
 } from './encounter.constants';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
 import { APPOINTMENT_TYPES } from '../appointment/appointment.constants';
@@ -25,19 +25,32 @@ export const validateCreateEncounter = [
   optionalString('examination_notes', 4000),
 ];
 
+const followUpFields = [
+  optionalBoolean('follow_up_needed'),
+  isoDate('follow_up_date', true),
+  optionalString('follow_up_notes', 2000),
+  body('follow_up_date').custom((value, { req }) => {
+    if (req.body.follow_up_needed !== true || !value) return true;
+    return new Date(value).getTime() > Date.now();
+  }).withMessage(msg('validation.future_date', 'follow_up_date')),
+];
+
 export const validateUpdateEncounter = [
   uuidParam('id'),
   optionalString('chief_complaint', 2000),
   optionalString('clinical_notes', 4000),
   optionalString('examination_notes', 4000),
-  optionalBoolean('follow_up_needed'),
-  isoDate('follow_up_date', true),
-  optionalString('follow_up_notes', 2000),
   uuidBody('provider_id', true),
-  body('follow_up_date').custom((value, { req }) => {
-    if (req.body.follow_up_needed !== true || !value) return true;
-    return new Date(value).getTime() > Date.now();
-  }).withMessage(msg('validation.future_date', 'follow_up_date')),
+  ...followUpFields,
+];
+
+/** 021 research R11 (MVP v1.16 §9 rule 20): the follow-up fields only, at least one of them. */
+export const validateUpdateFollowUp = [
+  uuidParam('id'),
+  ...followUpFields,
+  body()
+    .custom((_value, { req }) => ENCOUNTER_FOLLOW_UP_FIELDS.some((field) => req.body?.[field] !== undefined))
+    .withMessage(msg('validation.required', 'follow_up_needed')),
 ];
 
 export const validateCancelEncounter = [uuidParam('id'), body('reason').trim().isLength({ min: 3, max: 500 }).withMessage(msg('validation.max_length', 'reason', { max: 500 }))];

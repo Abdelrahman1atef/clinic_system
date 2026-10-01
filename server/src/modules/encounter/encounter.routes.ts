@@ -5,7 +5,7 @@ import './encounter.history';
 import * as c from './encounter.controller';
 import {
   validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate,
-  validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateUpdateEncounter,
+  validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateUpdateEncounter, validateUpdateFollowUp,
 } from './encounter.validator';
 import { validateProcedureDental } from '../dental/dental.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -20,6 +20,8 @@ encounters.get('/', requirePermission('encounters', 'read'), validateListEncount
 encounters.post('/', requirePermission('encounters', 'create'), validateCreateEncounter, validateRequest, c.createEncounter);
 encounters.get('/:id', requirePermission('encounters', 'read'), validateEncounterId, validateRequest, c.getEncounter);
 encounters.put('/:id', requirePermission('encounters', 'update'), validateUpdateEncounter, validateRequest, c.updateEncounter);
+// 021 research R11 (MVP v1.16 §9 rule 20): the follow-up stays editable after completion.
+encounters.put('/:id/follow-up', requirePermission('encounters', 'update'), validateUpdateFollowUp, validateRequest, c.updateFollowUp);
 encounters.post('/:id/complete', requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.completeEncounter);
 encounters.post('/:id/cancel', requirePermission('encounters', 'update'), validateCancelEncounter, validateRequest, c.cancelEncounter);
 encounters.post('/:id/reopen', requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.reopenEncounter);

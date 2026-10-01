@@ -58,6 +58,12 @@ export const updateEncounter = async (req: Request, res: Response) => {
   return successResponse(res, encounter, 'messages.encounter_updated');
 };
 
+/** 021 research R11: the follow-up of an in-progress or completed visit (Encounters Update with its scope). */
+export const updateFollowUp = async (req: Request, res: Response) => {
+  const encounter = await encounterService.updateFollowUp(req.params.id as string, req.body, actorOf(req), scopeOf(req));
+  return successResponse(res, encounter, 'encounter.follow_up_updated');
+};
+
 export const completeEncounter = async (req: Request, res: Response) => {
   const encounter = await encounterService.completeEncounter(req.params.id as string, actorOf(req), scopeOf(req));
   return successResponse(res, encounter, 'messages.encounter_completed');

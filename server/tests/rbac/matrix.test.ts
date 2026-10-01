@@ -80,6 +80,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}`, permission: 'encounters:read' },
   { method: 'post', path: () => '/api/v1/encounters', permission: 'encounters:create', body: (c) => ({ patient_id: (c as MatrixCtx).patientId }) },
   { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}`, permission: 'encounters:update', body: () => ({ clinical_notes: 'probe' }) },
+  // 021 US4 (MVP v1.16 §9 rule 20): the follow-up stays editable after completion — Encounters Update with its scope
+  { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/follow-up`, permission: 'encounters:update', body: () => ({ follow_up_notes: 'probe' }) },
   // 017: finding writes are any-of (encounters:update | encounters:record_findings); the probes are symptoms, which either grant may record.
   { method: 'post', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: ['encounters:update', 'encounters:record_findings'], any: true, body: () => ({ kind: 'symptom', name: 'Probe symptom' }) },
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: 'encounters:read' },

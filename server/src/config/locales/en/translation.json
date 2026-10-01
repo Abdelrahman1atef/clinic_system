@@ -409,7 +409,10 @@
   "coverage": {},
   "dental": {},
   "diagnosis": {},
-  "encounter": {},
+  "encounter": {
+    "cancelled": "This visit was cancelled — its follow-up can no longer be changed",
+    "follow_up_updated": "Follow-up saved"
+  },
   "exchange": {},
   "image": {},
   "organization": {},

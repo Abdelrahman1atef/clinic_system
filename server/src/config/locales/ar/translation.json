@@ -409,7 +409,10 @@
   "coverage": {},
   "dental": {},
   "diagnosis": {},
-  "encounter": {},
+  "encounter": {
+    "cancelled": "أُلغيت هذه الزيارة — لم يعد من الممكن تعديل متابعتها",
+    "follow_up_updated": "تم حفظ المتابعة"
+  },
   "exchange": {},
   "image": {},
   "organization": {},

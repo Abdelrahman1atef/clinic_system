@@ -105,6 +105,8 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/encounters' },
   { method: 'get', path: '/api/v1/encounters/:id' },
   { method: 'put', path: '/api/v1/encounters/:id' },
+  // 021 US4 (MVP v1.16 §9 rule 20): the follow-up after completion
+  { method: 'put', path: '/api/v1/encounters/:id/follow-up' },
   { method: 'post', path: '/api/v1/encounters/:id/complete' },
   { method: 'post', path: '/api/v1/encounters/:id/cancel' },
   { method: 'post', path: '/api/v1/encounters/:id/reopen' },

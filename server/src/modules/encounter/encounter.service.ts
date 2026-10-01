@@ -15,7 +15,7 @@ import { invalidatePatient } from '../patient/patient.service';
 import { runBeforeProcedureSave, runEncounterCancelled, runEncounterOpened, runProcedureSaved } from '../../shared/clinical-hooks';
 import {
   DIAGNOSER_KINDS, DIAGNOSIS_FIELDS, DIAGNOSIS_SNAPSHOT_FIELDS, DIAGNOSIS_UPDATE_IMMUTABLE, ENCOUNTER_CREATE_FIELDS,
-  ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, MAX_FINDING_TEETH, OPENABLE_APPOINTMENT_STATUSES, PROCEDURE_CREATE_FIELDS,
+  ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, MAX_FINDING_TEETH, OPENABLE_APPOINTMENT_STATUSES, PROCEDURE_CREATE_FIELDS,
   PROCEDURE_UPDATE_FIELDS, type EncounterStatus, type FindingKind,
 } from './encounter.constants';
 
@@ -267,6 +267,27 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
     ...(data.follow_up_date !== undefined ? { follow_up_date: data.follow_up_date ? parseDate(data.follow_up_date as string) : null } : {}),
     ...(data.follow_up_notes !== undefined ? { follow_up_notes: data.follow_up_notes as string | null } : {}),
     ...(data.provider_id !== undefined ? { provider_id: data.provider_id as string } : {}),
+  };
+
+  const updated = await repo.update(id, update);
+  await invalidatePatient(existing.patient_id, existing.branch_id);
+  return serializeDetail(updated);
+};
+
+/**
+ * 021 research R11 (MVP v1.16 §9 rule 20): the follow-up stays editable on an in-progress and on a completed visit —
+ * the one write that skips `assertEditable` for a completed visit, and nothing else is reopened. A cancelled visit
+ * refuses it. Audited by the encounters registry entry (an update of the visit with the changed fields).
+ */
+export const updateFollowUp = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
+  const existing = await getEncounter(id, actor, scope);
+  if (existing.status === 'cancelled') throw conflict('encounter.cancelled');
+  const data = pick(body, ENCOUNTER_FOLLOW_UP_FIELDS) as Record<string, unknown>;
+
+  const update: Prisma.EncounterUncheckedUpdateInput = {
+    ...(data.follow_up_needed !== undefined ? { follow_up_needed: data.follow_up_needed as boolean } : {}),
+    ...(data.follow_up_date !== undefined ? { follow_up_date: data.follow_up_date ? parseDate(data.follow_up_date as string) : null } : {}),
+    ...(data.follow_up_notes !== undefined ? { follow_up_notes: (data.follow_up_notes as string | null) || null } : {}),
   };
 
   const updated = await repo.update(id, update);
