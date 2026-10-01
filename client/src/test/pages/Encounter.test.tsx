@@ -16,6 +16,8 @@ import * as providersApi from '../../api/providers';
 import * as documentsApi from '../../api/documents';
 import * as catalogApi from '../../api/clinical-catalog';
 import * as perioApi from '../../api/perio';
+import { intakeApi } from '../../api/intake';
+import { intake as intakeFixture, partialIntake } from '../components/intake/fixtures';
 
 vi.mock('../../api/dental');
 vi.mock('../../api/perio', async (importOriginal) => {
@@ -47,6 +49,12 @@ vi.mock('../../api/encounters', async (importOriginal) => {
 vi.mock('../../api/services', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/services')>();
   return { ...actual, list: vi.fn() };
+});
+// 020: the Complaint step loads the visit's intake.
+vi.mock('../../api/intake', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/intake')>();
+  const fns = { getForAppointment: vi.fn(), saveForAppointment: vi.fn(), getForEncounter: vi.fn(), saveForEncounter: vi.fn() };
+  return { ...actual, ...fns, intakeApi: fns };
 });
 
 const detail = (over: Partial<encountersApi.EncounterDetail> = {}): encountersApi.EncounterDetail => ({
@@ -99,6 +107,8 @@ describe('<Encounter>', () => {
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([]);
     vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
+    vi.mocked(intakeApi.getForEncounter).mockReset().mockResolvedValue(null);
+    vi.mocked(intakeApi.saveForEncounter).mockReset();
   });
 
   it('renders the open encounter with actions visible', async () => {
@@ -460,7 +470,8 @@ describe('<Encounter>', () => {
     vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [linkablePlan()] } as never);
     renderEncounter({ ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read'] });
     await screen.findByText('TP-00001 · Plan');
-    expect(screen.queryByRole('button', { name: /^Record/ })).toBeNull();
+    // 020: scoped to the Plan step — the Complaint step now has its own *Record intake* action.
+    expect(step('plan').queryByRole('button', { name: /^Record/ })).toBeNull();
   });
 
   it('choosing "None" on a linked procedure submits a null link', async () => {
@@ -1131,6 +1142,80 @@ describe('<Encounter>', () => {
       expect(summary.queryByRole('button', { name: 'Save Changes' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Mark chart reviewed' })).toBeNull();
       expect(await screen.findByRole('radio', { name: 'Symptom' })).toBeInTheDocument();
+    });
+  });
+
+  // ---- 020 US2 (FR-010, FR-011, SC-002, SC-006): the intake inside the visit ----------------------------------
+  describe('front-desk intake (020)', () => {
+    const ticks = () => Array.from(document.querySelectorAll('[data-testid="step-bar"] [data-step]')).map((b) => `${b.getAttribute('data-step')}:${b.getAttribute('data-done') ?? 'false'}`);
+    const warnings = () => (screen.queryByTestId('summary-warnings') ? within(screen.getByTestId('summary-warnings')).queryAllByRole('listitem').map((li) => li.textContent ?? '') : []);
+    const intakeRow = () => step('summary').getByRole('button', { name: 'Go to step: Intake' }).parentElement as HTMLElement;
+
+    it('shows the intake card inside the Complaint step, above the complaint, loaded with the page', async () => {
+      vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intakeFixture());
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      expect(intakeApi.getForEncounter).toHaveBeenCalledWith('e1');
+      // No click: the values are there as soon as the page has loaded (SC-002).
+      expect(await step('complaint').findByText('120/80')).toBeInTheDocument();
+      const headings = step('complaint').getAllByRole('heading').map((h) => h.textContent);
+      expect(headings.indexOf('Intake')).toBe(0);
+      expect(headings.indexOf('Chief complaint')).toBeGreaterThan(0);
+      expect(step('complaint').getByRole('button', { name: 'Edit intake' })).toBeInTheDocument();
+      expect(intakeRow()).toHaveTextContent('BP 120/80 · Pulse 72');
+    });
+
+    it('saving an intake changes no step tick and adds no warning, and the summary row follows', async () => {
+      const user = userEvent.setup();
+      vi.mocked(intakeApi.saveForEncounter).mockResolvedValue(partialIntake({ appointment_id: null, encounter_id: 'e1', pulse: 64 }));
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      expect(await step('complaint').findByText('No intake recorded')).toBeInTheDocument();
+      expect(intakeRow()).toHaveTextContent('Not recorded');
+      const ticksBefore = ticks();
+      const warningsBefore = warnings();
+      expect(warningsBefore.join('|')).not.toMatch(/intake/i);
+
+      await user.click(step('complaint').getByRole('button', { name: 'Record intake' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Record intake' });
+      await user.type(within(dialog).getByLabelText('Pulse'), '64');
+      await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(intakeApi.saveForEncounter).toHaveBeenCalledWith('e1', expect.objectContaining({ pulse: 64 })));
+
+      expect(await step('complaint').findByText('64 bpm')).toBeInTheDocument();
+      expect(intakeRow()).toHaveTextContent('Pulse 64');
+      expect(ticks()).toEqual(ticksBefore);
+      expect(warnings()).toEqual(warningsBefore);
+      // The visit itself was not touched.
+      expect(encountersApi.update).not.toHaveBeenCalled();
+    });
+
+    it('completes a visit that has no intake (SC-006)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.complete).mockResolvedValue(detail({ status: 'completed' }));
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      expect(await step('complaint').findByText('No intake recorded')).toBeInTheDocument();
+      await user.click(header().getByRole('button', { name: 'Complete visit' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm' }));
+      await waitFor(() => expect(encountersApi.complete).toHaveBeenCalledWith('e1'));
+      // Completed: the intake is read-only.
+      await waitFor(() => expect(step('complaint').queryByRole('button', { name: 'Record intake' })).toBeNull());
+    });
+
+    it('shows the intake read-only on a completed visit', async () => {
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed', end_time: '2026-10-04T09:30:00.000Z' }));
+      vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intakeFixture());
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+      expect(await step('complaint').findByText('120/80')).toBeInTheDocument();
+      expect(step('complaint').queryByRole('button', { name: 'Edit intake' })).toBeNull();
+    });
+
+    it('lets the assistant record the intake on an in-progress visit', async () => {
+      renderEncounter(assistantUser);
+      await screen.findByText('Visit ENC-00001');
+      expect(await step('complaint').findByRole('button', { name: 'Record intake' })).toBeInTheDocument();
     });
   });
 });

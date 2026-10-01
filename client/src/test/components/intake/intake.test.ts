@@ -1,9 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import fixture from '../../fixtures/intake-reference.json';
 import {
-  GLUCOSE_TIMINGS, INTAKE_FIELDS, INTAKE_FIELD_NAMES, MAX_INTAKE_NOTES, bmi, isEmptyIntake, isValidIntakeValue, parseNumber,
+  GLUCOSE_TIMINGS, INTAKE_FIELDS, INTAKE_FIELD_NAMES, MAX_INTAKE_NOTES, bmi, canReadOnAppointment, canRecordInVisit, canRecordOnAppointment,
+  isEmptyIntake, isValidIntakeValue, parseNumber, summaryLine,
   type IntakeFieldName, type IntakeValues,
 } from '../../../components/intake/intake';
+import i18n from '../../../i18n';
+import { switchLanguage } from '../../setup';
+import { intake, partialIntake } from './fixtures';
+
+const t = i18n.t.bind(i18n);
 
 const values = fixture.values as Record<IntakeFieldName, { valid: number[]; below: number; above: number; too_many_decimals: number }>;
 
@@ -34,6 +40,58 @@ describe('intake rules mirror (parity with the server fixture)', () => {
   it('agrees on what an empty intake is', () => {
     for (const c of fixture.empty) expect({ ...c, empty: isEmptyIntake(c.values as unknown as IntakeValues) }).toEqual(c);
     expect(isEmptyIntake(null)).toBe(true);
+  });
+});
+
+describe('summaryLine (contracts/ui.md §5)', () => {
+  it('puts the recorded values in one line', () => {
+    expect(summaryLine(partialIntake({ systolic: 120, diastolic: 80, pulse: 72, temperature: 36.8, bmi: 25.2 }), t)).toBe('BP 120/80 · Pulse 72 · Temp 36.8 °C · BMI 25.2');
+    expect(summaryLine(intake(), t)).toBe('BP 120/80 · Pulse 72 · RR 16 · Temp 36.8 °C · SpO₂ 98% · Glucose 110 mg/dL · Weight 74.5 kg · Height 172 cm · BMI 25.2');
+  });
+
+  it('skips what was not recorded and is empty for a note-only intake', () => {
+    expect(summaryLine(partialIntake({ weight: 80 }), t)).toBe('Weight 80 kg');
+    expect(summaryLine(partialIntake({ systolic: 130 }), t)).toBe('BP 130/—');
+    expect(summaryLine(partialIntake({ notes: 'Only a note' }), t)).toBe('');
+  });
+
+  it('follows the interface language', async () => {
+    await switchLanguage('ar');
+    expect(summaryLine(partialIntake({ systolic: 120, diastolic: 80, temperature: 36.8 }), t)).toBe('الضغط ١٢٠/٨٠ · الحرارة ٣٦٫٨ °م');
+  });
+});
+
+describe('who may read or record where (MVP §9 rule 18)', () => {
+  const can = (...granted: string[]) => (resource: string, action: string) => granted.includes(`${resource}:${action}`);
+  const today = '2026-10-01';
+
+  it('reads on an appointment with appointments:read and record_intake or encounters:read', () => {
+    expect(canReadOnAppointment(can('appointments:read', 'encounters:record_intake'))).toBe(true);
+    expect(canReadOnAppointment(can('appointments:read', 'encounters:read'))).toBe(true);
+    expect(canReadOnAppointment(can('appointments:read'))).toBe(false);
+    expect(canReadOnAppointment(can('encounters:record_intake', 'encounters:read'))).toBe(false);
+  });
+
+  it('records on today\'s scheduled, confirmed or checked-in appointment, or an in-progress one', () => {
+    const desk = can('appointments:read', 'encounters:record_intake');
+    for (const status of ['scheduled', 'confirmed', 'checked_in']) {
+      expect(canRecordOnAppointment(desk, { status, date: `${today}T00:00:00.000Z` }, today)).toBe(true);
+      expect(canRecordOnAppointment(desk, { status, date: '2026-10-02T00:00:00.000Z' }, today)).toBe(false);
+    }
+    expect(canRecordOnAppointment(desk, { status: 'in_progress', date: '2026-09-30T00:00:00.000Z' }, today)).toBe(true);
+    for (const status of ['completed', 'cancelled', 'no_show']) {
+      expect(canRecordOnAppointment(desk, { status, date: `${today}T00:00:00.000Z` }, today)).toBe(false);
+    }
+    expect(canRecordOnAppointment(can('appointments:read', 'encounters:read'), { status: 'checked_in', date: today }, today)).toBe(false);
+  });
+
+  it('records in an in-progress visit with encounters:read and record_intake', () => {
+    const clinician = can('encounters:read', 'encounters:record_intake');
+    expect(canRecordInVisit(clinician, { status: 'in_progress' })).toBe(true);
+    expect(canRecordInVisit(clinician, { status: 'completed' })).toBe(false);
+    expect(canRecordInVisit(clinician, { status: 'cancelled' })).toBe(false);
+    expect(canRecordInVisit(can('encounters:read'), { status: 'in_progress' })).toBe(false);
+    expect(canRecordInVisit(can('encounters:record_intake'), { status: 'in_progress' })).toBe(false);
   });
 });
 
