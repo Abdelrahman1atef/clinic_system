@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { ExternalLink } from 'lucide-react';
 import { intakeApi, type GlucoseTiming, type Intake, type IntakeInput } from '../../api/intake';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Input, Modal, SegmentedControl, Textarea, useToast } from '../ui';
 import {
   GLUCOSE_TIMINGS, INTAKE_FIELDS, INTAKE_FIELD_NAMES, MAX_INTAKE_NOTES, bmi, formatIntakeNumber, isEmptyIntake, isValidIntakeValue, parseNumber,
@@ -38,6 +41,7 @@ export function IntakeDialog({ open, onClose, target, patient, initial, onSaved 
   const { t } = useTranslation();
   const toast = useToast();
   const form = useFieldErrors();
+  const { can } = usePermissions();
   const systolicRef = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState<Typed>(() => typedOf(initial));
   const [timing, setTiming] = useState<GlucoseTiming>(initial?.glucose_timing ?? 'random');
@@ -158,8 +162,23 @@ export function IntakeDialog({ open, onClose, target, patient, initial, onSaved 
         </>
       }
     >
-      <form id="intake-form" onSubmit={submit} onKeyDown={onKeyDown} className="space-y-ds-4" noValidate>
+      <div className="mb-ds-4 flex flex-wrap items-center justify-between gap-ds-2">
         <p className="text-md font-semibold text-text">{patient.name}</p>
+        {/* FR-013: allergies, chronic conditions and medications stay in the patient file — a new tab keeps what was typed here. */}
+        {can('patients', 'read') && (
+          <Link
+            to={`/patients/${patient.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-ds-1 text-sm text-primary underline-offset-2 hover:underline"
+          >
+            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            {t('intake.patient_file')}
+          </Link>
+        )}
+      </div>
+
+      <form id="intake-form" onSubmit={submit} onKeyDown={onKeyDown} className="space-y-ds-4" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
         {emptyError && <Alert variant="error">{t('intake.empty')}</Alert>}
 

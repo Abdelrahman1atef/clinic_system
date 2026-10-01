@@ -333,7 +333,7 @@ and see it as booked.
 
 ## Phase 6: User Story 4 — Allergies and chronic conditions one click from the desk (Priority: P3)
 
-- [ ] T026 [US4] Patient file link in `IntakeDialog` [FR-013, contracts/ui.md §1]:
+- [X] T026 [US4] Patient file link in `IntakeDialog` [FR-013, contracts/ui.md §1]:
   - test first in `IntakeDialog.test.tsx`: the link shows with `patients:read`, points to `/patients/:id`, opens
     in a new tab, and is absent without the right;
   - implement it.

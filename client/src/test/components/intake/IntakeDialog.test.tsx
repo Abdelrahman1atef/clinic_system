@@ -214,6 +214,28 @@ describe('<IntakeDialog>', () => {
     );
   });
 
+  // ---- 020 US4 (FR-013): allergies and chronic conditions one click from the desk --------------------------
+  it('links to the patient file in a new tab, so the typed values stay in the dialog', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await user.type(field('Pulse'), '72');
+    const link = screen.getByRole('link', { name: 'Patient file (allergies, chronic conditions, medications)' });
+    expect(link).toHaveAttribute('href', '/patients/p1');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    // The link sits inside the dialog and does not submit or reset the form.
+    expect(link.closest('dialog')).not.toBeNull();
+    expect(link.closest('form')).toBeNull();
+    expect(field('Pulse')).toHaveValue('72');
+    expect(intakeApi.saveForAppointment).not.toHaveBeenCalled();
+  });
+
+  it('shows no patient file link without patients:read', async () => {
+    renderDialog({}, { ...desk, permissions: desk.permissions.filter((p) => p !== 'patients:read') });
+    await screen.findByRole('dialog', { name: 'Record intake' });
+    expect(screen.queryByRole('link', { name: /Patient file/ })).toBeNull();
+  });
+
   it('renders in Arabic', async () => {
     await switchLanguage('ar');
     renderDialog();
