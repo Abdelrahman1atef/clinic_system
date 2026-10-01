@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.16 (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is reserved for feature 020, front-desk intake, not yet applied): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 17–19 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 20–21; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.17 (1.17 — 2026-10-01, feature 022 (billing and payments): §12 *Billing Amendment* — Service `status` enum, `line_kind`, `vat_exempt`; billing settings (VAT rate, citizen exemption, default consultation and follow-up fees, payment terms) and per-provider fees; invoice coverage snapshot, patient and insurer shares, tax per share; `CreditNote`, `InsurerPayment`, `InsurerPaymentAllocation`; refunds as linked rows; rules 12–26 (automatic draft on encounter completion, consultation line by visit category, shares and tax, expired card as cash, numbering, payments, cancel, credit notes, plan invoices, insurer receivables, overdue, patient balance, cash summary, provider income, bilingual PDFs) and endpoints; §18 invoice transitions; §19 indexes; §20 billing notes; §21 billing edge cases 7–13) (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is reserved for feature 020, front-desk intake, not yet applied): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 17–19 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 20–21; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -2207,6 +2207,110 @@ GET    /api/v1/patients/:id/balance                   # Patient financial summar
 GET    /api/v1/patients/:id/outstanding                # Outstanding invoices
 ```
 
+### Billing Amendment (*v1.17*, feature 022)
+
+Builds on v1.16 (visit category §9 rule 20, `PatientCoverage` §7 rule 13, the hub and dashboard places §7–§8).
+
+**Field changes**
+
+| Entity | Change |
+|---|---|
+| Service | `is_active` is replaced by `status` (enum `active` / `inactive`); `default_price` is the stored price; + `line_kind` (enum `procedure` / `medication` / `other`, default `procedure`), `vat_exempt` (Boolean, default false); `code` unique per organisation when set; + `updated_at` |
+| ServiceCategory | + `created_at`, `updated_at`; services may have no category |
+| Organization | + `vat_rate` (Decimal 0–100, default 15), `vat_exempt_citizens` (Boolean, default true), `default_new_consultation_fee` (Decimal, default 0), `default_follow_up_fee` (Decimal, default 0), `payment_terms_days` (SmallInt 0–365, default 0 = due on issue) — the **billing settings** (rule 12) |
+| User | + `new_consultation_fee`, `follow_up_fee` (Decimal, optional; providers only) |
+| Invoice | + `issued_at`, `issued_by`, `cancelled_at`, `cancelled_by`, `cancellation_reason`; coverage snapshot `file_type`, `insurance_company_id`, `discount_pct`, `copay_pct`, `medication_copay_pct`, `coverage_expired` (Boolean); `vat_rate`, `vat_exempt_reason` (enum `none` / `citizen`); `patient_total`, `insurer_total`, `patient_paid`, `insurer_paid`, `credit_patient`, `credit_insurer`, `patient_balance`, `insurer_balance` (all computed and stored, rule 15); unique non-cancelled invoice per `encounter_id` |
+| InvoiceItem | + `line_kind` (enum `consultation` / `procedure` / `medication` / `other`), `planned_procedure_id` (FK, opt.), `vat_exempt`, `patient_share`, `insurer_share`, `patient_tax`, `insurer_tax`; `quantity` ≥ 1; `discount` ≤ `unit_price × quantity` |
+| Payment | + `kind` (enum `payment` / `refund`, default `payment`), `refund_of_payment_id` (FK → Payment, refunds only); `amount` is always positive; `status` stays `completed` (refunds are their own rows, rule 18) |
+
+**New entities**
+
+- **CreditNote**: `id`, `invoice_id`, `credit_number` (`CN-YYYY-00001`, yearly per organisation), `reason` (required),
+  `procedure_id` (opt.), `patient_amount`, `insurer_amount`, `patient_tax`, `insurer_tax`, `created_by`, timestamps.
+- **InsurerPayment**: `id`, `branch_id`, `insurance_company_id`, `payment_number` (`IP-00001` per organisation),
+  `amount` (> 0), `payment_date`, `method` (`bank_transfer` / `cheque` / `other`), `reference_number`, `notes`,
+  `received_by`, timestamps.
+- **InsurerPaymentAllocation**: `id`, `insurer_payment_id`, `invoice_id`, `amount` (> 0), timestamps; the allocations
+  of one payment sum to at most its amount.
+
+**Rules (v1.17)**
+
+12. **Billing settings** (`GET`/`PUT /billing-settings`, Services Write — Owner and Admin): the Organization fields
+    above and each provider's fees (`PUT /users/:id/fees`). Changes apply to drafts prepared afterwards, never to
+    issued invoices, and are audited.
+13. **Automatic draft**: completing an encounter (§9 rule 4) creates its draft invoice in the same transaction,
+    unless a non-cancelled invoice exists for it; failure to prepare the draft never blocks completion (the error is
+    logged and `POST /encounters/:id/invoice` stays available). Re-completing a reopened encounter refreshes the lines
+    of its draft; an issued invoice is left alone. Encounters completed before v1.17 are invoiced on demand.
+14. **Lines from an encounter**: one `consultation` line when the fee is > 0 — `new_consultation` encounters use the
+    provider's `new_consultation_fee` else the organisation default; `follow_up` encounters use the provider's
+    `follow_up_fee` else `default_follow_up_fee` (0 by default, so no line) — plus one `procedure` (or the service's
+    `line_kind`) line per completed procedure with its `unit_price`, `quantity`, `discount`, `tooth_number`,
+    `service_id` and `procedure_id`. Procedures already on another non-cancelled invoice, directly or through a
+    plan invoice of their planned item, are left out.
+15. **Shares and tax**, per line, amounts rounded to 2 decimals: net = `unit_price × quantity − discount`; coverage
+    (snapshot taken when the draft is prepared, rule 16): `cash` → patient 100 %; `discount` → net × (1 −
+    `discount_pct`), patient 100 %; `insurance` → patient = net × `copay_pct` (`medication_copay_pct` for medication
+    lines), insurer = net − patient (the rounding cent goes to the patient). Tax per share = share × `vat_rate`,
+    0 when the line is VAT-exempt or the invoice is citizen-exempt (`vat_exempt_citizens` and the patient's
+    `nationality` equals the branch country; a patient without nationality is taxed and the draft warns). Invoice
+    totals: `patient_total` = Σ patient shares + patient tax; `insurer_total` likewise; `total` = both;
+    `patient_balance` = `patient_total` − `patient_paid` − `credit_patient`; `insurer_balance` likewise. The
+    invoice-level discount of v1.0 applies to the patient share only.
+16. **Coverage snapshot**: the coverage current on the encounter's day (the invoice date for manual invoices) is
+    copied onto the invoice when the draft is prepared and refreshed only while it is a draft. An insurance coverage
+    whose `card_expiry` is before that day is applied as `cash` with `coverage_expired` = true and a warning.
+17. **Issue and numbering**: issuing a draft assigns `INV-YYYY-00001` (yearly per organisation, no gaps, under a
+    lock), sets `issued_at/by` and `due_date` = issue date + `payment_terms_days`; lines are then frozen. A
+    zero-total invoice is issued directly as `paid` (§21 Billing #3).
+18. **Payments and refunds**: payments (Payments Create) go to `issued`, `partially_paid` or `overdue` invoices, never
+    above `patient_balance`; methods `cash` / `card` / `bank_transfer` / `other` (`insurance` is recorded through
+    insurer payments). Each gets `PAY-00001` (per organisation). A refund (Payments Refund) is a `refund` row linked to
+    one payment, with a reason, never above that payment's amount minus earlier refunds; `patient_paid` = payments −
+    refunds. Status after any payment, refund or credit: `patient_balance` = 0 and `insurer_balance` = 0 → `paid`
+    (or `refunded` when every payment was refunded and the balance was cleared by credit notes); some patient money
+    paid → `partially_paid`; none → `issued`, or `overdue` past `due_date`.
+19. **Cancel**: drafts, and issued invoices without payments, can be cancelled with a reason (Invoices Update); an
+    invoice with payments cannot (refund first). Cancelled invoices keep their number.
+20. **Credit notes** (Invoices Update): against an issued, partially paid, paid or overdue invoice, for a cancelled
+    procedure (its line's shares and tax) or a stated amount; never above what remains of each share; reduces the
+    balances; `CN-YYYY-00001`. Cancelling a procedure that is on an issued invoice prompts for a credit note
+    (§21 Billing #5).
+21. **Plan invoices**: from an accepted, in-progress or completed plan (Invoices Create) — whole plan, one phase or
+    chosen items — at the accepted `final_price` of each planned procedure (`planned_procedure_id` on the line);
+    items on another non-cancelled invoice are left out. The plan shows billed, paid and remaining amounts.
+22. **Insurer receivables**: per insurance company, the issued invoices with `insurer_balance` > 0 and their age;
+    insurer payments (Invoices Update) are allocated to those invoices, never above each `insurer_balance`.
+23. **Overdue**: an invoice past `due_date` with a balance is `overdue`; applied when invoices are read or listed
+    and by a daily job.
+24. **Patient balance** (`GET /patients/:id/balance`, Invoices Read; doctors summary only): billed (Σ `patient_total`
+    of issued invoices), paid, credits, outstanding (Σ `patient_balance`), insurer pending (Σ `insurer_balance`).
+    Shown in the hub header, the pre-visit patient card, the hub Overview and a *Billing* tab; booking a patient with
+    an outstanding balance warns (§21 Patient #2).
+25. **Summaries**: daily cash summary (`GET /billing/cash-summary`, Payments Read) by method and receiver for a day
+    and branch; provider income (`GET /billing/provider-income`, Invoices Read — doctors only their own) billed by
+    issue date and collected by payment date, by day and by service, for encounters of that provider.
+26. **Documents**: invoices, receipts, credit notes and statements print as bilingual PDFs through §10 X5's report
+    pipeline (audited as `print`).
+
+**Endpoints (v1.17)**
+
+```
+GET    /api/v1/billing-settings                          # rule 12 (Services Read)
+PUT    /api/v1/billing-settings                          # rule 12 (Services Write)
+PUT    /api/v1/users/:id/fees                            # provider fees (Services Write)
+PUT    /api/v1/service-categories/:id                    # edit a category (Services Write)
+POST   /api/v1/encounters/:id/invoice                    # draft from an encounter, or the existing invoice (rule 13–14)
+POST   /api/v1/treatment-plans/:id/invoices              # draft from a plan (rule 21)
+POST   /api/v1/invoices/:id/credit-notes                 # rule 20
+GET    /api/v1/invoices/:id/credit-notes
+GET    /api/v1/insurance-companies/:id/receivables       # rule 22 (Invoices Read)
+POST   /api/v1/insurer-payments                          # rule 22 (Invoices Update) with allocations
+GET    /api/v1/insurer-payments
+GET    /api/v1/billing/cash-summary                      # rule 25 (Payments Read)
+GET    /api/v1/billing/provider-income                   # rule 25
+```
+
 ---
 
 ## 13. Module 9 — Communication Center
@@ -2697,6 +2801,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 |                | *v1.3*: Scheduled -> Planned; Completed -> Scheduled/Planned, or -> Cancelled in a closed plan (correction only, §11 rule 15) |
 | Invoice        | Draft -> Issued -> Partially Paid -> Paid                    |
 |                | Draft/Issued -> Cancelled; Issued -> Overdue                  |
+|                | *v1.17*: Overdue -> Partially Paid / Paid; Paid -> Partially Paid / Issued / Overdue after a refund; Paid -> Refunded (all money refunded, balance credited); Draft -> Paid when the total is 0 (§12 rules 17–18) |
 | Message        | Queued -> Sent -> Delivered -> Read; Queued -> Failed          |
 | Waitlist       | Waiting -> Contacted -> Booked -> (Expired)                   |
 
@@ -2747,6 +2852,15 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | perio_exams     | (encounter_id)                                 | B-Tree (*v1.12*) |
 | perio_tooth_readings | (perio_exam_id, tooth_number)             | Unique (*v1.12*) |
 | perio_sites     | (tooth_reading_id, site)                       | Unique (*v1.12*) |
+| invoices        | (encounter_id) where status <> cancelled        | Unique (*v1.17*) |
+| invoices        | (treatment_plan_id)                            | B-Tree (*v1.17*) |
+| invoices        | (insurance_company_id, status)                 | B-Tree (*v1.17*) |
+| invoices        | (organization, year, invoice_number)            | Unique (*v1.17*) |
+| invoice_items   | (procedure_id), (planned_procedure_id)         | B-Tree (*v1.17*) |
+| payments        | (patient_id, payment_date)                     | B-Tree (*v1.17*) |
+| credit_notes    | (invoice_id)                                   | B-Tree (*v1.17*) |
+| insurer_payment_allocations | (invoice_id)                       | B-Tree (*v1.17*) |
+| services        | (organization via branch, code)                 | Unique where set (*v1.17*) |
 | perio_assessments | (perio_exam_id)                              | Unique (*v1.16*) |
 | perio_assessments | (branch_id, next_recall_date)                | B-Tree (*v1.16*) |
 | perio_assessments | (patient_id, created_at)                     | B-Tree (*v1.16*) |
@@ -2851,6 +2965,12 @@ migrations/
 - (b) = Limited view (summary only, not detailed financial data)
 - (c) = Financial reports only
 - (d) = *v1.10*: in-progress encounters of the user's branch, symptoms and signs only (§9 rule 14)
+- *v1.17* (billing): billing settings and provider fees need Services Write (Owner, Admin); drafts from encounters
+  and plans need Invoices Create; issuing, cancelling, credit notes and insurer payments need Invoices Update;
+  payments need Payments Create and refunds Payments Refund; receivables need Invoices Read; the cash summary needs
+  Payments Read; provider income needs Invoices Read — doctors (b) only their own encounters, summary figures; the
+  patient balance needs Invoices Read (doctors summary only). The automatic draft on completion is created by the
+  system for the completing provider (no Invoices grant needed).
 - *v1.16* (clinic workspace): coverage is read with Patients Read and recorded with Patients Update; patient photos
   need Patients Update (upload) / Read (view); staff numbers, default rooms and photos need Users Write (a user may
   upload their own photo); the logo and the follow-up window need Organization Write; the dashboard statistics,
@@ -3052,6 +3172,13 @@ migrations/
 | 4 | Discount > item price | Block (discount cannot exceed item total) |
 | 5 | Invoice issued, then procedure cancelled | Create credit note or adjust invoice (if draft) |
 | 6 | Multiple invoices for same treatment plan | Allowed (e.g., per-phase invoicing) |
+| 7 | *v1.17*: Same encounter invoiced twice (concurrent) | One invoice; the second request gets the existing one |
+| 8 | *v1.17*: Expired insurance card on the visit day | Billed as cash with a warning |
+| 9 | *v1.17*: Patient without nationality, citizen exemption on | VAT charged; the draft warns |
+| 10 | *v1.17*: Insurer allocation above the invoice's insurer balance | Refused |
+| 11 | *v1.17*: Cancel an invoice with payments | Refused; refund first |
+| 12 | *v1.17*: Planned item invoiced through the plan, then performed in a visit | Not charged again on the visit invoice |
+| 13 | *v1.17*: Fees changed after a draft was prepared | The draft keeps its prices until it is refreshed; issued invoices never change |
 
 ### Communication
 
