@@ -64,14 +64,16 @@ dialog (master at `8e1eb02`) supplied the gaps listed under *Problems today*.
 "Follow-up scheduling" (extensions), "Periodontal charting" (extension); Phase 6 "UI/UX polish" (partial). A line is
 added to `phases.md` when this feature is planned.
 
-**MVP spec amendment (v1.16, to be applied to `docs/mvp-specification-v1.md` before planning — constitution I)**:
+**MVP spec amendment (v1.16, applied before planning — commits `e1260f4`, `3c5a027`, `3c3388d`, `03378aa`; constitution I)**:
 - §7: the patient hub layout, the per-tooth history, the clinical snapshot.
 - §8 / §18: the appointment ↔ visit link, the Today board, two appointment rules (cancelled visit, open visit) and
   the doctor's walk-in appointment.
 - §9: visit page rules, findings laterality, chart-derived suggestions.
 - §10: the new tooth condition detail, materials, procedure kinds, tooth states, mobility, orthodontic markers;
   the periodontal additions and their rules; staging, grading and recall; microbiology; calibration.
-- §6 rule 9, §16, §19, §20, §21 and §23 (what stays out).
+- Part F: §5 logo upload and follow-up window, §6 staff details and alerts, §7 photo, nationality, insurance
+  companies, coverage and search, §8 dashboard and booking type, §9 visit category and closed cases.
+- §6 rule 9, §15 note, §16, §19, §20, §21 and §23 (what stays out).
 
 **Builds on**: 016 (chart styles, *Pick on chart*), 017 (findings and the clinical catalogue), 018 (guided visit),
 019 (periodontal charting) and 020 (front-desk intake: the visit intake and the receptionist's follow-up list).
