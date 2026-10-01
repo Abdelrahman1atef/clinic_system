@@ -51,11 +51,11 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T003 [P] Kit tests `client/src/test/ui/Tabs.test.tsx`: roles `tablist/tab/tabpanel`, roving tabindex, ←/→
+- [X] T003 [P] Kit tests `client/src/test/ui/Tabs.test.tsx`: roles `tablist/tab/tabpanel`, roving tabindex, ←/→
   mirrored under `dir="rtl"`, Home/End, `aria-controls`, count badge, disabled tab skipped.
-- [ ] T004 [P] Kit tests `client/src/test/ui/Popover.test.tsx`: anchored open, Escape and outside click close, opens
+- [X] T004 [P] Kit tests `client/src/test/ui/Popover.test.tsx`: anchored open, Escape and outside click close, opens
   in the top layer above an open `Modal` (`topLayer.ts`), logical placement in RTL.
-- [ ] T005 [P] Kit test `client/src/test/ui/Modal.sheet.test.tsx`: `variant="sheet"` end-aligned, full height,
+- [X] T005 [P] Kit test `client/src/test/ui/Modal.sheet.test.tsx`: `variant="sheet"` end-aligned, full height,
   focus returns to the opener.
 - [ ] T006 [P] Preference typing tests `server/tests/modules/user-preferences-021.test.ts`: accepts and rejects per
   data-model *Preferences* — `perio_probing_order` "standard | bern | right_to_left | custom",
@@ -68,10 +68,10 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Implementation
 
-- [ ] T008 [P] `client/src/components/ui/Tabs.tsx` + export in `index.ts` + gallery entry in
+- [X] T008 [P] `client/src/components/ui/Tabs.tsx` + export in `index.ts` + gallery entry in
   `client/src/pages/dev/Gallery.tsx` [R3, ui §1].
-- [ ] T009 [P] `client/src/components/ui/Popover.tsx` (top-layer aware via `topLayer.ts`) + index + gallery [R17].
-- [ ] T010 [P] `Modal` `variant="sheet"` in `client/src/components/ui/Modal.tsx` + gallery [ui §3].
+- [X] T009 [P] `client/src/components/ui/Popover.tsx` (top-layer aware via `topLayer.ts`) + index + gallery [R17].
+- [X] T010 [P] `Modal` `variant="sheet"` in `client/src/components/ui/Modal.tsx` + gallery [ui §3].
 - [ ] T011 Preference typing: extend `server/src/modules/user/user.constants.ts` (`PREFERENCE_VALUES` → typed
   descriptors) and `user.validator.ts:54` `validatePreferences` for enum, boolean, subset and the custom-order
   object; extend `client/src/preferences/store.ts` types and defaults (data-model *Preferences*) [R30].

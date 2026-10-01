@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 import { cn } from './cn';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
@@ -8,6 +8,8 @@ interface BaseProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
   isLoading?: boolean;
+  /** The button element, e.g. as the anchor of a `Popover` (021). */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /** Icon-only buttons have no visible text, so an accessible name is mandatory. */

@@ -34,7 +34,7 @@ describe('component gallery coverage (FR-011, SC-002)', () => {
       </ToastProvider>,
       { route: '/dev/gallery', path: '/dev/gallery' }
     );
-    const sectionNames = COMPONENTS.filter((c) => !['TableHead', 'TableBody', 'TableRow', 'TableHeaderCell', 'TableCell', 'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBarItem', 'TimelineItem', 'DetailRow', 'StatsGrid', 'ToastProvider', 'useToast'].includes(c));
+    const sectionNames = COMPONENTS.filter((c) => !['TableHead', 'TableBody', 'TableRow', 'TableHeaderCell', 'TableCell', 'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBarItem', 'TimelineItem', 'DetailRow', 'StatsGrid', 'ToastProvider', 'useToast', 'TabPanel'].includes(c));
     for (const name of sectionNames) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
     }
