@@ -131,6 +131,8 @@ const ROUTES: GuardedRoute[] = [
   // role that reads appointments holds record_intake (the custom-role case is in tests/intake/appointment-intake.test.ts).
   { method: 'get', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/intake`, permission: 'appointments:read' },
   { method: 'put', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/intake`, permission: ['appointments:read', 'encounters:record_intake'], body: () => ({ pulse: 72 }) },
+  { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/intake`, permission: 'encounters:read' },
+  { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/intake`, permission: ['encounters:read', 'encounters:record_intake'], body: () => ({ pulse: 72 }) },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));

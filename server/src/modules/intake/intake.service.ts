@@ -3,8 +3,9 @@ import { INTAKE_FIELD_NAMES, bmi, isEmptyIntake, type GlucoseTiming, type Intake
 import { nowInZone } from '../../shared/time';
 import * as appointmentService from '../appointment/appointment.service';
 import * as auditService from '../audit/audit.service';
+import * as encounterService from '../encounter/encounter.service';
 import * as repo from './intake.repository';
-import { INTAKE_ENTITY_TYPE, canSaveOnAppointment } from './intake.constants';
+import { INTAKE_ENTITY_TYPE, canSaveInVisit, canSaveOnAppointment } from './intake.constants';
 
 /**
  * Spec §9 `VisitIntake` (v1.15, rules 17–18) — the vital signs and body measures recorded on the appointment or in
@@ -223,6 +224,61 @@ export const saveForAppointment = async (
   return persist(
     { branch_id: appointment.branch_id, patient_id: appointment.patient_id, appointment_id: appointment.id, encounter_id: null },
     () => repo.findByAppointment(appointment.id),
+    data,
+    actor,
+    meta
+  );
+};
+
+// ---- visit routes -------------------------------------------------------------------------------------------
+
+/** What locates a visit's row (research R2). */
+type VisitRef = { id: string; appointment_id: string | null };
+
+/** A visit with an appointment reads and writes the appointment's row; a visit without one has its own. */
+const findForEncounter = (encounter: VisitRef) =>
+  encounter.appointment_id ? repo.findByAppointment(encounter.appointment_id) : repo.findByEncounter(encounter.id);
+
+/**
+ * The intake of a visit, or `null` — resolved at read time (research R2), so a visit started from an appointment
+ * shows that appointment's intake with nothing written in between. No access check: callers check (research R11).
+ */
+export const forEncounter = async (encounter: VisitRef): Promise<Intake | null> => {
+  const row = await findForEncounter(encounter);
+  return row ? toIntake(row) : null;
+};
+
+/**
+ * Research R4: how the caller reaches visits. `widen` — their Encounters Read is own-records-only while their
+ * *Record intake* is unrestricted (the Assistant): they also reach the in-progress visits of their branch.
+ */
+export interface VisitAccess {
+  scope: Scope;
+  widen: boolean;
+}
+
+/** GET /encounters/:id/intake — the audit middleware records it as a sensitive read of the visit (research R6). */
+export const getForEncounter = async (encounterId: string, actor: Actor, access: VisitAccess): Promise<Intake | null> =>
+  forEncounter(await encounterService.getEncounter(encounterId, actor, access.scope, access.widen));
+
+/** PUT /encounters/:id/intake — record or replace on an in-progress visit; the row is stamped with the visit. */
+export const saveForEncounter = async (
+  encounterId: string,
+  body: Record<string, unknown>,
+  actor: Actor,
+  access: VisitAccess,
+  meta: RequestMeta = NO_META
+): Promise<SaveResult> => {
+  const encounter = await encounterService.getEncounter(encounterId, actor, access.scope, access.widen);
+  const data = dataOf(body);
+  if (isEmptyIntake(data)) throw badRequest('errors.intake_empty');
+
+  if (!canSaveInVisit(encounter)) throw conflict('errors.intake_not_editable');
+  await assertActivePatient(encounter.patient_id);
+
+  return persist(
+    { branch_id: encounter.branch_id, patient_id: encounter.patient_id, appointment_id: encounter.appointment_id, encounter_id: encounter.id },
+    () => findForEncounter(encounter),
     data,
     actor,
     meta

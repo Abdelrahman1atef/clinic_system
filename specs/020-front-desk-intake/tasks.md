@@ -229,7 +229,7 @@ open a visit without one and add it.
 
 ### Tests for User Story 2 (write first)
 
-- [ ] T016 [P] [US2] `server/tests/intake/encounter-intake.test.ts` [FR-004, FR-006, FR-007, FR-008, FR-020,
+- [X] T016 [P] [US2] `server/tests/intake/encounter-intake.test.ts` [FR-004, FR-006, FR-007, FR-008, FR-020,
   §9 r17–r18, R2, R4]:
   - a visit started from an appointment with an intake returns that intake on GET with no write in between;
   - a save from that visit changes the same row (one row), sets `encounter_id`, and the appointment route returns
@@ -254,7 +254,7 @@ open a visit without one and add it.
 
 ### Implementation for User Story 2
 
-- [ ] T018 [US2] Server visit routes [R2–R4, contracts/endpoints.md]:
+- [X] T018 [US2] Server visit routes [R2–R4, contracts/endpoints.md]:
   - service: `forEncounter(encounter)` (R2 resolution), `getForEncounter(id, actor, access)`,
     `saveForEncounter(id, body, actor, access)`; the visit is loaded through `encounterService.getEncounter` with
     `widen` built from `record_intake` (R4);

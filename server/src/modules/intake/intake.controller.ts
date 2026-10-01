@@ -3,6 +3,7 @@ import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
 import { createdResponse, successResponse } from '../../utils/response';
 import { pick } from '../../shared/validation';
+import * as permissionService from '../permission/permission.service';
 import * as service from './intake.service';
 import { INTAKE_BODY_FIELDS } from './intake.constants';
 
@@ -30,3 +31,21 @@ export const getForAppointment = async (req: Request, res: Response) =>
 
 export const saveForAppointment = async (req: Request, res: Response) =>
   saved(res, await service.saveForAppointment(req.params.appointmentId as string, bodyOf(req), actorOf(req), scopeOf(req), requestMeta(req)));
+
+/**
+ * 020 research R4, built like the encounter controller's `findingAccessOf`: a caller whose Encounters Read is
+ * own-records-only and who holds *Record intake* with scope `all` (the Assistant) also reaches the in-progress
+ * visits of their branch.
+ */
+const visitAccessOf = async (req: Request): Promise<service.VisitAccess> => {
+  const held = (await permissionService.effectivePermissions(currentUser(req).id)) ?? [];
+  const grant = (action: string) => held.find((p) => p.resource === 'encounters' && p.action === action)?.scope;
+  const own = grant('read') === 'own' || grant('read') === undefined;
+  return { scope: own ? 'own' : 'all', widen: own && grant('record_intake') === 'all' };
+};
+
+export const getForEncounter = async (req: Request, res: Response) =>
+  successResponse(res, await service.getForEncounter(req.params.encounterId as string, actorOf(req), await visitAccessOf(req)));
+
+export const saveForEncounter = async (req: Request, res: Response) =>
+  saved(res, await service.saveForEncounter(req.params.encounterId as string, bodyOf(req), actorOf(req), await visitAccessOf(req), requestMeta(req)));

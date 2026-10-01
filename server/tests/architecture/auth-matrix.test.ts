@@ -135,6 +135,9 @@ const CONTRACT: Route[] = [
   // 020 — MVP v1.15 §9: the visit intake on the appointment.
   { method: 'get', path: '/api/v1/appointments/:appointmentId/intake' },
   { method: 'put', path: '/api/v1/appointments/:appointmentId/intake' },
+  // … and inside the visit.
+  { method: 'get', path: '/api/v1/encounters/:encounterId/intake' },
+  { method: 'put', path: '/api/v1/encounters/:encounterId/intake' },
 ];
 
 // Express 5 keeps mount paths inside matcher closures, so recover the prefixes
