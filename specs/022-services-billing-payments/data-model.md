@@ -1,0 +1,91 @@
+# Data Model: Billing and Payments (022)
+
+Source: MVP **v1.17** §12 *Billing Amendment*. One migration `<ts>_billing`. All money `DECIMAL(12,2)`; percentages
+`DECIMAL(5,2)` 0–100. Every table: UUID PK, `created_at`, `updated_at`, organisation/branch scoping.
+
+## Enums
+
+| Enum | Values |
+|---|---|
+| `ServiceStatus` (NEW) | `active, inactive` (replaces free-text `services.status`; data step: `'active'` → active, else inactive) |
+| `LineKind` (NEW) | `consultation, procedure, medication, other` (services use `procedure, medication, other`) |
+| `InvoiceStatus` (NEW) | `draft, issued, partially_paid, paid, overdue, cancelled, refunded` |
+| `DiscountType` (NEW) | `fixed, percentage` |
+| `PaymentMethod` (NEW) | `cash, card, bank_transfer, other` |
+| `PaymentKind` (NEW) | `payment, refund` |
+| `VatExemptReason` (NEW) | `none, citizen` |
+| `InsurerPaymentMethod` (NEW) | `bank_transfer, cheque, other` |
+
+## Changed tables
+
+| Table | Change |
+|---|---|
+| `services` | rename `price` → `default_price DECIMAL(12,2)`; `status` → `ServiceStatus`; + `organization_id` (denormalised from branch, for code uniqueness), `category_id NULL FK`, `code VARCHAR(30) NULL` (partial UNIQUE `(organization_id, code)`), `name_ar VARCHAR(255) NULL`, `description TEXT NULL`, `specialty VARCHAR(50) NULL`, `line_kind LineKind DEFAULT procedure`, `vat_exempt BOOLEAN DEFAULT false`, `updated_at` |
+| `organizations` | + `vat_rate DECIMAL(5,2) DEFAULT 15`, `vat_exempt_citizens BOOLEAN DEFAULT true`, `default_new_consultation_fee DECIMAL(12,2) DEFAULT 0`, `default_follow_up_fee DECIMAL(12,2) DEFAULT 0`, `payment_terms_days SMALLINT DEFAULT 0 CHECK 0–365` |
+| `users` | + `new_consultation_fee DECIMAL(12,2) NULL`, `follow_up_fee DECIMAL(12,2) NULL` (providers only — service check) |
+
+## New tables
+
+### `service_categories`
+`organization_id`, `name VARCHAR(100)`, `name_ar VARCHAR(100) NULL`, `sort_order INT DEFAULT 0`; UNIQUE
+`(organization_id, name)`.
+
+### `invoices`
+| Column | Notes |
+|---|---|
+| `branch_id`, `patient_id` | FK |
+| `encounter_id` | NULL FK; partial UNIQUE `(encounter_id) WHERE status <> 'cancelled'` |
+| `treatment_plan_id` | NULL FK; index |
+| `invoice_number` | `VARCHAR(20) NULL` until issued; UNIQUE `(organization_id, invoice_number)` (organisation denormalised) |
+| `invoice_date`, `due_date` | DATE |
+| `status` | `InvoiceStatus` DEFAULT draft |
+| coverage snapshot | `file_type FileType`, `insurance_company_id NULL`, `discount_pct`, `copay_pct`, `medication_copay_pct` NULL, `coverage_expired BOOLEAN` |
+| tax | `vat_rate DECIMAL(5,2)`, `vat_exempt_reason VatExemptReason` |
+| invoice discount | `discount_amount DECIMAL DEFAULT 0`, `discount_type DiscountType NULL` (patient share only) |
+| totals (stored, recomputed) | `subtotal`, `tax_amount`, `total`, `patient_total`, `insurer_total`, `patient_paid`, `insurer_paid`, `credit_patient`, `credit_insurer`, `patient_balance`, `insurer_balance`, `paid_amount` (= patient_paid, v1.0 name), `balance` (= patient_balance) |
+| lifecycle | `issued_at/by`, `cancelled_at/by`, `cancellation_reason`, `notes`, `created_by` |
+Indexes: `(patient_id, status)`, `(branch_id, invoice_date)`, `(insurance_company_id, status)`, `(treatment_plan_id)`.
+
+### `invoice_items`
+`invoice_id`, `service_id NULL`, `procedure_id NULL` (index), `planned_procedure_id NULL` (index), `line_kind`,
+`description VARCHAR(255)`, `quantity INT CHECK ≥ 1`, `unit_price`, `discount` (CHECK ≤ unit_price × quantity),
+`total` (net), `tooth_number SMALLINT NULL`, `vat_exempt BOOLEAN`, `patient_share`, `insurer_share`, `patient_tax`,
+`insurer_tax`.
+
+### `payments`
+`invoice_id`, `patient_id`, `payment_number VARCHAR(20)` (UNIQUE per organisation), `kind PaymentKind`,
+`refund_of_payment_id NULL FK payments`, `amount DECIMAL CHECK > 0`, `payment_method PaymentMethod`, `payment_date`,
+`reference_number`, `notes`, `refund_reason` (refunds), `status` (`completed`), `received_by`. Index `(patient_id,
+payment_date)`, `(invoice_id)`.
+
+### `credit_notes`
+`invoice_id` (index), `credit_number` (UNIQUE per organisation), `reason TEXT`, `procedure_id NULL`,
+`patient_amount`, `insurer_amount`, `patient_tax`, `insurer_tax`, `created_by`.
+
+### `insurer_payments` / `insurer_payment_allocations`
+`insurer_payments`: `branch_id`, `insurance_company_id`, `payment_number` (UNIQUE per organisation), `amount > 0`,
+`payment_date`, `method InsurerPaymentMethod`, `reference_number`, `notes`, `received_by`.
+`insurer_payment_allocations`: `insurer_payment_id`, `invoice_id` (index), `amount > 0`; service check Σ ≤ payment
+amount and each ≤ the invoice's `insurer_balance`.
+
+## State machine (§18)
+
+| From | To (cause) |
+|---|---|
+| draft | issued (issue) · paid (issue with total 0) · cancelled (cancel) |
+| issued | partially_paid / paid (payment, credit) · overdue (due date passed) · cancelled (cancel, no payments) |
+| partially_paid | paid (payment, credit) · overdue (due date) · issued (refund of all money, balance > 0) |
+| overdue | partially_paid / paid (payment, credit) |
+| paid | partially_paid / issued / overdue (refund) · refunded (all money refunded and balance cleared by credit) |
+| cancelled, refunded | — |
+
+## Derived
+
+- Patient balance (§12 rule 24), provider income and cash summary (rule 25), receivables ageing (rule 22) — queries,
+  not tables.
+
+## Reference fixture
+
+`server/tests/fixtures/billing-reference.json` (+ client copy): cases with inputs (lines, coverage, VAT settings,
+nationality, branch country) and expected shares, taxes, totals, balances and statuses after payment/refund/credit
+sequences.

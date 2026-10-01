@@ -1,0 +1,41 @@
+# Quickstart: validating 022
+
+## Prerequisites
+
+- 021 implemented and merged (visit category, coverage, hub/dashboard places, report pipeline).
+- `docker compose up -d`; `cd server && npm run prisma:deploy && npm run seed`; both dev servers running.
+- Users: owner, admin, doctor A and B (fees set for A only), receptionist, accountant. Insurance company "X".
+- Patients: P1 cash (Saudi), P2 insurance X (co-pay 20 %, medication co-pay 30 %, valid card), P3 insurance with an
+  expired card, P4 discount 10 % (non-Saudi).
+
+## Automated checks
+
+```powershell
+cd server; npx jest --runInBand --forceExit; npm run lint; npm run build
+cd ../client; npm test; npm run lint; npm run build
+```
+
+Must include the `billing-reference.json` parity tests (server + client), every invoice transition and refusal,
+numbering under concurrency (20 parallel issues), §20 replay for every new route, §21 billing edge cases 1–13.
+
+## Manual walk (English, then Arabic)
+
+1. **Settings** — as admin set VAT 15 %, citizen exemption on, default new-consultation fee 150, follow-up fee 0;
+   doctor A fees 200 / 50. Receptionist cannot open the settings.
+2. **Services** — add a category and three services (one medication, one VAT-exempt); deactivate one; it disappears
+   from the procedure dialog.
+3. **Automatic draft** — doctor A completes a new-consultation visit for P1 with two procedures → *Next steps* shows
+   *Open invoice*; draft: consultation 200 + procedures, VAT 0 (Saudi, exemption on).
+4. **Follow-up** — doctor B (no fees) follow-up visit for P1: no consultation line (default 0); doctor A follow-up: 50.
+5. **Coverage** — P2 visit: shares 20 % / 80 %, medication line 30 %; P3: billed as cash with the expired warning;
+   P4: 10 % discount, VAT 15 %.
+6. **Issue and pay** — issue P1's invoice (INV-2026-00001), pay part then the rest from the dashboard *Done* card;
+   print receipts in both languages; overpayment refused.
+7. **Balance** — hub header, pre-visit card, Overview and *Billing* tab show the same figures; booking P1 while owing
+   warns.
+8. **Plan** — invoice phase 1 of an accepted plan; perform a phase-1 item in a visit → not charged again.
+9. **Refund / cancel / credit** — refund part of a payment (over-refund refused), cancel an unpaid invoice, cancel a
+   procedure on an issued invoice → credit note.
+10. **Insurer** — receivables for X show P2's insurer share; record a payment allocated to two invoices.
+11. **Overdue and cash** — set payment terms 1 day, issue, move the date → overdue; cash summary totals match.
+12. **My income** — doctor A sees own billed/collected; cannot open B; accountant can choose either.
