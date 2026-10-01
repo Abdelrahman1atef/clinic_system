@@ -280,28 +280,28 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T056 [P] [US4] `server/tests/cycle/follow-up-after-completion.test.ts`: `PUT /encounters/:id/follow-up` on
+- [X] T056 [P] [US4] `server/tests/cycle/follow-up-after-completion.test.ts`: `PUT /encounters/:id/follow-up` on
   in_progress and completed (doctor own scope; others' 403), cancelled → 409 `encounter.cancelled`, nothing else on
   the visit changes, audited.
-- [ ] T057 [P] [US4] `client/src/test/pages/Encounter.021.test.tsx`: strip stays in the sticky header with alerts,
+- [X] T057 [P] [US4] `client/src/test/pages/Encounter.021.test.tsx`: strip stays in the sticky header with alerts,
   intake and links; perio card lists linked and last exams; summary rows *None*; FollowUpCard actions after
   completion; booking carries notes; *Next steps* after completion survives reload (sessionStorage) and clears on
   leave; *Back* uses `from`.
-- [ ] T058 [P] [US4] `client/src/test/pages/{PerioExam,PerioCompare,TreatmentPlan}.strip.test.tsx`: strip with
+- [X] T058 [P] [US4] `client/src/test/pages/{PerioExam,PerioCompare,TreatmentPlan}.strip.test.tsx`: strip with
   alerts; *Back to patient* → `?tab=perio` / `?tab=plans`.
 
 ### Implementation
 
-- [ ] T059 [US4] `PUT /encounters/:id/follow-up` route/validator/service bypassing `assertEditable` for completed
+- [X] T059 [US4] `PUT /encounters/:id/follow-up` route/validator/service bypassing `assertEditable` for completed
   only (`encounter.service.ts:94`) + registry audit + auth matrix/§20 replay [R11].
-- [ ] T060 [US4] `components/patients/PatientStrip.tsx` and use in `Encounter.tsx` (inside the sticky header under
+- [X] T060 [US4] `components/patients/PatientStrip.tsx` and use in `Encounter.tsx` (inside the sticky header under
   `StepBar`), `PerioExam.tsx`, `PerioCompare.tsx`, `TreatmentPlan.tsx` [FR-026, FR-031].
-- [ ] T061 [US4] `components/perio/EncounterPerioCard.tsx` in the *Chart* step; `VisitSummaryCard` rows *Periodontal
+- [X] T061 [US4] `components/perio/EncounterPerioCard.tsx` in the *Chart* step; `VisitSummaryCard` rows *Periodontal
   exams* and *Documents* (no warnings in `summaryWarnings.ts`) [FR-027, FR-028].
-- [ ] T062 [US4] `FollowUpCard.tsx`: actions visible after completion per permission, uses the new route; *Book
+- [X] T062 [US4] `FollowUpCard.tsx`: actions visible after completion per permission, uses the new route; *Book
   follow-up* passes `notes` (`Encounter.tsx:339`) [FR-029].
-- [ ] T063 [US4] `components/encounters/NextStepsPanel.tsx` + sessionStorage flag `visit.justCompleted` [FR-030].
-- [ ] T064 [US4] `from` param on links into visits, exams and plans; *Back to patient* → `/patients/:id?tab=<from>`
+- [X] T063 [US4] `components/encounters/NextStepsPanel.tsx` + sessionStorage flag `visit.justCompleted` [FR-030].
+- [X] T064 [US4] `from` param on links into visits, exams and plans; *Back to patient* → `/patients/:id?tab=<from>`
   [FR-032]; locale `visit.strip.*`, `visit.nextSteps.*`.
 
 **Checkpoint**: P1 Part C/D complete — quickstart walks 1–4.
