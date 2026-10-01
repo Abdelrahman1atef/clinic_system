@@ -243,7 +243,7 @@ open a visit without one and add it.
   - doctor: 404 on another provider's visit;
   - receptionist: 403 on GET and PUT;
   - the patient timeline has no intake entry after a save.
-- [ ] T017 [P] [US2] Client [FR-010, FR-011, SC-002, SC-006, contracts/ui.md §4–§5]:
+- [X] T017 [P] [US2] Client [FR-010, FR-011, SC-002, SC-006, contracts/ui.md §4–§5]:
   - **`client/src/test/components/intake/EncounterIntakeCard.test.tsx`**: values or *No intake recorded*; *Record
     intake* / *Edit intake* only on an in-progress visit with `encounters:record_intake`; read-only on a completed
     or cancelled visit.
@@ -251,6 +251,10 @@ open a visit without one and add it.
     saving an intake changes no step tick and adds no warning; *Complete visit* works with no intake.
   - **`client/src/test/components/encounters/VisitSummaryCard.test.tsx`**: the *Intake* row shows the summary line
     or *Not recorded*, and its *Go to step* calls `onGoTo('complaint')`.
+
+  One existing case of `Encounter.test.tsx` was narrowed, not weakened: *offers no Record to a user who cannot link
+  procedures to plans* looked for any button named `/^Record/` on the whole page, and the *Complaint* step now has
+  *Record intake*. The query is scoped to the *Plan* step, which is what the case is about.
 
 ### Implementation for User Story 2
 
@@ -261,10 +265,10 @@ open a visit without one and add it.
   - register the two routes in `auth-matrix.test.ts` and `rbac/matrix.test.ts`.
 
   T016 passes.
-- [ ] T019 [US2] `client/src/components/intake/EncounterIntakeCard.tsx` and its use in
+- [X] T019 [US2] `client/src/components/intake/EncounterIntakeCard.tsx` and its use in
   `client/src/pages/Encounter.tsx` (inside `#step-complaint`, above the complaint card; the intake is held in page
   state and passed to the summary). `visitSteps.ts` and `summaryWarnings.ts` are not changed.
-- [ ] T020 [US2] `summaryLine(intake, t)` in `client/src/components/intake/intake.ts` and the *Intake* row in
+- [X] T020 [US2] `summaryLine(intake, t)` in `client/src/components/intake/intake.ts` and the *Intake* row in
   `client/src/components/encounters/VisitSummaryCard.tsx`. T017 passes.
 
 **Checkpoint**: quickstart steps 4–7 pass. US1 and US2 together are the MVP.
