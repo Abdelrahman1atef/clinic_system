@@ -72,7 +72,8 @@ added to `phases.md` when this feature is planned.
 
 **Builds on**: 016 (chart styles, *Pick on chart*), 017 (findings and the clinical catalogue), 018 (guided visit),
 019 (periodontal charting) and 020 (front-desk intake: the visit intake and the receptionist's follow-up list).
-020 must be implemented before this feature.
+020 must be implemented before this feature; on 2026-10-01 it is spec-only, so its clarify, plan, tasks and
+implementation come first (owner action).
 
 **Out of scope**:
 - Billing, invoices, payments and the patient balance (022). The hub keeps a place for them but shows nothing
@@ -872,7 +873,7 @@ calibration on two exams with known differences; record two microbiology samples
 - **FR-076**: The next recall date MUST be shown in the hub header and MUST appear in 020's follow-up list as a recall
   row with *Book*.
 - **FR-077**: The system MUST produce a patient stability report (plaque, bleeding, sites ≥ 6 mm and furcation ≥ grade
-  2 against configurable targets, default plaque < 20%, bleeding < 20%, no site ≥ 6 mm, no furcation ≥ 2) in either
+  2 against fixed targets (plaque < 20%, bleeding < 20%, no site ≥ 6 mm, no furcation ≥ 2) in either
   language.
 - **FR-078**: When an input needed for a suggestion is missing, the system MUST name it: a diagnosis or stage needing
   measurements that are missing (too few measured teeth) is not suggested; a grade without bone-loss data or age
@@ -908,8 +909,8 @@ calibration on two exams with known differences; record two microbiology samples
 - **FR-088**: An authorised user MUST be able to export a patient's chart and perio exams as HL7 FHIR R4 (teeth coded
   in ADA Universal and ISO 3950 notation including primary teeth, perio readings as LOINC observations of the
   periodontal panel), a single exam as a data file, and patient or exam lists as CSV or Excel.
-- **FR-089**: Every export MUST offer *anonymise*, which removes names, patient number, contact details, address and
-  note text and reduces the birth date to the year. Only users with the identified-export permission (Owner, Admin)
+- **FR-089**: Every export MUST offer *anonymise*, which removes names, patient number, national ID, contact details,
+  address, emergency contact and note text and reduces the birth date to the year. Only users with the identified-export permission (Owner, Admin)
   may turn it off; for everyone else it is always on. A cohort (multi-patient) export MUST always be anonymised.
 - **FR-090**: A perio chart MUST be showable as a QR code carrying only anonymised readings.
 - **FR-091**: An authorised user MUST be able to import FHIR dental and perio data into a patient: the system MUST show
@@ -1021,8 +1022,8 @@ calibration on two exams with known differences; record two microbiology samples
 - **Staging and grading** follow the 2018 AAP/EFP classification (Papapanou, Tonetti et al. 2018); bone loss is
   estimated from attachment loss and an average root length per tooth type unless the clinician enters a radiographic
   value. Suggestions never replace the clinician's decision.
-- **Recall interval** follows Ramseier et al. 2019 (the limits table used by periodontalchart-online); the exact
-  limits are fixed during planning from the publication and kept as reference cases.
+- **Recall interval** follows Ramseier et al. 2019 (the limits table used by periodontalchart-online); the limits
+  and modifiers are now in MVP v1.16 §10 rule P20 and are kept as reference cases.
 - **Root surface areas** for the 3D estimate come from published average values per tooth type; the model is an
   estimate for communication and research, not a measurement.
 - **Microbiology panel** is a fixed list of 12 species seeded per organisation (the common periodontal pathogen panel

@@ -28,7 +28,7 @@ One owner-sized feature in five parts, implemented story by story (P1 → P3):
   `report` document; FHIR R4 / CSV / Excel / QR export with anonymisation and FHIR import with preview; surface areas
   + 3D (`three`), examiner calibration (ICC, Bland–Altman), change statistics.
 
-The MVP spec was amended to **v1.16** before this plan (commits `e1260f4`, `3c5a027`; constitution I). Decisions
+The MVP spec was amended to **v1.16** before this plan (commits `e1260f4`, `3c5a027`, `3c3388d`; constitution I). Decisions
 R1–R30 are in [research.md](./research.md); schema in [data-model.md](./data-model.md); contracts in
 [contracts/endpoints.md](./contracts/endpoints.md) and [contracts/ui.md](./contracts/ui.md); validation in
 [quickstart.md](./quickstart.md).
@@ -71,7 +71,7 @@ R1–R30 are in [research.md](./research.md); schema in [data-model.md](./data-m
 | III | Strings in `en` **and** `ar`; API messages via `req.t()` | ✅ | ≈ 450 client and 60 server keys ([contracts/ui.md](./contracts/ui.md) §10); parity tests; PDFs and voice commands bilingual. |
 | IV | No raw form/button tags; primitives in `components/ui/` | ✅ | New kit `Tabs`, `Popover` and a `Modal` sheet variant (gallery + tests) before use. Grids keep 019's `role="grid"` cells (already justified in 019). |
 | V | Responses through `utils/response.ts` | ✅ | JSON via `successResponse`/`createdResponse`; export files via `fileResponse`. |
-| VI | Layering, validators, migrations, typed enums | ✅ | New modules `microbiology`, `clinical-exchange` with the full file set; every new write has a validator; 4 migrations via `prisma migrate dev` + data steps; 17 new enums; JSON columns (`surface_details`, `suggested`, `counts`, `items`) validated at the boundary with fixed key sets. |
+| VI | Layering, validators, migrations, typed enums | ✅ | New modules `microbiology`, `clinical-exchange` with the full file set; every new write has a validator; 4 migrations via `prisma migrate dev` + data steps; 20 new enums; JSON columns (`surface_details`, `suggested`, `counts`, `items`) validated at the boundary with fixed key sets. |
 | VII | JWT + RBAC per §20; audit | ✅ | 7 new permission pairs; every new route in the §20 replay and auth matrix; registry/service audits for writes; `export` and `print` actions for exports and reports; voice setting under Organization Write (Owner). |
 | VIII | UUIDs, timestamps, soft delete, scoping, §19 indexes | ✅ | New tables UUID + timestamps (dismissals append-only); microbiology soft delete; imports never delete; all scoped through patient/encounter → branch → organisation; §19 indexes in the creating migrations. |
 | IX | Tests | ✅ | Reference fixtures for every computed rule (SC-009), state-machine tests (appointment encounter-driven move, assessment, import), §21 edge cases each tested, permission replay, client component tests per story, migration grant tests. |

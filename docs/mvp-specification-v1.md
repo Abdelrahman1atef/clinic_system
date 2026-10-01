@@ -1450,7 +1450,7 @@ over monitoring. Planned work (§11 rule 11) is drawn with the same shapes, dash
     tooth with status `implant` only crown, bridge, healing abutment, attachment and overdenture kinds are accepted; on
     a `missing` tooth only `bridge_pontic` and removable kinds; on a tooth with an open `retained_root` condition only
     extraction and `post_core`. `covered_teeth` is required for removable and bar kinds, must be in one arch and
-    must include the tooth the row sits on. Planned procedures (§11) follow the same lists.
+    must include the tooth the row sits on. Planned procedures (§11) are checked only for a valid kind — not against the tooth's current state (they describe future work) and they carry no material.
 16. *v1.16* — **Peri-implant status**: `peri_implant_mucositis` and `peri_implantitis` are accepted only on a tooth
     with status `implant`; `peri_implantitis` severity is mild, moderate or severe.
 17. *v1.16* — **Mobility on the chart**: `PUT /teeth/:id` may set `mobility` 0–3 (not on a missing tooth); the chart
@@ -1665,7 +1665,7 @@ condition is created from an exam.
   The suggestion is then shortened by exactly one step (never under 3) when any of these holds: smoker, diabetes,
   any furcation ≥ 2, bleeding > 23 % (non-smoker) or > 16 % (smoker). The clinician picks the interval;
   `next_recall_date` = exam date + interval. Recall rows appear in feature 020's follow-up list.
-- **P21 — Stability report**: plaque %, bleeding %, sites ≥ 6 mm and furcations ≥ 2 against targets (default plaque
+- **P21 — Stability report**: plaque %, bleeding %, sites ≥ 6 mm and furcations ≥ 2 against fixed targets (plaque
   < 20 %, bleeding < 20 %, no site ≥ 6 mm, no furcation ≥ 2), printable for the patient in English or Arabic.
 - **P22 — Graph, history and comparison**: the graph fills the pocket between the margin line and the attachment
   level line and draws implants; it may be mirrored (preference). In a comparison a site is *improved* when its

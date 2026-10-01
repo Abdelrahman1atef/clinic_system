@@ -35,7 +35,8 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline: confirm 020 is implemented and merged into `021-clinical-depth-patient-hub` (intake model and
+- [ ] T001 Baseline: 020 is still spec-only today — it must be clarified, planned, tasked and implemented first
+  (owner action, R2). Confirm 020 is implemented and merged into `021-clinical-depth-patient-hub` (intake model and
   follow-up list present); Postgres and Redis up; server and client suites, lint and build green; record
   `role_permissions` count per organisation in the scratchpad.
 - [ ] T002 [P] Note in the scratchpad the 020 names used by 021 (intake model/route, follow-up list service and
@@ -76,7 +77,7 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
   (self-relation, index `(rebooked_from)`), index `encounters(appointment_id)` if absent, enum `FindingLaterality`
   "left, right, bilateral, unspecified" and `Diagnosis.laterality`, model `FindingSuggestionDismissal`
   (`@@map("finding_suggestion_dismissals")`, "UNIQUE (encounter_id, rule_key, tooth_number)", `rule_key` VarChar(40),
-  append-only), `DocumentCategory` + `report`; run `npm run prisma:migrate -- --name hub_cycle`; append the CHECK
+  with `created_at` and `updated_at`, never deleted), `DocumentCategory` + `report`; run `npm run prisma:migrate -- --name hub_cycle`; append the CHECK
   "laterality IS NULL OR cardinality(tooth_numbers) = 0".
 - [ ] T013 Registries: `server/src/modules/patient/patient.summary.ts` (`registerSummarySource({ key, permission?,
   load })`, `buildSummary(patientId, orgId, viewer)`) and `patient.tooth-history.ts` (`registerToothHistorySource`,
@@ -203,7 +204,8 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
   holiday flag, `has_intake`, encounter status/start; 403 without appointments:read.
 - [ ] T045 [P] [US3] `client/src/test/pages/Today.test.tsx`: groups, timers, card actions per role, polling while
   visible (fake timers), holiday banner, narrow layout; `client/src/test/components/appointments/AppointmentDialog.021.test.tsx`:
-  *Open visit*, refused complete alert with link, *Rebook* past → navigation with pre-fill.
+  *Open visit*, refused complete alert with link, *Rebook* past → navigation with pre-fill; the board left open
+  across midnight keeps its date until the user changes it.
 
 ### Implementation
 
@@ -332,7 +334,7 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
 - [ ] T076 [US6] Seed (insert-only) services for the new kinds with `dental_kind` in the service seed; services
   catalogue returns them.
 - [ ] T077 [US6] `ProcedureDialog.tsx`: material `Select` by kind (`:378`), *Parapulpal pin*, *Covered teeth* via
-  *Pick on chart* several-teeth mode, warnings `Alert`; same kind lists in `PlannedProcedureDialog`.
+  *Pick on chart* several-teeth mode, warnings `Alert`; `PlannedProcedureDialog` offers every kind (no tooth-state or material check for planned work — MVP §10 rule 15).
 - [ ] T078 [US6] `work.ts` (`DRAWN_KINDS :14`, `workOf :76`, `plannedWorkOf :173`) + Basic/Advanced drawing +
   legend + material colour tokens; `summary.ts summarizeChart` counts dentures once; `ToothPanel` material and missing
   detail; locale `dental.material.*`, `dental.kind.*`, `dental.missingDetail.*`.
@@ -449,7 +451,8 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
 - [ ] T099 [P] [US10] Client tests: pairs mode advance, row fill/Shift clear/drag paint/keyboard Space, copy popover
   disabled layers + undo, quick recall view colours, highlights; `dictation/parseUtterance.test.ts` (English and
   Arabic words, Western and Arabic-Indic digits, minus, commands, out-of-range refused);
-  `DictationControl.test.tsx` gating (org off → hidden even with preference on; unsupported → hidden).
+  `DictationControl.test.tsx` gating (org off → hidden even with preference on; unsupported → hidden; Arabic
+  interface without Arabic recognition → English commands only, stated in the help).
 - [ ] T100 [P] [US10] `server/tests/modules/organization-voice.test.ts`: `voice_dictation_enabled` updatable by Owner
   only, in the login payload's organisation.
 
@@ -645,7 +648,8 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
 - [ ] T146 Migration rehearsal: apply the four migrations on a copy of the dev database (`prisma migrate deploy`),
   check data steps granted system roles once and custom roles nothing; `role_permissions` delta vs T001.
 - [ ] T147 [P] Performance: `server/scripts/seed-perf-patient.ts` (dev only) → hub header + overview < 2 s (SC-002);
-  reports < 10 s (SC-012); timeline paging with 1,000 items.
+  reports < 10 s (SC-012); timeline paging with 1,000 items; SC-008: time a full-mouth entry (depth, margin,
+  bleeding) on 019's build and on 021, and a maintenance exam with *copy from previous* (target ≥ 20 % faster).
 - [ ] T148 [P] en/ar parity, token and raw-tag guards, gallery coverage, auth-matrix and §20 replay all green; FHIR
   sample validated with the official HL7 validator (manual, result in the status report).
 - [ ] T149 Quickstart walk 1–15 in English and Arabic as owner, doctor, assistant, receptionist; record results.
@@ -665,7 +669,8 @@ FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#) IDs are in brackets.
   strip uses 020's intake). US5 → US6 (shared rules + migration in US5).
 - **P2**: US7 and US8 need US5/US6 (Part A migration and rules); US8's suggestions need US5 detail. US9 → US10 →
   US11 → US12 share the `perio_depth` migration (US9) and the perio grid; US11 also needs 020's follow-up list.
-- **P3**: US13 needs US11 (stability report) for T127 only; US14 needs US6 (work fields) and US9 (perio fields);
+- **P3**: US13 needs US11 (stability report) for T127 only; US14 needs US6 (work fields), US9 (perio fields) and
+  the `clinical-exchange` module skeleton created in US13 (T124);
   US15 needs US9 (migration with microbiology and analyze grants) and US12 (compare).
 - **Polish** after all stories.
 

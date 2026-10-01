@@ -1,7 +1,7 @@
 # Data Model: Clinical Depth and Patient Hub (021)
 
 Source of truth: MVP spec **v1.16** (§5, §7–§10, §16, §18–§21). Four migrations (research R1). Every new table has a
-UUID PK, `created_at`/`updated_at` (except append-only rows noted), organisation/branch scoping through its patient
+UUID PK, `created_at`/`updated_at`, organisation/branch scoping through its patient
 or encounter, and the §19 indexes in the migration that creates it.
 
 ## Migration 1 — `<ts>_hub_cycle` (Parts C, D)
@@ -13,7 +13,7 @@ or encounter, and the §19 indexes in the migration that creates it.
 | `encounters` | index `(appointment_id)` if absent |
 | `diagnoses` | + `laterality "FindingLaterality" NULL`; CHECK `laterality IS NULL OR cardinality(tooth_numbers) = 0` |
 | enum `FindingLaterality` | `left, right, bilateral, unspecified` |
-| `finding_suggestion_dismissals` (NEW) | `id`, `encounter_id` FK, `rule_key VARCHAR(40)`, `tooth_number SMALLINT`, `dismissed_by` FK users, `created_at`; UNIQUE `(encounter_id, rule_key, tooth_number)`; append-only (no `updated_at`) |
+| `finding_suggestion_dismissals` (NEW) | `id`, `encounter_id` FK, `rule_key VARCHAR(40)`, `tooth_number SMALLINT`, `dismissed_by` FK users, `created_at`, `updated_at`; UNIQUE `(encounter_id, rule_key, tooth_number)`; rows are never deleted |
 | enum `DocumentCategory` | + `report` |
 | permissions data step | none in this migration (Parts C/D use existing grants) |
 
@@ -85,6 +85,9 @@ or encounter, and the §19 indexes in the migration that creates it.
 | status `missing` | bridge_pontic, removable_partial_denture, removable_full_denture, implant, other |
 | open `retained_root` condition | extraction, post_core, other |
 | any other | every kind except healing_abutment / locator_attachment / bar_attachment (implant only) |
+
+Planned procedures (§11) are checked only for a valid kind — not against the current tooth state and with no
+material (they describe future work, e.g. a crown planned on a tooth that is missing today and will get an implant).
 
 `covered_teeth`: required for removable kinds and the bar kinds, ≥ 1 tooth, one arch, includes the row's tooth (the
 lowest); forbidden for other kinds.
