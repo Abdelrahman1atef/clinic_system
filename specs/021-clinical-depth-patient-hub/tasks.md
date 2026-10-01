@@ -95,7 +95,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 - [X] T013 Registries: `server/src/modules/patient/patient.summary.ts` (`registerSummarySource({ key, permission?,
   load })`, `buildSummary(patientId, orgId, viewer)`) and `patient.tooth-history.ts` (`registerToothHistorySource`,
   `buildToothHistory`) mirroring `registerTimelineSource` (`patient.timeline.ts:26-37`) [R4, R6].
-- [ ] T014 Clinical hooks: add `registerFindingSuggestionSource` and `registerToothReadingSource` to
+- [X] T014 Clinical hooks: add `registerFindingSuggestionSource` and `registerToothReadingSource` to
   `server/src/shared/clinical-hooks.ts` with typed contexts [R12, R15].
 - [X] T015 [P] Dashboard switch scaffold: `client/src/pages/Dashboard.tsx` gets a permission switch: users with appointments:read get
   `ClinicDashboard` (an empty shell rendering the existing page until T173 fills it), others the existing page;
