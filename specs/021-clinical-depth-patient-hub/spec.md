@@ -14,7 +14,10 @@ Prof. C. A. Ramseier, University of Bern) — and add them to the system; change
 all of this detail is easy to reach; and make sure the visit and appointment cycle is handled correctly in every
 user story. The owner chose one feature (not several), kept 020 (front-desk intake) as its own feature, chose every
 optional extra (print/PDF/images, staging and recall, orthodontic markers, research analytics) and asked to stop
-before implementation.
+before implementation. Later the same day the owner added notes (in Arabic) for the clinic workspace — a doctor
+dashboard with the waiting list, a control bar that is always visible, and the patient, visit-and-file and doctor
+cards shown before a visit is opened, including insurance coverage and a follow-up window. They are Part F
+(US16–US21, clarification session 2).
 
 Two research inventories were made for this spec (2026-09-30): about 45 per-tooth fields of RAO (main branch,
 release v2.6.0) and about 90 features of periodontalchart-online (manual v1.0 of 2026-03-23 and its scripts).
@@ -80,7 +83,12 @@ implementation come first (owner action).
   until billing exists.
 - Sending patient data to third-party AI services (the reference's "AI report").
 - Reading a specific vendor's PDF chart layout.
-- Interface languages other than English and Arabic; dark mode, colour themes and chart spacing or colour settings.
+- Interface languages other than English and Arabic; dark mode (a later feature — the top bar shows no light/dark
+  button until it ships), colour themes and chart spacing or colour settings.
+- Stored notifications and messages (communication, 023): the top bar's bell shows alerts worked out from existing
+  data only.
+- Insurance claims, approvals and any connection to insurance companies; this feature only records the patient's
+  file type and coverage.
 - The library's developer features (plugins, composable parts, browser-only storage, guided tour, numbering debug
   view).
 - A general health questionnaire beyond the patient's existing medical lists and 020's intake.
@@ -101,14 +109,31 @@ implementation come first (owner action).
   the patient's previous assessment; the patient record gains no new fields.
 - Q: Where does the *Today* board live? → A: **It is the home page** for every user who may read appointments
   (it replaces today's placeholder dashboard for them) and is also a *Today* view on the Appointments page; users
-  without appointment access keep the existing dashboard. Reporting (023) later adds its metrics above the board.
+  without appointment access keep the existing dashboard. Reporting (025) later adds its metrics above the board.
+  *(Refined by session 2 below: the board is the waiting list at the bottom of the new clinic dashboard.)*
+
+### Session 2026-10-01 (2) — the owner's clinic-workspace notes
+
+The owner added notes (in Arabic) for the dashboard, a persistent top bar and the cards shown before a visit is
+opened. Decisions:
+
+- Q: Where do these notes go? → A: **Into 021**, as Part F *Clinic workspace* (US16–US21). Billing (022) later fills
+  the debt and the doctor's income.
+- Q: When is the file type and insurance data recorded? → A: **Now, in 021**: each patient has a current coverage
+  (cash, discount or insurance with its details), recorded by the front desk; billing applies it later.
+- Q: Is dark mode included? → A: **No — a later feature.** The top bar shows no light/dark button until it ships.
+- Q: How is a new consultation told apart from a follow-up? → A: **A per-clinic window**: a visit within N days
+  (clinic setting, default 14) of the patient's last new consultation with the same doctor is a follow-up, unless
+  the doctor closed that case; otherwise it is a new consultation.
 
 ## User Scenarios & Testing *(mandatory)*
 
-The stories are grouped into five parts. Each story can be built, tested and shown on its own.
+The stories are grouped into six parts. Each story can be built, tested and shown on its own.
 
 - **Part C — Patient hub** (US1, US2)
 - **Part D — Appointment and visit cycle** (US3, US4)
+- **Part F — Clinic workspace** (US16–US21: dashboard, top bar, pre-visit cards, coverage, follow-up window,
+  search) — built right after Part D
 - **Part A — Dental chart depth** (US5–US8)
 - **Part B — Periodontal depth** (US9–US12)
 - **Part E — Print, exchange and research** (US13–US15)
@@ -181,7 +206,7 @@ exams and an X-ray, open the history from the chart and from the perio grid and 
 
 ### User Story 3 - The appointment and visit cycle works end to end (Priority: P1)
 
-The front desk and the doctors share a *Today* board, which is their home page after sign-in: for the selected day
+The front desk and the doctors share a *Today* board — the waiting list of their home dashboard (US16): for the selected day
 and branch, every booked patient by
 provider, grouped as *Not arrived*, *Waiting* (checked in, with time waiting), *In chair* (visit open, with time
 elapsed) and *Done*. From a card the receptionist checks the patient in, records the intake (020) and marks a
@@ -575,6 +600,165 @@ calibration on two exams with known differences; record two microbiology samples
 
 ---
 
+### User Story 16 - The clinic dashboard is the home page (Priority: P1)
+
+After sign-in, a doctor lands on the dashboard. The top row has three parts side by side: *My card* (photo, name,
+employee number, room, specialty, and a *My income* button once billing exists — more reports can be added later),
+*Today's statistics* (booked, waiting, in the chair, done, no-shows, new consultations and follow-ups) and a patient
+search box. Under them is the **waiting list** — the Today board of US3 — whose title is itself a button that
+refreshes the list (useful when the connection was lost), with the time of the last refresh. Each row is coloured by
+its visit category: new consultation, follow-up or emergency. A receptionist or an owner sees the same page with
+their own user card and the figures and waiting list of the whole branch.
+
+**Why this priority**: it is the owner's first screen and the place every visit starts.
+
+**Independent Test**: sign in as a doctor with patients booked today; check the three cards, refresh the waiting list
+from its title, and check the colours of a new and a follow-up patient; sign in as a receptionist and see the branch.
+
+**Acceptance Scenarios**:
+
+1. **Given** a doctor with an employee number, a room and a photo, **When** they sign in, **Then** *My card* shows
+   them, and *Today's statistics* counts only their own patients.
+2. **Given** the waiting list, **When** the user activates its title, **Then** the list reloads at once and the
+   refresh time updates; a failed refresh says so and keeps the last list.
+3. **Given** a patient whose visit is a follow-up and one whose visit is a new consultation, **When** the list shows
+   them, **Then** they have different background colours with a legend, readable without colour (a label too).
+4. **Given** billing is not built yet, **When** the dashboard shows *My card*, **Then** no *My income* button is shown.
+5. **Given** a user without appointment access (for example an accountant), **When** they sign in, **Then** they see
+   the existing dashboard.
+
+---
+
+### User Story 17 - A control bar that is always there (Priority: P1)
+
+A bar stays at the top of every page, including inside a visit: the organisation's logo, the patient search, a
+notifications bell, a waiting-list button, a main-menu button (collapses or expands the side menu; on a narrow screen
+it opens the menu as a drawer), the time-format and language switches, and the user button (profile, sign out, sign
+out of all devices). The bell lists alerts worked out from today's data: patients waiting for me, recalls due,
+follow-ups due, insurance cards expiring within 30 days. The waiting-list button opens the waiting list in a side
+panel from any page, so a doctor in a visit can see who is next.
+
+**Why this priority**: the owner wants these controls reachable everywhere without leaving the visit.
+
+**Independent Test**: open a visit and use each control without leaving it; collapse the menu and reload (it stays
+collapsed); upload a logo and see it in the bar.
+
+**Acceptance Scenarios**:
+
+1. **Given** an open visit, **When** the doctor opens the waiting-list panel, **Then** today's list appears over the
+   visit and closing it returns to the same place in the visit.
+2. **Given** the side menu collapsed, **When** the user reloads or signs in on another device, **Then** it is still
+   collapsed (a per-user preference).
+3. **Given** an insurance card expiring in 10 days for a patient booked this week, **When** the receptionist opens the
+   bell, **Then** an alert links to that patient's coverage.
+4. **Given** the Owner uploads a logo (JPEG or PNG, at most 2 MB), **When** any user loads a page, **Then** the logo
+   is shown in the bar; without a logo, the organisation's name is shown.
+
+---
+
+### User Story 18 - Know the patient before opening the visit (Priority: P1)
+
+Selecting a patient on the waiting list (or in a search result) opens a pre-visit panel without starting a visit. It
+shows three cards side by side: the **patient card** (photo, name, file number, nationality, national ID, gender, age,
+date of birth, mobile, debt once billing exists, and actions: open file, start or open the visit, edit), the
+**visit-and-file box** (US19 and US20 data) and the **treating doctor's card** (photo, name, specialty, room). The
+same patient card fields appear in the hub's pinned header. Patients can now have a photo and a nationality; users
+can have an employee number, a default room and an uploaded photo.
+
+**Why this priority**: the doctor and the desk see who the patient is and how the visit will be billed before it
+starts.
+
+**Independent Test**: add a photo and a nationality to a patient, an employee number, room and photo to a doctor; open
+the patient from the waiting list and check all three cards; start the visit from the panel.
+
+**Acceptance Scenarios**:
+
+1. **Given** a checked-in patient, **When** the doctor selects them on the waiting list, **Then** the pre-visit panel
+   shows the three cards and *Start visit*, and no visit exists until it is pressed.
+2. **Given** a patient without a photo, **When** a card shows them, **Then** their initials are shown.
+3. **Given** a photo that is not JPEG or PNG, or larger than 2 MB, **When** it is uploaded, **Then** it is refused
+   with the reason.
+4. **Given** a receptionist, **When** they open the panel, **Then** they see the patient card and the visit-and-file
+   box, and *Start visit* is not offered.
+
+---
+
+### User Story 19 - File type and insurance coverage (Priority: P1)
+
+The front desk records how the patient's file is paid: **cash**, **discount** (with a discount percentage) or
+**insurance**. For insurance it records the company (chosen from the clinic's list of insurance companies), the
+class, the policy number and name, the member (card) number, the card's expiry date, the co-pay percentage and the
+medication co-pay percentage. A patient has one current coverage; a change keeps the old one as history. An expired
+card is shown in red on every card and the desk is asked to update it. *Insurance details* opens the full record and
+its history. Administrators keep the list of insurance companies in English and Arabic.
+
+**Why this priority**: the owner wants it visible before the visit; billing (022) will use it to split the bill.
+
+**Independent Test**: add two insurance companies, give a patient an insurance coverage expiring yesterday, see the
+red expiry on the pre-visit box and in the bell, change it to cash, and see the history.
+
+**Acceptance Scenarios**:
+
+1. **Given** a patient with insurance, **When** the pre-visit box shows them, **Then** it lists file type, company,
+   class, policy, card expiry, co-pay % and medication co-pay %.
+2. **Given** a co-pay of 120 %, **When** it is saved, **Then** it is refused (0–100).
+3. **Given** a coverage change, **When** *Insurance details* opens, **Then** both the current and the previous
+   coverage are listed with dates and who recorded them.
+4. **Given** a deactivated insurance company, **When** a new coverage is recorded, **Then** it is not offered, while
+   existing coverages keep showing its name.
+
+---
+
+### User Story 20 - New consultation or follow-up (Priority: P1)
+
+The clinic sets a follow-up window (default 14 days). A visit is a **follow-up** when the patient had a completed new
+consultation with the same doctor within the window and the doctor did not close that case; otherwise it is a **new
+consultation**. The category colours the waiting list, pre-fills the appointment type when booking, shows in the
+pre-visit box with the number of follow-ups since the last consultation and the follow-up date, and is fixed on the
+visit when it starts (for billing). In a visit the doctor can mark **Treatment finished**, closing the case so the
+next visit is a new consultation.
+
+**Why this priority**: it decides how a visit is charged and keeps follow-ups from staying open forever.
+
+**Independent Test**: complete a new consultation, book the same patient with the same doctor after 5 days and after
+20 days, check each category; close the case and book again within the window.
+
+**Acceptance Scenarios**:
+
+1. **Given** a new consultation completed 5 days ago with doctor A and a 14-day window, **When** the patient is booked
+   with doctor A, **Then** the visit is a follow-up and the box says "1st follow-up since the consultation of {date}".
+2. **Given** the same patient booked with doctor B, **When** the category is worked out, **Then** it is a new
+   consultation.
+3. **Given** day 15 after the consultation, **When** the category is worked out, **Then** it is a new consultation.
+4. **Given** the doctor marked *Treatment finished* on the last visit, **When** the patient is booked within the
+   window, **Then** it is a new consultation.
+5. **Given** a visit started as a follow-up, **When** the window setting changes later, **Then** that visit keeps its
+   category.
+
+---
+
+### User Story 21 - Find any patient by any detail (Priority: P2)
+
+One search box finds a patient by name (English or Arabic, including the middle name), file number, any phone
+(primary, secondary, WhatsApp, written in any format), national ID, email or exact date of birth. *More filters* adds
+nationality, gender, age range, tags, city, referral source, status, file type and insurance company, and last-visit
+date range. Each result shows the patient card's main fields (photo, name, file number, national ID, mobile, age).
+
+**Why this priority**: it speeds every desk task but the existing header search already covers the common cases.
+
+**Independent Test**: find one patient by each identifier, then narrow a list with three filters at once.
+
+**Acceptance Scenarios**:
+
+1. **Given** a patient whose WhatsApp number is +966 5x… and who typed it without the country code, **When** the desk
+   searches the local form, **Then** the patient is found.
+2. **Given** filters *insurance company X* and *last visit in the past 6 months*, **When** applied, **Then** only
+   matching patients are listed, paged.
+3. **Given** a search by national ID in the advanced search, **When** submitted, **Then** the patient is found (today
+   only the header search matches it).
+
+---
+
 ### Edge Cases
 
 **Hub and tooth history**
@@ -633,14 +817,30 @@ calibration on two exams with known differences; record two microbiology samples
 - Calibration exams more than seven days apart: allowed with a warning that disease may have changed.
 - A 3D model for an exam with implants: implants are modelled with their own surface estimate and listed apart.
 
+**Clinic workspace**
+- A doctor without an employee number, room or photo: *My card* leaves the field out (initials for the photo).
+- A refresh of the waiting list while offline: the list stays as it was, marked with the time of the last good
+  refresh and an error.
+- The follow-up window's last day: a visit on day N is still a follow-up; on day N + 1 it is a new consultation
+  (days counted in the clinic's time zone).
+- A reopened visit that was the new consultation: follow-ups already started keep their fixed category.
+- A visit cancelled after starting: it is not counted as a follow-up and does not start a window.
+- A coverage changed while a visit is open: the visit keeps showing the coverage it started with (billing uses the
+  coverage at invoicing time — 022 decides).
+- An insurance card that expires during the window: the pre-visit box shows it expired from the expiry day on.
+- Two doctors seeing the patient on the same day: each visit's category is worked out for its own doctor.
+- An inactive or deceased patient in search: shown only when the status filter includes them.
+- A logo or photo upload over 2 MB or not JPEG/PNG: refused with the reason; the previous image stays.
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
 #### Part C — Patient hub
 
-- **FR-001**: The patient page MUST show a header pinned at the top while scrolling, with initials, name (English and
-  Arabic when present), patient number, age in years (full age on hover or focus), gender, phone, status when not
+- **FR-001**: The patient page MUST show a header pinned at the top while scrolling, with the photo (initials when
+  none), name (English and Arabic when present), patient number, nationality, national ID, age in years (full age
+  and date of birth on hover or focus), gender, phone, file type (US19), status when not
   active, allergy / chronic condition / medication alert chips, a no-show flag when set, the next appointment and,
   for users who may read perio, the periodontal status (last completed exam date, bleeding %, confirmed stage and
   grade, recall due date).
@@ -688,9 +888,9 @@ calibration on two exams with known differences; record two microbiology samples
 - **FR-017**: The system MUST provide a *Today* board for a chosen date and branch with each appointment as a card
   grouped *Not arrived* (scheduled, confirmed), *Waiting* (checked in, time since check-in), *In chair* (visit in
   progress, time since start), *Done* (completed) and *No-show / cancelled* (folded), by provider. The board MUST be
-  the home page after sign-in for every user who may read appointments (replacing the placeholder dashboard for
-  them) and MUST also be offered as a *Today* view on the Appointments page; users without appointment access keep
-  the existing dashboard.
+  the waiting list of the clinic dashboard (FR-103), which is the home page after sign-in for every user who may
+  read appointments, and MUST also be offered as a *Today* view on the Appointments page; users without appointment
+  access keep the existing dashboard.
 - **FR-018**: Board cards MUST offer the actions the user may perform: check in, record intake (020), start or open
   the visit (providers), mark no-show, open the patient, book follow-up. The board MUST refresh by itself at least
   once a minute and after the user's own actions.
@@ -935,11 +1135,12 @@ calibration on two exams with known differences; record two microbiology samples
 
 - **FR-097**: New per-user interface preferences (§6 rule 9) MUST include: probing order, perio entry mode, perio
   index rows shown, perio graph mirroring, hide wisdom teeth, chart layers (pulp, bone and gum line, orthodontic
-  markers), chart summary grouping and dictation on/off.
+  markers), chart summary grouping, dictation on/off and, for Part F, side menu collapsed.
 - **FR-098**: Permissions (§20) MUST add: export of clinical data with identifiers (Owner, Admin); anonymised export
   of clinical data (Owner, Admin, Doctor — own patients only); cohort export, always anonymised (Owner, Admin);
   import of clinical data (Owner, Admin); research analytics (Owner, Admin, Doctor); microbiology write (Owner,
-  Admin, Doctor, Assistant); and the organisation's voice-dictation setting (Owner). Every other new write MUST use
+  Admin, Doctor, Assistant); insurance companies write (Owner, Admin, Accountant; read by every role that reads
+  patients); and the organisation's voice-dictation setting, logo and follow-up window (Organization Write). Every other new write MUST use
   the existing chart, perio or visit permission of the data it changes. Existing custom roles MUST NOT gain the new
   permissions on their own.
 - **FR-099**: Every new write, every export, every import and every printed report MUST be recorded in the audit log.
@@ -950,6 +1151,87 @@ calibration on two exams with known differences; record two microbiology samples
   text.
 - **FR-102**: Every rule that computes a value (summaries, Cairo type, staging, grading, recall interval, closed
   pockets, areas, ICC, statistics) MUST be checked against worked reference cases kept with the feature.
+
+#### Part F — Clinic dashboard
+
+- **FR-103**: The home page after sign-in for users who may read appointments MUST be the clinic dashboard: a top row
+  with the user's card, today's statistics and a patient search box, and the waiting list (FR-017) below.
+- **FR-104**: For a provider the card MUST show photo, name, employee number, default room, specialty and, once
+  billing (022) exists, a *My income* button; for other users it MUST show photo, name and role.
+- **FR-105**: Today's statistics MUST count booked, waiting, in chair, done and no-show appointments and new
+  consultations vs follow-ups — the provider's own for doctors, the branch's for others — matching the waiting list.
+- **FR-106**: The waiting list's title MUST be a button that reloads the list and shows the time of the last good
+  refresh; a failed reload MUST say so and keep the last list.
+- **FR-107**: Waiting-list rows MUST be coloured by visit category (new consultation, follow-up, emergency) using
+  design tokens, with a legend and a text label so colour is never the only signal.
+
+#### Part F — Top bar
+
+- **FR-108**: A bar MUST stay at the top of every signed-in page, including visits, with: the organisation's logo (its
+  name when there is none), the patient search, a notifications bell, a waiting-list button, a main-menu button, the
+  time-format and language switches and a user button (profile, sign out, sign out of all devices).
+- **FR-109**: The main-menu button MUST collapse and expand the side menu (remembered per user) and, on narrow
+  screens, open it as a drawer.
+- **FR-110**: The bell MUST list alerts worked out from existing data — patients waiting for the user (providers),
+  recalls due this week, follow-ups due this week, insurance cards expired or expiring within 30 days for patients
+  booked in the next 7 days — each linking to its source; no notification is stored in this feature.
+- **FR-111**: The waiting-list button MUST open today's waiting list in a side panel over any page and return to the
+  same place when closed.
+- **FR-112**: The Owner MUST be able to upload the organisation's logo (JPEG or PNG, at most 2 MB).
+
+#### Part F — Pre-visit cards and people
+
+- **FR-113**: Selecting a waiting-list row or a search result MUST open a pre-visit panel that starts nothing, with the
+  patient card, the visit-and-file box and the treating doctor's card, and the actions the user may perform (open
+  file, start or open the visit, edit).
+- **FR-114**: The patient card MUST show photo (initials when none), name, file number, nationality, national ID,
+  gender, age, date of birth, mobile and, once billing exists, the debt.
+- **FR-115**: A patient MUST be able to have a photo (JPEG or PNG, at most 2 MB, uploaded by users who may update
+  patients) and a nationality chosen from a country list in English and Arabic.
+- **FR-116**: A user MUST be able to have an employee number (unique in the organisation), a default room of their
+  branch and an uploaded photo (JPEG or PNG, at most 2 MB), maintained by administrators (photo also by the user).
+- **FR-117**: The visit-and-file box MUST show visit type, visit category (FR-123), file type and, for insurance,
+  company, class, policy number and name, card expiry, co-pay % and medication co-pay %, the number of follow-ups since
+  the last consultation, the follow-up date, and an *Insurance details* button.
+
+#### Part F — File type and coverage
+
+- **FR-118**: A patient MUST have at most one current coverage: file type cash, discount (discount 0–100 %) or
+  insurance (company, class, policy number, policy name, member number, card expiry, co-pay 0–100 %, medication co-pay
+  0–100 %); patients without one are cash.
+- **FR-119**: Changing the coverage MUST keep the previous one as history with its dates and who recorded it; coverage
+  is recorded by users who may update patients and read by users who may read patients.
+- **FR-120**: Administrators (Owner, Admin, Accountant) MUST maintain the organisation's insurance companies in English
+  and Arabic; a company is deactivated, never deleted, and a deactivated company is not offered for new coverages.
+- **FR-121**: An expired card MUST be shown as expired (red, with the date) wherever the coverage appears, and cards
+  expiring within 30 days MUST be flagged.
+
+#### Part F — Visit category and follow-up window
+
+- **FR-122**: The Owner (Organization Write) MUST be able to set the organisation's follow-up window in days (1–365,
+  default 14).
+- **FR-123**: A visit's category MUST be *follow-up* when the patient has a completed new-consultation visit with the
+  same provider whose date is within the window (inclusive, clinic time zone) and whose case was not closed;
+  otherwise *new consultation*. Emergency appointments keep their own type for colour but are categorised by the same
+  rule.
+- **FR-124**: The category MUST be fixed on the visit when it starts and MUST NOT change afterwards; the waiting list,
+  booking dialog and pre-visit box show the category the rule gives for today.
+- **FR-125**: A provider MUST be able to mark *Treatment finished* on a visit (and undo it while the visit is open),
+  closing the case so later visits within the window are new consultations; the action is audited.
+- **FR-126**: The booking dialog MUST pre-fill the appointment type from the rule (follow-up or new) unless the user
+  chose a type, replacing the current "returning patient" guess.
+- **FR-127**: The visit-and-file box MUST show the number of follow-ups since the last new consultation with that
+  provider and the follow-up date the doctor set on the last visit.
+
+#### Part F — Patient search
+
+- **FR-128**: Patient search MUST match name (English or Arabic, incl. middle name), file number, any phone (primary,
+  secondary, WhatsApp; compared in the canonical form of §7 rule 3), national ID, email and exact date of birth, in
+  both the header search and the full search.
+- **FR-129**: The full search MUST offer filters for nationality, gender, age range, tags, city, referral source,
+  status, file type, insurance company and last-visit date range, combined with AND, paged.
+- **FR-130**: Each result MUST show photo, name, file number, national ID, mobile and age, and open the pre-visit
+  panel or the patient hub.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -976,7 +1258,16 @@ calibration on two exams with known differences; record two microbiology samples
   walk-in; the *In progress → Checked in* transition caused by a cancelled visit.
 - **User preferences (extended)**: the new interface preferences listed in FR-097.
 - **Organisation settings (extended)**: *voice dictation allowed* (off by default, changed only by the Owner,
-  audited).
+  audited), the logo image and the follow-up window in days (default 14).
+- **Patient (extended)**: photo and nationality.
+- **User (extended)**: employee number (unique in the organisation), default room, uploaded photo.
+- **Insurance company**: an organisation's list entry with English and Arabic names, active or deactivated.
+- **Patient coverage**: the patient's file type (cash, discount, insurance) with discount %, or insurance company,
+  class, policy number and name, member number, card expiry, co-pay % and medication co-pay %; one current per
+  patient, earlier ones kept as history with dates and who recorded them.
+- **Visit (extended)**: its visit category (new consultation or follow-up), fixed when it starts, and whether the
+  doctor closed the case (*Treatment finished*), with who and when.
+- **Alert (derived)**: a bell entry worked out from existing data; not stored.
 
 ## Success Criteria *(mandatory)*
 
@@ -1006,6 +1297,14 @@ calibration on two exams with known differences; record two microbiology samples
 - **SC-013**: 100% of new strings exist in English and Arabic; every new screen passes the Arabic mirroring checks.
 - **SC-014**: No existing chart, perio or visit record changes how it is displayed, except where this feature adds
   detail on purpose.
+- **SC-015**: From the dashboard, a doctor sees the pre-visit cards of the next waiting patient in 1 click and starts
+  the visit in 1 more.
+- **SC-016**: A waiting-list refresh from its title completes in under 1 second on the clinic's usual network.
+- **SC-017**: A patient is found by any single identifier (name, file number, any phone, national ID, email, birth
+  date) in under 2 seconds, in 100% of the reference searches.
+- **SC-018**: 100% of the visit-category reference cases (same/other doctor, window edges, closed case, cancelled
+  visit, setting change) give the expected category.
+- **SC-019**: Every top-bar control is reachable from inside an open visit without leaving it.
 
 ## Assumptions
 
@@ -1033,8 +1332,17 @@ calibration on two exams with known differences; record two microbiology samples
   control says where audio goes, and no patient identifier is spoken or sent by the system.
 - **Calibration** compares two exams of the same patient by two different examiners; a dedicated calibration patient
   is not required.
-- **The Today board** is the home page for users who may read appointments (clarified 2026-10-01). It shows no
-  report metrics; §15's dashboard figures stay with 023, which adds them above the board.
+- **The Today board** is the waiting list of the clinic dashboard, the home page for users who may read
+  appointments (clarified 2026-10-01, refined by session 2). The statistics card shows live counts only; §15's
+  report figures stay with reporting (025).
+- **Follow-up window** is counted per provider from the last completed new consultation; emergencies follow the same
+  rule. Pricing of follow-ups (free or reduced) is decided by billing (022).
+- **Coverage** is recorded only; how co-pay and discounts split an invoice, and what happens when a card expired
+  before invoicing, are billing (022) decisions.
+- **The bell** shows derived alerts; stored notifications and messages come with communication (023).
+- **Dark mode** is a later feature; the top bar reserves no button for it in 021.
+- **Photos and the logo** use the same file storage and content-type checks as documents (§16), outside the
+  documents list.
 - **Billing** (022) adds the balance, *Create invoice* and *Record payment* into the places this feature reserves.
 - **Performance**: the header and overview come from one summary request; sections load on demand; nothing is cached
   across users.
