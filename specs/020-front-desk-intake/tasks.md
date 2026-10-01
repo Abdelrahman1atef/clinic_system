@@ -284,7 +284,7 @@ and see it as booked.
 
 ### Tests for User Story 3 (write first)
 
-- [ ] T021 [P] [US3] `server/tests/follow-ups/list.test.ts` [FR-014, FR-015, FR-016, §9 r19, R7]:
+- [X] T021 [P] [US3] `server/tests/follow-ups/list.test.ts` [FR-014, FR-015, FR-016, §9 r19, R7]:
   - a completed visit with `follow_up_needed` is listed with patient, provider, date, note and `booking: null`; an
     in-progress visit is not;
   - a scheduled or confirmed appointment with that provider today or later makes `booking` that appointment (the
@@ -297,7 +297,7 @@ and see it as booked.
   - `provider_id` and `not_booked` filter; `skip` / `take` paginate with the right `total`;
   - doctor: only own rows, and a different `provider_id` is ignored; assistant and accountant: 403;
   - the response rows have only the keys of data-model `FollowUpRow`.
-- [ ] T022 [P] [US3] `server/tests/follow-ups/sources.test.ts` [R7, R11]: a second source registered with
+- [X] T022 [P] [US3] `server/tests/follow-ups/sources.test.ts` [R7, R11]: a second source registered with
   `registerFollowUpSource` is merged, sorted with the built-in rows and paginated with them; a source that throws
   is logged and skipped.
 - [ ] T023 [P] [US3] `client/src/test/pages/FollowUps.test.tsx` and the navigation test [FR-014–FR-017, SC-003,
@@ -312,7 +312,7 @@ and see it as booked.
 
 ### Implementation for User Story 3
 
-- [ ] T024 [US3] Server follow-up module [R7, contracts/endpoints.md]:
+- [X] T024 [US3] Server follow-up module [R7, contracts/endpoints.md]:
   - `follow-up.repository.ts`: the three queries;
   - `follow-up.sources.ts`: the registry and the built-in `follow_up` source;
   - `follow-up.service.ts`: run the sources, merge, filter, sort, paginate;

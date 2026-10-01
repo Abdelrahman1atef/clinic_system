@@ -133,6 +133,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/intake`, permission: ['appointments:read', 'encounters:record_intake'], body: () => ({ pulse: 72 }) },
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/intake`, permission: 'encounters:read' },
   { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/intake`, permission: ['encounters:read', 'encounters:record_intake'], body: () => ({ pulse: 72 }) },
+  { method: 'get', path: () => '/api/v1/follow-ups', permission: 'follow_ups:read' },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
