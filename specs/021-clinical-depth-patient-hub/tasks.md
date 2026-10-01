@@ -143,52 +143,52 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T018 [P] [US1] `server/tests/hub/summary.test.ts`: `GET /patients/:id/summary` per role — owner all keys;
+- [X] T018 [P] [US1] `server/tests/hub/summary.test.ts`: `GET /patients/:id/summary` per role — owner all keys;
   doctor own appointments only; receptionist has `patient`, `next_appointment`, `upcoming_appointments`, `intake`,
   documents per rights and **no** clinical keys (absent, not null); inactive patient; 404 other organisation.
-- [ ] T019 [P] [US1] `server/tests/hub/timeline-cursor.test.ts`: `limit` 1–100, `before` cursor stable across
+- [X] T019 [P] [US1] `server/tests/hub/timeline-cursor.test.ts`: `limit` 1–100, `before` cursor stable across
   sources, `next_cursor` null at the end, more than 100 appointments reachable, `take` alias, appointment items carry
   `id` [§7 r11].
-- [ ] T020 [P] [US1] `client/src/test/pages/PatientHub.test.tsx`: header sticky content, tabs switch without
+- [X] T020 [P] [US1] `client/src/test/pages/PatientHub.test.tsx`: header sticky content, tabs switch without
   fetching hidden tabs, `?tab=` round-trip and back button, `#perio` → Periodontal, receptionist sees no clinical
   tabs and `?tab=perio` lands on Overview, inactive patient hides refused actions, Overview items link to sources.
-- [ ] T021 [P] [US1] `client/src/test/components/patients/hub/{VisitsTab,AppointmentsTab,TimelineTab}.test.tsx`:
+- [X] T021 [P] [US1] `client/src/test/components/patients/hub/{VisitsTab,AppointmentsTab,TimelineTab}.test.tsx`:
   filters, paging/*Load more*, rows open their targets (appointment → dialog).
 
 ### Implementation
 
-- [ ] T022 [US1] Summary sources: `appointments` (appointment module, own scope), `recent_encounters` +
+- [X] T022 [US1] Summary sources: `appointments` (appointment module, own scope), `recent_encounters` +
   `open_findings` (encounter module `encounter.summary.ts`), `conditions_by_type` (dental `dental.summary.ts`),
   `perio` (perio `perio.summary.ts`, last two completed exams; assessment added in US11), `active_plans`
   (treatment-plan), `recent_documents` (document, privacy §16 r8), `intake` (new file
   `server/src/modules/intake/intake.summary.ts` calling 020's `latestForPatient`; shown only to viewers who may read
   an intake: `encounters:record_intake` or `encounters:read`, as MVP §9 rule 18); register each at module load
   [R4, contracts summary].
-- [ ] T023 [US1] Route `GET /patients/:id/summary` in `patient.routes.ts` (patients:read) + controller/service; add
+- [X] T023 [US1] Route `GET /patients/:id/summary` in `patient.routes.ts` (patients:read) + controller/service; add
   to auth matrix and §20 replay.
-- [ ] T024 [US1] Timeline cursor: `TimelineSource.load(patientId, orgId, viewer, { before, limit })` in
+- [X] T024 [US1] Timeline cursor: `TimelineSource.load(patientId, orgId, viewer, { before, limit })` in
   `patient.timeline.ts`; update every source (`encounter.timeline.ts`, `document.timeline.ts`, `perio.timeline.ts`,
   `treatment-plan.timeline.ts`, appointment and audit sources in `patient.service.ts`) to query `occurred_at < before`
   ordered desc `take: limit`; validator `before` (base64url) and `limit` 1–100 with `take` alias
   (`patient.validator.ts:85`) [R5].
-- [ ] T025 [US1] Client API: `client/src/api/patients.ts` `summary(id)`, `timeline(id, { types, before, limit })`.
-- [ ] T026 [US1] `client/src/pages/PatientHub.tsx` replacing `PatientProfile.tsx` on `/patients/:id` (`App.tsx`):
+- [X] T025 [US1] Client API: `client/src/api/patients.ts` `summary(id)`, `timeline(id, { types, before, limit })`.
+- [X] T026 [US1] `client/src/pages/PatientHub.tsx` replacing `PatientProfile.tsx` on `/patients/:id` (`App.tsx`):
   `PatientHubHeader` (`components/patients/hub/PatientHubHeader.tsx`), kit `Tabs`, `?tab=` state, `hubTabFromHash`,
   tabs mounted on first open and kept hidden afterwards, permission-filtered tab list.
-- [ ] T027 [P] [US1] `components/patients/hub/OverviewTab.tsx` (cards of ui §2, links per item, `EmptyState`).
-- [ ] T028 [P] [US1] `components/patients/hub/VisitsTab.tsx` (`GET /encounters?patient_id=`, `FilterBar`,
+- [X] T027 [P] [US1] `components/patients/hub/OverviewTab.tsx` (cards of ui §2, links per item, `EmptyState`).
+- [X] T028 [P] [US1] `components/patients/hub/VisitsTab.tsx` (`GET /encounters?patient_id=`, `FilterBar`,
   `Pagination`, rows → `/encounters/:id?from=visits`).
-- [ ] T029 [P] [US1] `components/patients/hub/AppointmentsTab.tsx` (upcoming/past `SegmentedControl`, row →
+- [X] T029 [P] [US1] `components/patients/hub/AppointmentsTab.tsx` (upcoming/past `SegmentedControl`, row →
   `AppointmentDialog`).
-- [ ] T030 [P] [US1] `components/patients/hub/TimelineTab.tsx` (inline kit `Timeline`, `Chip` filters, *Load more*,
+- [X] T030 [P] [US1] `components/patients/hub/TimelineTab.tsx` (inline kit `Timeline`, `Chip` filters, *Load more*,
   every item opens its source; appointment items → dialog).
-- [ ] T031 [US1] Move Chart / Periodontal / Plans / Documents sections into `ChartTab`, `PerioTab`, `PlansTab`,
+- [X] T031 [US1] Move Chart / Periodontal / Plans / Documents sections into `ChartTab`, `PerioTab`, `PlansTab`,
   `DocumentsTab` wrappers; quick actions into the header (collapse into a *More* `Popover` when narrow); balance slot
   hidden (FR-010); delete `ProfileSectionBar.tsx` and its test; update `HeaderPatientSearch` and every
   `/patients/:id#…` link to `?tab=`.
-- [ ] T032 [US1] Visits list patient filter: `client/src/pages/Encounters.tsx` reads `?patient_id=` and shows a
+- [X] T032 [US1] Visits list patient filter: `client/src/pages/Encounters.tsx` reads `?patient_id=` and shows a
   removable patient chip (FR-024).
-- [ ] T033 [US1] Locale keys `hub.*` (en/ar).
+- [X] T033 [US1] Locale keys `hub.*` (en/ar).
 
 **Checkpoint**: hub usable; quickstart walk 1 passes.
 
