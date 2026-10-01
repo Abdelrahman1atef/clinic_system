@@ -7,6 +7,7 @@ import { parseDate } from '../../shared/time';
 import { money, roundMoney } from '../../shared/money';
 import * as repo from './encounter.repository';
 import * as appointmentService from '../appointment/appointment.service';
+import { AUDIT_ENCOUNTER_CANCELLED } from '../appointment/appointment.constants';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
@@ -127,7 +128,14 @@ const todayUtc = () => parseDate(new Date().toISOString().slice(0, 10));
 
 // ---- create -------------------------------------------------------------------------------------
 
-export const createEncounter = async (body: Record<string, unknown>, actor: Actor) => {
+export interface RequestMeta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+const NO_META: RequestMeta = { ip_address: null, user_agent: null };
+
+export const createEncounter = async (body: Record<string, unknown>, actor: Actor, meta: RequestMeta = NO_META) => {
   await assertProvider(actor);
   const data = pick(body, ENCOUNTER_CREATE_FIELDS) as Record<string, unknown>;
   const appointment_id = data.appointment_id as string | undefined;
@@ -165,9 +173,8 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   if (patient.status !== 'active') throw conflict('errors.patient_inactive');
 
   const encounter_number = await repo.nextEncounterNumber(actor.organization_id);
-  const created = await repo.create({
+  const encounterData = {
     branch_id,
-    appointment_id: appointment_id ?? null,
     patient_id,
     provider_id,
     encounter_number,
@@ -176,9 +183,23 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
     clinical_notes: (data.clinical_notes as string | undefined) ?? null,
     examination_notes: (data.examination_notes as string | undefined) ?? null,
     created_by: actor.id,
-  });
+  };
 
-  if (appointment_id) await appointmentService.applyEncounterTransition(appointment_id, 'in_progress', actor);
+  let created: EncounterDetailRow;
+  let warnings: string[] = [];
+  if (appointment_id) {
+    created = await repo.create({ ...encounterData, appointment_id });
+    await appointmentService.applyEncounterTransition(appointment_id, 'in_progress', actor);
+  } else {
+    // 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit gets its appointment in the same transaction.
+    const type = body.appointment_type as appointmentService.WalkInInput['type'];
+    const { encounter, linked } = await repo.createWithAppointment(encounterData, (tx) =>
+      appointmentService.createWalkInForEncounter(tx, { branch_id, patient_id, provider_id, type }, actor)
+    );
+    created = encounter;
+    warnings = linked.warnings;
+    await appointmentService.afterWalkIn(linked, actor, encounter_number, meta);
+  }
 
   await invalidatePatient(patient_id, branch_id);
 
@@ -187,7 +208,7 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
     encounter: { id: created.id, patient_id: created.patient_id, branch_id: created.branch_id, status: created.status, encounter_date: created.encounter_date },
   });
 
-  return serializeDetail(created);
+  return { ...serializeDetail(created), ...(warnings.length ? { warnings } : {}) };
 };
 
 // ---- read ---------------------------------------------------------------------------------------
@@ -275,13 +296,18 @@ export const completeEncounter = async (id: string, actor: Actor, scope: Scope) 
   return { ...serializeDetail(updated), ...(warnings ? { warnings } : {}) };
 };
 
-export const cancelEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
+export const cancelEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
   const existing = await getEncounter(id, actor, scope);
   assertTransition(existing.status, 'cancelled');
   const reason = (body.reason as string | undefined)?.trim();
   if (!reason) throw validationError([{ field: 'reason', key: 'validation.required' }]);
 
-  const updated = await repo.update(id, { status: 'cancelled', cancel_reason: reason });
+  // 021 research R7 (MVP v1.16 §8 rule 15): its in-progress appointment returns to checked-in in the same transaction.
+  const appointmentId = existing.appointment_id;
+  const { updated, alongside: moved } = await repo.updateAlongside(id, { status: 'cancelled', cancel_reason: reason }, (tx) =>
+    appointmentId ? appointmentService.applyEncounterTransition(appointmentId, 'checked_in', actor, tx) : Promise.resolve(null)
+  );
+  if (moved) await appointmentService.afterEncounterTransition(moved, actor, `${AUDIT_ENCOUNTER_CANCELLED}:${existing.encounter_number}`, meta);
   await invalidatePatient(existing.patient_id, existing.branch_id);
 
   await runEncounterCancelled({

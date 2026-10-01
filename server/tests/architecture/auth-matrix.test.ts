@@ -50,6 +50,8 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/appointments/calendar' },
   { method: 'get', path: '/api/v1/appointments/slots' },
   { method: 'get', path: '/api/v1/appointments/next-available' },
+  // 021 US3 (MVP v1.16 §8 rule 18): the Today board
+  { method: 'get', path: '/api/v1/appointments/today' },
   { method: 'get', path: '/api/v1/appointments/:id' },
   { method: 'put', path: '/api/v1/appointments/:id' },
   { method: 'delete', path: '/api/v1/appointments/:id' },

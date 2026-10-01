@@ -386,7 +386,9 @@
     "weight": "Weight",
     "height": "Height",
     "toothNumber": "Tooth number",
-    "kinds": "Kinds"
+    "kinds": "Kinds",
+    "rebooked_from": "Rebooked from",
+    "appointment_type": "Appointment type"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -397,7 +399,13 @@
     "reset_body": "A password reset was requested for your account. The link below is valid for {{minutes}} minutes:",
     "reset_ignore": "If you did not request this, you can safely ignore this email."
   },
-  "appointment": {},
+  "appointment": {
+    "visit_open": "Visit {{number}} is still in progress — the appointment completes when the visit is completed",
+    "rebook_invalid": "Only a no-show or cancelled appointment of the same patient and branch can be rebooked",
+    "walk_in_overlap": "The walk-in appointment overlaps another appointment of the provider",
+    "encounter_cancelled": "Returned to checked-in because its visit was cancelled",
+    "walk_in": "Walk-in appointment created with its visit"
+  },
   "coverage": {},
   "dental": {},
   "diagnosis": {},

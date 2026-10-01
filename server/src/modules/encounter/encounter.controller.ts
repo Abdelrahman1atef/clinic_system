@@ -32,8 +32,14 @@ const findingAccessOf = async (req: Request): Promise<encounterService.FindingAc
 
 const queryOf = <T>(req: Request) => matchedData(req, { locations: ['query'] }) as T;
 
+/** 021: the encounter-driven appointment changes are audited by the services, with the request's origin. */
+const requestMeta = (req: Request): encounterService.RequestMeta => {
+  const forwarded = req.get('x-forwarded-for');
+  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+};
+
 export const createEncounter = async (req: Request, res: Response) => {
-  const encounter = await encounterService.createEncounter(req.body, actorOf(req));
+  const encounter = await encounterService.createEncounter(req.body, actorOf(req), requestMeta(req));
   return createdResponse(res, encounter, 'messages.encounter_created');
 };
 
@@ -58,7 +64,7 @@ export const completeEncounter = async (req: Request, res: Response) => {
 };
 
 export const cancelEncounter = async (req: Request, res: Response) => {
-  const encounter = await encounterService.cancelEncounter(req.params.id as string, req.body, actorOf(req), scopeOf(req));
+  const encounter = await encounterService.cancelEncounter(req.params.id as string, req.body, actorOf(req), scopeOf(req), requestMeta(req));
   return successResponse(res, encounter, 'messages.encounter_cancelled');
 };
 

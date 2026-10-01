@@ -42,11 +42,14 @@ describe('POST /encounters without an appointment (walk-in)', () => {
     const row = await prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
     expect(row).toMatchObject({
       patient_id: ctx.patientId, provider_id: ctx.doctor.id, branch_id: ctx.branchId, room_id: null, source: 'walk_in', type: 'emergency',
-      status: 'in_progress', duration: 20, created_by: ctx.doctor.id, service_id: null,
+      status: 'in_progress', created_by: ctx.doctor.id, service_id: null,
     });
     expect(isoDate(row.date)).toBe(before.date);
     expect(minutesClose(row.start_time, before.minutes)).toBe(true);
-    expect(row.end_time).toBe(fromMinutes(Math.min(toMinutes(row.start_time) + 20, 23 * 60 + 59)));
+    // The provider's 20-minute slot — cut at 23:59 late in the evening (times are minutes of one day).
+    const end = Math.min(toMinutes(row.start_time) + 20, 23 * 60 + 59);
+    expect(row.end_time).toBe(fromMinutes(end));
+    expect(row.duration).toBe(end - toMinutes(row.start_time));
     expect(row.check_in_time).not.toBeNull();
     expect(Math.abs((row.check_in_time as Date).getTime() - Date.now())).toBeLessThan(60_000);
     expect(row.appointment_number).toMatch(/^APT-\d{5,}$/);

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import './intake.summary';
+import './intake.today';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireAnyPermission, requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';

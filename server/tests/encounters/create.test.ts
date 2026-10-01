@@ -128,10 +128,10 @@ describe('encounters: create', () => {
     expect(owner.status).toBe(201);
   });
 
-  it('creates a walk-in encounter for the provider actor with today\'s date and no appointment', async () => {
+  it('creates a walk-in encounter for the provider actor with today\'s date and its walk-in appointment (MVP v1.16 §9 rule 1)', async () => {
     const res = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ patient_id: patientId, chief_complaint: 'Walk-in' });
     expect(res.status).toBe(201);
-    expect(res.body.data.appointment).toBeNull();
+    expect(res.body.data.appointment).toMatchObject({ id: res.body.data.appointment_id, status: 'in_progress' });
     expect(res.body.data.provider.id).toBe(provider.id);
     expect(res.body.data.encounter_date.slice(0, 10)).toBe(new Date().toISOString().slice(0, 10));
   });

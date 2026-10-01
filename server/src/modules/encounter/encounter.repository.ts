@@ -39,6 +39,27 @@ export const DETAIL_INCLUDE = {
 
 export const create = (data: Prisma.EncounterUncheckedCreateInput) => prisma.encounter.create({ data, include: DETAIL_INCLUDE });
 
+/**
+ * 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit and its appointment are written in one transaction —
+ * `withAppointment` runs first and gives the appointment the visit links to; when either write fails neither stays.
+ */
+export const createWithAppointment = async <T extends { appointment: { id: string } }>(
+  data: Omit<Prisma.EncounterUncheckedCreateInput, 'appointment_id'>,
+  withAppointment: (tx: Prisma.TransactionClient) => Promise<T>
+) =>
+  prisma.$transaction(async (tx) => {
+    const linked = await withAppointment(tx);
+    const encounter = await tx.encounter.create({ data: { ...data, appointment_id: linked.appointment.id }, include: DETAIL_INCLUDE });
+    return { encounter, linked };
+  });
+
+/** 021 research R7 (MVP v1.16 §8 rule 15): the visit's update and the move it causes on its appointment commit together. */
+export const updateAlongside = async <T>(id: string, data: Prisma.EncounterUncheckedUpdateInput, alongside: (tx: Prisma.TransactionClient) => Promise<T>) =>
+  prisma.$transaction(async (tx) => {
+    const updated = await tx.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
+    return { updated, alongside: await alongside(tx) };
+  });
+
 export const findById = (id: string, organization_id: string) =>
   prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, include: DETAIL_INCLUDE });
 

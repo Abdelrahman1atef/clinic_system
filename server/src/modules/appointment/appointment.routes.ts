@@ -3,7 +3,7 @@ import './appointment.summary';
 import * as c from './appointment.controller';
 import {
   validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
-  validateUpdateAppointment,
+  validateToday, validateUpdateAppointment,
 } from './appointment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
@@ -17,6 +17,8 @@ router.use(authenticate);
 router.get('/calendar', requirePermission('appointments', 'read'), validateCalendar, validateRequest, c.calendar);
 router.get('/slots', requirePermission('appointments', 'read'), validateSlots, validateRequest, c.slots);
 router.get('/next-available', requirePermission('appointments', 'read'), validateNextAvailable, validateRequest, c.nextAvailable);
+// 021 research R10 (MVP v1.16 §8 rule 18): the Today board — own scope for doctors.
+router.get('/today', requirePermission('appointments', 'read'), validateToday, validateRequest, c.today);
 router.get('/', requirePermission('appointments', 'read'), validateListAppointments, validateRequest, c.listAppointments);
 router.post('/', requirePermission('appointments', 'create'), validateCreateAppointment, validateRequest, c.createAppointment);
 router.get('/:id', requirePermission('appointments', 'read'), validateAppointmentId, validateRequest, c.getAppointment);

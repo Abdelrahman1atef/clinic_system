@@ -10,8 +10,9 @@ import * as auditService from '../audit/audit.service';
 import * as waitlistRepository from '../waitlist/waitlist.repository';
 import { invalidatePatient } from '../patient/patient.service';
 import {
-  APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
-  NEXT_AVAILABLE_DAYS, NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, TRANSITIONS, cacheKeys, type AppointmentStatus,
+  APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, AUDIT_WALK_IN, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
+  LAST_MINUTE_OF_DAY, NEXT_AVAILABLE_DAYS, NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, REBOOKABLE_STATUSES, TRANSITIONS, WALK_IN_DEFAULT_TYPE, cacheKeys,
+  type AppointmentStatus, type AppointmentType,
 } from './appointment.constants';
 
 export interface Actor {
@@ -32,11 +33,34 @@ const NO_META: RequestMeta = { ip_address: null, user_agent: null };
 
 type AppointmentRow = NonNullable<Awaited<ReturnType<typeof repo.findById>>>;
 
-/** Adds the §21 edge-case-4 flag so the UI can warn the receptionist about repeat no-shows. */
-export const serialize = <T extends { patient: { no_show_count: number } }>(row: T) => ({
-  ...row,
-  patient: { ...row.patient, no_show_flag: row.patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD },
-});
+/** The transaction a caller runs in (021: a walk-in appointment and a cancelled visit change with their encounter). */
+export type Db = Prisma.TransactionClient;
+
+/**
+ * Adds the §21 edge-case-4 flag so the UI can warn the receptionist about repeat no-shows, and (021 research R7,
+ * MVP v1.16 §8 rule 14) the appointment's visit as `encounter` — the one encounter that is not cancelled, or null.
+ */
+export const serialize = <T extends { patient: { no_show_count: number }; encounters: unknown[] }>(row: T) => {
+  const { encounters, ...rest } = row;
+  return {
+    ...rest,
+    patient: { ...row.patient, no_show_flag: row.patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD },
+    encounter: (encounters[0] as T['encounters'][number] | undefined) ?? null,
+  };
+};
+
+/** What a caller may see of an appointment beyond Appointments Read (MVP v1.16 §8 rule 14). */
+export interface Viewer {
+  /** Encounters Read is held — the appointment's visit is shown. */
+  encounters: boolean;
+}
+
+/** The appointment as this viewer may see it: without `encounter` unless they may read encounters. */
+export const present = <T extends { encounter?: unknown }>(appointment: T, viewer: Viewer) => {
+  if (viewer.encounters) return appointment;
+  const { encounter: _hidden, ...rest } = appointment;
+  return rest;
+};
 
 const invalidate = async (branch_id: string, patient_id?: string) => {
   await Promise.all([
@@ -153,10 +177,23 @@ const assertWaitlistBookable = async (waitlistId: string, ctx: BookingContext, a
   return entry;
 };
 
+/**
+ * 021 research R9 (MVP v1.16 §8 rule 17): the appointment a booking replaces must be a no-show or cancelled
+ * appointment of the same patient and branch. It is only linked — never changed.
+ */
+const assertRebookable = async (id: string, ctx: BookingContext, actor: Actor) => {
+  const source = await repo.findRebookSource(id, actor.organization_id);
+  if (!source || !REBOOKABLE_STATUSES.includes(source.status) || source.patient_id !== ctx.patient.id || source.branch_id !== ctx.branch.id) {
+    throw new AppError(422, 'appointment.rebook_invalid', [{ field: 'rebooked_from', key: 'appointment.rebook_invalid' }]);
+  }
+  return source.id;
+};
+
 export const createAppointment = async (body: Record<string, unknown>, actor: Actor, meta: RequestMeta = NO_META, opts: { rescheduledFrom?: string; cancelOld?: Prisma.AppointmentUncheckedUpdateInput } = {}) => {
   const data = pick(body, APPOINTMENT_CREATE_FIELDS) as Record<string, unknown>;
   const branch_id = (data.branch_id as string | undefined) ?? actor.branch_id;
   const ctx = await loadContext({ branch_id, patient_id: data.patient_id as string, provider_id: data.provider_id as string, room_id: data.room_id as string | undefined, service_id: data.service_id as string | undefined }, actor.organization_id);
+  const rebooked_from = typeof data.rebooked_from === 'string' ? await assertRebookable(data.rebooked_from, ctx, actor) : null;
 
   const date = data.date as string;
   const start = toMinutes(data.start_time as string);
@@ -191,6 +228,7 @@ export const createAppointment = async (body: Record<string, unknown>, actor: Ac
         chief_complaint: (data.chief_complaint as string | undefined) ?? null,
         notes: (data.notes as string | undefined) ?? null,
         rescheduled_from: opts.rescheduledFrom ?? null,
+        rebooked_from,
         created_by: actor.id,
     };
     const conflicts = () => conflictKey(ctx, date, candidate, override, excludeId);
@@ -538,6 +576,10 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
 export const transition = async (id: string, to: AppointmentStatus, actor: Actor, scope: Scope, extra: { cancellation_reason?: string } = {}) => {
   const existing = await getAppointment(id, actor, scope);
   assertTransition(existing.status, to);
+  // 021 research R7 (MVP v1.16 §8 rule 16): while the visit is open, the appointment completes with the visit, not here.
+  if (to === 'completed' && existing.encounter?.status === 'in_progress') {
+    throw new AppError(409, 'appointment.visit_open', { encounter_id: existing.encounter.id }, { number: existing.encounter.encounter_number });
+  }
   const data: Prisma.AppointmentUncheckedUpdateInput = { status: to };
   if (to === 'checked_in') data.check_in_time = new Date();
   if (to === 'completed') data.check_out_time = new Date();
@@ -558,20 +600,34 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
 /**
  * Spec §9 research R2: a narrow transition used only by the encounter service — opening a visit moves
  * a `checked_in` appointment to `in_progress`, completing it moves an `in_progress` appointment to
- * `completed`. Not a public endpoint: the user-facing `TRANSITIONS` map and `transition()` stay untouched.
+ * `completed`, and (021 research R7, MVP v1.16 §8 rule 15) cancelling it moves an `in_progress` appointment back
+ * to `checked_in` — never a `completed` one. Not a public endpoint: the user-facing `TRANSITIONS` map and
+ * `transition()` stay untouched.
  */
 export interface EncounterTransitionResult {
   appointment: AppointmentRow | null;
   applied: boolean;
+  /** The status before the move, when this call changed the appointment (021: what the audit records). */
+  changedFrom?: AppointmentStatus;
 }
 
-export const applyEncounterTransition = async (appointment_id: string, to: 'in_progress' | 'completed', actor: Actor): Promise<EncounterTransitionResult> => {
-  const existing = await repo.findById(appointment_id, actor.organization_id);
+export type EncounterDrivenStatus = 'in_progress' | 'completed' | 'checked_in';
+
+const ENCOUNTER_SOURCES: Record<EncounterDrivenStatus, readonly AppointmentStatus[]> = {
+  in_progress: ['checked_in', 'completed'],
+  completed: ['in_progress'],
+  checked_in: ['in_progress'],
+};
+
+/**
+ * `db` (021): run inside the encounter's transaction. The caller then clears the caches after the commit
+ * (`afterEncounterTransition`), so a concurrent read cannot cache the uncommitted row.
+ */
+export const applyEncounterTransition = async (appointment_id: string, to: EncounterDrivenStatus, actor: Actor, db?: Db): Promise<EncounterTransitionResult> => {
+  const existing = await repo.findById(appointment_id, actor.organization_id, db);
   if (!existing) return { appointment: null, applied: false };
   if (existing.status === to) return { appointment: existing, applied: true };
-
-  const sourceOk = to === 'in_progress' ? ['checked_in', 'completed'].includes(existing.status) : existing.status === 'in_progress';
-  if (!sourceOk) return { appointment: existing, applied: false };
+  if (!ENCOUNTER_SOURCES[to].includes(existing.status)) return { appointment: existing, applied: false };
 
   const data: Prisma.AppointmentUncheckedUpdateInput = { status: to };
   if (to === 'in_progress') {
@@ -579,9 +635,102 @@ export const applyEncounterTransition = async (appointment_id: string, to: 'in_p
     data.check_out_time = null;
   }
   if (to === 'completed') data.check_out_time = new Date();
-  const updated = await repo.update(appointment_id, data);
-  await invalidate(existing.branch_id, existing.patient_id);
-  return { appointment: updated, applied: true };
+  // checked_in keeps its check_in_time (rule 15): the patient is still waiting since they arrived.
+  const updated = await repo.update(appointment_id, data, db);
+  if (!db) await invalidate(existing.branch_id, existing.patient_id);
+  return { appointment: updated, applied: true, changedFrom: existing.status };
+};
+
+/**
+ * After the transaction of an encounter-driven move has committed: clears the caches and, when `description` is
+ * given, records the move as an appointment update naming its cause (021: `appointment.encounter_cancelled:ENC-…`).
+ */
+export const afterEncounterTransition = async (result: EncounterTransitionResult, actor: Actor, description?: string, meta: RequestMeta = NO_META) => {
+  const { appointment, changedFrom } = result;
+  if (!appointment || !changedFrom) return;
+  await invalidate(appointment.branch_id, appointment.patient_id);
+  if (!description) return;
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: appointment.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'appointment',
+    entity_id: appointment.id,
+    description,
+    changes: { status: { before: changedFrom, after: appointment.status } },
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+};
+
+// ---- walk-in visits (021 research R8, MVP v1.16 §9 rule 1) ----------------------------------------
+
+export interface WalkInInput {
+  branch_id: string;
+  patient_id: string;
+  provider_id: string;
+  type?: AppointmentType;
+}
+
+export interface WalkInResult {
+  appointment: AppointmentRow;
+  /** `appointment.walk_in_overlap` when the provider already has a booking at this time — a warning, never a refusal. */
+  warnings: string[];
+}
+
+/**
+ * The appointment of a visit started without one, written in the visit's transaction (`db`): today at the current
+ * minute in the clinic's time zone, for the provider's slot length at the branch (else 30), source walk-in, type as
+ * given (default emergency), no room, In-progress and checked in now. Booking rules (§8 rule 1) are not applied.
+ */
+export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor: Actor): Promise<WalkInResult> => {
+  const branch = await repo.findBranchWithOrganization(input.branch_id, actor.organization_id);
+  if (!branch) throw notFound('errors.branch_not_found');
+  const now = nowInZone(branch.organization.timezone);
+  const schedule = await repo.findProviderSchedule(input.provider_id, input.branch_id, weekdayOf(now.date), db);
+  const start = Math.min(now.minutes, LAST_MINUTE_OF_DAY - 1);
+  const end = Math.min(start + availability.slotStep(schedule, DEFAULT_DURATION), LAST_MINUTE_OF_DAY);
+  const candidate: Interval = { start, end };
+  const bookings = await repo.findProviderBookings(input.provider_id, parseDate(now.date), undefined, db);
+
+  const appointment = await repo.createWithin(db, {
+    branch_id: input.branch_id,
+    patient_id: input.patient_id,
+    provider_id: input.provider_id,
+    room_id: null,
+    service_id: null,
+    appointment_number: await repo.nextAppointmentNumber(),
+    date: parseDate(now.date),
+    start_time: fromMinutes(start),
+    end_time: fromMinutes(end),
+    duration: end - start,
+    type: input.type ?? WALK_IN_DEFAULT_TYPE,
+    priority: 'normal',
+    source: 'walk_in',
+    status: 'in_progress',
+    check_in_time: new Date(),
+    created_by: actor.id,
+  });
+  return { appointment, warnings: availability.clashes(bookings, candidate) ? ['appointment.walk_in_overlap'] : [] };
+};
+
+/** After the visit's transaction committed: the walk-in appointment's create is audited and the day's caches cleared. */
+export const afterWalkIn = async (walkIn: WalkInResult, actor: Actor, encounterNumber: string, meta: RequestMeta = NO_META) => {
+  const { appointment } = walkIn;
+  await invalidate(appointment.branch_id, appointment.patient_id);
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: appointment.branch_id,
+    user_id: actor.id,
+    action: 'create',
+    entity_type: 'appointment',
+    entity_id: appointment.id,
+    description: `${AUDIT_WALK_IN}:${encounterNumber}`,
+    changes: null,
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
 };
 
 /** Spec §8 rule 8: reschedule = cancel the old one + create a new one linked via rescheduled_from. */

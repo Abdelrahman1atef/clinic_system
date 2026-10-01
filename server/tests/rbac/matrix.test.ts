@@ -48,6 +48,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/appointments/calendar?view=day&date=2030-01-05`, permission: 'appointments:read' },
   { method: 'get', path: () => '/api/v1/waitlist', permission: 'appointments:read' },
   { method: 'get', path: (c) => `/api/v1/appointments/next-available?provider_id=${c.userId}`, permission: 'appointments:read' },
+  // 021 US3 (MVP v1.16 §8 rule 18): the Today board — own scope for doctors and assistants
+  { method: 'get', path: () => '/api/v1/appointments/today', permission: 'appointments:read' },
   { method: 'get', path: () => '/api/v1/providers', permission: 'appointments:read' },
   { method: 'get', path: () => '/api/v1/users', permission: 'users:read' },
   { method: 'get', path: (c) => `/api/v1/users/${c.userId}`, permission: 'users:read' },

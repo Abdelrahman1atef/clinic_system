@@ -15,7 +15,17 @@ export const APPOINTMENT_INCLUDE = {
   provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, specialty: true } },
   room: { select: { id: true, name: true, code: true } },
   service: { select: { id: true, name: true, duration: true } },
+  // 021 research R7 (MVP v1.16 §8 rule 14): the appointment's visit — the encounter that is not cancelled (one at most).
+  encounters: {
+    where: { status: { not: 'cancelled' } },
+    select: { id: true, encounter_number: true, status: true, start_time: true },
+    orderBy: { created_at: 'desc' },
+    take: 1,
+  },
 } as const;
+
+/** A Prisma client or the transaction a caller runs in (021: the walk-in and the cancelled-visit moves). */
+type Db = Prisma.TransactionClient;
 
 export interface ListFilters {
   branch_id: string;
@@ -68,12 +78,16 @@ export const count = (filters: ListFilters) => prisma.appointment.count({ where:
 export const findInRange = (filters: ListFilters) =>
   prisma.appointment.findMany({ where: whereOf(filters), include: APPOINTMENT_INCLUDE, orderBy: [{ date: 'asc' }, { start_time: 'asc' }] });
 
-export const findById = (id: string, organization_id: string) =>
-  prisma.appointment.findFirst({ where: { id, branch: { organization_id } }, include: APPOINTMENT_INCLUDE });
+export const findById = (id: string, organization_id: string, db: Db = prisma) =>
+  db.appointment.findFirst({ where: { id, branch: { organization_id } }, include: APPOINTMENT_INCLUDE });
+
+/** 021 research R9: what a rebooking checks of the appointment it names (scoped to the organisation). */
+export const findRebookSource = (id: string, organization_id: string) =>
+  prisma.appointment.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, status: true, patient_id: true, branch_id: true } });
 
 /** Blocking appointments of a provider on a date (optionally ignoring one — the record being edited). */
-export const findProviderBookings = (provider_id: string, date: Date, excludeId?: string) =>
-  prisma.appointment.findMany({
+export const findProviderBookings = (provider_id: string, date: Date, excludeId?: string, db: Db = prisma) =>
+  db.appointment.findMany({
     where: { provider_id, date, status: { in: [...BLOCKING_STATUSES] }, ...(excludeId ? { id: { not: excludeId } } : {}) },
     select: { id: true, start_time: true, end_time: true },
   });
@@ -137,8 +151,11 @@ export class BookingConflict extends Error {
   }
 }
 
-export const update = (id: string, data: Prisma.AppointmentUncheckedUpdateInput) =>
-  prisma.appointment.update({ where: { id }, data, include: APPOINTMENT_INCLUDE });
+export const update = (id: string, data: Prisma.AppointmentUncheckedUpdateInput, db: Db = prisma) =>
+  db.appointment.update({ where: { id }, data, include: APPOINTMENT_INCLUDE });
+
+/** 021 research R8: the walk-in appointment of a visit, written in the visit's transaction. */
+export const createWithin = (db: Db, data: Prisma.AppointmentUncheckedCreateInput) => db.appointment.create({ data, include: APPOINTMENT_INCLUDE });
 
 export const incrementNoShow = (patient_id: string) => prisma.patient.update({ where: { id: patient_id }, data: { no_show_count: { increment: 1 } } });
 
@@ -166,8 +183,8 @@ export const findHoliday = (branch_id: string, date: Date) =>
 /** Recurring holidays: same month and day in any earlier year. */
 export const findRecurringHolidays = (branch_id: string) => prisma.holiday.findMany({ where: { branch_id, is_recurring: true }, select: { date: true } });
 
-export const findProviderSchedule = (user_id: string, branch_id: string, day_of_week: number) =>
-  prisma.providerSchedule.findMany({ where: { user_id, branch_id, day_of_week, is_available: true } });
+export const findProviderSchedule = (user_id: string, branch_id: string, day_of_week: number, db: Db = prisma) =>
+  db.providerSchedule.findMany({ where: { user_id, branch_id, day_of_week, is_available: true } });
 
 export const providerHasSchedule = async (user_id: string, branch_id: string) =>
   (await prisma.providerSchedule.count({ where: { user_id, branch_id } })) > 0;
@@ -217,3 +234,55 @@ export const findActiveProvidersByIds = (organization_id: string, ids: string[])
 
 export const findActiveRooms = (branch_id: string) =>
   prisma.room.findMany({ where: { branch_id, status: 'active' }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
+
+// ---- Today board (021 research R10) -------------------------------------------------------------
+
+const NAME_SELECT = { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } as const;
+
+/**
+ * MVP v1.16 §8 rule 18: every appointment of a branch on a date (any status — the board folds the closed ones), with
+ * what a card shows: the patient's name, number and alert lists, the provider, the room and the visit (the encounter
+ * that is not cancelled — its status, start and follow-up flag).
+ */
+export const findForBoard = (branch_id: string, organization_id: string, date: Date, provider_id?: string) =>
+  prisma.appointment.findMany({
+    where: { branch_id, branch: { organization_id }, date, ...(provider_id ? { provider_id } : {}) },
+    select: {
+      id: true, appointment_number: true, status: true, date: true, start_time: true, end_time: true, type: true, check_in_time: true,
+      patient_id: true, provider_id: true,
+      patient: {
+        select: { ...NAME_SELECT, patient_number: true, no_show_count: true, allergies: true, chronic_conditions: true, current_medications: true },
+      },
+      provider: { select: NAME_SELECT },
+      room: { select: { id: true, name: true } },
+      encounters: {
+        where: { status: { not: 'cancelled' } },
+        select: { id: true, status: true, start_time: true, follow_up_needed: true, follow_up_date: true },
+        orderBy: { created_at: 'desc' },
+        take: 1,
+      },
+    },
+    orderBy: [{ start_time: 'asc' }, { appointment_number: 'asc' }],
+  });
+
+export type BoardRow = Awaited<ReturnType<typeof findForBoard>>[number];
+
+/** The name of the branch's holiday on a date — an exact one, else a recurring one on the same month and day. */
+export const findHolidayName = async (branch_id: string, date: Date): Promise<string | null> => {
+  const exact = await prisma.holiday.findFirst({ where: { branch_id, date }, select: { name: true } });
+  if (exact) return exact.name;
+  const monthDay = date.toISOString().slice(5, 10);
+  const recurring = await prisma.holiday.findMany({ where: { branch_id, is_recurring: true }, select: { date: true, name: true } });
+  return recurring.find((h) => h.date.toISOString().slice(5, 10) === monthDay)?.name ?? null;
+};
+
+/** Providers for the board's filter: the branch's active providers (as for the calendar). */
+export const findBoardProviders = (organization_id: string, branch_id: string, ids?: string[]) =>
+  prisma.user.findMany({
+    where: {
+      organization_id, is_provider: true,
+      ...(ids ? { id: { in: ids } } : { status: 'active', OR: [{ branch_id }, { provider_schedules: { some: { branch_id } } }] }),
+    },
+    select: NAME_SELECT,
+    orderBy: [{ first_name: 'asc' }, { last_name: 'asc' }],
+  });

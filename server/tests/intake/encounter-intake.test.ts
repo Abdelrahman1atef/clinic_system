@@ -94,7 +94,13 @@ describe('GET / PUT /encounters/:encounterId/intake', () => {
 
   describe('a visit without an appointment (§21 case 7)', () => {
     it('answers data: null, then keeps its own row keyed by the visit', async () => {
-      const visit = await startVisit(app, ctx, { patient_id: ctx.otherPatientId });
+      // MVP v1.16 §9 rule 1: a walk-in visit now gets an appointment; visits created before v1.16 keep none.
+      const visit = await prisma.encounter.create({
+        data: {
+          branch_id: ctx.branchId, patient_id: ctx.otherPatientId, provider_id: ctx.doctorId, created_by: ctx.doctorId,
+          encounter_number: 'ENC-LEGACY-1', encounter_date: new Date(),
+        },
+      });
       const empty = await getEncounterIntake(app, ctx.doctorToken, visit.id);
       expect(empty.status).toBe(200);
       expect(empty.body).toMatchObject({ status: 'success', data: null });

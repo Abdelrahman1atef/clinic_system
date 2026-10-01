@@ -4,6 +4,7 @@ import {
   CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_STATUSES, FINDING_KINDS, MAX_FINDING_TEETH, PROCEDURE_STATUSES,
 } from './encounter.constants';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
+import { APPOINTMENT_TYPES } from '../appointment/appointment.constants';
 
 const isoDate = (field: string, optional: boolean) => {
   const chain = body(field);
@@ -17,6 +18,8 @@ export const validateEncounterId = [uuidParam('id')];
 export const validateCreateEncounter = [
   uuidBody('appointment_id', true),
   uuidBody('patient_id', true),
+  // 021 research R8: the type of a walk-in visit's appointment (ignored when the visit starts from an appointment).
+  enumIn('appointment_type', APPOINTMENT_TYPES),
   optionalString('chief_complaint', 2000),
   optionalString('clinical_notes', 4000),
   optionalString('examination_notes', 4000),
