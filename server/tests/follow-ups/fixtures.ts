@@ -4,7 +4,7 @@ import type { $Enums } from '@prisma/client';
 import { prisma } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { parseDate } from '../../src/shared/time';
-import { dayFromToday, today, type IntakeContext } from '../intake/fixtures';
+import { dayFromToday, type IntakeContext } from '../intake/fixtures';
 
 export { createAppointment, dayFromToday, seedIntakeContext, today, type IntakeContext } from '../intake/fixtures';
 
@@ -71,11 +71,4 @@ export const rowsOf = async (app: Express, token: string, query = ''): Promise<R
   const res = await listFollowUps(app, token, query);
   if (res.status !== 200) throw new Error(`GET /follow-ups${query} answered ${res.status}: ${JSON.stringify(res.body)}`);
   return res.body.data.items as Row[];
-};
-
-/** `YYYY-MM-DD` the given number of months before today (same day of the month). */
-export const monthsAgo = (months: number): string => {
-  const d = parseDate(today());
-  d.setUTCMonth(d.getUTCMonth() - months);
-  return d.toISOString().slice(0, 10);
 };
