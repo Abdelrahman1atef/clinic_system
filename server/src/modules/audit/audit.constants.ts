@@ -41,6 +41,9 @@ export const resolveRoute = (method: string, path: string): AuditPlan | null => 
   if (!resource) return null;
   // 013 K1: `POST /patients/search` and the like read a list; the generic rule would call them a create.
   if (sub && !id && resource.unaudited?.includes(sub)) return null;
+  // 020 research R6: a write on a self-audited sub-path (e.g. `PUT /appointments/:id/intake`) is recorded by its
+  // service; reads still follow `readSubs` below.
+  if (sub && id && method !== 'GET' && resource.selfAudited?.includes(sub)) return null;
 
   // Nested collections (e.g. POST /branches/:id/rooms) create the sub-resource, not update the parent.
   // 011 research R11: a parent-scoped `nested` map is consulted first, so e.g.

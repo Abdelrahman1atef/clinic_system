@@ -25,6 +25,9 @@ export interface AuditedResource {
   softDelete?: boolean;
   /** 013 K1: collection sub-paths that are reads sent as POST (e.g. `POST /patients/search`) — never recorded. */
   unaudited?: string[];
+  /** 020 research R6: sub-paths under /:id whose writes are recorded by their own service (it knows the before and
+   * after values) — the middleware skips them instead of recording an update of the parent with an empty diff. */
+  selfAudited?: string[];
 }
 
 export const AUDITED_RESOURCES: readonly AuditedResource[] = [
@@ -48,9 +51,11 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'rooms', entityType: 'room', model: 'room', sensitiveRead: false },
   { route: 'working-hours', entityType: 'working_hours', model: 'workingHours', sensitiveRead: false },
   { route: 'holidays', entityType: 'holiday', model: 'holiday', sensitiveRead: false },
-  { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false },
+  // 020: PUT /:id/intake is recorded by the intake service as a `visit_intake` create / update (and its
+  // appointment-side read as a `visit_intake` read); reading the intake in a visit is a sensitive read of that visit.
+  { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false, selfAudited: ['intake'] },
   { route: 'waitlist', entityType: 'waitlist_entry', model: 'waitlistEntry', sensitiveRead: false },
-  { route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true },
+  { route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true, readSubs: ['intake'], selfAudited: ['intake'] },
   { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', include: { catalog_item: { select: { dental_condition: true, tooth_status: true } } }, sensitiveRead: false },
   { route: 'procedures', entityType: 'procedure', model: 'procedure', sensitiveRead: false },
   { route: 'dental-chart', entityType: 'dental_chart', model: 'dentalChart', sensitiveRead: false },
@@ -90,4 +95,4 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);
 
-export const ENTITY_TYPES = [...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure'])];
+export const ENTITY_TYPES = [...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake'])];
