@@ -83,10 +83,11 @@ export const Popover = ({ open, onClose, anchor, label, placement = 'bottom', tr
   useEffect(() => {
     if (!open) return;
     const panel = panelRef.current;
+    const opener = anchorRef?.current ?? null;
     panel?.focus();
     return () => {
       const active = document.activeElement;
-      if (!active || active === document.body || panel?.contains(active)) anchorRef?.current?.focus();
+      if (opener?.isConnected && (!active || active === document.body || panel?.contains(active))) opener.focus();
     };
   }, [open, anchorRef, host]);
 
