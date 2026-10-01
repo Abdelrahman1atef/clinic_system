@@ -1,0 +1,1000 @@
+# Feature Specification: Clinical Depth and Patient Hub
+
+**Feature Branch**: `021-clinical-depth-patient-hub`
+
+**Created**: 2026-10-01
+
+**Status**: Draft
+
+**Input**: User description: "Clinical depth and patient hub — one feature (owner decision 2026-10-01) that (A) adds to the dental chart every clinically meaningful feature of ZoliQua/React-Advanced-Odontogram, (B) adds to periodontal charting every feature of periodontalchart-online.com (perio-tools, Ramseier, Bern), (C) redesigns the patient profile into a patient hub that makes all of this detail easy to reach, (D) fixes the appointment ↔ visit ↔ patient cycle end to end for receptionist, assistant, doctor and owner, and (E) adds print/PDF/images, data exchange and research analytics. Implements MVP Spec amendment v1.16 (v1.15 is reserved for 020-front-desk-intake, which this feature builds on and whose visit intake it shows): §7, §8, §9, §10 (chart and periodontal charting), §16, §17, §18, §19, §20 and §21. Covers phases.md Phase 2 "Patient profile page" and "Check-in flow"; Phase 3 "Dental Chart UI (Odontogram)", "Tooth conditions & procedures", "Clinical encounter UI", "Follow-up scheduling" and "Periodontal charting" (extensions); Phase 6 "UI/UX polish" (partial). Also in scope: printable PDF and images, HL7 FHIR R4 / CSV / XLSX / QR exchange with anonymisation, and research analytics (3D periodontal surface model, examiner calibration, before/after statistics, microbiology). Out of scope: billing (022), third-party AI services, vendor PDF import, languages other than English and Arabic, dark mode. The side-view artwork keeps coming from the MIT port; the package is never embedded." (The full prompt is kept in the feature's commit message and in `specs/README.md`.)
+
+**Source**: the owner's request of 2026-10-01: take *every* feature of two references — the open-source odontogram
+library React-Advanced-Odontogram (RAO) and the online periodontal chart periodontalchart-online.com (perio-tools by
+Prof. C. A. Ramseier, University of Bern) — and add them to the system; change the patient details screen so that
+all of this detail is easy to reach; and make sure the visit and appointment cycle is handled correctly in every
+user story. The owner chose one feature (not several), kept 020 (front-desk intake) as its own feature, chose every
+optional extra (print/PDF/images, staging and recall, orthodontic markers, research analytics) and asked to stop
+before implementation.
+
+Two research inventories were made for this spec (2026-09-30): about 45 per-tooth fields of RAO (main branch,
+release v2.6.0) and about 90 features of periodontalchart-online (manual v1.0 of 2026-03-23 and its scripts).
+Features 016 (Advanced chart), 017 (clinical findings) and 019 (periodontal charting) already cover the core of
+both. This feature adds the rest. A codebase survey of the patient profile, the visit page and the appointment
+dialog (master at `8e1eb02`) supplied the gaps listed under *Problems today*.
+
+**Problems today** (verified in the code):
+- The patient profile has no visits section, no upcoming-appointments card and no periodontal summary at the top.
+  The patient's name and alerts scroll away. The timeline is a modal limited to 50 items and its appointment items
+  cannot be opened. Balance is a placeholder at the bottom.
+- A tooth's history is split: conditions and procedures are in the tooth panel (visit numbers are plain text, not
+  links), findings that name the tooth, perio readings and images are elsewhere.
+- The visit page does not link to the patient or the appointment. Its alerts scroll away. Once a visit is
+  completed the follow-up can no longer be booked from it, and the follow-up notes are lost on the way to the
+  booking. After *Complete visit* there is no next step.
+- An appointment does not show its visit and a visit does not show its appointment. A cancelled visit leaves its
+  appointment *in progress*. Front desk can complete an appointment while its visit is still open. A doctor's
+  walk-in visit never appears on the calendar. A past no-show cannot be rebooked from the dialog. There is no view
+  of the day's patients (who is waiting, who is in the chair).
+- The perio exam page shows no patient name and no alerts (spec §21 Patient #3), and *Back to patient* lands at
+  the top of the profile.
+
+**Spec sections implemented**:
+- §7 Module 3: the patient hub (pinned header, clinical snapshot, visits and appointments, inline timeline,
+  per-tooth history), rule 7 alerts.
+- §8 Module 4 and §18: appointment ↔ visit links, the Today board, the cancelled-visit and open-visit rules, the
+  doctor's walk-in appointment, rebooking a past no-show.
+- §9 Module 5: the visit page's patient strip, links, periodontal card, summary rows, follow-up after completion and
+  next steps; findings laterality and chart-derived suggestions.
+- §10 Module 6: chart depth (diagnostic detail, restorations and materials, prosthetics, endodontic states, failed
+  work, peri-implant status, mobility, orthodontic markers, small tooth states, productivity) and periodontal depth
+  (indices, recession set, exam type, entry options, graph and history, staging and grading, recall interval,
+  stability report, voice entry, microbiology, calibration).
+- §6 rule 9: new per-user interface preferences.
+- §16: generated reports filed as patient documents.
+- §17: audit of every new write, export and import.
+- §19: new tables and indexes.
+- §20: new permission rows.
+- §21: edge cases.
+
+**phases.md items covered**: Phase 2 "Patient profile page" (hub) and "Check-in flow" (Today board); Phase 3
+"Dental Chart UI (Odontogram)" and "Tooth conditions & procedures" (extensions), "Clinical encounter UI" and
+"Follow-up scheduling" (extensions), "Periodontal charting" (extension); Phase 6 "UI/UX polish" (partial). A line is
+added to `phases.md` when this feature is planned.
+
+**MVP spec amendment (v1.16, to be applied to `docs/mvp-specification-v1.md` before planning — constitution I)**:
+- §7: the patient hub layout, the per-tooth history, the clinical snapshot.
+- §8 / §18: the appointment ↔ visit link, the Today board, two appointment rules (cancelled visit, open visit) and
+  the doctor's walk-in appointment.
+- §9: visit page rules, findings laterality, chart-derived suggestions.
+- §10: the new tooth condition detail, materials, procedure kinds, tooth states, mobility, orthodontic markers;
+  the periodontal additions and their rules; staging, grading and recall; microbiology; calibration.
+- §6 rule 9, §16, §19, §20, §21 and §23 (what stays out).
+
+**Builds on**: 016 (chart styles, *Pick on chart*), 017 (findings and the clinical catalogue), 018 (guided visit),
+019 (periodontal charting) and 020 (front-desk intake: the visit intake and the receptionist's follow-up list).
+020 must be implemented before this feature.
+
+**Out of scope**:
+- Billing, invoices, payments and the patient balance (022). The hub keeps a place for them but shows nothing
+  until billing exists.
+- Sending patient data to third-party AI services (the reference's "AI report").
+- Reading a specific vendor's PDF chart layout.
+- Interface languages other than English and Arabic; dark mode, colour themes and chart spacing or colour settings.
+- The library's developer features (plugins, composable parts, browser-only storage, guided tour, numbering debug
+  view).
+- A general health questionnaire beyond the patient's existing medical lists and 020's intake.
+- Periodontal charting of primary teeth (unchanged from 019).
+
+## User Scenarios & Testing *(mandatory)*
+
+The stories are grouped into five parts. Each story can be built, tested and shown on its own.
+
+- **Part C — Patient hub** (US1, US2)
+- **Part D — Appointment and visit cycle** (US3, US4)
+- **Part A — Dental chart depth** (US5–US8)
+- **Part B — Periodontal depth** (US9–US12)
+- **Part E — Print, exchange and research** (US13–US15)
+
+### User Story 1 - The patient hub shows everything about the patient one click away (Priority: P1)
+
+A doctor opens a patient. A header stays pinned at the top: photo initials, name in both languages, patient number,
+age and gender, phone, status, allergy / chronic condition / medication alerts, the next appointment and the
+periodontal status (last exam date, bleeding %, stage and grade, recall due). Under it, a section bar leads to
+*Overview*, *Visits*, *Appointments*, *Chart*, *Periodontal*, *Plans*, *Documents* and *Timeline*, each one click
+away and each with its own link that can be bookmarked or shared. *Overview* is a clinical snapshot: active
+conditions by type, open findings that are still suspected or provisional, chronic conditions, the latest intake,
+active plans with progress, the last perio summary with its trend, the last visits, upcoming appointments and
+recent documents. Every item opens its source. Each role sees only what it may read.
+
+**Why this priority**: the owner's main complaint is that the detailed information is hard to reach. Every other
+story adds detail that the hub must surface.
+
+**Independent Test**: open a patient with visits, plans, a chart, two perio exams and documents. Check the pinned
+header while scrolling, reach every section in one click, follow each snapshot item to its source, then open the
+same patient as a receptionist and see only the non-clinical parts.
+
+**Acceptance Scenarios**:
+
+1. **Given** a patient with allergies, **When** any user scrolls the hub, **Then** the name, number, age, gender and
+   alert chips stay visible at the top.
+2. **Given** the hub, **When** the user picks a section from the bar, **Then** it is shown at once, the address
+   changes to that section's link, and opening that link later lands on the same section.
+3. **Given** a patient with two completed perio exams, **When** the hub opens, **Then** the header shows the last
+   exam's date, bleeding %, confirmed stage and grade (if any) and the recall due date, and the snapshot shows the
+   change since the exam before.
+4. **Given** the *Visits* section, **When** it loads, **Then** it lists every visit (date, provider, status,
+   complaint, number of findings and procedures) newest first, filterable by status and provider, and each row
+   opens the visit.
+5. **Given** the *Timeline* section, **When** it loads, **Then** items of every type are listed with type filters
+   and *Load more* (no fixed cap), and every item — appointments included — opens its source.
+6. **Given** a receptionist, **When** they open the hub, **Then** they see the header, alerts, appointments, the
+   intake values they recorded and the documents they may see, and no chart, perio, findings, plans' clinical
+   content or visit content.
+7. **Given** an inactive or deceased patient, **When** the hub opens, **Then** the status is shown in the header and
+   actions that cannot apply (book, start visit, new exam) are not offered.
+
+---
+
+### User Story 2 - Everything about one tooth in one place (Priority: P1)
+
+From any tooth — on the chart, in the perio grid, in a visit or in the hub — the user opens the tooth's history: a
+single list, newest first, of its status changes, conditions with their lifecycle, procedures, findings that name
+the tooth, planned work, perio readings from every exam (deepest pocket, bleeding sites, mobility, furcation,
+recession) and the images tagged with it. Each entry links to the visit, plan, exam or document it came from.
+
+**Why this priority**: clinicians decide about a tooth by looking at its whole story; today it is scattered over
+five places.
+
+**Independent Test**: for a tooth with a filling, a later crown, a finding, a planned item, readings in two perio
+exams and an X-ray, open the history from the chart and from the perio grid and follow each link.
+
+**Acceptance Scenarios**:
+
+1. **Given** a tooth with records of several kinds, **When** its history opens, **Then** every record is listed in
+   date order with its kind, a short description in the chart's notation and a link to its source.
+2. **Given** the history, **When** the user filters by kind (conditions, procedures, findings, plans, perio, images),
+   **Then** only those entries are listed.
+3. **Given** two perio exams, **When** the history shows them, **Then** the change in deepest pocket and bleeding
+   sites between them is marked improved, stable or worse.
+4. **Given** a user who may not read plans or documents, **When** the history opens, **Then** those entries are
+   left out without an error.
+
+---
+
+### User Story 3 - The appointment and visit cycle works end to end (Priority: P1)
+
+The front desk and the doctors share a *Today* board: for the selected day and branch, every booked patient by
+provider, grouped as *Not arrived*, *Waiting* (checked in, with time waiting), *In chair* (visit open, with time
+elapsed) and *Done*. From a card the receptionist checks the patient in, records the intake (020) and marks a
+no-show; the doctor starts or opens the visit with one click. An appointment shows its visit and a visit shows its
+appointment. A cancelled visit sends its appointment back to *Checked in*, so the doctor can start again or the
+desk can mark a no-show. An appointment whose visit is still open cannot be completed from the appointment dialog.
+A doctor's walk-in visit creates a checked-in appointment for now, so it appears on the calendar and the board. A
+past no-show or cancelled appointment is rebooked through the booking dialog, pre-filled with the patient,
+provider, service and duration at the next free time.
+
+**Why this priority**: the owner asked that every step of the appointment and visit cycle is handled correctly for
+every role; today the two records drift apart and dead ends exist.
+
+**Independent Test**: book, check in, record intake, start, cancel and restart a visit, complete it, and rebook a
+no-show — watching the board, the calendar, the appointment dialog and the visit page stay in step at each move.
+
+**Acceptance Scenarios**:
+
+1. **Given** today's appointments, **When** the board opens, **Then** each patient is in the right group for their
+   status, waiting and elapsed times are shown, and the board refreshes on its own within one minute of a change.
+2. **Given** a checked-in patient, **When** the doctor chooses *Start visit* on the board card, **Then** the visit
+   opens and the card moves to *In chair*.
+3. **Given** a started visit, **When** the appointment is opened in the dialog, **Then** it shows *Open visit*, and
+   the visit page shows the appointment's number as a link back.
+4. **Given** an appointment whose visit is open, **When** someone tries *Complete* in the appointment dialog,
+   **Then** it is refused with the reason and a link to the visit.
+5. **Given** an open visit, **When** it is cancelled, **Then** its appointment returns to *Checked in* and the board
+   shows the patient as *Waiting* again.
+6. **Given** a doctor who starts a walk-in visit from the hub, **When** the visit opens, **Then** a checked-in, then
+   in-progress appointment of source *walk-in* exists for that doctor at the current time and appears on the
+   calendar and the board.
+7. **Given** a no-show from last week, **When** someone chooses *Rebook*, **Then** the booking dialog opens
+   pre-filled with the patient, provider, service and duration at the next available time, and the new appointment
+   is linked to the old one.
+8. **Given** a doctor (own scope), **When** they open the board, **Then** they see their own patients first and may
+   switch to the whole branch only if their role allows it.
+
+---
+
+### User Story 4 - The visit page and every clinical page keep the patient in view (Priority: P1)
+
+The visit page pins a patient strip under its step bar: name (a link to the hub), age, gender, alerts, the intake
+values from 020 and the appointment (a link). The *Chart* step has a periodontal card listing the exams linked to
+this visit and the patient's last completed exam with its summary, with *New exam* and *Open*. The visit summary
+lists perio and documents as soft rows. After *Complete visit*, a *Next steps* panel offers *Book follow-up* (still
+allowed after completion, with the follow-up notes carried to the booking), *Back to Today*, *Print visit summary*
+and, when billing exists, *Create invoice*. The perio exam, perio compare and treatment plan pages show the same
+patient strip with alerts, and every *Back* returns to the section of the hub it came from.
+
+**Why this priority**: §21 Patient #3 requires alerts on every clinical screen, and the visit is where most of the
+new detail is recorded.
+
+**Independent Test**: open a visit for a patient with an allergy and an intake, see the strip while scrolling, use
+both links, record a perio exam from the Chart step, complete the visit, then book the follow-up from *Next steps*
+and check the booking's notes.
+
+**Acceptance Scenarios**:
+
+1. **Given** a visit, **When** the user scrolls, **Then** the patient strip with alerts and intake stays visible.
+2. **Given** a completed visit with a follow-up date and notes, **When** a user who may book chooses *Book
+   follow-up*, **Then** the booking dialog opens with patient, provider, date, type *Follow-up* and the notes.
+3. **Given** a visit completed a moment ago, **When** the page reloads, **Then** the *Next steps* panel is shown at
+   the top until the user leaves the visit.
+4. **Given** the perio exam page, **When** it opens, **Then** the patient's name, age and alerts are shown, and
+   *Back to patient* lands on the hub's *Periodontal* section.
+5. **Given** a visit with no perio exam and no documents, **When** the summary loads, **Then** the two rows say
+   *None* without a warning, and nothing blocks *Complete visit*.
+
+---
+
+### User Story 5 - The chart records diagnostic detail (Priority: P1)
+
+When recording a condition, the clinician can give its detail: pulp state (normal, reversible pulpitis,
+irreversible pulpitis, necrosis); apical state (symptomatic or asymptomatic apical periodontitis, acute or chronic
+apical abscess, condensing osteitis) and lesion type (granuloma, cyst, abscess); resorption type (internal,
+external cervical); discoloration cause (tetracycline, fluorosis, non-vital, extrinsic, other); root caries
+activity (active, arrested, active cavitated); and for caries, per surface, an ICDAS code 0–6 and an optional
+radiographic depth (E1, E2, D1, D2, D3), plus *secondary* (under or next to a restoration) and *under crown*. Both
+chart styles draw the detail (for example, depth shown by fill strength, a secondary caries ring at the
+restoration edge), and the tooth panel and tooltip name it in words.
+
+**Why this priority**: treatment decisions depend on this detail (reversible vs irreversible pulpitis, enamel vs
+dentine caries); today the chart merges them.
+
+**Independent Test**: record each detail on a tooth, see it drawn in Basic and Advanced styles and named in the
+panel, and check older conditions without detail still display as before.
+
+**Acceptance Scenarios**:
+
+1. **Given** a caries condition on surfaces M and O, **When** the clinician sets ICDAS 2 on M and ICDAS 5 with D2 on
+   O, **Then** each surface keeps its own values and the chart draws them differently.
+2. **Given** a tooth with a filling on O, **When** caries is recorded on O as *secondary*, **Then** it is drawn at
+   the filling's edge and listed as secondary caries.
+3. **Given** a condition of type pulpitis, **When** the clinician chooses *irreversible*, **Then** the tooth panel
+   reads "Irreversible pulpitis" in the interface language.
+4. **Given** conditions recorded before this feature, **When** the chart loads, **Then** they display unchanged with
+   no detail and can be edited to add detail.
+5. **Given** a detail that does not fit the type (an ICDAS code on an abscess), **When** it is saved, **Then** it is
+   refused with a field message.
+
+---
+
+### User Story 6 - Restorations, prosthetics and endodontics are recorded precisely (Priority: P1)
+
+Procedures and existing work carry a material chosen from a list that depends on the work: fillings (amalgam,
+composite, glass ionomer, temporary), indirect restorations (lithium disilicate, gold, composite, zirconia, metal,
+metal-ceramic, telescopic, temporary), posts (fibre, metal). Only sensible combinations are offered (an onlay is
+not porcelain-fused-to-metal on an implant; a pontic or removable denture sits on a gap; an implant takes crowns,
+bridges and implant prostheses). New kinds of work are recorded: removable partial and full dentures, healing
+abutments, locator and bar attachments, locator- and bar-retained overdentures, medicated root-canal dressing,
+incomplete root filling, apicoectomy. Failed work is recorded as conditions: crown margin leakage, filling defect
+(marginal, fracture, wear) per surface, parapulpal pin. Small states complete the picture: tooth prepared for a
+crown, closed gap, fresh extraction socket, open contact (mesial or distal). The chart warns about contradictions
+(a filling or root canal on a missing tooth, a crown replacement where there is no crown) without blocking.
+
+**Why this priority**: work and its failures drive retreatment and, later, billing; free-text material cannot be
+reported or drawn.
+
+**Independent Test**: record each new kind and material in a visit, check the chart draws it in both styles,
+check a disallowed combination is not offered, and check the contradiction warning.
+
+**Acceptance Scenarios**:
+
+1. **Given** a procedure of kind crown, **When** the material list opens, **Then** only crown materials are offered,
+   and the chosen one is drawn and named.
+2. **Given** a missing tooth between two abutments, **When** the clinician records a removable partial denture over
+   several gaps, **Then** each covered tooth shows the denture and the summary counts one denture.
+3. **Given** a root canal started and not finished, **When** *medicated dressing* is recorded, **Then** the tooth
+   shows a root canal in progress, and a later *root filling* replaces it.
+4. **Given** a crown, **When** *crown margin leakage* is recorded, **Then** it is drawn at the crown margin and listed
+   as a failed restoration.
+5. **Given** procedures saved before this feature with a free-text material, **When** they load, **Then** the text is
+   shown as recorded and the drawing is unchanged.
+6. **Given** a root canal procedure on a tooth marked missing, **When** it is saved, **Then** a warning explains the
+   contradiction and the save still succeeds.
+
+---
+
+### User Story 7 - Implants, mobility and orthodontics on the chart (Priority: P2)
+
+On an implant the clinician records its health: healthy, mucositis, peri-implantitis mild, moderate or severe; the
+Advanced style draws bone loss around the fixture accordingly. Tooth mobility (0–3) can be recorded on the chart at
+any visit, not only in a perio exam; the chart shows the latest value from either. Orthodontic markers are recorded
+per tooth: bracket or band, drift (mesial, distal), extrusion or intrusion, rotation. Findings with no teeth (for
+example, temporomandibular disorder or a salivary gland condition) can carry a side: left, right, both or not
+specified.
+
+**Why this priority**: implants are common and their disease cannot be recorded today; the rest are smaller gaps.
+
+**Independent Test**: record peri-implantitis on an implant, mobility 2 on a tooth outside a perio exam, a bracket
+and a rotation on two teeth, and a left-sided finding; check each is drawn and listed.
+
+**Acceptance Scenarios**:
+
+1. **Given** an implant, **When** peri-implantitis moderate is recorded, **Then** the Advanced style shows bone loss
+   to the matching level and the panel names it.
+2. **Given** a perio exam (completed) that recorded mobility 1 and a later chart entry of mobility 2, **When** the
+   chart loads, **Then** it shows 2 with its date and source.
+3. **Given** orthodontic markers, **When** the user hides them with the chart's layer switch, **Then** they are not
+   drawn but still listed in the tooth history.
+4. **Given** a finding without teeth, **When** a side is chosen, **Then** it is shown with the finding everywhere it
+   appears.
+
+---
+
+### User Story 8 - The chart is faster to use and explains itself (Priority: P2)
+
+The chart can be driven from the keyboard (arrow keys move between teeth in the chart's reading order, Enter
+selects, Escape clears the selection) and by touch on a tablet (tap opens a small menu for the tooth, long press
+opens more actions, pinch zooms between half and three times size, a switch shows upper, lower or both arches).
+Quick filters select teeth by status (implants, missing, primary, permanent) and by group (upper or lower front six,
+molars). Wisdom teeth can be hidden (a wisdom tooth with any record is always shown). One-click presets set
+primary or mixed dentition, an edentulous upper or lower jaw (after confirmation), or plan a common prosthetic span
+(for example, a bridge from 13 to 23). A written summary describes the mouth by jaw, quadrant or sextant. The chart
+suggests coded diagnoses from what is drawn (for example, dentine caries → the matching caries code) which the
+clinician accepts into the visit's findings or dismisses. A *Planned changes* list shows, tooth by tooth, what
+open plans will change. The Advanced style can show healthy pulp and a bone and gum line.
+
+**Why this priority**: it speeds charting and ties the chart to the findings; none of it is needed to record data.
+
+**Independent Test**: chart a mouth with the keyboard only, then with touch, use each filter and preset, accept one
+suggestion into the visit's findings and dismiss another, and read the summary in both languages.
+
+**Acceptance Scenarios**:
+
+1. **Given** the chart has focus, **When** the user presses the right arrow, **Then** the next tooth in reading order
+   is focused, mirrored correctly in Arabic.
+2. **Given** a tooth with dentine caries recorded in an open visit, **When** the Findings step opens, **Then** a
+   suggestion with the matching code and the tooth is offered, and accepting it creates the finding.
+3. **Given** a suggestion that was dismissed, **When** the visit reloads, **Then** it is not offered again for this
+   visit.
+4. **Given** the edentulous-upper preset, **When** the user confirms, **Then** every upper tooth without an implant
+   is set to missing in one audited change, and teeth with work are listed for review first.
+5. **Given** wisdom teeth hidden and tooth 32 with a condition, **When** the chart loads, **Then** tooth 32 is shown.
+
+---
+
+### User Story 9 - Periodontal exams record the full set of indices (Priority: P2)
+
+From an *Indices* menu the examiner chooses which rows to record: plaque per site (O'Leary, yes/no) with the
+plaque percentage; plaque index and gingival index 0–3 per surface (Silness–Löe, Löe–Silness); modified plaque and
+bleeding indices 0–3 on implants (Mombelli); the recession set — recession in mm, keratinised tissue width, gingival
+phenotype (thin, medium, thick), Miller class I–IV, Cairo recession type (worked out from the readings), CEJ
+visible yes/no, step defect yes/no. Each tooth may carry a short note. An implant's perio status is recorded
+(healthy, mucositis, peri-implantitis, treated). Each exam has a type: initial, re-evaluation, maintenance or a
+custom label. The summary adds plaque %, mean plaque and gingival index, and the number of recession sites.
+
+**Why this priority**: plaque and gingival indices are standard in follow-up care and were left out of 019.
+
+**Independent Test**: create an exam with every index shown, enter values for a few teeth, check the summary values
+against a worked example, then hide the rows and check the values stay stored.
+
+**Acceptance Scenarios**:
+
+1. **Given** plaque recorded on 30 of 120 measured sites, **When** the summary updates, **Then** plaque reads 25%.
+2. **Given** recession, keratinised width and the interdental attachment loss for a tooth, **When** they are saved,
+   **Then** the Cairo type is shown and is not typed by the user.
+3. **Given** an exam type of *re-evaluation*, **When** the exam list and timeline show it, **Then** the type is named.
+4. **Given** an index row hidden after values were entered, **When** the exam is completed, **Then** the values are
+   kept and shown in the exam's report.
+
+---
+
+### User Story 10 - Periodontal entry fits the way each clinic probes (Priority: P2)
+
+Each user chooses a probing order: the current order (default), the University of Bern standard, a paper-chart
+order, or a custom order of the eight segments with a direction for each. Entry can be by site pairs (margin then
+depth at each site) or in passes (all depths, then all margins). Clicking a row label fills that row for the
+tooth's side; a modifier clears it; dragging paints several sites. A new exam can copy chosen layers (skipped teeth
+and implants, mobility, furcation, depths, margins, bleeding, plaque) from the last completed exam while the layer is
+still empty. A quick recall view shows the arch coloured by deepest pocket and bleeding per surface. Highlight
+switches mark plaque, bleeding, 5 mm or ≥ 6 mm sites. Where the browser supports speech, the examiner can dictate
+values and commands (numbers, *bleeding*, *pus*, *plaque*, *skip*, *next tooth*, *tooth 17 disto-buccal*, *stop*).
+
+**Why this priority**: entry speed decides whether clinicians use the chart; voice frees the examiner's hands.
+
+**Independent Test**: set a custom order and pairwise mode, enter a quadrant, fill a bleeding row with one click,
+copy depths from the previous exam into a new one, and dictate five values.
+
+**Acceptance Scenarios**:
+
+1. **Given** a custom order, **When** the examiner types a value, **Then** the cursor moves to the next site in that
+   order, and the order is remembered for that user on any device.
+2. **Given** a draft exam with no depths, **When** the examiner copies depths from the last completed exam, **Then**
+   all depths are filled, marked as copied until changed, and the copy can be undone in the same session.
+3. **Given** a draft with depths already typed, **When** the examiner tries to copy depths, **Then** the depths
+   layer is not offered.
+4. **Given** a browser without speech support, **When** the exam opens, **Then** the dictation control is not shown
+   and nothing else changes.
+5. **Given** dictation on, **When** the examiner says "tooth 17 disto-buccal", **Then** the cursor jumps there.
+
+---
+
+### User Story 11 - Staging, grading, recall interval and a stability report (Priority: P2)
+
+When an exam is completed the system suggests a periodontal diagnosis per the 2018 classification: periodontal
+health, gingivitis or periodontitis; for periodontitis the stage (I–IV, from interdental attachment loss, bone loss,
+teeth lost to periodontitis and complexity), the extent (localised, generalised, molar-incisor pattern) and the
+grade (A, B, C, from bone loss divided by age and modified by smoking and diabetes). The clinician enters the risk
+factors (smoking and cigarettes per day, diabetes and last HbA1c, teeth lost to periodontitis), sees each
+suggested value with the reason, confirms or overrides it, and may add the confirmed diagnosis to the visit's
+findings with its code. The system also suggests a recall interval (3, 4, 6, 9 or 12 months) from the share of
+sites with deep pockets, bleeding and the risk factors (Ramseier 2019); the clinician picks one, and the next recall
+date shows on the hub and in the receptionist's follow-up list. A patient-friendly stability report (plaque,
+bleeding, deep pockets, furcations against targets) can be printed in either language.
+
+**Why this priority**: the owner chose it explicitly; it turns measurements into a diagnosis and a recall plan.
+
+**Independent Test**: complete exams built from reference cases with known stage, grade and interval, check every
+suggestion and its reason, override one, add the diagnosis to findings, and see the recall date reach the follow-up
+list.
+
+**Acceptance Scenarios**:
+
+1. **Given** a reference case of stage III grade B generalised, **When** the exam is completed with its risk
+   factors, **Then** those values are suggested, each with the measurement behind it.
+2. **Given** a suggestion, **When** the clinician overrides the stage, **Then** a reason is required and both the
+   suggested and the confirmed values are kept.
+3. **Given** a confirmed diagnosis, **When** *Add to findings* is chosen in a visit, **Then** a confirmed finding
+   with the matching catalogue code is added to that visit.
+4. **Given** a chosen recall interval of 4 months, **When** the follow-up list loads, **Then** the patient appears
+   with the due date and *Book*.
+5. **Given** a patient younger than the age the grade formula needs or without bone-loss data, **When** the grade is
+   suggested, **Then** it says which input is missing instead of guessing.
+
+---
+
+### User Story 12 - The perio graph, comparison and history tell the story over time (Priority: P2)
+
+The graph fills the pocket between the gum line and the attachment level, draws implants, and can be mirrored. An
+occlusal overview shows plaque, bleeding and missing teeth per surface. Two exams can be overlaid in two colours.
+The comparison colours each site improved, stable or worse, counts *closed pockets* (now ≤ 4 mm without bleeding
+where there was a deeper or bleeding pocket) and ranks the sites that most need treatment. A history view has one
+column per exam (bleeding %, sites at 4, 5 and ≥ 6 mm, plaque %, mean depth and attachment, stage and grade), a
+heatmap of every site across exams, marks for sites that bled in 2, 3 or 4 exams in a row, a time-lapse that plays
+the exams in order, and whether each recall was early, on time or late against the chosen interval.
+
+**Why this priority**: it shows patients and clinicians whether treatment works.
+
+**Independent Test**: with three completed exams, overlay two, read the closed-pocket count against a worked
+example, play the time-lapse, and check the recall timeliness marks.
+
+**Acceptance Scenarios**:
+
+1. **Given** a site that went from 6 mm with bleeding to 4 mm without, **When** two exams are compared, **Then** it is
+   counted as a closed pocket and coloured improved.
+2. **Given** a site bleeding in three exams in a row, **When** the history opens, **Then** it carries the
+   three-in-a-row mark.
+3. **Given** a recall interval of 6 months and the next exam 8 months later, **When** the history shows it, **Then**
+   it is marked late (outside ± 30 days).
+
+---
+
+### User Story 13 - Charts, perio exams and visits can be printed and saved (Priority: P3)
+
+The user prints or saves as PDF: the dental chart report (patient header, the chart in the user's style, conditions,
+existing and planned work, findings), the perio exam report (graph, readings, summary, staging, recall, optional
+comparison) and the visit summary (complaint, intake, findings, procedures, plan, follow-up). Reports follow the
+interface language and direction, with the chart itself always drawn with the patient's right on the viewer's
+left. The chart and the perio graph can be downloaded as images (PNG, SVG). A report can be filed as a patient
+document in one step.
+
+**Why this priority**: clinics hand reports to patients and referrers; it adds no new clinical data.
+
+**Independent Test**: produce each report in English and Arabic, file one as a document, and download both images.
+
+**Acceptance Scenarios**:
+
+1. **Given** a completed perio exam, **When** *Print* is chosen, **Then** the PDF contains the graph, all readings,
+   the summary, the confirmed staging and the recall, in the interface language.
+2. **Given** a report, **When** *Save to documents* is chosen, **Then** a document of category *report* is added to
+   the patient, linked to the visit if there is one.
+3. **Given** a user who cannot read a section (for example plans), **When** they print the chart report, **Then**
+   that section is left out.
+
+---
+
+### User Story 14 - Clinical data can be exchanged with other systems (Priority: P3)
+
+An authorised user exports a patient's chart and perio exams as HL7 FHIR R4 (tooth codes in ISO 3950, the perio
+panel as observations), a single exam as a data file, and lists as CSV or Excel, with an *anonymise* option that
+removes name, number, contact details and notes and reduces the birth date to the year. A perio chart can be shown
+as a QR code holding only anonymised values, to share with another clinician. An administrator can import FHIR
+dental and perio data for a patient: the system shows what it read, and only items the user accepts are created,
+marked as imported; nothing existing is overwritten.
+
+**Why this priority**: exchange matters for referrals and research but not for daily care.
+
+**Independent Test**: export a patient as FHIR and validate the file, export an anonymised spreadsheet and confirm
+no identifiers remain, import the FHIR file into a second patient and accept part of it.
+
+**Acceptance Scenarios**:
+
+1. **Given** an anonymised export, **When** it is opened, **Then** no name, patient number, phone, email, address,
+   note text or full birth date appears.
+2. **Given** an import preview, **When** the user accepts three items, **Then** exactly three records are created,
+   each marked as imported with the importer's name and date.
+3. **Given** a user without the export permission, **When** they open a patient, **Then** no export action is
+   offered and the request is refused.
+
+---
+
+### User Story 15 - Research analytics for periodontal care (Priority: P3)
+
+For a completed exam the user sees a 3D model of the periodontium with the estimated attachment surface lost and
+the inflamed surface (bleeding sites) in cm² and as a percentage, and can download the model (glTF). For two exams
+of the same patient by different examiners within seven days, a calibration view shows agreement per measure
+(intraclass correlation), a Bland–Altman plot, the ten largest differences and a breakdown by jaw and tooth type.
+Before/after views chart pocket depths of two exams with the correlation and a chi-square test of depth versus
+bleeding change. Microbiology results are recorded per sample (date, sites, laboratory, a panel of 12 species as
+×10ⁿ counts) and shown as a radar chart and as before/after.
+
+**Why this priority**: specialist and teaching use; it relies on everything above.
+
+**Independent Test**: build the 3D model for a reference exam and compare the areas with the worked example; run a
+calibration on two exams with known differences; record two microbiology samples and compare them.
+
+**Acceptance Scenarios**:
+
+1. **Given** a reference exam, **When** the 3D view opens, **Then** the total and inflamed areas match the worked
+   example within 1%.
+2. **Given** two exams by the same examiner, **When** calibration is opened, **Then** it explains that two different
+   examiners are needed.
+3. **Given** a microbiology sample, **When** a count is entered, **Then** it accepts 0 or 10¹–10⁹ steps and shows the
+   value in scientific notation in both languages.
+
+---
+
+### Edge Cases
+
+**Hub and tooth history**
+- A patient with hundreds of timeline items: sections and the timeline page through results; the header and
+  snapshot still load in one request.
+- A deep link to a section the user may not see (for example `…#perio` for a receptionist) lands on *Overview*
+  without an error.
+- A tooth with both a deciduous and a permanent record (mixed dentition): the history shows both, labelled.
+- A merged or archived document, a cancelled procedure, a cancelled plan: shown in the history as such, not hidden.
+- Two browser tabs on the same patient: changes in one appear in the other on the next load; nothing is cached
+  across users.
+
+**Cycle**
+- A patient checked in for two appointments on one day: two cards; each visit links to its own appointment.
+- A visit cancelled when its appointment was already completed (a reopened visit): the appointment returns to
+  *Checked in* only if it is not completed; otherwise it stays completed and the reason is logged.
+- A doctor's walk-in visit outside working hours or with no free time: the appointment is created anyway as a
+  walk-in (it records what happened); conflicts are shown, not refused.
+- Rebooking a no-show when the provider no longer works at the branch: the dialog opens with the provider empty.
+- The board on a holiday: it shows *Closed* and any appointments that exist.
+- Waiting time across midnight or a day change while the board is open: the board moves to the new day only when
+  the user changes the date.
+
+**Chart depth**
+- ICDAS or radiographic depth on a surface that does not exist for that tooth (incisal on a molar): refused.
+- A material that is not allowed for the kind: refused with the allowed list.
+- A removable denture over teeth that are not missing: warned; the denture is still recorded on the gaps only.
+- A peri-implant status on a natural tooth: refused.
+- Mobility on a missing tooth: refused; on an implant: allowed (0 or 1 expected, higher warned).
+- A preset that would overwrite existing work or conditions: lists the affected teeth and needs confirmation;
+  nothing is deleted, statuses change with an audit entry.
+- A chart-derived suggestion whose catalogue code was deactivated: not offered.
+- Hiding wisdom teeth on a chart where a wisdom tooth is selected: the selection is kept and the tooth stays shown.
+- Touch and mouse on the same device: either works; long press never also triggers a tap.
+
+**Perio depth**
+- An index row turned on halfway through an exam: earlier teeth simply have no values; summaries count only
+  measured sites and say how many.
+- Plaque % with no plaque recorded at all: shown as *Not recorded*, not 0%.
+- Copying from a previous exam that skipped a tooth now present: that tooth is left empty.
+- A custom probing order that leaves out a segment: refused; every segment must appear once.
+- Staging with fewer than two non-adjacent teeth showing interdental loss: no periodontitis stage is suggested; the
+  reason is shown.
+- Grade without the patient's age (no birth date): not suggested.
+- Recall interval when risk factors are unknown: suggested from the measurements only, with a note.
+- Voice dictation hearing a value out of range: refused and spoken back as an error tone; the cursor does not move.
+- Dictation in Arabic when the browser's speech service does not support Arabic: English commands only, stated in
+  the control's help.
+
+**Print, exchange, research**
+- A report for a patient whose name exists only in Arabic or only in English: the other script's field is left out,
+  never shown blank.
+- A FHIR file for a different patient (identifiers do not match) on import: a warning; the user must confirm.
+- A FHIR file with codes the system does not know: those items are listed as *not imported* with the reason.
+- An anonymised export requested by a user who may see only their own patients: only their patients are included.
+- Calibration exams more than seven days apart: allowed with a warning that disease may have changed.
+- A 3D model for an exam with implants: implants are modelled with their own surface estimate and listed apart.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+#### Part C — Patient hub
+
+- **FR-001**: The patient page MUST show a header pinned at the top while scrolling, with initials, name (English and
+  Arabic when present), patient number, age in years (full age on hover or focus), gender, phone, status when not
+  active, allergy / chronic condition / medication alert chips, a no-show flag when set, the next appointment and,
+  for users who may read perio, the periodontal status (last completed exam date, bleeding %, confirmed stage and
+  grade, recall due date).
+- **FR-002**: The patient page MUST offer the sections *Overview*, *Visits*, *Appointments*, *Chart*, *Periodontal*,
+  *Plans*, *Documents* and *Timeline*, each reachable in one click from a bar that stays visible, each with its own
+  link that opens the page on that section, with the browser's back button returning to the previous section.
+- **FR-003**: A section, header item or snapshot item MUST be shown only when the user's role may read its data
+  (§20); a link to a hidden section MUST land on *Overview*.
+- **FR-004**: *Overview* MUST show a clinical snapshot: active tooth conditions counted by type, findings still
+  suspected or provisional, chronic conditions, the latest intake (020), active plans with completed / total items,
+  the last periodontal summary with its change from the exam before, the last three visits, upcoming appointments
+  and the five most recent documents. Every item MUST open its source.
+- **FR-005**: The header and *Overview* MUST appear together, without waiting for the other sections; other sections
+  load when first opened.
+- **FR-006**: *Visits* MUST list the patient's visits with date, provider, status, complaint and the counts of
+  findings and procedures, newest first, filterable by status and provider, paged, each row opening the visit.
+- **FR-007**: *Appointments* MUST list upcoming and past appointments with status, provider, service and room;
+  each row opens the appointment dialog where the user's actions are offered.
+- **FR-008**: *Timeline* MUST be part of the page (not a separate window), filterable by type, paged with *Load more*
+  instead of a fixed limit, and every item — appointments included — MUST open its source.
+- **FR-009**: The quick actions MUST stay in the header area (book appointment, start or open today's visit, walk-in,
+  upload document, new plan, new perio exam, edit patient) and each MUST be shown only to roles that may perform it.
+- **FR-010**: Billing items (balance, record payment, create invoice) MUST NOT be shown until billing (022) exists;
+  the header MUST keep a place for the balance.
+- **FR-011**: For an inactive or deceased patient the header MUST show the status and the page MUST NOT offer actions
+  that the system refuses for such patients.
+
+#### Part C — Per-tooth history
+
+- **FR-012**: From any tooth on the chart, the perio grid, the visit or the hub, the user MUST be able to open that
+  tooth's history: status changes, conditions with their status changes, procedures, findings naming the tooth,
+  planned items, per-exam perio readings (deepest pocket, bleeding sites, mobility, furcation, recession) and
+  documents tagged with the tooth, newest first.
+- **FR-013**: Each history entry MUST show its date, kind, a description using the user's tooth notation and a link
+  to the visit, plan, exam or document it came from.
+- **FR-014**: The history MUST be filterable by kind and MUST leave out kinds the user may not read.
+- **FR-015**: Between consecutive perio exams the history MUST mark each tooth's deepest pocket and bleeding change as
+  improved, stable or worse (a change of 2 mm or more in depth, or bleeding appearing or disappearing).
+
+#### Part D — Appointment and visit cycle
+
+- **FR-016**: An appointment that has a visit MUST show it (number, status, *Open visit*) wherever the appointment is
+  shown, and a visit MUST show its appointment's number as a link.
+- **FR-017**: The system MUST provide a *Today* board for a chosen date and branch with each appointment as a card
+  grouped *Not arrived* (scheduled, confirmed), *Waiting* (checked in, time since check-in), *In chair* (visit in
+  progress, time since start), *Done* (completed) and *No-show / cancelled* (folded), by provider.
+- **FR-018**: Board cards MUST offer the actions the user may perform: check in, record intake (020), start or open
+  the visit (providers), mark no-show, open the patient, book follow-up. The board MUST refresh by itself at least
+  once a minute and after the user's own actions.
+- **FR-019**: A doctor with own-scope access MUST see their own appointments on the board, and the whole branch only
+  if their role allows reading all appointments.
+- **FR-020**: When a visit is cancelled and its appointment is *In progress*, the appointment MUST return to
+  *Checked in*; this transition MUST be recorded in the audit log with the visit as the cause.
+- **FR-021**: An appointment whose visit is in progress MUST NOT be completed through the appointment's own
+  *Complete* action; the refusal MUST name the visit and link to it. An in-progress appointment without a visit MUST
+  stay completable as today.
+- **FR-022**: When a provider starts a visit without an appointment (walk-in), the system MUST create, in the same
+  change, an appointment for that provider, patient and branch at the current time with source *walk-in*, type
+  *emergency* or *new* as chosen, moved through *Checked in* to *In progress* and linked to the visit; time
+  conflicts MUST be shown as a warning, not refused.
+- **FR-023**: *Rebook* on a no-show or cancelled appointment whose time has passed MUST open the booking dialog
+  pre-filled with patient, provider, service, duration and type at the next available time; the new appointment
+  MUST be linked to the old one. Rebooking a future cancelled appointment at its own time MUST keep working as today.
+- **FR-024**: *Visits* (the list page) MUST accept a patient filter, and every link from a patient to their visits
+  MUST apply it.
+- **FR-025**: The MVP spec's §8 transition table and §18 MUST be amended to show the *In progress → Checked in*
+  transition (cause: visit cancelled) and the open-visit rule.
+
+#### Part D — Visit page and clinical pages
+
+- **FR-026**: The visit page MUST pin a patient strip under the step bar with the patient's name (link to the hub),
+  age, gender, alerts, the intake values (020) and the appointment number (link), and the read-only notice of a
+  completed or cancelled visit.
+- **FR-027**: The *Chart* step MUST show a periodontal card listing the perio exams linked to the visit and the
+  patient's last completed exam with its summary and status, with *New exam* and *Open*, for users who may read
+  perio.
+- **FR-028**: The visit summary MUST list a *Periodontal* row (exams linked to the visit) and a *Documents* row
+  (documents linked to the visit) that say *None* when empty, with no warning, never blocking completion.
+- **FR-029**: The follow-up date and notes MUST stay editable and *Book follow-up* MUST stay available after a visit
+  is completed, for users who may update the visit or book appointments respectively; booking MUST carry the
+  follow-up notes into the appointment's notes.
+- **FR-030**: After *Complete visit* the page MUST show a *Next steps* panel offering *Book follow-up* (when a
+  follow-up is needed and not booked), *Back to Today*, *Print visit summary* and, once billing exists, *Create
+  invoice*.
+- **FR-031**: The perio exam page, the perio compare page and the treatment plan page MUST show the same patient strip
+  (name linking to the hub, age, gender, alerts).
+- **FR-032**: Every *Back to patient* link MUST land on the hub section the user came from (for example
+  *Periodontal* from a perio exam).
+
+#### Part A — Dental chart: diagnostic detail
+
+- **FR-033**: A tooth condition MUST be able to carry a detail value chosen from a list that depends on its type:
+  pulpitis → reversible / irreversible (pulp necrosis stays its own type; a normal pulp is not a condition);
+  periapical lesion → symptomatic apical periodontitis / asymptomatic apical periodontitis / condensing
+  osteitis and lesion type granuloma / cyst / abscess; abscess → acute apical / chronic apical; resorption →
+  internal / external cervical; discoloration → tetracycline / fluorosis / non-vital / extrinsic / other; root
+  caries → active / arrested / active cavitated.
+- **FR-034**: A caries condition MUST be able to carry, per surface, an ICDAS code 0–6 and an optional radiographic
+  depth E1 / E2 / D1 / D2 / D3, and flags *secondary* and *under crown*; a value MUST be refused on a surface the
+  tooth does not have or that the condition does not cover.
+- **FR-035**: Both chart styles MUST draw the detail distinctly (caries depth by fill strength, secondary caries at the
+  restoration edge, under-crown caries at the crown margin, lesion type at the apex) and the tooth panel, tooltip and
+  history MUST name it in the interface language.
+- **FR-036**: Conditions recorded before this feature MUST keep displaying as before, with no detail, and MUST be
+  editable to add detail.
+- **FR-037**: A detail value that does not belong to the condition's type MUST be refused with a field message.
+
+#### Part A — Restorations, prosthetics, endodontics, failed work
+
+- **FR-038**: A procedure and the tooth work it creates MUST be able to carry a material chosen from a list that
+  depends on its kind: filling / inlay / onlay → amalgam, composite, glass ionomer, temporary (fillings) or lithium
+  disilicate, gold, composite, zirconia, metal, metal-ceramic, temporary (inlay / onlay); crown, veneer, bridge
+  units → lithium disilicate, gold, composite, zirconia, metal, metal-ceramic, telescopic, temporary (veneer: no
+  metal, metal-ceramic or telescopic); post → fibre, metal. Free-text material recorded before this feature MUST be
+  kept and shown.
+- **FR-039**: The system MUST offer only allowed combinations: on an implant, crown, bridge units and implant
+  prostheses; on a missing tooth, pontic and removable denture; no restoration on a retained root other than
+  extraction or a post-and-core plan.
+- **FR-040**: The system MUST support the new kinds of work: removable partial denture and removable full denture
+  (covering several teeth, recorded once), healing abutment, locator attachment, bar attachment, locator-retained
+  overdenture, bar-retained overdenture, medicated root-canal dressing, incomplete root filling and apicoectomy.
+- **FR-041**: The system MUST support the new condition types: crown margin leakage, filling defect (marginal,
+  fracture or wear, per surface), parapulpal pin, open contact (mesial or distal), and the new tooth states: prepared
+  for crown, closed gap, fresh extraction socket.
+- **FR-042**: Both chart styles MUST draw each new kind, condition and state, with a legend entry, and the whole-mouth
+  summary MUST count them.
+- **FR-043**: The system MUST warn, without refusing, when work or a condition contradicts the tooth's state (a
+  filling, root canal or caries on a missing tooth; a crown-leakage condition where there is no crown; mobility 3 on
+  an implant).
+- **FR-044**: A medicated dressing on a tooth MUST be shown as *root canal in progress* until a root filling or an
+  incomplete root filling replaces it.
+
+#### Part A — Implants, mobility, orthodontics, laterality
+
+- **FR-045**: An implant tooth MUST be able to carry a peri-implant status: healthy, mucositis, peri-implantitis mild,
+  moderate or severe; a natural tooth MUST NOT. The Advanced style MUST draw bone loss around the fixture to match.
+- **FR-046**: Tooth mobility 0–3 MUST be recordable on the chart outside a perio exam, with date and who recorded it;
+  the chart MUST show the latest value from either the chart or a completed perio exam, with its source.
+- **FR-047**: Orthodontic markers MUST be recordable per tooth: bracket, band, drift mesial / distal, extrusion,
+  intrusion, rotation; they MUST be drawn on a layer the user can hide and MUST appear in the tooth history.
+- **FR-048**: A finding without teeth MUST be able to carry a side: left, right, both or not specified.
+
+#### Part A — Chart productivity and explanation
+
+- **FR-049**: The chart MUST support keyboard navigation (arrow keys between teeth in reading order, mirrored in Arabic
+  where the visual order mirrors; Enter or Space to select; Escape to clear) without changing existing shortcuts.
+- **FR-050**: The chart MUST support touch: a tap opens a compact tooth menu, a long press opens all tooth actions, a
+  pinch zooms between 50% and 300% with a reset, and a switch shows upper, lower or both arches; a long press MUST
+  NOT also trigger a tap.
+- **FR-051**: The chart MUST offer quick selection filters by status (implants, missing, primary, permanent) and by
+  group (upper front six, lower front six, upper molars, lower molars) in addition to today's region filters.
+- **FR-052**: Each user MUST be able to hide wisdom teeth; a wisdom tooth with any record or in the current selection
+  MUST still be shown.
+- **FR-053**: The chart MUST offer presets — primary dentition, mixed dentition, edentulous upper, edentulous lower —
+  that list the affected teeth and need confirmation, and prosthetic-span presets (front bridges and full-arch
+  restorations, both jaws) that add planned items to a draft plan the user chooses.
+- **FR-054**: The chart MUST show a written summary of the mouth grouped by jaw, quadrant or sextant (the user
+  chooses), in the interface language.
+- **FR-055**: In an open visit the system MUST suggest coded findings derived from the chart's records for teeth
+  touched in that visit, using a published rule table that maps conditions and their detail to catalogue codes; the
+  clinician MUST be able to accept a suggestion (creating a finding with the code and tooth) or dismiss it for that
+  visit. Suggestions MUST NOT be created as findings without the clinician's action.
+- **FR-056**: The chart MUST offer a *Planned changes* list showing, per tooth, the existing state and what the open
+  plans will change it to.
+- **FR-057**: The Advanced style MUST offer layers for healthy pulp and for a bone and gum line, each switchable per
+  user.
+
+#### Part B — Periodontal: indices and records
+
+- **FR-058**: A perio exam MUST be able to record, per site, plaque (yes / no) and, per surface, plaque index 0–3
+  (Silness–Löe) and gingival index 0–3 (Löe–Silness); on implants, modified plaque index and modified bleeding index
+  0–3 (Mombelli).
+- **FR-059**: A perio exam MUST be able to record a recession set per tooth side: recession in mm, keratinised tissue
+  width in mm, gingival phenotype (thin, medium, thick), Miller class I–IV, CEJ visible (yes / no) and step defect
+  (yes / no); the Cairo recession type (RT1–RT3) MUST be derived, not typed.
+- **FR-060**: A perio exam MUST be able to record a short note per tooth and, per implant, a perio status (healthy,
+  mucositis, peri-implantitis, treated).
+- **FR-061**: A perio exam MUST carry a type: initial, re-evaluation, maintenance or custom (with a label), shown in
+  the exam list, the timeline, the history and reports.
+- **FR-062**: The examiner MUST be able to choose which index rows are shown (an *Indices* menu, remembered per user);
+  hiding a row MUST NOT delete its values.
+- **FR-063**: The exam summary MUST add plaque % (sites with plaque / sites assessed for plaque), mean plaque index,
+  mean gingival index and the count of recession sites, each shown as *Not recorded* when no value exists.
+
+#### Part B — Periodontal: entry
+
+- **FR-064**: Each user MUST be able to choose a probing order: the current order (default), the University of Bern
+  standard, a paper-chart order, or a custom order listing each of the eight segments once with a direction; the
+  choice MUST be remembered per user (§6 rule 9).
+- **FR-065**: Each user MUST be able to choose pairwise entry (margin then depth at each site) or pass entry (all depths,
+  then all margins).
+- **FR-066**: Clicking a yes/no row label MUST fill that row for the tooth's side, a modifier-click MUST clear it, and
+  dragging across sites MUST paint them; keyboard equivalents MUST exist.
+- **FR-067**: In a draft exam the examiner MUST be able to copy chosen layers (skipped teeth and implants, mobility,
+  furcation, depths, margins, bleeding, plaque) from the patient's last completed exam, only for layers that are
+  still empty; copied values MUST be marked as copied until changed, and the copy MUST be undoable in the same
+  session.
+- **FR-068**: A quick recall view MUST show the arch with each surface coloured by its deepest pocket and bleeding.
+- **FR-069**: Highlight switches MUST mark plaque, bleeding, 5 mm and ≥ 6 mm sites on the grid and the graph.
+- **FR-070**: Where the browser supports speech recognition, the examiner MUST be able to dictate values and the
+  commands *bleeding*, *pus*, *plaque*, *skip*, *next tooth*, *tooth NN site*, *undo* and *stop*; out-of-range values
+  MUST be refused; when speech is not supported the control MUST NOT be shown. Dictation MUST be off until the user
+  turns it on and the control MUST state whether audio leaves the device.
+
+#### Part B — Periodontal: diagnosis, recall, stability
+
+- **FR-071**: On completion of an exam the system MUST suggest a periodontal diagnosis per the 2018 classification —
+  periodontal health, gingivitis or periodontitis — and for periodontitis the stage I–IV, the extent (localised under
+  30% of teeth, generalised, molar-incisor pattern) and the grade A–C, each with the measurement and rule behind it.
+- **FR-072**: The clinician MUST be able to record risk factors for the assessment — smoking (none, under 10 a day,
+  10 or more a day), diabetes (none, HbA1c under 7.0%, 7.0% or more), teeth lost to periodontitis — pre-filled from
+  the patient's previous assessment.
+- **FR-073**: The clinician MUST confirm or override each suggested value; an override MUST require a reason; both the
+  suggested and the confirmed values MUST be kept.
+- **FR-074**: A confirmed diagnosis MUST be addable to a visit's findings as a confirmed finding with the matching
+  catalogue code.
+- **FR-075**: The system MUST suggest a recall interval (3, 4, 6, 9 or 12 months) from the share of sites with depths
+  ≥ 4, ≥ 5 and ≥ 6 mm, bleeding and the risk factors (Ramseier 2019 table); the clinician MUST pick the interval and the
+  next recall date (exam date + interval) MUST be stored.
+- **FR-076**: The next recall date MUST be shown in the hub header and MUST appear in 020's follow-up list as a recall
+  row with *Book*.
+- **FR-077**: The system MUST produce a patient stability report (plaque, bleeding, sites ≥ 6 mm and furcation ≥ grade
+  2 against configurable targets, default plaque < 20%, bleeding < 20%, no site ≥ 6 mm, no furcation ≥ 2) in either
+  language.
+- **FR-078**: When an input needed for a suggestion is missing (age, bone-loss data, enough measured teeth), the
+  system MUST say which input is missing instead of suggesting a value.
+
+#### Part B — Periodontal: graph, comparison, history
+
+- **FR-079**: The graph MUST fill the pocket between the gingival margin line and the attachment level line, draw
+  implants as implants, and offer a mirrored layout as a per-user setting.
+- **FR-080**: An occlusal overview MUST show per surface plaque, bleeding and missing teeth.
+- **FR-081**: Two exams MUST be overlaid on the graph in two distinct colours with a legend.
+- **FR-082**: The comparison MUST colour each site improved (≥ 2 mm shallower), stable or worse (≥ 2 mm deeper), count
+  closed pockets (≤ 4 mm without bleeding where the earlier exam had ≥ 5 mm, or 4 mm with bleeding) and rank the
+  sites most needing treatment (≥ 5 mm, then 4 mm with bleeding).
+- **FR-083**: A history view MUST show one column per completed exam (date, type, bleeding %, sites at 4, 5 and ≥ 6
+  mm, plaque %, mean depth and attachment, confirmed stage and grade), a heatmap of every site across exams, marks for
+  sites bleeding in 2, 3 or 4 consecutive exams, a time-lapse that plays exams in order, and each recall marked early,
+  on time (± 30 days) or late against the interval chosen at the exam before.
+
+#### Part E — Print and images
+
+- **FR-084**: The system MUST produce PDF reports of the dental chart (header, chart in the user's style, conditions,
+  existing and planned work, findings), of a perio exam (graph, readings, summary, staging, recall, optional
+  comparison) and of a visit (complaint, intake, findings, procedures, plan, follow-up), each in the interface
+  language and direction, with the chart drawing never mirrored.
+- **FR-085**: Reports MUST include only sections the user may read.
+- **FR-086**: The chart and the perio graph MUST be downloadable as PNG and SVG images.
+- **FR-087**: A report MUST be fileable as a patient document of a new category *report* in one step, linked to the
+  visit when produced from a visit.
+
+#### Part E — Data exchange
+
+- **FR-088**: An authorised user MUST be able to export a patient's chart and perio exams as HL7 FHIR R4 (tooth codes
+  in ISO 3950 including primary teeth, perio readings as observations in the periodontal panel), a single exam as a
+  data file, and patient or exam lists as CSV or Excel.
+- **FR-089**: Every export MUST offer *anonymise*, which removes names, patient number, contact details, address and
+  note text and reduces the birth date to the year; a cohort (multi-patient) export MUST be anonymised.
+- **FR-090**: A perio chart MUST be showable as a QR code carrying only anonymised readings.
+- **FR-091**: An authorised user MUST be able to import FHIR dental and perio data into a patient: the system MUST show
+  a preview of what it read, create only the items the user accepts, mark each as imported (by whom, when, from which
+  file), never overwrite existing records, and list items it could not import with the reason.
+- **FR-092**: Exports and imports MUST be recorded in the audit log (who, what, which patients, anonymised or not).
+
+#### Part E — Research analytics
+
+- **FR-093**: For a completed exam the system MUST estimate the total periodontal attachment surface, the surface lost
+  and the inflamed surface (bleeding sites) in cm² and %, from published average root surface areas per tooth type,
+  show them on a 3D model and allow downloading the model as glTF.
+- **FR-094**: For two exams of the same patient by different examiners, the system MUST show the intraclass
+  correlation per measure (depth, margin, attachment level), a Bland–Altman plot, the ten largest differences and a
+  breakdown by jaw and tooth type; exams more than seven days apart MUST carry a warning.
+- **FR-095**: For two exams the system MUST show before/after depth charts, the correlation of depth change with
+  bleeding change and a chi-square test of their association.
+- **FR-096**: The system MUST record microbiology samples per patient (date, sites sampled, laboratory, a panel of 12
+  species with counts as 0 or 10¹–10⁹), show a sample as a radar chart and compare two samples.
+
+#### General
+
+- **FR-097**: New per-user interface preferences (§6 rule 9) MUST include: probing order, perio entry mode, perio
+  index rows shown, perio graph mirroring, hide wisdom teeth, chart layers (pulp, bone and gum line, orthodontic
+  markers), chart summary grouping and dictation on/off.
+- **FR-098**: Permissions (§20) MUST add: export of clinical data (Owner, Admin, Doctor for own patients), cohort
+  export and import of clinical data (Owner, Admin), research analytics (Owner, Admin, Doctor) and microbiology
+  write (Owner, Admin, Doctor, Assistant); every other new write MUST use the existing chart, perio or visit
+  permission of the data it changes. Existing custom roles MUST NOT gain the new permissions on their own.
+- **FR-099**: Every new write, every export, every import and every printed report MUST be recorded in the audit log.
+- **FR-100**: Every new string MUST exist in English and Arabic, and every new screen MUST mirror correctly in Arabic
+  except the tooth chart and the perio grid and graph, which keep the patient's right on the viewer's left.
+- **FR-101**: New code lists (condition details, materials, kinds, states, indices, staging values) MUST be fixed
+  lists; a value outside its list MUST be refused, and clinic-specific additions MUST NOT be possible through free
+  text.
+- **FR-102**: Every rule that computes a value (summaries, Cairo type, staging, grading, recall interval, closed
+  pockets, areas, ICC, statistics) MUST be checked against worked reference cases kept with the feature.
+
+### Key Entities *(include if feature involves data)*
+
+- **Tooth condition (extended)**: gains a detail value per type, per-surface caries detail (ICDAS, radiographic
+  depth), secondary and under-crown flags, and the new types (crown margin leakage, filling defect, parapulpal pin,
+  open contact, peri-implant status values).
+- **Tooth record (extended)**: gains the new states (prepared for crown, closed gap, fresh extraction socket),
+  chart-recorded mobility with date and recorder, and orthodontic markers.
+- **Tooth procedure (extended)**: gains a structured material (free text kept for older rows) and the new kinds
+  (removable partial and full denture, healing abutment, locator and bar attachments and overdentures, medicated
+  dressing, incomplete root filling, apicoectomy). A removable denture covers several teeth as one record.
+- **Finding (extended)**: gains a side (laterality) for findings without teeth.
+- **Finding suggestion (derived)**: a coded suggestion from the chart for a visit, with a dismissed state per visit.
+- **Perio exam (extended)**: gains a type, index rows recorded, per-site plaque, per-surface plaque and gingival
+  indices, implant indices and status, recession set per tooth side, a per-tooth note, and a link to its periodontal
+  assessment.
+- **Periodontal assessment**: the suggested and confirmed diagnosis, stage, extent and grade with reasons, the risk
+  factors, override reasons, the suggested and chosen recall interval and the next recall date; one per completed
+  exam.
+- **Microbiology sample**: patient, date, sites, laboratory, 12 species counts, who recorded it.
+- **Import record**: who imported what file when, and which items were accepted or rejected.
+- **Report (document)**: a generated PDF filed as a patient document of category *report*.
+- **Appointment / Visit (extended)**: a visit-to-appointment link visible both ways; the appointment of a doctor's
+  walk-in; the *In progress → Checked in* transition caused by a cancelled visit.
+- **User preferences (extended)**: the new interface preferences listed in FR-097.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: From the patient page, any section is reached in 1 click and any tooth's full history in at most 2
+  clicks (today: visits need 3 clicks through the timeline; a tooth's records are in up to five places).
+- **SC-002**: The patient header and overview appear in under 2 seconds for a patient with 5 years of records on the
+  clinic's usual hardware.
+- **SC-003**: A receptionist checks in a patient and records the intake from the Today board in at most 3 clicks plus
+  typing; a doctor goes from the board to the visit in 1 click.
+- **SC-004**: In 100% of tested cycles, an appointment and its visit agree (no appointment left *in progress* after
+  its visit is cancelled; no appointment completed while its visit is open).
+- **SC-005**: Patient alerts are visible on 100% of clinical screens (hub, visit, chart, perio exam, perio compare,
+  plan) without scrolling.
+- **SC-006**: Every item in the two reference inventories is either delivered or listed under *Out of scope* with a
+  reason (0 silent omissions).
+- **SC-007**: Recording a condition with its detail takes at most one more step than recording it without.
+- **SC-008**: A full-mouth perio exam with depths, margins and bleeding takes no longer than with 019, and at least
+  20% less with *copy from previous* on a maintenance exam.
+- **SC-009**: 100% of the staging, grading, recall, Cairo, closed-pocket, area and statistics reference cases give
+  the expected result.
+- **SC-010**: 100% of anonymised exports contain no direct identifier (name, number, phone, email, address, note
+  text, full birth date).
+- **SC-011**: Exported FHIR files pass validation against the FHIR R4 base specification.
+- **SC-012**: Every report is produced in under 10 seconds for a patient with 5 years of records.
+- **SC-013**: 100% of new strings exist in English and Arabic; every new screen passes the Arabic mirroring checks.
+- **SC-014**: No existing chart, perio or visit record changes how it is displayed, except where this feature adds
+  detail on purpose.
+
+## Assumptions
+
+- **One feature by owner decision.** The stories are ordered so that implementation can proceed story by story; P1
+  stories (hub, tooth history, cycle, visit page, chart detail, restorations) come first.
+- **020 first.** The intake (vitals) and the receptionist's follow-up list come from 020; this feature shows them and
+  adds recall rows to the follow-up list.
+- **Conventions from 019 stay.** The gingival margin stays recession-positive (attachment level = depth + margin), the
+  current probing order stays the default, entry still auto-advances, depth 0–15 and margin −5…+10 stay.
+- **Fixed lists, not free text.** Every new code list is fixed; clinics extend findings through the clinical catalogue
+  (017) as today, not through the chart lists.
+- **The chart-derived suggestion table** is published with the feature (condition and detail → ICD-10-CM code from
+  the 017 catalogue). Conditions with no matching code (for example peri-implant status) produce no suggestion.
+- **Staging and grading** follow the 2018 AAP/EFP classification (Papapanou, Tonetti et al. 2018); bone loss is
+  estimated from attachment loss and an average root length per tooth type unless the clinician enters a radiographic
+  value. Suggestions never replace the clinician's decision.
+- **Recall interval** follows Ramseier et al. 2019 (the limits table used by periodontalchart-online); the exact
+  limits are fixed during planning from the publication and kept as reference cases.
+- **Root surface areas** for the 3D estimate come from published average values per tooth type; the model is an
+  estimate for communication and research, not a measurement.
+- **Microbiology panel** is a fixed list of 12 species seeded per organisation (the common periodontal pathogen panel
+  used by the reference), not editable in this feature.
+- **Voice dictation** uses the browser's own speech recognition. Some browsers send audio to their vendor for
+  recognition; the control says so, it is off by default, and no patient identifier is spoken or sent by the system.
+- **Calibration** compares two exams of the same patient by two different examiners; a dedicated calibration patient
+  is not required.
+- **The Today board** is part of the appointments area, not the reporting dashboard (§15 stays with 023).
+- **Billing** (022) adds the balance, *Create invoice* and *Record payment* into the places this feature reserves.
+- **Performance**: the header and overview come from one summary request; sections load on demand; nothing is cached
+  across users.
+- **Library**: React-Advanced-Odontogram is a reference for vocabulary, rules and artwork (MIT); its package, its
+  browser-only storage and its developer features are not used.
