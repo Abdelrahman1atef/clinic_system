@@ -38,6 +38,30 @@ describe('<Modal>', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it('Escape in a dialog opened inside another closes only the inner one', () => {
+    // 020 walk: the intake dialog opens from inside the appointment dialog. React passes the inner dialog's
+    // cancel event on to the outer Modal's handler, which closed both.
+    const onOuterClose = vi.fn();
+    const onInnerClose = vi.fn();
+    render(
+      <Modal open onClose={onOuterClose} title="Outer">
+        <Modal open onClose={onInnerClose} title="Inner">
+          <p>inner body</p>
+        </Modal>
+      </Modal>
+    );
+    const inner = screen.getByRole('dialog', { name: 'Inner' });
+    const escape = new Event('cancel', { cancelable: true });
+    fireEvent(inner, escape);
+    expect(onInnerClose).toHaveBeenCalledTimes(1);
+    expect(onOuterClose).not.toHaveBeenCalled();
+    expect(escape.defaultPrevented).toBe(true);
+
+    fireEvent(screen.getByRole('dialog', { name: 'Outer' }), new Event('cancel', { cancelable: true }));
+    expect(onOuterClose).toHaveBeenCalledTimes(1);
+    expect(onInnerClose).toHaveBeenCalledTimes(1);
+  });
+
   it('has a localised close button', async () => {
     await switchLanguage('ar');
     const onClose = vi.fn();
