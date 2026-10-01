@@ -45,7 +45,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline: 020 is implemented and merged into this branch (see *Constraints*; the `VisitIntake` model and
+- [X] T001 Baseline: 020 is implemented and merged into this branch (see *Constraints*; the `VisitIntake` model and
   the follow-up list are present). Still to do here: apply the recorded migrations to this lane's databases
   (`npm run prisma:deploy`, `prisma generate`); confirm Postgres and Redis are up and the server and client suites,
   lint and build are green after the merge; record the `role_permissions` count per organisation in the scratchpad.
