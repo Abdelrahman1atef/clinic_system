@@ -63,7 +63,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   `perio_indices` "subset of plaque, pi_gi, implant_indices, recession", `perio_graph_mirror`/`hide_wisdom_teeth`/
   `voice_dictation` booleans, `chart_layers` "subset of pulp, bone, ortho", `chart_summary_grouping`
   "jaw | quadrant | sextant".
-- [ ] T007 [P] Registry tests `server/tests/hub/registries.test.ts`: summary and tooth-history registries skip
+- [X] T007 [P] Registry tests `server/tests/hub/registries.test.ts`: summary and tooth-history registries skip
   sources without the caller's grant, run sources in parallel, and turn a throwing source into `null` + log.
 
 ### Implementation
@@ -92,7 +92,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   visit_category, started_at)`; permission data step `insurance_companies:read` (all system roles) and `:write`
   (Owner, Admin, Accountant) + grant test `server/tests/migrations/hub-cycle-grants.test.ts`; run
   `npm run prisma:migrate -- --name hub_cycle`; append the CHECK "laterality IS NULL OR cardinality(tooth_numbers) = 0".
-- [ ] T013 Registries: `server/src/modules/patient/patient.summary.ts` (`registerSummarySource({ key, permission?,
+- [X] T013 Registries: `server/src/modules/patient/patient.summary.ts` (`registerSummarySource({ key, permission?,
   load })`, `buildSummary(patientId, orgId, viewer)`) and `patient.tooth-history.ts` (`registerToothHistorySource`,
   `buildToothHistory`) mirroring `registerTimelineSource` (`patient.timeline.ts:26-37`) [R4, R6].
 - [ ] T014 Clinical hooks: add `registerFindingSuggestionSource` and `registerToothReadingSource` to
