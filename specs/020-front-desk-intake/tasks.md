@@ -39,11 +39,15 @@ MVP spec v1.15 is commit `e5cd54a`. `master` (with 019) is merged into this bran
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline:
+- [X] T001 Baseline:
   - Confirm Postgres and Redis are up and the server and client suites, lint and build are green on this branch.
   - Record the `role_permissions` count per organisation in the scratchpad.
   - Add to `phases.md`, under Phase 6: `- [ ] Front-desk intake — visit intake (vital signs, body measures, BMI)
     recorded on the appointment or in the visit, and the receptionist's follow-up list (feature 020, MVP v1.15)`.
+
+  Baseline 2026-10-01: server 92 suites / 1470 tests green, lint and build green; client lint and build green,
+  client suite 940 of 941 green in the full run (one `DentalChartSection` lazy-chart case timed out under load and
+  passed when its file was run alone: 33 of 33). `role_permissions`: 153 for the one organisation of the dev DB.
 
 ---
 
@@ -52,7 +56,7 @@ MVP spec v1.15 is commit `e5cd54a`. `master` (with 019) is merged into this bran
 **Purpose**: schema and permissions, the shared rules with a parity fixture, the audit registry change, both
 module skeletons, and the client API and locale keys.
 
-- [ ] T002 Schema and migration [data-model.md, R1]:
+- [X] T002 Schema and migration [data-model.md, R1]:
   - In `server/prisma/schema.prisma`:
     - enum `GlucoseTiming`;
     - model `VisitIntake` (`@@map("visit_intakes")`) with the columns, uniques and index in data-model.md;
@@ -64,19 +68,26 @@ module skeletons, and the client API and locale keys.
     `-- DATA STEP` comment (`encounters:record_intake`, `follow_ups:read`, system-role grants per data-model.md,
     `ON CONFLICT DO NOTHING`).
   - Deploy to the test DB, run `prisma generate`, and check `prisma migrate diff` is empty.
-- [ ] T003 [P] Permissions [FR-007, FR-015, FR-019]:
+
+  Done as `20261001113728_visit_intake`. The migration was created with `--create-only`, the CHECKs and the data
+  step were appended, and only then was it applied (so the applied checksum is the final file). Timestamps are
+  `TIMESTAMP(3)` like every other table (the 019 precedent), not `timestamptz`.
+- [X] T003 [P] Permissions [FR-007, FR-015, FR-019]:
   - `server/src/config/permissions.ts`: the two rows of data-model *Permissions*.
   - Client labels `resources.follow_ups` and `actions.record_intake` in both locales.
   - Test `server/tests/migrations/visit-intake-grants.test.ts`, following `perio-grants.test.ts`:
     - existing organisations' system roles get the defaults (scopes included);
     - running the data step twice changes nothing;
     - custom roles gain neither pair.
-- [ ] T004 [P] `server/src/shared/intake.ts` [FR-002, FR-003, R5]:
+- [X] T004 [P] `server/src/shared/intake.ts` [FR-002, FR-003, R5]:
   - exports `INTAKE_FIELDS`, `bmi`, `isEmptyIntake`.
+  - also exports `INTAKE_FIELD_NAMES`, `isValidIntakeValue` (range and decimals of one field), `GLUCOSE_TIMINGS`
+    and `MAX_INTAKE_NOTES`; each `INTAKE_FIELDS` entry carries its `unit` key. `bmi` answers `null` for a weight
+    or height outside its range (spec edge case *Body-mass index*).
   - Fixture `server/tests/fixtures/intake-reference.json`: for each field its min, max, one value below, one above
     and one with too many decimals; body-mass-index cases (both present, one missing, rounding); empty-intake cases.
   - Test `server/tests/intake/rules.test.ts` against the fixture.
-- [ ] T005 [P] Client mirror `client/src/components/intake/intake.ts` and
+- [X] T005 [P] Client mirror `client/src/components/intake/intake.ts` and
   `client/src/test/components/intake/intake.test.ts`:
   - copy the fixture to `client/src/test/fixtures/intake-reference.json`;
   - assert identical `INTAKE_FIELDS`, `bmi` and `isEmptyIntake` results;

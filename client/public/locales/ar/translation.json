@@ -420,7 +420,8 @@
     "administration": "الإدارة",
     "visits": "الزيارات",
     "treatment_plans": "خطط العلاج",
-    "clinical_catalog": "الفهرس السريري"
+    "clinical_catalog": "الفهرس السريري",
+    "follow_ups": "المتابعات"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -450,7 +451,8 @@
     "reports": "التقارير",
     "audit_logs": "سجل التدقيق",
     "clinical_catalog": "الفهرس السريري",
-    "perio_chart": "مخطط دواعم السن"
+    "perio_chart": "مخطط دواعم السن",
+    "follow_ups": "المتابعات"
   },
   "actions": {
     "read": "قراءة",
@@ -462,7 +464,8 @@
     "upload": "رفع",
     "send": "إرسال",
     "record_findings": "تسجيل النتائج",
-    "reopen": "إعادة الفتح"
+    "reopen": "إعادة الفتح",
+    "record_intake": "تسجيل القياسات الأولية"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -497,7 +500,8 @@
       "branch": "الفرع",
       "user": "المستخدم",
       "role": "الدور",
-      "patient": "المريض"
+      "patient": "المريض",
+      "visit_intake": "القياسات الأولية للزيارة"
     },
     "description": "الوصف",
     "entity_history": "السجل",
@@ -1600,6 +1604,87 @@
       "l": "لس",
       "m": "أ",
       "d": "و"
+    }
+  },
+  "intake": {
+    "title": "القياسات الأولية",
+    "record": "تسجيل القياسات الأولية",
+    "edit": "تعديل القياسات الأولية",
+    "none": "لم تُسجَّل قياسات أولية",
+    "not_recorded": "غير مسجلة",
+    "empty": "أدخل قيمة واحدة على الأقل أو ملاحظة",
+    "saved": "تم حفظ القياسات الأولية",
+    "patient_file": "ملف المريض (الحساسية، الأمراض المزمنة، الأدوية)",
+    "recorded_by": "سجّلها {{name}}، {{time}}",
+    "updated_by": "عدّلها {{name}}، {{time}}",
+    "bmi": "مؤشر كتلة الجسم",
+    "bmi_missing": "البيانات غير كافية",
+    "range_hint": "{{min}}–{{max}} {{unit}}",
+    "out_of_range": "يجب أن تكون قيمة {{field}} بين {{min}} و{{max}}",
+    "diastolic_below_systolic": "يجب أن يكون الضغط الانبساطي أقل من الانقباضي",
+    "fields": {
+      "blood_pressure": "ضغط الدم",
+      "systolic": "الانقباضي",
+      "diastolic": "الانبساطي",
+      "pulse": "النبض",
+      "respiratory_rate": "معدل التنفس",
+      "temperature": "درجة الحرارة",
+      "oxygen_saturation": "تشبع الأكسجين",
+      "blood_glucose": "سكر الدم",
+      "weight": "الوزن",
+      "height": "الطول",
+      "notes": "ملاحظة"
+    },
+    "units": {
+      "mmhg": "ملم زئبق",
+      "bpm": "نبضة/د",
+      "breaths": "نفس/د",
+      "celsius": "°م",
+      "percent": "٪",
+      "mgdl": "ملغ/دل",
+      "kg": "كغ",
+      "cm": "سم"
+    },
+    "glucose_timing": {
+      "fasting": "صائم",
+      "random": "عشوائي"
+    },
+    "short": {
+      "bp": "الضغط",
+      "pulse": "النبض",
+      "rr": "التنفس",
+      "temp": "الحرارة",
+      "spo2": "الأكسجين",
+      "glucose": "السكر",
+      "weight": "الوزن",
+      "height": "الطول",
+      "bmi": "كتلة الجسم"
+    }
+  },
+  "follow_ups": {
+    "title": "المتابعات",
+    "description": "زيارات مكتملة طُلبت لها متابعة وتنتظر الحجز.",
+    "empty": "لا توجد متابعات للحجز",
+    "load_failed": "تعذر تحميل قائمة المتابعات",
+    "retry": "إعادة المحاولة",
+    "book": "حجز متابعة",
+    "booked": "محجوز",
+    "booked_on": "بتاريخ {{date}}",
+    "not_booked": "غير محجوز",
+    "overdue": "متأخرة",
+    "no_date": "بدون تاريخ",
+    "filters": {
+      "provider": "مقدم الخدمة",
+      "all_providers": "كل مقدمي الخدمة",
+      "not_booked": "غير محجوز",
+      "older": "الأقدم"
+    },
+    "columns": {
+      "patient": "المريض",
+      "provider": "مقدم الخدمة",
+      "date": "تاريخ المتابعة",
+      "note": "ملاحظة",
+      "booking": "الحجز"
     }
   }
 }
