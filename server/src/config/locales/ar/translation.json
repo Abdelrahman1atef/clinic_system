@@ -144,6 +144,7 @@
     "user_deleted": "تم تعطيل المستخدم بنجاح",
     "organization_created": "تم إنشاء المؤسسة بنجاح",
     "organization_updated": "تم تحديث المؤسسة بنجاح",
+    "organization_logo_updated": "تم حفظ الشعار",
     "branch_created": "تم إنشاء الفرع بنجاح",
     "branch_updated": "تم تحديث الفرع بنجاح",
     "branch_deleted": "تم تعطيل الفرع بنجاح",
@@ -414,8 +415,15 @@
     "follow_up_updated": "تم حفظ المتابعة"
   },
   "exchange": {},
-  "image": {},
-  "organization": {},
+  "image": {
+    "invalid_type": "يجب أن تكون الصورة ملف JPEG أو PNG",
+    "too_large": "حجم الصورة أكبر من 2 ميغابايت",
+    "file_required": "اختر ملف صورة"
+  },
+  "organization": {
+    "logo_upload_only": "يُرفع الشعار كملف صورة ولا يمكن إدخاله كنص",
+    "logo_missing": "لا يوجد شعار للمؤسسة"
+  },
   "perio": {},
   "user": {}
 }

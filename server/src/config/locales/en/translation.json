@@ -144,6 +144,7 @@
     "user_deleted": "User deactivated successfully",
     "organization_created": "Organization created successfully",
     "organization_updated": "Organization updated successfully",
+    "organization_logo_updated": "Logo saved",
     "branch_created": "Branch created successfully",
     "branch_updated": "Branch updated successfully",
     "branch_deleted": "Branch deactivated successfully",
@@ -414,8 +415,15 @@
     "follow_up_updated": "Follow-up saved"
   },
   "exchange": {},
-  "image": {},
-  "organization": {},
+  "image": {
+    "invalid_type": "The image must be a JPEG or PNG file",
+    "too_large": "The image is larger than 2 MB",
+    "file_required": "Choose an image file"
+  },
+  "organization": {
+    "logo_upload_only": "The logo is uploaded as an image file — it cannot be set as text",
+    "logo_missing": "The organization has no logo"
+  },
   "perio": {},
   "user": {}
 }
