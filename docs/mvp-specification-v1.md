@@ -1706,7 +1706,7 @@ condition is created from an exam.
 | extent             | Enum      | localized/generalized/molar_incisor (opt.) | Confirmed     |
 | grade              | Enum      | grade_a/grade_b/grade_c (opt.) | Confirmed                 |
 | override_reasons   | JSON      | Optional             | Reason per overridden value        |
-| smoking            | Enum      | none/under_10/10_or_more (opt.) | Risk factor             |
+| smoking            | Enum      | none/under_10/ten_or_more (opt.) | Risk factor             |
 | diabetes           | Enum      | none/hba1c_under_7/hba1c_7_or_more (opt.) | Risk factor   |
 | hba1c / hba1c_date | Decimal / Date | Optional, 3.0–20.0 % |                                |
 | teeth_lost_perio   | SmallInt  | Optional, 0–32       |                                    |
@@ -1772,7 +1772,9 @@ GET    /api/v1/perio-analytics/change                 # v1.16 — ?exam_a=&exam_
 - **X4 — Import** (Clinical Data *Import*): a FHIR R4 file for one patient is read into a **preview**
   (`ClinicalImport`); a warning is shown when its patient identifiers do not match. Only the items the user accepts
   are created — conditions, work and periodontal exams (as completed exams with the import date) — each marked as
-  imported (`clinical_import_id`). Nothing existing is changed. Items that cannot be mapped are listed with the
+  imported (`clinical_import_id`). Imported work has no encounter procedure: `ToothProcedure.procedure_id` may be
+  empty only when `clinical_import_id` is set (the one-row-per-procedure rule of v1.1 applies to the rest).
+  Nothing existing is changed. Items that cannot be mapped are listed with the
   reason. Applying and discarding are audited.
 - **X5 — Reports**: PDF reports of the dental chart, a periodontal exam (graph, readings, summary, assessment,
   recall, optional comparison), a visit, and the stability report (rule P21) are produced in the browser from data
