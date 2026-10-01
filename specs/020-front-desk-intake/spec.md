@@ -26,11 +26,13 @@ patient file.
 **phases.md items covered**: Phase 6 "UI/UX polish" (front-desk workflow). A line is added to `phases.md` when
 this feature is planned.
 
-**MVP spec amendment (v1.15, to be applied to `docs/mvp-specification-v1.md` before planning — constitution I)**:
-- §9: a *Visit intake* entity, rules for who records it and when, and the follow-up list.
-- §19: the new table and its indexes.
-- §20: rows for the two new permissions.
-- §21: edge cases.
+**MVP spec amendment (v1.15, applied to `docs/mvp-specification-v1.md` on 2026-10-01, before planning —
+constitution I)**:
+- §9: the *VisitIntake* entity, rule 17 (the intake), rule 18 (who records and reads it, and when), rule 19 (the
+  follow-up list) and the five endpoints.
+- §19: the new table's indexes and the follow-up index on visits.
+- §20: rows for the two new permissions (Encounters *Record intake*, Follow-ups *Read*).
+- §21: *Front-Desk Intake* edge cases.
 
 **Out of scope**:
 - Collecting payment before confirming a booking, invoices and payments (billing).
@@ -47,7 +49,8 @@ this feature is planned.
 - Q: Besides blood pressure, pulse, temperature, weight and height, which other measurements should the intake
   record? → A: Respiratory rate, oxygen saturation and blood sugar (with a fasting / random mark). No pain score.
 - Q: Who may see the intake values on an appointment? → A: Only users who can read the appointment and who also
-  either may record an intake or may read visits. Other appointment readers (for example the accountant) see none.
+  either may record an intake or may read visits. Other appointment readers (for example a custom role with only
+  the right to read appointments) see none.
 - Q: How does a follow-up row leave the list when the patient never comes back? → A: It is never deleted. Rows
   more than 12 months overdue are left out of the default list and are shown with an *Older* filter.
 - Q: After the doctor starts the visit, can the receptionist still change the intake from the appointment? → A:
@@ -87,8 +90,8 @@ visit as the doctor and see the same values in the visit. The receptionist never
 7. **Given** an intake on an appointment whose visit is in progress, **When** the receptionist corrects a value
    from the appointment, **Then** the change is saved, the doctor sees it in the visit, and the audit log shows the
    old and the new value. Once the visit is completed or cancelled the receptionist sees the values read-only.
-8. **Given** a user who can read appointments but can neither record an intake nor read visits (for example the
-   accountant), **When** they open the appointment, **Then** no intake value and no *Record intake* action is shown,
+8. **Given** a user who can read appointments but can neither record an intake nor read visits (for example a
+   custom role with only the right to read appointments), **When** they open the appointment, **Then** no intake value and no *Record intake* action is shown,
    and the response carries no intake.
 
 ---
@@ -196,7 +199,7 @@ file for that purpose. No new place to edit them is added.
   the visit started; nothing is lost.
 - **Follow-up list and an archived patient:** rows of inactive or deceased patients are left out.
 - **A follow-up already completed by a later visit:** if the patient has a completed visit with that provider
-  after the follow-up's visit, the row is marked *Done* and is left out of the default list.
+  after the follow-up's visit, the follow-up is done and its row is left out of the list.
 
 ## Requirements *(mandatory)*
 
