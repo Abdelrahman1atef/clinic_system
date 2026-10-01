@@ -378,5 +378,15 @@
     "reset_greeting": "Hello {{name}},",
     "reset_body": "A password reset was requested for your account. The link below is valid for {{minutes}} minutes:",
     "reset_ignore": "If you did not request this, you can safely ignore this email."
-  }
+  },
+  "appointment": {},
+  "coverage": {},
+  "dental": {},
+  "diagnosis": {},
+  "encounter": {},
+  "exchange": {},
+  "image": {},
+  "organization": {},
+  "perio": {},
+  "user": {}
 }

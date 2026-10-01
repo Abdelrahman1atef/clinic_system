@@ -103,7 +103,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 - [X] T016 [P] Tokens in `client/src/styles/tokens.css`: material colours (`--color-material-amalgam` …
   `-metal-framework`), heatmap scale (5 steps), compare classes (improved/stable/worse), research chart colours;
   extend `client/src/test/tokens.test.ts` allow-list [R16].
-- [ ] T017 [P] Locale scaffolding: empty namespaces of ui §10 in `client/public/locales/{en,ar}/translation.json` and
+- [X] T017 [P] Locale scaffolding: empty namespaces of ui §10 in `client/public/locales/{en,ar}/translation.json` and
   server keys file sections in `server/src/config/locales/{en,ar}/translation.json`.
 
 **Checkpoint**: kit, preferences, registries and migration 1 in place; suites green.

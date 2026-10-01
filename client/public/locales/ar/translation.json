@@ -1174,7 +1174,14 @@
         "deciduous": "لبنية",
         "mixed": "مختلطة"
       }
-    }
+    },
+    "detail": {},
+    "material": {},
+    "kind": {},
+    "missingDetail": {},
+    "ortho": {},
+    "presets": {},
+    "summaryText": {}
   },
   "timeline": {
     "encounter": "زيارة {{number}}",
@@ -1600,6 +1607,34 @@
       "l": "لس",
       "m": "أ",
       "d": "و"
-    }
-  }
+    },
+    "indices": {},
+    "recession": {},
+    "order": {},
+    "copy": {},
+    "dictation": {},
+    "assessment": {},
+    "recall": {},
+    "history": {},
+    "micro": {},
+    "research": {}
+  },
+  "hub": {},
+  "today": {},
+  "toothHistory": {},
+  "visit": {
+    "strip": {},
+    "nextSteps": {}
+  },
+  "suggestions": {},
+  "reports": {},
+  "exchange": {},
+  "topbar": {},
+  "alerts": {},
+  "previsit": {},
+  "coverage": {},
+  "insuranceCompanies": {},
+  "visitCategory": {},
+  "search": {},
+  "countries": {}
 }

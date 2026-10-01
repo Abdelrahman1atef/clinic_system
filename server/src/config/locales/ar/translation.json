@@ -378,5 +378,15 @@
     "reset_greeting": "مرحبًا {{name}}،",
     "reset_body": "تم طلب إعادة تعيين كلمة المرور لحسابك. الرابط أدناه صالح لمدة {{minutes}} دقيقة:",
     "reset_ignore": "إذا لم تطلب ذلك يمكنك تجاهل هذه الرسالة بأمان."
-  }
+  },
+  "appointment": {},
+  "coverage": {},
+  "dental": {},
+  "diagnosis": {},
+  "encounter": {},
+  "exchange": {},
+  "image": {},
+  "organization": {},
+  "perio": {},
+  "user": {}
 }
