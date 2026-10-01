@@ -229,47 +229,47 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T040 [P] [US3] `server/tests/cycle/visit-link.test.ts`: appointment reads carry `encounter` (non-cancelled)
+- [X] T040 [P] [US3] `server/tests/cycle/visit-link.test.ts`: appointment reads carry `encounter` (non-cancelled)
   only with encounters:read; `rebooked_from` returned.
-- [ ] T041 [P] [US3] `server/tests/cycle/state-machine-021.test.ts`: encounter cancel moves its `in_progress`
+- [X] T041 [P] [US3] `server/tests/cycle/state-machine-021.test.ts`: encounter cancel moves its `in_progress`
   appointment to `checked_in` (audited, description `appointment.encounter_cancelled`); completed appointment
   untouched; `POST /appointments/:id/complete` → 409 `appointment.visit_open` with `encounter_id` while the visit is
   open; in-progress appointment without a visit still completes; no user action can request `in_progress →
   checked_in`.
-- [ ] T042 [P] [US3] `server/tests/cycle/walk-in.test.ts`: encounter without `appointment_id` creates a walk-in
+- [X] T042 [P] [US3] `server/tests/cycle/walk-in.test.ts`: encounter without `appointment_id` creates a walk-in
   appointment (source walk_in, type default emergency, status in_progress, check_in_time now, provider
   slot_duration) in the same transaction; overlap → `warnings: ['appointment.walk_in_overlap']`, still created;
   rollback when the encounter fails; availability cache invalidated.
-- [ ] T043 [P] [US3] `server/tests/cycle/rebook.test.ts`: `rebooked_from` must be no_show/cancelled of the same
+- [X] T043 [P] [US3] `server/tests/cycle/rebook.test.ts`: `rebooked_from` must be no_show/cancelled of the same
   patient and branch (else 422 `appointment.rebook_invalid`); booking rules still apply; old appointment unchanged.
-- [ ] T044 [P] [US3] `server/tests/cycle/today.test.ts`: `GET /appointments/today` groups data, own scope for doctor,
+- [X] T044 [P] [US3] `server/tests/cycle/today.test.ts`: `GET /appointments/today` groups data, own scope for doctor,
   holiday flag, `has_intake`, encounter status/start; 403 without appointments:read.
-- [ ] T045 [P] [US3] `client/src/test/pages/Today.test.tsx`: groups, timers, card actions per role, polling while
+- [X] T045 [P] [US3] `client/src/test/pages/Today.test.tsx`: groups, timers, card actions per role, polling while
   visible (fake timers), holiday banner, narrow layout; `client/src/test/components/appointments/AppointmentDialog.021.test.tsx`:
   *Open visit*, refused complete alert with link, *Rebook* past → navigation with pre-fill; the board left open
   across midnight keeps its date until the user changes it.
 
 ### Implementation
 
-- [ ] T046 [US3] Appointment reads: `APPOINTMENT_INCLUDE` (`appointment.repository.ts:6`) + `serialize`
+- [X] T046 [US3] Appointment reads: `APPOINTMENT_INCLUDE` (`appointment.repository.ts:6`) + `serialize`
   (`appointment.service.ts:36`) add `encounter` (encounters:read) and `rebooked_from` [R7].
-- [ ] T047 [US3] `applyEncounterTransition(..., 'checked_in')` from `in_progress` only and call it in
+- [X] T047 [US3] `applyEncounterTransition(..., 'checked_in')` from `in_progress` only and call it in
   `cancelEncounter` (`encounter.service.ts:278`) inside the transaction, with the service-recorded audit [R7].
-- [ ] T048 [US3] Open-visit guard in `transition()` (`appointment.service.ts:536`) for `complete` [R7].
-- [ ] T049 [US3] `createWalkInForEncounter(tx, …)` in `appointment.service.ts` and its call from `createEncounter`
+- [X] T048 [US3] Open-visit guard in `transition()` (`appointment.service.ts:536`) for `complete` [R7].
+- [X] T049 [US3] `createWalkInForEncounter(tx, …)` in `appointment.service.ts` and its call from `createEncounter`
   (`encounter.service.ts:157-170`); `appointment_type` in `validateCreateEncounter`; warnings in the response [R8].
-- [ ] T050 [US3] `rebooked_from` in `APPOINTMENT_CREATE_FIELDS` (`appointment.constants.ts:27`) + validator +
+- [X] T050 [US3] `rebooked_from` in `APPOINTMENT_CREATE_FIELDS` (`appointment.constants.ts:27`) + validator +
   service check [R9].
-- [ ] T051 [US3] `GET /appointments/today` route/controller/service (reuse calendar queries; the `has_intake` flag
+- [X] T051 [US3] `GET /appointments/today` route/controller/service (reuse calendar queries; the `has_intake` flag
   through a new batch lookup `appointmentIdsWithIntake(appointmentIds)` added to 020's intake repository and
   service — one query for the whole board) + auth matrix/§20 replay [R10].
-- [ ] T052 [US3] Client API `appointments.today()`, `rebook` booking request fields (`serviceId`, `duration`,
+- [X] T052 [US3] Client API `appointments.today()`, `rebook` booking request fields (`serviceId`, `duration`,
   `rebookedFrom`, `notes`) in `pages/Appointments.tsx` `BookingRequest` (`:24`) and the booking dialog.
-- [ ] T053 [US3] `client/src/pages/Today.tsx` + `components/appointments/{TodayBoard,TodayCard}.tsx` (ui §4); route
+- [X] T053 [US3] `client/src/pages/Today.tsx` + `components/appointments/{TodayBoard,TodayCard}.tsx` (ui §4); route
   `/today` (Appointments *Today* view); the same `TodayBoard` is reused as the dashboard waiting list in US16 (T173).
-- [ ] T054 [US3] `AppointmentDialog.tsx`: visit line + *Open visit*, refused-complete alert, past *Rebook* →
+- [X] T054 [US3] `AppointmentDialog.tsx`: visit line + *Open visit*, refused-complete alert, past *Rebook* →
   booking with *Next available*; `startVisit.ts` unchanged.
-- [ ] T055 [US3] Locale keys `today.*`, appointment refusal/warning keys (server + client).
+- [X] T055 [US3] Locale keys `today.*`, appointment refusal/warning keys (server + client).
 
 ---
 
