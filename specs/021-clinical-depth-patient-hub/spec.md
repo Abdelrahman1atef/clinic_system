@@ -466,8 +466,8 @@ list.
    with the matching catalogue code is added to that visit.
 4. **Given** a chosen recall interval of 4 months, **When** the follow-up list loads, **Then** the patient appears
    with the due date and *Book*.
-5. **Given** a patient younger than the age the grade formula needs or without bone-loss data, **When** the grade is
-   suggested, **Then** it says which input is missing instead of guessing.
+5. **Given** an exam without bone-loss data, **When** the grade is suggested, **Then** it starts at B (as the
+   classification does), is raised only by the risk factors, and the reason names the missing input.
 
 ---
 
@@ -523,8 +523,8 @@ document in one step.
 
 ### User Story 14 - Clinical data can be exchanged with other systems (Priority: P3)
 
-An authorised user exports a patient's chart and perio exams as HL7 FHIR R4 (tooth codes in ISO 3950, the perio
-panel as observations), a single exam as a data file, and lists as CSV or Excel, with an *anonymise* option that
+An authorised user exports a patient's chart and perio exams as HL7 FHIR R4 (teeth coded in Universal and ISO 3950
+notation, the perio readings as LOINC observations), a single exam as a data file, and lists as CSV or Excel, with an *anonymise* option that
 removes name, number, contact details and notes and reduces the birth date to the year. A perio chart can be shown
 as a QR code holding only anonymised values, to share with another clinician. An administrator can import FHIR
 dental and perio data for a patient: the system shows what it read, and only items the user accepts are created,
@@ -617,7 +617,7 @@ calibration on two exams with known differences; record two microbiology samples
 - A custom probing order that leaves out a segment: refused; every segment must appear once.
 - Staging with fewer than two non-adjacent teeth showing interdental loss: no periodontitis stage is suggested; the
   reason is shown.
-- Grade without the patient's age (no birth date): not suggested.
+- Grade without bone-loss data or the patient's age: it starts at B and only risk factors raise it; the reason says so.
 - Recall interval when risk factors are unknown: suggested from the measurements only, with a note.
 - Voice dictation hearing a value out of range: refused and spoken back as an error tone; the cursor does not move.
 - Dictation in Arabic when the browser's speech service does not support Arabic: English commands only, stated in
@@ -867,15 +867,16 @@ calibration on two exams with known differences; record two microbiology samples
 - **FR-074**: A confirmed diagnosis MUST be addable to a visit's findings as a confirmed finding with the matching
   catalogue code.
 - **FR-075**: The system MUST suggest a recall interval (3, 4, 6, 9 or 12 months) from the share of sites with depths
-  ≥ 4, ≥ 5 and ≥ 6 mm, bleeding and the risk factors (Ramseier 2019 table); the clinician MUST pick the interval and the
-  next recall date (exam date + interval) MUST be stored.
+  ≥ 4, ≥ 5 and ≥ 6 mm, bleeding and the risk factors (Ramseier 2019 table as published by perio-tools; MVP v1.16 §10
+  rule P20); the clinician MUST pick the interval and the next recall date (exam date + interval) MUST be stored.
 - **FR-076**: The next recall date MUST be shown in the hub header and MUST appear in 020's follow-up list as a recall
   row with *Book*.
 - **FR-077**: The system MUST produce a patient stability report (plaque, bleeding, sites ≥ 6 mm and furcation ≥ grade
   2 against configurable targets, default plaque < 20%, bleeding < 20%, no site ≥ 6 mm, no furcation ≥ 2) in either
   language.
-- **FR-078**: When an input needed for a suggestion is missing (age, bone-loss data, enough measured teeth), the
-  system MUST say which input is missing instead of suggesting a value.
+- **FR-078**: When an input needed for a suggestion is missing, the system MUST name it: a diagnosis or stage needing
+  measurements that are missing (too few measured teeth) is not suggested; a grade without bone-loss data or age
+  starts at B and is raised only by risk factors.
 
 #### Part B — Periodontal: graph, comparison, history
 
@@ -904,9 +905,9 @@ calibration on two exams with known differences; record two microbiology samples
 
 #### Part E — Data exchange
 
-- **FR-088**: An authorised user MUST be able to export a patient's chart and perio exams as HL7 FHIR R4 (tooth codes
-  in ISO 3950 including primary teeth, perio readings as observations in the periodontal panel), a single exam as a
-  data file, and patient or exam lists as CSV or Excel.
+- **FR-088**: An authorised user MUST be able to export a patient's chart and perio exams as HL7 FHIR R4 (teeth coded
+  in ADA Universal and ISO 3950 notation including primary teeth, perio readings as LOINC observations of the
+  periodontal panel), a single exam as a data file, and patient or exam lists as CSV or Excel.
 - **FR-089**: Every export MUST offer *anonymise*, which removes names, patient number, contact details, address and
   note text and reduces the birth date to the year. Only users with the identified-export permission (Owner, Admin)
   may turn it off; for everyone else it is always on. A cohort (multi-patient) export MUST always be anonymised.

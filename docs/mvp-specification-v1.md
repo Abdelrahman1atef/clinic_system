@@ -1630,25 +1630,40 @@ condition is created from an exam.
   - *Diagnosis*: periodontitis when interdental attachment loss is detectable at ≥ 2 non-adjacent teeth, or buccal /
     oral attachment level ≥ 3 mm with probing depth > 3 mm at ≥ 2 teeth; otherwise gingivitis when bleeding ≥ 10 %;
     otherwise health.
-  - *Stage* (the highest indicated): worst interdental attachment loss 1–2 mm I, 3–4 mm II, ≥ 5 mm III; bone loss
-    (the radiographic value when entered, else estimated as worst attachment loss ÷ the average root length of that
-    tooth type) < 15 % I, 15–33 % II, > 33 % III; teeth lost to periodontitis ≥ 5 IV; complexity — maximum depth
-    ≥ 5 mm at least II, ≥ 6 mm or furcation ≥ 2 at least III, fewer than 20 remaining teeth IV.
+  - *Stage* (Tonetti, Greenwell & Kornman 2018; the highest indicated): worst interdental attachment loss 1–2 mm I,
+    3–4 mm II, ≥ 5 mm III; bone loss (the radiographic value when entered, else estimated as worst attachment loss ÷
+    the average root length of that tooth type) < 15 % I, 15–33 % II, > 33 % III; teeth lost to periodontitis ≤ 4
+    III, ≥ 5 IV. Complexity raises the stage: maximum depth ≥ 6 mm or furcation ≥ 2 → at least III; mobility ≥ 2 or
+    fewer than 20 remaining teeth → IV.
   - *Extent*: molar-incisor pattern when only molars and incisors are involved; otherwise localised when < 30 % of
     teeth are involved, else generalised.
-  - *Grade*: bone loss % ÷ age < 0.25 A, 0.25–1.0 B, > 1.0 C; smoking < 10 a day or diabetes with HbA1c < 7.0 % at
-    least B; smoking ≥ 10 a day or HbA1c ≥ 7.0 % C.
-  - A value whose inputs are missing (no age, no bone loss, too few measured teeth) is not suggested; the missing
-    input is named.
+  - *Grade*: starts at B. Bone loss % ÷ age < 0.25 A, 0.25–1.0 B, > 1.0 C; smoking < 10 a day or diabetes with
+    HbA1c < 7.0 % at least B; smoking ≥ 10 a day or HbA1c ≥ 7.0 % C. Without bone loss or age the grade stays B
+    (raised by risk factors) and the reason says which input was missing.
+  - *Health and gingivitis* (Chapple et al. 2018): health when bleeding < 10 % and no site > 3 mm; gingivitis when
+    bleeding ≥ 10 % and no site > 3 mm (localised 10–30 %, generalised > 30 %).
+  - A diagnosis or stage whose inputs are missing (too few measured teeth) is not suggested; the missing input is
+    named.
   - The clinician records the risk factors (they live on the assessment, pre-filled from the patient's previous
     one), then confirms or overrides each value; an override needs a reason; suggested and confirmed values are both
     kept. Reopening the exam returns the assessment to *suggested*, keeping the confirmed values for review.
   - A confirmed periodontitis or gingivitis can be added to an encounter's findings as a confirmed diagnosis with
     the mapped catalogue code (stage I slight, II moderate, III–IV severe; localised K05.31x, generalised or
     molar-incisor K05.32x; gingivitis K05.10).
-- **P20 — Recall interval**: a suggested interval of 3, 4, 6, 9 or 12 months from the percentage of sites with
-  depth ≥ 4, ≥ 5 and ≥ 6 mm and bleeding, per the limits table of Ramseier et al. 2019 (kept with the feature as
-  reference cases), shortened one step by smoking, diabetes or any furcation ≥ 2. The clinician picks the interval;
+- **P20 — Recall interval** (Ramseier et al. 2019, as published by perio-tools): the share of sites (present
+  natural teeth × 6) with depth ≥ 4, ≥ 5 and ≥ 6 mm is compared with the limits below; each column gives the longest
+  interval whose limit is met and the suggestion is the shortest of the three (never under 3 months):
+
+  | Interval | ≥ 4 mm | ≥ 5 mm | ≥ 6 mm |
+  |---|---|---|---|
+  | 3 months | ≤ 30 % | ≤ 20 % | ≤ 4 % |
+  | 4 months | ≤ 20 % | ≤ 10 % | ≤ 3 % |
+  | 6 months | ≤ 20 % | ≤ 6 % | ≤ 2 % |
+  | 9 months | ≤ 10 % | ≤ 4 % | ≤ 1 % |
+  | 12 months | ≤ 10 % | ≤ 2 % | ≤ 1 % |
+
+  The suggestion is then shortened by exactly one step (never under 3) when any of these holds: smoker, diabetes,
+  any furcation ≥ 2, bleeding > 23 % (non-smoker) or > 16 % (smoker). The clinician picks the interval;
   `next_recall_date` = exam date + interval. Recall rows appear in feature 020's follow-up list.
 - **P21 — Stability report**: plaque %, bleeding %, sites ≥ 6 mm and furcations ≥ 2 against targets (default plaque
   < 20 %, bleeding < 20 %, no site ≥ 6 mm, no furcation ≥ 2), printable for the patient in English or Arabic.
@@ -1744,8 +1759,10 @@ GET    /api/v1/perio-analytics/change                 # v1.16 — ?exam_a=&exam_
 ### Clinical Data Exchange and Reports (*v1.16*)
 
 - **X1 — Export**: a patient's dental chart and periodontal exams are exported as HL7 FHIR R4 (a Bundle: tooth
-  records, conditions and work as Observations / Conditions / Procedures with ISO 3950 tooth codes — deciduous
-  included — and each exam's sites as Observations of the periodontal panel), a single exam as JSON, and lists as CSV
+  records, conditions and work as Observations / Conditions / Procedures whose body site carries the tooth in ADA
+  Universal notation (`http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem`) and in ISO 3950
+  (FDI) notation — deciduous included — and each exam's readings as LOINC Observations (panel 86603-8; probing depth
+  32910-2, recession 32911-0, attachment level 32912-8, bleeding 85272-3, furcation 34015-8, mobility 34005-9)), a single exam as JSON, and lists as CSV
   or Excel. Exports with identifiers need Clinical Data *Export*; anonymised exports need Clinical Data *Export
   anonymised* (own patients for doctors). **Anonymising** removes names, patient number, national ID, phone numbers,
   email, address, emergency contact and every free-text note, and reduces the birth date to the year.
