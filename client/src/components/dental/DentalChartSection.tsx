@@ -13,6 +13,7 @@ import SelectionCard from './SelectionCard';
 import PlanTeethDialog from '../treatment-plans/PlanTeethDialog';
 import DentalSummary from './DentalSummary';
 import { ToothDocumentsCard } from '../documents/ToothDocumentsCard';
+import { ToothHistoryDrawer } from '../patients/ToothHistoryDrawer';
 import { useDocumentsRefresh } from '../documents/documents-refresh';
 import { kindForCondition, type InitialTooth } from './work';
 import { LABEL_MODES, defaultChartType, type LabelMode } from './teeth';
@@ -73,6 +74,8 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [planTeethOpen, setPlanTeethOpen] = useState(false);
   const [settingStatus, setSettingStatus] = useState(false);
+  // 021 US2: the tooth whose history is open in the side sheet (from the tooth panel's *History*).
+  const [historyTooth, setHistoryTooth] = useState<number | null>(null);
   // 015 R17: live X-ray/photo counts per tooth number — needs `documents:read`, reloaded on the documents-changed signal.
   const [toothCounts, setToothCounts] = useState<Record<string, number>>({});
   const panelRef = useRef<HTMLDivElement>(null);
@@ -374,6 +377,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
                 : undefined
             }
             onPlan={allowPlan && can('treatment_plans', 'write') ? () => setPlanTeethOpen(true) : undefined}
+            onHistory={() => setHistoryTooth(selectedTooth.tooth_number)}
           />
         </div>
       )}
@@ -434,6 +438,8 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           }}
         />
       )}
+
+      <ToothHistoryDrawer open={historyTooth !== null} patientId={patientId} toothNumber={historyTooth} onClose={() => setHistoryTooth(null)} />
 
       <ChartSettingsDialog
         open={settingsOpen}

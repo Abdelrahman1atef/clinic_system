@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Check, Loader2 } from 'lucide-react';
+import { AlertTriangle, Check, History as HistoryIcon, Loader2 } from 'lucide-react';
 import type { PerioExamDetail, PerioSite, PerioTooth, SaveToothBody, SaveToothResult } from '../../api/perio';
 import { Alert, Button, Chip, SegmentedControl, cn } from '../ui';
 import { PERMANENT_TEETH, toothLabel, type LabelMode } from '../dental/teeth';
@@ -19,6 +19,8 @@ export interface PerioEntryGridProps {
   readOnly: boolean;
   labelMode: LabelMode;
   onSaveTooth: (toothNumber: number, body: SaveToothBody) => Promise<SaveToothResult>;
+  /** 021 US2 (FR-012): opens a tooth's history — a *History* action on each tooth header and the H key on a cell. */
+  onToothHistory?: (toothNumber: number) => void;
 }
 
 type RowKind = 'pd' | 'gm' | 'marks' | 'mobility' | 'furcation';
@@ -113,7 +115,7 @@ const digitOf = (e: KeyboardEvent<HTMLElement>): number | null => {
 const isPlus = (e: KeyboardEvent<HTMLElement>) => e.code === 'NumpadAdd' || (e.code === 'Equal' && e.shiftKey) || e.key === '+';
 const isMinus = (e: KeyboardEvent<HTMLElement>) => e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-';
 
-export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveTooth }: PerioEntryGridProps) {
+export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveTooth, onToothHistory }: PerioEntryGridProps) {
   const { t } = useTranslation();
 
   const initial = useMemo(() => Object.fromEntries(exam.teeth.map((tooth) => [tooth.tooth_number, cloneTooth(tooth)])) as Record<number, PerioTooth>, [exam.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -408,6 +410,12 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
       navigation[e.code]();
       return;
     }
+    // 021 US2: H opens the history of the tooth under the cursor — a read, so also in a read-only exam.
+    if (e.code === 'KeyH' && onToothHistory) {
+      e.preventDefault();
+      onToothHistory(parseKey(cursorRef.current).tooth);
+      return;
+    }
     if (readOnly) return;
 
     const { tooth, row, site } = parseKey(cursorRef.current);
@@ -577,7 +585,10 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
           disabled={readOnly}
           onChange={(value) => value && switchPass(value)}
         />
-        <p className="max-w-[60ch] text-sm text-text-faint">{t('perio.grid.help')}</p>
+        <p className="max-w-[60ch] text-sm text-text-faint">
+          {t('perio.grid.help')}
+          {onToothHistory && ` ${t('toothHistory.grid_shortcut')}`}
+        </p>
       </div>
 
       {failed.map((n) => (
@@ -625,6 +636,19 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
                       <span className="flex items-center gap-[2px]">
                         {label(n)}
                         {saveIcon(state, n)}
+                        {onToothHistory && (
+                          // Outside the grid's tab order like the skip chip: the keyboard path is H on a cell.
+                          <Chip
+                            size="sm"
+                            tabIndex={-1}
+                            aria-label={t('toothHistory.open_for', { label: label(n) })}
+                            title={t('toothHistory.open_for', { label: label(n) })}
+                            className="px-[3px] py-[1px]"
+                            onClick={() => onToothHistory(n)}
+                          >
+                            <HistoryIcon className="h-3 w-3" aria-hidden="true" />
+                          </Chip>
+                        )}
                       </span>
                       <Chip
                         size="sm"

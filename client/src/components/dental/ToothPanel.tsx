@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { History as HistoryIcon } from 'lucide-react';
 import * as dentalApi from '../../api/dental';
 import { isApiError } from '../../api/client';
 import { toothLabel, type LabelMode } from './teeth';
@@ -21,6 +22,8 @@ export interface ToothPanelProps {
   onTreat?: (condition: dentalApi.ToothCondition) => void;
   /** 015 R14: *Plan procedure* for this one tooth — shown only when given. */
   onPlan?: () => void;
+  /** 021 US2 (FR-012): *History* — the tooth's whole history in a side sheet; shown only when given. */
+  onHistory?: () => void;
 }
 
 const TOOTH_STATUSES: dentalApi.ToothStatus[] = ['present', 'missing', 'implant', 'impacted', 'unerupted'];
@@ -29,7 +32,7 @@ const CONDITION_STATUSES: dentalApi.ToothConditionStatus[] = ['active', 'treated
 const conditionBadgeVariant = (status: dentalApi.ToothConditionStatus) => (status === 'active' ? 'danger' : status === 'monitoring' ? 'warning' : 'success');
 const procedureBadgeVariant = (status: string) => (status === 'cancelled' ? 'secondary' : 'success');
 
-export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated, onAddCondition, onEditCondition, onTreat, onPlan }: ToothPanelProps) {
+export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated, onAddCondition, onEditCondition, onTreat, onPlan, onHistory }: ToothPanelProps) {
   const { t, i18n } = useTranslation();
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
   const { show } = useToast();
@@ -105,7 +108,19 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     <div className="space-y-ds-5">
       <DetailCard
         title={t('dental.tooth_panel.title', { label })}
-        actions={onPlan && <Button size="sm" variant="secondary" onClick={onPlan}>{t('dental.plan_this_tooth')}</Button>}
+        actions={
+          (onHistory || onPlan) && (
+            <div className="flex flex-wrap items-center gap-ds-2">
+              {onHistory && (
+                <Button size="sm" variant="ghost" onClick={onHistory}>
+                  <HistoryIcon className="h-4 w-4" aria-hidden="true" />
+                  {t('toothHistory.open')}
+                </Button>
+              )}
+              {onPlan && <Button size="sm" variant="secondary" onClick={onPlan}>{t('dental.plan_this_tooth')}</Button>}
+            </div>
+          )
+        }
       >
         {form.banner && (
           <div className="md:col-span-2">

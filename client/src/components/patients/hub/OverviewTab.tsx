@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Activity, AlertTriangle, Calendar, ClipboardList, FileText, HeartPulse, Search, Stethoscope, User } from 'lucide-react';
 import type * as patientsApi from '../../../api/patients';
 import type { PerioSummaryFigures } from '../../../api/perio';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useToothLabelMode } from '../../../hooks/useToothLabelMode';
 import { useFormatTime } from '../../../utils/time';
 import { summaryLine } from '../../intake/intake';
-import { Badge, Button, Card, DetailCard, DetailRow, EmptyState, cn, type BadgeVariant } from '../../ui';
+import { ToothHistoryDrawer } from '../ToothHistoryDrawer';
+import { toothLabelOf } from '../../dental/teeth';
+import { Badge, Button, Card, Chip, DetailCard, DetailRow, EmptyState, cn, type BadgeVariant } from '../../ui';
 import type { HubTab } from './hubTabs';
 
 export interface OverviewTabProps {
@@ -50,6 +53,9 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const { can } = usePermissions();
+  const [labelMode] = useToothLabelMode();
+  // 021 US2: the tooth whose history is open (from a tooth of the *Conditions by type* card).
+  const [historyTooth, setHistoryTooth] = useState<number | null>(null);
   const arabic = i18n.language.startsWith('ar');
   const locale = arabic ? 'ar-SA' : 'en-GB';
   const { patient } = summary;
@@ -75,6 +81,8 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
     { key: 'sites_ge4', label: t('hub.overview.perio_sites4'), unit: '' },
     { key: 'mean_pd', label: t('hub.overview.perio_mean_pd'), unit: ` ${t('hub.overview.mm')}` },
   ];
+
+  const conditionTeeth = (type: string) => summary.condition_teeth?.[type as keyof NonNullable<patientsApi.PatientSummary['condition_teeth']>] ?? [];
 
   const intake = summary.intake;
   const intakeSource =
@@ -130,11 +138,26 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
           ) : (
             <ul className="space-y-ds-1">
               {conditions.map(([type, count]) => (
-                <li key={type}>
-                  <RowButton onClick={() => onOpenTab('chart')}>
-                    <span className="font-medium">{t(`dental.condition_type.${type}`)}</span>
-                    <span className="text-sm text-text-secondary">{t('hub.overview.teeth_count', { count })}</span>
-                  </RowButton>
+                <li key={type} className="flex flex-wrap items-center gap-x-ds-2">
+                  <div className="min-w-0 flex-1">
+                    <RowButton onClick={() => onOpenTab('chart')}>
+                      <span className="font-medium">{t(`dental.condition_type.${type}`)}</span>
+                      <span className="text-sm text-text-secondary">{t('hub.overview.teeth_count', { count })}</span>
+                    </RowButton>
+                  </div>
+                  {/* 021 US2 (FR-012): each tooth opens its history. */}
+                  {conditionTeeth(type).length > 0 && (
+                    <span className="flex flex-wrap gap-ds-1 pe-ds-2">
+                      {conditionTeeth(type).map((n) => {
+                        const label = toothLabelOf(n, labelMode);
+                        return (
+                          <Chip key={n} size="sm" aria-label={t('toothHistory.open_for', { label })} title={t('toothHistory.open_for', { label })} onClick={() => setHistoryTooth(n)}>
+                            {label}
+                          </Chip>
+                        );
+                      })}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -332,6 +355,8 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
           }
         />
       </DetailCard>
+
+      <ToothHistoryDrawer open={historyTooth !== null} patientId={patient.id} toothNumber={historyTooth} onClose={() => setHistoryTooth(null)} />
     </div>
   );
 }

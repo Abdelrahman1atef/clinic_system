@@ -12,6 +12,7 @@ import { PerioEntryGrid } from '../components/perio/PerioEntryGrid';
 import { PerioGraph } from '../components/perio/PerioGraph';
 import { summarize } from '../components/perio/metrics';
 import { PerioSummary } from '../components/perio/PerioSummary';
+import { ToothHistoryDrawer } from '../components/patients/ToothHistoryDrawer';
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select, Skeleton, Textarea, useToast } from '../components/ui';
 
 type Confirm = 'complete' | 'reopen' | 'delete' | null;
@@ -36,6 +37,8 @@ export default function PerioExam() {
   const [busy, setBusy] = useState(false);
   const [header, setHeader] = useState({ exam_date: '', examiner_id: '', notes: '' });
   const [savingHeader, setSavingHeader] = useState(false);
+  // 021 US2: the tooth whose history is open (from a tooth header of the grid, or H on a cell).
+  const [historyTooth, setHistoryTooth] = useState<number | null>(null);
   const pending = useRef(new Set<Promise<unknown>>());
 
   const canWrite = can('perio_chart', 'write');
@@ -249,9 +252,12 @@ export default function PerioExam() {
           readOnly={!isDraft || !canWrite}
           labelMode={labelMode}
           onSaveTooth={saveTooth}
+          onToothHistory={can('dental_chart', 'read') ? setHistoryTooth : undefined}
         />
         {previous && <p className="mt-ds-2 text-sm text-text-faint">{t('perio.exam.previous_note')}</p>}
       </Card>
+
+      <ToothHistoryDrawer open={historyTooth !== null} patientId={exam.patient_id} toothNumber={historyTooth} onClose={() => setHistoryTooth(null)} />
 
       <Card title={t('perio.exam.graph')}>
         <PerioGraph exam={exam} labelMode={labelMode} />
