@@ -163,6 +163,21 @@ export const findPlannedToothItems = (patient_id: string, organization_id: strin
     },
   });
 
+/** 021 tooth history: every live item on these teeth, of any plan — cancelled ones too (shown with their state). */
+export const findToothItems = (patient_id: string, organization_id: string, teeth: readonly number[]) =>
+  prisma.plannedProcedure.findMany({
+    where: {
+      deleted_at: null,
+      tooth_number: { in: [...teeth] },
+      treatment_phase: { deleted_at: null, treatment_plan: { patient_id, branch: { organization_id } } },
+    },
+    select: {
+      id: true, tooth_number: true, tooth_surfaces: true, dental_kind: true, name: true, status: true, scheduled_date: true, completed_date: true, created_at: true,
+      treatment_phase: { select: { treatment_plan: { select: { id: true, plan_number: true, title: true, status: true } } } },
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  });
+
 export const findPlansForPatient = (patient_id: string, organization_id: string) =>
   prisma.treatmentPlan.findMany({
     where: { patient_id, branch: { organization_id } },

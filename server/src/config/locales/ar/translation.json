@@ -237,7 +237,8 @@
     "invalid_time": "يجب أن يكون {{field}} وقتًا بصيغة HH:mm",
     "time_order": "يجب أن يكون {{field}} بعد وقت البداية",
     "out_of_range": "يجب أن تكون قيمة {{field}} بين {{min}} و{{max}}",
-    "diastolic_below_systolic": "يجب أن يكون {{field}} أقل من الضغط الانقباضي"
+    "diastolic_below_systolic": "يجب أن يكون {{field}} أقل من الضغط الانقباضي",
+    "invalid_tooth_number": "يجب أن يكون {{field}} سنًا: من 1 إلى 32 للسن الدائمة، أو 51–55 أو 61–65 أو 71–75 أو 81–85 للسن اللبنية"
   },
   "fields": {
     "id": "المعرّف",
@@ -383,7 +384,9 @@
     "blood_glucose": "سكر الدم",
     "glucose_timing": "توقيت قياس السكر",
     "weight": "الوزن",
-    "height": "الطول"
+    "height": "الطول",
+    "toothNumber": "رقم السن",
+    "kinds": "الأنواع"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"

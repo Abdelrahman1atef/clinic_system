@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERMANENT_TEETH, DECIDUOUS_TEETH } from '../../shared/teeth';
+import { PERSON_SELECT } from '../../shared/person';
 
 export const findPatient = (patient_id: string, organization_id: string) =>
   prisma.patient.findFirst({ where: { id: patient_id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true, date_of_birth: true } });
@@ -11,7 +12,7 @@ export const findChartByPatient = (patient_id: string) => prisma.dentalChart.fin
 export const findOpenConditionsOfPatient = (patient_id: string, organization_id: string) =>
   prisma.toothCondition.findMany({
     where: { status: { not: 'treated' }, tooth_record: { dental_chart: { patient_id, patient: { branch: { organization_id } } } } },
-    select: { condition: true, tooth_record_id: true },
+    select: { condition: true, tooth_record_id: true, tooth_record: { select: { tooth_number: true } } },
   });
 
 /** 019: tooth number + status of every stored tooth record of a patient's chart (none when there is no chart). */
@@ -144,6 +145,52 @@ export const findConditionsForResolve = (ids: readonly string[], tooth_record_id
 
 export const resolveConditions = (ids: readonly string[], at: Date) =>
   prisma.toothCondition.updateMany({ where: { id: { in: [...ids] } }, data: { status: 'treated', resolved_at: at } });
+
+// ---- 021 tooth history (MVP v1.16 §7 rule 10) ------------------------------------------------------
+
+const VISIT_REF = { select: { id: true, encounter_number: true } } as const;
+
+/** The patient's chart, scoped to the organisation (null when the patient has none). */
+export const findChartOfPatient = (patient_id: string, organization_id: string) =>
+  prisma.dentalChart.findFirst({ where: { patient_id, patient: { branch: { organization_id } } }, select: { id: true } });
+
+export const findTeethOfChart = (dental_chart_id: string, numbers: readonly number[]) =>
+  prisma.toothRecord.findMany({ where: { dental_chart_id, tooth_number: { in: [...numbers] } }, select: { id: true, tooth_number: true } });
+
+/** Every condition of these tooth records — treated ones too: the history keeps them. */
+export const findConditionsOfTeeth = (tooth_record_ids: readonly string[]) =>
+  prisma.toothCondition.findMany({
+    where: { tooth_record_id: { in: [...tooth_record_ids] } },
+    select: {
+      id: true, tooth_record_id: true, condition: true, surfaces: true, severity: true, description: true, status: true, diagnosed_at: true, resolved_at: true,
+      encounter: VISIT_REF,
+    },
+  });
+
+/**
+ * The tooth procedures that touch these teeth of the chart — today the rows placed on one of them. 021 US6's migration
+ * `chart_depth` adds `covered_teeth` (removable and bar kinds); once it exists, add
+ * `{ tooth_record: { dental_chart_id }, covered_teeth: { hasSome: [...numbers] } }` to this list — the history source
+ * already labels a row placed on another tooth as `covered`.
+ */
+const touchingTeeth = (dental_chart_id: string, numbers: readonly number[]): Prisma.ToothProcedureWhereInput[] => [
+  { tooth_record: { dental_chart_id, tooth_number: { in: [...numbers] } } },
+];
+
+/** Cancelled procedures included (shown with that state, §21 hub case 5); a row whose procedure left the tooth is not. */
+export const findToothProceduresTouching = (dental_chart_id: string, numbers: readonly number[]) =>
+  prisma.toothProcedure.findMany({
+    where: { deleted_at: null, OR: touchingTeeth(dental_chart_id, numbers) },
+    select: {
+      id: true, kind: true, surfaces: true, material: true, shade: true, performed_at: true,
+      tooth_record: { select: { tooth_number: true } },
+      procedure: { select: { id: true, name: true, status: true, encounter: VISIT_REF, provider: { select: PERSON_SELECT } } },
+    },
+  });
+
+/** The visit of each procedure — for audit entries a procedure caused (`procedure:<id>`). */
+export const findProcedureVisits = (procedure_ids: readonly string[]) =>
+  prisma.procedure.findMany({ where: { id: { in: [...procedure_ids] } }, select: { id: true, encounter: VISIT_REF } });
 
 export const listToothProcedures = (tooth_record_id: string) =>
   prisma.toothProcedure.findMany({

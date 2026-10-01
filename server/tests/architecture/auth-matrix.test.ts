@@ -90,6 +90,8 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/patients/:id/timeline' },
   // 021 US1 (MVP v1.16 §7 rule 8)
   { method: 'get', path: '/api/v1/patients/:id/summary' },
+  // 021 US2 (MVP v1.16 §7 rule 10)
+  { method: 'get', path: '/api/v1/patients/:id/teeth/:toothNumber/history' },
   { method: 'get', path: '/api/v1/patients/:id/appointments' },
   { method: 'get', path: '/api/v1/patients/:id/balance' },
   { method: 'post', path: '/api/v1/patients' },

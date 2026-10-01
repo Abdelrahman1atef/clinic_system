@@ -189,6 +189,22 @@ export const findOpenFindings = (patient_id: string, organization_id: string, pr
     take,
   });
 
+/** 021 tooth history: the findings that name any of these teeth, newest first (deleted ones left out). */
+export const findToothFindings = (patient_id: string, organization_id: string, teeth: readonly number[], provider_id: string | undefined) =>
+  prisma.diagnosis.findMany({
+    where: {
+      patient_id,
+      deleted_at: null,
+      tooth_numbers: { hasSome: [...teeth] },
+      encounter: { branch: { organization_id }, ...(provider_id ? { provider_id } : {}) },
+    },
+    select: {
+      id: true, kind: true, name: true, name_ar: true, code: true, certainty: true, tooth_numbers: true, created_at: true,
+      encounter: { select: { id: true, encounter_number: true, status: true } },
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  });
+
 /** Spec §9 research R7: the rows the patient-timeline source needs, newest first — one page (021 research R5). */
 export const findForTimeline = (patient_id: string, page: TimelinePage) =>
   prisma.encounter.findMany({

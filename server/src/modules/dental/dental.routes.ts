@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import './dental.hooks';
 import './dental.summary';
+import './dental.history';
 import * as c from './dental.controller';
 import {
   validateBulkConditions, validateBulkToothStatus, validateCreateChart, validateCreateCondition, validatePatientIdParam, validateUpdateChart, validateUpdateCondition, validateUpdateTooth, uuidParam,

@@ -2,11 +2,11 @@ import { Router } from 'express';
 import * as patientController from './patient.controller';
 import {
   validateCreatePatient, validateUpdatePatient, validateSearchPatient, validateListPatients, validatePatientId, validateDuplicates,
-  validateTimeline, validatePatientAppointments, validateAdvancedSearch,
+  validateTimeline, validatePatientAppointments, validateAdvancedSearch, validateToothHistory,
 } from './patient.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
-import { validateRequest } from '../../middleware/validate.middleware';
+import { validateRequest, validateRequestWith } from '../../middleware/validate.middleware';
 
 const router = Router();
 
@@ -21,6 +21,15 @@ router.get('/', requirePermission('patients', 'read'), validateListPatients, val
 router.get('/:id/timeline', requirePermission('patients', 'read'), validateTimeline, validateRequest, patientController.getTimeline);
 // 021 US1 (MVP v1.16 §7 rule 8): the hub's header and Overview; each part is filtered by the caller's own grants.
 router.get('/:id/summary', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getSummary);
+// 021 US2 (MVP v1.16 §7 rule 10): one tooth's history; each kind is filtered by the caller's own grants. 422 for a
+// number that is not a stored tooth (contracts/endpoints.md).
+router.get(
+  '/:id/teeth/:toothNumber/history',
+  requirePermission('dental_chart', 'read'),
+  validateToothHistory,
+  validateRequestWith(422),
+  patientController.getToothHistory,
+);
 router.get('/:id/appointments', requirePermission('patients', 'read'), validatePatientAppointments, validateRequest, patientController.getPatientAppointments);
 router.get('/:id/balance', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getBalance);
 router.get('/:id', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getPatientById);

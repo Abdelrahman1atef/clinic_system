@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import './encounter.timeline';
 import './encounter.summary';
+import './encounter.history';
 import * as c from './encounter.controller';
 import {
   validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate,

@@ -10,9 +10,9 @@ import type { SystemRoleSlug } from '../../src/config/permissions';
  * 021 US1 (FR-001, FR-003–FR-005; MVP v1.16 §7 rule 8, research R4): the patient hub's header and Overview come
  * from one read. Each key is there only for a caller who may read its data — absent, not null, otherwise.
  */
-const CLINICAL_KEYS = ['recent_encounters', 'open_findings', 'conditions_by_type', 'perio'];
+const CLINICAL_KEYS = ['recent_encounters', 'open_findings', 'conditions_by_type', 'condition_teeth', 'perio'];
 const ALL_KEYS = [
-  'patient', 'next_appointment', 'upcoming_appointments', 'recent_encounters', 'open_findings', 'conditions_by_type', 'perio', 'active_plans',
+  'patient', 'next_appointment', 'upcoming_appointments', 'recent_encounters', 'open_findings', 'conditions_by_type', 'condition_teeth', 'perio', 'active_plans',
   'recent_documents', 'intake',
 ];
 
@@ -234,6 +234,11 @@ describe('GET /patients/:id/summary', () => {
   it('counts the teeth with an open condition by type, treated ones left out', async () => {
     const { conditions_by_type } = (await summary(ownerToken)).body.data;
     expect(conditions_by_type).toEqual({ caries: 2, fracture: 1 });
+  });
+
+  it('names those teeth by type, in chart order — each opens its tooth history (021 US2)', async () => {
+    const { condition_teeth } = (await summary(ownerToken)).body.data;
+    expect(condition_teeth).toEqual({ caries: [3, 14], fracture: [30] });
   });
 
   it('gives the last completed perio exam and the one before', async () => {

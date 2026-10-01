@@ -490,6 +490,11 @@ export const reconcileProcedure = async (ctx: ProcedureSavedContext) => {
           entity_type: 'tooth_condition',
           entity_id: condition.id,
           description: `procedure:${procedure.id}`,
+          // 021 US2: the tooth history reads a condition's status changes from its trail.
+          changes: {
+            status: { before: condition.status, after: 'treated' },
+            resolved_at: { before: condition.resolved_at?.toISOString() ?? null, after: now.toISOString() },
+          },
         });
       }
     }

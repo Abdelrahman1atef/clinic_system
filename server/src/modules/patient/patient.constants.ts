@@ -28,3 +28,7 @@ export const PATIENT_CREATE_FIELDS = [
   'current_medications', 'tags',
 ] as const;
 export const PATIENT_UPDATABLE_FIELDS = PATIENT_CREATE_FIELDS.filter((f) => f !== 'branch_id');
+
+/** 021 (MVP v1.16 §7 rule 10): the kinds of a tooth's history — the `kinds` filter values, in display order. */
+export const TOOTH_HISTORY_KINDS = ['status', 'conditions', 'procedures', 'findings', 'plans', 'perio', 'documents'] as const;
+export type ToothHistoryKind = (typeof TOOTH_HISTORY_KINDS)[number];

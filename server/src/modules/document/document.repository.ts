@@ -142,6 +142,14 @@ export const findForTimeline = (patient_id: string, organization_id: string, vie
     take: page.limit,
   });
 
+/** 021 tooth history: the documents tagged with any of these teeth that the viewer may see — archived ones too (marked). */
+export const findTaggedWithTeeth = (patient_id: string, organization_id: string, viewer: Viewer, teeth: readonly number[]) =>
+  prisma.document.findMany({
+    where: { patient_id, patient: { branch: { organization_id } }, tooth_numbers: { hasSome: [...teeth] }, ...privacyWhere(viewer) },
+    select: { id: true, title: true, file_name: true, category: true, mime_type: true, is_private: true, archived_at: true, tooth_numbers: true, created_at: true },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  });
+
 /** 021 hub summary: the patient's most recent documents the viewer may see (§16 rule 8), archived ones left out. */
 export const findRecent = (patient_id: string, organization_id: string, viewer: Viewer, take: number) =>
   prisma.document.findMany({

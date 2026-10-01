@@ -80,6 +80,16 @@ export const getTimeline = async (req: Request, res: Response) => {
 export const getSummary = async (req: Request, res: Response) =>
   successResponse(res, await patientService.patientSummary(req.params.id as string, currentUser(req).organization_id, await viewerOf(req)));
 
+/** 021 US2 — everything about one tooth (MVP v1.16 §7 rule 10); `kinds` narrows it. */
+export const getToothHistory = async (req: Request, res: Response) => {
+  const { toothNumber, kinds } = matchedData(req, { locations: ['params', 'query'] }) as { toothNumber: number; kinds?: string };
+  const wanted = kinds ? kinds.split(',').map((kind) => kind.trim()).filter(Boolean) : undefined;
+  return successResponse(
+    res,
+    await patientService.patientToothHistory(req.params.id as string, currentUser(req).organization_id, toothNumber, await viewerOf(req), wanted),
+  );
+};
+
 export const getPatientAppointments = async (req: Request, res: Response) => {
   const { skip, take } = pageOf(req);
   return successResponse(res, await patientService.patientAppointments(req.params.id as string, currentUser(req).organization_id, skip, take));

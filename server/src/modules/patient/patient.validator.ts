@@ -1,9 +1,12 @@
-import { body, query } from 'express-validator';
+import { body, param, query } from 'express-validator';
 import {
   enumIn, msg, optionalEmail, optionalPastDate, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
-import { BLOOD_TYPE_LITERALS, GENDERS, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES } from './patient.constants';
+import {
+  BLOOD_TYPE_LITERALS, GENDERS, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES, TOOTH_HISTORY_KINDS,
+} from './patient.constants';
 import { MAX_TIMELINE_LIMIT, decodeCursor } from '../../shared/timeline-page';
+import { isValidToothNumber } from '../../shared/teeth';
 
 /** Date of birth is required to register a patient (age drives the chart type and minor rules); an update may omit it but never blank it. */
 const requiredPastDate = (field: string) =>
@@ -93,6 +96,32 @@ export const validateTimeline = [
 ];
 
 export const validatePatientAppointments = [uuidParam('id'), ...pagination()];
+
+/**
+ * MVP v1.16 §7 rule 10 (021 contracts): the tooth is a stored number — Universal 1–32 or FDI 51–55, 61–65, 71–75,
+ * 81–85 — and `kinds` a comma list of known kinds. The route answers 422 for either.
+ */
+export const validateToothHistory = [
+  uuidParam('id'),
+  param('toothNumber')
+    .isInt({ min: 1, max: 85 })
+    .withMessage(msg('validation.invalid_tooth_number', 'toothNumber'))
+    .bail()
+    .toInt()
+    .custom((value: number) => isValidToothNumber(value))
+    .withMessage(msg('validation.invalid_tooth_number', 'toothNumber')),
+  query('kinds')
+    .optional({ values: 'null' })
+    .isString()
+    .custom((value: string) =>
+      value
+        .split(',')
+        .map((kind) => kind.trim())
+        .filter(Boolean)
+        .every((kind) => (TOOTH_HISTORY_KINDS as readonly string[]).includes(kind))
+    )
+    .withMessage(msg('validation.invalid_value', 'kinds', { values: TOOTH_HISTORY_KINDS.join(', ') })),
+];
 
 const age = (field: string) => body(field).optional({ values: 'null' }).isInt({ min: 0, max: 130 }).withMessage(msg('validation.invalid_value', field)).toInt();
 

@@ -62,6 +62,18 @@ export const findLatestCompleted = (patient_id: string, organization_id: string,
     take,
   });
 
+/** 021 tooth history: the readings of these teeth in every completed exam (skipped teeth left out), oldest exam first. */
+export const findToothReadings = (patient_id: string, organization_id: string, teeth: readonly number[]) =>
+  prisma.perioToothReading.findMany({
+    where: { tooth_number: { in: [...teeth] }, skipped: false, exam: { patient_id, status: 'completed', ...scoped(organization_id) } },
+    select: {
+      id: true, tooth_number: true, implant: true, mobility: true, furcation_b: true, furcation_l: true, furcation_m: true, furcation_d: true,
+      sites: { select: { site: true, probing_depth: true, gingival_margin: true, bleeding: true, suppuration: true } },
+      exam: { select: { id: true, exam_date: true, completed_at: true } },
+    },
+    orderBy: [{ exam: { exam_date: 'asc' } }, { exam: { completed_at: 'asc' } }, { tooth_number: 'asc' }],
+  });
+
 export interface CreateExamInput {
   branch_id: string;
   patient_id: string;

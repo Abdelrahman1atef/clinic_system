@@ -8,8 +8,9 @@ import * as patientRepository from './patient.repository';
 import { nextSequence } from '../../shared/sequence';
 import { loadTimeline, registerTimelineSource, timelineTypes, type TimelinePage, type TimelineViewer } from './patient.timeline';
 import { buildSummary, type SummaryViewer } from './patient.summary';
+import { buildToothHistory, toothHistoryKinds, type ToothHistoryViewer } from './patient.tooth-history';
 import {
-  BLOOD_TYPE_TO_ENUM, BLOOD_TYPE_TO_LITERAL, BloodTypeLiteral, PATIENT_CREATE_FIELDS, PATIENT_UPDATABLE_FIELDS, type PatientStatusFilter,
+  BLOOD_TYPE_TO_ENUM, BLOOD_TYPE_TO_LITERAL, BloodTypeLiteral, PATIENT_CREATE_FIELDS, PATIENT_UPDATABLE_FIELDS, TOOTH_HISTORY_KINDS, type PatientStatusFilter,
 } from './patient.constants';
 
 type PatientRecord = { blood_type: $Enums.BloodType | null; no_show_count?: number } & Record<string, unknown>;
@@ -244,6 +245,27 @@ export const patientSummary = async (id: string, organization_id: string, viewer
   const patient = await patientRepository.findRecord(id, organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
   return { patient: serialize(patient), ...(await buildSummary(id, organization_id, viewer)) };
+};
+
+/**
+ * MVP v1.16 §7 rule 10 (021 research R6): everything recorded about one tooth — and its primary / permanent
+ * counterpart — newest first, from the sources the clinical modules register; kinds the caller may not read are left
+ * out, and `kinds` lists those they may filter by. An ordinary read (not audited).
+ */
+export const patientToothHistory = async (
+  id: string,
+  organization_id: string,
+  toothNumber: number,
+  viewer: ToothHistoryViewer,
+  kinds?: readonly string[]
+) => {
+  await assertPatient(id, organization_id);
+  const readable = toothHistoryKinds(viewer.permissions);
+  return {
+    tooth_number: toothNumber,
+    kinds: TOOTH_HISTORY_KINDS.filter((kind) => readable.includes(kind)),
+    entries: await buildToothHistory(id, organization_id, toothNumber, viewer, kinds),
+  };
 };
 
 // ---- timeline sources owned by this module ------------------------------------------------------
