@@ -14,6 +14,12 @@ components and tokens only; every new route added to `CONTRACT` (auth matrix) an
 that creates it; money in integer cents through `billing-math.ts`; tests creating patients send `gender`,
 `date_of_birth` and (for VAT) `nationality`.
 
+**State on 2026-10-01**: 020 (front-desk intake, MVP v1.15) is merged into `master` and reaches this branch through
+021 (merge `d2cbf3a`). 021 is still being implemented on its branch; this branch must take the finished 021 again
+(`git merge 021-clinical-depth-patient-hub`, or `master` once 021 is merged there) before T001. MVP §9 rule numbers
+moved: the v1.16 visit category is **§9 rule 23** (was 20) and *close the case* is rule 24 (was 21). Migrations
+created here come after 020's `20261001113728_visit_intake` and after every 021 migration.
+
 ## Format: `[ID] [P?] [Story] Description`
 
 ---
