@@ -5,6 +5,7 @@ import { Route, useLocation } from 'react-router-dom';
 import { TimelineTab } from '../../../../components/patients/hub/TimelineTab';
 import * as patientsApi from '../../../../api/patients';
 import { renderPage } from '../../../render';
+import { doctorUser } from '../../../mocks/api';
 import { switchLanguage } from '../../../setup';
 
 vi.mock('../../../../api/patients');
@@ -43,10 +44,11 @@ const Where = () => {
   return <p>target {location.pathname}{location.search}</p>;
 };
 
-const render = (props: Partial<Parameters<typeof TimelineTab>[0]> = {}) =>
+const render = ({ user, ...props }: Partial<Parameters<typeof TimelineTab>[0]> & { user?: typeof doctorUser } = {}) =>
   renderPage(<TimelineTab patientId="p1" onOpenAppointment={vi.fn()} onOpenDocument={vi.fn()} {...props} />, {
     route: '/patients/p1?tab=timeline',
     path: '/patients/:id',
+    ...(user ? { user } : {}),
     extraRoutes: (
       <>
         <Route path="/encounters/:id" element={<Where />} />
@@ -127,6 +129,18 @@ describe('<TimelineTab>', () => {
     expect(onOpenAppointment).toHaveBeenCalledWith('a1');
     await user.click(within(await itemOf('Document uploaded: X-ray scan')).getByRole('button', { name: 'Open' }));
     expect(onOpenDocument).toHaveBeenCalledWith('d1');
+  });
+
+  it('keeps another provider\'s appointment as history for a doctor with own scope, without offering to open it (021 US3)', async () => {
+    const user = userEvent.setup();
+    const onOpenAppointment = vi.fn();
+    const own = { ...appointmentItem, id: 'a2', title_params: { number: 'APT-2', time: '10:00', type: 'new' }, actor: { id: doctorUser.id, name: 'Dina Doctor' }, ref: { entity_type: 'appointment', id: 'a2' } };
+    const foreign = { ...appointmentItem, actor: { id: 'u9', name: 'Omar Ortho' } };
+    vi.mocked(patientsApi.timeline).mockResolvedValue(page([own, foreign]));
+    render({ onOpenAppointment, user: doctorUser });
+    expect(within(await itemOf('Appointment APT-1 at 09:00 (follow_up)')).queryByRole('button', { name: 'Open' })).toBeNull();
+    await user.click(within(await itemOf('Appointment APT-2 at 10:00 (new)')).getByRole('button', { name: 'Open' }));
+    expect(onOpenAppointment).toHaveBeenCalledWith('a2');
   });
 
   it.each([
