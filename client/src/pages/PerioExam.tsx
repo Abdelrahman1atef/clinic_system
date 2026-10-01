@@ -1,0 +1,280 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { ArrowLeft, CheckCircle2, GitCompare, RotateCcw, Stethoscope, Trash2 } from 'lucide-react';
+import * as perioApi from '../api/perio';
+import * as providersApi from '../api/providers';
+import { isApiError } from '../api/client';
+import { usePermissions } from '../hooks/usePermissions';
+import { useToothLabelMode } from '../hooks/useToothLabelMode';
+import { useFieldErrors } from '../hooks/useFieldErrors';
+import { PerioEntryGrid } from '../components/perio/PerioEntryGrid';
+import { PerioGraph } from '../components/perio/PerioGraph';
+import { summarize } from '../components/perio/metrics';
+import { PerioSummary } from '../components/perio/PerioSummary';
+import { Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select, Skeleton, Textarea, useToast } from '../components/ui';
+
+type Confirm = 'complete' | 'reopen' | 'delete' | null;
+
+/** Spec §10 (v1.12) / 019 contracts/ui.md §4: one periodontal exam — header, entry grid, graph and summary. */
+export default function PerioExam() {
+  const { patientId = '', examId = '' } = useParams();
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const { can } = usePermissions();
+  const { show } = useToast();
+  const [labelMode] = useToothLabelMode();
+  const form = useFieldErrors();
+
+  const [exam, setExam] = useState<perioApi.PerioExamDetail | null>(null);
+  const [previous, setPrevious] = useState<perioApi.PerioExamDetail | null>(null);
+  const [previousCompleted, setPreviousCompleted] = useState<perioApi.PerioExamRow | null>(null);
+  const [providers, setProviders] = useState<providersApi.Provider[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [busy, setBusy] = useState(false);
+  const [header, setHeader] = useState({ exam_date: '', examiner_id: '', notes: '' });
+  const [savingHeader, setSavingHeader] = useState(false);
+  const pending = useRef(new Set<Promise<unknown>>());
+
+  const canWrite = can('perio_chart', 'write');
+  const arabic = i18n.language.startsWith('ar');
+  const nameOf = (person: { name: string; name_ar: string | null }) => (arabic && person.name_ar ? person.name_ar : person.name);
+
+  const syncHeader = (detail: perioApi.PerioExamDetail) =>
+    setHeader({ exam_date: detail.exam_date, examiner_id: detail.examiner_id, notes: detail.notes ?? '' });
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const detail = await perioApi.get(examId);
+      setExam(detail);
+      syncHeader(detail);
+      // The latest completed exam before this one gives the faint reference depths and the Compare shortcut.
+      const rows = await perioApi.list(detail.patient_id).catch(() => [] as perioApi.PerioExamRow[]);
+      const earlier = rows
+        .filter((row) => row.status === 'completed' && row.id !== detail.id && row.exam_date <= detail.exam_date)
+        .sort((a, b) => (b.exam_date + (b.completed_at ?? '')).localeCompare(a.exam_date + (a.completed_at ?? '')))[0];
+      setPreviousCompleted(earlier ?? null);
+      setPrevious(earlier && detail.status === 'draft' ? await perioApi.get(earlier.id).catch(() => null) : null);
+    } catch (err) {
+      setExam(null);
+      setError(isApiError(err) && err.status !== 404 ? err.message : null);
+    } finally {
+      setLoading(false);
+    }
+  }, [examId]);
+
+  useEffect(() => {
+    setLoading(true);
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!canWrite) return;
+    providersApi.list().then(setProviders).catch(() => setProviders([]));
+  }, [canWrite]);
+
+  const saveTooth = useCallback(
+    (toothNumber: number, body: perioApi.SaveToothBody) => {
+      const promise = perioApi.saveTooth(examId, toothNumber, body);
+      // The graph and the live summary follow every saved tooth (no reload needed).
+      promise.then(
+        ({ tooth }) =>
+          setExam((current) => {
+            if (!current) return current;
+            const teeth = current.teeth.map((existing) => (existing.tooth_number === tooth.tooth_number ? tooth : existing));
+            return current.status === 'draft' ? { ...current, teeth, summary: { ...summarize(teeth), live: true } } : { ...current, teeth };
+          }),
+        () => undefined
+      );
+      pending.current.add(promise);
+      const done = () => pending.current.delete(promise);
+      promise.then(done, done);
+      return promise;
+    },
+    [examId]
+  );
+
+  const saveHeader = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingHeader(true);
+    form.reset();
+    try {
+      const detail = await perioApi.update(examId, { exam_date: header.exam_date, examiner_id: header.examiner_id, notes: header.notes || null });
+      setExam((current) => (current ? { ...current, ...detail, teeth: current.teeth } : detail));
+      show({ variant: 'success', message: t('perio.exam.details_saved') });
+    } catch (err) {
+      form.setFromError(err);
+    } finally {
+      setSavingHeader(false);
+    }
+  };
+
+  const runAction = async () => {
+    if (!confirm || !exam) return;
+    setBusy(true);
+    try {
+      // Every tooth the grid is still saving must land before the exam is completed.
+      await Promise.allSettled([...pending.current]);
+      if (confirm === 'complete') await perioApi.complete(exam.id);
+      else if (confirm === 'reopen') await perioApi.reopen(exam.id);
+      else {
+        await perioApi.remove(exam.id);
+        navigate(`/patients/${patientId || exam.patient_id}#perio`);
+        return;
+      }
+      setConfirm(null);
+      setLoading(true);
+      await load();
+    } catch (err) {
+      setConfirm(null);
+      show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-ds-4">
+        <span className="sr-only">{t('common.loading')}</span>
+        <Skeleton variant="block" />
+        <Skeleton variant="block" />
+      </div>
+    );
+  }
+  if (error) return <Alert variant="error">{error}</Alert>;
+  if (!exam) return <EmptyState icon={<Stethoscope />} title={t('perio.exam.not_found')} />;
+
+  const isDraft = exam.status === 'draft';
+  const backTo = `/patients/${exam.patient_id}#perio`;
+  const compareTo = `/patients/${exam.patient_id}/perio/compare${!isDraft && previousCompleted ? `?a=${previousCompleted.id}&b=${exam.id}` : ''}`;
+  const dateText = new Date(`${exam.exam_date}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+  const confirmText = confirm ? t(`perio.exam.${confirm}_confirm`) : '';
+
+  return (
+    <div className="space-y-ds-5">
+      <PageHeader
+        icon={<Stethoscope />}
+        title={t('perio.exam.title', { date: dateText })}
+        subtitle={`${t('perio.exam.examiner')}: ${nameOf(exam.examiner)}`}
+        actions={
+          <>
+            <Badge variant={isDraft ? 'warning' : 'success'} size="lg" data-status={exam.status}>{t(`perio.exam.status.${exam.status}`)}</Badge>
+            {exam.encounter_id && (
+              <Button variant="ghost" onClick={() => navigate(`/encounters/${exam.encounter_id}`)}>{t('perio.exam.open_visit')}</Button>
+            )}
+            {previousCompleted && (
+              <Button variant="secondary" onClick={() => navigate(compareTo)}>
+                <GitCompare className="h-4 w-4" aria-hidden="true" />
+                {t('perio.exam.compare')}
+              </Button>
+            )}
+            {canWrite && isDraft && (
+              <Button onClick={() => setConfirm('complete')}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {t('perio.exam.complete')}
+              </Button>
+            )}
+            {!isDraft && can('perio_chart', 'reopen') && (
+              <Button variant="secondary" onClick={() => setConfirm('reopen')}>
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                {t('perio.exam.reopen')}
+              </Button>
+            )}
+            {canWrite && isDraft && !exam.was_completed && (
+              <Button variant="danger" onClick={() => setConfirm('delete')}>
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {t('perio.exam.delete')}
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => navigate(backTo)}>
+              <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+              {t('perio.exam.back')}
+            </Button>
+          </>
+        }
+      />
+
+      {!isDraft && <Alert variant="info">{t('perio.exam.read_only')}</Alert>}
+
+      {isDraft && canWrite ? (
+        <Card>
+          <form id="perio-header-form" onSubmit={saveHeader} noValidate className="grid gap-ds-4 md:grid-cols-2">
+            {form.banner && <Alert variant="error" className="md:col-span-2">{form.banner}</Alert>}
+            <Input
+              type="date"
+              name="exam_date"
+              dir="ltr"
+              label={t('perio.exam.date')}
+              value={header.exam_date}
+              error={form.fieldErrors.exam_date}
+              onChange={(e) => setHeader({ ...header, exam_date: e.target.value })}
+            />
+            <Select
+              name="examiner_id"
+              label={t('perio.exam.examiner')}
+              value={header.examiner_id}
+              error={form.fieldErrors.examiner_id}
+              options={(providers.some((p) => p.id === exam.examiner_id) ? providers : [{ id: exam.examiner_id, first_name: exam.examiner.name, last_name: '', first_name_ar: exam.examiner.name_ar, last_name_ar: '' }, ...providers]).map((p) => ({
+                value: p.id,
+                label: (arabic && p.first_name_ar ? `${p.first_name_ar} ${p.last_name_ar ?? ''}` : `${p.first_name} ${p.last_name}`).trim(),
+              }))}
+              onChange={(e) => setHeader({ ...header, examiner_id: e.target.value })}
+            />
+            <Textarea
+              name="notes"
+              label={t('perio.exam.notes')}
+              className="md:col-span-2"
+              value={header.notes}
+              error={form.fieldErrors.notes}
+              onChange={(e) => setHeader({ ...header, notes: e.target.value })}
+            />
+            <div className="md:col-span-2">
+              <Button type="submit" variant="secondary" isLoading={savingHeader}>{t('perio.exam.save_details')}</Button>
+            </div>
+          </form>
+        </Card>
+      ) : (
+        exam.notes && <Alert variant="info">{exam.notes}</Alert>
+      )}
+
+      <Card title={t('perio.grid.label')}>
+        <PerioEntryGrid
+          key={`${exam.id}-${exam.status}`}
+          exam={exam}
+          previous={previous}
+          readOnly={!isDraft || !canWrite}
+          labelMode={labelMode}
+          onSaveTooth={saveTooth}
+        />
+        {previous && <p className="mt-ds-2 text-sm text-text-faint">{t('perio.exam.previous_note')}</p>}
+      </Card>
+
+      <Card title={t('perio.exam.graph')}>
+        <PerioGraph exam={exam} labelMode={labelMode} />
+      </Card>
+
+      <PerioSummary summary={exam.summary} />
+
+      <Modal
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={confirm ? t(`perio.exam.${confirm}`) : ''}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirm(null)}>{t('common.cancel')}</Button>
+            <Button variant={confirm === 'delete' ? 'danger' : 'primary'} isLoading={busy} onClick={() => void runAction()}>
+              {confirm ? t(`perio.exam.${confirm}`) : ''}
+            </Button>
+          </>
+        }
+      >
+        <p>{confirmText}</p>
+      </Modal>
+    </div>
+  );
+}

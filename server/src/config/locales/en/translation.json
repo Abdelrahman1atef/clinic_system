@@ -123,7 +123,14 @@
     "document_archived": "This document is archived",
     "document_not_archived": "This document is not archived",
     "document_file_unavailable": "The file is unavailable — please contact an administrator",
-    "room_code_inactive": "An inactive room already uses this code. Show inactive rooms and reactivate it."
+    "room_code_inactive": "An inactive room already uses this code. Show inactive rooms and reactivate it.",
+    "perio_exam_not_found": "Periodontal exam not found",
+    "perio_exam_not_editable": "This periodontal exam is completed and cannot be changed",
+    "invalid_perio_transition": "Cannot move a periodontal exam from {{from}} to {{to}}.",
+    "perio_exam_not_deletable": "Only a draft that was never completed can be deleted",
+    "perio_examiner_invalid": "The examiner must be an active provider",
+    "perio_furcation_entrance": "Tooth {{tooth}} has no {{entrance}} furcation entrance",
+    "perio_tooth_not_found": "Tooth not found (use 1 to 32)"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -206,7 +213,12 @@
     "document_uploaded": "Document uploaded",
     "document_updated": "Document updated",
     "document_archived": "Document archived",
-    "document_restored": "Document restored"
+    "document_restored": "Document restored",
+    "perio_exam_started": "Periodontal exam started",
+    "perio_exam_completed": "Periodontal exam completed",
+    "perio_exam_reopened": "Periodontal exam reopened",
+    "perio_exam_deleted": "Periodontal exam deleted",
+    "perio_tooth_saved": "Tooth saved"
   },
   "validation": {
     "required": "{{field}} is required",

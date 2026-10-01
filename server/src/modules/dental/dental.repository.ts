@@ -7,6 +7,10 @@ export const findPatient = (patient_id: string, organization_id: string) =>
 
 export const findChartByPatient = (patient_id: string) => prisma.dentalChart.findUnique({ where: { patient_id } });
 
+/** 019: tooth number + status of every stored tooth record of a patient's chart (none when there is no chart). */
+export const listToothStatuses = (patient_id: string) =>
+  prisma.toothRecord.findMany({ where: { dental_chart: { patient_id } }, select: { tooth_number: true, status: true } });
+
 export const findChartById = (id: string, organization_id: string) =>
   prisma.dentalChart.findFirst({ where: { id, patient: { branch: { organization_id } } } });
 

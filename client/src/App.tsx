@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ToastProvider } from './components/ui';
+import { Skeleton, ToastProvider } from './components/ui';
 import AppShell from './layout/AppShell';
 import Login from './pages/Login';
 import ForgotPassword from './pages/ForgotPassword';
@@ -24,8 +24,25 @@ import Encounter from './pages/Encounter';
 import TreatmentPlans from './pages/TreatmentPlans';
 import TreatmentPlan from './pages/TreatmentPlan';
 import Gallery from './pages/dev/Gallery';
+
 import RequirePermission from './components/RequirePermission';
 import { RouteCrashScreen } from './components/ErrorBoundary';
+
+// 019: the periodontal pages carry the tooth artwork, so they load on demand and stay out of the main chunk.
+const PerioExam = lazy(() => import('./pages/PerioExam'));
+const PerioCompare = lazy(() => import('./pages/PerioCompare'));
+
+const LazyPage = ({ children }: { children: ReactNode }) => (
+  <Suspense
+    fallback={
+      <div className="space-y-ds-4">
+        <Skeleton variant="block" />
+      </div>
+    }
+  >
+    {children}
+  </Suspense>
+);
 
 export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   const { isAuthenticated } = useAuth();
@@ -56,6 +73,8 @@ export function AppRoutes() {
         <Route path="patients/new" element={<AddPatient />} />
         <Route path="patients/:id" element={<PatientProfile />} />
         <Route path="patients/:id/edit" element={<RequirePermission permission="patients:update"><EditPatient /></RequirePermission>} />
+        <Route path="patients/:patientId/perio/compare" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioCompare /></LazyPage></RequirePermission>} />
+        <Route path="patients/:patientId/perio/:examId" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioExam /></LazyPage></RequirePermission>} />
         <Route path="appointments" element={<RequirePermission permission="appointments:read"><Appointments /></RequirePermission>} />
         <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
         <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />

@@ -11,7 +11,7 @@ export interface AuditedResource {
   model:
     | 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday' | 'appointment'
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
-    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem';
+    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -81,6 +81,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     readSubs: ['download'],
     softDelete: true,
   },
+  // 019: start = create (nested under /patients/:id), complete / reopen = update with a before-snapshot (the old summary
+  // stays in the trail), DELETE = soft delete; the 5-segment tooth PUT is recorded by the service.
+  { route: 'perio-exams', entityType: 'perio_exam', model: 'perioExam', sensitiveRead: true, softDelete: true },
   // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
   { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
 ];

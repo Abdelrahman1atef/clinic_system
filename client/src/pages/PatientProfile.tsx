@@ -16,6 +16,7 @@ import { ageParts, localToday } from '../utils/date';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PatientPlansSection } from '../components/treatment-plans/PatientPlansSection';
+import { PatientPerioSection } from '../components/perio/PatientPerioSection';
 import { PatientDocumentsSection } from '../components/documents/PatientDocumentsSection';
 import { DocumentUploadDialog } from '../components/documents/DocumentUploadDialog';
 import { ACCEPT } from '../components/documents/documents';
@@ -69,6 +70,7 @@ const STATUS_NAMESPACE: Record<string, string> = {
   treatment_plan: 'treatment_plan.status',
   audit: 'audit.actions',
   document: 'documents.categories',
+  perio_exam: 'perio.exam.status',
 };
 
 const statusLabel = (t: (key: string, options?: Record<string, unknown>) => string, type: string, status: string) => {
@@ -177,6 +179,7 @@ export default function PatientProfile() {
     ];
     if (can('treatment_plans', 'read')) list.push({ id: 'plans', label: t('patient_profile.section_plans') });
     if (can('dental_chart', 'read')) list.push({ id: 'chart', label: t('patient_profile.section_chart') });
+    if (can('perio_chart', 'read')) list.push({ id: 'perio', label: t('patient_profile.section_perio') });
     if (can('documents', 'read') || can('documents', 'upload')) list.push({ id: 'documents', label: t('patient_profile.section_documents') });
     return list;
   }, [t, can]);
@@ -369,6 +372,12 @@ export default function PatientProfile() {
         </div>
       )}
 
+      {can('perio_chart', 'read') && (
+        <div id="perio" className="mt-ds-6 scroll-mt-[72px]">
+          <PatientPerioSection patientId={patient.id} />
+        </div>
+      )}
+
       {(can('documents', 'read') || can('documents', 'upload')) && (
         <div id="documents" className="mt-ds-6 scroll-mt-[72px]">
           <PatientDocumentsSection patientId={patient.id} />
@@ -419,6 +428,10 @@ export default function PatientProfile() {
                           </Button>
                         ) : item.type === 'treatment_plan' && item.ref ? (
                           <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/treatment-plans/${item.ref!.id}`)}>
+                            {t('patient_profile.open')}
+                          </Button>
+                        ) : item.type === 'perio_exam' && item.ref ? (
+                          <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => navigate(`/patients/${patient.id}/perio/${item.ref!.id}`)}>
                             {t('patient_profile.open')}
                           </Button>
                         ) : item.type === 'document' && item.ref ? (
