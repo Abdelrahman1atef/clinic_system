@@ -100,7 +100,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 - [ ] T015 [P] Dashboard switch scaffold: `client/src/pages/Dashboard.tsx` gets a permission switch: users with appointments:read get
   `ClinicDashboard` (an empty shell rendering the existing page until T173 fills it), others the existing page;
   test `client/src/test/pages/Dashboard.switch.test.tsx` [R37].
-- [ ] T016 [P] Tokens in `client/src/styles/tokens.css`: material colours (`--color-material-amalgam` …
+- [X] T016 [P] Tokens in `client/src/styles/tokens.css`: material colours (`--color-material-amalgam` …
   `-metal-framework`), heatmap scale (5 steps), compare classes (improved/stable/worse), research chart colours;
   extend `client/src/test/tokens.test.ts` allow-list [R16].
 - [ ] T017 [P] Locale scaffolding: empty namespaces of ui §10 in `client/public/locales/{en,ar}/translation.json` and

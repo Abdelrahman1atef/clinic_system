@@ -44,6 +44,41 @@
   --color-danger-bg: #f9e9e7;
   --color-danger-text: #922b24;
 
+  /* === Colour — dental materials (021 R16) ===
+     One colour per DentalMaterial, drawn on the tooth chart. Thirteen colours cannot all be told apart by colour
+     alone (the greys are metals on purpose), so the material is always also named in the legend and the tooth panel.
+     Within the materials one kind of work can take, every pair clears the normal-vision floor. */
+  --color-material-amalgam: #525f73;
+  --color-material-composite: #3987e5;
+  --color-material-glass-ionomer: #1baf7a;
+  --color-material-temporary: #e87ba4;
+  --color-material-lithium-disilicate: #b04fc0;
+  --color-material-gold: #c98500;
+  --color-material-zirconia: #1fb5a5;
+  --color-material-metal: #334155;
+  --color-material-metal-ceramic: #5b4bc4;
+  --color-material-telescopic: #008300;
+  --color-material-fibre: #eda100;
+  --color-material-acrylic: #d55181;
+  --color-material-metal-framework: #283548;
+
+  /* === Colour — periodontal heatmap (021): one hue, light → dark = shallow → deep === */
+  --color-heatmap-1: #cde2fb;
+  --color-heatmap-2: #86b6ef;
+  --color-heatmap-3: #3987e5;
+  --color-heatmap-4: #1c5cab;
+  --color-heatmap-5: #0d366b;
+
+  /* === Colour — exam comparison classes (021): always shown with an arrow or a label === */
+  --color-compare-improved: #1e8a5a;
+  --color-compare-stable: #94a3b8;
+  --color-compare-worse: #b13b32;
+
+  /* === Colour — research chart series (021): fixed order, at most three series per chart === */
+  --color-research-1: #2a78d6;
+  --color-research-2: #eb6834;
+  --color-research-3: #1baf7a;
+
   /* === Typography === */
   --font-sans: 'Cairo', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
   --font-display: 'Cairo', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
