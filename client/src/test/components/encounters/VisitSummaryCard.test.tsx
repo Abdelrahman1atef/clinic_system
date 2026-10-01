@@ -5,6 +5,7 @@ import { VisitSummaryCard, type VisitSummaryCardProps } from '../../../component
 import { summaryWarnings } from '../../../components/encounters/summaryWarnings';
 import { localToday, addDays } from '../../../utils/date';
 import type { Diagnosis, EncounterDetail, Procedure } from '../../../api/encounters';
+import { intake, partialIntake } from '../intake/fixtures';
 
 const procedure = (over: Partial<Procedure> = {}): Procedure =>
   ({
@@ -114,6 +115,37 @@ describe('<VisitSummaryCard> (018 US3)', () => {
     rerender(<VisitSummaryCard {...baseProps({ canComplete: true, onComplete })} />);
     await userEvent.click(screen.getByRole('button', { name: 'Complete visit' }));
     expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** 020 US2 (FR-011, contracts/ui.md §5): the intake is a summary row, never a warning. */
+describe('<VisitSummaryCard> intake row (020)', () => {
+  const row = () => screen.getByRole('button', { name: 'Go to step: Intake' }).parentElement as HTMLElement;
+
+  it('shows the recorded values in one line, directly under the complaint row', () => {
+    render(<VisitSummaryCard {...baseProps({ intake: intake() })} />);
+    expect(row()).toHaveTextContent('BP 120/80 · Pulse 72 · RR 16 · Temp 36.8 °C · SpO₂ 98% · Glucose 110 mg/dL · Weight 74.5 kg · Height 172 cm · BMI 25.2');
+    const goTo = screen.getAllByRole('button', { name: /^Go to step: / }).map((b) => b.getAttribute('aria-label'));
+    expect(goTo.indexOf('Go to step: Intake')).toBe(1);
+  });
+
+  it('says "Not recorded" without an intake and raises no warning for it', () => {
+    render(<VisitSummaryCard {...baseProps({ encounter: encounter({ procedures: [procedure()] }), intake: null })} />);
+    expect(row()).toHaveTextContent('Not recorded');
+    expect(warningsOf()).toEqual([]);
+  });
+
+  it('shows the note of an intake that has no values', () => {
+    render(<VisitSummaryCard {...baseProps({ intake: partialIntake({ notes: 'Patient refused the readings' }) })} />);
+    expect(row()).toHaveTextContent('Patient refused the readings');
+    expect(row()).not.toHaveTextContent('Not recorded');
+  });
+
+  it('Go to step on the intake row goes to Complaint', async () => {
+    const onGoTo = vi.fn();
+    render(<VisitSummaryCard {...baseProps({ intake: intake(), onGoTo })} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Go to step: Intake' }));
+    expect(onGoTo).toHaveBeenCalledWith('complaint');
   });
 });
 

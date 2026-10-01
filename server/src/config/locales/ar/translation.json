@@ -130,7 +130,9 @@
     "perio_exam_not_deletable": "لا يمكن حذف إلا المسودة التي لم تكتمل قط",
     "perio_examiner_invalid": "يجب أن يكون الفاحص مقدم رعاية نشطاً",
     "perio_furcation_entrance": "السن {{tooth}} ليس له مدخل تفرع {{entrance}}",
-    "perio_tooth_not_found": "السن غير موجود (استخدم من 1 إلى 32)"
+    "perio_tooth_not_found": "السن غير موجود (استخدم من 1 إلى 32)",
+    "intake_not_editable": "يمكن تسجيل القياسات الأولية لموعد اليوم أو أثناء الزيارة الجارية فقط",
+    "intake_empty": "أدخل قيمة واحدة على الأقل أو ملاحظة"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -218,7 +220,8 @@
     "perio_exam_completed": "اكتمل فحص اللثة",
     "perio_exam_reopened": "أُعيد فتح فحص اللثة",
     "perio_exam_deleted": "تم حذف فحص اللثة",
-    "perio_tooth_saved": "تم حفظ السن"
+    "perio_tooth_saved": "تم حفظ السن",
+    "intake_saved": "تم حفظ القياسات الأولية"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -232,7 +235,9 @@
     "password_weak": "{{field}} يجب أن تحتوي على أحرف كبيرة وصغيرة ورقم",
     "phone_format": "قيمة {{field}} ليست رقم هاتف صالحًا",
     "invalid_time": "يجب أن يكون {{field}} وقتًا بصيغة HH:mm",
-    "time_order": "يجب أن يكون {{field}} بعد وقت البداية"
+    "time_order": "يجب أن يكون {{field}} بعد وقت البداية",
+    "out_of_range": "يجب أن تكون قيمة {{field}} بين {{min}} و{{max}}",
+    "diastolic_below_systolic": "يجب أن يكون {{field}} أقل من الضغط الانقباضي"
   },
   "fields": {
     "id": "المعرّف",
@@ -368,7 +373,17 @@
     "sort_order": "الترتيب",
     "category": "الفئة",
     "is_private": "خاص",
-    "file": "الملف"
+    "file": "الملف",
+    "systolic": "الضغط الانقباضي",
+    "diastolic": "الضغط الانبساطي",
+    "pulse": "النبض",
+    "respiratory_rate": "معدل التنفس",
+    "temperature": "درجة الحرارة",
+    "oxygen_saturation": "تشبع الأكسجين",
+    "blood_glucose": "سكر الدم",
+    "glucose_timing": "توقيت قياس السكر",
+    "weight": "الوزن",
+    "height": "الطول"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"

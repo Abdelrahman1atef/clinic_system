@@ -14,6 +14,7 @@ import { adminUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/
 import * as usersApi from '../../api/users';
 import { flushPreferences } from '../../preferences/store';
 import * as encountersApi from '../../api/encounters';
+import { intakeApi } from '../../api/intake';
 import { Route } from 'react-router-dom';
 import { switchLanguage } from '../setup';
 
@@ -35,6 +36,12 @@ vi.mock('../../api/patients');
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
   return { ...actual, create: vi.fn() };
+});
+// 020: the appointment dialog loads the appointment's intake.
+vi.mock('../../api/intake', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/intake')>();
+  const fns = { getForAppointment: vi.fn(), saveForAppointment: vi.fn(), getForEncounter: vi.fn(), saveForEncounter: vi.fn() };
+  return { ...actual, ...fns, intakeApi: fns };
 });
 
 const drA: providersApi.Provider = { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', email: 'd@c.com', specialty: 'Dentistry', branch_id: 'br1' };
@@ -91,6 +98,7 @@ describe('<Appointments>', () => {
     vi.mocked(appointmentsApi.update).mockReset();
     vi.mocked(patientsApi.search).mockReset();
     vi.mocked(patientsApi.appointments).mockReset();
+    vi.mocked(intakeApi.getForAppointment).mockReset().mockResolvedValue(null);
   });
 
   it('renders the day grid with one column per provider, blocks by status and the no-show warning', async () => {
@@ -406,6 +414,18 @@ describe('<Appointments>', () => {
   const todayData = (status: appointmentsApi.AppointmentStatus, providerId = 'u2') => ({
     ...dayData,
     groups: [{ key: providerId, label: 'Dina Doctor', items: [appt({ date: `${localToday()}T00:00:00.000Z`, status, provider_id: providerId, provider: { ...a1.provider, id: providerId } })] }],
+  });
+
+  // ---- 020 US1 — the appointment dialog carries the intake section -----------------------------------
+  it("shows the appointment's intake in the dialog, with Record intake for today's checked-in patient (020)", async () => {
+    vi.mocked(appointmentsApi.calendar).mockResolvedValue(todayData('checked_in'));
+    renderAppointments();
+    await userEvent.click(await screen.findByRole('button', { name: /Sara Ali/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Intake' })).toBeInTheDocument();
+    await waitFor(() => expect(intakeApi.getForAppointment).toHaveBeenCalledWith('a1'));
+    expect(await within(dialog).findByText('No intake recorded')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Record intake' })).toBeInTheDocument();
   });
 
   it("checks in today's scheduled arrival with one click on the block", async () => {

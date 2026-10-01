@@ -27,6 +27,8 @@ import { patientDentalChartRoutes, dentalChartRoutes, teethRoutes, toothConditio
 import { patientPlanRoutes, planRoutes, phaseRoutes, plannedProcedureRoutes } from './modules/treatment-plan/treatment-plan.routes';
 import { documentRoutes, patientDocumentRoutes } from './modules/document/document.routes';
 import { patientPerioRoutes, perioRoutes } from './modules/perio/perio.routes';
+import { appointmentIntakeRoutes, encounterIntakeRoutes } from './modules/intake/intake.routes';
+import followUpRoutes from './modules/follow-up/follow-up.routes';
 
 const app = express();
 
@@ -52,6 +54,7 @@ app.use('/api/v1/branches', branchRoutes);
 app.use('/api/v1/rooms', roomRoutes);
 app.use('/api/v1/working-hours', workingHoursRoutes);
 app.use('/api/v1/holidays', holidayRoutes);
+app.use('/api/v1/appointments/:appointmentId/intake', appointmentIntakeRoutes);
 app.use('/api/v1/appointments', appointmentRoutes);
 app.use('/api/v1/waitlist', waitlistRoutes);
 app.use('/api/v1/providers', providerRoutes);
@@ -64,6 +67,7 @@ app.use('/api/v1/patients/:patientId/treatment-plans', patientPlanRoutes);
 app.use('/api/v1/patients/:patientId/documents', patientDocumentRoutes);
 app.use('/api/v1/patients/:patientId/perio-exams', patientPerioRoutes);
 app.use('/api/v1/patients', patientRoutes);
+app.use('/api/v1/encounters/:encounterId/intake', encounterIntakeRoutes);
 app.use('/api/v1/encounters', encounterRoutes);
 app.use('/api/v1/diagnoses', diagnosisRoutes);
 app.use('/api/v1/procedures', procedureRoutes);
@@ -77,6 +81,7 @@ app.use('/api/v1/planned-procedures', plannedProcedureRoutes);
 app.use('/api/v1/documents', documentRoutes);
 app.use('/api/v1/perio-exams', perioRoutes);
 app.use('/api/v1/clinical-catalog', clinicalCatalogRoutes);
+app.use('/api/v1/follow-ups', followUpRoutes);
 
 // Unknown routes and errors always answer with the standard envelope
 app.use(notFoundHandler);

@@ -31,6 +31,8 @@ import { RouteCrashScreen } from './components/ErrorBoundary';
 // 019: the periodontal pages carry the tooth artwork, so they load on demand and stay out of the main chunk.
 const PerioExam = lazy(() => import('./pages/PerioExam'));
 const PerioCompare = lazy(() => import('./pages/PerioCompare'));
+// 020: the follow-up list is a front-desk page most roles never open.
+const FollowUps = lazy(() => import('./pages/FollowUps'));
 
 const LazyPage = ({ children }: { children: ReactNode }) => (
   <Suspense
@@ -77,6 +79,7 @@ export function AppRoutes() {
         <Route path="patients/:patientId/perio/:examId" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioExam /></LazyPage></RequirePermission>} />
         <Route path="appointments" element={<RequirePermission permission="appointments:read"><Appointments /></RequirePermission>} />
         <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
+        <Route path="follow-ups" element={<RequirePermission permission="follow_ups:read"><LazyPage><FollowUps /></LazyPage></RequirePermission>} />
         <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />
         <Route path="encounters/:id" element={<RequirePermission permission="encounters:read"><Encounter /></RequirePermission>} />
         <Route path="treatment-plans" element={<RequirePermission permission="treatment_plans:read"><TreatmentPlans /></RequirePermission>} />
