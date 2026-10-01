@@ -371,13 +371,17 @@ and see it as booked.
   - `docs/status-report.md`: what was built, what was verified, what the owner must walk.
   - `CLAUDE.md`: add `modules/intake`, `modules/follow-up`, `shared/intake.ts`, `components/intake/`, the
     `FollowUps` page, `api/{intake,follow-ups}.ts`, the migration name, and the model and enum counts.
-- [ ] T031 Finish per CLAUDE.md:
+- [X] T031 Finish per CLAUDE.md:
   - commit;
   - `git merge --no-ff` into `master`;
   - push `master` and `020-front-desk-intake`.
 
   **Only as the last step of an owner-started `/speckit-implement`.** In the multi-worktree build of 2026-10-01
   the controller session does the merge and the push; a worker stops after T030 and reports.
+
+  Merged on 2026-10-01 on the owner's instruction, with T029 (the owner's walk) still open. The worker's full
+  suites were green after the last code commit. The controller re-ran the intake, follow-up, grants, matrix,
+  architecture and audit suites (21 suites, 914 tests, green); its own full-suite run was stopped for low memory.
 
 ---
 
