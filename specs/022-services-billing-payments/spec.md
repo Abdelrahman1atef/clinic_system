@@ -344,7 +344,8 @@ view of both.
   nationality is charged VAT, with a warning on the draft.
 - **FR-009**: Invoice status MUST follow the state machine: draft → issued → partially paid → paid; draft or issued
   (without payments) → cancelled with a reason; issued or partially paid → overdue when the due date passes with a
-  balance; overdue → partially paid / paid on payment; paid → partially paid after a refund.
+  balance; overdue → partially paid / paid on payment; paid → partially paid, issued or overdue after a refund;
+  paid → refunded when all money was refunded and the balance was cleared by credit notes.
 - **FR-010**: The coverage applied MUST be copied onto the invoice at preparation and MUST NOT change afterwards.
 
 **Coverage split**

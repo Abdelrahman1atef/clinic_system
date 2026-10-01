@@ -86,7 +86,7 @@ that creates it; money in integer cents through `billing-math.ts`; tests creatin
   updates, cancelled invoice refused (§12 rule 8), numbering `PAY-00001`, methods, audit, permissions.
 - [ ] T020 [P] [US3] `client/src/test/components/billing/PaymentDialog.test.tsx` (pre-filled balance, receipt print).
 - [ ] T021 [US3] `payment` module `POST /invoices/:id/payments`, `GET /payments` (lock, checks, auth matrix/§20 replay).
-- [ ] T022 [US3] `PaymentDialog`, `pages/Payments.tsx`, `reports/{InvoiceReport,ReceiptReport}.tsx` (021 pipeline,
+- [ ] T022 [US3] `PaymentDialog` (opened from the invoice, the hub and the dashboard *Done* cards), `pages/Payments.tsx`, `reports/{InvoiceReport,ReceiptReport}.tsx` (021 pipeline,
   report events `invoice`/`receipt`); locale `payment.*`.
 
 ## Phase 6: US5 — Everyone sees what the patient owes (P1)
