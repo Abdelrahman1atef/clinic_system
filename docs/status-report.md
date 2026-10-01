@@ -160,8 +160,39 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
     hides it.
   - The doctor sees only their own rows; the assistant and the accountant get 403.
 
-  Still the owner's (M28): the screens themselves, Arabic, the nested dialog, the *Patient file* link, and the
-  SC-001 / SC-003 timings. No browser was connected.
+  The screens were then walked in a real browser (next entry).
+- **020 UI walk (agent, 2026-10-01, real browser)**: quickstart steps 1–10 in English (headless Chrome) and
+  steps 1–4 and 8 in Arabic (a visible Brave window), signed in as each role (users *Walk020UI*, patient P-00007).
+  **Every step passed**, with no console error and no failed request on any of 27 page sessions. 66 screenshots
+  were kept outside the repository.
+  - **Step 1**: the intake dialog opens on top of the appointment dialog, focus starts on systolic and Tab follows
+    the form; the live body-mass index and the saved section (values, units, mark, note, *Recorded by*) are right.
+  - **Step 2**: out-of-range and diastolic messages name the field and range; nothing is sent.
+  - **Step 3**: `/encounters` and a visit URL send the receptionist to the dashboard.
+  - **Steps 4–7**: the *Intake* card in *Complaint*, the *Summary* row with *Go to step*, corrections from both
+    sides, the walk-in visit and the assistant's edit, and read-only after completion, all as specified.
+  - **Steps 8–9**: *Book follow-up* opens the booking prefilled (patient, provider, date, type *Follow-up*); the row
+    turns *Booked* and the *Not booked* chip hides it. Scopes as specified.
+  - **Step 10**: *Patient file* opens in a new tab and the typed values stay; the new allergy shows on the next
+    visit.
+  - **Arabic**: `dir="rtl"`, the blood-pressure pair stays left-to-right, Arabic-Indic digits and `٫` are accepted,
+    labels, units and error messages are Arabic; table dates are Gregorian with Arabic-Indic digits.
+  - **SC-001**: 3.8 s (English) and 5.6 s (Arabic) from opening the appointment to the saved values — automated,
+    so only a lower bound for a person. **SC-003**: 3 clicks in both languages.
+  - **Today's slots**: none were left after 16:30, so today's appointments were booked through the API and checked
+    in through the screens; the visits were completed through the API.
+  - **Defect found and fixed** (branch `bugfix/nested-modal-escape`): Escape in the intake dialog also closed the
+    appointment dialog behind it and lost the typed values, because React passes a nested dialog's `cancel` event to
+    the outer `Modal`. `Modal` now closes only when the event came from its own dialog; a kit test covers it.
+  - **Open, minor**:
+    - Focus goes to the page, not the opener, when the intake dialog closes (already fixed on the 021 branch).
+    - *Save* sits below the fold of the intake dialog at 1366×900.
+    - In Arabic, *Recorded by* shows a Latin-digit time next to an Arabic-Indic date.
+    - The Arabic booking dialog shows the patient's English name.
+    - A follow-up counts as booked by any later scheduled appointment with the same doctor, even one made before
+      the visit (as research R7 specifies).
+
+  Still the owner's (M28): a person's own pass, mainly the SC-001 timing by hand.
 - **019 walk (agent, 2026-09-30, Arabic UI, real browser)**: start (18/38 skipped, 46 implant), keyboard entry in probing order (distal to mesial, `+2` = 12, `b`/`s` marks, `g` then `2` and `-1`), per-tooth autosave (values verified on the server), live graph and summary (hand-checked: 7 sites, mean 6.0, 6 sites >= 4, 4 sites >= 6, BOP 14.3%), complete, timeline entry, Owner reopen -> edit -> complete with audit rows, compare (3 mm change flagged worse, 1 mm not). Two bugs found and fixed in the walk: graph/summary did not update until reload; an owner/admin (not a provider) could not start an exam (now asked to pick the examiner). Timing: tooth save 53 ms, exam GET 21 ms. Not walked: English UI, assistant login, visit entry point (tests only), physical Arabic keyboard.
 - **019 periodontal charting** — owner walk pending (M27); the agent had no browser: the grid's layout at real widths, the graph proportions (the millimetre scale uses `TYPICAL_LENGTH_MM`, textbook averages per side-art template; third molars reuse the second-molar art), key handling on a physical Arabic keyboard, the offline *Retry* path and SC-002/SC-005 timings (T025) were not seen. Design notes: teeth marked missing/implant in the dental chart are copied into the exam once when it is created (later chart changes do not re-sync a draft); the graph draws furcation glyphs on the buccal row (b, m, d) and the lingual row (l) only; a perio exam linked to a visit changes no visit step tick or summary figure (owner decision); the grid keeps typed values on a failed save and retries when the cursor next leaves a tooth, on blur or with *Retry*; the async save state makes the grid tests print React `act(...)` warnings (harmless). Plaque/gingival indices, staging/grading and a printable chart are out of scope.
 - **018 guided visit** — owner walk pending (`specs/018-guided-visit/quickstart.md` steps 1–10, EN then AR, including the step recount against the audit's S009 — SC-001/SC-003 are not measured by the agent; the sticky offset, the scroll spy and the Advanced chart's width inside the main column were not seen in a browser). *Mark chart reviewed* is page-session state by design (reset on reload). The *Plan procedure* button is the chart's existing label (the spec's "Plan this tooth"). The booking warning needs `appointments:read`; without it no warning is shown. `PlanSummary.encounter_id` is optional on the client type (plan detail fixtures) though the list endpoints always send it.
