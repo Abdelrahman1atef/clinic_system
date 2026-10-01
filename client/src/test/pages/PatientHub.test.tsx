@@ -294,11 +294,11 @@ describe('<PatientHub>', () => {
       const plan = await screen.findByRole('link', { name: /Upper arch/ });
       expect(plan).toHaveTextContent('1 of 4 items');
       await user.click(plan);
-      expect(await screen.findByText('target /treatment-plans/tp1')).toBeInTheDocument();
+      expect(await screen.findByText('target /treatment-plans/tp1?from=overview')).toBeInTheDocument();
       cleanup();
       renderHub();
       await user.click(await screen.findByRole('link', { name: /Last exam/ }));
-      expect(await screen.findByText('target /patients/p1/perio/x2')).toBeInTheDocument();
+      expect(await screen.findByText('target /patients/p1/perio/x2?from=overview')).toBeInTheDocument();
     });
 
     it('shows the perio change since the exam before', async () => {
@@ -394,7 +394,7 @@ describe('<PatientHub>', () => {
       expect(card).toHaveTextContent('Checked in 10:30 · Dina Doctor');
       await user.click(within(card).getByRole('button', { name: 'Start visit' }));
       expect(encountersApi.create).toHaveBeenCalledWith({ appointment_id: 'a7' });
-      expect(await screen.findByText('target /encounters/e7')).toBeInTheDocument();
+      expect(await screen.findByText('target /encounters/e7?from=overview')).toBeInTheDocument();
     });
 
     it('offers a walk-in visit when nothing is waiting (B009-7)', async () => {
@@ -404,7 +404,7 @@ describe('<PatientHub>', () => {
       await user.click(await screen.findByRole('button', { name: 'Walk-in visit' }));
       expect(screen.queryByTestId('todays-appointment')).toBeNull();
       expect(encountersApi.create).toHaveBeenCalledWith({ patient_id: 'p1' });
-      expect(await screen.findByText('target /encounters/e8')).toBeInTheDocument();
+      expect(await screen.findByText('target /encounters/e8?from=overview')).toBeInTheDocument();
     });
 
     it('offers no visit actions to a non-provider owner (B009-6)', async () => {

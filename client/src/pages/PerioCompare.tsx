@@ -8,6 +8,9 @@ import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { ARCH_TEETH, screenSites, type Arch } from '../components/perio/layout';
 import { compareExams, type PerioSide, type SiteChange, type SummaryDelta } from '../components/perio/metrics';
 import { PERMANENT_TEETH, toothLabel } from '../components/dental/teeth';
+import { PatientStrip } from '../components/patients/PatientStrip';
+import { useStripPatient } from '../components/patients/stripPatient';
+import { backLink } from '../components/patients/backLink';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Select, Skeleton, StatCard, StatsGrid, cn } from '../components/ui';
 
 const ROWS: { id: string; arch: Arch; side: PerioSide }[] = [
@@ -31,6 +34,9 @@ export default function PerioCompare() {
   const [exams, setExams] = useState<{ a: perioApi.PerioExamDetail; b: perioApi.PerioExamDetail } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const arabic = i18n.language.startsWith('ar');
+  // 021 FR-031 / FR-032: the patient strip, and *Back to patient* to the hub tab it came from (Periodontal by default).
+  const stripPatient = useStripPatient(patientId || null);
+  const back = backLink(params.get('from'), patientId, { tab: 'perio' });
 
   useEffect(() => {
     perioApi
@@ -81,16 +87,19 @@ export default function PerioCompare() {
   };
 
   const header = (
-    <PageHeader
-      icon={<GitCompare />}
-      title={t('perio.compare.title')}
-      actions={
-        <Button variant="ghost" onClick={() => navigate(`/patients/${patientId}?tab=perio`)}>
-          <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-          {t('perio.exam.back')}
-        </Button>
-      }
-    />
+    <>
+      <PageHeader
+        icon={<GitCompare />}
+        title={t('perio.compare.title')}
+        actions={
+          <Button variant="ghost" onClick={() => navigate(back.to)}>
+            <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+            {back.kind === 'today' ? t('visit.back.today') : t('perio.exam.back')}
+          </Button>
+        }
+      />
+      {stripPatient && <PatientStrip patient={stripPatient} hubTab="perio" className="rounded-md border border-border bg-surface px-ds-4" />}
+    </>
   );
 
   if (rows === null) {
@@ -104,9 +113,9 @@ export default function PerioCompare() {
 
   if (rows.length < 2) {
     return (
-      <div>
+      <div className="space-y-ds-5">
         {header}
-        {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
+        {error && <Alert variant="error">{error}</Alert>}
         <EmptyState icon={<GitCompare />} title={t('perio.compare.need_two')} />
       </div>
     );

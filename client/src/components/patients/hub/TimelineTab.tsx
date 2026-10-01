@@ -129,10 +129,11 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
         return canFully('appointments', 'read') || item.actor?.id === user?.id ? () => onOpenAppointment(id) : null;
       case 'encounter':
         return () => navigate(`/encounters/${id}?from=timeline`);
+      // 021 FR-032: the plan and the exam offer the way back to this tab.
       case 'treatment_plan':
-        return () => navigate(`/treatment-plans/${id}`);
+        return () => navigate(`/treatment-plans/${id}?from=timeline`);
       case 'perio_exam':
-        return () => navigate(`/patients/${patientId}/perio/${id}`);
+        return () => navigate(`/patients/${patientId}/perio/${id}?from=timeline`);
       case 'document':
         return () => onOpenDocument(id);
       default:

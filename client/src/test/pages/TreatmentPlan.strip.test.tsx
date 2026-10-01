@@ -18,6 +18,15 @@ vi.mock('../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/patients')>();
   return { ...actual, get: vi.fn() };
 });
+// The plan page's dialogs read their pick lists when it mounts.
+vi.mock('../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/services')>();
+  return { ...actual, list: vi.fn(async () => ({ items: [] })) };
+});
+vi.mock('../../api/providers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/providers')>();
+  return { ...actual, list: vi.fn(async () => []) };
+});
 
 const reader = { ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read'] };
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, CheckCircle2, GitCompare, RotateCcw, Stethoscope, Trash2 } from 'lucide-react';
 import * as perioApi from '../api/perio';
@@ -13,6 +13,9 @@ import { PerioGraph } from '../components/perio/PerioGraph';
 import { summarize } from '../components/perio/metrics';
 import { PerioSummary } from '../components/perio/PerioSummary';
 import { ToothHistoryDrawer } from '../components/patients/ToothHistoryDrawer';
+import { PatientStrip } from '../components/patients/PatientStrip';
+import { useStripPatient } from '../components/patients/stripPatient';
+import { backLink, withFrom } from '../components/patients/backLink';
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select, Skeleton, Textarea, useToast } from '../components/ui';
 
 type Confirm = 'complete' | 'reopen' | 'delete' | null;
@@ -22,6 +25,9 @@ export default function PerioExam() {
   const { patientId = '', examId = '' } = useParams();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // 021 FR-031: the patient strip (name, age, gender, alerts) — the page works without it.
+  const stripPatient = useStripPatient(patientId || null);
   const { can } = usePermissions();
   const { show } = useToast();
   const [labelMode] = useToothLabelMode();
@@ -152,7 +158,8 @@ export default function PerioExam() {
   if (!exam) return <EmptyState icon={<Stethoscope />} title={t('perio.exam.not_found')} />;
 
   const isDraft = exam.status === 'draft';
-  const backTo = `/patients/${exam.patient_id}?tab=perio`;
+  // 021 FR-032: *Back to patient* returns to the hub tab the exam was opened from (Periodontal by default).
+  const back = backLink(searchParams.get('from'), exam.patient_id, { tab: 'perio' });
   const compareTo = `/patients/${exam.patient_id}/perio/compare${!isDraft && previousCompleted ? `?a=${previousCompleted.id}&b=${exam.id}` : ''}`;
   const dateText = new Date(`${exam.exam_date}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
   const confirmText = confirm ? t(`perio.exam.${confirm}_confirm`) : '';
@@ -167,7 +174,7 @@ export default function PerioExam() {
           <>
             <Badge variant={isDraft ? 'warning' : 'success'} size="lg" data-status={exam.status}>{t(`perio.exam.status.${exam.status}`)}</Badge>
             {exam.encounter_id && (
-              <Button variant="ghost" onClick={() => navigate(`/encounters/${exam.encounter_id}`)}>{t('perio.exam.open_visit')}</Button>
+              <Button variant="ghost" onClick={() => navigate(withFrom(`/encounters/${exam.encounter_id}`, 'perio'))}>{t('perio.exam.open_visit')}</Button>
             )}
             {previousCompleted && (
               <Button variant="secondary" onClick={() => navigate(compareTo)}>
@@ -193,13 +200,15 @@ export default function PerioExam() {
                 {t('perio.exam.delete')}
               </Button>
             )}
-            <Button variant="ghost" onClick={() => navigate(backTo)}>
+            <Button variant="ghost" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-              {t('perio.exam.back')}
+              {back.kind === 'today' ? t('visit.back.today') : t('perio.exam.back')}
             </Button>
           </>
         }
       />
+
+      {stripPatient && <PatientStrip patient={stripPatient} hubTab="perio" className="rounded-md border border-border bg-surface px-ds-4" />}
 
       {!isDraft && <Alert variant="info">{t('perio.exam.read_only')}</Alert>}
 

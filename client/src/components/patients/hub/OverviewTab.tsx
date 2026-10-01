@@ -200,7 +200,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
                 const pct = plan.total_items > 0 ? Math.round((plan.completed_items / plan.total_items) * 100) : 0;
                 return (
                   <li key={plan.id}>
-                    <Link to={`/treatment-plans/${plan.id}`} className={cn(rowLink, 'flex-col items-stretch')}>
+                    <Link to={`/treatment-plans/${plan.id}?from=overview`} className={cn(rowLink, 'flex-col items-stretch')}>
                       <span className="flex flex-wrap items-center gap-ds-2">
                         <span className="font-medium">{plan.title}</span>
                         <span className="text-sm text-text-secondary" dir="ltr">{plan.plan_number}</span>
@@ -234,7 +234,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
             <Empty icon={<Stethoscope />} title={t('hub.overview.empty_perio')} />
           ) : (
             <div className="space-y-ds-3">
-              <Link to={`/patients/${patient.id}/perio/${perio.last_exam.id}`} className={rowLink}>
+              <Link to={`/patients/${patient.id}/perio/${perio.last_exam.id}?from=overview`} className={rowLink}>
                 <span className="font-medium">{t('hub.overview.perio_last', { date: dayFmt(perio.last_exam.exam_date) })}</span>
                 <span className="text-sm text-text-secondary">{person(perio.last_exam.examiner)}</span>
               </Link>

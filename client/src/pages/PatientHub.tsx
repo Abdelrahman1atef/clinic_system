@@ -131,7 +131,8 @@ export default function PatientHub() {
     setStartingVisit(true);
     setVisitError(null);
     try {
-      navigate(`/encounters/${await run()}`);
+      // 021 FR-032: the visit offers the way back to the patient.
+      navigate(`/encounters/${await run()}?from=overview`);
     } catch (err) {
       setVisitError(isApiError(err) ? err.message || t('errors.unexpected') : t('errors.unexpected'));
       setStartingVisit(false);

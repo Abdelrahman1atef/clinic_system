@@ -145,8 +145,8 @@ describe('<TimelineTab>', () => {
 
   it.each([
     ['Visit ENC-00007', 'target /encounters/e1?from=timeline'],
-    ['Treatment plan TP-00001 - Full mouth plan', 'target /treatment-plans/tp1'],
-    [/^Periodontal exam 2026-09-17/, 'target /patients/p1/perio/x1'],
+    ['Treatment plan TP-00001 - Full mouth plan', 'target /treatment-plans/tp1?from=timeline'],
+    [/^Periodontal exam 2026-09-17/, 'target /patients/p1/perio/x1?from=timeline'],
   ])('opens %s at its source', async (title, target) => {
     const user = userEvent.setup();
     render();

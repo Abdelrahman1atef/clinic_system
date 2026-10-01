@@ -14,6 +14,12 @@ vi.mock('../../api/perio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/perio')>();
   return { ...actual, get: vi.fn(), list: vi.fn(), update: vi.fn(), saveTooth: vi.fn(), complete: vi.fn(), reopen: vi.fn(), remove: vi.fn() };
 });
+// 021 US4: the page reads the patient for its strip.
+vi.mock('../../api/patients', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/patients')>();
+  const { stripPatient } = await import('./strip.fixtures');
+  return { ...actual, get: vi.fn(async () => stripPatient()) };
+});
 vi.mock('../../api/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/providers')>();
   return { ...actual, list: vi.fn() };
