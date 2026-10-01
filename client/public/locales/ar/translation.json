@@ -1719,7 +1719,64 @@
     }
   },
   "today": {},
-  "toothHistory": {},
+  "toothHistory": {
+    "open": "السجل",
+    "open_for": "سجل السن {{label}}",
+    "grid_shortcut": "اضغط H لعرض سجل السن الواقعة تحت المؤشر.",
+    "title": "سجل السن {{label}}",
+    "with_primary": "يشمل السن اللبنية {{label}}",
+    "with_permanent": "يشمل السن الدائمة {{label}}",
+    "filter": "التصفية حسب النوع",
+    "all": "الكل",
+    "kinds": {
+      "status": "الحالة",
+      "conditions": "الحالات",
+      "procedures": "الإجراءات",
+      "findings": "الموجودات السريرية",
+      "plans": "الخطط",
+      "perio": "دواعم السن",
+      "documents": "المستندات والصور"
+    },
+    "empty": "لم يُسجَّل شيء لهذه السن بعد",
+    "empty_filtered": "لا شيء من الأنواع المختارة",
+    "tooth_badge": "السن {{label}}",
+    "change": "{{from}} ← {{to}}",
+    "status_line": "الحالة: {{change}}",
+    "field_line": "{{field}}: {{change}}",
+    "by": "بواسطة {{name}}",
+    "condition": {
+      "recorded": "سُجِّلت حالة {{condition}}",
+      "changed": "{{condition}}: {{change}}",
+      "became": "{{condition}}: {{status}}"
+    },
+    "covered": "تغطي هذه السن",
+    "teeth": "الأسنان {{teeth}}",
+    "visit_cancelled": "الزيارة ملغاة",
+    "plan_cancelled": "الخطة ملغاة",
+    "archived": "مؤرشف",
+    "private": "خاص",
+    "trend": {
+      "improved": "تحسّن",
+      "stable": "دون تغيير",
+      "worse": "تراجع"
+    },
+    "perio": {
+      "pd": "أعمق جيب {{value}} مم",
+      "bop": "نزف {{bleeding}}/{{sites}}",
+      "sup": "تقيّح {{value}}",
+      "mobility": "حركة {{value}}",
+      "furcation": "تشعّب {{value}}",
+      "recession": "انحسار {{value}} مم",
+      "implant": "زراعة",
+      "since": "مقارنةً بفحص {{date}}"
+    },
+    "link": {
+      "visit": "الزيارة {{number}}",
+      "plan": "الخطة {{number}}",
+      "exam": "فحص {{date}}",
+      "document": "فتح المستند"
+    }
+  },
   "visit": {
     "strip": {},
     "nextSteps": {}

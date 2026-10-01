@@ -118,7 +118,7 @@ describe('<ToothHistoryDrawer>', () => {
     expect(within(sheet).getByText('Caries recorded')).toBeInTheDocument();
     expect(within(sheet).getByText('Status: Present → Impacted')).toBeInTheDocument();
 
-    // One heading per day, in order; the two records of 1 February share theirs.
+    // One heading per day, in order; records of the same day share theirs.
     const days = within(sheet).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     expect(days).toHaveLength(5);
     const order = within(sheet).getAllByRole('listitem').map((li) => li.getAttribute('data-kind'));
@@ -174,13 +174,13 @@ describe('<ToothHistoryDrawer>', () => {
   it('labels the records of the primary tooth at the same site, in the user\'s notation', async () => {
     const primary: Entry = {
       kind: 'procedures', occurred_at: '2019-06-01T10:00:00.000Z', source: { type: 'encounter', id: 'e0', number: 'ENC-00000' },
-      data: { tooth_number: 55, procedure_id: 'pr0', name: 'Extraction', kind: 'extraction', surfaces: [], material: null, shade: null, status: 'completed', provider: doctor, covered: false },
+      data: { tooth_number: 55, procedure_id: 'pr0', name: 'Simple extraction', kind: 'extraction', surfaces: [], material: null, shade: null, status: 'completed', provider: doctor, covered: false },
     };
     vi.mocked(patientsApi.toothHistory).mockResolvedValue(historyOf(4, [primary]));
     renderDrawer(4);
     const sheet = await screen.findByRole('dialog', { name: 'Tooth 4 history' });
     expect(within(sheet).getByText('Includes primary tooth A')).toBeInTheDocument();
-    expect(within(await entryOf('Extraction')).getByText('Tooth A')).toBeInTheDocument();
+    expect(within(await entryOf('Simple extraction')).getByText('Tooth A')).toBeInTheDocument();
   });
 
   it('shows an empty state, and another one when the chosen kinds have nothing', async () => {

@@ -245,10 +245,69 @@ export interface PatientSummary {
   recent_encounters?: SummaryEncounter[] | null;
   open_findings?: SummaryFinding[] | null;
   conditions_by_type?: Partial<Record<ToothConditionType, number>> | null;
+  /** 021 US2: the teeth behind each count, in chart order — each opens its tooth history. */
+  condition_teeth?: Partial<Record<ToothConditionType, number[]>> | null;
   perio?: SummaryPerio | null;
   active_plans?: SummaryPlan[] | null;
   recent_documents?: SummaryDocument[] | null;
   intake?: Intake | null;
+}
+
+// ---- 021 tooth history (MVP v1.16 §7 rule 10) ------------------------------------------------------------
+
+export type ToothHistoryKind = 'status' | 'conditions' | 'procedures' | 'findings' | 'plans' | 'perio' | 'documents';
+export type ToothTrend = 'improved' | 'stable' | 'worse';
+
+export interface ToothHistorySource {
+  /** `tooth` and `tooth_condition` have no page of their own; the others are where the entry links to. */
+  type: 'tooth' | 'tooth_condition' | 'encounter' | 'treatment_plan' | 'perio_exam' | 'document';
+  id: string;
+  /** The visit or plan number, when the source has one. */
+  number?: string | null;
+}
+
+interface HistoryEntryOf<K extends ToothHistoryKind, D> {
+  kind: K;
+  occurred_at: string;
+  source: ToothHistorySource;
+  /** Perio entries: the change since the tooth's reading in the exam before (null for the first). */
+  trend?: ToothTrend | null;
+  /** `tooth_number` is the tooth the record is about — a primary tooth's records show in its successor's history. */
+  data: D & { tooth_number: number };
+}
+
+export type ToothHistoryEntry =
+  | HistoryEntryOf<'status', { changes: Record<string, { before: unknown; after: unknown }>; by: SummaryPerson | null }>
+  | HistoryEntryOf<'conditions', {
+      condition_id: string; event: 'recorded' | 'status_changed'; condition: ToothConditionType; surfaces: string[]; severity: string; status: string;
+      description: string | null; from?: string | null; to?: string;
+    }>
+  | HistoryEntryOf<'procedures', {
+      procedure_id: string; name: string; kind: string; surfaces: string[]; material: string | null; shade: string | null; status: string;
+      provider: SummaryPerson | null; covered: boolean;
+    }>
+  | HistoryEntryOf<'findings', {
+      finding_id: string; finding_kind: string; name: string; name_ar: string | null; code: string | null; certainty: string | null; tooth_numbers: number[];
+      encounter_status: string;
+    }>
+  | HistoryEntryOf<'plans', {
+      item_id: string; name: string; dental_kind: string | null; surfaces: string[]; status: string; scheduled_date: string | null; completed_date: string | null;
+      plan_title: string; plan_status: string;
+    }>
+  | HistoryEntryOf<'perio', {
+      exam_date: string; implant: boolean; max_pd: number | null; measured_sites: number; bleeding_sites: number; suppuration_sites: number;
+      mobility: number | null; furcation: number | null; max_recession: number | null;
+      previous: { exam_id: string; exam_date: string; max_pd: number | null; bleeding_sites: number } | null;
+    }>
+  | HistoryEntryOf<'documents', {
+      title: string | null; file_name: string; category: string; mime_type: string; is_private: boolean; archived: boolean; tooth_numbers: number[];
+    }>;
+
+/** `GET /patients/:id/teeth/:toothNumber/history` — `kinds` are those the user may read (and filter by). */
+export interface ToothHistory {
+  tooth_number: number;
+  kinds: ToothHistoryKind[];
+  entries: ToothHistoryEntry[];
 }
 
 export interface Balance {
@@ -287,6 +346,14 @@ export const timeline = async (id: string, params: TimelineQuery = {}): Promise<
   (
     await api.get<Timeline>(`/patients/${id}/timeline`, {
       params: { types: params.types?.length ? params.types.join(',') : undefined, before: params.before, limit: params.limit },
+    })
+  ).data;
+
+/** 021 US2: everything about one tooth (and its primary / permanent counterpart), newest first. */
+export const toothHistory = async (id: string, toothNumber: number, params: { kinds?: ToothHistoryKind[] } = {}): Promise<ToothHistory> =>
+  (
+    await api.get<ToothHistory>(`/patients/${id}/teeth/${toothNumber}/history`, {
+      params: { kinds: params.kinds?.length ? params.kinds.join(',') : undefined },
     })
   ).data;
 

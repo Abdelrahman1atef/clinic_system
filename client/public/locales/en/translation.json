@@ -1719,7 +1719,64 @@
     }
   },
   "today": {},
-  "toothHistory": {},
+  "toothHistory": {
+    "open": "History",
+    "open_for": "History of tooth {{label}}",
+    "grid_shortcut": "Press H for the history of the tooth under the cursor.",
+    "title": "Tooth {{label}} history",
+    "with_primary": "Includes primary tooth {{label}}",
+    "with_permanent": "Includes permanent tooth {{label}}",
+    "filter": "Filter by kind",
+    "all": "All",
+    "kinds": {
+      "status": "Status",
+      "conditions": "Conditions",
+      "procedures": "Procedures",
+      "findings": "Findings",
+      "plans": "Plans",
+      "perio": "Periodontal",
+      "documents": "Documents & images"
+    },
+    "empty": "Nothing recorded for this tooth yet",
+    "empty_filtered": "Nothing of the chosen kinds",
+    "tooth_badge": "Tooth {{label}}",
+    "change": "{{from}} → {{to}}",
+    "status_line": "Status: {{change}}",
+    "field_line": "{{field}}: {{change}}",
+    "by": "By {{name}}",
+    "condition": {
+      "recorded": "{{condition}} recorded",
+      "changed": "{{condition}}: {{change}}",
+      "became": "{{condition}}: {{status}}"
+    },
+    "covered": "Covers this tooth",
+    "teeth": "Teeth {{teeth}}",
+    "visit_cancelled": "Visit cancelled",
+    "plan_cancelled": "Plan cancelled",
+    "archived": "Archived",
+    "private": "Private",
+    "trend": {
+      "improved": "Improved",
+      "stable": "Stable",
+      "worse": "Worse"
+    },
+    "perio": {
+      "pd": "PD max {{value}} mm",
+      "bop": "BOP {{bleeding}}/{{sites}}",
+      "sup": "SUP {{value}}",
+      "mobility": "M{{value}}",
+      "furcation": "F{{value}}",
+      "recession": "Rec {{value}} mm",
+      "implant": "Implant",
+      "since": "Compared with the exam of {{date}}"
+    },
+    "link": {
+      "visit": "Visit {{number}}",
+      "plan": "Plan {{number}}",
+      "exam": "Exam of {{date}}",
+      "document": "Open document"
+    }
+  },
   "visit": {
     "strip": {},
     "nextSteps": {}

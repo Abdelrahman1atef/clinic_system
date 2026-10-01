@@ -144,6 +144,18 @@ const palmerLabel = (fdi: number): string => {
 export const toothLabel = (tooth: { universal_label: string; fdi: number }, mode: LabelMode): string =>
   mode === 'fdi' ? String(tooth.fdi) : mode === 'palmer' ? palmerLabel(tooth.fdi) : tooth.universal_label;
 
+/** Unicode LEFT-TO-RIGHT ISOLATE and POP DIRECTIONAL ISOLATE. */
+const LRI = String.fromCharCode(0x2066);
+const PDI = String.fromCharCode(0x2069);
+
+/** A stored tooth number in the given notation, for running text: Palmer brackets are isolated left-to-right so they
+ * keep their shape inside Arabic (research R19). A number that is not a tooth is shown as it is. */
+export const toothLabelOf = (n: number, mode: LabelMode): string => {
+  const tooth = TEETH.get(n);
+  if (!tooth) return String(n);
+  return mode === 'palmer' ? `${LRI}${toothLabel(tooth, mode)}${PDI}` : toothLabel(tooth, mode);
+};
+
 // ---- typed input in the chart's notation (013 B010-1, research R8) --------------------------------
 
 const BY_FDI: ReadonlyMap<number, ToothInfo> = new Map([...TEETH.values()].map((t) => [t.fdi, t]));
