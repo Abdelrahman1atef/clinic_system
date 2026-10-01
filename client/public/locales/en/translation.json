@@ -880,6 +880,8 @@
       "visit_total": "Visit total",
       "plans": "Treatment plans",
       "documents": "Documents",
+      "perio_exams": "Periodontal exams",
+      "none": "None",
       "follow_up": "Follow-up",
       "follow_up_none": "No follow-up needed",
       "warning": {
@@ -1498,6 +1500,13 @@
       "bop": "BOP",
       "sites4": "Sites ≥ 4 mm"
     },
+    "visit": {
+      "title": "Periodontal exams",
+      "linked": "In this visit",
+      "last": "Last completed exam",
+      "none_linked": "No periodontal exam in this visit.",
+      "none_completed": "No completed exam yet."
+    },
     "exam": {
       "title": "Periodontal exam · {{date}}",
       "new": "New perio exam",
@@ -1816,8 +1825,26 @@
     }
   },
   "visit": {
-    "strip": {},
-    "nextSteps": {}
+    "strip": {
+      "label": "Patient",
+      "alerts": "Clinical alerts",
+      "intake": "Intake",
+      "no_intake": "No intake",
+      "open_appointment": "Open appointment {{number}}"
+    },
+    "nextSteps": {
+      "title": "Next steps",
+      "intro": "The visit is completed. What would you like to do next?",
+      "book_follow_up": "Book follow-up",
+      "back_to_today": "Back to Today",
+      "print": "Print visit summary",
+      "dismiss": "Dismiss next steps"
+    },
+    "back": {
+      "patient": "Back to patient",
+      "today": "Back to Today",
+      "plans": "Back to treatment plans"
+    }
   },
   "suggestions": {},
   "reports": {},

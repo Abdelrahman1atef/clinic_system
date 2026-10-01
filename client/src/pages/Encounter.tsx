@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardList, FileText, Paperclip, Pill, Plus, RotateCcw, ShieldAlert, Stethoscope, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ClipboardList, FileText, Paperclip, Plus, RotateCcw, Stethoscope, XCircle } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import * as patientsApi from '../api/patients';
 import * as perioApi from '../api/perio';
+import * as appointmentsApi from '../api/appointments';
 import type { Tooth } from '../api/dental';
 import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
@@ -17,7 +18,15 @@ import { EncounterFindingsCard } from '../components/encounters/findings/Encount
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
 import { FollowUpCard } from '../components/encounters/FollowUpCard';
 import { VisitSummaryCard } from '../components/encounters/VisitSummaryCard';
+import { NextStepsPanel } from '../components/encounters/NextStepsPanel';
+import { clearJustCompleted, markJustCompleted, readJustCompleted } from '../components/encounters/justCompleted';
+import { isFollowUpBooked } from '../components/encounters/summaryWarnings';
 import { EncounterIntakeCard } from '../components/intake/EncounterIntakeCard';
+import { canRecordInVisit } from '../components/intake/intake';
+import { PatientStrip } from '../components/patients/PatientStrip';
+import { backLink } from '../components/patients/backLink';
+import { EncounterPerioCard } from '../components/perio/EncounterPerioCard';
+import { AppointmentDialog } from '../components/appointments/AppointmentDialog';
 import { visitSteps, type StepId } from '../components/encounters/visitSteps';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import type { InitialTooth } from '../components/dental/work';
@@ -48,6 +57,7 @@ const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.
 export default function Encounter() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { t, i18n } = useTranslation();
   // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { timeZone: 'UTC' });
@@ -71,8 +81,18 @@ export default function Encounter() {
   const [chartReviewed, setChartReviewed] = useState(false);
   const [startingPerio, setStartingPerio] = useState(false);
   const [upcoming, setUpcoming] = useState<patientsApi.Appointment[] | null>(null);
-  // 020: the visit's intake, loaded by the card in *Complaint* and repeated in the summary.
+  // 020: the visit's intake, loaded by the card in *Complaint* and repeated in the summary (and, 021, in the strip).
   const [intake, setIntake] = useState<Intake | null>(null);
+  const [intakeLoaded, setIntakeLoaded] = useState(false);
+  // 021 FR-027/FR-028: the periodontal exams linked to this visit, reported by the Chart step's perio card.
+  const [linkedExams, setLinkedExams] = useState<perioApi.PerioExamRow[]>([]);
+  // 021 FR-026: the appointment opened from the strip.
+  const [openedAppointment, setOpenedAppointment] = useState<appointmentsApi.Appointment | null>(null);
+  // 021 FR-030 (research R11): the visit completed a moment ago in this tab — kept through a reload, cleared on leave.
+  const [completedId, setCompletedId] = useState<string | null>(() => {
+    const stored = readJustCompleted();
+    return stored && stored === id ? stored : null;
+  });
   const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   // 015 R13: *Treat* on a chart condition hands its tooth, surfaces and kind to the procedure dialog.
@@ -146,15 +166,30 @@ export default function Encounter() {
     setTeeth([]);
     setDocuments([]);
     setIntake(null);
+    setIntakeLoaded(false);
+    setLinkedExams([]);
   }, [id]);
 
-  // 018 R6: does the patient already have an upcoming appointment for the follow-up? (summary warning)
+  // 021 FR-030: the mark lives while this visit is on screen; leaving it (or opening another visit) clears it.
+  useEffect(() => {
+    if (!id) return;
+    if (completedId !== id) {
+      const stored = readJustCompleted();
+      if (stored && stored !== id) clearJustCompleted();
+      return;
+    }
+    markJustCompleted(id);
+    return () => clearJustCompleted();
+  }, [completedId, id]);
+
+  // 018 R6: does the patient already have an upcoming appointment for the follow-up? (summary warning; 021: also
+  // whether *Next steps* still offers *Book follow-up* once the visit is completed)
   const patientId = encounter?.patient.id;
-  const openVisit = encounter?.status === 'in_progress';
+  const liveVisit = !!encounter && encounter.status !== 'cancelled';
   const followUpWanted = followUp.follow_up_needed;
   const canReadAppointments = can('appointments', 'read');
   useEffect(() => {
-    if (!patientId || !openVisit || !followUpWanted || !canReadAppointments) {
+    if (!patientId || !liveVisit || !followUpWanted || !canReadAppointments) {
       setUpcoming(null);
       return;
     }
@@ -166,7 +201,7 @@ export default function Encounter() {
     return () => {
       live = false;
     };
-  }, [patientId, openVisit, followUpWanted, canReadAppointments]);
+  }, [patientId, liveVisit, followUpWanted, canReadAppointments]);
 
   const canChart = can('dental_chart', 'read');
   const stepIds = STEP_IDS.filter((s) => (s === 'chart' ? canChart : s === 'plan' ? canReadPlans : true));
@@ -186,7 +221,15 @@ export default function Encounter() {
 
   const canUpdate = can('encounters', 'update');
   const isOpen = encounter.status === 'in_progress';
+  const isCompleted = encounter.status === 'completed';
   const canPerio = can('perio_chart', 'write');
+  const canReadPerio = can('perio_chart', 'read');
+  // 021 FR-029 (MVP v1.16 §9 rule 20): the follow-up stays editable and bookable after completion.
+  const followUpEditable = encounter.status !== 'cancelled' && canUpdate;
+  const canBookFollowUp = encounter.status !== 'cancelled' && can('appointments', 'create');
+  // 021 FR-032: *Back* returns where the visit was opened from (a hub tab, the Today board, or the visits list).
+  const back = backLink(searchParams.get('from'), encounter.patient.id, { list: '/encounters' });
+  const backLabel = back.kind === 'patient' ? t('visit.back.patient') : back.kind === 'today' ? t('visit.back.today') : t('encounter.back');
 
   // 019: a periodontal exam started from the visit is linked to it; it changes no step tick or summary figure.
   const startPerioExam = async () => {
@@ -207,7 +250,7 @@ export default function Encounter() {
   const savedFollowUp = followUpOf(encounter);
   const notesDirty = editable && (Object.keys(savedNotes) as (keyof typeof savedNotes)[]).some((k) => notes[k] !== savedNotes[k]);
   const followUpDirty =
-    editable &&
+    followUpEditable &&
     (followUp.follow_up_needed !== savedFollowUp.follow_up_needed ||
       followUp.follow_up_date !== savedFollowUp.follow_up_date ||
       followUp.follow_up_notes !== savedFollowUp.follow_up_notes);
@@ -218,10 +261,22 @@ export default function Encounter() {
     follow_up_notes: followUp.follow_up_notes || undefined,
   });
 
+  /** 021 research R11: a completed visit's follow-up goes through `PUT /encounters/:id/follow-up` (nothing else reopens). */
+  const saveFollowUpRequest = () =>
+    isOpen
+      ? encountersApi.update(encounter.id, followUpInput())
+      : encountersApi.updateFollowUp(encounter.id, {
+          follow_up_needed: followUp.follow_up_needed,
+          follow_up_date: followUp.follow_up_needed ? followUp.follow_up_date || null : null,
+          follow_up_notes: followUp.follow_up_notes || null,
+        });
+
   /** Saves pending notes and follow-up in one request; throws when the save is refused. */
   const flushPending = async () => {
     if (!notesDirty && !followUpDirty) return;
-    const updated = await encountersApi.update(encounter.id, { ...(notesDirty ? notes : {}), ...(followUpDirty ? followUpInput() : {}) });
+    const updated = notesDirty
+      ? await encountersApi.update(encounter.id, { ...notes, ...(followUpDirty ? followUpInput() : {}) })
+      : await saveFollowUpRequest();
     setEncounter(updated);
   };
 
@@ -243,7 +298,7 @@ export default function Encounter() {
     setBusy(true);
     form.reset();
     try {
-      const updated = await encountersApi.update(encounter.id, followUpInput());
+      const updated = await saveFollowUpRequest();
       setEncounter(updated);
       toast.show({ variant: 'success', message: t('encounter.follow_up_saved') });
     } catch (err) {
@@ -268,6 +323,9 @@ export default function Encounter() {
     try {
       const updated = await encountersApi.complete(encounter.id);
       setEncounter(updated);
+      // 021 FR-030: *Next steps* until the user leaves this visit.
+      markJustCompleted(updated.id);
+      setCompletedId(updated.id);
       if (updated.warnings?.length) toast.show({ variant: 'warning', message: t(`encounter.warning_${updated.warnings[0]}`) });
       else toast.show({ variant: 'success', message: t('encounter.completed') });
     } catch (err) {
@@ -341,8 +399,22 @@ export default function Encounter() {
       return;
     }
     bypassGuard.current = true;
-    navigate('/appointments', { state: { bookPatient: encounter.patient, date: followUp.follow_up_date || undefined, providerId: encounter.provider?.id, type: 'follow_up' } });
+    // 021 FR-029 (MVP v1.16 §9 rule 20): the follow-up notes become the booking's notes.
+    navigate('/appointments', {
+      state: { bookPatient: encounter.patient, date: followUp.follow_up_date || undefined, providerId: encounter.provider?.id, type: 'follow_up', notes: followUp.follow_up_notes },
+    });
   };
+
+  const openAppointment = (appointmentId: string) => {
+    appointmentsApi
+      .get(appointmentId)
+      .then(setOpenedAppointment)
+      .catch((err: unknown) => toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') }));
+  };
+
+  // 021 FR-030 (MVP v1.16 §9 rule 21): *Next steps* of a visit completed a moment ago.
+  const showNextSteps = isCompleted && completedId === encounter.id;
+  const followUpOpen = followUp.follow_up_needed && !(upcoming && isFollowUpBooked(upcoming));
 
   const activeProcedures = encounter.procedures.filter((p) => p.status !== 'cancelled');
   const visitTotal = activeProcedures.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
@@ -376,6 +448,15 @@ export default function Encounter() {
         onLoaded={setDocuments}
       />
     ) : null;
+  // 021 FR-027: the periodontal card — exams of this visit and the patient's last completed exam.
+  const perioCard = canReadPerio ? (
+    <EncounterPerioCard
+      encounter={encounter}
+      onNew={isOpen && canPerio ? () => void startPerioExam() : undefined}
+      starting={startingPerio}
+      onLinkedChange={setLinkedExams}
+    />
+  ) : null;
 
   return (
     <DocumentsRefreshProvider>
@@ -407,9 +488,9 @@ export default function Encounter() {
                 {t('encounter.dental_chart')}
               </Button>
             )}
-            <Button variant="secondary" size="sm" onClick={() => navigate('/encounters')}>
+            <Button variant="secondary" size="sm" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              {t('encounter.back')}
+              {backLabel}
             </Button>
           </div>
         }
@@ -421,23 +502,27 @@ export default function Encounter() {
         current={currentStep?.replace('step-', '') ?? null}
         onSelect={(step) => goToStep(step as StepId)}
       />
+      {/* 021 FR-026 (MVP v1.16 §9 rule 16): the patient stays in view — alerts, intake, appointment, read-only notice. */}
+      <PatientStrip
+        className="mt-ds-1 border-t border-border"
+        patient={encounter.patient}
+        hubTab="visits"
+        intake={intakeLoaded ? intake : undefined}
+        onRecordIntake={canRecordInVisit(can, encounter) ? () => goToStep('complaint') : undefined}
+        appointment={encounter.appointment}
+        onOpenAppointment={canReadAppointments ? openAppointment : undefined}
+        notice={!isOpen ? t('encounter.read_only_notice', { status: t(`encounters.statuses.${encounter.status}`) }) : undefined}
+      />
       </div>
 
-      {!isOpen && (
-        <Alert variant="info" className="mb-ds-5">
-          {t('encounter.read_only_notice', { status: t(`encounters.statuses.${encounter.status}`) })}
-        </Alert>
-      )}
-
-      {(encounter.patient.alerts.allergies || encounter.patient.alerts.chronic_conditions || encounter.patient.alerts.current_medications || encounter.patient.alerts.no_show_flag) && (
-        <Alert variant="warning" className="mb-ds-5">
-          <div className="space-y-ds-1">
-            {encounter.patient.alerts.allergies && <p><AlertTriangle className="inline h-4 w-4 me-ds-1" aria-hidden="true" />{t('encounter.alert_allergies')}: {encounter.patient.alerts.allergies}</p>}
-            {encounter.patient.alerts.chronic_conditions && <p><ShieldAlert className="inline h-4 w-4 me-ds-1" aria-hidden="true" />{t('encounter.alert_chronic')}: {encounter.patient.alerts.chronic_conditions}</p>}
-            {encounter.patient.alerts.current_medications && <p><Pill className="inline h-4 w-4 me-ds-1" aria-hidden="true" />{t('encounter.alert_medications')}: {encounter.patient.alerts.current_medications}</p>}
-            {encounter.patient.alerts.no_show_flag && <p>{t('encounter.alert_no_show')}</p>}
-          </div>
-        </Alert>
+      {showNextSteps && (
+        <NextStepsPanel
+          onBookFollowUp={followUpOpen && canBookFollowUp ? () => void bookFollowUp() : undefined}
+          onBackToToday={canReadAppointments ? () => navigate('/today') : undefined}
+          onPrint={() => window.print()}
+          onDismiss={() => setCompletedId(null)}
+          busy={busy}
+        />
       )}
 
       <div className="grid gap-ds-6 md:grid-cols-3">
@@ -447,7 +532,26 @@ export default function Encounter() {
             <DetailRow label={t('add_patient.phone')} value={<span dir="ltr">{encounter.patient.phone}</span>} />
             <DetailRow label={t('encounters.date')} value={<span dir="ltr">{dateFmt(encounter.encounter_date)}</span>} />
             <DetailRow label={t('encounter.provider')} value={`${encounter.provider.first_name} ${encounter.provider.last_name}`} full />
-            <DetailRow label={t('encounter.appointment')} value={encounter.appointment ? encounter.appointment.appointment_number : t('encounter.no_appointment')} full />
+            <DetailRow
+              label={t('encounter.appointment')}
+              value={
+                !encounter.appointment ? (
+                  t('encounter.no_appointment')
+                ) : canReadAppointments ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t('visit.strip.open_appointment', { number: encounter.appointment.appointment_number })}
+                    onClick={() => openAppointment(encounter.appointment!.id)}
+                  >
+                    <span className="tabular-nums" dir="ltr">{encounter.appointment.appointment_number}</span>
+                  </Button>
+                ) : (
+                  encounter.appointment.appointment_number
+                )
+              }
+              full
+            />
           </DetailCard>
 
           {form.banner && <Alert variant="error">{form.banner}</Alert>}
@@ -476,7 +580,14 @@ export default function Encounter() {
         <div className="space-y-ds-5 md:col-span-2">
           <section {...sectionProps('complaint')}>
             {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit — it ticks no step and raises no warning. */}
-            <EncounterIntakeCard encounter={encounter} intake={intake} onChange={setIntake} />
+            <EncounterIntakeCard
+              encounter={encounter}
+              intake={intake}
+              onChange={(value) => {
+                setIntake(value);
+                setIntakeLoaded(true);
+              }}
+            />
 
             <Card title={t('encounter.chief_complaint')}>
               <div className="space-y-ds-4 md:col-span-2">
@@ -521,9 +632,9 @@ export default function Encounter() {
                     : undefined
                 }
               />
-              {isOpen && (canUpdate || canPerio) && (
+              {isOpen && canUpdate && (
                 <div className="flex flex-wrap items-center gap-ds-3">
-                  {canUpdate && (chartReviewed ? (
+                  {chartReviewed ? (
                     <>
                       <Badge variant="success" size="lg">
                         <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -533,19 +644,17 @@ export default function Encounter() {
                     </>
                   ) : (
                     <Button variant="secondary" size="sm" onClick={() => setChartReviewed(true)}>{t('encounter.steps.mark_reviewed')}</Button>
-                  ))}
-                  {canPerio && (
-                    <Button variant="secondary" size="sm" isLoading={startingPerio} onClick={() => void startPerioExam()}>
-                      <Stethoscope className="h-4 w-4" aria-hidden="true" />
-                      {t('perio.exam.new')}
-                    </Button>
                   )}
                 </div>
               )}
+              {perioCard}
               {documentsCard}
             </section>
           ) : (
-            documentsCard
+            <>
+              {perioCard}
+              {documentsCard}
+            </>
           )}
 
           <section {...sectionProps('procedures')}>
@@ -635,6 +744,7 @@ export default function Encounter() {
               teeth={teeth}
               plans={plans}
               documents={documents}
+              perioExams={canReadPerio ? linkedExams : undefined}
               intake={intake}
               notesDirty={notesDirty}
               followUp={followUp}
@@ -643,16 +753,17 @@ export default function Encounter() {
                 <FollowUpCard
                   value={followUp}
                   onChange={setFollowUp}
-                  disabled={!isOpen || !canUpdate}
+                  disabled={!followUpEditable}
                   onSave={saveFollowUp}
                   onBook={bookFollowUp}
+                  canBook={canBookFollowUp}
                   saving={busy}
                   dateError={form.fieldErrors.follow_up_date}
                 />
               }
               canComplete={isOpen && isProvider}
               onComplete={() => setConfirmAction('complete')}
-              onBookFollowUp={isOpen && canUpdate ? bookFollowUp : undefined}
+              onBookFollowUp={isOpen && canBookFollowUp ? bookFollowUp : undefined}
               onGoTo={goToStep}
             />
           </section>
@@ -718,6 +829,8 @@ export default function Encounter() {
       >
         <p className="text-md text-text">{confirmAction === 'complete' ? t('encounter.complete_confirm') : t('encounter.reopen_confirm')}</p>
       </Modal>
+
+      <AppointmentDialog appointment={openedAppointment} onClose={() => setOpenedAppointment(null)} onChanged={setOpenedAppointment} />
 
       <PlanFormDialog
         open={planDialogOpen}

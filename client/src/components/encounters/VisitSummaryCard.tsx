@@ -6,6 +6,7 @@ import type { Diagnosis, EncounterDetail } from '../../api/encounters';
 import type { Tooth } from '../../api/dental';
 import type { DocumentDto } from '../../api/documents';
 import type { PlanSummary } from '../../api/treatment-plans';
+import type { PerioExamRow } from '../../api/perio';
 import type { Intake } from '../../api/intake';
 import { summaryLine } from '../intake/intake';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
@@ -20,6 +21,8 @@ export interface VisitSummaryCardProps {
   teeth: Tooth[];
   plans: PlanSummary[];
   documents: DocumentDto[];
+  /** 021 FR-028: the periodontal exams linked to the visit; absent when the user may not read them (no row then). */
+  perioExams?: PerioExamRow[] | null;
   /** 020: the visit's intake (`null` or absent = none recorded, or not loaded yet). */
   intake?: Intake | null;
   notesDirty: boolean;
@@ -40,12 +43,15 @@ const KINDS = ['diagnosis', 'symptom', 'sign', 'chronic_condition'] as const;
  * warnings for what was not, the follow-up and *Complete visit*. Fed by the page's state, no requests of its own.
  */
 export function VisitSummaryCard({
-  encounter, findings, teeth, plans, documents, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete, onBookFollowUp, onGoTo,
+  encounter, findings, teeth, plans, documents, perioExams, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete, onBookFollowUp, onGoTo,
 }: VisitSummaryCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [labelMode] = useToothLabelMode();
   const warnings = summaryWarnings({ encounter, findings, notesDirty, followUp, upcomingAppointments });
   const notRecorded = <span className="text-text-secondary">{t('encounter.summary.not_recorded')}</span>;
+  // 021 FR-028: optional rows say *None* — never a warning.
+  const none = <span className="text-text-secondary">{t('encounter.summary.none')}</span>;
+  const examDate = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB');
   // 020: the recorded values in one line; an intake with only a note shows the note.
   const intakeText = intake ? summaryLine(intake, t) || intake.notes : null;
 
@@ -137,7 +143,18 @@ export function VisitSummaryCard({
             <ul className="space-y-ds-1">{visitPlans.map((p) => <li key={p.id}>{p.plan_number} · {p.title}</li>)}</ul>
           ))}
 
-          {row('chart', t('encounter.summary.documents'), documents.length === 0 ? notRecorded : (
+          {perioExams != null && row('chart', t('encounter.summary.perio_exams'), perioExams.length === 0 ? none : (
+            <ul className="space-y-ds-1">
+              {perioExams.map((exam) => (
+                <li key={exam.id}>
+                  {examDate(exam.exam_date)} · {t(`perio.exam.status.${exam.status}`)}
+                  {exam.summary?.bop_pct != null && <span className="text-text-secondary"> · {t('perio.section.bop')} <span dir="ltr">{`${exam.summary.bop_pct.toFixed(1)}%`}</span></span>}
+                </li>
+              ))}
+            </ul>
+          ))}
+
+          {row('chart', t('encounter.summary.documents'), documents.length === 0 ? none : (
             <ul className="space-y-ds-1">{documents.map((d) => <li key={d.id}>{d.title || d.file_name}</li>)}</ul>
           ))}
         </div>

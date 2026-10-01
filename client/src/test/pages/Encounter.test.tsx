@@ -22,7 +22,7 @@ import { intake as intakeFixture, partialIntake } from '../components/intake/fix
 vi.mock('../../api/dental');
 vi.mock('../../api/perio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/perio')>();
-  return { ...actual, create: vi.fn() };
+  return { ...actual, create: vi.fn(), list: vi.fn() };
 });
 vi.mock('../../api/clinical-catalog');
 vi.mock('../../api/documents', async (importOriginal) => {
@@ -109,6 +109,8 @@ describe('<Encounter>', () => {
     vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
     vi.mocked(intakeApi.getForEncounter).mockReset().mockResolvedValue(null);
     vi.mocked(intakeApi.saveForEncounter).mockReset();
+    // 021: the Chart step's periodontal card reads the patient's exams.
+    vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
   });
 
   it('renders the open encounter with actions visible', async () => {
@@ -826,8 +828,8 @@ describe('<Encounter>', () => {
     await user.type(search, 'Hypertension');
     await user.click(await screen.findByRole('option', { name: 'Add "Hypertension" as free text' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save Changes' }));
-    // The alert banner (a paragraph) — the summary's own "Chronic conditions:" label is a span.
-    await waitFor(() => expect(screen.getAllByText(/Chronic conditions?:/i).some((el) => el.tagName === 'P')).toBe(true));
+    // 021 FR-026: the alerts live in the patient strip of the sticky header.
+    await waitFor(() => expect(within(screen.getByTestId('patient-strip')).getByText('Chronic conditions: Hypertension')).toBeInTheDocument());
     expect(box).toHaveValue('Draft note');
     expect(encountersApi.get).toHaveBeenCalledTimes(2);
   });

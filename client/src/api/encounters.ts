@@ -199,6 +199,16 @@ export const create = async (input: CreateInput): Promise<EncounterDetail> => (a
 
 export const update = async (id: string, input: UpdateInput): Promise<EncounterDetail> => (await api.put<EncounterDetail>(`/encounters/${id}`, input)).data;
 
+/** 021 (MVP v1.16 §9 rule 20): only the follow-up — allowed on an in-progress and a completed visit. */
+export interface FollowUpInput {
+  follow_up_needed?: boolean;
+  follow_up_date?: string | null;
+  follow_up_notes?: string | null;
+}
+
+export const updateFollowUp = async (id: string, input: FollowUpInput): Promise<EncounterDetail> =>
+  (await api.put<EncounterDetail>(`/encounters/${id}/follow-up`, input)).data;
+
 export const complete = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/complete`, {})).data;
 
 export const cancel = async (id: string, reason: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/cancel`, { reason })).data;

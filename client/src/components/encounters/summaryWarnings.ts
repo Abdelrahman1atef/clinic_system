@@ -13,8 +13,13 @@ export interface SummaryWarningsInput {
   upcomingAppointments: readonly { date: string; status: string }[] | null;
 }
 
+/** A scheduled or confirmed appointment dated today or later stands for the booked follow-up (018 R6, 021 FR-030). */
+export const isFollowUpBooked = (upcomingAppointments: readonly { date: string; status: string }[], today: string = localToday()): boolean =>
+  upcomingAppointments.some((a) => (a.status === 'scheduled' || a.status === 'confirmed') && a.date.slice(0, 10) >= today);
+
 /**
  * 018 research R6 (FR-013): soft warnings for an open visit — they inform, never block *Complete visit*.
+ * 021 FR-028: the periodontal exams and the documents of the visit are summary rows only — never a warning.
  * Saved values are judged (the notes draft has its own warning); a completed or cancelled visit has none.
  */
 export function summaryWarnings({ encounter, findings, notesDirty, followUp, upcomingAppointments }: SummaryWarningsInput): SummaryWarning[] {
@@ -26,11 +31,7 @@ export function summaryWarnings({ encounter, findings, notesDirty, followUp, upc
   if (notesDirty) warnings.push('unsaved_notes');
   if (followUp.follow_up_needed) {
     if (!followUp.follow_up_date) warnings.push('follow_up_no_date');
-    else if (upcomingAppointments) {
-      const today = localToday();
-      const booked = upcomingAppointments.some((a) => (a.status === 'scheduled' || a.status === 'confirmed') && a.date.slice(0, 10) >= today);
-      if (!booked) warnings.push('follow_up_not_booked');
-    }
+    else if (upcomingAppointments && !isFollowUpBooked(upcomingAppointments)) warnings.push('follow_up_not_booked');
   }
   return warnings;
 }

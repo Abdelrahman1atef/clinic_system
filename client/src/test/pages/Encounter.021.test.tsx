@@ -144,6 +144,7 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
     vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [] });
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([]);
     vi.mocked(intakeApi.getForEncounter).mockReset().mockResolvedValue(null);
+    vi.mocked(intakeApi.getForAppointment).mockReset().mockResolvedValue(null);
   });
   afterEach(() => sessionStorage.clear());
 
