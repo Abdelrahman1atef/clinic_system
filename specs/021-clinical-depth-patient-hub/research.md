@@ -163,7 +163,7 @@ decision that uses them; integration points come from a code survey of `021-clin
   encounter service resolves codes to active catalogue items of the organisation, drops matches already recorded
   (same code + tooth) and dismissed ones (`finding_suggestion_dismissals`). Client: a *Suggested from the chart*
   group at the top of `EncounterFindingsCard` with *Add* / *Dismiss*.
-- **Rationale**: §9 rule 19, §10 rule 21; no AI; nothing created without the user.
+- **Rationale**: §9 rule 22, §10 rule 21; no AI; nothing created without the user.
 - **Note**: the code list was checked against `clinical-catalog.seed.ts` — every K02/K03/K04/K05 code, K08.1xx,
   K08.3 and K08.4xx is seeded; K07 is not (no suggestion uses it).
 

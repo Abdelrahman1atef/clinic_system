@@ -247,7 +247,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 ## Phase 6: US4 — The visit page and clinical pages keep the patient in view (P1)
 
 **Goal**: patient strip, perio card, summary rows, follow-up after completion, next steps, back links
-[FR-026–FR-032, §9 r16–r18]. **Independent test**: quickstart walk 4.
+[FR-026–FR-032, §9 r16, r20–r21]. **Independent test**: quickstart walk 4.
 
 ### Tests (write first)
 
@@ -343,7 +343,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ## Phase 6c: US20 — New consultation or follow-up (P1, Part F)
 
-**Goal** [FR-122–FR-127, §8 r20, §9 r20–r21, R35]. **Independent test**: quickstart walk 20.
+**Goal** [FR-122–FR-127, §8 r20, §9 r23–r24, R35]. **Independent test**: quickstart walk 20.
 
 ### Tests (write first)
 
@@ -524,7 +524,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ## Phase 10: US8 — Chart productivity and explanation (P2)
 
-**Goal** [FR-049–FR-057, §9 r19, §10 r20–r22]. **Independent test**: quickstart walk 8.
+**Goal** [FR-049–FR-057, §9 r22, §10 r20–r22]. **Independent test**: quickstart walk 8.
 
 ### Tests (write first)
 

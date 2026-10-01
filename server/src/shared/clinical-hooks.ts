@@ -148,7 +148,7 @@ export const runEncounterCancelled = async (ctx: EncounterCancelledContext): Pro
  * and neither imports the other. A failing source is logged and contributes nothing.
  * ------------------------------------------------------------------------------------------------------------- */
 
-/** 021 research R12 (MVP v1.16 §9 rule 19): the visit whose chart is searched for suggestions. */
+/** 021 research R12 (MVP v1.16 §9 rule 22): the visit whose chart is searched for suggestions. */
 export interface FindingSuggestionContext {
   organization_id: string;
   encounter: Pick<EncounterContext, 'id' | 'patient_id' | 'branch_id' | 'status'>;
