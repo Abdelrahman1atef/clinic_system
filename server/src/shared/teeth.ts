@@ -89,6 +89,30 @@ export type ToothSurface = (typeof TOOTH_SURFACES)[number];
 
 export const isValidToothNumber = (n: number): boolean => TEETH.has(n);
 
+const BY_FDI: ReadonlyMap<number, ToothInfo> = new Map([...TEETH.values()].map((tooth) => [tooth.fdi, tooth]));
+
+/**
+ * 021 (MVP v1.16 §7 rule 10, §21 hub edge case 4): a primary tooth and its permanent successor occupy the same site —
+ * FDI quadrant 5–8 position 1–5 above quadrant 1–4 at the same position (55 → 15 = Universal 4). Returns the other
+ * tooth of the site, or null (permanent molars have no predecessor; a number that is not a tooth has no site).
+ */
+export const siteCounterpart = (n: number): number | null => {
+  const tooth = TEETH.get(n);
+  if (!tooth) return null;
+  const quadrant = Math.floor(tooth.fdi / 10);
+  const position = tooth.fdi % 10;
+  if (position > 5) return null;
+  const fdi = (tooth.dentition === 'deciduous' ? quadrant - 4 : quadrant + 4) * 10 + position;
+  return BY_FDI.get(fdi)?.number ?? null;
+};
+
+/** The stored numbers whose records make up one tooth's history: the tooth first, then its counterpart (if any). */
+export const toothSiteNumbers = (n: number): number[] => {
+  if (!TEETH.has(n)) return [];
+  const other = siteCounterpart(n);
+  return other == null ? [n] : [n, other];
+};
+
 export const surfacesFor = (n: number): ToothSurface[] => {
   const tooth = TEETH.get(n);
   if (!tooth) return [];
