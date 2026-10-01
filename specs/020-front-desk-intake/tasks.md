@@ -92,7 +92,7 @@ module skeletons, and the client API and locale keys.
   - copy the fixture to `client/src/test/fixtures/intake-reference.json`;
   - assert identical `INTAKE_FIELDS`, `bmi` and `isEmptyIntake` results;
   - `parseNumber` folds Arabic-Indic digits and `٫` (R8).
-- [ ] T006 Audit registry [R6]:
+- [X] T006 Audit registry [R6]:
   - `server/src/modules/audit/audit.registry.ts`: optional `selfAudited?: string[]`; `appointments` and
     `encounters` get `selfAudited: ['intake']`; `encounters` gets `readSubs: ['intake']`; `ENTITY_TYPES` gains
     `'visit_intake'`.
@@ -102,7 +102,7 @@ module skeletons, and the client API and locale keys.
     `PUT /encounters/:id/intake` resolve to `null`; `GET /encounters/:id/intake` resolves to a read of the
     encounter; `GET /appointments/:id/intake` resolves to `null`; existing cases are unchanged.
   - The client label `audit.entities.visit_intake` in both locales.
-- [ ] T007 Module skeletons [R3]:
+- [X] T007 Module skeletons [R3]:
   - `server/src/modules/intake/`: `intake.routes` (two routers with `mergeParams`), `intake.controller`,
     `intake.service`, `intake.repository`, `intake.validator` (the body of contracts/endpoints.md *Saving*),
     `intake.constants` (`canSaveOnAppointment(appointment, today)`, `canSaveInVisit(encounter)`).
@@ -113,7 +113,7 @@ module skeletons, and the client API and locale keys.
     `/api/v1/appointments`, `encounterIntakeRoutes` at `/api/v1/encounters/:encounterId/intake` before
     `/api/v1/encounters`, and `followUpRoutes` at `/api/v1/follow-ups`.
   - Server locale keys of contracts/ui.md §7 in both locales.
-- [ ] T008 [P] Client API and locales:
+- [X] T008 [P] Client API and locales:
   - `client/src/api/intake.ts` and `client/src/api/follow-ups.ts` per data-model *Client types*.
   - Every client key of contracts/ui.md §7 in both locales; `locales.test` stays green.
 
