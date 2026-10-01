@@ -108,7 +108,12 @@ export const createAppointment = async (ctx: IntakeContext, options: Appointment
 };
 
 /** Starts a visit through the API (the doctor by default), from an appointment or as a walk-in visit. */
-export const startVisit = async (app: Express, ctx: IntakeContext, body: { appointment_id?: string; patient_id?: string }, token = ctx.doctorToken) => {
+export const startVisit = async (
+  app: Express,
+  ctx: IntakeContext,
+  body: { appointment_id?: string; patient_id?: string; chief_complaint?: string },
+  token = ctx.doctorToken
+) => {
   const res = await request(app).post('/api/v1/encounters').set(bearer(token)).send(body);
   if (res.status !== 201) throw new Error(`startVisit failed (${res.status}): ${JSON.stringify(res.body)}`);
   return res.body.data as { id: string; appointment_id: string | null; status: string };
