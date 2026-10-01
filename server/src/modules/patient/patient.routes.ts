@@ -19,6 +19,8 @@ router.get('/duplicates', requirePermission('patients', 'read'), validateDuplica
 router.post('/', requirePermission('patients', 'create'), validateCreatePatient, validateRequest, patientController.createPatient);
 router.get('/', requirePermission('patients', 'read'), validateListPatients, validateRequest, patientController.getPatients);
 router.get('/:id/timeline', requirePermission('patients', 'read'), validateTimeline, validateRequest, patientController.getTimeline);
+// 021 US1 (MVP v1.16 §7 rule 8): the hub's header and Overview; each part is filtered by the caller's own grants.
+router.get('/:id/summary', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getSummary);
 router.get('/:id/appointments', requirePermission('patients', 'read'), validatePatientAppointments, validateRequest, patientController.getPatientAppointments);
 router.get('/:id/balance', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getBalance);
 router.get('/:id', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getPatientById);

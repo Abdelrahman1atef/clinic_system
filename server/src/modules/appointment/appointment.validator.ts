@@ -74,6 +74,8 @@ export const validateListAppointments = [
   optionalDateQuery('date'),
   optionalDateQuery('from'),
   optionalDateQuery('to'),
+  // 021 (FR-007): the hub's past appointments are listed newest first.
+  query('order').optional({ values: 'null' }).isIn(['asc', 'desc']).withMessage(msg('validation.invalid_value', 'order')),
   ...pagination(),
 ];
 

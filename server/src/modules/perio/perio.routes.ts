@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import './perio.timeline';
+import './perio.summary';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';

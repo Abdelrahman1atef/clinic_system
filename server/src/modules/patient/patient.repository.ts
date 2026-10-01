@@ -1,5 +1,6 @@
 import { $Enums, Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { beforeDateAndTime, beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
 
 const APPOINTMENT_SELECT = {
   id: true, appointment_number: true, date: true, start_time: true, end_time: true, type: true, status: true, priority: true, chief_complaint: true,
@@ -18,6 +19,9 @@ export const findById = (id: string, organization_id?: string) =>
     where: { id, ...(organization_id ? { branch: { organization_id } } : {}) },
     include: { appointments: { take: 5, orderBy: [{ date: 'desc' }, { start_time: 'desc' }], select: APPOINTMENT_SELECT } },
   });
+
+/** The patient record alone (021 hub summary): no appointments — those are a part of their own. */
+export const findRecord = (id: string, organization_id: string) => prisma.patient.findFirst({ where: { id, branch: { organization_id } } });
 
 export const update = (id: string, data: Prisma.PatientUncheckedUpdateInput) => prisma.patient.update({ where: { id }, data });
 
@@ -118,11 +122,21 @@ export const findAppointments = (patient_id: string, skip: number, take: number)
     prisma.appointment.count({ where: { patient_id } }),
   ]);
 
-export const findAuditTrail = (patient_id: string, take = 50) =>
+/** 021 research R5: one timeline page of the patient's appointments (no fixed cap). */
+export const findAppointmentsForTimeline = (patient_id: string, page: TimelinePage) =>
+  prisma.appointment.findMany({
+    where: { patient_id, ...beforeDateAndTime<Prisma.AppointmentWhereInput>('date', 'start_time', 'appointment', page) },
+    select: APPOINTMENT_SELECT,
+    orderBy: [{ date: 'desc' }, { start_time: 'desc' }, { id: 'desc' }],
+    take: page.limit,
+  });
+
+/** One timeline page of the patient record's audit trail. */
+export const findAuditTrail = (patient_id: string, page: TimelinePage) =>
   prisma.auditLog.findMany({
-    where: { entity_type: 'patient', entity_id: patient_id },
-    orderBy: { created_at: 'desc' },
-    take,
+    where: { entity_type: 'patient', entity_id: patient_id, ...beforeTimestamp<Prisma.AuditLogWhereInput>('created_at', 'audit', page) },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    take: page.limit,
     select: { id: true, action: true, created_at: true, changes: true, user: { select: { id: true, first_name: true, last_name: true } } },
   });
 

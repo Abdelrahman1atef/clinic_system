@@ -3,6 +3,7 @@ import {
   enumIn, msg, optionalEmail, optionalPastDate, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import { BLOOD_TYPE_LITERALS, GENDERS, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES } from './patient.constants';
+import { MAX_TIMELINE_LIMIT, decodeCursor } from '../../shared/timeline-page';
 
 /** Date of birth is required to register a patient (age drives the chart type and minor rules); an update may omit it but never blank it. */
 const requiredPastDate = (field: string) =>
@@ -79,10 +80,16 @@ export const validateDuplicates = [
   query('last_name').trim().notEmpty().withMessage(msg('validation.required', 'last_name')),
 ];
 
+/** MVP v1.16 §7 rule 11 (021 research R5): `limit` 1–100 (`take` its alias), `before` a cursor this API gave. */
+const timelineLimit = (field: 'limit' | 'take') =>
+  query(field).optional().isInt({ min: 1, max: MAX_TIMELINE_LIMIT }).withMessage(msg('validation.invalid_value', field)).toInt();
+
 export const validateTimeline = [
   uuidParam('id'),
   query('types').optional({ values: 'null' }).isString().matches(/^[a-z_,]+$/).withMessage(msg('validation.invalid_value', 'types')),
-  query('take').optional().isInt({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
+  timelineLimit('limit'),
+  timelineLimit('take'),
+  query('before').optional().custom((value: unknown) => decodeCursor(value) !== null).withMessage(msg('validation.invalid_value', 'before')),
 ];
 
 export const validatePatientAppointments = [uuidParam('id'), ...pagination()];

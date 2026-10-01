@@ -242,6 +242,8 @@ export interface ListQuery {
   date?: string;
   from?: string;
   to?: string;
+  /** 021 (FR-007): `desc` = newest first (the hub's past appointments); oldest first by default. */
+  order?: 'asc' | 'desc';
   skip?: number;
   take?: number;
 }
@@ -264,11 +266,11 @@ export const listAppointments = async (q: ListQuery, actor: Actor, scope: Scope)
   const skip = q.skip ?? 0;
   const take = q.take ?? 50;
   const load = async () => {
-    const [items, total] = await Promise.all([repo.findMany(filters, skip, take), repo.count(filters)]);
+    const [items, total] = await Promise.all([repo.findMany(filters, skip, take, q.order ?? 'asc'), repo.count(filters)]);
     return { items: items.map(serialize), total, skip, take };
   };
   // Spec §8 caching: the default single-day list per branch (today on the dashboard) — 60 s, invalidated on writes.
-  const cacheable = !!q.date && !q.provider_id && !q.room_id && !q.patient_id && !q.status && skip === 0 && scope === 'all';
+  const cacheable = !!q.date && !q.provider_id && !q.room_id && !q.patient_id && !q.status && !q.order && skip === 0 && scope === 'all';
   return cacheable ? remember(cacheKeys.today(filters.branch_id, q.date as string), CACHE_TTL_SECONDS, load) : load();
 };
 

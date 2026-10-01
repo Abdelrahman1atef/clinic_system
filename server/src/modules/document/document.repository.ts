@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
 import { DTO_INCLUDE, type ArchivedFilter, type DocumentCategory } from './document.constants';
 
 /** The only file touching Prisma for documents (constitution VI). */
@@ -127,14 +128,25 @@ export const findForDownload = (id: string, organization_id: string, viewer: Vie
     select: { file_path: true, file_name: true, mime_type: true, file_size: true },
   });
 
-export const findForTimeline = (patient_id: string, organization_id: string, viewer: Viewer) =>
+export const findForTimeline = (patient_id: string, organization_id: string, viewer: Viewer, page: TimelinePage) =>
   prisma.document.findMany({
     where: {
       patient_id,
       patient: { branch: { organization_id } },
       archived_at: null,
       ...privacyWhere(viewer),
+      ...beforeTimestamp<Prisma.DocumentWhereInput>('created_at', 'document', page),
     },
     include: DTO_INCLUDE,
-    orderBy: { created_at: 'desc' },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    take: page.limit,
+  });
+
+/** 021 hub summary: the patient's most recent documents the viewer may see (§16 rule 8), archived ones left out. */
+export const findRecent = (patient_id: string, organization_id: string, viewer: Viewer, take: number) =>
+  prisma.document.findMany({
+    where: { patient_id, patient: { branch: { organization_id } }, archived_at: null, ...privacyWhere(viewer) },
+    select: { id: true, title: true, file_name: true, category: true, mime_type: true, created_at: true },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    take,
   });

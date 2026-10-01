@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import './treatment-plan.hooks';
 import './treatment-plan.timeline';
+import './treatment-plan.summary';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';

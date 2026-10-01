@@ -60,6 +60,9 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => '/api/v1/patients', permission: 'patients:read' },
   { method: 'get', path: () => '/api/v1/patients/search?q=Pro', permission: 'patients:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:read' },
+  // 021 US1 (MVP v1.16 §7 rules 8 and 11): the hub's summary and the paged timeline
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/summary`, permission: 'patients:read' },
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/timeline?limit=5`, permission: 'patients:read' },
   { method: 'post', path: () => '/api/v1/patients', permission: 'patients:create', body: (c) => ({ branch_id: c.branchId, first_name: 'Probe', last_name: 'P', phone: `+9665${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}` }) },
   { method: 'put', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:update', body: () => ({ city: 'Riyadh' }) },
   { method: 'delete', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:delete' },

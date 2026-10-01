@@ -7,8 +7,8 @@ import { registerTimelineSource } from '../patient/patient.timeline';
 registerTimelineSource({
   type: 'perio_exam',
   permission: 'perio_chart:read',
-  load: async (patientId, organizationId) => {
-    const rows = await repo.findCompletedForTimeline(patientId, organizationId);
+  load: async (patientId, organizationId, _viewer, page) => {
+    const rows = await repo.findCompletedForTimeline(patientId, organizationId, page);
     return rows.map((exam) => {
       const summary = (exam.summary ?? {}) as { bop_pct?: number | null; sites_ge4?: number };
       return {

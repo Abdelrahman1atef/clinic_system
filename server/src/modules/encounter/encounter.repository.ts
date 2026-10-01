@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { nextSequence } from '../../shared/sequence';
+import { beforeDay, type TimelinePage } from '../../shared/timeline-page';
 import { ENCOUNTER_NUMBER_PREFIX, ENCOUNTER_NUMBER_WIDTH } from './encounter.constants';
 
 const PATIENT_SUMMARY_SELECT = {
@@ -158,12 +159,42 @@ export const updateProcedure = (id: string, data: Prisma.ProcedureUncheckedUpdat
 
 export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id } });
 
-/** Spec §9 research R7: the rows the patient-timeline source needs, newest first. */
-export const findForTimeline = (patient_id: string) =>
+/**
+ * 021 hub summary: the patient's latest visits with their counts — live findings and procedures not cancelled.
+ * `provider_id` narrows them for an own-scope reader.
+ */
+export const findRecentForPatient = (patient_id: string, organization_id: string, provider_id: string | undefined, take: number) =>
   prisma.encounter.findMany({
-    where: { patient_id },
-    orderBy: { encounter_date: 'desc' },
-    take: 100,
+    where: { patient_id, branch: { organization_id }, ...(provider_id ? { provider_id } : {}) },
+    select: {
+      id: true, encounter_number: true, encounter_date: true, status: true, chief_complaint: true,
+      provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+      _count: { select: { diagnoses: { where: { deleted_at: null } }, procedures: { where: { status: { not: 'cancelled' } } } } },
+    },
+    orderBy: [{ encounter_date: 'desc' }, { start_time: 'desc' }],
+    take,
+  });
+
+/** 021 hub summary: findings still suspected or provisional, outside cancelled visits, newest first. */
+export const findOpenFindings = (patient_id: string, organization_id: string, provider_id: string | undefined, take: number) =>
+  prisma.diagnosis.findMany({
+    where: {
+      patient_id,
+      deleted_at: null,
+      certainty: { in: ['suspected', 'provisional'] },
+      encounter: { status: { not: 'cancelled' }, branch: { organization_id }, ...(provider_id ? { provider_id } : {}) },
+    },
+    select: { id: true, name: true, name_ar: true, code: true, certainty: true, tooth_numbers: true, encounter_id: true, created_at: true },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    take,
+  });
+
+/** Spec §9 research R7: the rows the patient-timeline source needs, newest first — one page (021 research R5). */
+export const findForTimeline = (patient_id: string, page: TimelinePage) =>
+  prisma.encounter.findMany({
+    where: { patient_id, ...beforeDay<Prisma.EncounterWhereInput>('encounter_date', 'encounter', page) },
+    orderBy: [{ encounter_date: 'desc' }, { id: 'desc' }],
+    take: page.limit,
     include: {
       diagnoses: { where: { deleted_at: null }, select: { name: true, name_ar: true, kind: true, type: true } },
       procedures: { select: { name: true } },

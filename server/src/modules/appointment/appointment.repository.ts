@@ -38,8 +38,29 @@ const whereOf = (f: ListFilters): Prisma.AppointmentWhereInput => ({
   ...(f.from || f.to ? { date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
 });
 
-export const findMany = (filters: ListFilters, skip: number, take: number) =>
-  prisma.appointment.findMany({ where: whereOf(filters), include: APPOINTMENT_INCLUDE, orderBy: [{ date: 'asc' }, { start_time: 'asc' }], skip, take });
+/** `order` (021, FR-007): `desc` lists the newest first — the hub's past appointments. */
+export const findMany = (filters: ListFilters, skip: number, take: number, order: 'asc' | 'desc' = 'asc') =>
+  prisma.appointment.findMany({ where: whereOf(filters), include: APPOINTMENT_INCLUDE, orderBy: [{ date: order }, { start_time: order }], skip, take });
+
+/** The statuses of an appointment still to come (021 hub summary). */
+const UPCOMING_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress'];
+
+/**
+ * 021 hub summary (MVP v1.16 §7 rule 8): the patient's appointments dated `from` (the clinic's today) or later that
+ * are not closed, earliest first — `provider_id` narrows them for an own-scope reader.
+ */
+export const findUpcomingForPatient = (patient_id: string, organization_id: string, from: Date, provider_id: string | undefined, take: number) =>
+  prisma.appointment.findMany({
+    where: { patient_id, branch: { organization_id }, date: { gte: from }, status: { in: UPCOMING_STATUSES }, ...(provider_id ? { provider_id } : {}) },
+    select: {
+      id: true, appointment_number: true, date: true, start_time: true, end_time: true, type: true, status: true,
+      provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+    },
+    orderBy: [{ date: 'asc' }, { start_time: 'asc' }, { id: 'asc' }],
+    take,
+  });
+
+export const findOrganizationTimezone = (id: string) => prisma.organization.findUnique({ where: { id }, select: { timezone: true } });
 
 export const count = (filters: ListFilters) => prisma.appointment.count({ where: whereOf(filters) });
 

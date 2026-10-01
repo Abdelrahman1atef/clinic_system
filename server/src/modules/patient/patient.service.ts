@@ -6,7 +6,8 @@ import { invalidatePrefix, remember } from '../../shared/cache';
 import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../../shared/phone';
 import * as patientRepository from './patient.repository';
 import { nextSequence } from '../../shared/sequence';
-import { loadTimeline, registerTimelineSource, timelineTypes } from './patient.timeline';
+import { loadTimeline, registerTimelineSource, timelineTypes, type TimelinePage, type TimelineViewer } from './patient.timeline';
+import { buildSummary, type SummaryViewer } from './patient.summary';
 import {
   BLOOD_TYPE_TO_ENUM, BLOOD_TYPE_TO_LITERAL, BloodTypeLiteral, PATIENT_CREATE_FIELDS, PATIENT_UPDATABLE_FIELDS, type PatientStatusFilter,
 } from './patient.constants';
@@ -217,25 +218,40 @@ export const patientBalance = async (id: string, organization_id: string) => {
   return { total_billed: 0, total_paid: 0, outstanding: 0, currency: null as string | null, pending_module: 'billing' as string | null };
 };
 
+/**
+ * MVP v1.16 §7 rule 11 (021 research R5): one page of the unified timeline — `types` filter, `before` cursor,
+ * `limit` 1–100 — with `next_cursor` (null on the last page) and the types this caller may filter by.
+ */
 export const patientTimeline = async (
   id: string,
   organization_id: string,
+  page: TimelinePage,
   types?: string[],
-  take = 50,
   permissions?: Set<string>,
-  viewer?: import('./patient.timeline').TimelineViewer
+  viewer?: TimelineViewer
 ) => {
   await assertPatient(id, organization_id);
-  const items = await loadTimeline(id, organization_id, types, permissions, viewer);
-  return { items: items.slice(0, take), total: items.length, types: timelineTypes(permissions) };
+  const { items, next_cursor } = await loadTimeline(id, organization_id, page, types, permissions, viewer);
+  return { items, next_cursor, types: timelineTypes(permissions) };
+};
+
+/**
+ * MVP v1.16 §7 rule 8 (021 research R4): the hub's header and Overview in one read. The patient record is this
+ * module's own part; every other part comes from a source registered by the module that owns it, left out when
+ * the caller may not read it. Not cached — the parts depend on the caller's grants.
+ */
+export const patientSummary = async (id: string, organization_id: string, viewer: SummaryViewer) => {
+  const patient = await patientRepository.findRecord(id, organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  return { patient: serialize(patient), ...(await buildSummary(id, organization_id, viewer)) };
 };
 
 // ---- timeline sources owned by this module ------------------------------------------------------
 
 registerTimelineSource({
   type: 'appointment',
-  load: async (patientId) => {
-    const [rows] = await patientRepository.findAppointments(patientId, 0, 100);
+  load: async (patientId, _organizationId, _viewer, page) => {
+    const rows = await patientRepository.findAppointmentsForTimeline(patientId, page);
     return rows.map((a) => ({
       id: a.id,
       type: 'appointment',
@@ -252,8 +268,8 @@ registerTimelineSource({
 
 registerTimelineSource({
   type: 'audit',
-  load: async (patientId) => {
-    const rows = await patientRepository.findAuditTrail(patientId);
+  load: async (patientId, _organizationId, _viewer, page) => {
+    const rows = await patientRepository.findAuditTrail(patientId, page);
     return rows.map((e) => ({
       id: e.id,
       type: 'audit',

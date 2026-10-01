@@ -4,6 +4,7 @@ import * as patientService from './patient.service';
 import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import * as permissionService from '../permission/permission.service';
+import { DEFAULT_TIMELINE_LIMIT, decodeCursor } from '../../shared/timeline-page';
 
 const pageOf = (req: Request) => {
   const q = matchedData(req, { locations: ['query'] }) as { skip?: number; take?: number };
@@ -57,19 +58,27 @@ export const deletePatient = async (req: Request, res: Response) => {
   return successResponse(res, patient, 'messages.patient_deleted');
 };
 
+/** The caller's grants and their scopes, for the sources that filter per viewer. */
+const viewerOf = async (req: Request) => {
+  const grants = (await permissionService.effectivePermissions(currentUser(req).id)) ?? [];
+  return { id: currentUser(req).id, permissions: new Set(permissionService.permissionKeys(grants)), scopes: permissionService.permissionScopes(grants) };
+};
+
 export const getTimeline = async (req: Request, res: Response) => {
-  const q = matchedData(req, { locations: ['query'] }) as { types?: string; take?: number };
+  const q = matchedData(req, { locations: ['query'] }) as { types?: string; take?: number; limit?: number; before?: string };
   const types = q.types ? q.types.split(',').map((t) => t.trim()).filter(Boolean) : undefined;
-  const permissions = await permissionService.effectivePermissions(currentUser(req).id);
-  const permissionSet = new Set(permissionService.permissionKeys(permissions ?? []));
+  const viewer = await viewerOf(req);
+  // MVP v1.16 §7 rule 11: `take` stays an alias of `limit` for one release (021 research R5).
+  const page = { before: q.before ? decodeCursor(q.before) ?? undefined : undefined, limit: q.limit ?? q.take ?? DEFAULT_TIMELINE_LIMIT };
   return successResponse(
     res,
-    await patientService.patientTimeline(req.params.id as string, currentUser(req).organization_id, types, q.take ?? 50, permissionSet, {
-      id: currentUser(req).id,
-      permissions: permissionSet,
-    }),
+    await patientService.patientTimeline(req.params.id as string, currentUser(req).organization_id, page, types, viewer.permissions, viewer),
   );
 };
+
+/** 021 US1 — the hub's header and Overview (MVP v1.16 §7 rule 8). */
+export const getSummary = async (req: Request, res: Response) =>
+  successResponse(res, await patientService.patientSummary(req.params.id as string, currentUser(req).organization_id, await viewerOf(req)));
 
 export const getPatientAppointments = async (req: Request, res: Response) => {
   const { skip, take } = pageOf(req);

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { nextSequence } from '../../shared/sequence';
 import { roundMoney } from '../../shared/money';
+import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
 import {
   DRAWN_PLAN_STATUSES, OPEN_ITEM_STATUSES,
   PLAN_NUMBER_PREFIX, PLAN_NUMBER_WIDTH, SEQUENCE_NAME,
@@ -102,10 +103,30 @@ export const updateProcedureLink = (tx: Tx, id: string, data: { planned_procedur
   tx.procedure.update({ where: { id }, data });
 
 /** 011 US4 (T046) — light projection for the patient timeline (no phases/items). */
-export const findPlansForTimeline = (patient_id: string, organization_id: string) =>
+export const findPlansForTimeline = (patient_id: string, organization_id: string, page: TimelinePage) =>
   prisma.treatmentPlan.findMany({
-    where: { patient_id, branch: { organization_id } },
+    where: { patient_id, branch: { organization_id }, ...beforeTimestamp<Prisma.TreatmentPlanWhereInput>('created_at', 'treatment_plan', page) },
     select: { id: true, plan_number: true, title: true, status: true, created_at: true },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    take: page.limit,
+  });
+
+/**
+ * 021 hub summary: the patient's open plans (not completed or cancelled) with the status of each live item, for
+ * the completed / total counts (cancelled items are not counted, as in the patient's plan list).
+ */
+export const findActivePlans = (patient_id: string, organization_id: string) =>
+  prisma.treatmentPlan.findMany({
+    where: { patient_id, branch: { organization_id }, status: { notIn: ['completed', 'cancelled'] } },
+    select: {
+      id: true,
+      plan_number: true,
+      title: true,
+      status: true,
+      created_at: true,
+      phases: { where: { deleted_at: null }, select: { procedures: { where: { deleted_at: null }, select: { status: true } } } },
+    },
+    orderBy: { created_at: 'desc' },
   });
 
 /** 011 US5 (T051, research R12) — open items with a tooth, of the patient's presented/accepted/

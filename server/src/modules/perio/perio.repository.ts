@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import type { SiteCode } from '../../shared/perio';
+import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
 
 /** The only file touching Prisma for periodontal exams (constitution VI). */
 
@@ -44,11 +45,21 @@ export const listForPatient = (patient_id: string, organization_id: string) =>
     orderBy: [{ exam_date: 'desc' }, { created_at: 'desc' }],
   });
 
-export const findCompletedForTimeline = (patient_id: string, organization_id: string) =>
+export const findCompletedForTimeline = (patient_id: string, organization_id: string, page: TimelinePage) =>
+  prisma.perioExam.findMany({
+    where: { patient_id, status: 'completed', ...scoped(organization_id), ...beforeTimestamp<Prisma.PerioExamWhereInput>('completed_at', 'perio_exam', page) },
+    select: { id: true, exam_date: true, completed_at: true, summary: true, examiner: { select: NAME_SELECT } },
+    orderBy: [{ completed_at: 'desc' }, { id: 'desc' }],
+    take: page.limit,
+  });
+
+/** 021 hub summary: the two latest completed exams (by exam date), for the header and the change since the one before. */
+export const findLatestCompleted = (patient_id: string, organization_id: string, take = 2) =>
   prisma.perioExam.findMany({
     where: { patient_id, status: 'completed', ...scoped(organization_id) },
     select: { id: true, exam_date: true, completed_at: true, summary: true, examiner: { select: NAME_SELECT } },
-    orderBy: { completed_at: 'desc' },
+    orderBy: [{ exam_date: 'desc' }, { completed_at: 'desc' }],
+    take,
   });
 
 export interface CreateExamInput {

@@ -293,21 +293,10 @@ describe('GET /patients/:id/summary', () => {
     expect((await summary(ownerToken, foreignId)).status).toBe(404);
     expect((await summary(ownerToken, randomUUID())).status).toBe(404);
   });
-});
 
-/** The hub's *Appointments* tab lists past appointments newest first (FR-007). */
-describe('GET /appointments?order=desc', () => {
-  let ctx: SeededContext;
-  let token: string;
-
-  beforeAll(async () => {
-    await resetDb();
-    ctx = await seedOrgBranchAdmin();
-    token = await loginAs(app);
-  });
-  afterAll(disconnectDb);
-
-  it('orders the list newest first on request, oldest first by default', async () => {
+  /** The hub's *Appointments* tab lists past appointments newest first (FR-007): GET /appointments?order=desc. */
+  it('orders the appointment list newest first on request, oldest first by default', async () => {
+    const token = ownerToken;
     const patient = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-ORD-1', first_name: 'O', last_name: 'R', phone: '+966500003101' } });
     let n = 0;
     for (const [date, start_time] of [['2026-01-02', '09:00'], ['2026-01-01', '10:00'], ['2026-01-02', '08:00']]) {
