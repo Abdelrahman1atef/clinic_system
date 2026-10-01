@@ -1,0 +1,51 @@
+import { Prisma } from '@prisma/client';
+import prisma from '../../config/db';
+
+/** The only file touching Prisma for visit intakes (constitution VI). Rows are never deleted (020 research R1). */
+
+const NAME_SELECT = { id: true, first_name: true, last_name: true } as const;
+
+export const INTAKE_INCLUDE = {
+  recorder: { select: NAME_SELECT },
+  updater: { select: NAME_SELECT },
+} satisfies Prisma.VisitIntakeInclude;
+
+export type IntakeRow = Prisma.VisitIntakeGetPayload<{ include: typeof INTAKE_INCLUDE }>;
+
+/** The row an appointment carries (unique `appointment_id`). */
+export const findByAppointment = (appointment_id: string) =>
+  prisma.visitIntake.findUnique({ where: { appointment_id }, include: INTAKE_INCLUDE });
+
+/** The row of a visit that has no appointment (unique `encounter_id`). */
+export const findByEncounter = (encounter_id: string) =>
+  prisma.visitIntake.findUnique({ where: { encounter_id }, include: INTAKE_INCLUDE });
+
+/** The patient's most recent intake, whichever parent carries it. */
+export const latestForPatient = (patient_id: string) =>
+  prisma.visitIntake.findFirst({ where: { patient_id }, orderBy: { created_at: 'desc' }, include: INTAKE_INCLUDE });
+
+/**
+ * First save. Answers `null` when another request created the row for the same parent a moment earlier (the
+ * unique index refused this one) — the caller then replaces that row instead.
+ */
+export const create = async (data: Prisma.VisitIntakeUncheckedCreateInput): Promise<IntakeRow | null> => {
+  try {
+    return await prisma.visitIntake.create({ data, include: INTAKE_INCLUDE });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
+    throw err;
+  }
+};
+
+export const update = (id: string, data: Prisma.VisitIntakeUncheckedUpdateInput) =>
+  prisma.visitIntake.update({ where: { id }, data, include: INTAKE_INCLUDE });
+
+// ---- lookups the save rules need ----------------------------------------------------------------------------
+
+export const findPatientStatus = (id: string) => prisma.patient.findUnique({ where: { id }, select: { status: true } });
+
+/** The branch's calendar day is read in its organisation's time zone (spec §5; branches carry no zone of their own). */
+export const findBranchTimezone = async (branch_id: string): Promise<string> => {
+  const branch = await prisma.branch.findUnique({ where: { id: branch_id }, select: { organization: { select: { timezone: true } } } });
+  return branch?.organization.timezone ?? 'UTC';
+};

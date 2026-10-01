@@ -26,11 +26,13 @@ patient file.
 **phases.md items covered**: Phase 6 "UI/UX polish" (front-desk workflow). A line is added to `phases.md` when
 this feature is planned.
 
-**MVP spec amendment (v1.15, to be applied to `docs/mvp-specification-v1.md` before planning — constitution I)**:
-- §9: a *Visit intake* entity, rules for who records it and when, and the follow-up list.
-- §19: the new table and its indexes.
-- §20: rows for the two new permissions.
-- §21: edge cases.
+**MVP spec amendment (v1.15, applied to `docs/mvp-specification-v1.md` on 2026-10-01, before planning —
+constitution I)**:
+- §9: the *VisitIntake* entity, rule 17 (the intake), rule 18 (who records and reads it, and when), rule 19 (the
+  follow-up list) and the five endpoints.
+- §19: the new table's indexes and the follow-up index on visits.
+- §20: rows for the two new permissions (Encounters *Record intake*, Follow-ups *Read*).
+- §21: *Front-Desk Intake* edge cases.
 
 **Out of scope**:
 - Collecting payment before confirming a booking, invoices and payments (billing).
@@ -40,13 +42,29 @@ this feature is planned.
 - Editing the patient's allergies, chronic conditions or medications in a new place (the patient file stays the
   place).
 
+## Clarifications
+
+### Session 2026-10-01
+
+- Q: Besides blood pressure, pulse, temperature, weight and height, which other measurements should the intake
+  record? → A: Respiratory rate, oxygen saturation and blood sugar (with a fasting / random mark). No pain score.
+- Q: Who may see the intake values on an appointment? → A: Only users who can read the appointment and who also
+  either may record an intake or may read visits. Other appointment readers (for example a custom role with only
+  the right to read appointments) see none.
+- Q: How does a follow-up row leave the list when the patient never comes back? → A: It is never deleted. Rows
+  more than 12 months overdue are left out of the default list and are shown with an *Older* filter.
+- Q: After the doctor starts the visit, can the receptionist still change the intake from the appointment? → A:
+  Yes, while the visit is in progress, with every change audited. It is read-only once the visit is completed or
+  cancelled.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - The receptionist records the patient's intake at the desk (Priority: P1)
 
 A patient is checked in. Before they go in to the doctor, the receptionist opens the patient's appointment for
-today and records blood pressure, pulse, temperature, weight and height, with an optional note. The receptionist
-sees the body-mass index straight away. Nothing else about the patient's care is shown to them.
+today and records blood pressure, pulse, respiratory rate, temperature, oxygen saturation, blood sugar, weight and
+height, with an optional note. The receptionist sees the body-mass index straight away. Nothing else about the
+patient's care is shown to them.
 
 **Why this priority**: it is the owner's main new duty for the front desk and the only one with no place in the
 system today. It is also useful to the doctor at once.
@@ -69,6 +87,12 @@ visit as the doctor and see the same values in the visit. The receptionist never
    the only clinical information that reaches them, and only on the appointment.
 6. **Given** a value that cannot be true (for example a pulse of 900), **When** the receptionist saves, **Then**
    the field is refused with a clear message and nothing is saved.
+7. **Given** an intake on an appointment whose visit is in progress, **When** the receptionist corrects a value
+   from the appointment, **Then** the change is saved, the doctor sees it in the visit, and the audit log shows the
+   old and the new value. Once the visit is completed or cancelled the receptionist sees the values read-only.
+8. **Given** a user who can read appointments but can neither record an intake nor read visits (for example a
+   custom role with only the right to read appointments), **When** they open the appointment, **Then** no intake value and no *Record intake* action is shown,
+   and the response carries no intake.
 
 ---
 
@@ -124,6 +148,8 @@ in *Follow-ups*, book from it, and see the row show as booked.
    *No date* at the end.
 6. **Given** a user without the follow-up permission, **When** they try the list, **Then** it is not offered and
    the request is refused.
+7. **Given** a row whose follow-up date is more than 12 months in the past, **When** the default list loads,
+   **Then** the row is left out, and it is listed again when the receptionist turns on the *Older* filter.
 
 ---
 
@@ -155,8 +181,16 @@ file for that purpose. No new place to edit them is added.
 - **The patient is checked in for two appointments on one day:** each appointment has its own intake.
 - **The appointment is rescheduled:** the intake stays with the appointment.
 - **Optional values:** any subset of the values may be recorded. An intake with no values and no note is refused.
-- **Units:** blood pressure in mmHg, pulse in beats per minute, temperature in °C, weight in kg and height in cm,
-  in all languages. Values are shown with the unit; digits follow the interface language.
+- **Units:** blood pressure in mmHg, pulse in beats per minute, respiratory rate in breaths per minute,
+  temperature in °C, oxygen saturation in %, blood sugar in mg/dL, weight in kg and height in cm, in all languages.
+  Values are shown with the unit; digits follow the interface language.
+- **Blood sugar mark:** a blood-sugar value carries a *Fasting* or *Random* mark. When the user does not choose,
+  it is *Random*. The mark without a value is not saved.
+- **A correction after the visit started:** the receptionist may still correct the intake from the appointment
+  while the visit is in progress. The visit shows the corrected values the next time it loads; the audit log keeps
+  both versions.
+- **A follow-up nobody booked for over a year:** the row is kept. It leaves the default list 12 months after its
+  follow-up date (for a row without a date, 12 months after the visit) and stays reachable with the *Older* filter.
 - **Body-mass index:** shown only when both weight and height are present and in range; otherwise the row says
   *Not enough data*. It is never stored.
 - **A child patient:** the same fields apply. No adult reference ranges are applied or shown.
@@ -165,7 +199,7 @@ file for that purpose. No new place to edit them is added.
   the visit started; nothing is lost.
 - **Follow-up list and an archived patient:** rows of inactive or deceased patients are left out.
 - **A follow-up already completed by a later visit:** if the patient has a completed visit with that provider
-  after the follow-up's visit, the row is marked *Done* and is left out of the default list.
+  after the follow-up's visit, the follow-up is done and its row is left out of the list.
 
 ## Requirements *(mandatory)*
 
@@ -174,18 +208,21 @@ file for that purpose. No new place to edit them is added.
 **Intake record**
 
 - **FR-001**: The system MUST let an authorised user record, for a patient's appointment of today or for a visit,
-  one intake made of: systolic and diastolic blood pressure, pulse, temperature, weight, height and an optional
-  note. Every value is optional, but an intake needs at least one value or a note.
+  one intake made of: systolic and diastolic blood pressure, pulse, respiratory rate, temperature, oxygen
+  saturation, blood sugar with a *Fasting* or *Random* mark (*Random* when not chosen), weight, height and an
+  optional note. Every value is optional, but an intake needs at least one value or a note.
 - **FR-002**: The system MUST validate each value against a plausible range and refuse the whole save with a
   field-level message when one is out of range: systolic 50–260, diastolic 30–160 (and lower than systolic),
-  pulse 20–250, temperature 30.0–45.0 °C, weight 0.5–500 kg and height 20–260 cm.
+  pulse 20–250, respiratory rate 4–80 breaths per minute, temperature 30.0–45.0 °C, oxygen saturation 50–100 %,
+  blood sugar 20–800 mg/dL, weight 0.5–500 kg and height 20–260 cm.
 - **FR-003**: The system MUST calculate the body-mass index from weight and height for display and MUST NOT store it.
 - **FR-004**: An intake MUST belong to one appointment, one visit or both. When a visit is started from an
   appointment that has an intake, the intake MUST become part of the visit and stay linked to the appointment.
 - **FR-005**: Saving an intake for something that already has one MUST replace its values and record the change in
   the audit log (who, when, before and after).
-- **FR-006**: An intake MUST NOT be recorded for an inactive or deceased patient, for a cancelled or no-show
-  appointment, or for a completed or cancelled visit.
+- **FR-006**: An intake MUST NOT be recorded or changed for an inactive or deceased patient, for a cancelled or
+  no-show appointment, or for a completed or cancelled visit. While the visit is in progress it MAY still be
+  changed, from the visit or from its appointment, by anyone who may record it there.
 
 **Who can do what**
 
@@ -195,8 +232,10 @@ file for that purpose. No new place to edit them is added.
 - **FR-008**: A receptionist MUST be able to see and record an intake only through the appointment. They MUST NOT
   gain access to the visit page, the visit list, the visit's findings, notes, procedures, chart or plan, and no
   other clinical field may appear in the intake response for the appointment.
-- **FR-009**: Reading an intake on an appointment MUST require the permission to read that appointment; reading it
-  on a visit MUST require the permission to read that visit.
+- **FR-009**: Reading an intake on an appointment MUST require the permission to read that appointment together
+  with either the permission to record an intake or the permission to read visits; any other appointment reader
+  MUST receive the appointment without the intake. Reading it on a visit MUST require the permission to read that
+  visit.
 
 **Where it shows**
 
@@ -206,7 +245,9 @@ file for that purpose. No new place to edit them is added.
 - **FR-011**: The visit summary MUST list the intake as a row with a *Go to step* link, and *Not recorded* when
   there is none. An empty intake MUST NOT produce a warning and MUST NOT affect any step's completion mark.
 - **FR-012**: The appointment dialog MUST offer *Record intake* to those who may, for a scheduled, confirmed or
-  checked-in appointment of today, and show the recorded values and the body-mass index.
+  checked-in appointment of today, and *Edit* while that appointment's visit is in progress. It MUST show the
+  recorded values and the body-mass index to those who may read the intake (FR-009), read-only once the visit is
+  completed or cancelled.
 - **FR-013**: The intake dialog MUST link to the patient file (for allergies, chronic conditions and current
   medications) when the user may open it.
 
@@ -219,7 +260,8 @@ file for that purpose. No new place to edit them is added.
   receptionist, the doctor (own patients only), the admin and the owner. It MUST NOT grant read access to visits.
 - **FR-016**: The list MUST sort by follow-up date with overdue rows marked and rows without a date last, MUST
   leave out inactive and deceased patients and rows already followed by a later completed visit, and MUST be
-  filterable by provider and by *Not booked*.
+  filterable by provider and by *Not booked*. Rows more than 12 months past their follow-up date (or, without a
+  date, past their visit) MUST be left out by default and shown with an *Older* filter; no row is ever deleted.
 - **FR-017**: *Book follow-up* on a row MUST open the booking dialog with the patient, provider, date and type
   *Follow-up* set, and the row MUST show *Booked* after the booking is made.
 
@@ -228,13 +270,14 @@ file for that purpose. No new place to edit them is added.
 - **FR-018**: Every string MUST exist in English and Arabic, and the new screens MUST mirror correctly in Arabic.
 - **FR-019**: Existing rights MUST be unchanged for every role that does not gain a new permission, and an
   existing custom role MUST NOT gain either new permission on its own.
-- **FR-020**: Every write MUST be audited, and the intake MUST appear in the patient timeline as part of its visit
-  or appointment without adding a separate timeline entry.
+- **FR-020**: Every write MUST be audited. The intake MUST NOT add an entry to the patient timeline; it is reached
+  through its visit or appointment.
 
 ### Key Entities *(include if feature involves data)*
 
 - **Visit intake**: the vital signs and body measures recorded before the doctor sees the patient. Attributes:
-  systolic and diastolic pressure, pulse, temperature, weight, height, note, who recorded it and when. It belongs
+  systolic and diastolic pressure, pulse, respiratory rate, temperature, oxygen saturation, blood sugar and its
+  fasting / random mark, weight, height, note, who recorded it and when. It belongs
   to an appointment, a visit or both, and to the patient's branch. The body-mass index is derived, never stored.
 - **Follow-up row (derived)**: a view of a visit whose follow-up was requested, with the patient, provider, date,
   note and booking state. It is not stored.
@@ -245,7 +288,7 @@ file for that purpose. No new place to edit them is added.
 
 ### Measurable Outcomes
 
-- **SC-001**: A receptionist can record a complete intake (all six values) for a checked-in patient in under 60
+- **SC-001**: A receptionist can record a complete intake (all nine values) for a checked-in patient in under 90
   seconds from opening the appointment.
 - **SC-002**: The doctor sees the intake in the visit with 0 re-typing and 0 extra clicks after starting the visit.
 - **SC-003**: A receptionist can turn a follow-up request into a booked appointment in at most 3 clicks from

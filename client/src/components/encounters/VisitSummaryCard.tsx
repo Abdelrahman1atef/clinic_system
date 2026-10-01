@@ -6,6 +6,8 @@ import type { Diagnosis, EncounterDetail } from '../../api/encounters';
 import type { Tooth } from '../../api/dental';
 import type { DocumentDto } from '../../api/documents';
 import type { PlanSummary } from '../../api/treatment-plans';
+import type { Intake } from '../../api/intake';
+import { summaryLine } from '../intake/intake';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { toothLabel } from '../dental/teeth';
 import { Alert, Button, Card } from '../ui';
@@ -18,6 +20,8 @@ export interface VisitSummaryCardProps {
   teeth: Tooth[];
   plans: PlanSummary[];
   documents: DocumentDto[];
+  /** 020: the visit's intake (`null` or absent = none recorded, or not loaded yet). */
+  intake?: Intake | null;
   notesDirty: boolean;
   followUp: { follow_up_needed: boolean; follow_up_date: string };
   /** `null` = not loaded (or not allowed): no booking warning then. */
@@ -36,12 +40,14 @@ const KINDS = ['diagnosis', 'symptom', 'sign', 'chronic_condition'] as const;
  * warnings for what was not, the follow-up and *Complete visit*. Fed by the page's state, no requests of its own.
  */
 export function VisitSummaryCard({
-  encounter, findings, teeth, plans, documents, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete, onBookFollowUp, onGoTo,
+  encounter, findings, teeth, plans, documents, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete, onBookFollowUp, onGoTo,
 }: VisitSummaryCardProps) {
   const { t } = useTranslation();
   const [labelMode] = useToothLabelMode();
   const warnings = summaryWarnings({ encounter, findings, notesDirty, followUp, upcomingAppointments });
   const notRecorded = <span className="text-text-secondary">{t('encounter.summary.not_recorded')}</span>;
+  // 020: the recorded values in one line; an intake with only a note shows the note.
+  const intakeText = intake ? summaryLine(intake, t) || intake.notes : null;
 
   const active = encounter.procedures.filter((p) => p.status !== 'cancelled');
   const total = active.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
@@ -93,6 +99,9 @@ export function VisitSummaryCard({
               {encounter.clinical_notes && <p className="text-text-secondary">{encounter.clinical_notes}</p>}
             </>
           ) : notRecorded)}
+
+          {/* 020 (FR-011): the intake is optional — a row, never a warning. */}
+          {row('complaint', t('intake.title'), intakeText || <span className="text-text-secondary">{t('intake.not_recorded')}</span>)}
 
           {row('findings', t('encounter.steps.findings'), findings.length === 0 ? notRecorded : (
             <ul className="space-y-ds-1">

@@ -347,6 +347,7 @@ model Branch {
   treatment_plans    TreatmentPlan[]
   documents          Document[]
   perio_exams        PerioExam[]
+  visit_intakes      VisitIntake[]
 
   @@unique([organization_id, code])
   @@map("branches")
@@ -390,6 +391,8 @@ model User {
   documents_archived    Document[]         @relation("DocumentArchivedBy")
   perio_exams_examined  PerioExam[]        @relation("PerioExamExaminer")
   perio_exams_completed PerioExam[]        @relation("PerioExamCompletedBy")
+  intakes_recorded      VisitIntake[]      @relation("VisitIntakeRecordedBy")
+  intakes_updated       VisitIntake[]      @relation("VisitIntakeUpdatedBy")
 
   @@map("users")
 }
@@ -579,6 +582,7 @@ model Patient {
   treatment_plans  TreatmentPlan[]
   documents        Document[]
   perio_exams      PerioExam[]
+  visit_intakes    VisitIntake[]
 
   @@index([branch_id, status])
   @@index([phone])
@@ -625,6 +629,8 @@ model Appointment {
   reschedules    Appointment[]  @relation("Reschedule")
   encounters     Encounter[]
   waitlist_entry WaitlistEntry?
+  /// Spec §9 (v1.15): the intake this appointment carries (0..1).
+  intake         VisitIntake?
 
   @@index([branch_id, date, status])
   @@index([provider_id, date])
@@ -715,11 +721,15 @@ model Encounter {
   treatment_plans  TreatmentPlan[]
   documents        Document[]
   perio_exams      PerioExam[]
+  /// Spec §9 (v1.15): set when the intake was saved from this visit (0..1).
+  intake           VisitIntake?
 
   @@index([patient_id, encounter_date])
   @@index([branch_id, encounter_date])
   @@index([provider_id, status])
   @@index([appointment_id])
+  /// Spec §19 (v1.15): the follow-up list.
+  @@index([branch_id, follow_up_needed, follow_up_date])
   @@map("encounters")
 }
 
@@ -1164,4 +1174,46 @@ model PerioSite {
 
   @@unique([tooth_reading_id, site])
   @@map("perio_sites")
+}
+
+/// Spec §9 (v1.15) - when the blood-sugar reading was taken.
+enum GlucoseTiming {
+  fasting
+  random
+}
+
+/// Spec §9 (v1.15) VisitIntake - vital signs and body measures recorded on the appointment or in the visit.
+/// One row per appointment and one per encounter; replaced in place, never deleted (no soft delete).
+/// Hand-written CHECKs in the migration: a parent is set, diastolic < systolic, timing only with a glucose value.
+model VisitIntake {
+  id                String         @id @default(uuid()) @db.Uuid
+  branch_id         String         @db.Uuid
+  patient_id        String         @db.Uuid
+  appointment_id    String?        @unique @db.Uuid
+  encounter_id      String?        @unique @db.Uuid
+  systolic          Int?           @db.SmallInt
+  diastolic         Int?           @db.SmallInt
+  pulse             Int?           @db.SmallInt
+  respiratory_rate  Int?           @db.SmallInt
+  temperature       Decimal?       @db.Decimal(3, 1)
+  oxygen_saturation Int?           @db.SmallInt
+  blood_glucose     Int?           @db.SmallInt
+  glucose_timing    GlucoseTiming?
+  weight            Decimal?       @db.Decimal(5, 2)
+  height            Decimal?       @db.Decimal(4, 1)
+  notes             String?        @db.Text
+  recorded_by       String         @db.Uuid
+  updated_by        String?        @db.Uuid
+  created_at        DateTime       @default(now())
+  updated_at        DateTime       @updatedAt
+
+  branch      Branch       @relation(fields: [branch_id], references: [id])
+  patient     Patient      @relation(fields: [patient_id], references: [id])
+  appointment Appointment? @relation(fields: [appointment_id], references: [id], onDelete: Restrict)
+  encounter   Encounter?   @relation(fields: [encounter_id], references: [id], onDelete: SetNull)
+  recorder    User         @relation("VisitIntakeRecordedBy", fields: [recorded_by], references: [id])
+  updater     User?        @relation("VisitIntakeUpdatedBy", fields: [updated_by], references: [id])
+
+  @@index([patient_id, created_at])
+  @@map("visit_intakes")
 }

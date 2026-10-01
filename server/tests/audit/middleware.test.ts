@@ -4,6 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD } from '../setup/auth';
 import { startAudit, waitForAudit, expectNoAudit } from '../setup/audit';
 import { resolveRoute } from '../../src/modules/audit/audit.constants';
+import { ENTITY_TYPES } from '../../src/modules/audit/audit.registry';
 
 /** Spec §17 — automatic capture of writes, auth events and sensitive reads (US1, SC-001, SC-002). */
 describe('audit middleware', () => {
@@ -112,6 +113,29 @@ describe('audit middleware', () => {
     expect(resolveRoute('POST', '/api/v1/patients/search')).toBeNull();
     expect(resolveRoute('POST', '/api/v1/patients')?.action).toBe('create');
     expect(resolveRoute('POST', '/api/v1/documents/upload')?.action).toBe('create');
+  });
+
+  // 020 research R6: the intake service records its own entries (it knows the before and after values), so the
+  // middleware must not also record `PUT /appointments/:id/intake` as an update of the appointment.
+  it('leaves intake writes to the service and counts a visit-intake read as a read of the visit (020 R6)', () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    expect(resolveRoute('PUT', `/api/v1/appointments/${id}/intake`)).toBeNull();
+    expect(resolveRoute('PUT', `/api/v1/encounters/${id}/intake`)).toBeNull();
+    expect(resolveRoute('GET', `/api/v1/encounters/${id}/intake`)).toMatchObject({ action: 'read', entityType: 'encounter', id, needsBefore: false });
+    expect(resolveRoute('GET', `/api/v1/appointments/${id}/intake`)).toBeNull();
+    expect(ENTITY_TYPES).toContain('visit_intake');
+
+    // Existing cases are unchanged.
+    expect(resolveRoute('PUT', `/api/v1/appointments/${id}`)).toMatchObject({ action: 'update', entityType: 'appointment', id, needsBefore: true });
+    expect(resolveRoute('POST', `/api/v1/appointments/${id}/check-in`)).toMatchObject({ action: 'update', entityType: 'appointment', id });
+    expect(resolveRoute('GET', `/api/v1/appointments/${id}`)).toBeNull();
+    expect(resolveRoute('PUT', `/api/v1/encounters/${id}`)).toMatchObject({ action: 'update', entityType: 'encounter', id });
+    expect(resolveRoute('POST', `/api/v1/encounters/${id}/complete`)).toMatchObject({ action: 'update', entityType: 'encounter', id });
+    expect(resolveRoute('POST', `/api/v1/encounters/${id}/diagnoses`)).toMatchObject({ action: 'create', entityType: 'diagnosis' });
+    expect(resolveRoute('GET', `/api/v1/encounters/${id}`)).toMatchObject({ action: 'read', entityType: 'encounter', id });
+    expect(resolveRoute('GET', `/api/v1/encounters/${id}/diagnoses`)).toBeNull();
+    expect(resolveRoute('GET', `/api/v1/documents/${id}/download`)).toMatchObject({ action: 'read', entityType: 'document', id });
+    expect(resolveRoute('GET', '/api/v1/follow-ups')).toBeNull();
   });
 
   it('records logout', async () => {

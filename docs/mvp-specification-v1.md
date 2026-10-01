@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.16 (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is feature 020, front-desk intake, whose §9 rules are 17–19): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 20–22 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 23–24; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.16 (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is feature 020, front-desk intake, whose §9 rules are 17–19): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 20–22 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 23–24; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.15 — 2026-10-01, feature 020 (front-desk intake): §9 `VisitIntake` (vital signs and body measures recorded on the appointment or in the visit; body-mass index derived), rules 17–19 (who records and reads an intake and when; the follow-up list) and their endpoints; §19 `visit_intakes` and the follow-up index; §20 Encounters *Record intake* and Follow-ups *Read*; §21 *Front-Desk Intake*) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -1143,6 +1143,33 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | performed_at       | Timestamp | Auto                 |                                    |
 | created_at         | Timestamp | Auto                 |                                    |
 
+#### VisitIntake (*v1.15*)
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| branch_id          | UUID      | FK → Branch          |                                    |
+| patient_id         | UUID      | FK → Patient         |                                    |
+| appointment_id     | UUID      | FK → Appointment (opt.), unique | The appointment that carries the intake |
+| encounter_id       | UUID      | FK → Encounter (opt.), unique | Set when the intake is saved from the encounter |
+| systolic           | Integer   | Optional, 50–260     | mmHg                               |
+| diastolic          | Integer   | Optional, 30–160, lower than systolic | mmHg              |
+| pulse              | Integer   | Optional, 20–250     | Beats per minute                   |
+| respiratory_rate   | Integer   | Optional, 4–80       | Breaths per minute                 |
+| temperature        | Decimal   | Optional, 30.0–45.0  | °C, one decimal                    |
+| oxygen_saturation  | Integer   | Optional, 50–100     | %                                  |
+| blood_glucose      | Integer   | Optional, 20–800     | mg/dL                              |
+| glucose_timing     | Enum      | fasting/random       | Only with `blood_glucose`; random when not chosen |
+| weight             | Decimal   | Optional, 0.5–500    | kg, two decimals                   |
+| height             | Decimal   | Optional, 20–260     | cm, one decimal                    |
+| notes              | Text      | Optional, max 1000   |                                    |
+| recorded_by        | UUID      | FK → User            | Who first recorded it              |
+| updated_by         | UUID      | FK → User (opt.)     | Who last changed it                |
+| created_at / updated_at | Timestamp | Auto            |                                    |
+
+At least one of `appointment_id` and `encounter_id` is set. The body-mass index (weight in kg ÷ height in m²,
+one decimal) is computed for display and never stored.
+
 ### Encounter Flow
 
 ```
@@ -1239,6 +1266,45 @@ Appointment → Completed
     - *v1.16*: a pinned patient strip (name linking to the hub, age, gender, alerts, the intake of feature 020, the
       appointment number linking to the appointment) sits under the step bar. The *Chart* step holds a periodontal
       card: exams linked to the encounter and the patient's last completed exam with its summary, *New exam*, *Open*.
+17. *v1.15* — **Visit intake**: an intake holds the vital signs and body measures taken before the provider sees
+    the patient. Every value is optional; an intake needs at least one value or a note.
+    - **One per appointment and one per encounter.** Saving again replaces the values (no second row); the change
+      is audited with the values before and after.
+    - **The appointment carries it.** An encounter started from an appointment shows that appointment's intake with
+      no re-typing. An intake saved from an encounter that has an appointment is the same record. An encounter
+      without an appointment has its own.
+    - **Ranges** (table above) catch typing mistakes; they are not clinical limits. A value out of range refuses
+      the whole save, naming the field and its range. No reference ranges or alerts are applied, for adults or
+      children.
+    - **Units** are fixed: mmHg, beats and breaths per minute, °C, %, mg/dL, kg, cm.
+    - It never blocks an encounter, changes no step mark and raises no summary warning. It adds no timeline entry.
+18. *v1.15* — **Who records and reads an intake, and when**:
+    - **On an appointment** — recording needs Appointments Read and Encounters *Record intake* (§20). It is allowed
+      for a scheduled, confirmed or checked-in appointment dated today (the branch's day), and while the
+      appointment is in progress. It is refused for a cancelled, no-show or completed appointment, and for an
+      inactive or deceased patient.
+    - **In an encounter** — recording needs Encounters Read and Encounters *Record intake*, on an in-progress
+      encounter. Holders whose Encounters Read is own-records-only but whose *Record intake* is unrestricted (the
+      Assistant) reach the in-progress encounters of their branch, as in rule 14.
+    - **Reading** on an appointment needs Appointments Read together with either Encounters *Record intake* or
+      Encounters Read; any other appointment reader gets the appointment without the intake. Reading in an
+      encounter needs Encounters Read.
+    - A holder without Encounters Read (the Receptionist) reaches the intake only through the appointment and gains
+      no access to any other part of an encounter. An intake response carries intake fields only.
+    - A completed or cancelled encounter's intake is read-only for everyone.
+19. *v1.15* — **Follow-up list**: a read-only list of completed encounters whose follow-up was requested
+    (`follow_up_needed`), for turning the request into a booking without opening the encounter.
+    - **Row**: patient (name, number, phone), provider, follow-up date, follow-up note, and the booking state.
+      No diagnosis, note, procedure, chart or plan content.
+    - **Booked** means the patient has a scheduled or confirmed appointment with that provider dated today or
+      later; the row shows that appointment's date.
+    - **Left out**: inactive and deceased patients; rows already followed by a later completed encounter of the
+      same patient with the same provider; and, unless *Older* is asked for, rows more than 12 months past their
+      follow-up date (or, without a date, past their encounter). No row is ever deleted.
+    - **Order**: by follow-up date, rows without a date last; a date before today is marked overdue.
+    - **Filters**: provider, *Not booked*, *Older*.
+    - **Access**: Follow-ups *Read* (§20). An own-records-only holder (the Doctor) sees their own patients' rows.
+      The grant gives no access to encounters.
 20. *v1.16* — **Follow-up after completion**: `follow_up_needed`, `follow_up_date` and `follow_up_notes` stay editable on
     a completed encounter (`PUT /encounters/:id/follow-up`, Encounters Update with its scope); nothing else is
     reopened. The change is audited. Booking a follow-up from the encounter carries patient, provider, date, type
@@ -1292,6 +1358,12 @@ POST   /api/v1/clinical-catalog/:id/activate          # Show again              
 POST   /api/v1/encounters/:id/procedures              # Add procedure
 GET    /api/v1/encounters/:id/procedures               # List procedures
 PUT    /api/v1/procedures/:id                          # Update procedure
+
+GET    /api/v1/appointments/:id/intake                # The appointment's intake, or none            (v1.15)
+PUT    /api/v1/appointments/:id/intake                # Record or replace it                          (v1.15)
+GET    /api/v1/encounters/:id/intake                  # The encounter's intake, or none               (v1.15)
+PUT    /api/v1/encounters/:id/intake                  # Record or replace it                          (v1.15)
+GET    /api/v1/follow-ups                             # Follow-up list (provider_id, not_booked, older) (v1.15)
 ```
 
 ---
@@ -2747,6 +2819,10 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | perio_exams     | (encounter_id)                                 | B-Tree (*v1.12*) |
 | perio_tooth_readings | (perio_exam_id, tooth_number)             | Unique (*v1.12*) |
 | perio_sites     | (tooth_reading_id, site)                       | Unique (*v1.12*) |
+| visit_intakes   | (appointment_id)                               | Unique (*v1.15*) |
+| visit_intakes   | (encounter_id)                                 | Unique (*v1.15*) |
+| visit_intakes   | (patient_id, created_at)                       | B-Tree (*v1.15*) |
+| encounters      | (branch_id, follow_up_needed, follow_up_date)  | B-Tree (*v1.15*) |
 | perio_assessments | (perio_exam_id)                              | Unique (*v1.16*) |
 | perio_assessments | (branch_id, next_recall_date)                | B-Tree (*v1.16*) |
 | perio_assessments | (patient_id, created_at)                     | B-Tree (*v1.16*) |
@@ -2811,6 +2887,8 @@ migrations/
 | Encounters        | Create | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
 | Encounters        | Update | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ❌          |
 | Encounters        | Record findings | ✅ | ✅    | ✅ (a)  | ✅ (d)     | ❌            | ❌          |
+| Encounters        | Record intake | ✅  | ✅     | ✅ (a)  | ✅ (e)     | ✅ (f)        | ❌          |
+| Follow-ups        | Read   | ✅     | ✅     | ✅ (a)  | ❌         | ✅            | ❌          |
 | Clinical Catalog  | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Clinical Catalog  | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Perio Chart       | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
@@ -2851,6 +2929,8 @@ migrations/
 - (b) = Limited view (summary only, not detailed financial data)
 - (c) = Financial reports only
 - (d) = *v1.10*: in-progress encounters of the user's branch, symptoms and signs only (§9 rule 14)
+- (e) = *v1.15*: the intake of in-progress encounters of the user's branch (§9 rule 18)
+- (f) = *v1.15*: through the appointment only — the holder has no Encounters Read (§9 rule 18)
 - *v1.16* (clinic workspace): coverage is read with Patients Read and recorded with Patients Update; patient photos
   need Patients Update (upload) / Read (view); staff numbers, default rooms and photos need Users Write (a user may
   upload their own photo); the logo and the follow-up window need Organization Write; the dashboard statistics,
@@ -2868,6 +2948,11 @@ migrations/
   write grant to accept or dismiss (§9 rule 22); the voice-dictation setting is Organization Write (Owner).
   Existing organisations' system roles receive the default grants of the new rows once, on upgrade; custom roles
   receive none.
+- *v1.15*: Encounters *Record intake* writes a visit intake; on an appointment it also needs Appointments Read, in
+  an encounter it also needs Encounters Read. Reading an intake on an appointment needs Appointments Read plus
+  either *Record intake* or Encounters Read. Follow-ups *Read* opens the follow-up list only and gives no access to
+  encounters (§9 rule 19). Existing organisations' system roles receive the default grants of the two new rows
+  once, on upgrade; custom roles receive neither.
 - *v1.12*: Perio Chart — listing, viewing and comparing exams need Read; starting, saving teeth, completing and deleting drafts need Write; reopening a completed exam needs Reopen. Existing organisations' system roles receive the defaults once, on upgrade.
 - *v1.10*: Encounters *Record findings* writes symptom and sign findings; diagnosis and chronic-condition findings
   still need Encounters Update. The catalogue search needs Clinical Catalog Read; adding, editing, deactivating and
@@ -2953,6 +3038,25 @@ migrations/
 | 6 | Delete a completed or reopened exam | Refused |
 | 7 | Encounter link to another patient's or a cancelled encounter | Refused |
 | 8 | Compare with an exam that skipped a tooth | No change shown for that tooth |
+
+### Front-Desk Intake (*v1.15*)
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Second save for the same appointment or encounter | Replaces the values; audited with before and after |
+| 2 | Value out of range, or diastolic not lower than systolic | Whole save refused; the field and its range are named |
+| 3 | No value and no note | Refused |
+| 4 | Appointment cancelled or no-show after an intake was recorded | Intake kept; not shown on any other appointment or encounter |
+| 5 | Appointment rescheduled | The intake stays with the original appointment |
+| 6 | Encounter cancelled and started again from the same appointment | The new encounter shows the appointment's intake |
+| 7 | Encounter started without an appointment | Intake recorded in the encounter |
+| 8 | Correction from the appointment while the encounter is in progress | Allowed; the encounter shows the new values |
+| 9 | Intake on a completed or cancelled encounter, or a completed appointment | Read-only |
+| 10 | Weight or height missing | Body-mass index shown as not enough data |
+| 11 | Appointment reader with neither *Record intake* nor Encounters Read | Sees the appointment without the intake |
+| 12 | Follow-up nobody booked for over 12 months | Left out by default; listed with *Older* |
+| 13 | Follow-up requested without a date | Listed last, as no date |
+| 14 | Follow-up date already passed when booking from the list | The booking opens on today |
 
 ### Patient Hub (*v1.16*)
 
