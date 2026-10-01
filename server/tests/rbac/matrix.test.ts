@@ -15,6 +15,7 @@ import { nowInZone, parseDate } from '../../src/shared/time';
 interface GuardedRoute {
   method: 'get' | 'post' | 'put' | 'delete';
   path: (ctx: MatrixCtx) => string;
+  /** An empty list = self-service or "any signed-in member": every role passes (021 US17). */
   permission: `${string}:${string}` | `${string}:${string}`[];
   body?: (ctx: SeededContext) => Record<string, unknown>;
   /** 017: `permission` is an any-of list (`requireAnyPermission`) instead of all-of. */
@@ -34,6 +35,11 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:read' },
   { method: 'put', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:write', body: () => ({ phone: '+966500000009' }) },
   { method: 'post', path: () => '/api/v1/organizations', permission: 'organization:write', body: () => ({ name: 'Probe Org' }) },
+  // 021 US17 (MVP v1.16 §5, §20 v1.16 note): the logo — Organization Write uploads (the probe sends no file: 400), every member reads (404 without one)
+  { method: 'post', path: (c) => `/api/v1/organizations/${c.organizationId}/logo`, permission: 'organization:write' },
+  { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}/logo`, permission: [] },
+  // 021 US17 (MVP v1.16 §6 rule 12): the bell's alerts are self-service — each source filters by the caller's grants
+  { method: 'get', path: () => '/api/v1/users/me/alerts', permission: [] },
   { method: 'get', path: () => '/api/v1/branches', permission: 'branches:read' },
   { method: 'get', path: (c) => `/api/v1/branches/${c.branchId}`, permission: 'branches:read' },
   { method: 'put', path: (c) => `/api/v1/branches/${c.branchId}`, permission: 'branches:write', body: () => ({ phone: '+966500000010' }) },

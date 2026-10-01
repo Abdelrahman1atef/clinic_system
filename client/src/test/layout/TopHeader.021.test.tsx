@@ -1,0 +1,219 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, Route, RouterProvider, Routes, useLocation } from 'react-router-dom';
+import { AuthProvider } from '../../context/AuthContext';
+import { ToastProvider } from '../../components/ui';
+import AppShell from '../../layout/AppShell';
+import { invalidateOrgLogo } from '../../layout/OrgLogo';
+import * as authApi from '../../api/auth';
+import * as appointmentsApi from '../../api/appointments';
+import * as organizationsApi from '../../api/organizations';
+import { alertsApi, type AlertItem } from '../../api/alerts';
+import { adminUser, doctorUser, makeApiError } from '../mocks/api';
+import { switchLanguage } from '../setup';
+import { localToday } from '../../utils/date';
+
+vi.mock('../../api/auth');
+vi.mock('../../api/alerts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/alerts')>();
+  const fns = { list: vi.fn() };
+  return { ...actual, ...fns, alertsApi: fns };
+});
+vi.mock('../../api/organizations', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/organizations')>();
+  return { ...actual, fetchLogo: vi.fn(), uploadLogo: vi.fn() };
+});
+vi.mock('../../api/appointments', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/appointments')>();
+  return { ...actual, today: vi.fn() };
+});
+
+const organization = { id: 'org1', name: 'Smile Clinic', name_ar: 'عيادة الابتسامة' };
+const owner = { ...adminUser, organization };
+const doctor = { ...doctorUser, organization };
+
+const Where = () => <p data-testid="where">{useLocation().pathname}</p>;
+
+/** The shell with a visit page inside it — the bar must work without leaving the visit. */
+const renderShell = (route = '/encounters/e1', user: object = owner) => {
+  localStorage.setItem('token', 't');
+  localStorage.setItem('refresh_token', 'r1');
+  localStorage.setItem('user', JSON.stringify(user));
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <Routes>
+            <Route path="/" element={<AppShell />}>
+              <Route path="encounters/:id" element={<div style={{ height: 3000 }}><p>Visit ENC-1 notes</p><Where /></div>} />
+              <Route path="today" element={<><p>Today page</p><Where /></>} />
+              <Route path="dashboard" element={<p>dash</p>} />
+            </Route>
+            <Route path="/login" element={<p>login page</p>} />
+          </Routes>
+        ),
+      },
+    ],
+    { initialEntries: [route] }
+  );
+  return render(
+    <ToastProvider>
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </ToastProvider>
+  );
+};
+
+const alert = (over: Partial<AlertItem>): AlertItem => ({ kind: 'waiting', severity: 'info', title_key: 'alerts.waiting', params: {}, link: '/today', ...over });
+
+const sara = { name: 'Sara Ali', name_ar: 'سارة علي' };
+
+const todayBoard = (): appointmentsApi.TodayData => ({
+  date: localToday(),
+  branch_id: 'br1',
+  holiday: null,
+  providers: [{ id: 'u2', name: 'Dina Doctor', name_ar: null }],
+  cards: [
+    {
+      appointment: { id: 'a1', appointment_number: 'APT-1', status: 'checked_in', start_time: '09:00', end_time: '09:30', type: 'new', check_in_time: new Date().toISOString() },
+      patient: { id: 'p1', ...sara, patient_number: 'P-00001', alert_flags: { allergies: false, chronic: false, medications: false, no_show: false } },
+      provider: { id: 'u2', name: 'Dina Doctor', name_ar: null },
+      room: null,
+      encounter: null,
+      has_intake: false,
+    },
+  ],
+});
+
+/** 021 US17 (FR-108, FR-110–FR-112; contracts/ui.md §11): the control bar. */
+describe('<TopHeader> — the control bar (021 US17)', () => {
+  beforeEach(() => {
+    invalidateOrgLogo('org1');
+    vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));
+    vi.mocked(alertsApi.list).mockReset().mockResolvedValue({ count: 0, items: [] });
+    vi.mocked(appointmentsApi.today).mockReset().mockResolvedValue(todayBoard());
+    vi.mocked(authApi.logout).mockReset().mockResolvedValue();
+    URL.createObjectURL = vi.fn(() => 'blob:logo');
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  it("shows the organisation's name while it has no logo (Arabic name in Arabic)", async () => {
+    renderShell();
+    const bar = screen.getByRole('banner');
+    expect(await within(bar).findByText('Smile Clinic')).toBeInTheDocument();
+    expect(organizationsApi.fetchLogo).toHaveBeenCalledWith('org1');
+    await switchLanguage('ar');
+    expect(await within(bar).findByText('عيادة الابتسامة')).toBeInTheDocument();
+  });
+
+  it('shows the uploaded logo, named after the organisation', async () => {
+    vi.mocked(organizationsApi.fetchLogo).mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    renderShell();
+    const logo = await within(screen.getByRole('banner')).findByRole('img', { name: 'Smile Clinic' });
+    expect(logo).toHaveAttribute('src', 'blob:logo');
+  });
+
+  it('counts the alerts on the bell and lists each with a link to its source', async () => {
+    vi.mocked(alertsApi.list).mockResolvedValue({
+      count: 2,
+      items: [
+        alert({ severity: 'warning', params: { ...sara, minutes: 25, appointment_id: 'a1' } }),
+        alert({ kind: 'follow_up_due', title_key: 'alerts.follow_up_due', params: { name: 'Omar Hasan', name_ar: null, date: '2026-10-05', encounter_id: 'e9' }, link: '/encounters/e9' }),
+      ],
+    });
+    renderShell();
+    const bell = await screen.findByRole('button', { name: 'Alerts: 2' });
+    expect(within(bell).getByText('2')).toBeInTheDocument();
+
+    await userEvent.click(bell);
+    const panel = await screen.findByRole('dialog', { name: 'Alerts' });
+    const waiting = within(panel).getByRole('link', { name: /Sara Ali is waiting — 25 min/ });
+    expect(waiting).toHaveAttribute('href', '/today');
+    expect(waiting).toHaveAttribute('data-severity', 'warning');
+    expect(within(panel).getByRole('link', { name: /Follow-up due for Omar Hasan on 5 Oct 2026/ })).toHaveAttribute('href', '/encounters/e9');
+
+    await userEvent.click(waiting);
+    expect(await screen.findByText('Today page')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Alerts' })).toBeNull();
+  });
+
+  it('says so when there is nothing to show, without a count', async () => {
+    renderShell();
+    const bell = await screen.findByRole('button', { name: 'Alerts: 0' });
+    expect(within(bell).queryByText('0')).toBeNull();
+    await userEvent.click(bell);
+    expect(await screen.findByText('No alerts right now')).toBeInTheDocument();
+  });
+
+  it('opens the waiting list over the visit and returns to the same scroll place', async () => {
+    renderShell('/encounters/e1', doctor);
+    const main = document.getElementById('app-main') as HTMLElement;
+    main.scrollTop = 640;
+
+    await userEvent.click(screen.getByRole('button', { name: 'Waiting list' }));
+    const sheet = await screen.findByRole('dialog', { name: "Today's waiting list" });
+    expect(sheet).toHaveAttribute('data-variant', 'sheet');
+    expect(within(sheet).getByTestId('today-board')).toHaveAttribute('data-layout', 'stacked');
+    expect(await within(sheet).findByText('Sara Ali')).toBeInTheDocument();
+    expect(appointmentsApi.today).toHaveBeenCalledWith({ date: localToday() });
+    // The visit is still there under the panel.
+    expect(screen.getByText('Visit ENC-1 notes')).toBeInTheDocument();
+
+    main.scrollTop = 0; // whatever moved the page while the panel was open
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: "Today's waiting list" })).toBeNull());
+    await waitFor(() => expect(main.scrollTop).toBe(640));
+    expect(screen.getByTestId('where')).toHaveTextContent('/encounters/e1');
+  });
+
+  it('hides the waiting-list button from users who cannot read appointments', () => {
+    renderShell('/dashboard', { ...owner, permissions: ['patients:read'] });
+    expect(screen.queryByRole('button', { name: 'Waiting list' })).toBeNull();
+  });
+
+  it('keeps profile, sign out and sign out of all devices in the user menu', async () => {
+    renderShell('/dashboard');
+    const sidebar = screen.getByRole('complementary');
+    expect(within(sidebar).queryByRole('button', { name: 'Logout' })).toBeNull();
+    expect(within(sidebar).queryByRole('button', { name: 'Sign out of all devices' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Account: Admin User' }));
+    const menu = await screen.findByRole('dialog', { name: 'Account: Admin User' });
+    expect(within(menu).getByText('Admin User')).toBeInTheDocument();
+    expect(within(menu).getByText('Owner')).toBeInTheDocument();
+
+    await userEvent.click(within(menu).getByRole('button', { name: 'My profile' }));
+    const profile = await screen.findByRole('dialog', { name: 'My profile' });
+    expect(within(profile).getByText('admin@clinic.com')).toBeInTheDocument();
+    await userEvent.click(within(profile).getByRole('button', { name: 'Close' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Account: Admin User' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Account: Admin User' })).getByRole('button', { name: 'Sign out of all devices' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Sign out of all devices' });
+    expect(confirm).toHaveTextContent('including this one');
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Sign out of all devices' }));
+    expect(await screen.findByText('login page')).toBeInTheDocument();
+    expect(authApi.logout).toHaveBeenCalledWith('r1', true);
+  });
+
+  it('signs out from the user menu', async () => {
+    renderShell('/dashboard');
+    await userEvent.click(screen.getByRole('button', { name: 'Account: Admin User' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Account: Admin User' })).getByRole('button', { name: 'Logout' }));
+    expect(await screen.findByText('login page')).toBeInTheDocument();
+    expect(authApi.logout).toHaveBeenCalledWith('r1', false);
+  });
+
+  it('carries the patient search, the time-format and language switches — and no light/dark control', async () => {
+    renderShell('/dashboard');
+    const bar = screen.getByRole('banner');
+    expect(within(bar).getByRole('combobox', { name: 'Find a patient' })).toBeInTheDocument();
+    expect(within(bar).getByRole('radiogroup', { name: 'Time format' })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: 'Language' })).toBeInTheDocument();
+    expect(within(bar).queryByRole('button', { name: /dark|light|theme/i })).toBeNull();
+    expect(within(bar).queryByRole('switch')).toBeNull();
+  });
+});

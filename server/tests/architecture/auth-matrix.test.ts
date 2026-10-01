@@ -26,6 +26,9 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/organizations' },
   { method: 'get', path: '/api/v1/organizations/:id' },
   { method: 'put', path: '/api/v1/organizations/:id' },
+  // 021 US17 (MVP v1.16 §5): the uploaded logo — Organization Write to upload, any signed-in member to read
+  { method: 'post', path: '/api/v1/organizations/:id/logo' },
+  { method: 'get', path: '/api/v1/organizations/:id/logo' },
   { method: 'post', path: '/api/v1/branches' },
   { method: 'get', path: '/api/v1/branches' },
   { method: 'get', path: '/api/v1/branches/:id' },
@@ -76,6 +79,8 @@ const CONTRACT: Route[] = [
   // 014 — MVP v1.6 §6 rule 9: self-service preferences (authentication only).
   { method: 'get', path: '/api/v1/users/me/preferences' },
   { method: 'patch', path: '/api/v1/users/me/preferences' },
+  // 021 US17 (MVP v1.16 §6 rule 12): the top bar's derived alerts (self-service)
+  { method: 'get', path: '/api/v1/users/me/alerts' },
   { method: 'post', path: '/api/v1/roles' },
   { method: 'get', path: '/api/v1/roles' },
   { method: 'get', path: '/api/v1/roles/:id' },
