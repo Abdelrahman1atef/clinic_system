@@ -292,8 +292,9 @@ not porcelain-fused-to-metal on an implant; a pontic or removable denture sits o
 bridges and implant prostheses). New kinds of work are recorded: removable partial and full dentures, healing
 abutments, locator and bar attachments, locator- and bar-retained overdentures, medicated root-canal dressing,
 incomplete root filling, apicoectomy. Failed work is recorded as conditions: crown margin leakage, filling defect
-(marginal, fracture, wear) per surface, parapulpal pin. Small states complete the picture: tooth prepared for a
-crown, closed gap, fresh extraction socket, open contact (mesial or distal). The chart warns about contradictions
+(marginal, fracture, wear) per surface; a filling can note a parapulpal pin. Small states complete the picture: a
+tooth prepared for a crown (recorded as work), a closed gap or a fresh extraction socket (on a missing tooth), an
+open contact (mesial or distal). The chart warns about contradictions
 (a filling or root canal on a missing tooth, a crown replacement where there is no crown) without blocking.
 
 **Why this priority**: work and its failures drive retreatment and, later, billing; free-text material cannot be
@@ -382,9 +383,9 @@ suggestion into the visit's findings and dismiss another, and read the summary i
 
 From an *Indices* menu the examiner chooses which rows to record: plaque per site (O'Leary, yes/no) with the
 plaque percentage; plaque index and gingival index 0–3 per surface (Silness–Löe, Löe–Silness); modified plaque and
-bleeding indices 0–3 on implants (Mombelli); the recession set — recession in mm, keratinised tissue width, gingival
-phenotype (thin, medium, thick), Miller class I–IV, Cairo recession type (worked out from the readings), CEJ
-visible yes/no, step defect yes/no. Each tooth may carry a short note. An implant's perio status is recorded
+bleeding indices 0–3 on implants (Mombelli); the recession set — recession (read from the gingival margin already
+recorded, never typed twice), keratinised tissue width, gingival phenotype (thin, medium, thick), Miller class I–IV,
+Cairo recession type (worked out from the readings), CEJ visible yes/no, step defect yes/no. Each tooth may carry a short note. An implant's perio status is recorded
 (healthy, mucositis, peri-implantitis, treated). Each exam has a type: initial, re-evaluation, maintenance or a
 custom label. The summary adds plaque %, mean plaque and gingival index, and the number of recession sites.
 
@@ -406,8 +407,8 @@ against a worked example, then hide the rows and check the values stay stored.
 
 ### User Story 10 - Periodontal entry fits the way each clinic probes (Priority: P2)
 
-Each user chooses a probing order: the current order (default), the University of Bern standard, a paper-chart
-order, or a custom order of the eight segments with a direction for each. Entry can be by site pairs (margin then
+Each user chooses a probing order: the current order (default), the University of Bern standard, a right-to-left
+order for both jaws, or a custom order of the eight segments with a direction for each. Entry can be by site pairs (margin then
 depth at each site) or in passes (all depths, then all margins). Clicking a row label fills that row for the
 tooth's side; a modifier clears it; dragging paints several sites. A new exam can copy chosen layers (skipped teeth
 and implants, mobility, furcation, depths, margins, bleeding, plaque) from the last completed exam while the layer is
@@ -756,17 +757,19 @@ calibration on two exams with known differences; record two microbiology samples
   depends on its kind: filling / inlay / onlay → amalgam, composite, glass ionomer, temporary (fillings) or lithium
   disilicate, gold, composite, zirconia, metal, metal-ceramic, temporary (inlay / onlay); crown, veneer, bridge
   units → lithium disilicate, gold, composite, zirconia, metal, metal-ceramic, telescopic, temporary (veneer: no
-  metal, metal-ceramic or telescopic); post → fibre, metal. Free-text material recorded before this feature MUST be
-  kept and shown.
+  metal, metal-ceramic or telescopic, nor gold); post → fibre, metal; removable dentures and overdentures → acrylic,
+  metal framework. Free-text material recorded before this feature MUST be kept and shown. (The full list per kind
+  is in MVP spec v1.16 §10 *Dental Materials*.)
 - **FR-039**: The system MUST offer only allowed combinations: on an implant, crown, bridge units and implant
   prostheses; on a missing tooth, pontic and removable denture; no restoration on a retained root other than
   extraction or a post-and-core plan.
 - **FR-040**: The system MUST support the new kinds of work: removable partial denture and removable full denture
   (covering several teeth, recorded once), healing abutment, locator attachment, bar attachment, locator-retained
   overdenture, bar-retained overdenture, medicated root-canal dressing, incomplete root filling and apicoectomy.
-- **FR-041**: The system MUST support the new condition types: crown margin leakage, filling defect (marginal,
-  fracture or wear, per surface), parapulpal pin, open contact (mesial or distal), and the new tooth states: prepared
-  for crown, closed gap, fresh extraction socket.
+- **FR-041**: The system MUST support the new condition types crown margin leakage, filling defect (marginal,
+  fracture or wear, per surface) and open contact (on the mesial or distal surface); a filling MUST be able to note a
+  parapulpal pin; crown preparation MUST be recordable as work (drawn as a prepared stump until a crown is recorded
+  on the tooth); a missing tooth MUST be able to carry *closed gap* or *fresh extraction socket*.
 - **FR-042**: Both chart styles MUST draw each new kind, condition and state, with a legend entry, and the whole-mouth
   summary MUST count them.
 - **FR-043**: The system MUST warn, without refusing, when work or a condition contradicts the tooth's state (a
@@ -815,9 +818,10 @@ calibration on two exams with known differences; record two microbiology samples
 - **FR-058**: A perio exam MUST be able to record, per site, plaque (yes / no) and, per surface, plaque index 0–3
   (Silness–Löe) and gingival index 0–3 (Löe–Silness); on implants, modified plaque index and modified bleeding index
   0–3 (Mombelli).
-- **FR-059**: A perio exam MUST be able to record a recession set per tooth side: recession in mm, keratinised tissue
-  width in mm, gingival phenotype (thin, medium, thick), Miller class I–IV, CEJ visible (yes / no) and step defect
-  (yes / no); the Cairo recession type (RT1–RT3) MUST be derived, not typed.
+- **FR-059**: A perio exam MUST be able to record a recession set: per tooth side (buccal, lingual) keratinised tissue
+  width in mm, Miller class I–IV, CEJ visible (yes / no) and step defect (yes / no); per tooth the gingival phenotype
+  (thin, medium, thick). Recession in mm MUST be read from the recorded gingival margin (recession-positive, 019) and
+  never typed twice; the Cairo recession type (RT1–RT3) MUST be derived, not typed.
 - **FR-060**: A perio exam MUST be able to record a short note per tooth and, per implant, a perio status (healthy,
   mucositis, peri-implantitis, treated).
 - **FR-061**: A perio exam MUST carry a type: initial, re-evaluation, maintenance or custom (with a label), shown in
@@ -830,7 +834,7 @@ calibration on two exams with known differences; record two microbiology samples
 #### Part B — Periodontal: entry
 
 - **FR-064**: Each user MUST be able to choose a probing order: the current order (default), the University of Bern
-  standard, a paper-chart order, or a custom order listing each of the eight segments once with a direction; the
+  standard, a right-to-left order for both jaws, or a custom order listing each of the eight segments once with a direction; the
   choice MUST be remembered per user (§6 rule 9).
 - **FR-065**: Each user MUST be able to choose pairwise entry (margin then depth at each site) or pass entry (all depths,
   then all margins).
@@ -948,10 +952,10 @@ calibration on two exams with known differences; record two microbiology samples
 ### Key Entities *(include if feature involves data)*
 
 - **Tooth condition (extended)**: gains a detail value per type, per-surface caries detail (ICDAS, radiographic
-  depth), secondary and under-crown flags, and the new types (crown margin leakage, filling defect, parapulpal pin,
-  open contact, peri-implant status values).
-- **Tooth record (extended)**: gains the new states (prepared for crown, closed gap, fresh extraction socket),
-  chart-recorded mobility with date and recorder, and orthodontic markers.
+  depth), secondary and under-crown flags, and the new types (crown margin leakage, filling defect, open contact,
+  peri-implant mucositis and peri-implantitis).
+- **Tooth record (extended)**: gains a detail for missing teeth (closed gap, fresh extraction socket), chart-recorded
+  mobility with date and recorder, and orthodontic markers.
 - **Tooth procedure (extended)**: gains a structured material (free text kept for older rows) and the new kinds
   (removable partial and full denture, healing abutment, locator and bar attachments and overdentures, medicated
   dressing, incomplete root filling, apicoectomy). A removable denture covers several teeth as one record.
