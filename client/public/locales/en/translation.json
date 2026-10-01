@@ -452,7 +452,8 @@
     "audit_logs": "Audit logs",
     "clinical_catalog": "Clinical catalogue",
     "perio_chart": "Periodontal chart",
-    "follow_ups": "Follow-ups"
+    "follow_ups": "Follow-ups",
+    "insurance_companies": "Insurance companies"
   },
   "actions": {
     "read": "Read",

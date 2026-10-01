@@ -101,7 +101,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 - [X] T011 Preference typing: extend `server/src/modules/user/user.constants.ts` (`PREFERENCE_VALUES` → typed
   descriptors) and `user.validator.ts:54` `validatePreferences` for enum, boolean, subset and the custom-order
   object; extend `client/src/preferences/store.ts` types and defaults (data-model *Preferences*) [R30].
-- [ ] T012 Migration `hub_cycle` [data-model Migration 1]: in `server/prisma/schema.prisma` add
+- [X] T012 Migration `hub_cycle` [data-model Migration 1]: in `server/prisma/schema.prisma` add
   `Organization.voice_dictation_enabled Boolean @default(false)`, `Appointment.rebooked_from String? @db.Uuid`
   (self-relation, index `(rebooked_from)`), index `encounters(appointment_id)` if absent, enum `FindingLaterality`
   "left, right, bilateral, unspecified" and `Diagnosis.laterality`, model `FindingSuggestionDismissal`

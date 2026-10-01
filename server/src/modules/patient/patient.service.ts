@@ -29,8 +29,14 @@ const toDb = (data: Record<string, unknown>) => {
 };
 
 /** API shape: spec blood-type literals, the no-show flag, and never the matching-only `phone_normalized`
- * (013 B008-1 — it must not reach responses or audit diffs). */
-export const serialize = <T extends PatientRecord>({ phone_normalized: _matchingOnly, ...patient }: T) => ({
+ * (013 B008-1 — it must not reach responses or audit diffs), nor its 021 siblings for the secondary and
+ * WhatsApp numbers (MVP v1.16 §7 rule 14). */
+export const serialize = <T extends PatientRecord>({
+  phone_normalized: _matchingOnly,
+  phone_secondary_normalized: _secondaryMatchingOnly,
+  whatsapp_normalized: _whatsappMatchingOnly,
+  ...patient
+}: T) => ({
   ...patient,
   blood_type: patient.blood_type ? BLOOD_TYPE_TO_LITERAL[patient.blood_type as $Enums.BloodType] : patient.blood_type,
   no_show_flag: typeof patient.no_show_count === 'number' && patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD,

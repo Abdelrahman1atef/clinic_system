@@ -79,6 +79,10 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('perio_chart', 'reopen',                    true,  true,  false,      false,     false,     false),
   row('clinical_catalog', 'read',                true,  true,  true,       true,      false,     false),
   row('clinical_catalog', 'write',                true,  true,  false,      false,     false,     false),
+  // 021 (MVP v1.16 §20, §7 rule 13): the companies named on patient coverage — read by every role, maintained by
+  // Owner, Admin and Accountant; existing organisations get these grants from the hub_cycle migration's data step
+  row('insurance_companies', 'read',              true,  true,  true,       true,      true,      true),
+  row('insurance_companies', 'write',             true,  true,  false,      false,     false,     true),
   row('treatment_plans', 'read',                  true,  true,  true,       true,      'summary', true),
   row('treatment_plans', 'write',                 true,  true,  true,       false,     false,     false),
   row('services', 'read',                         true,  true,  true,       true,      true,      true),

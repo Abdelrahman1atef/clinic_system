@@ -452,7 +452,8 @@
     "audit_logs": "سجل التدقيق",
     "clinical_catalog": "الفهرس السريري",
     "perio_chart": "مخطط دواعم السن",
-    "follow_ups": "المتابعات"
+    "follow_ups": "المتابعات",
+    "insurance_companies": "شركات التأمين"
   },
   "actions": {
     "read": "قراءة",
