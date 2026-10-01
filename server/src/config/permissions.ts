@@ -66,6 +66,11 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('encounters', 'update',                     true,  true,  'own',      false,     false,     false),
   // 017 (MVP v1.10 §20 note d): symptoms/signs by assistants — `all` reads as "in-progress visits of the user's branch"
   row('encounters', 'record_findings',            true,  true,  'own',      true,      false,     false),
+  // 020 (MVP v1.15 §9 rule 18): vital signs and body measures — the receptionist on the appointment only (no
+  // `encounters:read`); the assistant's `all` reads as "in-progress visits of the user's branch", as for findings
+  row('encounters', 'record_intake',              true,  true,  'own',      true,      true,      false),
+  // 020 (MVP v1.15 §9 rule 19): the follow-up list — gives no access to encounters
+  row('follow_ups', 'read',                       true,  true,  'own',      false,     true,      false),
   row('dental_chart', 'read',                     true,  true,  true,       true,      false,     false),
   row('dental_chart', 'write',                    true,  true,  true,       false,     false,     false),
   // 019 (MVP v1.12 §20): periodontal charting — assistants record, only Owner/Admin reopen a completed exam

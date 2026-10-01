@@ -17,9 +17,16 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 **phase order of this file** (Part F phases sit right after US4; US21 sits after US12), not the ID order.
 
 **Constraints**:
-- **020 first**: 020 (front-desk intake) must be implemented and merged into this branch before T001 completes;
-  tasks that read the intake or the follow-up list use 020's names (R2). If a 020 name differs from this file, use
-  020's and note it in the task.
+- **020 is in** (2026-10-01): 020 (front-desk intake, MVP v1.15) is implemented, merged into `master` (`66dc8a6`)
+  and merged into this branch (`426a50e`). Tasks that read the intake or the follow-up list use 020's names, listed
+  under T002 (R2).
+- **MVP §9 rule numbers**: v1.15 holds §9 rules 17–19 (intake, who records it, the follow-up list). The v1.16
+  additions to §9 are rules **20–24** (follow-up after completion 20, next steps 21, chart-derived suggestions 22,
+  visit category 23, close the case 24). §8 and §10 rule numbers are unchanged.
+- **Migration order**: 020's `20261001113728_visit_intake` is already recorded. Every 021 migration is created
+  after it, so the history stays in order.
+- **Already done** (2026-10-01, first batch): T003–T011 and T013–T017. T012 was held back until 020's migration
+  existed and is now free to run.
 - Run one server Jest run at a time (`npx jest --runInBand --forceExit`); stop the API dev server before
   `prisma generate`. Tests that create patients through `POST /patients` send `gender` and `date_of_birth`.
 - Every UI string in `client/public/locales/{en,ar}`, every API message in `server/src/config/locales/{en,ar}`.
@@ -38,12 +45,31 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline: 020 is still spec-only today — it must be clarified, planned, tasked and implemented first
-  (owner action, R2). Confirm 020 is implemented and merged into `021-clinical-depth-patient-hub` (intake model and
-  follow-up list present); Postgres and Redis up; server and client suites, lint and build green; record
-  `role_permissions` count per organisation in the scratchpad.
-- [ ] T002 [P] Note in the scratchpad the 020 names used by 021 (intake model/route, follow-up list service and
-  permission) and update R2-dependent task wording below if they differ.
+- [ ] T001 Baseline: 020 is implemented and merged into this branch (see *Constraints*; the `VisitIntake` model and
+  the follow-up list are present). Still to do here: apply the recorded migrations to this lane's databases
+  (`npm run prisma:deploy`, `prisma generate`); confirm Postgres and Redis are up and the server and client suites,
+  lint and build are green after the merge; record the `role_permissions` count per organisation in the scratchpad.
+- [X] T002 [P] The 020 names used by 021 (from 020's research R11 and its code on `master`):
+
+  | What | Name |
+  |---|---|
+  | Model / table | `VisitIntake` / `visit_intakes`; enum `GlucoseTiming`; back-relations `Appointment.intake`, `Encounter.intake` |
+  | Permissions | `encounters:record_intake`, `follow_ups:read` |
+  | Intake lookups (no access check; the caller checks) | `forAppointment(appointmentId)`, `forEncounter({ id, appointment_id })`, `latestForPatient(patientId)` in `server/src/modules/intake/intake.service.ts`; each returns the serialized intake with `bmi`, or `null` |
+  | Intake routes | `GET/PUT /api/v1/appointments/:appointmentId/intake`, `GET/PUT /api/v1/encounters/:encounterId/intake` |
+  | Follow-up sources | `registerFollowUpSource({ kind, load(query, actor, scope) })`, `FollowUpRow`, `FollowUpSource`, `FollowUpSourceQuery { provider_id?, older, today }` in `server/src/modules/follow-up/follow-up.sources.ts` |
+  | Follow-up route | `GET /api/v1/follow-ups` (`provider_id`, `not_booked`, `older`, `skip`, `take`) |
+  | Shared rules | `INTAKE_FIELDS`, `bmi`, `isEmptyIntake` in `server/src/shared/intake.ts`, mirrored in `client/src/components/intake/intake.ts` |
+  | Audit | entity type `visit_intake`; registry field `selfAudited` |
+  | Client | `intakeApi` (`client/src/api/intake.ts`), `followUpsApi` (`client/src/api/follow-ups.ts`), `IntakeDialog`, `IntakeValues`, `AppointmentIntakeSection`, `EncounterIntakeCard`, `summaryLine(intake, t)` in `client/src/components/intake/`; page `FollowUps` at `/follow-ups` |
+
+  Differences from what this file assumed:
+  - 020 registers **no** summary source (the summary registry is 021's, T013). The `intake` source of T026 is
+    written in 021, in `server/src/modules/intake/intake.summary.ts`, and calls `latestForPatient`.
+  - 020 has **no batch helper** for many appointments. T051's `has_intake` flag adds
+    `appointmentIdsWithIntake(appointmentIds)` to the intake repository and service.
+  - The visit page already shows the intake in the *Complaint* step (`EncounterIntakeCard`). US4's strip shows the
+    same record through `intakeApi.getForEncounter`; it does not add a second editor.
 
 ---
 
@@ -51,28 +77,28 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T003 [P] Kit tests `client/src/test/ui/Tabs.test.tsx`: roles `tablist/tab/tabpanel`, roving tabindex, ←/→
+- [X] T003 [P] Kit tests `client/src/test/ui/Tabs.test.tsx`: roles `tablist/tab/tabpanel`, roving tabindex, ←/→
   mirrored under `dir="rtl"`, Home/End, `aria-controls`, count badge, disabled tab skipped.
-- [ ] T004 [P] Kit tests `client/src/test/ui/Popover.test.tsx`: anchored open, Escape and outside click close, opens
+- [X] T004 [P] Kit tests `client/src/test/ui/Popover.test.tsx`: anchored open, Escape and outside click close, opens
   in the top layer above an open `Modal` (`topLayer.ts`), logical placement in RTL.
-- [ ] T005 [P] Kit test `client/src/test/ui/Modal.sheet.test.tsx`: `variant="sheet"` end-aligned, full height,
+- [X] T005 [P] Kit test `client/src/test/ui/Modal.sheet.test.tsx`: `variant="sheet"` end-aligned, full height,
   focus returns to the opener.
-- [ ] T006 [P] Preference typing tests `server/tests/modules/user-preferences-021.test.ts`: accepts and rejects per
+- [X] T006 [P] Preference typing tests `server/tests/modules/user-preferences-021.test.ts`: accepts and rejects per
   data-model *Preferences* — `perio_probing_order` "standard | bern | right_to_left | custom",
   `perio_probing_custom` "8 entries, each segment once, direction md|dm", `perio_entry_mode` "passes | pairs",
   `perio_indices` "subset of plaque, pi_gi, implant_indices, recession", `perio_graph_mirror`/`hide_wisdom_teeth`/
   `voice_dictation` booleans, `chart_layers` "subset of pulp, bone, ortho", `chart_summary_grouping`
   "jaw | quadrant | sextant".
-- [ ] T007 [P] Registry tests `server/tests/hub/registries.test.ts`: summary and tooth-history registries skip
+- [X] T007 [P] Registry tests `server/tests/hub/registries.test.ts`: summary and tooth-history registries skip
   sources without the caller's grant, run sources in parallel, and turn a throwing source into `null` + log.
 
 ### Implementation
 
-- [ ] T008 [P] `client/src/components/ui/Tabs.tsx` + export in `index.ts` + gallery entry in
+- [X] T008 [P] `client/src/components/ui/Tabs.tsx` + export in `index.ts` + gallery entry in
   `client/src/pages/dev/Gallery.tsx` [R3, ui §1].
-- [ ] T009 [P] `client/src/components/ui/Popover.tsx` (top-layer aware via `topLayer.ts`) + index + gallery [R17].
-- [ ] T010 [P] `Modal` `variant="sheet"` in `client/src/components/ui/Modal.tsx` + gallery [ui §3].
-- [ ] T011 Preference typing: extend `server/src/modules/user/user.constants.ts` (`PREFERENCE_VALUES` → typed
+- [X] T009 [P] `client/src/components/ui/Popover.tsx` (top-layer aware via `topLayer.ts`) + index + gallery [R17].
+- [X] T010 [P] `Modal` `variant="sheet"` in `client/src/components/ui/Modal.tsx` + gallery [ui §3].
+- [X] T011 Preference typing: extend `server/src/modules/user/user.constants.ts` (`PREFERENCE_VALUES` → typed
   descriptors) and `user.validator.ts:54` `validatePreferences` for enum, boolean, subset and the custom-order
   object; extend `client/src/preferences/store.ts` types and defaults (data-model *Preferences*) [R30].
 - [ ] T012 Migration `hub_cycle` [data-model Migration 1]: in `server/prisma/schema.prisma` add
@@ -92,18 +118,18 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   visit_category, started_at)`; permission data step `insurance_companies:read` (all system roles) and `:write`
   (Owner, Admin, Accountant) + grant test `server/tests/migrations/hub-cycle-grants.test.ts`; run
   `npm run prisma:migrate -- --name hub_cycle`; append the CHECK "laterality IS NULL OR cardinality(tooth_numbers) = 0".
-- [ ] T013 Registries: `server/src/modules/patient/patient.summary.ts` (`registerSummarySource({ key, permission?,
+- [X] T013 Registries: `server/src/modules/patient/patient.summary.ts` (`registerSummarySource({ key, permission?,
   load })`, `buildSummary(patientId, orgId, viewer)`) and `patient.tooth-history.ts` (`registerToothHistorySource`,
   `buildToothHistory`) mirroring `registerTimelineSource` (`patient.timeline.ts:26-37`) [R4, R6].
-- [ ] T014 Clinical hooks: add `registerFindingSuggestionSource` and `registerToothReadingSource` to
+- [X] T014 Clinical hooks: add `registerFindingSuggestionSource` and `registerToothReadingSource` to
   `server/src/shared/clinical-hooks.ts` with typed contexts [R12, R15].
-- [ ] T015 [P] Dashboard switch scaffold: `client/src/pages/Dashboard.tsx` gets a permission switch: users with appointments:read get
+- [X] T015 [P] Dashboard switch scaffold: `client/src/pages/Dashboard.tsx` gets a permission switch: users with appointments:read get
   `ClinicDashboard` (an empty shell rendering the existing page until T173 fills it), others the existing page;
   test `client/src/test/pages/Dashboard.switch.test.tsx` [R37].
-- [ ] T016 [P] Tokens in `client/src/styles/tokens.css`: material colours (`--color-material-amalgam` …
+- [X] T016 [P] Tokens in `client/src/styles/tokens.css`: material colours (`--color-material-amalgam` …
   `-metal-framework`), heatmap scale (5 steps), compare classes (improved/stable/worse), research chart colours;
   extend `client/src/test/tokens.test.ts` allow-list [R16].
-- [ ] T017 [P] Locale scaffolding: empty namespaces of ui §10 in `client/public/locales/{en,ar}/translation.json` and
+- [X] T017 [P] Locale scaffolding: empty namespaces of ui §10 in `client/public/locales/{en,ar}/translation.json` and
   server keys file sections in `server/src/config/locales/{en,ar}/translation.json`.
 
 **Checkpoint**: kit, preferences, registries and migration 1 in place; suites green.
@@ -134,8 +160,10 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 - [ ] T022 [US1] Summary sources: `appointments` (appointment module, own scope), `recent_encounters` +
   `open_findings` (encounter module `encounter.summary.ts`), `conditions_by_type` (dental `dental.summary.ts`),
   `perio` (perio `perio.summary.ts`, last two completed exams; assessment added in US11), `active_plans`
-  (treatment-plan), `recent_documents` (document, privacy §16 r8), `intake` (020's module); register each at module
-  load [R4, contracts summary].
+  (treatment-plan), `recent_documents` (document, privacy §16 r8), `intake` (new file
+  `server/src/modules/intake/intake.summary.ts` calling 020's `latestForPatient`; shown only to viewers who may read
+  an intake: `encounters:record_intake` or `encounters:read`, as MVP §9 rule 18); register each at module load
+  [R4, contracts summary].
 - [ ] T023 [US1] Route `GET /patients/:id/summary` in `patient.routes.ts` (patients:read) + controller/service; add
   to auth matrix and §20 replay.
 - [ ] T024 [US1] Timeline cursor: `TimelineSource.load(patientId, orgId, viewer, { before, limit })` in
@@ -232,8 +260,9 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   (`encounter.service.ts:157-170`); `appointment_type` in `validateCreateEncounter`; warnings in the response [R8].
 - [ ] T050 [US3] `rebooked_from` in `APPOINTMENT_CREATE_FIELDS` (`appointment.constants.ts:27`) + validator +
   service check [R9].
-- [ ] T051 [US3] `GET /appointments/today` route/controller/service (reuse calendar queries; intake flag through
-  020's read helper) + auth matrix/§20 replay [R10].
+- [ ] T051 [US3] `GET /appointments/today` route/controller/service (reuse calendar queries; the `has_intake` flag
+  through a new batch lookup `appointmentIdsWithIntake(appointmentIds)` added to 020's intake repository and
+  service — one query for the whole board) + auth matrix/§20 replay [R10].
 - [ ] T052 [US3] Client API `appointments.today()`, `rebook` booking request fields (`serviceId`, `duration`,
   `rebookedFrom`, `notes`) in `pages/Appointments.tsx` `BookingRequest` (`:24`) and the booking dialog.
 - [ ] T053 [US3] `client/src/pages/Today.tsx` + `components/appointments/{TodayBoard,TodayCard}.tsx` (ui §4); route
@@ -247,7 +276,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 ## Phase 6: US4 — The visit page and clinical pages keep the patient in view (P1)
 
 **Goal**: patient strip, perio card, summary rows, follow-up after completion, next steps, back links
-[FR-026–FR-032, §9 r16–r18]. **Independent test**: quickstart walk 4.
+[FR-026–FR-032, §9 r16, r20–r21]. **Independent test**: quickstart walk 4.
 
 ### Tests (write first)
 
@@ -343,7 +372,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ## Phase 6c: US20 — New consultation or follow-up (P1, Part F)
 
-**Goal** [FR-122–FR-127, §8 r20, §9 r20–r21, R35]. **Independent test**: quickstart walk 20.
+**Goal** [FR-122–FR-127, §8 r20, §9 r23–r24, R35]. **Independent test**: quickstart walk 20.
 
 ### Tests (write first)
 
@@ -524,7 +553,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ## Phase 10: US8 — Chart productivity and explanation (P2)
 
-**Goal** [FR-049–FR-057, §9 r19, §10 r20–r22]. **Independent test**: quickstart walk 8.
+**Goal** [FR-049–FR-057, §9 r22, §10 r20–r22]. **Independent test**: quickstart walk 8.
 
 ### Tests (write first)
 
@@ -650,7 +679,8 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 - [ ] T110 [US11] Assessment repository/service in the perio module; creation in `completeExam` (`perio.service.ts:303`),
   reset in `reopenExam` (`:313`); routes `GET`/`PUT /perio-exams/:id/assessment` (auth matrix/§20 replay); the perio
   summary source adds the assessment.
-- [ ] T111 [US11] Recall rows: register a `recall` source in 020's follow-up list service (confirmed assessments with
+- [ ] T111 [US11] Recall rows: register a `recall` source with 020's `registerFollowUpSource`
+  (`server/src/modules/follow-up/follow-up.sources.ts`; rows are `FollowUpRow` with `kind: 'recall'`) (confirmed assessments with
   `next_recall_date`, no later completed exam) [R2]; test in `server/tests/perio-depth/recall-follow-up.test.ts`;
   also register the `recall_due` alert source of US17 (R32) with its test.
 - [ ] T112 [US11] `PerioAssessmentCard.tsx`, *Add to findings* (visit picker), header perio chip shows stage/grade +

@@ -420,7 +420,8 @@
     "administration": "Administration",
     "visits": "Visits",
     "treatment_plans": "Treatment plans",
-    "clinical_catalog": "Clinical catalogue"
+    "clinical_catalog": "Clinical catalogue",
+    "follow_ups": "Follow-ups"
   },
   "gallery": {
     "title": "Component gallery",
@@ -450,7 +451,8 @@
     "reports": "Reports",
     "audit_logs": "Audit logs",
     "clinical_catalog": "Clinical catalogue",
-    "perio_chart": "Periodontal chart"
+    "perio_chart": "Periodontal chart",
+    "follow_ups": "Follow-ups"
   },
   "actions": {
     "read": "Read",
@@ -462,7 +464,8 @@
     "upload": "Upload",
     "send": "Send",
     "record_findings": "Record findings",
-    "reopen": "Reopen"
+    "reopen": "Reopen",
+    "record_intake": "Record intake"
   },
   "audit": {
     "title": "Audit log",
@@ -497,7 +500,8 @@
       "branch": "Branch",
       "user": "User",
       "role": "Role",
-      "patient": "Patient"
+      "patient": "Patient",
+      "visit_intake": "Visit intake"
     },
     "description": "Description",
     "entity_history": "History",
@@ -1174,7 +1178,14 @@
         "deciduous": "Primary",
         "mixed": "Mixed"
       }
-    }
+    },
+    "detail": {},
+    "material": {},
+    "kind": {},
+    "missingDetail": {},
+    "ortho": {},
+    "presets": {},
+    "summaryText": {}
   },
   "timeline": {
     "encounter": "Visit {{number}}",
@@ -1600,6 +1611,117 @@
       "l": "L",
       "m": "M",
       "d": "D"
+    },
+    "indices": {},
+    "recession": {},
+    "order": {},
+    "copy": {},
+    "dictation": {},
+    "assessment": {},
+    "recall": {},
+    "history": {},
+    "micro": {},
+    "research": {}
+  },
+  "hub": {},
+  "today": {},
+  "toothHistory": {},
+  "visit": {
+    "strip": {},
+    "nextSteps": {}
+  },
+  "suggestions": {},
+  "reports": {},
+  "exchange": {},
+  "topbar": {},
+  "alerts": {},
+  "previsit": {},
+  "coverage": {},
+  "insuranceCompanies": {},
+  "visitCategory": {},
+  "search": {},
+  "countries": {},
+  "intake": {
+    "title": "Intake",
+    "record": "Record intake",
+    "edit": "Edit intake",
+    "none": "No intake recorded",
+    "not_recorded": "Not recorded",
+    "empty": "Enter at least one value or a note",
+    "saved": "Intake saved",
+    "patient_file": "Patient file (allergies, chronic conditions, medications)",
+    "recorded_by": "Recorded by {{name}}, {{time}}",
+    "updated_by": "Updated by {{name}}, {{time}}",
+    "bmi": "Body-mass index",
+    "bmi_missing": "Not enough data",
+    "range_hint": "{{min}}–{{max}} {{unit}}",
+    "out_of_range": "{{field}} must be between {{min}} and {{max}}",
+    "diastolic_below_systolic": "Diastolic must be lower than systolic",
+    "fields": {
+      "blood_pressure": "Blood pressure",
+      "systolic": "Systolic",
+      "diastolic": "Diastolic",
+      "pulse": "Pulse",
+      "respiratory_rate": "Respiratory rate",
+      "temperature": "Temperature",
+      "oxygen_saturation": "Oxygen saturation",
+      "blood_glucose": "Blood sugar",
+      "weight": "Weight",
+      "height": "Height",
+      "notes": "Note"
+    },
+    "units": {
+      "mmhg": "mmHg",
+      "bpm": "bpm",
+      "breaths": "breaths/min",
+      "celsius": "°C",
+      "percent": "%",
+      "mgdl": "mg/dL",
+      "kg": "kg",
+      "cm": "cm"
+    },
+    "glucose_timing": {
+      "fasting": "Fasting",
+      "random": "Random",
+      "label": "Blood sugar timing"
+    },
+    "short": {
+      "bp": "BP",
+      "pulse": "Pulse",
+      "rr": "RR",
+      "temp": "Temp",
+      "spo2": "SpO₂",
+      "glucose": "Glucose",
+      "weight": "Weight",
+      "height": "Height",
+      "bmi": "BMI"
+    },
+    "load_failed": "The intake could not be loaded"
+  },
+  "follow_ups": {
+    "title": "Follow-ups",
+    "description": "Completed visits whose follow-up was requested, ready to book.",
+    "empty": "No follow-ups to book",
+    "load_failed": "The follow-up list could not be loaded",
+    "retry": "Retry",
+    "book": "Book follow-up",
+    "booked": "Booked",
+    "booked_on": "On {{date}}",
+    "not_booked": "Not booked",
+    "overdue": "Overdue",
+    "no_date": "No date",
+    "filters": {
+      "provider": "Provider",
+      "all_providers": "All providers",
+      "not_booked": "Not booked",
+      "older": "Older"
+    },
+    "columns": {
+      "patient": "Patient",
+      "provider": "Provider",
+      "date": "Follow-up date",
+      "note": "Note",
+      "booking": "Booking"
     }
   }
 }

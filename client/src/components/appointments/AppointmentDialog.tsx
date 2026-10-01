@@ -10,6 +10,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, Textarea } from '../ui';
 import { STATUS_VARIANT } from './CalendarGrid';
+import { AppointmentIntakeSection } from '../intake/AppointmentIntakeSection';
 
 const PATIENT_ALERTS = [
   { key: 'patient_profile.alert_allergies', field: 'allergies' },
@@ -233,6 +234,9 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
           {a.chief_complaint && <DetailRow label={t('appointments.chief_complaint')} value={a.chief_complaint} full />}
           {a.cancellation_reason && <DetailRow label={t('appointments.cancellation_reason')} value={a.cancellation_reason} full />}
         </DetailCard>
+
+        {/* 020 (MVP v1.15 §9 rule 18): the intake the appointment carries — the front desk's only way to it. */}
+        <AppointmentIntakeSection appointment={a} />
 
         {mode === 'view' && actions}
 

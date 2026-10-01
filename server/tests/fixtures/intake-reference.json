@@ -1,0 +1,49 @@
+{
+  "fields": {
+    "systolic": { "min": 50, "max": 260, "decimals": 0, "unit": "mmhg" },
+    "diastolic": { "min": 30, "max": 160, "decimals": 0, "unit": "mmhg" },
+    "pulse": { "min": 20, "max": 250, "decimals": 0, "unit": "bpm" },
+    "respiratory_rate": { "min": 4, "max": 80, "decimals": 0, "unit": "breaths" },
+    "temperature": { "min": 30, "max": 45, "decimals": 1, "unit": "celsius" },
+    "oxygen_saturation": { "min": 50, "max": 100, "decimals": 0, "unit": "percent" },
+    "blood_glucose": { "min": 20, "max": 800, "decimals": 0, "unit": "mgdl" },
+    "weight": { "min": 0.5, "max": 500, "decimals": 2, "unit": "kg" },
+    "height": { "min": 20, "max": 260, "decimals": 1, "unit": "cm" }
+  },
+  "values": {
+    "systolic": { "valid": [50, 120, 260], "below": 49, "above": 261, "too_many_decimals": 120.5 },
+    "diastolic": { "valid": [30, 80, 160], "below": 29, "above": 161, "too_many_decimals": 80.5 },
+    "pulse": { "valid": [20, 72, 250], "below": 19, "above": 900, "too_many_decimals": 72.5 },
+    "respiratory_rate": { "valid": [4, 16, 80], "below": 3, "above": 81, "too_many_decimals": 16.5 },
+    "temperature": { "valid": [30, 36.8, 45], "below": 29.9, "above": 45.1, "too_many_decimals": 36.85 },
+    "oxygen_saturation": { "valid": [50, 98, 100], "below": 49, "above": 101, "too_many_decimals": 98.5 },
+    "blood_glucose": { "valid": [20, 110, 800], "below": 19, "above": 801, "too_many_decimals": 110.5 },
+    "weight": { "valid": [0.5, 74.5, 74.55, 500], "below": 0.49, "above": 500.01, "too_many_decimals": 74.555 },
+    "height": { "valid": [20, 172, 172.5, 260], "below": 19.9, "above": 260.1, "too_many_decimals": 172.55 }
+  },
+  "not_numbers": [null, "120", true, "abc"],
+  "bmi": [
+    { "weight": 74.5, "height": 172, "bmi": 25.2 },
+    { "weight": 70, "height": 175, "bmi": 22.9 },
+    { "weight": 60, "height": 160, "bmi": 23.4 },
+    { "weight": 100, "height": 200, "bmi": 25 },
+    { "weight": 3.2, "height": 50, "bmi": 12.8 },
+    { "weight": 68.45, "height": 165.5, "bmi": 25 },
+    { "weight": 74.5, "height": null, "bmi": null },
+    { "weight": null, "height": 172, "bmi": null },
+    { "weight": null, "height": null, "bmi": null },
+    { "weight": 600, "height": 172, "bmi": null },
+    { "weight": 74.5, "height": 0, "bmi": null }
+  ],
+  "empty": [
+    { "values": {}, "empty": true },
+    { "values": { "systolic": null, "diastolic": null, "notes": null }, "empty": true },
+    { "values": { "notes": "" }, "empty": true },
+    { "values": { "notes": "   " }, "empty": true },
+    { "values": { "glucose_timing": "fasting" }, "empty": true },
+    { "values": { "pulse": 72 }, "empty": false },
+    { "values": { "notes": "Patient felt dizzy" }, "empty": false },
+    { "values": { "weight": 0.5, "notes": null }, "empty": false },
+    { "values": { "systolic": 120, "diastolic": 80, "pulse": 72, "respiratory_rate": 16, "temperature": 36.8, "oxygen_saturation": 98, "blood_glucose": 110, "weight": 74.5, "height": 172, "notes": "ok" }, "empty": false }
+  ]
+}

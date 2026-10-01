@@ -73,9 +73,22 @@ describe('tokens.css defines the full token set', () => {
   const expectedRadii = ['sm', 'md', 'lg', 'xl', 'pill', 'full'].map((r) => `radius-${r}`);
   const expectedShadows = ['xs', 'sm', 'md', 'lg', 'xl', 'primary'].map((s) => `shadow-${s}`);
   const expectedMisc = ['font-sans', 'font-display', 'font-data', 'container-content', 'container-filter', 'ease-ds', 'duration-fast', 'duration-base'];
+  // 021 research R16: one colour per DentalMaterial (data-model A.2), the periodontal heatmap scale, the
+  // comparison classes and the research chart series.
+  const MATERIALS = [
+    'amalgam', 'composite', 'glass-ionomer', 'temporary', 'lithium-disilicate', 'gold', 'zirconia', 'metal', 'metal-ceramic',
+    'telescopic', 'fibre', 'acrylic', 'metal-framework',
+  ];
+  const expectedClinical = [
+    ...MATERIALS.map((m) => `material-${m}`),
+    ...[1, 2, 3, 4, 5].map((step) => `heatmap-${step}`),
+    ...['improved', 'stable', 'worse'].map((c) => `compare-${c}`),
+    ...[1, 2, 3].map((series) => `research-${series}`),
+  ].map((c) => `color-${c}`);
 
   it.each([
     ['colours', expectedColours],
+    ['clinical chart colours (021)', expectedClinical],
     ['text scale', expectedText],
     ['spacing', expectedSpacing],
     ['radii', expectedRadii],
@@ -83,5 +96,17 @@ describe('tokens.css defines the full token set', () => {
     ['fonts, layout, motion', expectedMisc],
   ])('defines every %s token', (_group, names) => {
     expect(names.filter((n) => !defined.has(n))).toEqual([]);
+  });
+
+  it('keeps the heatmap scale one hue running light to dark', () => {
+    const value = (name: string) => css.match(new RegExp(`--${name}\\s*:\\s*(#[0-9a-fA-F]{6})`))?.[1] ?? '';
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const steps = [1, 2, 3, 4, 5].map((s) => luminance(value(`color-heatmap-${s}`)));
+    expect(steps.every((l) => !Number.isNaN(l))).toBe(true);
+    expect(steps).toEqual([...steps].sort((a, b) => b - a));
+    expect(new Set(steps).size).toBe(5);
   });
 });

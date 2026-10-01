@@ -142,3 +142,92 @@ export const runEncounterCancelled = async (ctx: EncounterCancelledContext): Pro
     }
   }
 };
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * 021 read seams. Unlike the hooks above these return data: a module asks, the modules that own the data answer,
+ * and neither imports the other. A failing source is logged and contributes nothing.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+/** 021 research R12 (MVP v1.16 §9 rule 22): the visit whose chart is searched for suggestions. */
+export interface FindingSuggestionContext {
+  organization_id: string;
+  encounter: Pick<EncounterContext, 'id' | 'patient_id' | 'branch_id' | 'status'>;
+}
+
+/** One chart-derived suggestion: a rule of `shared/finding-rules.ts` matched on a tooth, naming a catalogue code. */
+export interface FindingSuggestion {
+  rule_key: string;
+  tooth_number: number;
+  /** Catalogue code (e.g. `K02.52`); the encounter module resolves it to the organisation's active item. */
+  code: string;
+}
+
+export type FindingSuggestionSource = (ctx: FindingSuggestionContext) => Promise<FindingSuggestion[]>;
+
+const suggestionSources: FindingSuggestionSource[] = [];
+
+/** Dental registers here (the encounter module cannot import it). */
+export const registerFindingSuggestionSource = (source: FindingSuggestionSource): void => {
+  suggestionSources.push(source);
+};
+
+/** Every source's suggestions, in registration order, one per (rule key, tooth). */
+export const runFindingSuggestionSources = async (ctx: FindingSuggestionContext): Promise<FindingSuggestion[]> => {
+  const batches = await Promise.all(
+    suggestionSources.map(async (source) => {
+      try {
+        return await source(ctx);
+      } catch (error) {
+        logger.error('clinical-hook:findingSuggestionSource failed', { encounter_id: ctx.encounter.id, error });
+        return [];
+      }
+    })
+  );
+  const seen = new Set<string>();
+  return batches.flat().filter((s) => {
+    const id = `${s.rule_key}|${s.tooth_number}`;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+};
+
+/** 021 research R15: the patient whose per-tooth readings are wanted. */
+export interface ToothReadingContext {
+  organization_id: string;
+  patient_id: string;
+}
+
+/** A measurement of one tooth held outside the dental chart (today: mobility of the last completed perio exam). */
+export interface ToothReading {
+  tooth_number: number;
+  mobility: number | null;
+  /** When it was measured — the chart keeps whichever of its own value and this one is newer. */
+  at: Date;
+  source: 'perio';
+  /** The record it comes from (the exam), for linking. */
+  source_id: string;
+}
+
+export type ToothReadingSource = (ctx: ToothReadingContext) => Promise<ToothReading[]>;
+
+const readingSources: ToothReadingSource[] = [];
+
+/** Perio registers here (it already depends on dental, so dental cannot import it). */
+export const registerToothReadingSource = (source: ToothReadingSource): void => {
+  readingSources.push(source);
+};
+
+export const runToothReadingSources = async (ctx: ToothReadingContext): Promise<ToothReading[]> => {
+  const batches = await Promise.all(
+    readingSources.map(async (source) => {
+      try {
+        return await source(ctx);
+      } catch (error) {
+        logger.error('clinical-hook:toothReadingSource failed', { patient_id: ctx.patient_id, error });
+        return [];
+      }
+    })
+  );
+  return batches.flat();
+};

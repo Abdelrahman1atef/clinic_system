@@ -48,8 +48,9 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
 /**
- * MVP v1.6 §6 rule 9: a partial preferences object — at least one key, every key known, every value allowed or
- * `null` (removes it). One field error per offending key.
+ * MVP v1.6 §6 rule 9: a partial preferences object — at least one key, every key known, every value allowed by the
+ * key's rule (021: enum, boolean, subset list or the custom probing order) or `null` (removes it). One field error
+ * per offending key: `*` matches the top-level keys only, so a list or an object is judged as one value.
  */
 export const validatePreferences = [
   body('preferences')

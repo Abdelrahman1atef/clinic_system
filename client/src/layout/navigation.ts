@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { BookMarked, Building2, CalendarDays, ClipboardList, History, LayoutDashboard, ListOrdered, Settings, ShieldCheck, Stethoscope, UserCog, Users } from 'lucide-react';
+import { BookMarked, Building2, CalendarCheck, CalendarDays, ClipboardList, History, LayoutDashboard, ListOrdered, Settings, ShieldCheck, Stethoscope, UserCog, Users } from 'lucide-react';
 
 export interface NavItem {
   to: string;
@@ -24,6 +24,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/patients', labelKey: 'common.patients', icon: Users, permissions: ['patients:read'] },
       { to: '/appointments', labelKey: 'appointments.title', icon: CalendarDays, permissions: ['appointments:read'] },
       { to: '/waitlist', labelKey: 'waitlist.title', icon: ListOrdered, permissions: ['appointments:read'] },
+      // 020 (MVP v1.15 §9 rule 19): its own grant — it gives no access to visits.
+      { to: '/follow-ups', labelKey: 'nav.follow_ups', icon: CalendarCheck, permissions: ['follow_ups:read'] },
       { to: '/encounters', labelKey: 'nav.visits', icon: Stethoscope, permissions: ['encounters:read'] },
       { to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] },
       { to: '/admin/clinical-catalog', labelKey: 'nav.clinical_catalog', icon: BookMarked, permissions: ['clinical_catalog:read'] },

@@ -19,6 +19,8 @@ export const adminUser = {
     'encounters:read', 'encounters:create', 'encounters:update', 'encounters:record_findings', 'services:read',
     'documents:read', 'documents:upload',
     'perio_chart:read', 'perio_chart:write', 'perio_chart:reopen',
+    // 020 (MVP v1.15)
+    'encounters:record_intake', 'follow_ups:read',
   ],
   /** 013 R6: owner grants are all full-scope. */
   scopes: undefined as Record<string, string> | undefined,
@@ -36,12 +38,12 @@ export const doctorUser = {
   last_name: 'Doctor',
   is_provider: true,
   roles: ['doctor'],
-  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'encounters:read', 'encounters:create', 'encounters:update', 'encounters:record_findings', 'services:read', 'documents:read', 'documents:upload', 'perio_chart:read', 'perio_chart:write'],
+  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'encounters:read', 'encounters:create', 'encounters:update', 'encounters:record_findings', 'services:read', 'documents:read', 'documents:upload', 'perio_chart:read', 'perio_chart:write', 'encounters:record_intake', 'follow_ups:read'],
   /** Spec §20 (a): a doctor's appointment/encounter grants are own-records only. */
   scopes: {
     'branches:read': 'all', 'patients:read': 'all', 'appointments:read': 'own', 'appointments:create': 'own', 'encounters:read': 'own',
     'encounters:create': 'own', 'encounters:update': 'own', 'encounters:record_findings': 'own', 'services:read': 'all', 'documents:read': 'all', 'documents:upload': 'all',
-    'perio_chart:read': 'all', 'perio_chart:write': 'all',
+    'perio_chart:read': 'all', 'perio_chart:write': 'all', 'encounters:record_intake': 'own', 'follow_ups:read': 'own',
   } as Record<string, string> | undefined,
 };
 
@@ -54,7 +56,7 @@ export const receptionistUser = {
   last_name: 'Reception',
   is_provider: false,
   roles: ['receptionist'],
-  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'documents:upload'],
+  permissions: ['branches:read', 'patients:read', 'appointments:read', 'appointments:create', 'documents:upload', 'encounters:record_intake', 'follow_ups:read'],
   scopes: undefined as Record<string, string> | undefined,
   preferences: { time_format: '24h' } as Record<string, unknown>,
 };
@@ -75,10 +77,10 @@ export const assistantUser = {
   last_name: 'Assistant',
   is_provider: false,
   roles: ['assistant'],
-  permissions: ['branches:read', 'patients:read', 'appointments:read', 'encounters:read', 'encounters:record_findings', 'dental_chart:read', 'services:read', 'documents:read', 'documents:upload', 'clinical_catalog:read', 'perio_chart:read', 'perio_chart:write'],
+  permissions: ['branches:read', 'patients:read', 'appointments:read', 'encounters:read', 'encounters:record_findings', 'dental_chart:read', 'services:read', 'documents:read', 'documents:upload', 'clinical_catalog:read', 'perio_chart:read', 'perio_chart:write', 'encounters:record_intake'],
   scopes: {
     'branches:read': 'all', 'patients:read': 'all', 'appointments:read': 'own', 'encounters:read': 'own', 'encounters:record_findings': 'all',
     'dental_chart:read': 'all', 'services:read': 'all', 'documents:read': 'all', 'documents:upload': 'all', 'clinical_catalog:read': 'all',
-    'perio_chart:read': 'all', 'perio_chart:write': 'all',
+    'perio_chart:read': 'all', 'perio_chart:write': 'all', 'encounters:record_intake': 'all',
   } as Record<string, string> | undefined,
 };

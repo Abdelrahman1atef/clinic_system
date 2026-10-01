@@ -130,7 +130,9 @@
     "perio_exam_not_deletable": "Only a draft that was never completed can be deleted",
     "perio_examiner_invalid": "The examiner must be an active provider",
     "perio_furcation_entrance": "Tooth {{tooth}} has no {{entrance}} furcation entrance",
-    "perio_tooth_not_found": "Tooth not found (use 1 to 32)"
+    "perio_tooth_not_found": "Tooth not found (use 1 to 32)",
+    "intake_not_editable": "The intake can only be recorded for today's appointment or while the visit is in progress",
+    "intake_empty": "Enter at least one value or a note"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -218,7 +220,8 @@
     "perio_exam_completed": "Periodontal exam completed",
     "perio_exam_reopened": "Periodontal exam reopened",
     "perio_exam_deleted": "Periodontal exam deleted",
-    "perio_tooth_saved": "Tooth saved"
+    "perio_tooth_saved": "Tooth saved",
+    "intake_saved": "Intake saved"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -232,7 +235,9 @@
     "password_weak": "{{field}} must contain upper and lower case letters and a number",
     "phone_format": "{{field}} must be a valid phone number",
     "invalid_time": "{{field}} must be a time in HH:mm format",
-    "time_order": "{{field}} must be later than the start time"
+    "time_order": "{{field}} must be later than the start time",
+    "out_of_range": "{{field}} must be between {{min}} and {{max}}",
+    "diastolic_below_systolic": "{{field}} must be lower than the systolic pressure"
   },
   "fields": {
     "id": "Identifier",
@@ -368,7 +373,17 @@
     "sort_order": "Order",
     "category": "Category",
     "is_private": "Private",
-    "file": "File"
+    "file": "File",
+    "systolic": "Systolic pressure",
+    "diastolic": "Diastolic pressure",
+    "pulse": "Pulse",
+    "respiratory_rate": "Respiratory rate",
+    "temperature": "Temperature",
+    "oxygen_saturation": "Oxygen saturation",
+    "blood_glucose": "Blood sugar",
+    "glucose_timing": "Blood sugar timing",
+    "weight": "Weight",
+    "height": "Height"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -378,5 +393,15 @@
     "reset_greeting": "Hello {{name}},",
     "reset_body": "A password reset was requested for your account. The link below is valid for {{minutes}} minutes:",
     "reset_ignore": "If you did not request this, you can safely ignore this email."
-  }
+  },
+  "appointment": {},
+  "coverage": {},
+  "dental": {},
+  "diagnosis": {},
+  "encounter": {},
+  "exchange": {},
+  "image": {},
+  "organization": {},
+  "perio": {},
+  "user": {}
 }

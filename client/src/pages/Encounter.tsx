@@ -8,6 +8,7 @@ import * as patientsApi from '../api/patients';
 import * as perioApi from '../api/perio';
 import type { Tooth } from '../api/dental';
 import type { DocumentDto } from '../api/documents';
+import type { Intake } from '../api/intake';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { useScrollSpy } from '../hooks/useScrollSpy';
@@ -16,6 +17,7 @@ import { EncounterFindingsCard } from '../components/encounters/findings/Encount
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
 import { FollowUpCard } from '../components/encounters/FollowUpCard';
 import { VisitSummaryCard } from '../components/encounters/VisitSummaryCard';
+import { EncounterIntakeCard } from '../components/intake/EncounterIntakeCard';
 import { visitSteps, type StepId } from '../components/encounters/visitSteps';
 import DentalChartSection from '../components/dental/DentalChartSection';
 import type { InitialTooth } from '../components/dental/work';
@@ -69,6 +71,8 @@ export default function Encounter() {
   const [chartReviewed, setChartReviewed] = useState(false);
   const [startingPerio, setStartingPerio] = useState(false);
   const [upcoming, setUpcoming] = useState<patientsApi.Appointment[] | null>(null);
+  // 020: the visit's intake, loaded by the card in *Complaint* and repeated in the summary.
+  const [intake, setIntake] = useState<Intake | null>(null);
   const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   // 015 R13: *Treat* on a chart condition hands its tooth, surfaces and kind to the procedure dialog.
@@ -141,6 +145,7 @@ export default function Encounter() {
     setChartReviewed(false);
     setTeeth([]);
     setDocuments([]);
+    setIntake(null);
   }, [id]);
 
   // 018 R6: does the patient already have an upcoming appointment for the follow-up? (summary warning)
@@ -470,6 +475,9 @@ export default function Encounter() {
 
         <div className="space-y-ds-5 md:col-span-2">
           <section {...sectionProps('complaint')}>
+            {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit — it ticks no step and raises no warning. */}
+            <EncounterIntakeCard encounter={encounter} intake={intake} onChange={setIntake} />
+
             <Card title={t('encounter.chief_complaint')}>
               <div className="space-y-ds-4 md:col-span-2">
                 <Textarea name="chief_complaint" value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, chief_complaint: e.target.value })} rows={2} />
@@ -627,6 +635,7 @@ export default function Encounter() {
               teeth={teeth}
               plans={plans}
               documents={documents}
+              intake={intake}
               notesDirty={notesDirty}
               followUp={followUp}
               upcomingAppointments={upcoming}

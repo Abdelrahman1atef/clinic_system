@@ -31,5 +31,5 @@
 
 ## Notes
 
-- The MVP spec amendment (v1.15) is still to be applied to `docs/mvp-specification-v1.md` before `/speckit-plan`.
+- The MVP spec amendment (v1.15) was applied to `docs/mvp-specification-v1.md` on 2026-10-01 (commit `e5cd54a`), before `/speckit-plan`.
 - Numbering: this took 020 because the 019 branch (periodontal charting) exists; billing and everything after it in `specs/README.md` shift by one when this is planned.

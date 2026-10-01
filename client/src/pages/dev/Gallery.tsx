@@ -26,6 +26,7 @@ import {
   Modal,
   PageHeader,
   Pagination,
+  Popover,
   SegmentedControl,
   Select,
   Skeleton,
@@ -40,6 +41,8 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  TabPanel,
+  Tabs,
   Textarea,
   TimeField,
   Timeline,
@@ -65,7 +68,11 @@ export const COMPONENTS = [
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
   'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField', 'Combobox', 'ChipListInput', 'StepBar',
+  'Tabs', 'TabPanel', 'Popover',
 ] as const;
+
+const GALLERY_TABS = ['overview', 'plans', 'chart', 'documents', 'timeline'] as const;
+type GalleryTab = (typeof GALLERY_TABS)[number];
 
 const BADGES: BadgeVariant[] = ['success', 'warning', 'info', 'danger', 'primary', 'secondary', 'neutral'];
 const ICONS: IconWrapperVariant[] = ['primary', 'blue', 'amber', 'green', 'neutral'];
@@ -100,6 +107,12 @@ export default function Gallery() {
   const [severity, setSeverity] = useState<string | null>('moderate');
   const [chipOn, setChipOn] = useState(true);
   const [time, setTime] = useState('13:05');
+  const [tab, setTab] = useState<GalleryTab>('overview');
+  const [sheetSide, setSheetSide] = useState<'start' | 'end' | null>(null);
+  const [popover, setPopover] = useState<'bottom' | 'end' | null>(null);
+  const popoverBottom = useRef<HTMLButtonElement>(null);
+  const popoverEnd = useRef<HTMLButtonElement>(null);
+  const popoverAnchors = { bottom: popoverBottom, end: popoverEnd };
   const firstField = useRef<HTMLInputElement>(null);
 
   return (
@@ -187,6 +200,47 @@ export default function Gallery() {
             current="chart"
             onSelect={() => undefined}
           />
+        </Row>
+      </Section>
+
+      <Section name="Tabs">
+        <Row caption="count / disabled">
+          <div className="w-full">
+            <Tabs
+              id="g-tabs"
+              label={t('patient_profile.sections')}
+              items={GALLERY_TABS.map((id, i) => ({ id, label: t(`patient_profile.section_${id}`), count: i === 1 ? 2 : undefined, disabled: id === 'documents' }))}
+              value={tab}
+              onChange={setTab}
+            />
+            {GALLERY_TABS.map((id) => (
+              <TabPanel key={id} tabsId="g-tabs" id={id} active={tab === id} className="pt-ds-4 text-md text-text-secondary">
+                {t(`patient_profile.section_${id}`)}
+              </TabPanel>
+            ))}
+          </div>
+        </Row>
+      </Section>
+
+      <Section name="Popover">
+        <Row caption="bottom / end">
+          {(['bottom', 'end'] as const).map((placement) => (
+            <Button key={placement} ref={popoverAnchors[placement]} variant="secondary" aria-expanded={popover === placement} onClick={() => setPopover((p) => (p === placement ? null : placement))}>
+              {placement}
+            </Button>
+          ))}
+          {popover && (
+            <Popover open onClose={() => setPopover(null)} anchor={popoverAnchors[popover]} placement={popover} label={t('patient_profile.quick_actions')}>
+              <div className="flex flex-col items-stretch gap-ds-1">
+                <Button variant="ghost" size="sm" onClick={() => setPopover(null)}>
+                  {t('patient_profile.book_appointment')}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setPopover(null)}>
+                  {t('patient_profile.upload_document')}
+                </Button>
+              </div>
+            </Popover>
+          )}
         </Row>
       </Section>
 
@@ -388,6 +442,27 @@ export default function Gallery() {
           }
         >
           <Input name="g-modal-input" label={t('users.first_name')} />
+        </Modal>
+        <Row caption="sheet end / start">
+          <Button variant="secondary" onClick={() => setSheetSide('end')}>
+            end
+          </Button>
+          <Button variant="secondary" onClick={() => setSheetSide('start')}>
+            start
+          </Button>
+        </Row>
+        <Modal
+          open={sheetSide !== null}
+          onClose={() => setSheetSide(null)}
+          title={t('patient_profile.timeline')}
+          variant="sheet"
+          side={sheetSide ?? 'end'}
+          footer={<Button onClick={() => setSheetSide(null)}>{t('common.close')}</Button>}
+        >
+          <Timeline>
+            <TimelineItem marker="success" date="2026-09-20" title="completed" />
+            <TimelineItem marker="info" date="2026-09-21" title="scheduled" />
+          </Timeline>
         </Modal>
       </Section>
 
