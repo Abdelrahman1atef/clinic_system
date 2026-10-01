@@ -200,24 +200,24 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T034 [P] [US2] `server/tests/hub/tooth-history.test.ts`: entries of every kind for one tooth newest first with
+- [X] T034 [P] [US2] `server/tests/hub/tooth-history.test.ts`: entries of every kind for one tooth newest first with
   source ids; kinds filtered by `kinds`; kinds omitted per grant (no plans for a role without treatment_plans:read,
   private documents per §16 r8); perio trend improved/stable/worse (≥ 2 mm or bleeding change); deciduous + permanent
   labelled; invalid tooth number 422.
-- [ ] T035 [P] [US2] `client/src/test/components/patients/ToothHistoryDrawer.test.tsx`: opens from ToothPanel and
+- [X] T035 [P] [US2] `client/src/test/components/patients/ToothHistoryDrawer.test.tsx`: opens from ToothPanel and
   perio grid tooth header, filters, links, notation per `useToothLabelMode`.
 
 ### Implementation
 
-- [ ] T036 [US2] Tooth-history sources: dental (`dental.history.ts`: status/detail changes via `auditService` entity
+- [X] T036 [US2] Tooth-history sources: dental (`dental.history.ts`: status/detail changes via `auditService` entity
   history of the tooth record, conditions with status changes, tooth procedures incl. `covered_teeth` match),
   encounter (findings with the tooth in `tooth_numbers`), treatment-plan (planned items), perio (per completed exam:
   deepest pocket, bleeding sites, mobility, furcation, recession + trend), document (tagged, privacy) [R6].
-- [ ] T037 [US2] Route `GET /patients/:id/teeth/:toothNumber/history` (dental_chart:read) + validator (1–32, 51–85)
+- [X] T037 [US2] Route `GET /patients/:id/teeth/:toothNumber/history` (dental_chart:read) + validator (1–32, 51–85)
   + auth matrix/§20 replay.
-- [ ] T038 [US2] `client/src/api/patients.ts toothHistory()` + `components/patients/ToothHistoryDrawer.tsx` (kit
+- [X] T038 [US2] `client/src/api/patients.ts toothHistory()` + `components/patients/ToothHistoryDrawer.tsx` (kit
   `Modal` sheet, kind `Chip`s, grouped entries, links) [ui §3].
-- [ ] T039 [US2] Entry points: *History* in `ToothPanel.tsx`, perio grid tooth header context action
+- [X] T039 [US2] Entry points: *History* in `ToothPanel.tsx`, perio grid tooth header context action
   (`PerioEntryGrid.tsx`), visit chart (via `DentalChartSection`), hub *Conditions by type*; locale `toothHistory.*`.
 
 ---
