@@ -269,7 +269,8 @@
     "views": {
       "day": "يوم",
       "week": "أسبوع",
-      "list": "قائمة"
+      "list": "قائمة",
+      "today": "اليوم"
     },
     "actions": {
       "confirm": "تأكيد",
@@ -280,7 +281,8 @@
       "cancel": "إلغاء الموعد",
       "reschedule": "إعادة جدولة",
       "rebook": "إعادة الحجز",
-      "start_visit": "بدء الزيارة"
+      "start_visit": "بدء الزيارة",
+      "open_visit": "فتح الزيارة"
     },
     "from": "من",
     "to": "إلى",
@@ -293,7 +295,14 @@
     "checked_in_patient": "تم تسجيل حضور {{name}}",
     "next_available": "أقرب موعد متاح",
     "next_available_none": "لا يوجد موعد متاح خلال الـ 60 يومًا القادمة",
-    "holiday_column": "عطلة: {{name}}"
+    "holiday_column": "عطلة: {{name}}",
+    "visit": "الزيارة",
+    "visit_line": "الزيارة {{number}} · {{status}}",
+    "rebooking": "إعادة حجز {{number}}",
+    "pick_provider": "اختر مقدم الخدمة",
+    "warnings": {
+      "walk_in_overlap": "زيارة الحضور المباشر تتداخل مع موعد آخر لك — أُضيفت إلى التقويم مع ذلك"
+    }
   },
   "users": {
     "title": "إدارة المستخدمين",
@@ -1718,7 +1727,36 @@
       }
     }
   },
-  "today": {},
+  "today": {
+    "title": "اليوم",
+    "calendar": "التقويم",
+    "groups": {
+      "not_arrived": "لم يصل بعد",
+      "waiting": "في الانتظار",
+      "in_chair": "على الكرسي",
+      "done": "انتهى",
+      "closed": "لم يحضر / ملغى"
+    },
+    "closed_toggle": "لم يحضر / ملغى ({{count}})",
+    "none": "لا يوجد",
+    "empty": "لا توجد مواعيد في هذا اليوم",
+    "waiting_for": "ينتظر منذ {{minutes}} دقيقة",
+    "in_chair_for": "على الكرسي منذ {{minutes}} دقيقة",
+    "closed": "مغلق — {{name}}",
+    "moved": "انتقل {{name}} إلى {{group}}",
+    "intake_recorded": "سُجّلت القياسات الأولية",
+    "no_show_done": "سُجّل {{name}} كغائب عن الموعد",
+    "alerts": {
+      "allergies": "الحساسية",
+      "chronic": "الأمراض المزمنة",
+      "medications": "الأدوية",
+      "no_show": "تكرار عدم الحضور"
+    },
+    "actions": {
+      "book_follow_up": "حجز موعد متابعة",
+      "open_patient": "فتح ملف المريض"
+    }
+  },
   "toothHistory": {
     "open": "السجل",
     "open_for": "سجل السن {{label}}",

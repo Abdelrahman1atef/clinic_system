@@ -1,0 +1,51 @@
+import type { AppointmentStatus, TodayCard } from '../../api/appointments';
+
+/** MVP v1.16 §8 rule 18: the board's groups, in order; `closed` (no-show / cancelled) is folded. */
+export type TodayGroup = 'not_arrived' | 'waiting' | 'in_chair' | 'done' | 'closed';
+
+export const TODAY_GROUPS: readonly TodayGroup[] = ['not_arrived', 'waiting', 'in_chair', 'done', 'closed'];
+
+const GROUP_OF: Record<AppointmentStatus, TodayGroup> = {
+  scheduled: 'not_arrived',
+  confirmed: 'not_arrived',
+  checked_in: 'waiting',
+  in_progress: 'in_chair',
+  completed: 'done',
+  no_show: 'closed',
+  cancelled: 'closed',
+};
+
+export const groupOf = (status: AppointmentStatus): TodayGroup => GROUP_OF[status];
+
+/** ui §4: a wait longer than this is shown in the warning colour. */
+export const WAITING_WARNING_MINUTES = 20;
+
+/** research R10: the board refreshes every 30 s while the tab is visible (FR-018: at least once a minute). */
+export const POLL_INTERVAL_MS = 30_000;
+
+/** Whole minutes from `iso` to `now` (never negative), or null without a start. */
+export const minutesSince = (iso: string | null | undefined, now: number): number | null => {
+  if (!iso) return null;
+  const started = Date.parse(iso);
+  return Number.isNaN(started) ? null : Math.max(0, Math.floor((now - started) / 60_000));
+};
+
+/** The running time a card shows: minutes waiting since check-in, or minutes in the chair since the visit started. */
+export const timerOf = (card: TodayCard, now: number): { kind: 'waiting' | 'in_chair'; minutes: number; warning: boolean } | null => {
+  const group = groupOf(card.appointment.status);
+  if (group === 'waiting') {
+    const minutes = minutesSince(card.appointment.check_in_time, now);
+    return minutes === null ? null : { kind: 'waiting', minutes, warning: minutes > WAITING_WARNING_MINUTES };
+  }
+  if (group === 'in_chair' && card.encounter?.status === 'in_progress') {
+    const minutes = minutesSince(card.encounter.start_time, now);
+    return minutes === null ? null : { kind: 'in_chair', minutes, warning: false };
+  }
+  return null;
+};
+
+/** The patient's name in the interface language (the Arabic name when there is one). */
+export const cardPatientName = (card: TodayCard, language: string) => (language.startsWith('ar') && card.patient.name_ar ? card.patient.name_ar : card.patient.name);
+
+export const cardProviderName = (provider: TodayCard['provider'], language: string) =>
+  language.startsWith('ar') && provider.name_ar ? provider.name_ar : provider.name;

@@ -20,14 +20,23 @@ import AppointmentList from '../components/appointments/AppointmentList';
 import { ProviderScheduleDialog } from '../components/appointments/ProviderScheduleDialog';
 import { addDays, localToday as today } from '../utils/date';
 
-/** Router state other pages send to open a booking here (patient profile, visit *Book follow-up*). */
+/** Router state other pages send to open a booking here (patient profile, visit *Book follow-up*, *Rebook*, Today). */
 interface BookingRequest {
   bookPatient?: patientsApi.Patient;
+  /** 021: open the booking without a patient (the Today board's *Book*). */
+  openBooking?: boolean;
   /** 013 B007-5: the follow-up date — the calendar and the booking open on it. */
   date?: string;
+  /** 021 R9: the time *Next available* found for a rebooking. */
+  startTime?: string;
   providerId?: string;
   /** 014 R9: e.g. *Book follow-up* books a Follow-up whatever the patient's history. */
   type?: appointmentsApi.AppointmentType;
+  /** 021 R9 (MVP v1.16 §8 rule 17): what a rebooking carries over from the appointment it replaces. */
+  serviceId?: string;
+  duration?: number;
+  notes?: string;
+  rebookedFrom?: { id: string; number: string };
 }
 
 /** Spec §8 calendar views: day (by provider/room) and week (one provider), with booking and actions. */
@@ -61,11 +70,21 @@ export default function Appointments() {
 
   useEffect(() => {
     const request = location.state as BookingRequest | null;
-    if (!request?.bookPatient) return;
+    if (!request?.bookPatient && !request?.openBooking) return;
     if (request.date) setDate(request.date);
     setBooking({
       open: true,
-      initial: { patient: request.bookPatient, date: request.date, type: request.type, provider_id: request.providerId ?? (isProviderOnly && user ? user.id : undefined) },
+      initial: {
+        patient: request.bookPatient,
+        date: request.date,
+        start_time: request.startTime,
+        type: request.type,
+        provider_id: request.providerId ?? (isProviderOnly && user ? user.id : undefined),
+        service_id: request.serviceId,
+        duration: request.duration,
+        notes: request.notes,
+        rebooked_from: request.rebookedFrom,
+      },
     });
     navigate(location.pathname, { replace: true, state: null });
     // Intentionally run once on mount to consume router state.
@@ -214,11 +233,16 @@ export default function Appointments() {
             name="view"
             label={t('appointments.view')}
             value={view}
-            onChange={(e) => setView(e.target.value as 'day' | 'week' | 'list')}
+            onChange={(e) => {
+              // 021 (FR-017): the Today board is the Appointments page's *Today* view, on its own route.
+              if (e.target.value === 'today') navigate(`/today?date=${date}`);
+              else setView(e.target.value as 'day' | 'week' | 'list');
+            }}
             options={[
               { value: 'day', label: t('appointments.views.day') },
               { value: 'week', label: t('appointments.views.week') },
               { value: 'list', label: t('appointments.views.list') },
+              { value: 'today', label: t('appointments.views.today') },
             ]}
           />
           {!isProviderOnly && view !== 'list' && (

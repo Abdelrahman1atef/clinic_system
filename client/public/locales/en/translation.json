@@ -269,7 +269,8 @@
     "views": {
       "day": "Day",
       "week": "Week",
-      "list": "List"
+      "list": "List",
+      "today": "Today"
     },
     "actions": {
       "confirm": "Confirm",
@@ -280,7 +281,8 @@
       "cancel": "Cancel appointment",
       "reschedule": "Reschedule",
       "rebook": "Re-book",
-      "start_visit": "Start visit"
+      "start_visit": "Start visit",
+      "open_visit": "Open visit"
     },
     "from": "From",
     "to": "To",
@@ -293,7 +295,14 @@
     "checked_in_patient": "{{name}} is checked in",
     "next_available": "Next available",
     "next_available_none": "No free slot in the next 60 days",
-    "holiday_column": "Holiday: {{name}}"
+    "holiday_column": "Holiday: {{name}}",
+    "visit": "Visit",
+    "visit_line": "Visit {{number}} · {{status}}",
+    "rebooking": "Rebooking {{number}}",
+    "pick_provider": "Choose a provider",
+    "warnings": {
+      "walk_in_overlap": "The walk-in visit overlaps another appointment of yours — it was added to the calendar anyway"
+    }
   },
   "users": {
     "title": "Users Management",
@@ -1718,7 +1727,36 @@
       }
     }
   },
-  "today": {},
+  "today": {
+    "title": "Today",
+    "calendar": "Calendar",
+    "groups": {
+      "not_arrived": "Not arrived",
+      "waiting": "Waiting",
+      "in_chair": "In chair",
+      "done": "Done",
+      "closed": "No-show / cancelled"
+    },
+    "closed_toggle": "No-show / cancelled ({{count}})",
+    "none": "None",
+    "empty": "No appointments on this day",
+    "waiting_for": "Waiting {{minutes}} min",
+    "in_chair_for": "In chair {{minutes}} min",
+    "closed": "Closed — {{name}}",
+    "moved": "{{name}} moved to {{group}}",
+    "intake_recorded": "Intake recorded",
+    "no_show_done": "{{name}} is marked as a no-show",
+    "alerts": {
+      "allergies": "Allergies",
+      "chronic": "Chronic conditions",
+      "medications": "Medications",
+      "no_show": "Repeated no-shows"
+    },
+    "actions": {
+      "book_follow_up": "Book follow-up",
+      "open_patient": "Open patient"
+    }
+  },
   "toothHistory": {
     "open": "History",
     "open_for": "History of tooth {{label}}",

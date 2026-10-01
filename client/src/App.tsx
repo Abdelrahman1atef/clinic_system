@@ -18,6 +18,7 @@ import AdminAuditLog from './pages/AdminAuditLog';
 import AdminClinicalCatalog from './pages/AdminClinicalCatalog';
 import AdminBranchSettings from './pages/AdminBranchSettings';
 import Appointments from './pages/Appointments';
+import Today from './pages/Today';
 import Waitlist from './pages/Waitlist';
 import Encounters from './pages/Encounters';
 import Encounter from './pages/Encounter';
@@ -78,6 +79,8 @@ export function AppRoutes() {
         <Route path="patients/:patientId/perio/compare" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioCompare /></LazyPage></RequirePermission>} />
         <Route path="patients/:patientId/perio/:examId" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioExam /></LazyPage></RequirePermission>} />
         <Route path="appointments" element={<RequirePermission permission="appointments:read"><Appointments /></RequirePermission>} />
+        {/* 021 US3 (MVP v1.16 §8 rule 18): the Today board — also the Appointments page's *Today* view. */}
+        <Route path="today" element={<RequirePermission permission="appointments:read"><Today /></RequirePermission>} />
         <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
         <Route path="follow-ups" element={<RequirePermission permission="follow_ups:read"><LazyPage><FollowUps /></LazyPage></RequirePermission>} />
         <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />

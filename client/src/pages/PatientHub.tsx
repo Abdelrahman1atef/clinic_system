@@ -183,7 +183,13 @@ export default function PatientHub() {
       label: t('patient_profile.walk_in_visit'),
       icon: icon(FileText),
       busy: startingVisit,
-      onClick: () => void startVisit(async () => (await encountersApi.create({ patient_id: patient.id })).id),
+      onClick: () =>
+        void startVisit(async () => {
+          // 021 R8 (MVP v1.16 §9 rule 1): the walk-in visit brings its appointment; an overlap is a warning, not a refusal.
+          const visit = await encountersApi.create({ patient_id: patient.id });
+          if (visit.warnings?.includes('appointment.walk_in_overlap')) toast.show({ variant: 'warning', message: t('appointments.warnings.walk_in_overlap') });
+          return visit.id;
+        }),
     });
   }
   // Front desk: a walk-in is booked into today's next free slot and checked in; the provider opens the visit from it.

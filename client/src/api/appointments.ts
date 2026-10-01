@@ -23,6 +23,14 @@ export const APPOINTMENT_TRANSITIONS: Record<AppointmentStatus, readonly Appoint
 };
 
 export const canTransition = (from: AppointmentStatus, to: AppointmentStatus): boolean => APPOINTMENT_TRANSITIONS[from].includes(to);
+
+/** MVP v1.16 §8 rule 14: an appointment's visit — the encounter that is not cancelled. */
+export interface AppointmentVisit {
+  id: string;
+  encounter_number: string;
+  status: 'in_progress' | 'completed' | 'cancelled';
+  start_time: string;
+}
 export const APPOINTMENT_PRIORITIES: AppointmentPriority[] = ['normal', 'urgent'];
 export const APPOINTMENT_SOURCES: AppointmentSource[] = ['walk_in', 'phone', 'online', 'referral'];
 
@@ -48,6 +56,10 @@ export interface Appointment {
   cancellation_reason: string | null;
   source: AppointmentSource;
   rescheduled_from: string | null;
+  /** MVP v1.16 §8 rule 17: the past no-show or cancelled appointment this booking replaced. */
+  rebooked_from?: string | null;
+  /** MVP v1.16 §8 rule 14: the visit, or null — absent for a caller who may not read encounters. */
+  encounter?: AppointmentVisit | null;
   created_at: string;
   updated_at: string;
   patient: {
@@ -78,6 +90,8 @@ export interface BookInput {
   override_conflicts?: boolean;
   /** 015 R10: consume this waitlist entry in the same transaction (needs appointments update as well as create). */
   waitlist_id?: string;
+  /** MVP v1.16 §8 rule 17: the past no-show or cancelled appointment this booking replaces. */
+  rebooked_from?: string;
 }
 
 export interface CalendarGroup {
@@ -170,6 +184,45 @@ export const checkIn = action('check-in');
 export const start = action('start');
 export const complete = action('complete');
 export const noShow = action('no-show');
+
+// ---- 021 Today board (MVP v1.16 §8 rule 18) -------------------------------------------------------------------
+
+export interface TodayCard {
+  appointment: {
+    id: string;
+    appointment_number: string;
+    status: AppointmentStatus;
+    start_time: string;
+    end_time: string;
+    type: AppointmentType;
+    check_in_time: string | null;
+  };
+  patient: {
+    id: string;
+    name: string;
+    name_ar: string | null;
+    patient_number: string;
+    alert_flags: { allergies: boolean; chronic: boolean; medications: boolean; no_show: boolean };
+  };
+  provider: { id: string; name: string; name_ar: string | null };
+  room: { id: string; name: string } | null;
+  /** The visit's status and start (the *In chair* timer) and whether it asked for a follow-up. */
+  encounter: { id: string; status: 'in_progress' | 'completed'; start_time: string; follow_up_needed: boolean; follow_up_date: string | null } | null;
+  /** Feature 020: the appointment carries an intake. */
+  has_intake: boolean;
+}
+
+export interface TodayData {
+  date: string;
+  branch_id: string;
+  holiday: { name: string } | null;
+  providers: { id: string; name: string; name_ar: string | null }[];
+  cards: TodayCard[];
+}
+
+/** The day's appointments of a branch as board cards; a doctor with own scope gets their own whatever they ask. */
+export const today = async (q: { date?: string; branch_id?: string; provider_id?: string } = {}): Promise<TodayData> =>
+  (await api.get<TodayData>('/appointments/today', { params: clean(q) })).data;
 
 export const reschedule = async (id: string, input: { date?: string; start_time?: string; provider_id?: string; room_id?: string | null; reason?: string; override_conflicts?: boolean }): Promise<Appointment> =>
   (await api.post<Appointment>(`/appointments/${id}/reschedule`, input)).data;

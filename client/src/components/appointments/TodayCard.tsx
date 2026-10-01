@@ -1,0 +1,221 @@
+import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Activity, CalendarPlus, CheckCircle2, HeartPulse, LogIn, Pill, ShieldAlert, Stethoscope, User, UserX } from 'lucide-react';
+import * as appointmentsApi from '../../api/appointments';
+import * as patientsApi from '../../api/patients';
+import { intakeApi, type Intake } from '../../api/intake';
+import { isApiError } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../hooks/usePermissions';
+import { useFormatTime } from '../../utils/time';
+import { localToday } from '../../utils/date';
+import { Badge, Button, cn, useToast } from '../ui';
+import { IntakeDialog } from '../intake/IntakeDialog';
+import { canRecordOnAppointment } from '../intake/intake';
+import { startVisitFromAppointment } from '../encounters/startVisit';
+import { cardPatientName, cardProviderName, timerOf } from './todayGroups';
+
+export interface TodayCardProps {
+  card: appointmentsApi.TodayCard;
+  /** The board's day (YYYY-MM-DD): check-in and the desk's intake are for today's appointments only. */
+  boardDate: string;
+  /** The clock the timers read (ms). */
+  now: number;
+  /** Name the provider on the card — when no column names them (stacked and compact layouts). */
+  showProvider?: boolean;
+  /** After an action changed the appointment: the board reloads at once. */
+  onChanged: () => void;
+  /** Opens the appointment (the Today page: the appointment dialog). */
+  onOpen?: (card: appointmentsApi.TodayCard) => void;
+}
+
+const ALERTS = [
+  { key: 'allergies', icon: ShieldAlert },
+  { key: 'chronic', icon: HeartPulse },
+  { key: 'medications', icon: Pill },
+  { key: 'no_show', icon: UserX },
+] as const;
+
+/**
+ * 021 ui §4 (FR-018): one appointment on the Today board — time, patient, alert icons, room, type, intake tick and the
+ * running time — with the actions the user may take on it. The API enforces every rule again (§20).
+ */
+export function TodayCard({ card, boardDate, now, showProvider = false, onChanged, onOpen }: TodayCardProps) {
+  const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { user } = useAuth();
+  const { can, canFully, isProvider } = usePermissions();
+  const [busy, setBusy] = useState<string | null>(null);
+  const running = useRef(false); // a double click sends one request
+  const [intake, setIntake] = useState<{ open: boolean; initial: Intake | null }>({ open: false, initial: null });
+
+  const { appointment, encounter } = card;
+  const name = cardPatientName(card, i18n.language);
+  const own = card.provider.id === user?.id;
+  const today = localToday();
+  const isToday = boardDate === today;
+  const status = appointment.status;
+  const timer = timerOf(card, now);
+
+  const mayUpdate = can('appointments', 'update') && (own || canFully('appointments', 'update'));
+  const showCheckIn = mayUpdate && isToday && appointmentsApi.canTransition(status, 'checked_in');
+  const showNoShow = mayUpdate && appointmentsApi.canTransition(status, 'no_show');
+  const showIntake = canRecordOnAppointment(can, { status, date: boardDate }, today);
+  // §9 rule 8: only providers open visits — their own patients, or any with full appointment access.
+  const showStart =
+    isProvider && can('encounters', 'create') && (own || canFully('appointments', 'read')) && (status === 'checked_in' || (status === 'in_progress' && !encounter));
+  const showOpenVisit =
+    encounter?.status === 'in_progress' && can('encounters', 'read') && (own || canFully('encounters', 'read') || canFully('encounters', 'record_findings'));
+  const showFollowUp = status === 'completed' && !!encounter?.follow_up_needed && can('appointments', 'create');
+
+  const act = async (key: string, fn: () => Promise<void>) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(key);
+    try {
+      await fn();
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      running.current = false;
+      setBusy(null);
+    }
+  };
+
+  const checkIn = () =>
+    act('check_in', async () => {
+      await appointmentsApi.checkIn(appointment.id);
+      toast.show({ variant: 'success', message: t('appointments.checked_in_patient', { name }) });
+      onChanged();
+    });
+
+  const noShow = () =>
+    act('no_show', async () => {
+      await appointmentsApi.noShow(appointment.id);
+      toast.show({ variant: 'success', message: t('today.no_show_done', { name }) });
+      onChanged();
+    });
+
+  const recordIntake = () =>
+    act('intake', async () => {
+      const initial = card.has_intake ? await intakeApi.getForAppointment(appointment.id) : null;
+      setIntake({ open: true, initial });
+    });
+
+  const startVisit = () =>
+    act('start', async () => {
+      navigate(`/encounters/${await startVisitFromAppointment(appointment.id)}?from=today`);
+    });
+
+  const bookFollowUp = () =>
+    act('follow_up', async () => {
+      const patient = await patientsApi.get(card.patient.id);
+      navigate('/appointments', {
+        state: { bookPatient: patient, date: encounter?.follow_up_date ?? undefined, providerId: card.provider.id, type: 'follow_up' },
+      });
+    });
+
+  return (
+    <article
+      aria-label={`${fmt(appointment.start_time)} · ${name}`}
+      className="space-y-ds-2 rounded-md border border-border bg-surface p-ds-3 shadow-xs"
+    >
+      <div className="flex flex-wrap items-center gap-ds-2">
+        <span dir="ltr" className="text-sm font-semibold tabular-nums text-text">{fmt(appointment.start_time)}</span>
+        {onOpen ? (
+          <Button variant="ghost" size="sm" className="h-auto p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
+            {name}
+          </Button>
+        ) : (
+          <span className="font-semibold text-text">{name}</span>
+        )}
+        <span className="flex items-center gap-ds-1 text-danger">
+          {ALERTS.filter(({ key }) => card.patient.alert_flags[key]).map(({ key, icon: Icon }) => (
+            <Icon key={key} className="h-4 w-4" role="img" aria-label={t(`today.alerts.${key}`)} />
+          ))}
+        </span>
+        {card.has_intake && <CheckCircle2 className="h-4 w-4 text-success" role="img" aria-label={t('today.intake_recorded')} />}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-ds-2 text-sm text-text-secondary">
+        <span dir="ltr" className="tabular-nums">{card.patient.patient_number}</span>
+        {card.room && <span>{card.room.name}</span>}
+        {showProvider && <span>{cardProviderName(card.provider, i18n.language)}</span>}
+        <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>
+      </div>
+
+      {timer && (
+        <p
+          className={cn('text-sm font-medium', timer.warning ? 'text-warning-text' : 'text-text-secondary')}
+          data-warning={timer.warning ? 'true' : undefined}
+        >
+          {t(timer.kind === 'waiting' ? 'today.waiting_for' : 'today.in_chair_for', { minutes: timer.minutes })}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-ds-1">
+        {showStart && (
+          <Button size="sm" isLoading={busy === 'start'} onClick={() => void startVisit()}>
+            <Stethoscope className="h-4 w-4" aria-hidden="true" />
+            {t('appointments.actions.start_visit')}
+          </Button>
+        )}
+        {showOpenVisit && encounter && (
+          <Button size="sm" onClick={() => navigate(`/encounters/${encounter.id}?from=today`)}>
+            <Stethoscope className="h-4 w-4" aria-hidden="true" />
+            {t('appointments.actions.open_visit')}
+          </Button>
+        )}
+        {showCheckIn && (
+          <Button size="sm" isLoading={busy === 'check_in'} onClick={() => void checkIn()}>
+            <LogIn className="h-4 w-4" aria-hidden="true" />
+            {t('appointments.actions.check_in')}
+          </Button>
+        )}
+        {showIntake && (
+          <Button size="sm" variant="secondary" isLoading={busy === 'intake'} onClick={() => void recordIntake()}>
+            <Activity className="h-4 w-4" aria-hidden="true" />
+            {card.has_intake ? t('intake.edit') : t('intake.record')}
+          </Button>
+        )}
+        {showNoShow && (
+          <Button size="sm" variant="secondary" isLoading={busy === 'no_show'} onClick={() => void noShow()}>
+            <UserX className="h-4 w-4" aria-hidden="true" />
+            {t('appointments.actions.no_show')}
+          </Button>
+        )}
+        {showFollowUp && (
+          <Button size="sm" variant="secondary" isLoading={busy === 'follow_up'} onClick={() => void bookFollowUp()}>
+            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+            {t('today.actions.book_follow_up')}
+          </Button>
+        )}
+        {can('patients', 'read') && (
+          <Button size="sm" variant="ghost" onClick={() => navigate(`/patients/${card.patient.id}`)}>
+            <User className="h-4 w-4" aria-hidden="true" />
+            {t('today.actions.open_patient')}
+          </Button>
+        )}
+      </div>
+
+      {intake.open && (
+        <IntakeDialog
+          open
+          onClose={() => setIntake({ open: false, initial: null })}
+          target={{ kind: 'appointment', id: appointment.id }}
+          patient={{ id: card.patient.id, name }}
+          initial={intake.initial}
+          onSaved={() => {
+            setIntake({ open: false, initial: null });
+            onChanged();
+          }}
+        />
+      )}
+    </article>
+  );
+}
+
+export default TodayCard;

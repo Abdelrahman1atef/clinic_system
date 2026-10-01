@@ -113,6 +113,7 @@ export interface EncounterDetail {
   appointment: { id: string; appointment_number: string; status: string; date: string; start_time: string } | null;
   diagnoses: Diagnosis[];
   procedures: Procedure[];
+  /** e.g. `appointment.walk_in_overlap` (021: a walk-in visit's appointment overlaps the provider's bookings). */
   warnings?: string[];
 }
 
@@ -136,6 +137,8 @@ export interface ListQuery {
 export interface CreateInput {
   appointment_id?: string;
   patient_id?: string;
+  /** 021 (MVP v1.16 §9 rule 1): the type of a walk-in visit's appointment — emergency when omitted. */
+  appointment_type?: 'new' | 'follow_up' | 'emergency' | 'consultation';
   chief_complaint?: string;
   clinical_notes?: string;
   examination_notes?: string;

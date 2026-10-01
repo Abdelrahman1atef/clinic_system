@@ -5,6 +5,8 @@ import { Calendar } from 'lucide-react';
 import * as patientsApi from '../../../api/patients';
 import { isApiError } from '../../../api/client';
 import { useDocumentsRefresh } from '../../documents/documents-refresh';
+import { useAuth } from '../../../context/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { Alert, Badge, Button, Chip, EmptyState, Skeleton, Timeline, TimelineItem, type TimelineMarker } from '../../ui';
 
 const PAGE = 50;
@@ -56,6 +58,8 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { version: documentsVersion } = useDocumentsRefresh();
+  const { user } = useAuth();
+  const { canFully } = usePermissions();
   const [types, setTypes] = useState<string[]>([]);
   const [available, setAvailable] = useState<string[]>([]);
   const [items, setItems] = useState<patientsApi.TimelineItemData[]>([]);
@@ -120,7 +124,9 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
     if (!id) return null;
     switch (item.type) {
       case 'appointment':
-        return () => onOpenAppointment(id);
+        // 021 US3: with own scope (a doctor) another provider's appointment stays visible as history but does not open —
+        // its dialog would answer 404 (the item's actor is the appointment's provider).
+        return canFully('appointments', 'read') || item.actor?.id === user?.id ? () => onOpenAppointment(id) : null;
       case 'encounter':
         return () => navigate(`/encounters/${id}?from=timeline`);
       case 'treatment_plan':

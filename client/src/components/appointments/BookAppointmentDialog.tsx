@@ -38,6 +38,12 @@ export interface BookingInitial {
   room_id?: string;
   type?: appointmentsApi.AppointmentType;
   source?: appointmentsApi.AppointmentSource;
+  /** 021 R9: carried over by *Rebook* (and later *Book follow-up*). */
+  service_id?: string;
+  duration?: number;
+  notes?: string;
+  /** 021 R9 (MVP v1.16 §8 rule 17): the past no-show or cancelled appointment this booking replaces. */
+  rebooked_from?: { id: string; number: string };
 }
 
 /**
@@ -49,6 +55,9 @@ const isReturning = async (patient: patientsApi.Patient): Promise<boolean> => {
   const history = await patientsApi.appointments(patient.id, { take: 50 });
   return history.items.some((a) => a.status === 'completed');
 };
+
+/** 021 R9: the length and service a slot search uses when the booking carries them (a rebooking). */
+const sizeOf = (duration?: number, serviceId?: string) => ({ ...(duration ? { duration } : {}), ...(serviceId ? { service_id: serviceId } : {}) });
 
 /**
  * Spec §8 booking: pick a patient (search), a provider and a date → the free slots for that day are
@@ -75,9 +84,14 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const [priority, setPriority] = useState<appointmentsApi.AppointmentPriority>('normal');
   const [source, setSource] = useState<appointmentsApi.AppointmentSource>(initial?.source ?? getPreference('last_booking_source'));
   const [complaint, setComplaint] = useState('');
+  const [notes, setNotes] = useState(initial?.notes ?? '');
   const [override, setOverride] = useState(false);
   const [saving, setSaving] = useState(false);
   const canOverride = isApprover;
+  // 021 R9: a rebooking keeps the service and the length of the appointment it replaces (slots and *Next available* too).
+  const serviceId = initial?.service_id;
+  const duration = initial?.duration;
+  const rebooking = initial?.rebooked_from;
 
   useEffect(() => {
     if (!open) return;
@@ -95,6 +109,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     setPriority('normal');
     setSource(initial?.source ?? getPreference('last_booking_source'));
     setComplaint('');
+    setNotes(initial?.notes ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -121,9 +136,11 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     setProviderId((current) => {
       if (current && providers.some((p) => p.id === current)) return current;
       const requested = initial?.provider_id;
-      return requested && providers.some((p) => p.id === requested) ? requested : providers[0].id;
+      if (requested && providers.some((p) => p.id === requested)) return requested;
+      // 021 §21 *Appointment cycle* case 4: a rebooking whose provider left opens without a provider.
+      return rebooking && requested ? '' : providers[0].id;
     });
-  }, [open, providers, initial?.provider_id]);
+  }, [open, providers, initial?.provider_id, rebooking]);
 
   useEffect(() => {
     if (!open || !providerId || !date) {
@@ -133,7 +150,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     let cancelled = false;
     setSlotsLoading(true);
     appointmentsApi
-      .slots({ provider_id: providerId, date })
+      .slots({ provider_id: providerId, date, ...sizeOf(duration, serviceId) })
       .then((data) => {
         if (!cancelled) setSlots(data);
       })
@@ -146,7 +163,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     return () => {
       cancelled = true;
     };
-  }, [open, providerId, date]);
+  }, [open, providerId, date, duration, serviceId]);
 
   const addToWaitlist = onAddToWaitlist && (() => onAddToWaitlist({ patient, provider_id: providerId || undefined, preferred_date: date || undefined }));
   const waitlistButton = addToWaitlist && (
@@ -161,7 +178,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     setNoneFound(false);
     form.reset();
     try {
-      const next = await appointmentsApi.nextAvailable({ provider_id: providerId, from: date });
+      const next = await appointmentsApi.nextAvailable({ provider_id: providerId, from: date, ...sizeOf(duration, serviceId) });
       if (!next) {
         setNoneFound(true);
         return;
@@ -196,6 +213,11 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
         chief_complaint: complaint || undefined,
         override_conflicts: override || undefined,
         waitlist_id: waitlistId,
+        // 021 R9: what a rebooking carries over, and the link to the appointment it replaces.
+        service_id: serviceId,
+        duration,
+        notes: notes.trim() || undefined,
+        rebooked_from: rebooking?.id,
       });
       setPreference('last_booking_source', source);
       onBooked(created);
@@ -216,8 +238,9 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
       size="lg"
       footer={
         <>
+          {rebooking && <p className="me-auto text-sm text-text-secondary">{t('appointments.rebooking', { number: rebooking.number })}</p>}
           {addToWaitlist && patient && (
-            <Button variant="ghost" className="me-auto" onClick={addToWaitlist}>
+            <Button variant="ghost" className={rebooking ? undefined : 'me-auto'} onClick={addToWaitlist}>
               {t('appointments.add_to_waitlist')}
             </Button>
           )}
@@ -248,7 +271,10 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
             value={providerId}
             error={form.fieldErrors.provider_id}
             onChange={(e) => { setProviderId(e.target.value); setStartTime(''); }}
-            options={providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))}
+            options={[
+              ...(providerId === '' ? [{ value: '', label: t('appointments.pick_provider') }] : []),
+              ...providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) })),
+            ]}
           />
           <Input type="date" name="date" required dir="ltr" label={t('appointments.date')} value={date} min={localToday()} error={form.fieldErrors.date} onChange={(e) => { setDate(e.target.value); setStartTime(''); setNoneFound(false); }} />
         </div>
@@ -303,6 +329,10 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
           <Select name="priority" label={t('appointments.priority')} value={priority} onChange={(e) => setPriority(e.target.value as appointmentsApi.AppointmentPriority)} options={appointmentsApi.APPOINTMENT_PRIORITIES.map((v) => ({ value: v, label: t(`appointments.priorities.${v}`) }))} />
           <Select name="source" label={t('appointments.source')} value={source} onChange={(e) => setSource(e.target.value as appointmentsApi.AppointmentSource)} options={appointmentsApi.APPOINTMENT_SOURCES.map((v) => ({ value: v, label: t(`appointments.sources.${v}`) }))} />
           <Textarea name="chief_complaint" label={t('appointments.chief_complaint')} value={complaint} onChange={(e) => setComplaint(e.target.value)} className="md:col-span-2" rows={2} />
+          {/* 021 R9: notes carried over by a rebooking (or a follow-up) stay editable. */}
+          {initial?.notes !== undefined && (
+            <Textarea name="notes" label={t('appointments.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} className="md:col-span-3" rows={2} />
+          )}
         </div>
 
         {canOverride && <Checkbox label={t('appointments.override_conflicts')} hint={t('appointments.override_hint')} checked={override} onChange={(e) => setOverride(e.target.checked)} />}
