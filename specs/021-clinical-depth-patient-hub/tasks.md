@@ -57,7 +57,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   in the top layer above an open `Modal` (`topLayer.ts`), logical placement in RTL.
 - [X] T005 [P] Kit test `client/src/test/ui/Modal.sheet.test.tsx`: `variant="sheet"` end-aligned, full height,
   focus returns to the opener.
-- [ ] T006 [P] Preference typing tests `server/tests/modules/user-preferences-021.test.ts`: accepts and rejects per
+- [X] T006 [P] Preference typing tests `server/tests/modules/user-preferences-021.test.ts`: accepts and rejects per
   data-model *Preferences* — `perio_probing_order` "standard | bern | right_to_left | custom",
   `perio_probing_custom` "8 entries, each segment once, direction md|dm", `perio_entry_mode` "passes | pairs",
   `perio_indices` "subset of plaque, pi_gi, implant_indices, recession", `perio_graph_mirror`/`hide_wisdom_teeth`/
@@ -72,7 +72,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   `client/src/pages/dev/Gallery.tsx` [R3, ui §1].
 - [X] T009 [P] `client/src/components/ui/Popover.tsx` (top-layer aware via `topLayer.ts`) + index + gallery [R17].
 - [X] T010 [P] `Modal` `variant="sheet"` in `client/src/components/ui/Modal.tsx` + gallery [ui §3].
-- [ ] T011 Preference typing: extend `server/src/modules/user/user.constants.ts` (`PREFERENCE_VALUES` → typed
+- [X] T011 Preference typing: extend `server/src/modules/user/user.constants.ts` (`PREFERENCE_VALUES` → typed
   descriptors) and `user.validator.ts:54` `validatePreferences` for enum, boolean, subset and the custom-order
   object; extend `client/src/preferences/store.ts` types and defaults (data-model *Preferences*) [R30].
 - [ ] T012 Migration `hub_cycle` [data-model Migration 1]: in `server/prisma/schema.prisma` add

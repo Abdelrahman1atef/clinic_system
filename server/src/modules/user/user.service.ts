@@ -3,7 +3,9 @@ import type { Prisma } from '@prisma/client';
 import { conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import * as userRepository from './user.repository';
-import { USER_CREATE_FIELDS, USER_UPDATABLE_FIELDS, cleanPreferences, isPreferenceKey, type Preferences } from './user.constants';
+import {
+  USER_CREATE_FIELDS, USER_UPDATABLE_FIELDS, cleanPreferences, isPreferenceKey, samePreferenceValue, type Preferences, type PreferenceValue,
+} from './user.constants';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 
@@ -107,17 +109,17 @@ export const getPreferences = async (actor: SelfActor): Promise<Preferences> =>
  */
 export const updatePreferences = async (actor: SelfActor, patch: Record<string, unknown>, ctx: RequestContext = {}): Promise<Preferences> => {
   const before = cleanPreferences(await userRepository.findPreferences(actor.id));
-  const next: Record<string, string> = { ...before };
+  const next: Record<string, PreferenceValue> = { ...before };
   for (const [key, value] of Object.entries(patch)) {
     if (!isPreferenceKey(key)) continue; // unreachable behind validatePreferences
     if (value === null) delete next[key];
-    else next[key] = value as string;
+    else next[key] = value as PreferenceValue;
   }
   const after = cleanPreferences(await userRepository.setPreferences(actor.id, next));
 
   const changes: Record<string, { before: unknown; after: unknown }> = {};
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof Preferences>) {
-    if (before[key] !== after[key]) changes[`preferences.${key}`] = { before: before[key] ?? null, after: after[key] ?? null };
+    if (!samePreferenceValue(before[key], after[key])) changes[`preferences.${key}`] = { before: before[key] ?? null, after: after[key] ?? null };
   }
   if (Object.keys(changes).length > 0) {
     await auditService.record({
