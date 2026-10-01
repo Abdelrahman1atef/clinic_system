@@ -1216,7 +1216,7 @@ date range. Each result shows the patient card's main fields (photo, name, file 
   rule.
 - **FR-124**: The category MUST be fixed on the visit when it starts and MUST NOT change afterwards; the waiting list,
   booking dialog and pre-visit box show the category the rule gives for today.
-- **FR-125**: A provider MUST be able to mark *Treatment finished* on a visit (and undo it while the visit is open),
+- **FR-125**: A provider MUST be able to set or clear *Treatment finished* on their in-progress or completed visit,
   closing the case so later visits within the window are new consultations; the action is audited.
 - **FR-126**: The booking dialog MUST pre-fill the appointment type from the rule (follow-up or new) unless the user
   chose a type, replacing the current "returning patient" guess.

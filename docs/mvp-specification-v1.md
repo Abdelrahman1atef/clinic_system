@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.16 (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is reserved for feature 020, front-desk intake, not yet applied): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 17–19 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.16 (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is reserved for feature 020, front-desk intake, not yet applied): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 17–19 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 20–21; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -312,7 +312,7 @@ erDiagram
 | id                 | UUID      | PK                   | Unique identifier                  |
 | name               | String    | Required, max 255    | Organization legal name            |
 | name_ar            | String    | Optional, max 255    | Arabic name                        |
-| logo               | String    | Optional             | Logo file URL                      |
+| logo               | String    | Optional             | Logo file URL — *v1.16*: the storage key of an uploaded JPEG/PNG (≤ 2 MB), shown in the top bar |
 | email              | String    | Optional, email      | Primary contact email              |
 | phone              | String    | Optional             | Primary phone number               |
 | website            | String    | Optional             | Website URL                        |
@@ -324,6 +324,7 @@ erDiagram
 | status             | Enum      | active / suspended   | Organization status                |
 | subscription_plan  | String    | Optional             | For future SaaS use                |
 | voice_dictation_enabled | Boolean | Default: false    | *v1.16* — allows browser voice dictation in periodontal exams (§10 rule P17); changed by the Owner only (Organization Write) |
+| follow_up_window_days | SmallInt | Default: 14, 1–365 | *v1.16* — the follow-up window of §9 rule 20 (Organization Write) |
 | created_at         | Timestamp | Auto                 | Creation timestamp                 |
 | updated_at         | Timestamp | Auto                 | Last update timestamp              |
 
@@ -413,7 +414,9 @@ erDiagram
 ```
 POST   /api/v1/organizations                     # Create organization (super admin)
 GET    /api/v1/organizations/:id                  # Get organization
-PUT    /api/v1/organizations/:id                  # Update organization
+PUT    /api/v1/organizations/:id                  # Update organization (v1.16: + voice_dictation_enabled, follow_up_window_days)
+POST   /api/v1/organizations/:id/logo             # v1.16 — upload the logo (JPEG/PNG ≤ 2 MB; Organization Write)
+GET    /api/v1/organizations/:id/logo             # v1.16 — the logo image (any signed-in member)
 
 POST   /api/v1/branches                           # Create branch
 GET    /api/v1/branches                            # List branches
@@ -459,7 +462,9 @@ DELETE /api/v1/holidays/:id                         # Remove holiday
 | first_name_ar      | String    | Optional             | Arabic first name                  |
 | last_name_ar       | String    | Optional             | Arabic last name                   |
 | phone              | String    | Optional             |                                    |
-| avatar             | String    | Optional             | Profile picture URL                |
+| avatar             | String    | Optional             | Profile picture URL — *v1.16*: the storage key of an uploaded JPEG/PNG (≤ 2 MB) |
+| employee_number    | String    | Optional, max 30, unique per organisation | *v1.16* — staff number shown on the dashboard card |
+| default_room_id    | UUID      | FK → Room (opt., same branch) | *v1.16* — the provider's usual room, shown on cards |
 | is_provider        | Boolean   | Default: false       | Is this user a clinical provider?  |
 | specialty          | String    | Optional             | Medical specialty (if provider)    |
 | license_number     | String    | Optional             | Professional license               |
@@ -550,7 +555,8 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
    `perio_probing_custom` — the eight segments, each once, each with a direction; §10 rule P15), `perio_entry_mode`
    (`passes` / `pairs`), `perio_indices` (the index rows shown — any of `plaque`, `pi_gi`, `implant_indices`,
    `recession`), `perio_graph_mirror` (boolean), `hide_wisdom_teeth` (boolean), `chart_layers` (any of `pulp`,
-   `bone`, `ortho`), `chart_summary_grouping` (`jaw` / `quadrant` / `sextant`) and `voice_dictation` (boolean; has
+   `bone`, `ortho`), `chart_summary_grouping` (`jaw` / `quadrant` / `sextant`), `sidebar_collapsed` (boolean) and
+   `voice_dictation` (boolean; has
    effect only when the organisation allows it, §5). A missing value means the screen's normal default.
    Preferences are returned with the login payload, and changes are audited like any write. They are conveniences:
    no business rule depends on them.
@@ -562,6 +568,14 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
 11. *v1.7*: a custom role may be created as a copy of another role of the same organisation (`copy_from_role_id`):
     it starts with exactly that role's permissions, each with its scope, in the same transaction; afterwards it is an
     ordinary custom role (rule 2 does not apply to it).
+12. *v1.16* — **Alerts** (`GET /users/me/alerts`, any signed-in user): the top bar's bell lists alerts worked out
+    from existing data, each with a link and only from data the user may read — patients checked in and waiting for
+    the user (providers), periodontal recalls due within 7 days (Perio Chart Read), encounter follow-ups due within 7
+    days (Encounters Read), and coverages expired or expiring within 30 days for patients booked in the next 7 days
+    (Patients Read). Nothing is stored; stored notifications are §13's.
+13. *v1.16* — **Staff details**: `employee_number` is unique within the organisation when set; `default_room_id`
+    must be a room of the user's branch; the photo (`avatar`) is uploaded as JPEG or PNG of at most 2 MB (content
+    checked as in §16 rule 13), replacing the previous one, by Users Write or the user themself.
 
 ### Authentication Flow
 
@@ -593,6 +607,10 @@ PUT    /api/v1/users/:id                            # Update user
 DELETE /api/v1/users/:id                            # Deactivate user
 PUT    /api/v1/users/:id/roles                      # Assign roles
 GET    /api/v1/users/me/preferences                 # v1.6 — the signed-in user's own preferences
+POST   /api/v1/users/:id/avatar                     # v1.16 — upload a photo (Users Write; or the user themself via /users/me/avatar)
+POST   /api/v1/users/me/avatar                      # v1.16 — upload one's own photo
+GET    /api/v1/users/:id/avatar                     # v1.16 — the photo (any signed-in member of the organisation)
+GET    /api/v1/users/me/alerts                      # v1.16 — the top bar's derived alerts (rule 12)
 PATCH  /api/v1/users/me/preferences                 # v1.6 — change some of them (known keys only)
 
 GET    /api/v1/roles                               # List roles
@@ -628,6 +646,8 @@ PUT    /api/v1/providers/:id/schedule               # Set provider schedule
 | date_of_birth          | Date      | Required on create   | Cannot be blanked later (v1.13)    |
 | gender                 | Enum      | male/female/other    | Required on create; cannot be blanked later (v1.14) |
 | national_id            | String    | Optional             | National/Iqama ID                  |
+| nationality            | String(2) | Optional, ISO 3166-1 alpha-2 | *v1.16* — shown with its English/Arabic country name |
+| photo_key              | String    | Optional             | *v1.16* — storage key of the patient's photo (JPEG/PNG ≤ 2 MB, rule 12) |
 | phone                  | String    | Required             | Primary phone                      |
 | phone_secondary        | String    | Optional             |                                    |
 | whatsapp_number        | String    | Optional             |                                    |
@@ -736,6 +756,55 @@ Patient Hub
     disappears or appears; otherwise *stable*.
 11. *v1.16* — **Timeline paging**: `GET /patients/:id/timeline` takes `types`, `before` (a cursor) and `limit`
     (default 50, at most 100) and returns `next_cursor`; there is no overall cap. Appointment items carry their id.
+12. *v1.16* — **Photo**: a patient photo is uploaded (Patients Update) as JPEG or PNG of at most 2 MB, content
+    checked as in §16 rule 13, stored with the storage abstraction outside the documents list, replacing the
+    previous one (the replacement is audited); shown on every patient card, initials when none.
+13. *v1.16* — **Coverage**: a patient has at most one current `PatientCoverage`; none means cash. Recording a new one
+    (Patients Update) ends the current one (`valid_to` = today) in the same transaction; earlier ones are kept and
+    never deleted. `discount` needs `discount_pct`; `insurance` needs `insurance_company_id` (an active company of
+    the organisation) and `card_expiry`; percentages are 0–100. A coverage whose `card_expiry` is past is *expired*
+    (shown red everywhere it appears) and one expiring within 30 days is *expiring*. Coverage is read with Patients
+    Read. Insurance companies are maintained with Insurance Companies Write and deactivated, never deleted.
+14. *v1.16* — **Search**: the header search (`GET /patients/search`) and the full search (`POST /patients/search`)
+    both match `q` against first, middle and last names in English and Arabic, `patient_number`, `national_id`,
+    `email`, and every phone (`phone`, `phone_secondary`, `whatsapp_number`, compared in the canonical form of
+    rule 3); a `q` that is a date (YYYY-MM-DD) matches `date_of_birth`. The full search adds the filters
+    `nationality`, `gender`, `min_age`/`max_age`, `tags`, `city`, `referral_source`, `status`, `file_type`,
+    `insurance_company_id` and `last_visit_from`/`last_visit_to`, combined with AND, paged (at most 100 per page).
+    Results carry the card fields (photo, name, number, national ID, phone, age).
+
+#### InsuranceCompany (*v1.16*)
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| organization_id    | UUID      | FK → Organization    |                                    |
+| name               | String    | Required, max 150, unique per organisation | English name   |
+| name_ar            | String    | Optional, max 150    | Arabic name                        |
+| is_active          | Boolean   | Default true         | Deactivated, never deleted         |
+| created_at / updated_at | Timestamp | Auto          |                                    |
+
+#### PatientCoverage (*v1.16*)
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| patient_id         | UUID      | FK → Patient         |                                    |
+| file_type          | Enum      | cash/discount/insurance | How the file is paid            |
+| discount_pct       | Decimal(5,2) | 0–100; required for discount | Discount on the patient's bills |
+| insurance_company_id | UUID    | FK → InsuranceCompany; required for insurance |            |
+| insurance_class    | String    | Optional, max 50     | Class / category of the card       |
+| policy_number      | String    | Optional, max 60     |                                    |
+| policy_name        | String    | Optional, max 120    |                                    |
+| member_number      | String    | Optional, max 60     | Card / member number               |
+| card_expiry        | Date      | Required for insurance |                                  |
+| copay_pct          | Decimal(5,2) | Optional, 0–100   | Patient share of services          |
+| medication_copay_pct | Decimal(5,2) | Optional, 0–100 | Patient share of medication        |
+| is_current         | Boolean   | Default true; at most one true per patient |                  |
+| valid_from         | Date      | Required, default today |                                 |
+| valid_to           | Date      | Set when replaced    |                                    |
+| recorded_by        | UUID      | FK → User            |                                    |
+| created_at / updated_at | Timestamp | Auto          |                                    |
 
 ### API Endpoints
 
@@ -759,6 +828,14 @@ GET    /api/v1/patients/:id/balance                  # Financial summary
 
 POST   /api/v1/patients/search                      # Advanced search
 GET    /api/v1/patients/duplicates                   # Check for duplicates
+POST   /api/v1/patients/:id/photo                    # v1.16 — upload the photo (rule 12)
+GET    /api/v1/patients/:id/photo                    # v1.16 — the photo (Patients Read)
+GET    /api/v1/patients/:id/coverage                 # v1.16 — current coverage (rule 13)
+PUT    /api/v1/patients/:id/coverage                 # v1.16 — record a new current coverage (Patients Update)
+GET    /api/v1/patients/:id/coverages                # v1.16 — coverage history
+GET    /api/v1/insurance-companies                   # v1.16 — list (include_inactive?)
+POST   /api/v1/insurance-companies                   # v1.16 — add (Insurance Companies Write)
+PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate / deactivate
 ```
 
 ### Redis Caching Strategy
@@ -907,8 +984,21 @@ GET    /api/v1/patients/duplicates                   # Check for duplicates
     appointments readable by the caller (own scope applies) with patient (name, number, alert flags), provider,
     room, status, `check_in_time`, the encounter's status and start time, and whether an intake exists (feature 020).
     The board groups them *Not arrived* (Scheduled, Confirmed), *Waiting* (Checked-in), *In chair* (In-progress),
-    *Done* (Completed) and *No-show / Cancelled*. It is the home page of every user with Appointments Read; others
-    keep the dashboard (§15). It refreshes at least once a minute.
+    *Done* (Completed) and *No-show / Cancelled*. It is the waiting list of the **clinic dashboard**, the home page
+    of every user with Appointments Read; others keep the dashboard (§15). It refreshes at least once a minute and
+    on demand (its title is a refresh button). Each card also carries the visit category (§9 rule 20 — the fixed
+    category once the encounter started, else the rule's answer for that day), the follow-ups since the last new
+    consultation, and a coverage summary (file type, company, expired / expiring).
+19. *v1.16* — **Clinic dashboard**: the top row shows the user's card (photo, name, role; for providers also
+    `employee_number`, default room and specialty), today's statistics (`GET /appointments/today/stats`: booked,
+    waiting, in chair, done, no-show, new consultations, follow-ups — own appointments for own-scope readers, the
+    branch otherwise) and the patient search (§7 rule 14); the waiting list is below. Selecting a card or a search
+    result opens a **pre-visit panel** — patient card (photo, name, number, nationality, national ID, gender, age,
+    date of birth, phone; the debt once §12 exists), visit-and-file box (appointment type, visit category, coverage
+    of §7 rule 13, follow-ups since the last consultation, last follow-up date) and the treating provider's card —
+    without starting anything.
+20. *v1.16* — **Booking type**: the booking form pre-fills `type` from §9 rule 20 for the chosen patient, provider
+    and date (follow_up or new) unless the user chose a type.
 
 ### Calendar Views
 
@@ -941,6 +1031,8 @@ GET    /api/v1/appointments/calendar                 # Calendar view data (v1.7:
 GET    /api/v1/appointments/slots                    # Available slots for a provider+date
 GET    /api/v1/appointments/next-available           # v1.7 — first free slot of a provider from a date (rule 10)
 GET    /api/v1/appointments/today                    # v1.16 — Today board (rule 18)
+GET    /api/v1/appointments/today/stats              # v1.16 — dashboard statistics (rule 19)
+GET    /api/v1/appointments/visit-category           # v1.16 — ?patient_id&provider_id&date → category, follow-ups count (rule 20)
 
 POST   /api/v1/waitlist                             # Add to waitlist
 GET    /api/v1/waitlist                              # List waitlist
@@ -979,6 +1071,9 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | follow_up_needed   | Boolean   | Default: false       |                                    |
 | follow_up_date     | Date      | Optional             | Suggested follow-up date           |
 | follow_up_notes    | Text      | Optional             |                                    |
+| visit_category     | Enum      | new_consultation/follow_up | *v1.16* — fixed when the encounter is created (rule 20) |
+| case_closed        | Boolean   | Default false        | *v1.16* — *Treatment finished* (rule 21) |
+| case_closed_at / case_closed_by | Timestamp / UUID | Optional | *v1.16*                  |
 | status             | Enum      | in_progress/completed/cancelled |                         |
 | created_at         | Timestamp | Auto                 |                                    |
 | updated_at         | Timestamp | Auto                 |                                    |
@@ -1159,6 +1254,16 @@ Appointment → Completed
     stored per encounter (`FindingSuggestionDismissal`: id, encounter_id, rule_key, tooth_number, dismissed_by,
     created_at) and audited. Nothing is created without the user's action. Reading needs Encounters Read and
     Dental Chart Read; accepting and dismissing need the grant that writes that finding kind (rule 14).
+20. *v1.16* — **Visit category**: for a patient, provider and day, the category is `follow_up` when the patient has a
+    completed encounter of category `new_consultation` with that provider whose date is no more than
+    `Organization.follow_up_window_days` days before (inclusive, organisation time zone) and whose case was not
+    closed by it or a later encounter of that provider; otherwise `new_consultation`. Cancelled encounters never count.
+    It is computed and fixed in `visit_category` when the encounter is created (encounters created before v1.16 are
+    `new_consultation`) and never recomputed. "Follow-ups since the last consultation" counts that provider's
+    completed `follow_up` encounters after the anchoring consultation.
+21. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
+    scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
+    and when and is audited. A closed case ends the follow-up window of rule 20 for that provider.
 
 ### API Endpoints
 
@@ -1170,6 +1275,7 @@ PUT    /api/v1/encounters/:id                        # Update encounter
 POST   /api/v1/encounters/:id/complete               # Complete encounter
 PUT    /api/v1/encounters/:id/follow-up              # v1.16 — follow-up fields, also after completion (rule 17)
 GET    /api/v1/encounters/:id/finding-suggestions    # v1.16 — chart-derived coded suggestions (rule 19)
+PUT    /api/v1/encounters/:id/case                   # v1.16 — set / clear Treatment finished (rule 21)
 POST   /api/v1/encounters/:id/finding-suggestions/dismiss   # v1.16 — dismiss one for this encounter (rule 19)
 
 POST   /api/v1/encounters/:id/diagnoses              # Add diagnosis / finding (v1.10: kind, certainty, catalog_item_id, tooth_numbers)
@@ -2316,6 +2422,10 @@ POST   /api/v1/segments/:id/send-message              # Bulk send to segment
 
 ### Daily Dashboard (Home Screen)
 
+> *v1.16*: for users with Appointments Read the home page is the **clinic dashboard** of §8 rule 19 (user card,
+> live today statistics, patient search, waiting list). The report metrics below are added above it by the
+> reporting feature (025); users without Appointments Read keep this dashboard.
+
 | Metric                   | Source                         |
 | ------------------------ | ------------------------------ |
 | Today's Appointments     | Appointments (today, all statuses) |
@@ -2645,6 +2755,11 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | finding_suggestion_dismissals | (encounter_id, rule_key, tooth_number) | Unique (*v1.16*) |
 | appointments    | (rebooked_from)                                | B-Tree (*v1.16*) |
 | encounters      | (appointment_id)                               | B-Tree (*v1.16*, if not already present) |
+| encounters      | (patient_id, provider_id, visit_category, started_at) | B-Tree (*v1.16*) |
+| patient_coverages | (patient_id, is_current)                     | B-Tree (*v1.16*; partial unique where is_current) |
+| patient_coverages | (insurance_company_id)                       | B-Tree (*v1.16*) |
+| insurance_companies | (organization_id, name)                    | Unique (*v1.16*) |
+| users           | (organization_id, employee_number)             | Unique where set (*v1.16*) |
 
 ### Migrations
 
@@ -2708,6 +2823,8 @@ migrations/
 | Clinical Data     | Export anonymised | ✅ | ✅  | ✅ (a)  | ❌         | ❌            | ❌          |
 | Clinical Data     | Export cohort | ✅ | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Clinical Data     | Import | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Insurance Companies | Read | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
+| Insurance Companies | Write | ✅    | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Dental Chart      | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Dental Chart      | Write  | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
 | Treatment Plans   | Read   | ✅     | ✅     | ✅      | ✅         | ✅ (b)        | ✅          |
@@ -2734,6 +2851,12 @@ migrations/
 - (b) = Limited view (summary only, not detailed financial data)
 - (c) = Financial reports only
 - (d) = *v1.10*: in-progress encounters of the user's branch, symptoms and signs only (§9 rule 14)
+- *v1.16* (clinic workspace): coverage is read with Patients Read and recorded with Patients Update; patient photos
+  need Patients Update (upload) / Read (view); staff numbers, default rooms and photos need Users Write (a user may
+  upload their own photo); the logo and the follow-up window need Organization Write; the dashboard statistics,
+  visit category and Today board need Appointments Read (own scope applies); alerts and the user's own card are
+  self-service; *Treatment finished* needs Encounters Update with its scope. Existing organisations' system roles
+  receive the Insurance Companies defaults once, on upgrade.
 - *v1.16*: Perio Chart *Analyze* covers the research figures (§10 rule P24); copying layers, recording indices and
   recession, and the assessment (risk factors, confirm, recall) use Perio Chart Write; the history uses Perio Chart
   Read. Microbiology Read / Write cover samples (rule P23). Clinical Data *Export* (identified) and *Export
@@ -2894,6 +3017,22 @@ migrations/
 | 5 | Name present in only one script in a report | The other script's field is left out |
 | 6 | Applying an import twice | Refused (already applied) |
 
+### Clinic Workspace (*v1.16*)
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Visit on the last day of the follow-up window | Follow-up (inclusive); the next day is a new consultation |
+| 2 | Window setting changed after visits started | Started visits keep their fixed category |
+| 3 | Consultation encounter cancelled | Does not anchor a window and is not counted |
+| 4 | Same patient with another provider inside the window | New consultation for that provider |
+| 5 | Case closed, then cleared on the same encounter | The window is open again |
+| 6 | Coverage changed while a visit is open | Recorded as a new current coverage; billing (§12) decides which applies |
+| 7 | Insurance company deactivated | Not offered for new coverages; existing ones keep it |
+| 8 | Photo or logo not JPEG/PNG or over 2 MB | Refused; the previous image stays |
+| 9 | Duplicate employee number in the organisation | Refused |
+| 10 | Default room of another branch | Refused |
+| 11 | Waiting list refresh fails | The last list stays, marked with its time and an error |
+
 ### Treatment Plan
 
 | # | Edge Case | Business Rule |
@@ -2984,7 +3123,8 @@ The following end-to-end workflow must work without errors:
 | Category                | Features                                           |
 | ----------------------- | -------------------------------------------------- |
 | Hospital Management     | Beds, admission, discharge, OR, ICU, nursing       |
-| External Integrations   | Pharmacy, laboratory, radiology, insurance, national health |
+| External Integrations   | Pharmacy, laboratory, radiology, insurance, national health (*v1.16*: recording a patient's file type and insurance coverage, §7 rule 13, is in scope; claims, approvals and connections to insurers stay out) |
+| Interface theming       | *v1.16*: dark mode and colour themes (a later feature; no light/dark control until then) |
 | Advanced Business       | Advanced accounting, procurement, HR, payroll, ERP |
 | Advanced Marketing      | Automation engine, funnels, omnichannel, AI marketing, loyalty, referrals |
 | Advanced Technology     | Patient mobile app, doctor mobile app, AI diagnosis, telemedicine, voice docs, BI (*v1.16*: browser voice dictation of periodontal values, §10 rule P17, is in scope; free-text voice documentation stays out) |
