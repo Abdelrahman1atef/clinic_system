@@ -97,8 +97,9 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   `buildToothHistory`) mirroring `registerTimelineSource` (`patient.timeline.ts:26-37`) [R4, R6].
 - [ ] T014 Clinical hooks: add `registerFindingSuggestionSource` and `registerToothReadingSource` to
   `server/src/shared/clinical-hooks.ts` with typed contexts [R12, R15].
-- [ ] T015 [P] Dashboard switch: `client/src/pages/Dashboard.tsx` renders `ClinicDashboard` (US16) for users with
-  appointments:read and the existing page otherwise; test `client/src/test/pages/Dashboard.switch.test.tsx` [R37].
+- [ ] T015 [P] Dashboard switch scaffold: `client/src/pages/Dashboard.tsx` gets a permission switch: users with appointments:read get
+  `ClinicDashboard` (an empty shell rendering the existing page until T173 fills it), others the existing page;
+  test `client/src/test/pages/Dashboard.switch.test.tsx` [R37].
 - [ ] T016 [P] Tokens in `client/src/styles/tokens.css`: material colours (`--color-material-amalgam` …
   `-metal-framework`), heatmap scale (5 steps), compare classes (improved/stable/worse), research chart colours;
   extend `client/src/test/tokens.test.ts` allow-list [R16].
@@ -297,7 +298,8 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 ### Implementation
 
 - [ ] T154 [US17] `server/src/shared/images.ts` (`storeImage`, `readImage`, `removeImage` over `shared/storage.ts` +
-  `detectFileType`); `POST`/`GET /organizations/:id/logo` (multer single file, validator, service, audit, auth
+  `detectFileType`); `POST`/`GET /organizations/:id/logo` (multer single file, validator, service, audit; `PUT
+  /organizations/:id` no longer accepts a free-text `logo` — 422 `organization.logo_upload_only`; auth
   matrix/§20 replay) [R33].
 - [ ] T155 [US17] Alert registry `server/src/modules/user/user.alerts.ts` (`registerAlertSource`) + route
   `GET /users/me/alerts`; sources `waiting` (appointment module, providers) and `follow_up_due` (encounter module,
@@ -823,7 +825,8 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   check data steps granted system roles once and custom roles nothing; `role_permissions` delta vs T001.
 - [ ] T147 [P] Performance: `server/scripts/seed-perf-patient.ts` (dev only) → hub header + overview < 2 s (SC-002);
   reports < 10 s (SC-012); timeline paging with 1,000 items; SC-008: time a full-mouth entry (depth, margin,
-  bleeding) on 019's build and on 021, and a maintenance exam with *copy from previous* (target ≥ 20 % faster).
+  bleeding) on 019's build and on 021, and a maintenance exam with *copy from previous* (target ≥ 20 % faster);
+  SC-016 waiting-list refresh < 1 s and SC-017 search by each identifier < 2 s on the perf seed (10,000 patients).
 - [ ] T148 [P] en/ar parity, token and raw-tag guards, gallery coverage, auth-matrix and §20 replay all green; FHIR
   sample validated with the official HL7 validator (manual, result in the status report).
 - [ ] T149 Quickstart walk 1–15 in English and Arabic as owner, doctor, assistant, receptionist; record results.

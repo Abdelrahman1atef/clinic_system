@@ -469,7 +469,7 @@ decision that uses them; integration points come from a code survey of `021-clin
   below (US3) with a title `Button` that refreshes and shows "Updated hh:mm"; visit-category colours from new tokens
   `--color-visit-new`, `--color-visit-followup`, `--color-visit-emergency` (+ text labels). Selecting a card or a
   search result opens `PreVisitPanel.tsx` (kit `Modal` sheet, end side) with `PatientCard`, `VisitFileBox`,
-  `DoctorCard`. `homePath` keeps `/dashboard` as the home for everyone; `/today` (R10) remains the Appointments
+  `DoctorCard`. `/dashboard` stays the home route for everyone; `/today` (R10) remains the Appointments
   *Today* view. Users without appointments:read see the old placeholder dashboard (unchanged until 025).
 - **Supersedes**: R10's "home = `/today`".
 
