@@ -116,6 +116,9 @@ module skeletons, and the client API and locale keys.
 - [X] T008 [P] Client API and locales:
   - `client/src/api/intake.ts` and `client/src/api/follow-ups.ts` per data-model *Client types*.
   - Every client key of contracts/ui.md §7 in both locales; `locales.test` stays green.
+  - Three keys were added to the §7 list while building the screens: `intake.glucose_timing.label` (the name of
+    the *Fasting / Random* group), `intake.load_failed` and `follow_ups.retry` (the kit has no shared *Retry*).
+  - Each API file exports its functions and also the object named in R11 (`intakeApi`, `followUpsApi`).
 
 **Checkpoint**: migration applied with grants backfilled, the rules match on both sides, the audit middleware skips
 the intake writes, and the modules are mounted.
@@ -157,7 +160,7 @@ see the values with the body-mass index. The receptionist never reaches a visit.
   - a GET through the appointment that returns an intake records `read visit_intake`; a GET that returns `null`
     records nothing;
   - no `update appointment` entry is written by an intake save.
-- [ ] T011 [P] [US1] `client/src/test/components/intake/IntakeDialog.test.tsx` and `IntakeValues.test.tsx`
+- [X] T011 [P] [US1] `client/src/test/components/intake/IntakeDialog.test.tsx` and `IntakeValues.test.tsx`
   [FR-001, FR-002, FR-003, SC-001, SC-005, contracts/ui.md §1–§2]:
   - Dialog: the fields in the contract's order with their range hints; focus starts on systolic; the blood-pressure
     pair is `dir="ltr"`.
@@ -171,7 +174,7 @@ see the values with the body-mass index. The receptionist never reaches a visit.
   - `initial` pre-fills the form and the title is *Edit intake*.
   - Values: each recorded value with its unit, the pressure as `120/80`, the timing mark, the body-mass index, the
     note, *Recorded by* and *Updated by*; values not recorded are not listed.
-- [ ] T012 [P] [US1] `client/src/test/components/intake/AppointmentIntakeSection.test.tsx` [FR-009, FR-012,
+- [X] T012 [P] [US1] `client/src/test/components/intake/AppointmentIntakeSection.test.tsx` [FR-009, FR-012,
   contracts/ui.md §3]:
   - without the read right nothing renders and no request is made;
   - loading shows a skeleton, then the values or *No intake recorded*;
@@ -204,10 +207,13 @@ see the values with the body-mass index. The receptionist never reaches a visit.
   - T009 asserts the receptionist's 403 on the two visit intake routes, which T018 creates. Until then the visit
     router carries a router-level `encounters:read` guard, so the case is green here; T018 replaces it with the
     per-route guards of R3.
-- [ ] T014 [US1] `client/src/components/intake/IntakeDialog.tsx` and `IntakeValues.tsx` [contracts/ui.md §1–§2]:
+- [X] T014 [US1] `client/src/components/intake/IntakeDialog.tsx` and `IntakeValues.tsx` [contracts/ui.md §1–§2]:
   T011 passes.
-- [ ] T015 [US1] `client/src/components/intake/AppointmentIntakeSection.tsx` and its use in
+- [X] T015 [US1] `client/src/components/intake/AppointmentIntakeSection.tsx` and its use in
   `client/src/components/appointments/AppointmentDialog.tsx` [contracts/ui.md §3]: T012 passes.
+
+  The `AppointmentDialog` case lives in `client/src/test/pages/Appointments.test.tsx` (the dialog has no test
+  file of its own). The test users in `client/src/test/mocks/api.ts` gained the v1.15 grants of their roles.
 
 **Checkpoint**: quickstart steps 1–3 pass.
 

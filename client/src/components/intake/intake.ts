@@ -118,6 +118,19 @@ export const formatIntakeNumber = (value: number, language: string = i18n.langua
 export const pressureText = (systolic: number | null, diastolic: number | null, language: string = i18n.language): string =>
   `${systolic === null ? '—' : formatIntakeNumber(systolic, language)}/${diastolic === null ? '—' : formatIntakeNumber(diastolic, language)}`;
 
+/** `72 bpm`, `36.8 °C`, `98%` — the number in the interface language with the field's fixed unit. */
+export const valueWithUnit = (field: IntakeFieldName, value: number, t: TFunction, language: string = i18n.language): string => {
+  const { unit } = INTAKE_FIELDS[field];
+  const label = t(`intake.units.${unit}`);
+  return unit === 'percent' ? `${formatIntakeNumber(value, language)}${label}` : `${formatIntakeNumber(value, language)} ${label}`;
+};
+
+/** The range and unit shown under a field, e.g. `50–260 mmHg` (from `INTAKE_FIELDS`, so it cannot drift from the checks). */
+export const rangeHint = (field: IntakeFieldName, t: TFunction, language: string = i18n.language): string => {
+  const rule = INTAKE_FIELDS[field];
+  return t('intake.range_hint', { min: formatIntakeNumber(rule.min, language), max: formatIntakeNumber(rule.max, language), unit: t(`intake.units.${rule.unit}`) });
+};
+
 /**
  * The recorded values in one line for the visit summary (contracts/ui.md §5), e.g.
  * `BP 120/80 · Pulse 72 · Temp 36.8 °C · BMI 25.2`. Empty when nothing but a note was recorded.
@@ -125,15 +138,14 @@ export const pressureText = (systolic: number | null, diastolic: number | null, 
 export const summaryLine = (intake: Intake, t: TFunction): string => {
   const parts: string[] = [];
   const n = (value: number) => formatIntakeNumber(value);
-  const unit = (field: IntakeFieldName) => t(`intake.units.${INTAKE_FIELDS[field].unit}`);
   if (intake.systolic !== null || intake.diastolic !== null) parts.push(`${t('intake.short.bp')} ${pressureText(intake.systolic, intake.diastolic)}`);
   if (intake.pulse !== null) parts.push(`${t('intake.short.pulse')} ${n(intake.pulse)}`);
   if (intake.respiratory_rate !== null) parts.push(`${t('intake.short.rr')} ${n(intake.respiratory_rate)}`);
-  if (intake.temperature !== null) parts.push(`${t('intake.short.temp')} ${n(intake.temperature)} ${unit('temperature')}`);
-  if (intake.oxygen_saturation !== null) parts.push(`${t('intake.short.spo2')} ${n(intake.oxygen_saturation)}${unit('oxygen_saturation')}`);
-  if (intake.blood_glucose !== null) parts.push(`${t('intake.short.glucose')} ${n(intake.blood_glucose)} ${unit('blood_glucose')}`);
-  if (intake.weight !== null) parts.push(`${t('intake.short.weight')} ${n(intake.weight)} ${unit('weight')}`);
-  if (intake.height !== null) parts.push(`${t('intake.short.height')} ${n(intake.height)} ${unit('height')}`);
+  if (intake.temperature !== null) parts.push(`${t('intake.short.temp')} ${valueWithUnit('temperature', intake.temperature, t)}`);
+  if (intake.oxygen_saturation !== null) parts.push(`${t('intake.short.spo2')} ${valueWithUnit('oxygen_saturation', intake.oxygen_saturation, t)}`);
+  if (intake.blood_glucose !== null) parts.push(`${t('intake.short.glucose')} ${valueWithUnit('blood_glucose', intake.blood_glucose, t)}`);
+  if (intake.weight !== null) parts.push(`${t('intake.short.weight')} ${valueWithUnit('weight', intake.weight, t)}`);
+  if (intake.height !== null) parts.push(`${t('intake.short.height')} ${valueWithUnit('height', intake.height, t)}`);
   if (intake.bmi !== null) parts.push(`${t('intake.short.bmi')} ${n(intake.bmi)}`);
   return parts.join(' · ');
 };

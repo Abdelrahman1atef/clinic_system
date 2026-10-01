@@ -1647,7 +1647,8 @@
     },
     "glucose_timing": {
       "fasting": "Fasting",
-      "random": "Random"
+      "random": "Random",
+      "label": "Blood sugar timing"
     },
     "short": {
       "bp": "BP",
@@ -1659,7 +1660,8 @@
       "weight": "Weight",
       "height": "Height",
       "bmi": "BMI"
-    }
+    },
+    "load_failed": "The intake could not be loaded"
   },
   "follow_ups": {
     "title": "Follow-ups",
