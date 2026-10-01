@@ -41,4 +41,5 @@
   patient), and the walk-in appointment type.
 - Scope is very large by owner decision (one feature, every extra). Stories are prioritised P1 → P3 so planning
   and implementation can proceed story by story.
-- Ready for `/speckit-clarify`.
+- Clarify session 2026-10-01: 5 questions answered (hub tabs, voice dictation gate, export rights, risk-factor storage, Today board as home page); all items still pass.
+- Ready for `/speckit-plan` (after the MVP v1.16 amendment).

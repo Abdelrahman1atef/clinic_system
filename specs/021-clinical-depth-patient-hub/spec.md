@@ -85,6 +85,23 @@ added to `phases.md` when this feature is planned.
 - A general health questionnaire beyond the patient's existing medical lists and 020's intake.
 - Periodontal charting of primary teeth (unchanged from 019).
 
+## Clarifications
+
+### Session 2026-10-01
+
+- Q: How should the patient page show its eight sections? → A: **Tabs, one at a time.** A pinned header and a tab
+  bar; only the chosen tab is shown and loaded; the address carries the tab; *Overview* is the default.
+- Q: Who may turn on voice dictation, given some browsers send audio to their vendor for recognition? → A: **The
+  Owner enables it for the organisation (off by default, with a notice); then each user opts in.**
+- Q: Who may export clinical data with identifiers kept? → A: **Owner and Admin.** Doctors may export only
+  anonymised data of their own patients; cohort (multi-patient) exports are always anonymised; import is Owner and
+  Admin only.
+- Q: Where are the periodontal risk factors stored? → A: **On each periodontal assessment**, dated, pre-filled from
+  the patient's previous assessment; the patient record gains no new fields.
+- Q: Where does the *Today* board live? → A: **It is the home page** for every user who may read appointments
+  (it replaces today's placeholder dashboard for them) and is also a *Today* view on the Appointments page; users
+  without appointment access keep the existing dashboard. Reporting (023) later adds its metrics above the board.
+
 ## User Scenarios & Testing *(mandatory)*
 
 The stories are grouped into five parts. Each story can be built, tested and shown on its own.
@@ -99,9 +116,9 @@ The stories are grouped into five parts. Each story can be built, tested and sho
 
 A doctor opens a patient. A header stays pinned at the top: photo initials, name in both languages, patient number,
 age and gender, phone, status, allergy / chronic condition / medication alerts, the next appointment and the
-periodontal status (last exam date, bleeding %, stage and grade, recall due). Under it, a section bar leads to
-*Overview*, *Visits*, *Appointments*, *Chart*, *Periodontal*, *Plans*, *Documents* and *Timeline*, each one click
-away and each with its own link that can be bookmarked or shared. *Overview* is a clinical snapshot: active
+periodontal status (last exam date, bleeding %, stage and grade, recall due). Under it, a tab bar leads to
+*Overview*, *Visits*, *Appointments*, *Chart*, *Periodontal*, *Plans*, *Documents* and *Timeline*; one tab is shown
+at a time, each one click away and each with its own link that can be bookmarked or shared. *Overview* is a clinical snapshot: active
 conditions by type, open findings that are still suspected or provisional, chronic conditions, the latest intake,
 active plans with progress, the last perio summary with its trend, the last visits, upcoming appointments and
 recent documents. Every item opens its source. Each role sees only what it may read.
@@ -117,8 +134,8 @@ same patient as a receptionist and see only the non-clinical parts.
 
 1. **Given** a patient with allergies, **When** any user scrolls the hub, **Then** the name, number, age, gender and
    alert chips stay visible at the top.
-2. **Given** the hub, **When** the user picks a section from the bar, **Then** it is shown at once, the address
-   changes to that section's link, and opening that link later lands on the same section.
+2. **Given** the hub, **When** the user picks a tab, **Then** only that section is shown (the others are not
+   loaded until opened), the address changes to that tab's link, and opening that link later lands on the same tab.
 3. **Given** a patient with two completed perio exams, **When** the hub opens, **Then** the header shows the last
    exam's date, bleeding %, confirmed stage and grade (if any) and the recall due date, and the snapshot shows the
    change since the exam before.
@@ -163,7 +180,8 @@ exams and an X-ray, open the history from the chart and from the perio grid and 
 
 ### User Story 3 - The appointment and visit cycle works end to end (Priority: P1)
 
-The front desk and the doctors share a *Today* board: for the selected day and branch, every booked patient by
+The front desk and the doctors share a *Today* board, which is their home page after sign-in: for the selected day
+and branch, every booked patient by
 provider, grouped as *Not arrived*, *Waiting* (checked in, with time waiting), *In chair* (visit open, with time
 elapsed) and *Done*. From a card the receptionist checks the patient in, records the intake (020) and marks a
 no-show; the doctor starts or opens the visit with one click. An appointment shows its visit and a visit shows its
@@ -413,6 +431,8 @@ copy depths from the previous exam into a new one, and dictate five values.
 4. **Given** a browser without speech support, **When** the exam opens, **Then** the dictation control is not shown
    and nothing else changes.
 5. **Given** dictation on, **When** the examiner says "tooth 17 disto-buccal", **Then** the cursor jumps there.
+6. **Given** the Owner has not enabled dictation for the organisation, **When** any user opens an exam, **Then** no
+   dictation control is shown, and the user's own setting cannot turn it on.
 
 ---
 
@@ -522,6 +542,8 @@ no identifiers remain, import the FHIR file into a second patient and accept par
    each marked as imported with the importer's name and date.
 3. **Given** a user without the export permission, **When** they open a patient, **Then** no export action is
    offered and the request is refused.
+4. **Given** a doctor exporting their own patient, **When** the export dialog opens, **Then** *anonymise* is on and
+   cannot be turned off, and a request for an identified export is refused.
 
 ---
 
@@ -555,9 +577,9 @@ calibration on two exams with known differences; record two microbiology samples
 
 **Hub and tooth history**
 - A patient with hundreds of timeline items: sections and the timeline page through results; the header and
-  snapshot still load in one request.
-- A deep link to a section the user may not see (for example `…#perio` for a receptionist) lands on *Overview*
-  without an error.
+  overview still appear together quickly (SC-002).
+- A link to a tab the user may not see (for example the *Periodontal* tab for a receptionist) lands on *Overview*
+  without an error. Older links with a `#section` anchor (for example `#perio`) open the matching tab.
 - A tooth with both a deciduous and a permanent record (mixed dentition): the history shows both, labelled.
 - A merged or archived document, a cancelled procedure, a cancelled plan: shown in the history as such, not hidden.
 - Two browser tabs on the same patient: changes in one appear in the other on the next load; nothing is cached
@@ -621,8 +643,9 @@ calibration on two exams with known differences; record two microbiology samples
   for users who may read perio, the periodontal status (last completed exam date, bleeding %, confirmed stage and
   grade, recall due date).
 - **FR-002**: The patient page MUST offer the sections *Overview*, *Visits*, *Appointments*, *Chart*, *Periodontal*,
-  *Plans*, *Documents* and *Timeline*, each reachable in one click from a bar that stays visible, each with its own
-  link that opens the page on that section, with the browser's back button returning to the previous section.
+  *Plans*, *Documents* and *Timeline* as tabs under the pinned header, showing one tab at a time (*Overview* by
+  default), each reachable in one click, each with its own link that opens the page on that tab, with the browser's
+  back button returning to the previous tab. A tab's data MUST NOT be requested until the tab is first opened.
 - **FR-003**: A section, header item or snapshot item MUST be shown only when the user's role may read its data
   (§20); a link to a hidden section MUST land on *Overview*.
 - **FR-004**: *Overview* MUST show a clinical snapshot: active tooth conditions counted by type, findings still
@@ -662,7 +685,10 @@ calibration on two exams with known differences; record two microbiology samples
   shown, and a visit MUST show its appointment's number as a link.
 - **FR-017**: The system MUST provide a *Today* board for a chosen date and branch with each appointment as a card
   grouped *Not arrived* (scheduled, confirmed), *Waiting* (checked in, time since check-in), *In chair* (visit in
-  progress, time since start), *Done* (completed) and *No-show / cancelled* (folded), by provider.
+  progress, time since start), *Done* (completed) and *No-show / cancelled* (folded), by provider. The board MUST be
+  the home page after sign-in for every user who may read appointments (replacing the placeholder dashboard for
+  them) and MUST also be offered as a *Today* view on the Appointments page; users without appointment access keep
+  the existing dashboard.
 - **FR-018**: Board cards MUST offer the actions the user may perform: check in, record intake (020), start or open
   the visit (providers), mark no-show, open the patient, book follow-up. The board MUST refresh by itself at least
   once a minute and after the user's own actions.
@@ -818,8 +844,10 @@ calibration on two exams with known differences; record two microbiology samples
 - **FR-069**: Highlight switches MUST mark plaque, bleeding, 5 mm and ≥ 6 mm sites on the grid and the graph.
 - **FR-070**: Where the browser supports speech recognition, the examiner MUST be able to dictate values and the
   commands *bleeding*, *pus*, *plaque*, *skip*, *next tooth*, *tooth NN site*, *undo* and *stop*; out-of-range values
-  MUST be refused; when speech is not supported the control MUST NOT be shown. Dictation MUST be off until the user
-  turns it on and the control MUST state whether audio leaves the device.
+  MUST be refused; when speech is not supported the control MUST NOT be shown. Dictation MUST be available only after
+  the Owner has enabled it for the organisation (an organisation setting, off by default, whose screen explains that
+  some browsers send audio to their vendor); each user MUST then turn it on for themselves, and the control MUST
+  state whether audio leaves the device. Turning the organisation setting off MUST hide dictation for everyone.
 
 #### Part B — Periodontal: diagnosis, recall, stability
 
@@ -827,8 +855,9 @@ calibration on two exams with known differences; record two microbiology samples
   periodontal health, gingivitis or periodontitis — and for periodontitis the stage I–IV, the extent (localised under
   30% of teeth, generalised, molar-incisor pattern) and the grade A–C, each with the measurement and rule behind it.
 - **FR-072**: The clinician MUST be able to record risk factors for the assessment — smoking (none, under 10 a day,
-  10 or more a day), diabetes (none, HbA1c under 7.0%, 7.0% or more), teeth lost to periodontitis — pre-filled from
-  the patient's previous assessment.
+  10 or more a day), diabetes (none, HbA1c under 7.0%, 7.0% or more, with the HbA1c value and its date when known),
+  teeth lost to periodontitis — stored on that assessment only (the patient record gains no new fields) and
+  pre-filled from the patient's previous assessment.
 - **FR-073**: The clinician MUST confirm or override each suggested value; an override MUST require a reason; both the
   suggested and the confirmed values MUST be kept.
 - **FR-074**: A confirmed diagnosis MUST be addable to a visit's findings as a confirmed finding with the matching
@@ -875,7 +904,8 @@ calibration on two exams with known differences; record two microbiology samples
   in ISO 3950 including primary teeth, perio readings as observations in the periodontal panel), a single exam as a
   data file, and patient or exam lists as CSV or Excel.
 - **FR-089**: Every export MUST offer *anonymise*, which removes names, patient number, contact details, address and
-  note text and reduces the birth date to the year; a cohort (multi-patient) export MUST be anonymised.
+  note text and reduces the birth date to the year. Only users with the identified-export permission (Owner, Admin)
+  may turn it off; for everyone else it is always on. A cohort (multi-patient) export MUST always be anonymised.
 - **FR-090**: A perio chart MUST be showable as a QR code carrying only anonymised readings.
 - **FR-091**: An authorised user MUST be able to import FHIR dental and perio data into a patient: the system MUST show
   a preview of what it read, create only the items the user accepts, mark each as imported (by whom, when, from which
@@ -900,10 +930,12 @@ calibration on two exams with known differences; record two microbiology samples
 - **FR-097**: New per-user interface preferences (§6 rule 9) MUST include: probing order, perio entry mode, perio
   index rows shown, perio graph mirroring, hide wisdom teeth, chart layers (pulp, bone and gum line, orthodontic
   markers), chart summary grouping and dictation on/off.
-- **FR-098**: Permissions (§20) MUST add: export of clinical data (Owner, Admin, Doctor for own patients), cohort
-  export and import of clinical data (Owner, Admin), research analytics (Owner, Admin, Doctor) and microbiology
-  write (Owner, Admin, Doctor, Assistant); every other new write MUST use the existing chart, perio or visit
-  permission of the data it changes. Existing custom roles MUST NOT gain the new permissions on their own.
+- **FR-098**: Permissions (§20) MUST add: export of clinical data with identifiers (Owner, Admin); anonymised export
+  of clinical data (Owner, Admin, Doctor — own patients only); cohort export, always anonymised (Owner, Admin);
+  import of clinical data (Owner, Admin); research analytics (Owner, Admin, Doctor); microbiology write (Owner,
+  Admin, Doctor, Assistant); and the organisation's voice-dictation setting (Owner). Every other new write MUST use
+  the existing chart, perio or visit permission of the data it changes. Existing custom roles MUST NOT gain the new
+  permissions on their own.
 - **FR-099**: Every new write, every export, every import and every printed report MUST be recorded in the audit log.
 - **FR-100**: Every new string MUST exist in English and Arabic, and every new screen MUST mirror correctly in Arabic
   except the tooth chart and the perio grid and graph, which keep the patient's right on the viewer's left.
@@ -937,6 +969,8 @@ calibration on two exams with known differences; record two microbiology samples
 - **Appointment / Visit (extended)**: a visit-to-appointment link visible both ways; the appointment of a doctor's
   walk-in; the *In progress → Checked in* transition caused by a cancelled visit.
 - **User preferences (extended)**: the new interface preferences listed in FR-097.
+- **Organisation settings (extended)**: *voice dictation allowed* (off by default, changed only by the Owner,
+  audited).
 
 ## Success Criteria *(mandatory)*
 
@@ -989,10 +1023,12 @@ calibration on two exams with known differences; record two microbiology samples
 - **Microbiology panel** is a fixed list of 12 species seeded per organisation (the common periodontal pathogen panel
   used by the reference), not editable in this feature.
 - **Voice dictation** uses the browser's own speech recognition. Some browsers send audio to their vendor for
-  recognition; the control says so, it is off by default, and no patient identifier is spoken or sent by the system.
+  recognition; the Owner must enable it for the organisation first (clarified 2026-10-01), each user opts in, the
+  control says where audio goes, and no patient identifier is spoken or sent by the system.
 - **Calibration** compares two exams of the same patient by two different examiners; a dedicated calibration patient
   is not required.
-- **The Today board** is part of the appointments area, not the reporting dashboard (§15 stays with 023).
+- **The Today board** is the home page for users who may read appointments (clarified 2026-10-01). It shows no
+  report metrics; §15's dashboard figures stay with 023, which adds them above the board.
 - **Billing** (022) adds the balance, *Create invoice* and *Record payment* into the places this feature reserves.
 - **Performance**: the header and overview come from one summary request; sections load on demand; nothing is cached
   across users.
