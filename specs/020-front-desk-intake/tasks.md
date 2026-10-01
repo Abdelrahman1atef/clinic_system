@@ -300,7 +300,7 @@ and see it as booked.
 - [X] T022 [P] [US3] `server/tests/follow-ups/sources.test.ts` [R7, R11]: a second source registered with
   `registerFollowUpSource` is merged, sorted with the built-in rows and paginated with them; a source that throws
   is logged and skipped.
-- [ ] T023 [P] [US3] `client/src/test/pages/FollowUps.test.tsx` and the navigation test [FR-014–FR-017, SC-003,
+- [X] T023 [P] [US3] `client/src/test/pages/FollowUps.test.tsx` and the navigation test [FR-014–FR-017, SC-003,
   contracts/ui.md §6]:
   - columns, the *Overdue* and *No date* marks, *Booked* with its date and *Not booked*;
   - the provider filter is hidden for an own-scope user; the *Not booked* and *Older* chips send the query;
@@ -320,7 +320,7 @@ and see it as booked.
   - register the route in `auth-matrix.test.ts` and `rbac/matrix.test.ts`.
 
   T021 and T022 pass.
-- [ ] T025 [US3] Client:
+- [X] T025 [US3] Client:
   - `client/src/pages/FollowUps.tsx` [contracts/ui.md §6];
   - the lazy route `/follow-ups` in `client/src/App.tsx` behind `RequirePermission follow_ups:read`;
   - the nav entry in `client/src/layout/navigation.ts`.
