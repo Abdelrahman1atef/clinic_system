@@ -44,6 +44,21 @@ balance; §18; §19; §20; §21.
 - Messaging invoices or payment reminders to patients (communication, 023).
 - Revenue reports beyond the doctor's own income summary and the daily cash summary (reporting, 025).
 
+## Clarifications
+
+### Session 2026-10-01
+
+- Q: How is the consultation charge priced? → A: **Per doctor.** Each provider has a new-consultation fee and a
+  follow-up fee; when a doctor has none, the clinic's default applies.
+- Q: What does a follow-up cost? → A: **Free by default**, with a follow-up fee kept in the billing settings (clinic
+  default and per doctor) that the Owner and the Admin (manager) can change.
+- Q: How is VAT applied? → A: **The organisation's rate (default 15 %) on taxable lines, except patients whose
+  nationality is the clinic's country (e.g. Saudi citizens), who pay 0 %** — an exemption the organisation can switch
+  on or off.
+- Q: When is the draft created and how is the insurer's share billed? → A: **Completing a visit creates its draft
+  automatically** (the desk reviews and issues it); **one invoice** shows the patient's and the insurer's shares;
+  insurer shares are receivables per insurance company.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - The clinic keeps its price list (Priority: P1)
@@ -71,9 +86,11 @@ procedure and plan dialogs offer only active services with the new price while a
 
 ### User Story 2 - Invoice a visit in one step (Priority: P1)
 
-When a visit is completed, *Create invoice* (in the visit's *Next steps*, on the dashboard's *Done* card, or in the
-patient hub) prepares a draft invoice: a consultation line chosen by the visit category (new consultation or
-follow-up), a line for each completed procedure with its recorded price, discount and tooth, and the patient's
+When a visit is completed, its draft invoice is prepared automatically; *Open invoice* (in the visit's *Next steps*,
+on the dashboard's *Done* card, or in the patient hub) opens it, and *Create invoice* prepares one for visits
+completed before billing existed. The draft has a consultation line priced by the visit category and the doctor's
+fees (new-consultation fee, or the follow-up fee — free unless the clinic set one), a line for each completed
+procedure with its recorded price, discount and tooth, and the patient's
 coverage applied. The receptionist or accountant reviews it, adds or removes lines while it is a draft, and issues
 it. A visit is invoiced once; a second attempt opens the existing invoice.
 
@@ -84,16 +101,18 @@ check the lines and totals with VAT, issue it, and try to invoice the visit agai
 
 **Acceptance Scenarios**:
 
-1. **Given** a completed new-consultation visit with two procedures, **When** *Create invoice* is pressed, **Then** a
-   draft shows the consultation line and both procedures with their recorded prices, the subtotal, discount, VAT and
-   total.
-2. **Given** a follow-up visit, **When** the draft is prepared, **Then** the consultation line uses the follow-up
-   charge.
-3. **Given** a draft, **When** a line is added, changed or removed, **Then** totals update; **When** it is issued,
+1. **Given** a new-consultation visit with two procedures, **When** it is completed, **Then** a draft exists with the
+   doctor's new-consultation fee and both procedures at their recorded prices, the subtotal, discount, VAT and total.
+2. **Given** a follow-up visit and no follow-up fee set, **When** the draft is prepared, **Then** there is no charge
+   for the consultation (a zero line or none) and procedures are still charged; **Given** the clinic set a follow-up
+   fee of 50, **Then** the line is 50.
+3. **Given** a Saudi patient in a Saudi clinic with the citizen exemption on, **When** the draft is prepared,
+   **Then** VAT is 0; for a non-Saudi patient VAT is 15 %.
+4. **Given** a draft, **When** a line is added, changed or removed, **Then** totals update; **When** it is issued,
    **Then** it gets the next yearly number and its lines can no longer change.
-4. **Given** a visit that already has an invoice (not cancelled), **When** *Create invoice* is pressed again, **Then**
+5. **Given** a visit that already has an invoice (not cancelled), **When** *Create invoice* is pressed again, **Then**
    the existing invoice opens.
-5. **Given** a cancelled procedure, **When** the draft is prepared, **Then** it is not included.
+6. **Given** a cancelled procedure, **When** the draft is prepared, **Then** it is not included.
 
 ---
 
@@ -298,8 +317,9 @@ view of both.
 **Services and categories**
 
 - **FR-001**: Administrators MUST maintain services with code (unique per organisation, optional), names in English
-  and Arabic, category, description, price, duration, dental kind, whether it is a consultation charge (new or
-  follow-up) or a medication, and an active/inactive status (a fixed list, replacing today's free text).
+  and Arabic, category, description, price, duration, dental kind, whether it is a medication (for the medication
+  co-pay), whether it is VAT-exempt, and an active/inactive status (a fixed list, replacing today's free text).
+  Consultation charges are not services: they come from the doctor's fees (FR-029).
 - **FR-002**: Administrators MUST maintain service categories with names in English and Arabic and an order.
 - **FR-003**: Inactive services MUST NOT be offered for new records; existing records keep their name and price.
 
@@ -307,15 +327,21 @@ view of both.
 
 - **FR-004**: An authorised user MUST be able to create a draft invoice for a patient manually, from a completed
   visit, or from an accepted treatment plan (whole plan, one phase or chosen completed items).
-- **FR-005**: A draft from a visit MUST contain one consultation line chosen by the visit's fixed category and the
-  clinic's consultation charges, and one line per completed procedure with its recorded unit price, quantity,
-  discount and tooth; cancelled procedures and items already invoiced MUST be left out.
+- **FR-005**: A draft from a visit MUST contain one consultation line priced by the visit's fixed category and the
+  visit doctor's fees (FR-029) — omitted when the fee is 0 — and one line per completed procedure with its recorded
+  unit price, quantity, discount and tooth; cancelled procedures and items already invoiced MUST be left out.
+- **FR-005a**: Completing a visit MUST create its draft invoice automatically in the same step (never blocking
+  completion; a failure is logged and *Create invoice* stays available); reopening the visit MUST keep the draft and
+  re-completing it MUST refresh the draft's lines from the visit while it is still a draft.
 - **FR-006**: A visit MUST have at most one invoice that is not cancelled; a second request MUST return the existing
   one.
 - **FR-007**: Lines MUST be editable only while the invoice is a draft; issuing MUST assign the next number of the
   year per organisation (`INV-YYYY-00001`) with no gaps or duplicates.
 - **FR-008**: Totals MUST follow §12 rules 1–4 per share: subtotal, discount, tax at the organisation's rate (default
   15 %), total, paid and balance, rounded to 2 decimals.
+- **FR-008a**: When the organisation's citizen exemption is on (default on), patients whose nationality equals the
+  organisation's country MUST be charged 0 % VAT; the invoice MUST state the exemption. A patient without a recorded
+  nationality is charged VAT, with a warning on the draft.
 - **FR-009**: Invoice status MUST follow the state machine: draft → issued → partially paid → paid; draft or issued
   (without payments) → cancelled with a reason; issued or partially paid → overdue when the due date passes with a
   balance; overdue → partially paid / paid on payment; paid → partially paid after a refund.
@@ -372,10 +398,18 @@ view of both.
   the organisation's name, logo, tax number and the patient's file number.
 - **FR-028**: Every string MUST exist in English and Arabic.
 
+**Billing settings**
+
+- **FR-029**: Each provider MUST be able to have a new-consultation fee and a follow-up fee; when unset, the clinic's
+  defaults apply (default follow-up fee 0 — free).
+- **FR-030**: The Owner and the Admin MUST be able to change the clinic defaults (new-consultation fee, follow-up fee,
+  VAT rate, citizen exemption on/off, payment terms in days for due dates) and each provider's fees; changes apply to
+  drafts prepared afterwards, never to issued invoices, and are audited.
+
 ### Key Entities
 
-- **Service** (extended): code, names EN/AR, category, description, price, duration, dental kind, billing role
-  (none / new consultation / follow-up consultation / medication), status active/inactive.
+- **Service** (extended): code, names EN/AR, category, description, price, duration, dental kind, line kind
+  (procedure / medication / other), VAT-exempt flag, status active/inactive.
 - **Service category**: names EN/AR, order.
 - **Invoice**: patient, branch, visit or plan link, number, dates, coverage snapshot (file type, company, percentages,
   expired flag), totals per share (patient, insurer), tax, status, cancellation reason.
@@ -385,6 +419,10 @@ view of both.
   they reverse.
 - **Credit note**: invoice, number, reason, lines or amount, patient and insurer reductions.
 - **Insurer payment** and **allocation**: company, amount, date, reference; allocations to invoices.
+- **Billing settings** (organisation): default new-consultation fee, default follow-up fee (0), VAT rate (15 %),
+  citizen exemption on/off, payment terms in days.
+- **Provider fees**: per provider, new-consultation fee and follow-up fee (both optional, falling back to the
+  defaults).
 
 ## Success Criteria *(mandatory)*
 
@@ -399,11 +437,11 @@ view of both.
 
 ## Assumptions
 
-- Consultation charges come from services flagged as new or follow-up consultation (clarify: per clinic or per doctor;
-  free follow-ups as a zero price).
-- VAT applies at the organisation's rate to every taxable line (clarify: exemptions such as citizens).
+- Consultation charges are per doctor with clinic defaults; follow-ups are free unless a fee is set (clarified).
+- VAT: the organisation's rate, citizens of the organisation's country exempt when the exemption is on (clarified);
+  services are taxable unless marked exempt.
 - One currency per organisation; amounts in 2 decimals.
-- Drafts are created on demand (clarify whether completing a visit should create the draft automatically).
+- Completing a visit creates its draft automatically; manual and plan invoices are created on demand (clarified).
 - Insurance claims, approvals and e-invoicing integration are later work; the insurer share is a receivable recorded
   by hand.
 - Doctor income counts invoices of the doctor's visits (consultation and procedures) by issue date and payments by

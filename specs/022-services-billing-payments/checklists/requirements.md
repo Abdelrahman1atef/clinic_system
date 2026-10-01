@@ -35,4 +35,6 @@
   they stay in the spec.
 - Open choices with defaults in *Assumptions*, for `/speckit-clarify`: consultation charge per clinic or per doctor,
   follow-up price, VAT exemptions, automatic drafts on visit completion, how the insurer share is billed.
-- Ready for `/speckit-clarify`.
+- Clarify session 2026-10-01: consultation fee per doctor, follow-up free by default with a fee in the settings
+  (Owner/Admin), VAT with citizen exemption, automatic draft on visit completion with one split invoice; all items
+  still pass. Ready for the MVP v1.17 amendment and `/speckit-plan`.
