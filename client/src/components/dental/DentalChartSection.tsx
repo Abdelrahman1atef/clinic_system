@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as dentalApi from '../../api/dental';
 import * as documentsApi from '../../api/documents';
+import * as patientsApi from '../../api/patients';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Button, Card, EmptyState, FilterBar, SegmentedControl, Select, Skeleton, useToast } from '../ui';
@@ -28,6 +29,10 @@ import { useChartTouch, type ChartTouchTarget } from './useChartTouch';
 import { ToothQuickActions } from './ToothQuickActions';
 import { PresetsMenu, type PresetChange } from './PresetsMenu';
 import { PlannedChanges } from './PlannedChanges';
+import { summarizeChart } from './summary';
+import { ImageMenu } from '../reports/ImageMenu';
+import { ReportMenu } from '../reports/ReportMenu';
+import type { ChartReportSource } from '../../reports/builders';
 
 export interface DentalChartSectionProps {
   patientId: string;
@@ -49,8 +54,32 @@ export interface DentalChartSectionProps {
 
 const WORK_VIEWS: readonly WorkView[] = ['existing', 'planned', 'both'];
 
+/** 021 US13 (T122/T123 fix): the chart report's conditions/existing-work (from the loaded summary) and planned
+ * work (per tooth with an open plan item) — findings are left empty here (this section has no visit context;
+ * the visit's own report, `VisitReportSource`, already covers that encounter's findings). */
+const chartReportSource = (
+  patient: ChartReportSource['patient'],
+  teeth: dentalApi.Tooth[],
+  labelMode: LabelMode,
+  t: (key: string, options?: Record<string, unknown>) => string
+): ChartReportSource => {
+  const summary = summarizeChart(teeth);
+  return {
+    patient,
+    conditions: summary.by_type.map(({ condition, teeth: count }) => ({ label: t(`dental.condition_type.${condition}`), value: `${count}` })),
+    existingWork: summary.by_kind.map(({ kind, teeth: count }) => ({ label: t(`dental.procedure_kind.${kind}`), value: `${count}` })),
+    plannedWork: teeth
+      .filter((tooth) => (tooth.planned?.length ?? 0) > 0)
+      .map((tooth) => ({
+        label: toothLabelOf(tooth.tooth_number, labelMode),
+        value: [...new Set((tooth.planned ?? []).map((item) => (item.dental_kind ? t(`dental.procedure_kind.${item.dental_kind}`) : item.name)))].join(', '),
+      })),
+    findings: [],
+  };
+};
+
 export function DentalChartSection({ patientId, encounterId, allowPlan = false, patientDateOfBirth, onTreat, refreshKey, onTeethChange, onPlanChange }: DentalChartSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const { show } = useToast();
   const canWrite = can('dental_chart', 'write');
@@ -85,6 +114,8 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   // 015 R17: live X-ray/photo counts per tooth number — needs `documents:read`, reloaded on the documents-changed signal.
   const [toothCounts, setToothCounts] = useState<Record<string, number>>({});
   const panelRef = useRef<HTMLDivElement>(null);
+  // 021 US13 (T122/T123 fix): the chart's own `<svg>` container — image download and the Print/Save PDF report.
+  const chartRef = useRef<HTMLDivElement>(null);
   // 021 US8 (FR-050–FR-052, MVP v1.16 §10 rule 22 — display only): the arch switch, hidden wisdom teeth, the tooth's quick
   // actions at the finger (tap = compact, long press = all) and the pinch zoom.
   const [arch, setArch] = useState<ArchView>('both');
@@ -399,6 +430,20 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
             {t('dental.settings_dialog.title')}
           </Button>
+          {/* 021 US13 (T122/T123): download the chart as an image, or print/save the full chart report. */}
+          <ImageMenu containerRef={chartRef} kind="chart_image" patientId={patientId} fileNamePrefix={`dental-chart-${patientId}`} />
+          <ReportMenu
+            kind="chart"
+            patientId={patientId}
+            encounterId={encounterId}
+            fileName={`dental-chart-${patientId}.pdf`}
+            onPrint={() => window.print()}
+            buildPdfBlob={async () => {
+              // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
+              const [{ buildChartReportBlob }, patient] = await Promise.all([import('../../reports/ChartReport'), patientsApi.get(patientId)]);
+              return buildChartReportBlob({ source: chartReportSource(patient, teeth, labelMode, t), can, rtl: i18n.language === 'ar', t });
+            }}
+          />
         </>
       }
     >
@@ -504,7 +549,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           </Button>
         </div>
       )}
-      <div dir="ltr" className="touch-pan-x touch-pan-y overflow-auto" data-testid="chart-touch" {...touch.handlers}>
+      <div dir="ltr" ref={chartRef} className="touch-pan-x touch-pan-y overflow-auto" data-testid="chart-touch" {...touch.handlers}>
         <div style={touch.zoomed ? { transform: `scale(${touch.scale})`, transformOrigin: touch.scale > 1 ? '0 0' : '50% 0' } : undefined}>
           <ToothChart
             teeth={visibleTeeth(teeth, { hideWisdom, selectedIds, arch })}
