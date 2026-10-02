@@ -314,11 +314,11 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T152 [P] [US17] `client/src/test/layout/TopHeader.021.test.tsx` and `Sidebar.021.test.tsx`: logo with name
+- [X] T152 [P] [US17] `client/src/test/layout/TopHeader.021.test.tsx` and `Sidebar.021.test.tsx`: logo with name
   fallback, bell count + list with links, queue panel opens over a visit and returns to the same scroll place, menu
   button collapses the rail (persisted through `sidebar_collapsed`) and opens a drawer under `md`, user menu (profile,
   sign out, sign out of all devices — moved from the sidebar), no light/dark control.
-- [ ] T153 [P] [US17] `server/tests/workspace/images.test.ts` (logo: JPEG/PNG ≤ 2 MB only — 422
+- [X] T153 [P] [US17] `server/tests/workspace/images.test.ts` (logo: JPEG/PNG ≤ 2 MB only — 422
   `image.invalid_type` / `image.too_large`, Organization Write only, GET streams for any member, replacement audited,
   previous file removed) and `server/tests/workspace/alerts.test.ts` (`GET /users/me/alerts`: `waiting` and
   `follow_up_due` sources, permission filtering, nothing stored; the `coverage_*` source is added in T160 and
@@ -326,14 +326,14 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Implementation
 
-- [ ] T154 [US17] `server/src/shared/images.ts` (`storeImage`, `readImage`, `removeImage` over `shared/storage.ts` +
+- [X] T154 [US17] `server/src/shared/images.ts` (`storeImage`, `readImage`, `removeImage` over `shared/storage.ts` +
   `detectFileType`); `POST`/`GET /organizations/:id/logo` (multer single file, validator, service, audit; `PUT
   /organizations/:id` no longer accepts a free-text `logo` — 422 `organization.logo_upload_only`; auth
   matrix/§20 replay) [R33].
-- [ ] T155 [US17] Alert registry `server/src/modules/user/user.alerts.ts` (`registerAlertSource`) + route
+- [X] T155 [US17] Alert registry `server/src/modules/user/user.alerts.ts` (`registerAlertSource`) + route
   `GET /users/me/alerts`; sources `waiting` (appointment module, providers) and `follow_up_due` (encounter module,
   ≤ 7 days) [R32].
-- [ ] T156 [US17] Client: `layout/TopHeader.tsx` (`OrgLogo`, `HeaderPatientSearch`, `AlertsBell`,
+- [X] T156 [US17] Client: `layout/TopHeader.tsx` (`OrgLogo`, `HeaderPatientSearch`, `AlertsBell`,
   `QueueDrawerButton` → `TodayBoard` compact in a `Modal` sheet, main-menu button, toggles, `UserMenu`),
   `layout/Sidebar.tsx` rail + drawer (`sidebar_collapsed` preference; user block removed), logo upload in
   `pages/AdminOrg.tsx` (`FileTrigger`), `client/src/api/{organizations,alerts}.ts`; locale `topbar.*`, `alerts.*`.
