@@ -1,11 +1,72 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Building2 } from 'lucide-react';
+import { Building2, ImageUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import * as organizationsApi from '../api/organizations';
 import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
-import { Alert, Button, Card, Input, PageHeader, Skeleton } from '../components/ui';
+import { usePermissions } from '../hooks/usePermissions';
+import { invalidateOrgLogo, useOrgLogo } from '../layout/logoStore';
+import { Alert, Button, Card, FileTrigger, Input, PageHeader, Skeleton } from '../components/ui';
+
+/**
+ * 021 US17 (FR-112, MVP v1.16 §5): the organisation's logo — shown here and in every member's top bar; uploaded by
+ * Organization Write (the Owner) as JPEG or PNG of at most 2 MB. The file is checked here first and by the server.
+ */
+function LogoCard({ organizationId, hasLogo, onUploaded }: { organizationId: string; hasLogo: boolean; onUploaded: (org: organizationsApi.Organization) => void }) {
+  const { t } = useTranslation();
+  const { can } = usePermissions();
+  const url = useOrgLogo(organizationId);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const upload = async ([file]: File[]) => {
+    setSaved(false);
+    setError(null);
+    if (!(organizationsApi.LOGO_TYPES as readonly string[]).includes(file.type)) return setError(t('organization.logo_invalid_type'));
+    if (file.size > organizationsApi.LOGO_MAX_BYTES) return setError(t('organization.logo_too_large'));
+    setUploading(true);
+    try {
+      const updated = await organizationsApi.uploadLogo(organizationId, file);
+      invalidateOrgLogo(organizationId);
+      onUploaded(updated);
+      setSaved(true);
+    } catch (err) {
+      setError(isApiError(err) ? err.fieldErrors.file ?? err.message : t('errors.unexpected'));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <Card title={t('organization.logo')} className="mb-ds-5">
+      <div className="space-y-ds-4">
+        {error && <Alert variant="error">{error}</Alert>}
+        {saved && <Alert variant="success">{t('organization.logo_saved')}</Alert>}
+        <div className="flex flex-wrap items-center gap-ds-4">
+          <div className="flex h-20 min-w-[160px] items-center justify-center rounded-md border border-border bg-surface-subtle p-ds-2">
+            {url ? (
+              <img src={url} alt={t('organization.logo')} className="max-h-16 max-w-[200px] object-contain" />
+            ) : (
+              <Building2 className="h-8 w-8 text-text-faint" aria-hidden="true" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1 space-y-ds-2">
+            {!hasLogo && <p className="text-md text-text">{t('organization.logo_none')}</p>}
+            <p className="text-sm text-text-secondary">{t('organization.logo_hint')}</p>
+            {can('organization', 'write') && (
+              <FileTrigger name="organization_logo" accept={organizationsApi.LOGO_TYPES.join(',')} disabled={uploading} onFiles={(files) => void upload(files)}>
+                <ImageUp className="h-4 w-4" aria-hidden="true" />
+                {hasLogo ? t('organization.logo_replace') : t('organization.logo_upload')}
+              </FileTrigger>
+            )}
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 export default function AdminOrg() {
   const { user } = useAuth();
@@ -68,6 +129,8 @@ export default function AdminOrg() {
           </div>
         </Card>
       )}
+
+      {org && <LogoCard organizationId={org.id} hasLogo={!!org.logo_url} onUploaded={(updated) => setOrg((prev) => (prev ? { ...prev, logo: updated.logo, logo_url: updated.logo_url } : updated))} />}
 
       {org && (
         <Card>
