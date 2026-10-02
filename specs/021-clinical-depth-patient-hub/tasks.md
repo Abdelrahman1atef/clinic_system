@@ -346,25 +346,25 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T157 [P] [US19] `server/tests/workspace/coverage.test.ts`: one current coverage (partial unique), `PUT` closes
+- [X] T157 [P] [US19] `server/tests/workspace/coverage.test.ts`: one current coverage (partial unique), `PUT` closes
   the current (`valid_to` today) and inserts the new in one transaction, history newest first, field rules
   ("discount → discount_pct required", "insurance → company and card_expiry required", "percentages 0–100"),
   inactive company refused (`coverage.company_inactive`), Patients Read/Update, audits; expiry status
   valid/expiring (≤ 30 days)/expired; `server/tests/workspace/insurance-companies.test.ts`: CRUD, name unique per
   organisation (409), deactivate never delete, Accountant may write, Doctor may not.
-- [ ] T158 [P] [US19] `client/src/test/components/patients/CoverageDialog.test.tsx` and
+- [X] T158 [P] [US19] `client/src/test/components/patients/CoverageDialog.test.tsx` and
   `client/src/test/pages/AdminInsuranceCompanies.test.tsx`: fields per file type, inactive companies hidden, history
   table, expired red / expiring flag.
 
 ### Implementation
 
-- [ ] T159 [US19] `server/src/modules/insurance-company/*` (routes, controller, service, repository, validator,
+- [X] T159 [US19] `server/src/modules/insurance-company/*` (routes, controller, service, repository, validator,
   constants) + rows `insurance_companies:read|write` in `config/permissions.ts` + registry audit + auth matrix/§20
   replay.
-- [ ] T160 [US19] `server/src/shared/coverage.ts` (status), `patient.coverage.{service,repository,validator}.ts` +
+- [X] T160 [US19] `server/src/shared/coverage.ts` (status), `patient.coverage.{service,repository,validator}.ts` +
   routes `GET`/`PUT /patients/:id/coverage`, `GET /patients/:id/coverages`; summary source key `coverage` (hub header
   file type); alert source `coverage_expired` / `coverage_expiring` (patients booked in the next 7 days).
-- [ ] T161 [US19] Client: `api/coverage.ts`, `components/patients/CoverageDialog.tsx`, `pages/AdminInsuranceCompanies.tsx`
+- [X] T161 [US19] Client: `api/coverage.ts`, `components/patients/CoverageDialog.tsx`, `pages/AdminInsuranceCompanies.tsx`
   (route + admin navigation behind insurance_companies:write), hub header file-type chip opening the dialog; locale
   `coverage.*`, `insuranceCompanies.*`.
 
