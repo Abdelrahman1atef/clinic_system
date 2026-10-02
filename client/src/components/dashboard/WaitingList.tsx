@@ -46,14 +46,14 @@ export function WaitingList({ board, onOpen }: WaitingListProps) {
         <h2 id={titleId} className="text-h3 text-text">
           <Button
             variant="ghost"
-            className="-ms-ds-2 px-ds-2 py-ds-1 text-h3 text-text"
+            className="-ms-ds-2 px-ds-2 py-ds-1 text-text"
             aria-describedby={updatedId}
             title={t('dashboard.waiting_list.refresh_hint')}
             isLoading={refreshing}
             onClick={() => void refresh()}
           >
             {!refreshing && <RefreshCw className="h-4 w-4" aria-hidden="true" />}
-            {t('dashboard.waiting_list.title')}
+            <span className="text-h3">{t('dashboard.waiting_list.title')}</span>
           </Button>
         </h2>
         <p id={updatedId} className={cn('text-sm text-text-secondary', !updated && 'sr-only')}>
