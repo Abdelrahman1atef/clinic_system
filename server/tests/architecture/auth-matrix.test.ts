@@ -101,6 +101,14 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/patients/:id/teeth/:toothNumber/history' },
   { method: 'get', path: '/api/v1/patients/:id/appointments' },
   { method: 'get', path: '/api/v1/patients/:id/balance' },
+  // 021 US19 (MVP v1.16 §7 rule 13): the patient's current coverage and its history
+  { method: 'get', path: '/api/v1/patients/:id/coverage' },
+  { method: 'put', path: '/api/v1/patients/:id/coverage' },
+  { method: 'get', path: '/api/v1/patients/:id/coverages' },
+  // … and the organisation's insurance companies (never deleted)
+  { method: 'get', path: '/api/v1/insurance-companies' },
+  { method: 'post', path: '/api/v1/insurance-companies' },
+  { method: 'put', path: '/api/v1/insurance-companies/:id' },
   { method: 'post', path: '/api/v1/patients' },
   { method: 'get', path: '/api/v1/patients' },
   { method: 'get', path: '/api/v1/patients/:id' },

@@ -29,6 +29,8 @@ type MatrixCtx = SeededContext & {
   documentId: string; catalogItemId: string; perioExamId: string;
   /** 020: a checked-in appointment of today for the fixture patient. */
   appointmentId: string;
+  /** 021 US19: an active insurance company of the organisation. */
+  insuranceCompanyId: string;
 };
 
 const ROUTES: GuardedRoute[] = [
@@ -73,6 +75,14 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/timeline?limit=5`, permission: 'patients:read' },
   // 021 US2 (MVP v1.16 §7 rule 10): one tooth's history; its kinds follow the caller's other read grants
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/teeth/3/history`, permission: 'dental_chart:read' },
+  // 021 US19 (MVP v1.16 §7 rule 13, §20 v1.16 note): coverage is read with Patients Read and recorded with Patients Update
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/coverage`, permission: 'patients:read' },
+  { method: 'put', path: (c) => `/api/v1/patients/${c.patientId}/coverage`, permission: 'patients:update', body: () => ({ file_type: 'cash' }) },
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/coverages`, permission: 'patients:read' },
+  // … the insurance companies: every role reads, Owner, Admin and Accountant maintain them
+  { method: 'get', path: () => '/api/v1/insurance-companies', permission: 'insurance_companies:read' },
+  { method: 'post', path: () => '/api/v1/insurance-companies', permission: 'insurance_companies:write', body: () => ({ name: `Probe insurer ${Math.random().toString(36).slice(2, 8)}` }) },
+  { method: 'put', path: (c) => `/api/v1/insurance-companies/${c.insuranceCompanyId}`, permission: 'insurance_companies:write', body: () => ({ name_ar: 'شركة اختبار' }) },
   { method: 'post', path: () => '/api/v1/patients', permission: 'patients:create', body: (c) => ({ branch_id: c.branchId, first_name: 'Probe', last_name: 'P', phone: `+9665${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}` }) },
   { method: 'put', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:update', body: () => ({ city: 'Riyadh' }) },
   { method: 'delete', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:delete' },
@@ -168,7 +178,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -248,6 +258,9 @@ describe('spec §20 permission matrix', () => {
       },
     });
     ctx.appointmentId = appointment.id;
+
+    // 021 US19 — one insurance company for the edit probe.
+    ctx.insuranceCompanyId = (await prisma.insuranceCompany.create({ data: { organization_id: ctx.organizationId, name: 'Matrix Insurer' } })).id;
 
     // 012-documents (T063) — one shared public document, uploaded by the seeded owner, for the
     // read/detail/download probes (read-permission cells don't depend on who uploaded it).

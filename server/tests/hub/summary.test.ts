@@ -13,7 +13,7 @@ import type { SystemRoleSlug } from '../../src/config/permissions';
 const CLINICAL_KEYS = ['recent_encounters', 'open_findings', 'conditions_by_type', 'condition_teeth', 'perio'];
 const ALL_KEYS = [
   'patient', 'next_appointment', 'upcoming_appointments', 'recent_encounters', 'open_findings', 'conditions_by_type', 'condition_teeth', 'perio', 'active_plans',
-  'recent_documents', 'intake',
+  'recent_documents', 'intake', 'coverage',
 ];
 
 const FUTURE = ['2099-03-01', '2099-03-02', '2099-03-03'];
