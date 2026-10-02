@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { Tooth, ToothCondition } from '../../api/dental';
 import type { PlannedWork, ToothWork } from './work';
+import { TOOTH_SURFACES } from './teeth';
 
 /** The accessible name of a tooth — identical in every chart style (016 FR-015). */
 export const toothAria = (label: string, status: Tooth['status'], t: TFunction): string =>
@@ -26,7 +27,7 @@ export const conditionName = (c: NamedCondition, t: TFunction): string => {
  * lists the surfaces that carry values. Empty for a whole-tooth condition without values. */
 export const surfacesText = (c: Pick<ToothCondition, 'surfaces' | 'surface_details'>, t: TFunction): string => {
   const details = c.surface_details ?? {};
-  const listed = c.surfaces.length > 0 ? c.surfaces : Object.keys(details);
+  const listed = c.surfaces.length > 0 ? c.surfaces : TOOTH_SURFACES.filter((s) => details[s] !== undefined);
   return listed
     .map((surface) => {
       const entry = details[surface];
