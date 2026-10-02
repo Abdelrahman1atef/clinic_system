@@ -133,6 +133,9 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/encounters/:id/follow-up' },
   // 021 US20 (MVP v1.16 §9 rule 24): Treatment finished
   { method: 'put', path: '/api/v1/encounters/:id/case' },
+  // 021 US8 (MVP v1.16 §9 rule 22): chart-derived finding suggestions — list, dismiss one for the visit
+  { method: 'get', path: '/api/v1/encounters/:id/finding-suggestions' },
+  { method: 'post', path: '/api/v1/encounters/:id/finding-suggestions/dismiss' },
   { method: 'post', path: '/api/v1/encounters/:id/complete' },
   { method: 'post', path: '/api/v1/encounters/:id/cancel' },
   { method: 'post', path: '/api/v1/encounters/:id/reopen' },

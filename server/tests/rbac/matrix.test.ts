@@ -113,6 +113,11 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/follow-up`, permission: 'encounters:update', body: () => ({ follow_up_notes: 'probe' }) },
   // 021 US20 (MVP v1.16 §9 rule 24): Treatment finished — Encounters Update with its scope
   { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/case`, permission: 'encounters:update', body: () => ({ closed: false }) },
+  // 021 US8 (MVP v1.16 §9 rule 22, §20 v1.16 note): listing needs Encounters Read + Dental Chart Read. Dismissing needs the grant that
+  // writes the finding kind: the gate is any-of (update | record_findings), but every rule of the table names a diagnosis, so the
+  // replay is Encounters Update — an assistant passes the gate and is refused 403 by the per-kind rule.
+  { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/finding-suggestions`, permission: ['encounters:read', 'dental_chart:read'] },
+  { method: 'post', path: (c) => `/api/v1/encounters/${c.encounterId}/finding-suggestions/dismiss`, permission: 'encounters:update', body: () => ({ rule_key: 'calculus', tooth_number: 14 }) },
   // 017: finding writes are any-of (encounters:update | encounters:record_findings); the probes are symptoms, which either grant may record.
   { method: 'post', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: ['encounters:update', 'encounters:record_findings'], any: true, body: () => ({ kind: 'symptom', name: 'Probe symptom' }) },
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: 'encounters:read' },
