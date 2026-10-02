@@ -58,10 +58,12 @@ describe('<ConditionDialog>', () => {
     expect(onSaved).toHaveBeenCalled();
   });
 
-  it('lists the 17 condition types of MVP spec v1.2 (FR-031)', () => {
+  it('lists the 17 condition types of MVP spec v1.2 (FR-031) and the three failed restorations of v1.16 (021 US6)', () => {
     render(<ConditionDialog open tooth={tooth} onClose={() => {}} onSaved={() => {}} />);
     const options = Array.from((screen.getByRole('combobox', { name: 'Condition' }) as HTMLSelectElement).options).map((o) => o.value);
-    expect(options).toHaveLength(17);
+    expect(options).toHaveLength(20);
+    expect(options).toEqual(expect.arrayContaining(['crown_margin_leakage', 'filling_defect', 'open_contact']));
+    expect(options).not.toContain('peri_implantitis');
     expect(options).toEqual(expect.arrayContaining(['pulpitis', 'pulp_necrosis', 'periapical_lesion', 'root_caries', 'attrition', 'abrasion', 'abfraction', 'calculus', 'discoloration', 'resorption', 'retained_root']));
     expect(screen.getByRole('option', { name: 'Abfraction' })).toBeInTheDocument();
   });

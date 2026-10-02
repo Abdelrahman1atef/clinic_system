@@ -147,7 +147,12 @@ function HistoryBody({ patientId, toothNumber, labelMode, onClose, onOpenDocumen
       }
       case 'procedures': {
         const d = entry.data;
-        const details = [t(`dental.procedure_kind.${d.kind}`, { defaultValue: d.kind }), d.material, d.shade, d.surfaces.length ? d.surfaces.join(', ') : null].filter(Boolean).join(' · ');
+        // 021 US6: the listed material by name (free text from before as recorded) and a filling's pin.
+        const material = d.material_code ? t(`dental.material.${d.material_code}`) : d.material;
+        const details = [
+          t(`dental.procedure_kind.${d.kind}`, { defaultValue: d.kind }), material, d.parapulpal_pin ? t('dental.kind.parapulpal_pin') : null, d.shade,
+          d.surfaces.length ? d.surfaces.join(', ') : null,
+        ].filter(Boolean).join(' · ');
         const badges: ReactNode[] = [];
         if (d.status === 'cancelled') badges.push(<Badge key="cancelled" variant="danger">{t('encounter.procedure.status_cancelled')}</Badge>);
         if (d.covered) badges.push(<Badge key="covered" variant="info">{t('toothHistory.covered')}</Badge>);

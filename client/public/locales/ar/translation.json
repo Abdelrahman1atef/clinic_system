@@ -1123,7 +1123,18 @@
       "bridge_abutment": "دعامة جسر",
       "bridge_pontic": "سن جسر معلّق",
       "scaling": "إزالة الجير",
-      "other": "أخرى"
+      "other": "أخرى",
+      "crown_preparation": "تحضير لتاج",
+      "endo_dressing": "ضماد دوائي لقناة الجذر",
+      "root_filling_incomplete": "حشو جذر غير مكتمل",
+      "apicoectomy": "قطع ذروة الجذر",
+      "removable_partial_denture": "طقم جزئي متحرك",
+      "removable_full_denture": "طقم كامل متحرك",
+      "healing_abutment": "دعامة التئام",
+      "locator_attachment": "وصلة لوكيتر",
+      "bar_attachment": "وصلة قضيب",
+      "locator_overdenture": "طقم فوق الزرعات مثبّت بلوكيتر",
+      "bar_overdenture": "طقم فوق الزرعات مثبّت بقضيب"
     },
     "summary": {
       "title": "ملخص المخطط",
@@ -1363,12 +1374,59 @@
         "under_crown": "تسوس تحت التاج",
         "lesion_granuloma": "ورم حبيبي",
         "lesion_cyst": "كيس",
-        "lesion_abscess": "خراج ذروي"
+        "lesion_abscess": "خراج ذروي",
+        "leakage": "تسرّب عند حافة التاج",
+        "filling_defect": "عيب في الحشوة",
+        "open_contact": "تماس مفتوح",
+        "fresh_socket": "سنخ خلع حديث",
+        "closed_gap": "فراغ مغلق"
+      },
+      "surfaces_hint": {
+        "open_contact": "اختر الجهة الإنسية (M) أو الوحشية (D).",
+        "filling_defect": "اختر الأسطح التي يقع عليها العيب."
       }
     },
-    "material": {},
-    "kind": {},
-    "missingDetail": {},
+    "material": {
+      "amalgam": "أملغم",
+      "composite": "كومبوزيت",
+      "glass_ionomer": "زجاج أيونومري",
+      "temporary": "مؤقت",
+      "lithium_disilicate": "ثنائي سيليكات الليثيوم",
+      "gold": "ذهب",
+      "zirconia": "زركونيا",
+      "metal": "معدن",
+      "metal_ceramic": "معدن-سيراميك",
+      "telescopic": "تلسكوبي",
+      "fibre": "ألياف",
+      "acrylic": "أكريليك",
+      "metal_framework": "هيكل معدني",
+      "none": "غير مسجّلة",
+      "legacy": "المادة كما سُجّلت: {{text}}"
+    },
+    "kind": {
+      "covered_teeth": "الأسنان المغطاة",
+      "covered_pick": "اختر من المخطط",
+      "covered_hint": "كل سن يمتد عليه الطقم أو القضيب في فك واحد. يُسجَّل العمل مرة واحدة على أدنى هذه الأسنان رقماً.",
+      "covers": "يغطي {{teeth}}",
+      "parapulpal_pin": "وتد جانب لبي",
+      "in_progress": "علاج عصب قيد التنفيذ",
+      "legend": {
+        "prep": "محضّر لتاج",
+        "endo_partial": "علاج عصب قيد التنفيذ / غير مكتمل",
+        "apicoectomy": "قطع ذروة الجذر",
+        "abutment": "دعامة التئام",
+        "locator": "وصلة لوكيتر",
+        "bar": "قضيب",
+        "denture": "طقم متحرك"
+      }
+    },
+    "missingDetail": {
+      "label": "السن المفقود",
+      "none": "غير مسجّل",
+      "fresh_socket": "سنخ خلع حديث",
+      "closed_gap": "فراغ مغلق",
+      "with_status": "{{status}} — {{detail}}"
+    },
     "ortho": {},
     "presets": {},
     "summaryText": {}

@@ -1,7 +1,9 @@
 import api, { ApiError, isApiError } from './client';
-import type { ConditionDetail, LesionType, SurfaceDetails } from '../components/dental/rules';
+import type { ConditionDetail, DentalMaterial, LesionType, SurfaceDetails } from '../components/dental/rules';
 
-export type { ConditionDetail, LesionType, SurfaceDetails };
+export type { ConditionDetail, DentalMaterial, LesionType, SurfaceDetails };
+/** 021 US6 (MVP v1.16 §10): what a missing tooth's gap looks like. */
+export type MissingDetail = 'fresh_socket' | 'closed_gap';
 export type DentalChartType = 'adult' | 'child';
 export type ToothStatus = 'present' | 'missing' | 'implant' | 'impacted' | 'unerupted';
 export type ToothConditionType =
@@ -12,10 +14,12 @@ export type ToothConditionType =
   // MVP spec v1.16 (021 migration chart_depth)
   | 'crown_margin_leakage' | 'filling_defect' | 'open_contact' | 'peri_implant_mucositis' | 'peri_implantitis';
 export type ToothConditionSeverity = 'mild' | 'moderate' | 'severe';
-/** MVP spec v1.2 §10 Dental Procedure Kinds (010 amendment B), in spec order. */
+/** MVP spec v1.2 §10 Dental Procedure Kinds (010 amendment B), in spec order; v1.16 adds eleven (021 US6). */
 export type DentalProcedureKind =
   | 'filling' | 'sealant' | 'crown' | 'veneer' | 'inlay_onlay' | 'root_canal' | 'post_core'
-  | 'extraction' | 'implant' | 'bridge_abutment' | 'bridge_pontic' | 'scaling' | 'other';
+  | 'extraction' | 'implant' | 'bridge_abutment' | 'bridge_pontic' | 'scaling' | 'other'
+  | 'crown_preparation' | 'endo_dressing' | 'root_filling_incomplete' | 'apicoectomy' | 'removable_partial_denture' | 'removable_full_denture'
+  | 'healing_abutment' | 'locator_attachment' | 'bar_attachment' | 'locator_overdenture' | 'bar_overdenture';
 export type ToothConditionStatus = 'active' | 'treated' | 'monitoring';
 
 export interface DentalChart {
@@ -60,6 +64,8 @@ export interface Tooth {
   tooth_number: number;
   status: ToothStatus;
   notes: string | null;
+  /** 021 US6: a socket or closed gap — only while the tooth is missing (absent or null = not recorded). */
+  missing_detail?: MissingDetail | null;
   dentition: 'permanent' | 'deciduous' | null;
   type: 'incisor' | 'canine' | 'premolar' | 'molar' | null;
   universal_label: string;
@@ -89,6 +95,12 @@ export interface ToothWorkItem {
   id: string;
   kind: DentalProcedureKind;
   surfaces: string[];
+  /** 021 US6 (MVP v1.16 §10 rule 15) — absent on rows read before 021. Free text kept from before 021 or for `other`. */
+  material?: string | null;
+  material_code?: DentalMaterial | null;
+  parapulpal_pin?: boolean;
+  /** Spanning work (dentures, overdentures, bars): every tooth it covers; the row sits on the lowest. */
+  covered_teeth?: number[];
 }
 
 export interface ToothProcedureItem {
@@ -96,6 +108,10 @@ export interface ToothProcedureItem {
   kind: DentalProcedureKind;
   surfaces: string[];
   material: string | null;
+  /** 021 US6. */
+  material_code?: DentalMaterial | null;
+  parapulpal_pin?: boolean;
+  covered_teeth?: number[];
   shade: string | null;
   notes: string | null;
   performed_at: string;
@@ -121,7 +137,12 @@ export interface UpdateChartInput {
 export interface UpdateToothInput {
   status?: ToothStatus;
   notes?: string;
+  /** 021 US6: refused (422) unless the tooth is — or this write makes it — missing; null clears it. */
+  missing_detail?: MissingDetail | null;
 }
+
+/** A tooth write's answer carries the save's rule 19 warnings (021). */
+export type SavedTooth = Tooth & { warnings?: string[] };
 
 /** 021: the detail a condition write may carry (the server refuses what the type does not allow, per field). */
 export interface ConditionDetailInput {
@@ -174,7 +195,7 @@ export const updateChart = async (id: string, body: UpdateChartInput): Promise<D
 
 export const listTeeth = async (chartId: string): Promise<Tooth[]> => (await api.get<Tooth[]>(`/dental-charts/${chartId}/teeth`)).data;
 
-export const updateTooth = async (id: string, body: UpdateToothInput): Promise<Tooth> => (await api.put<Tooth>(`/teeth/${id}`, body)).data;
+export const updateTooth = async (id: string, body: UpdateToothInput): Promise<SavedTooth> => (await api.put<SavedTooth>(`/teeth/${id}`, body)).data;
 
 export const addCondition = async (toothId: string, body: ConditionInput): Promise<SavedCondition> =>
   (await api.post<SavedCondition>(`/teeth/${toothId}/conditions`, body)).data;

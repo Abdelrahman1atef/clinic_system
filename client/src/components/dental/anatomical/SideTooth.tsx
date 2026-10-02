@@ -1,14 +1,16 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Tooth, ToothConditionType } from '../../../api/dental';
+import type { Tooth, ToothConditionType, ToothWorkItem } from '../../../api/dental';
 import { cn } from '../../ui';
 import type { ChartSelectExtra } from '../chartView';
 import { toothAria, toothTooltip } from '../chartText';
-import { DEPTH_FILL, depthForSurface, secondaryRings, severityForSurface, toothSeverity, underCrownSeverity, type Severity } from '../geometry';
+import {
+  DEPTH_FILL, depthForSurface, failedRestorationsOf, secondaryRings, severityForSurface, toothSeverity, underCrownSeverity, type FailedRestorations, type Severity,
+} from '../geometry';
 import type { ToothSurface } from '../teeth';
 import { useToothActivation } from '../useToothActivation';
-import { plannedWorkOf, workOf } from '../work';
-import { burstPoints, crownMarginBand, lesionEllipse } from './glyphs';
+import { MATERIAL_FILL, fillClassOf, plannedWorkOf, workOf } from '../work';
+import { apicoectomyCut, burstPoints, canalHalfIdFor, crownMarginBand, hatchIdFor, lesionEllipse } from './glyphs';
 import { COL_W, SIGNS, quadrantTransformFor, type PlacedTooth } from './layout';
 import { PRIMARY_FALLBACK_SCALE, SIDE_TEMPLATES, type SideArt } from './toothSideShapes';
 import { CROSS_SIZE, crossZones, sideZones } from './zones';
@@ -19,6 +21,7 @@ const NO_PLANNED = plannedWorkOf({ status: 'present', planned: [] });
 /** Ids of the per-template clip paths that `AnatomicalChart` puts in `<defs>` (one set per drawing, not per tooth). */
 export type ClipRegion = 'out' | 'crown' | 'root';
 export const clipIdFor = (uid: string, template: string, primary: boolean, region: ClipRegion) => `${uid}-${template}-${primary ? 'm' : 'p'}-${region}`;
+const NO_FAILED: FailedRestorations = { leakage: null, defects: [], contacts: [] };
 
 /** Hidden-surface conditions that draw a glyph on the root end, and where. */
 const GLYPH_OF: Partial<Record<ToothConditionType, 'pulp' | 'apex' | 'neck' | 'root' | 'radix'>> = {
@@ -88,10 +91,12 @@ interface SideToothProps {
   showExisting: boolean;
   showPlanned: boolean;
   docCount: number;
+  /** 021 US6: spanning work placed on another tooth that covers this one. */
+  covering?: readonly ToothWorkItem[];
 }
 
 /** One tooth of the Advanced chart: the buccal side view with roots, the five-surface top view and the label. */
-function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, showPlanned, docCount }: SideToothProps) {
+function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, showPlanned, docCount, covering }: SideToothProps) {
   const { t } = useTranslation();
   const { tooth, template, quadrant, x, occlusalY, crossY, labelY, rootEndY, upper } = placed;
   const templ = SIDE_TEMPLATES[template];
@@ -103,10 +108,16 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
   const front = tooth.valid_surfaces.includes('I');
   const clip = (region: ClipRegion) => `url(#${clipIdFor(uid, template, usesPrimary, region)})`;
 
-  const work = showExisting ? workOf(tooth) : NO_WORK;
+  const work = showExisting ? workOf(tooth, covering) : NO_WORK;
   const planned = showPlanned ? plannedWorkOf(tooth) : NO_PLANNED;
   const status = tooth.status;
-  const missing = status === 'missing' && !work.pontic;
+  // 021 US6: a denture tooth over the gap stands in for the missing tooth, like a pontic.
+  const dentureTooth = status === 'missing' && work.denture !== null && !work.pontic;
+  const missing = status === 'missing' && !work.pontic && !dentureTooth;
+  // MVP v1.16: a closed gap draws no ghost; a fresh socket the empty socket instead of the ghost and its cross.
+  const closedGap = missing && tooth.missing_detail === 'closed_gap';
+  const socket = missing && tooth.missing_detail === 'fresh_socket';
+  const failed = status === 'missing' ? NO_FAILED : failedRestorationsOf(tooth.conditions);
   const shifted = status === 'impacted' || status === 'unerupted';
   const implantDrawn = status === 'implant' || work.implant;
   const hasCap = work.kinds.includes('crown') || work.kinds.includes('bridge_abutment');
@@ -126,6 +137,11 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
   const crownHeight = art.tipY - art.cejY;
   const shift = shifted ? `translate(0 ${-Math.round(crownHeight * 0.35 * 10) / 10})` : undefined;
   const crownCentre = { x: art.width / 2, y: (art.cejY + art.tipY) / 2 };
+  // 021 US6: the neck line and the crown's middle in chart coordinates — where spanning work runs across the columns.
+  const neckY = Math.round((occlusalY - sy * k * crownHeight) * 10) / 10;
+  const crownMidY = Math.round((occlusalY - (sy * k * crownHeight) / 2) * 10) / 10;
+  const left = x - COL_W / 2;
+  const cut = work.apicoectomy ? apicoectomyCut(art) : null;
 
   const zones = sideZonesOf(art, front);
   const crossBase = front ? CROSS_FRONT : CROSS_BACK;
@@ -193,17 +209,26 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
                 <path d={art.outline} clipPath={clip('crown')} className={cn('fill-info-bg', lineClass)} strokeWidth={outlineStroke} strokeLinejoin="round" />
                 <g data-work="implant">{paths(layers.implant, { className: 'fill-info-bg stroke-info', strokeWidth: 0.8 })}</g>
               </>
-            ) : work.pontic ? (
-              <path d={art.outline} clipPath={clip('crown')} data-work="pontic" className={cn('fill-accent-soft', lineClass)} strokeWidth={outlineStroke} strokeLinejoin="round" />
+            ) : work.pontic || dentureTooth ? (
+              <path
+                d={art.outline}
+                clipPath={clip('crown')}
+                data-work={work.pontic ? 'pontic' : 'denture-tooth'}
+                className={cn('fill-accent-soft', lineClass)}
+                strokeWidth={outlineStroke}
+                strokeLinejoin="round"
+              />
             ) : retainedRoot ? (
               <>
                 <path d={art.outline} clipPath={clip('crown')} className="fill-none stroke-text-faint" strokeWidth={1} strokeDasharray="3 3" opacity={0.6} />
                 <g data-condition-glyph="radix">{paths(layers.radix, { className: cn('fill-accent-soft', lineClass), strokeWidth: outlineStroke, strokeLinejoin: 'round' })}</g>
               </>
-            ) : (
+            ) : socket ? (
+              <path d={art.outline} clipPath={clip('root')} data-missing-detail="fresh_socket" className="fill-surface-subtle stroke-text-secondary" strokeWidth={1.4} strokeDasharray="2 2" />
+            ) : closedGap ? null : (
               <path d={art.outline} className={cn('transition-colors duration-fast ease-ds', bodyClass, lineClass)} strokeWidth={outlineStroke} strokeLinejoin="round" strokeDasharray={dash} />
             )}
-            {!implantDrawn && !work.pontic && !retainedRoot && paths(art.pulp, { className: 'fill-none stroke-text-faint', strokeWidth: 0.6, opacity: 0.7 })}
+            {!implantDrawn && !work.pontic && !dentureTooth && !retainedRoot && !socket && !closedGap && paths(art.pulp, { className: 'fill-none stroke-text-faint', strokeWidth: 0.6, opacity: 0.7 })}
 
             {/* Surface conditions and work, tinted inside the outline. */}
             {coloured.length > 0 && (
@@ -224,11 +249,43 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
                 })}
               </g>
             )}
-            {work.fill === 'whole' && <path d={art.outline} clipPath={clip('crown')} data-work="fill" data-fill-surface="whole" opacity={0.55} className="fill-accent" />}
+            {work.fill === 'whole' && (
+              <path
+                d={art.outline}
+                clipPath={clip('crown')}
+                data-work="fill"
+                data-fill-surface="whole"
+                data-material={work.fillMaterial.get('whole')}
+                opacity={0.55}
+                className={fillClassOf(work.fillMaterial.get('whole'))}
+              />
+            )}
             {fillSurfaces.length > 0 && (
               <g clipPath={clip('out')}>
                 {fillSurfaces.map((surface) =>
-                  zones[surface] ? <polygon key={surface} data-work="fill" data-fill-surface={surface} points={zones[surface]} opacity={0.55} className="fill-accent" /> : null,
+                  zones[surface] ? (
+                    <polygon
+                      key={surface}
+                      data-work="fill"
+                      data-fill-surface={surface}
+                      data-material={work.fillMaterial.get(surface)}
+                      points={zones[surface]}
+                      opacity={0.55}
+                      className={fillClassOf(work.fillMaterial.get(surface))}
+                    />
+                  ) : null,
+                )}
+              </g>
+            )}
+            {/* 021 US6: a filling defect breaks the edge of its surfaces. */}
+            {failed.defects.length > 0 && (
+              <g clipPath={clip('out')}>
+                {failed.defects.map(({ surface, severity: sev }) =>
+                  surface === 'whole' ? (
+                    <path key={surface} d={art.outline} clipPath={clip('crown')} data-detail="filling_defect" data-defect-surface="whole" className={cn('fill-none', severityStroke(sev))} strokeWidth={2} strokeDasharray="2 1.5" />
+                  ) : zones[surface] ? (
+                    <polygon key={surface} data-detail="filling_defect" data-defect-surface={surface} points={zones[surface]} className={cn('fill-none', severityStroke(sev))} strokeWidth={1.6} strokeDasharray="2 1.5" />
+                  ) : null,
                 )}
               </g>
             )}
@@ -271,7 +328,48 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
             )}
 
             {/* Existing work. */}
-            {hasCap && <g data-work="cap">{paths(layers.cap, { className: 'fill-accent-soft stroke-accent', strokeWidth: 1, opacity: 0.85 })}</g>}
+            {hasCap && (
+              <g data-work="cap" data-material={work.ringMaterial ?? undefined}>
+                {paths(layers.cap, { className: cn(work.ringMaterial ? MATERIAL_FILL[work.ringMaterial] : 'fill-accent-soft', 'stroke-accent'), strokeWidth: 1, opacity: 0.85 })}
+              </g>
+            )}
+            {/* 021 US6: a crown preparation — the crown reduced to a stump on the neck — until a crown is recorded. */}
+            {work.prep && (
+              <path
+                d={art.outline}
+                clipPath={clip('crown')}
+                data-work="prep"
+                transform={`translate(${crownCentre.x} ${art.cejY}) scale(0.72) translate(${-crownCentre.x} ${-art.cejY})`}
+                className="fill-surface-subtle stroke-accent"
+                strokeWidth={1.4}
+                strokeLinejoin="round"
+              />
+            )}
+            {failed.leakage && (
+              <line
+                data-detail="leakage"
+                x1={0}
+                x2={art.width}
+                y1={art.cejY + 1.5}
+                y2={art.cejY + 1.5}
+                clipPath={clip('out')}
+                className={severityStroke(failed.leakage)}
+                strokeWidth={2.4}
+                strokeDasharray="3 2"
+              />
+            )}
+            {failed.contacts.map(({ surface, severity: sev }) => {
+              // Mesial faces +x when the drawing's mesialSign is +1; the gap mark sits just outside that edge.
+              const side = surface === 'M' ? art.mesialSign : -art.mesialSign;
+              const edge = side === 1 ? art.width : 0;
+              return (
+                <g key={surface} data-detail="open_contact" data-contact-surface={surface} className={severityStroke(sev)}>
+                  {[1.5, 4].map((d) => (
+                    <line key={d} x1={edge + side * d} x2={edge + side * d} y1={crownCentre.y - 5} y2={crownCentre.y + 5} strokeWidth={1.6} strokeLinecap="round" />
+                  ))}
+                </g>
+              );
+            })}
             {underCrown && (
               <rect
                 data-detail="under_crown"
@@ -286,9 +384,32 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
             )}
             {work.veneer && <g data-work="veneer">{paths(layers.veneer, { className: 'fill-none stroke-accent', strokeWidth: 1.6 })}</g>}
             {work.canal && <g data-work="canal">{paths(layers.canal, { className: 'fill-accent stroke-none' })}</g>}
+            {/* FR-044: the canal partly filled — an incomplete root filling solid, a medicated dressing hatched (in progress). */}
+            {(work.endo === 'incomplete' || work.endo === 'dressing') && (
+              <g data-work="canal-partial" data-endo={work.endo} clipPath={`url(#${canalHalfIdFor(uid, template, usesPrimary)})`}>
+                {work.endo === 'incomplete'
+                  ? paths(layers.canal, { className: 'fill-accent stroke-none' })
+                  : paths(layers.canal, { fill: `url(#${hatchIdFor(uid)})`, className: 'stroke-accent', strokeWidth: 0.6 })}
+              </g>
+            )}
             {work.post && <g data-work="post">{paths(layers.post, { className: 'fill-text-secondary stroke-none' })}</g>}
-            {work.generic && <circle data-marker="procedure" cx={crownCentre.x} cy={crownCentre.y} r={5} className="fill-primary stroke-surface" strokeWidth={1.5} />}
-            {missing && cross(9, 9, 'stroke-text-secondary')}
+            {/* 021 US6: an apicoectomy — the root tip cut off. */}
+            {cut && (
+              <g data-work="apicoectomy">
+                <rect x={-2} y={cut.top} width={art.width + 4} height={cut.y - cut.top} className="fill-surface" />
+                <line x1={0} x2={art.width} y1={cut.y} y2={cut.y} clipPath={clip('out')} className="stroke-accent" strokeWidth={1.4} strokeDasharray="2 1.5" />
+              </g>
+            )}
+            {/* 021 US6: a healing abutment cap / a locator stud on the fixture. */}
+            {work.abutment && <rect data-work="abutment" x={crownCentre.x - 5} y={art.cejY - 1} width={10} height={8} rx={2} className="fill-text-secondary" />}
+            {work.locator && (
+              <g data-work="locator" className="fill-text-secondary">
+                <rect x={crownCentre.x - 2} y={art.cejY - 1} width={4} height={6} />
+                <circle cx={crownCentre.x} cy={art.cejY + 7} r={3} />
+              </g>
+            )}
+            {work.genericAdvanced && <circle data-marker="procedure" cx={crownCentre.x} cy={crownCentre.y} r={5} className="fill-primary stroke-surface" strokeWidth={1.5} />}
+            {missing && !socket && !closedGap && cross(9, 9, 'stroke-text-secondary')}
 
             {/* 011 US5 — the planned layer: the same shapes, dashed primary. */}
             {planned.fill === 'whole' && (
@@ -316,6 +437,32 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
           </g>
         </g>
 
+        {/* 021 US6: spanning work runs across the columns at the neck line — the bar solid, a denture as a band in its
+            material with dashed (removable) edges; neighbouring covered teeth join into one band. */}
+        {work.bar && <rect data-work="bar" x={left} y={neckY - 2.5} width={COL_W} height={5} className="pointer-events-none fill-text-secondary" />}
+        {work.denture && (
+          <g data-work="denture" data-removable="true" data-material={work.denture.material ?? undefined} className="pointer-events-none">
+            <rect x={left} y={neckY - 7} width={COL_W} height={14} fillOpacity={0.35} className={work.denture.material ? MATERIAL_FILL[work.denture.material] : 'fill-accent-soft'} />
+            {[-7, 7].map((dy) => (
+              <line key={dy} x1={left} x2={left + COL_W} y1={neckY + dy} y2={neckY + dy} className="stroke-accent" strokeWidth={1.2} strokeDasharray="4 3" />
+            ))}
+          </g>
+        )}
+        {/* MVP v1.16: a closed gap — no ghost, the neighbours' contact marked. */}
+        {closedGap && (
+          <g data-missing-detail="closed_gap" className="pointer-events-none fill-none stroke-text-secondary">
+            {[-1, 1].map((side) => (
+              <polyline
+                key={side}
+                points={`${x + side * 12},${crownMidY - 5} ${x + side * 5},${crownMidY} ${x + side * 12},${crownMidY + 5}`}
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
+          </g>
+        )}
+
         {/* The five-surface top view: every zone is also a click target that pre-fills *Add condition* (FR-016). */}
         <g transform={`translate(${x} ${crossY}) ${quadrantTransformFor(quadrant) ?? ''}`} opacity={missing ? 0.4 : undefined}>
           {(Object.entries(crossBase) as [ToothSurface, string][]).map(([surface, points]) => {
@@ -331,7 +478,7 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
                 opacity={depth ? undefined : sev ? 0.75 : filled ? 0.55 : 1}
                 className={cn(
                   'transition-colors duration-fast ease-ds',
-                  sev ? severityClass(sev) : filled ? 'fill-accent' : 'fill-surface group-hover:fill-primary-soft',
+                  sev ? severityClass(sev) : filled ? fillClassOf(work.fillMaterial.get(surface) ?? work.fillMaterial.get('whole')) : 'fill-surface group-hover:fill-primary-soft',
                   depth ? DEPTH_FILL[depth] : undefined,
                   selected || plannedFilled ? 'stroke-primary' : 'stroke-text-faint',
                 )}

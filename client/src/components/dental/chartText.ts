@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { Tooth, ToothCondition } from '../../api/dental';
+import type { DentalMaterial, DentalProcedureKind, Tooth, ToothCondition } from '../../api/dental';
 import type { PlannedWork, ToothWork } from './work';
 import { TOOTH_SURFACES } from './teeth';
 
@@ -43,23 +43,39 @@ export const conditionText = (c: NamedCondition & Pick<ToothCondition, 'surfaces
   return surfaces ? `${conditionName(c, t)} (${surfaces})` : conditionName(c, t);
 };
 
+/**
+ * 021 US6 (FR-038, FR-044): a kind of work named with its materials — "Crown (Zirconia)"; a medicated dressing reads
+ * as a root canal in progress.
+ */
+export const workLabel = (kind: DentalProcedureKind, materials: readonly DentalMaterial[] | undefined, t: TFunction): string => {
+  const name = kind === 'endo_dressing' ? t('dental.kind.in_progress') : t(`dental.procedure_kind.${kind}`);
+  return materials && materials.length > 0 ? `${name} (${materials.map((m) => t(`dental.material.${m}`)).join(', ')})` : name;
+};
+
+/** A tooth's status, with the missing-tooth detail when there is one ("Missing — closed gap"). */
+export const statusText = (tooth: Pick<Tooth, 'status' | 'missing_detail'>, t: TFunction): string =>
+  tooth.status === 'missing' && tooth.missing_detail
+    ? t('dental.missingDetail.with_status', { status: t('dental.tooth_status.missing'), detail: t(`dental.missingDetail.${tooth.missing_detail}`) })
+    : t(`dental.tooth_status.${tooth.status}`);
+
 export interface TooltipInput {
-  tooth: Pick<Tooth, 'status' | 'conditions'>;
+  tooth: Pick<Tooth, 'status' | 'conditions' | 'missing_detail'>;
   label: string;
-  work: Pick<ToothWork, 'kinds'>;
+  work: Pick<ToothWork, 'kinds'> & Partial<Pick<ToothWork, 'materials'>>;
   planned: Pick<PlannedWork, 'kinds'>;
   docCount: number;
 }
 
-/** The hover/title text of a tooth: name, status, open conditions (with their detail), existing and planned work, documents. */
+/** The hover/title text of a tooth: name, status, open conditions (with their detail), existing work (with materials)
+ * and planned work, documents. */
 export const toothTooltip = ({ tooth, label, work, planned, docCount }: TooltipInput, t: TFunction): string => {
   const openConditions = tooth.conditions.filter((c) => c.status !== 'treated').map((c) => conditionText(c, t));
-  const workLabels = work.kinds.map((kind) => t(`dental.procedure_kind.${kind}`));
+  const workLabels = work.kinds.map((kind) => workLabel(kind, work.materials?.[kind], t));
   const plannedLabels =
     planned.kinds.length > 0 ? [t('dental.planned.tooltip', { kinds: planned.kinds.map((kind) => t(`dental.procedure_kind.${kind}`)).join(', ') })] : [];
   return [
     t('dental.tooth_panel.title', { label }),
-    t(`dental.tooth_status.${tooth.status}`),
+    statusText(tooth, t),
     ...openConditions,
     ...workLabels,
     ...plannedLabels,

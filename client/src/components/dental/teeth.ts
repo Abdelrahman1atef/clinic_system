@@ -231,9 +231,11 @@ export const defaultChartType = (dateOfBirth: string | null | undefined, today: 
   return age >= ADULT_AGE_THRESHOLD ? 'adult' : 'child';
 };
 
-/** Condition types in clinical grouping — hard tissue, pulp and periapex, then support (research R23). */
+/** Condition types in clinical grouping — hard tissue, failed restorations (021 US6, FR-041), pulp and periapex, then
+ * support (research R23). The peri-implant types join with US7. */
 export const CONDITION_TYPE_ORDER: readonly ToothConditionType[] = [
   'caries', 'root_caries', 'fracture', 'attrition', 'abrasion', 'abfraction', 'erosion', 'discoloration', 'calculus',
+  'filling_defect', 'crown_margin_leakage', 'open_contact',
   'pulpitis', 'pulp_necrosis', 'periapical_lesion', 'abscess', 'periodontitis', 'resorption', 'retained_root', 'other',
 ];
 

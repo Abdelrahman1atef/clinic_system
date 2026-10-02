@@ -4,17 +4,20 @@ import { toothLabel } from '../teeth';
 import type { ChartViewProps } from '../chartView';
 import { ChartLegend } from '../ChartLegend';
 import { detailMarksOf } from '../geometry';
-import { bridgeConnectors, plannedBridgeConnectors } from '../work';
+import { bridgeConnectors, coveringWorkOf, plannedBridgeConnectors, workLegendOf } from '../work';
+import { canalHalf, canalHalfIdFor, hatchIdFor } from './glyphs';
 import { COL_W, PAD_X, layoutChart, type PlacedTooth } from './layout';
 import { SideTooth, clipIdFor } from './SideTooth';
 import { SIDE_TEMPLATES, type SideArt, type SideTemplateKey } from './toothSideShapes';
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
-/** The outline, crown region (y ≥ neck line) and root region (y ≤ neck line) clip paths of one drawing. */
+/** The outline, crown region (y ≥ neck line) and root region (y ≤ neck line) clip paths of one drawing; 021 US6: and the
+ * crown-side half of its canal (the canal layers are the template's permanent ones). */
 function TemplateClips({ uid, template, primary, art }: { uid: string; template: SideTemplateKey; primary: boolean; art: SideArt }) {
   const id = (region: 'out' | 'crown' | 'root') => clipIdFor(uid, template, primary, region);
   const margin = 20;
+  const half = canalHalf(SIDE_TEMPLATES[template].permanent);
   return (
     <>
       <clipPath id={id('out')}>
@@ -26,6 +29,11 @@ function TemplateClips({ uid, template, primary, art }: { uid: string; template:
       <clipPath id={id('root')}>
         <rect x={-margin} y={-margin} width={art.width + margin * 2} height={art.cejY + margin} />
       </clipPath>
+      {half && (
+        <clipPath id={canalHalfIdFor(uid, template, primary)}>
+          <rect x={half.x} y={half.y} width={half.width} height={half.height} />
+        </clipPath>
+      )}
     </>
   );
 }
@@ -54,6 +62,10 @@ export function AnatomicalChart({ teeth, selectedToothIds, onSelect, labelMode, 
     }
     return [...seen.entries()];
   }, [layout]);
+
+  // 021 US6: spanning work (dentures, bars) is drawn on every tooth it covers; the legend names the work and materials drawn.
+  const covering = useMemo(() => coveringWorkOf(teeth), [teeth]);
+  const legend = useMemo(() => workLegendOf(teeth), [teeth]);
 
   const placedById = new Map(layout.placed.map((p) => [p.tooth.id, p] as const));
   const centreOf = (p: PlacedTooth) => ({ x: p.x, y: p.upper ? p.occlusalY - 16 : p.occlusalY + 16 });
@@ -92,6 +104,10 @@ export function AnatomicalChart({ teeth, selectedToothIds, onSelect, labelMode, 
             {clips.map(([key, { template, primary, art }]) => (
               <TemplateClips key={key} uid={uid} template={template} primary={primary} art={art} />
             ))}
+            {/* 021 US6 (FR-044): a medicated dressing is drawn hatched. */}
+            <pattern id={hatchIdFor(uid)} width={3} height={3} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <line x1={0} y1={0} x2={0} y2={3} className="stroke-accent" strokeWidth={1.4} />
+            </pattern>
           </defs>
 
           <line x1={midlineX} y1={0} x2={midlineX} y2={layout.height} className="stroke-border" strokeWidth={1} strokeDasharray="3 4" />
@@ -118,6 +134,7 @@ export function AnatomicalChart({ teeth, selectedToothIds, onSelect, labelMode, 
               showExisting={showExisting}
               showPlanned={drawPlanned}
               docCount={markedTeeth?.get(p.tooth.tooth_number) ?? 0}
+              covering={covering.get(p.tooth.tooth_number)}
             />
           ))}
 
@@ -146,6 +163,8 @@ export function AnatomicalChart({ teeth, selectedToothIds, onSelect, labelMode, 
           showPlanned={showPlanned}
           showDocs={layout.placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)}
           details={detailMarksOf(layout.placed.map((p) => p.tooth))}
+          work={legend.marks}
+          materials={legend.materials}
         />
       )}
     </div>

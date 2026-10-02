@@ -294,6 +294,8 @@ export type ToothHistoryEntry =
   | HistoryEntryOf<'procedures', {
       procedure_id: string; name: string; kind: string; surfaces: string[]; material: string | null; shade: string | null; status: string;
       provider: SummaryPerson | null; covered: boolean;
+      /** 021 US6: the listed material, the pin, the teeth spanning work covers. */
+      material_code?: string | null; parapulpal_pin?: boolean; covered_teeth?: number[];
     }>
   | HistoryEntryOf<'findings', {
       finding_id: string; finding_kind: string; name: string; name_ar: string | null; code: string | null; certainty: string | null; tooth_numbers: number[];

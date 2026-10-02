@@ -4,8 +4,9 @@ import { Link } from 'react-router-dom';
 import { History as HistoryIcon } from 'lucide-react';
 import * as dentalApi from '../../api/dental';
 import { isApiError } from '../../api/client';
-import { toothLabel, type LabelMode } from './teeth';
-import { conditionText } from './chartText';
+import { TEETH, toothLabel, type LabelMode } from './teeth';
+import { conditionText, workLabel } from './chartText';
+import { MISSING_DETAILS } from './rules';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import {
   Alert, Badge, Button, DetailCard, SegmentedControl, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea, useToast,
@@ -32,6 +33,7 @@ const CONDITION_STATUSES: dentalApi.ToothConditionStatus[] = ['active', 'treated
 
 const conditionBadgeVariant = (status: dentalApi.ToothConditionStatus) => (status === 'active' ? 'danger' : status === 'monitoring' ? 'warning' : 'success');
 const procedureBadgeVariant = (status: string) => (status === 'cancelled' ? 'secondary' : 'success');
+const NO_DETAIL = 'none';
 
 export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated, onAddCondition, onEditCondition, onTreat, onPlan, onHistory }: ToothPanelProps) {
   const { t, i18n } = useTranslation();
@@ -43,6 +45,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
   const [saving, setSaving] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
   const [savingCondition, setSavingCondition] = useState<string | null>(null);
+  const [savingDetail, setSavingDetail] = useState(false);
   const [procedures, setProcedures] = useState<dentalApi.ToothProcedureItem[]>([]);
   const [loadingProcedures, setLoadingProcedures] = useState(true);
 
@@ -83,6 +86,23 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
       form.setFromError(err);
     } finally {
       setSavingStatus(false);
+    }
+  };
+
+  // 021 US6 (MVP v1.16 §10): a missing tooth's socket or closed gap, one click, saved at once.
+  const changeMissingDetail = async (value: string) => {
+    const next = value === NO_DETAIL ? null : (value as dentalApi.MissingDetail);
+    if (next === (tooth.missing_detail ?? null) || savingDetail) return;
+    setSavingDetail(true);
+    form.reset();
+    try {
+      const updated = await dentalApi.updateTooth(tooth.id, { missing_detail: next });
+      show({ variant: 'success', message: t('dental.tooth_panel.saved') });
+      onUpdated({ ...tooth, ...updated });
+    } catch (err) {
+      form.setFromError(err);
+    } finally {
+      setSavingDetail(false);
     }
   };
 
@@ -140,6 +160,20 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
             options={TOOTH_STATUSES.map((s) => ({ value: s, label: t(`dental.tooth_status.${s}`) }))}
           />
         </div>
+        {status === 'missing' && tooth.status === 'missing' && (
+          <div className="md:col-span-2">
+            <SegmentedControl
+              name="missing_detail"
+              label={t('dental.missingDetail.label')}
+              wrap
+              value={tooth.missing_detail ?? NO_DETAIL}
+              disabled={!canWrite || savingDetail}
+              error={form.fieldErrors.missing_detail}
+              onChange={(value) => value && void changeMissingDetail(value)}
+              options={[NO_DETAIL, ...MISSING_DETAILS].map((d) => ({ value: d, label: t(`dental.missingDetail.${d}`) }))}
+            />
+          </div>
+        )}
         <Textarea
           name="tooth_notes"
           label={t('dental.tooth_panel.notes')}
@@ -277,12 +311,23 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
                   <TableRow key={p.id}>
                     <TableCell>{dateFmt(p.performed_at)}</TableCell>
                     <TableCell>{p.procedure.name}</TableCell>
-                    <TableCell>{t(`dental.procedure_kind.${p.kind}`)}</TableCell>
+                    <TableCell>
+                      {workLabel(p.kind, undefined, t)}
+                      {(p.covered_teeth?.length ?? 0) > 1 && (
+                        <span className="block text-sm text-text-secondary" dir="ltr">
+                          {t('dental.kind.covers', { teeth: (p.covered_teeth ?? []).map((n) => (TEETH.get(n) ? toothLabel(TEETH.get(n)!, labelMode) : String(n))).join(', ') })}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell><Badge variant={procedureBadgeVariant(p.procedure.status)}>{t(`encounter.procedure.status_${p.procedure.status}`)}</Badge></TableCell>
                     <TableCell>{p.procedure.encounter?.encounter_number ?? '—'}</TableCell>
                     <TableCell>{p.procedure.provider ? `${p.procedure.provider.first_name} ${p.procedure.provider.last_name}` : '—'}</TableCell>
                     <TableCell>{p.surfaces.join(', ') || '—'}</TableCell>
-                    <TableCell>{p.material ?? '—'}</TableCell>
+                    {/* 021 US6 (FR-038): the listed material by name; free text recorded before 021 (or for `other`) as recorded. */}
+                    <TableCell data-testid={`procedure-material-${p.id}`}>
+                      {p.material_code ? t(`dental.material.${p.material_code}`) : (p.material ?? '—')}
+                      {p.parapulpal_pin && <span className="block text-sm text-text-secondary">{t('dental.kind.parapulpal_pin')}</span>}
+                    </TableCell>
                     <TableCell>{p.shade ?? '—'}</TableCell>
                   </TableRow>
                 ))}

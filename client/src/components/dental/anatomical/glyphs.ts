@@ -3,7 +3,8 @@ import type { SideArt } from './toothSideShapes';
 /**
  * 021 US5 (MVP v1.16 *drawing additions*, research R16): the hand-drawn detail glyphs of the Advanced style, in a side
  * view's own frame (apex up, crown down). They are placed from the 016 artwork's measurements only — nothing here is
- * copied artwork: the lesion shape sits over the drawing's root tips, the crown-margin band below its neck line.
+ * copied artwork: the lesion shape sits over the drawing's root tips, the crown-margin band below its neck line, and
+ * (US6) the apicoectomy cut and the partly filled canal from the drawing's apex and canal extents.
  */
 
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -153,6 +154,46 @@ export const burstPoints = ({ cx, cy, rx, ry }: Ellipse, spikes = 8): string =>
     const scale = k % 2 === 0 ? 1 : 0.55;
     return `${round(cx + Math.cos(angle) * rx * scale)},${round(cy + Math.sin(angle) * ry * scale)}`;
   }).join(' ');
+
+const boundsOf = (paths: readonly string[]): Bounds => {
+  const boxes = paths.map(pathBounds);
+  return {
+    minX: Math.min(...boxes.map((b) => b.minX)),
+    minY: Math.min(...boxes.map((b) => b.minY)),
+    maxX: Math.max(...boxes.map((b) => b.maxX)),
+    maxY: Math.max(...boxes.map((b) => b.maxY)),
+  };
+};
+
+const cutCache = new WeakMap<object, { top: number; y: number }>();
+
+/**
+ * 021 US6 (MVP v1.16 *drawing additions*): an apicoectomy cuts the root tip off — the top fifth of the root, measured
+ * from the drawing's apex (the outline's highest point) to its neck line. `top` is where the cover starts, `y` the cut.
+ */
+export const apicoectomyCut = (art: Pick<SideArt, 'outline' | 'cejY'>): { top: number; y: number } => {
+  let cut = cutCache.get(art);
+  if (!cut) {
+    const apex = pathBounds(art.outline).minY;
+    cut = { top: round(apex - 2), y: round(apex + (art.cejY - apex) * 0.2) };
+    cutCache.set(art, cut);
+  }
+  return cut;
+};
+
+/** 021 US6: ids of the hatch a medicated dressing is drawn with and of each drawing's crown-side canal half (both in the
+ * chart's `<defs>`, like the per-template clip paths). */
+export const hatchIdFor = (uid: string) => `${uid}-hatch`;
+export const canalHalfIdFor = (uid: string, template: string, primary: boolean) => `${uid}-${template}-${primary ? 'm' : 'p'}-canal-half`;
+
+/** 021 US6 (FR-044): the crown-side half of the canal — the region a partly filled canal (incomplete root filling,
+ * medicated dressing) is drawn in; null for a drawing without a canal. */
+export const canalHalf = (art: Pick<SideArt, 'canal' | 'cejY'>): { x: number; y: number; width: number; height: number } | null => {
+  if (!art.canal || art.canal.length === 0) return null;
+  const b = boundsOf(art.canal);
+  const mid = round((b.minY + b.maxY) / 2);
+  return { x: round(b.minX - 2), y: mid, width: round(b.maxX - b.minX + 4), height: round(Math.max(b.maxY, art.cejY) - mid + 4) };
+};
 
 /** Caries under a crown: a band at the crown margin, just below the neck line (drawn clipped to the tooth outline). */
 export const crownMarginBand = (art: Pick<SideArt, 'width' | 'cejY' | 'tipY'>) => ({

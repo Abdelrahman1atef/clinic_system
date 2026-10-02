@@ -1123,7 +1123,18 @@
       "bridge_abutment": "Bridge abutment",
       "bridge_pontic": "Bridge pontic",
       "scaling": "Scaling",
-      "other": "Other"
+      "other": "Other",
+      "crown_preparation": "Crown preparation",
+      "endo_dressing": "Medicated root canal dressing",
+      "root_filling_incomplete": "Incomplete root filling",
+      "apicoectomy": "Apicoectomy",
+      "removable_partial_denture": "Removable partial denture",
+      "removable_full_denture": "Removable full denture",
+      "healing_abutment": "Healing abutment",
+      "locator_attachment": "Locator attachment",
+      "bar_attachment": "Bar attachment",
+      "locator_overdenture": "Locator-retained overdenture",
+      "bar_overdenture": "Bar-retained overdenture"
     },
     "summary": {
       "title": "Chart summary",
@@ -1363,12 +1374,59 @@
         "under_crown": "Caries under a crown",
         "lesion_granuloma": "Granuloma",
         "lesion_cyst": "Cyst",
-        "lesion_abscess": "Apical abscess"
+        "lesion_abscess": "Apical abscess",
+        "leakage": "Crown margin leakage",
+        "filling_defect": "Filling defect",
+        "open_contact": "Open contact",
+        "fresh_socket": "Fresh extraction socket",
+        "closed_gap": "Closed gap"
+      },
+      "surfaces_hint": {
+        "open_contact": "Choose the mesial (M) or distal (D) side.",
+        "filling_defect": "Choose the surfaces the defect is on."
       }
     },
-    "material": {},
-    "kind": {},
-    "missingDetail": {},
+    "material": {
+      "amalgam": "Amalgam",
+      "composite": "Composite",
+      "glass_ionomer": "Glass ionomer",
+      "temporary": "Temporary",
+      "lithium_disilicate": "Lithium disilicate",
+      "gold": "Gold",
+      "zirconia": "Zirconia",
+      "metal": "Metal",
+      "metal_ceramic": "Metal-ceramic",
+      "telescopic": "Telescopic",
+      "fibre": "Fibre",
+      "acrylic": "Acrylic",
+      "metal_framework": "Metal framework",
+      "none": "Not recorded",
+      "legacy": "Material as recorded: {{text}}"
+    },
+    "kind": {
+      "covered_teeth": "Covered teeth",
+      "covered_pick": "Choose on chart",
+      "covered_hint": "Every tooth the denture or bar spans, in one arch. It is recorded once, on the lowest of them.",
+      "covers": "Covers {{teeth}}",
+      "parapulpal_pin": "Parapulpal pin",
+      "in_progress": "Root canal in progress",
+      "legend": {
+        "prep": "Prepared for a crown",
+        "endo_partial": "Root canal in progress / incomplete",
+        "apicoectomy": "Apicoectomy",
+        "abutment": "Healing abutment",
+        "locator": "Locator attachment",
+        "bar": "Bar",
+        "denture": "Removable denture"
+      }
+    },
+    "missingDetail": {
+      "label": "Missing tooth",
+      "none": "Not recorded",
+      "fresh_socket": "Fresh extraction socket",
+      "closed_gap": "Closed gap",
+      "with_status": "{{status}} — {{detail}}"
+    },
     "ortho": {},
     "presets": {},
     "summaryText": {}

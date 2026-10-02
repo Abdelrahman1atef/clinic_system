@@ -58,20 +58,61 @@ export const underCrownSeverity = (conditions: readonly ToothCondition[]): Sever
     .filter((c) => c.under_crown)
     .reduce<Severity | null>((best, c) => worse(best ?? undefined, c.status as Severity), null);
 
-/** Legend keys of the detail drawn on a chart; the lesion shapes are root-level (Advanced only). */
-export type DetailMark = 'caries_depth' | 'secondary_caries' | 'under_crown' | 'lesion_granuloma' | 'lesion_cyst' | 'lesion_abscess';
+/** 021 US6 (MVP v1.16 *drawing additions*): where a tooth's failed restorations are drawn — crown-margin leakage at the
+ * margin, a filling defect's broken edge on its surfaces, an open contact's gap on M or D — open conditions only,
+ * worst severity per place. */
+export interface FailedRestorations {
+  leakage: Severity | null;
+  defects: { surface: ToothSurface | 'whole'; severity: Severity }[];
+  contacts: { surface: 'M' | 'D'; severity: Severity }[];
+}
 
-/** Which detail marks a chart draws — open conditions of teeth that are not missing, as the chart draws them. */
-export const detailMarksOf = (teeth: readonly Pick<Tooth, 'status' | 'conditions'>[]): Set<DetailMark> => {
+export const failedRestorationsOf = (conditions: readonly ToothCondition[]): FailedRestorations => {
+  let leakage: Severity | null = null;
+  const defects = new Map<ToothSurface | 'whole', Severity>();
+  const contacts = new Map<'M' | 'D', Severity>();
+  for (const c of conditions) {
+    if (c.status === 'treated') continue;
+    const severity = c.status as Severity;
+    if (c.condition === 'crown_margin_leakage') leakage = worse(leakage ?? undefined, severity);
+    if (c.condition === 'filling_defect') {
+      for (const surface of c.surfaces.length > 0 ? (c.surfaces as ToothSurface[]) : (['whole'] as const)) defects.set(surface, worse(defects.get(surface), severity));
+    }
+    if (c.condition === 'open_contact') {
+      for (const surface of c.surfaces) if (surface === 'M' || surface === 'D') contacts.set(surface, worse(contacts.get(surface), severity));
+    }
+  }
+  return {
+    leakage,
+    defects: [...defects.entries()].map(([surface, severity]) => ({ surface, severity })),
+    contacts: [...contacts.entries()].map(([surface, severity]) => ({ surface, severity })),
+  };
+};
+
+/** Legend keys of the detail drawn on a chart; the lesion shapes are root-level (Advanced only). 021 US6 adds the
+ * failed restorations and the missing-tooth detail. */
+export type DetailMark =
+  | 'caries_depth' | 'secondary_caries' | 'under_crown' | 'lesion_granuloma' | 'lesion_cyst' | 'lesion_abscess'
+  | 'leakage' | 'filling_defect' | 'open_contact' | 'fresh_socket' | 'closed_gap';
+
+/** Which detail marks a chart draws — open conditions of teeth that are not missing, as the chart draws them, and the
+ * detail of missing teeth. */
+export const detailMarksOf = (teeth: readonly Pick<Tooth, 'status' | 'conditions' | 'missing_detail'>[]): Set<DetailMark> => {
   const marks = new Set<DetailMark>();
   for (const tooth of teeth) {
-    if (tooth.status === 'missing') continue;
+    if (tooth.status === 'missing') {
+      if (tooth.missing_detail) marks.add(tooth.missing_detail);
+      continue;
+    }
     for (const c of tooth.conditions) {
       if (c.status === 'treated') continue;
       if (c.condition === 'caries' && Object.values(c.surface_details ?? {}).some((entry) => depthStep(entry) > 0)) marks.add('caries_depth');
       if (c.condition === 'caries' && c.secondary) marks.add('secondary_caries');
       if (c.condition === 'caries' && c.under_crown) marks.add('under_crown');
       if (c.condition === 'periapical_lesion' && c.lesion_type) marks.add(`lesion_${c.lesion_type}`);
+      if (c.condition === 'crown_margin_leakage') marks.add('leakage');
+      if (c.condition === 'filling_defect') marks.add('filling_defect');
+      if (c.condition === 'open_contact' && c.surfaces.some((s) => s === 'M' || s === 'D')) marks.add('open_contact');
     }
   }
   return marks;

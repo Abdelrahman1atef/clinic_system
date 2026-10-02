@@ -248,6 +248,12 @@ export function ConditionDialog({ open, tooth, condition, bulk, encounterId, ini
             />
           )
         )}
+        {/* 021 US6 (FR-041): a filling defect names its surfaces; an open contact is on the mesial or distal side. */}
+        {!bulk && (draft.condition === 'open_contact' || draft.condition === 'filling_defect') && (
+          <p className="text-sm text-text-secondary" data-testid="surfaces-hint">
+            {t(`dental.detail.surfaces_hint.${draft.condition}`)}
+          </p>
+        )}
         {/* 021 US5 (FR-034): a caries gets ICDAS and radiographic depth per surface, and the secondary / under-crown flags. */}
         {caries && (
           <div className="space-y-ds-3 rounded-md border border-border p-ds-3">
