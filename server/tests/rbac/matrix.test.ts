@@ -42,6 +42,11 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}/logo`, permission: [] },
   // 021 US17 (MVP v1.16 §6 rule 12): the bell's alerts are self-service — each source filters by the caller's grants
   { method: 'get', path: () => '/api/v1/users/me/alerts', permission: [] },
+  // 021 US18 (MVP v1.16 §6 rule 13, §20 v1.16 note): staff photos — Users Write uploads anyone's, every user their own
+  // (the probes send no file: 400), every member reads (404 without one)
+  { method: 'post', path: () => '/api/v1/users/me/avatar', permission: [] },
+  { method: 'post', path: (c) => `/api/v1/users/${c.userId}/avatar`, permission: 'users:write' },
+  { method: 'get', path: (c) => `/api/v1/users/${c.userId}/avatar`, permission: [] },
   { method: 'get', path: () => '/api/v1/branches', permission: 'branches:read' },
   { method: 'get', path: (c) => `/api/v1/branches/${c.branchId}`, permission: 'branches:read' },
   { method: 'put', path: (c) => `/api/v1/branches/${c.branchId}`, permission: 'branches:write', body: () => ({ phone: '+966500000010' }) },
@@ -82,6 +87,9 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/coverage`, permission: 'patients:read' },
   { method: 'put', path: (c) => `/api/v1/patients/${c.patientId}/coverage`, permission: 'patients:update', body: () => ({ file_type: 'cash' }) },
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/coverages`, permission: 'patients:read' },
+  // 021 US18 (MVP v1.16 §7 rule 12, §20 v1.16 note): the patient's photo — Patients Update uploads (no file: 400), Patients Read reads (404 without one)
+  { method: 'post', path: (c) => `/api/v1/patients/${c.patientId}/photo`, permission: 'patients:update' },
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/photo`, permission: 'patients:read' },
   // … the insurance companies: every role reads, Owner, Admin and Accountant maintain them
   { method: 'get', path: () => '/api/v1/insurance-companies', permission: 'insurance_companies:read' },
   { method: 'post', path: () => '/api/v1/insurance-companies', permission: 'insurance_companies:write', body: () => ({ name: `Probe insurer ${Math.random().toString(36).slice(2, 8)}` }) },

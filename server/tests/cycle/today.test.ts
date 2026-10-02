@@ -7,7 +7,7 @@ import { cancelVisit, createAppointment, dayFromToday, seedCycleContext, startVi
 
 interface Card {
   appointment: { id: string; appointment_number: string; status: string; start_time: string; end_time: string; type: string; check_in_time: string | null };
-  patient: { id: string; name: string; name_ar: string | null; patient_number: string; alert_flags: Record<string, boolean> };
+  patient: { id: string; name: string; name_ar: string | null; patient_number: string; alert_flags: Record<string, boolean>; photo_url: string | null; nationality: string | null };
   provider: { id: string; name: string };
   room: { id: string; name: string } | null;
   encounter: { id: string; status: string; start_time: string } | null;
@@ -66,6 +66,8 @@ describe('GET /appointments/today', () => {
     expect(first.patient).toEqual({
       id: ctx.patientId, name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-CYC-1',
       alert_flags: { allergies: true, chronic: false, medications: true, no_show: true },
+      // 021 US18 (contracts/endpoints.md): the card's photo and nationality, for the pre-visit panel.
+      photo_url: null, nationality: null,
     });
     expect(first.provider).toMatchObject({ id: ctx.doctor.id, name: 'doctor User' });
     expect(first.room).toMatchObject({ name: 'Chair 1' });

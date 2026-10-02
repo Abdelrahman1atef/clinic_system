@@ -83,6 +83,10 @@ const CONTRACT: Route[] = [
   { method: 'patch', path: '/api/v1/users/me/preferences' },
   // 021 US17 (MVP v1.16 §6 rule 12): the top bar's derived alerts (self-service)
   { method: 'get', path: '/api/v1/users/me/alerts' },
+  // 021 US18 (MVP v1.16 §6 rule 13): staff photos — Users Write, or the user themself; any signed-in member reads
+  { method: 'post', path: '/api/v1/users/me/avatar' },
+  { method: 'post', path: '/api/v1/users/:id/avatar' },
+  { method: 'get', path: '/api/v1/users/:id/avatar' },
   { method: 'post', path: '/api/v1/roles' },
   { method: 'get', path: '/api/v1/roles' },
   { method: 'get', path: '/api/v1/roles/:id' },
@@ -107,6 +111,9 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/patients/:id/coverage' },
   { method: 'put', path: '/api/v1/patients/:id/coverage' },
   { method: 'get', path: '/api/v1/patients/:id/coverages' },
+  // 021 US18 (MVP v1.16 §7 rule 12): the patient's photo — Patients Update uploads, Patients Read reads
+  { method: 'post', path: '/api/v1/patients/:id/photo' },
+  { method: 'get', path: '/api/v1/patients/:id/photo' },
   // … and the organisation's insurance companies (never deleted)
   { method: 'get', path: '/api/v1/insurance-companies' },
   { method: 'post', path: '/api/v1/insurance-companies' },
