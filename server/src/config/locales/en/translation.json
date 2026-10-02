@@ -135,7 +135,10 @@
     "perio_custom_label_required": "A custom exam type needs a label",
     "perio_copy_source_not_found": "There is no completed periodontal exam to copy from",
     "intake_not_editable": "The intake can only be recorded for today's appointment or while the visit is in progress",
-    "intake_empty": "Enter at least one value or a note"
+    "intake_empty": "Enter at least one value or a note",
+    "perio_assessment_not_found": "Periodontal assessment not found.",
+    "perio_exam_not_completed": "Complete the exam before working with its assessment.",
+    "perio_recall_interval_invalid": "Choose one of the allowed recall intervals (3, 4, 6, 9 or 12 months)."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -232,7 +235,8 @@
     "insurance_company_updated": "Insurance company updated",
     "coverage_saved": "Coverage saved",
     "user_avatar_updated": "Photo saved",
-    "patient_photo_updated": "Photo saved"
+    "patient_photo_updated": "Photo saved",
+    "perio_assessment_updated": "Periodontal assessment updated."
   },
   "validation": {
     "required": "{{field}} is required",
@@ -496,7 +500,9 @@
     "logo_missing": "The organization has no logo"
   },
   "perio": {
-    "copy_layer_not_empty": "This layer already has values in the draft — clear it before copying"
+    "copy_layer_not_empty": "This layer already has values in the draft — clear it before copying",
+    "assessment_incomplete": "This assessment is missing a value the diagnosis needs before it can be confirmed.",
+    "override_reason_required": "Give a reason for overriding the suggested value."
   },
   "user": {
     "employee_number_taken": "This employee number is already used in the organization",

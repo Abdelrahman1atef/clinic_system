@@ -169,6 +169,9 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:write', body: () => ({ notes: 'probe' }) },
   { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/teeth/3`, permission: 'perio_chart:write', body: () => ({ mobility: 1 }) },
   { method: 'post', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/complete`, permission: 'perio_chart:write' },
+  // 021 US11 (FR-071-078): suggested/confirmed 2018 classification + recall interval, exam already completed above.
+  { method: 'get', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/assessment`, permission: 'perio_chart:read' },
+  { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/assessment`, permission: 'perio_chart:write', body: () => ({ teeth_lost_perio: 0 }) },
   { method: 'post', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/reopen`, permission: 'perio_chart:reopen' },
   {
     method: 'post',

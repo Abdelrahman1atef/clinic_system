@@ -48,4 +48,15 @@ export const PHENOTYPES = Object.values($Enums.GingivalPhenotype) as readonly Gi
  * matches the `perio_tooth_readings_copied_layers_check` constraint (021 T091) exactly.
  */
 export const COPY_LAYERS = ['skipped', 'mobility', 'furcation', 'pd', 'gm', 'bleeding', 'plaque'] as const;
+
+/** v1.16 rule P20 — the five recall intervals a clinician may pick. */
+export const RECALL_INTERVALS = [3, 4, 6, 9, 12] as const;
+
+/** v1.16 rule P19 — risk-factor enums (also Prisma enums, repeated here for validators that don't import Prisma). */
+export const SMOKING_STATUSES = Object.values($Enums.SmokingStatus);
+export const DIABETES_STATUSES = Object.values($Enums.DiabetesStatus);
+export const PERIO_DIAGNOSES = Object.values($Enums.PerioDiagnosis);
+export const PERIO_STAGES = Object.values($Enums.PerioStage);
+export const PERIO_EXTENTS = Object.values($Enums.PerioExtent);
+export const PERIO_GRADES = Object.values($Enums.PerioGrade);
 export type CopyLayer = (typeof COPY_LAYERS)[number];

@@ -135,7 +135,10 @@
     "perio_custom_label_required": "النوع المخصص يحتاج إلى وصف",
     "perio_copy_source_not_found": "لا يوجد فحص لثة مكتمل يمكن النسخ منه",
     "intake_not_editable": "يمكن تسجيل القياسات الأولية لموعد اليوم أو أثناء الزيارة الجارية فقط",
-    "intake_empty": "أدخل قيمة واحدة على الأقل أو ملاحظة"
+    "intake_empty": "أدخل قيمة واحدة على الأقل أو ملاحظة",
+    "perio_assessment_not_found": "التقييم اللثوي غير موجود.",
+    "perio_exam_not_completed": "أكمل الفحص قبل العمل على تقييمه.",
+    "perio_recall_interval_invalid": "اختر إحدى فترات المتابعة المسموحة (3 أو 4 أو 6 أو 9 أو 12 شهرًا)."
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -232,7 +235,8 @@
     "insurance_company_updated": "تم تحديث شركة التأمين",
     "coverage_saved": "تم حفظ التغطية",
     "user_avatar_updated": "تم حفظ الصورة",
-    "patient_photo_updated": "تم حفظ الصورة"
+    "patient_photo_updated": "تم حفظ الصورة",
+    "perio_assessment_updated": "تم تحديث التقييم اللثوي."
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -496,7 +500,9 @@
     "logo_missing": "لا يوجد شعار للمؤسسة"
   },
   "perio": {
-    "copy_layer_not_empty": "تحتوي هذه الطبقة على قيم في المسودة بالفعل — احذفها قبل النسخ"
+    "copy_layer_not_empty": "تحتوي هذه الطبقة على قيم في المسودة بالفعل — احذفها قبل النسخ",
+    "assessment_incomplete": "هذا التقييم يفتقد قيمة يحتاجها التشخيص قبل تأكيده.",
+    "override_reason_required": "اذكر سببًا لتجاوز القيمة المقترحة."
   },
   "user": {
     "employee_number_taken": "الرقم الوظيفي هذا مستخدم بالفعل في المؤسسة",

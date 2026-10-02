@@ -57,3 +57,17 @@ export const undoCopy = async (req: Request, res: Response) => {
   const result = await service.undoCopy(req.params.id as string, layers, actorOf(req));
   return successResponse(res, result, 'messages.perio_copy_undone');
 };
+
+const ASSESSMENT_FIELDS = [
+  'smoking', 'diabetes', 'hba1c', 'hba1c_date', 'teeth_lost_perio', 'bone_loss_pct',
+  'diagnosis', 'stage', 'extent', 'grade', 'override_reasons', 'recall_interval_months', 'confirm',
+] as const;
+
+export const getAssessment = async (req: Request, res: Response) =>
+  successResponse(res, await service.getAssessment(req.params.id as string, actorOf(req)));
+
+export const updateAssessment = async (req: Request, res: Response) => {
+  const body = pick(req.body as Record<string, unknown>, ASSESSMENT_FIELDS) as service.AssessmentBody;
+  const result = await service.updateAssessment(req.params.id as string, body, actorOf(req));
+  return successResponse(res, result, 'messages.perio_assessment_updated');
+};

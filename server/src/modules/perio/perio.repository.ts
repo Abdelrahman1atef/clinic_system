@@ -35,6 +35,10 @@ export const findUser = (id: string, organization_id: string) =>
 export const findOrganizationTimezone = (id: string) =>
   prisma.organization.findUnique({ where: { id }, select: { timezone: true } });
 
+/** 021 US11 (FR-071): the patient's date of birth, for the grade's bone-loss/age ratio. */
+export const findPatientDob = (id: string, organization_id: string) =>
+  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { date_of_birth: true } });
+
 export const findById = (id: string, organization_id: string, tx: Tx | typeof prisma = prisma) =>
   tx.perioExam.findFirst({ where: { id, ...scoped(organization_id) }, include: EXAM_INCLUDE });
 
@@ -262,3 +266,36 @@ export const reopen = (tx: Tx, id: string) =>
 
 export const softDelete = (tx: Tx, id: string) =>
   tx.perioExam.update({ where: { id }, data: { deleted_at: new Date() }, select: { id: true, deleted_at: true } });
+
+// ---- assessment (021 US11, MVP v1.16 §10 rule P19/P20) --------------------------------------------------
+
+export const findAssessmentByExamId = (examId: string, tx: Tx | typeof prisma = prisma) =>
+  tx.perioAssessment.findUnique({ where: { perio_exam_id: examId } });
+
+/** The patient's most recent assessment before this exam (for FR-072's risk-factor prefill), any status. */
+export const findPreviousAssessment = (patientId: string, organizationId: string, excludeExamId: string, tx: Tx | typeof prisma = prisma) =>
+  tx.perioAssessment.findFirst({
+    where: { patient_id: patientId, branch: { organization_id: organizationId }, perio_exam_id: { not: excludeExamId } },
+    orderBy: { created_at: 'desc' },
+  });
+
+export interface CreateAssessmentInput {
+  perio_exam_id: string;
+  patient_id: string;
+  branch_id: string;
+  suggested: Prisma.InputJsonValue;
+  smoking?: $Enums.SmokingStatus | null;
+  diabetes?: $Enums.DiabetesStatus | null;
+  hba1c?: Prisma.Decimal | number | null;
+  hba1c_date?: Date | null;
+  teeth_lost_perio?: number | null;
+}
+
+export const createAssessment = (tx: Tx, input: CreateAssessmentInput) => tx.perioAssessment.create({ data: input });
+
+export const updateAssessment = (tx: Tx | typeof prisma, id: string, data: Prisma.PerioAssessmentUncheckedUpdateInput) =>
+  // A Json column needs Prisma.DbNull, not a plain `null`, to actually clear it.
+  tx.perioAssessment.update({ where: { id }, data: { ...data, override_reasons: data.override_reasons === null ? Prisma.DbNull : data.override_reasons } });
+
+export const resetAssessmentToSuggested = (tx: Tx, examId: string) =>
+  tx.perioAssessment.updateMany({ where: { perio_exam_id: examId }, data: { status: 'suggested' } });

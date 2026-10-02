@@ -170,6 +170,8 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/perio-exams/:id/reopen' },
   { method: 'post', path: '/api/v1/perio-exams/:id/copy' },
   { method: 'delete', path: '/api/v1/perio-exams/:id/copy' },
+  { method: 'get', path: '/api/v1/perio-exams/:id/assessment' },
+  { method: 'put', path: '/api/v1/perio-exams/:id/assessment' },
   { method: 'delete', path: '/api/v1/perio-exams/:id' },
   // 020 — MVP v1.15 §9: the visit intake on the appointment.
   { method: 'get', path: '/api/v1/appointments/:appointmentId/intake' },

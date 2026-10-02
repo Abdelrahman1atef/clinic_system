@@ -8,7 +8,8 @@ import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import * as c from './perio.controller';
 import {
-  validateCopyLayers, validateExamId, validatePatientExams, validateSaveTooth, validateStartExam, validateUndoCopy, validateUpdateExam,
+  validateAssessment, validateCopyLayers, validateExamId, validatePatientExams, validateSaveTooth, validateStartExam, validateUndoCopy,
+  validateUpdateExam,
 } from './perio.validator';
 
 /**
@@ -33,3 +34,6 @@ perioRoutes.post('/:id/reopen', requirePermission('perio_chart', 'reopen'), vali
 perioRoutes.post('/:id/copy', requirePermission('perio_chart', 'write'), validateCopyLayers, validateRequest, c.copy);
 perioRoutes.delete('/:id/copy', requirePermission('perio_chart', 'write'), validateUndoCopy, validateRequest, c.undoCopy);
 perioRoutes.delete('/:id', requirePermission('perio_chart', 'write'), validateExamId, validateRequest, c.remove);
+// 021 US11 (FR-071-078, R22): suggested/confirmed 2018 classification + recall interval of a completed exam.
+perioRoutes.get('/:id/assessment', requirePermission('perio_chart', 'read'), validateExamId, validateRequest, c.getAssessment);
+perioRoutes.put('/:id/assessment', requirePermission('perio_chart', 'write'), validateAssessment, validateRequest, c.updateAssessment);

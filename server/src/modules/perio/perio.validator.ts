@@ -2,8 +2,9 @@ import { body, param, query } from 'express-validator';
 import { msg, optionalString, uuidBody, uuidParam } from '../../shared/validation';
 import { SITE_CODES } from '../../shared/perio';
 import {
-  COPY_LAYERS, DEPTH_RANGE, EXAM_TYPES, GRADE_RANGE, IMPLANT_STATUSES, INDEX03_RANGE, KTW_RANGE, MARGIN_RANGE,
-  MAX_EXAM_NOTES, MAX_EXAM_TYPE_LABEL, MAX_TOOTH_NOTES, MILLER_RANGE, PHENOTYPES,
+  COPY_LAYERS, DEPTH_RANGE, DIABETES_STATUSES, EXAM_TYPES, GRADE_RANGE, IMPLANT_STATUSES, INDEX03_RANGE, KTW_RANGE,
+  MARGIN_RANGE, MAX_EXAM_NOTES, MAX_EXAM_TYPE_LABEL, MAX_TOOTH_NOTES, MILLER_RANGE, PERIO_DIAGNOSES, PERIO_EXTENTS,
+  PERIO_GRADES, PERIO_STAGES, PHENOTYPES, RECALL_INTERVALS, SMOKING_STATUSES,
 } from './perio.constants';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -110,6 +111,27 @@ export const validateCopyLayers = [
     .custom((value: unknown[]) => value.every((v) => (COPY_LAYERS as readonly string[]).includes(v as string)) && new Set(value).size === value.length)
     .withMessage(msg('validation.invalid_value', 'layers')),
   uuidBody('source_exam_id', true),
+];
+
+/** 021 US11 (FR-071-078) — risk factors, radiographic bone loss, confirm/override and the chosen recall interval. */
+export const validateAssessment = [
+  uuidParam('id'),
+  body('smoking').optional({ values: 'null' }).isIn(SMOKING_STATUSES).withMessage(msg('validation.invalid_value', 'smoking')),
+  body('diabetes').optional({ values: 'null' }).isIn(DIABETES_STATUSES).withMessage(msg('validation.invalid_value', 'diabetes')),
+  body('hba1c').optional({ values: 'null' }).isFloat({ min: 3.0, max: 20.0 }).withMessage(msg('validation.invalid_value', 'hba1c')).toFloat(),
+  body('hba1c_date').optional({ values: 'null' }).matches(DATE_ONLY).withMessage(msg('validation.invalid_date', 'hba1c_date')),
+  nullableInt('teeth_lost_perio', { min: 0, max: 32 }),
+  nullableInt('bone_loss_pct', { min: 0, max: 100 }),
+  body('diagnosis').optional({ values: 'null' }).isIn(PERIO_DIAGNOSES).withMessage(msg('validation.invalid_value', 'diagnosis')),
+  body('stage').optional({ values: 'null' }).isIn(PERIO_STAGES).withMessage(msg('validation.invalid_value', 'stage')),
+  body('extent').optional({ values: 'null' }).isIn(PERIO_EXTENTS).withMessage(msg('validation.invalid_value', 'extent')),
+  body('grade').optional({ values: 'null' }).isIn(PERIO_GRADES).withMessage(msg('validation.invalid_value', 'grade')),
+  body('override_reasons').optional({ values: 'null' }).isObject().withMessage(msg('validation.invalid_value', 'override_reasons')),
+  body('recall_interval_months')
+    .optional({ values: 'null' })
+    .custom((value: unknown) => (RECALL_INTERVALS as readonly number[]).includes(value as number))
+    .withMessage(msg('validation.invalid_value', 'recall_interval_months')),
+  body('confirm').optional().isBoolean().withMessage(msg('validation.invalid_value', 'confirm')).toBoolean(),
 ];
 
 export const validateUndoCopy = [

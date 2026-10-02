@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { $Enums, Prisma } from '@prisma/client';
 import { AppError, conflict, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { isoDate, nowInZone, parseDate } from '../../shared/time';
@@ -6,11 +6,12 @@ import {
   SITE_CODES, attachmentLevel, cairoType, furcationEntrances, indexSets, recessionOf, summarize,
   type FurcationEntrance, type PerioToothInput, type SiteCode,
 } from '../../shared/perio';
+import { assess, type AssessOptions, type AssessResult, type RiskFactors } from '../../shared/perio-assessment';
 import * as dentalService from '../dental/dental.service';
 import * as auditService from '../audit/audit.service';
 import * as repo from './perio.repository';
 import {
-  EXAM_FIELDS, FIRST_TOOTH, LAST_TOOTH, assertPerioTransition,
+  EXAM_FIELDS, FIRST_TOOTH, LAST_TOOTH, RECALL_INTERVALS, assertPerioTransition,
   type CopyLayer, type GingivalPhenotype, type ImplantPerioStatus, type PerioExamType,
 } from './perio.constants';
 
@@ -449,12 +450,74 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
 
 // ---- lifecycle (P7, P8) ---------------------------------------------------------------------------------
 
+/** 021 US11 (FR-071): whole years between a date of birth and the exam date, for the grade's bone-loss/age ratio. */
+const ageYearsAt = (dateOfBirth: Date | null, examDate: Date): number | null => {
+  if (!dateOfBirth) return null;
+  let years = examDate.getUTCFullYear() - dateOfBirth.getUTCFullYear();
+  const anniversary = new Date(Date.UTC(examDate.getUTCFullYear(), dateOfBirth.getUTCMonth(), dateOfBirth.getUTCDate()));
+  if (examDate < anniversary) years -= 1;
+  return years >= 0 ? years : null;
+};
+
+/**
+ * 021 US11 (FR-071-078, research R22) — (re)computes `suggested` from this exam's teeth and the assessment's
+ * current risk factors, used on completion and on every `PUT /assessment` that can change the suggestion.
+ */
+const resuggest = async (
+  exam: repo.ExamRow,
+  actor: Actor,
+  risk: { smoking: string | null; diabetes: string | null; hba1c: number | null; teeth_lost_perio: number | null; bone_loss_pct: number | null }
+): Promise<AssessResult> => {
+  const patient = await repo.findPatientDob(exam.patient_id, actor.organization_id);
+  const options: AssessOptions = {
+    ageYears: ageYearsAt(patient?.date_of_birth ?? null, exam.exam_date),
+    risk: { smoking: risk.smoking as RiskFactors['smoking'], diabetes: risk.diabetes as RiskFactors['diabetes'], hba1c: risk.hba1c },
+    boneLossPct: risk.bone_loss_pct,
+    teethLostPerio: risk.teeth_lost_perio,
+  };
+  return assess(inputsOf(exam.teeth), options);
+};
+
 export const completeExam = async (id: string, actor: Actor) => {
   const row = await repo.withExamLock(id, async (tx) => {
     const exam = await loadExam(id, actor, tx);
     assertPerioTransition(exam.status, 'completed');
     const summary = summarize(inputsOf(exam.teeth));
-    return repo.complete(tx, id, { summary: summary as unknown as Prisma.InputJsonValue, completed_by: actor.id });
+    const completed = await repo.complete(tx, id, { summary: summary as unknown as Prisma.InputJsonValue, completed_by: actor.id });
+
+    // P19 — create or recompute the assessment in the same transaction (research R22).
+    const existing = await repo.findAssessmentByExamId(id, tx);
+    if (existing) {
+      const suggested = await resuggest(completed, actor, {
+        smoking: existing.smoking, diabetes: existing.diabetes,
+        hba1c: existing.hba1c ? Number(existing.hba1c) : null,
+        teeth_lost_perio: existing.teeth_lost_perio, bone_loss_pct: existing.bone_loss_pct,
+      });
+      await repo.updateAssessment(tx, existing.id, { suggested: suggested as unknown as Prisma.InputJsonValue });
+    } else {
+      const previous = await repo.findPreviousAssessment(exam.patient_id, actor.organization_id, id, tx);
+      const risk = {
+        smoking: previous?.smoking ?? null,
+        diabetes: previous?.diabetes ?? null,
+        hba1c: previous?.hba1c ? Number(previous.hba1c) : null,
+        teeth_lost_perio: previous?.teeth_lost_perio ?? null,
+        bone_loss_pct: null,
+      };
+      const suggested = await resuggest(completed, actor, risk);
+      await repo.createAssessment(tx, {
+        perio_exam_id: id,
+        patient_id: exam.patient_id,
+        branch_id: exam.branch_id,
+        suggested: suggested as unknown as Prisma.InputJsonValue,
+        smoking: previous?.smoking ?? null,
+        diabetes: previous?.diabetes ?? null,
+        hba1c: previous?.hba1c ?? null,
+        hba1c_date: previous?.hba1c_date ?? null,
+        teeth_lost_perio: previous?.teeth_lost_perio ?? null,
+      });
+    }
+
+    return completed;
   });
   return toDetail(row);
 };
@@ -463,6 +526,8 @@ export const reopenExam = async (id: string, actor: Actor) => {
   const row = await repo.withExamLock(id, async (tx) => {
     const exam = await loadExam(id, actor, tx);
     assertPerioTransition(exam.status, 'draft');
+    // P19/§18 — a confirmed assessment goes back to suggested (confirmed values are kept for review).
+    await repo.resetAssessmentToSuggested(tx, id);
     return repo.reopen(tx, id);
   });
   return toDetail(row);
@@ -622,4 +687,159 @@ export const undoCopy = async (examId: string, layers: CopyLayer[], actor: Actor
   }
 
   return toDetail(await loadExam(examId, actor));
+};
+
+// ---- assessment (021 US11, FR-071-078, research R22) ----------------------------------------------------
+
+type AssessmentRow = Awaited<ReturnType<typeof repo.findAssessmentByExamId>>;
+
+const assessmentDto = (row: NonNullable<AssessmentRow>) => ({
+  status: row.status,
+  suggested: row.suggested,
+  diagnosis: row.diagnosis,
+  stage: row.stage,
+  extent: row.extent,
+  grade: row.grade,
+  override_reasons: row.override_reasons,
+  smoking: row.smoking,
+  diabetes: row.diabetes,
+  hba1c: row.hba1c != null ? Number(row.hba1c) : null,
+  hba1c_date: row.hba1c_date ? isoDate(row.hba1c_date) : null,
+  teeth_lost_perio: row.teeth_lost_perio,
+  bone_loss_pct: row.bone_loss_pct,
+  recall_interval_months: row.recall_interval_months,
+  next_recall_date: row.next_recall_date ? isoDate(row.next_recall_date) : null,
+  confirmed_at: row.confirmed_at,
+  confirmed_by: row.confirmed_by,
+});
+
+export const getAssessment = async (examId: string, actor: Actor) => {
+  const exam = await loadExam(examId, actor);
+  const row = await repo.findAssessmentByExamId(examId);
+  if (!row) throw notFound('errors.perio_assessment_not_found');
+  void exam;
+  return assessmentDto(row);
+};
+
+export interface AssessmentBody {
+  smoking?: string | null;
+  diabetes?: string | null;
+  hba1c?: number | null;
+  hba1c_date?: string | null;
+  teeth_lost_perio?: number | null;
+  bone_loss_pct?: number | null;
+  diagnosis?: string | null;
+  stage?: string | null;
+  extent?: string | null;
+  grade?: string | null;
+  override_reasons?: Record<string, string> | null;
+  recall_interval_months?: number | null;
+  confirm?: boolean;
+}
+
+const CONFIRMABLE_FIELDS = ['diagnosis', 'stage', 'extent', 'grade'] as const;
+
+/**
+ * PUT /perio-exams/:id/assessment — risk factors / radiographic bone loss (recomputes `suggested`), and the
+ * clinician's confirm-or-override of each suggested value plus the chosen recall interval (rules P19-P20).
+ * The exam must be completed (409 `perio.exam_not_completed`); an override of a confirmable field needs a
+ * reason (422 `perio.override_reason_required`); `confirm: true` needs every field a periodontitis suggestion
+ * needs (422 `perio.assessment_incomplete`).
+ */
+export const updateAssessment = async (examId: string, body: AssessmentBody, actor: Actor) => {
+  const result = await repo.withExamLock(examId, async (tx) => {
+    const exam = await loadExam(examId, actor, tx);
+    if (exam.status !== 'completed') throw conflict('errors.perio_exam_not_completed');
+    const existing = await repo.findAssessmentByExamId(examId, tx);
+    if (!existing) throw notFound('errors.perio_assessment_not_found');
+
+    const risk = {
+      smoking: body.smoking !== undefined ? body.smoking : existing.smoking,
+      diabetes: body.diabetes !== undefined ? body.diabetes : existing.diabetes,
+      hba1c: body.hba1c !== undefined ? body.hba1c : existing.hba1c != null ? Number(existing.hba1c) : null,
+      teeth_lost_perio: body.teeth_lost_perio !== undefined ? body.teeth_lost_perio : existing.teeth_lost_perio,
+      bone_loss_pct: body.bone_loss_pct !== undefined ? body.bone_loss_pct : existing.bone_loss_pct,
+    };
+    const suggested = await resuggest(exam, actor, risk);
+
+    const update: Prisma.PerioAssessmentUncheckedUpdateInput = {
+      suggested: suggested as unknown as Prisma.InputJsonValue,
+      smoking: risk.smoking as $Enums.SmokingStatus | null,
+      diabetes: risk.diabetes as $Enums.DiabetesStatus | null,
+      hba1c: risk.hba1c,
+      hba1c_date: body.hba1c_date !== undefined ? (body.hba1c_date ? parseDate(body.hba1c_date) : null) : existing.hba1c_date,
+      teeth_lost_perio: risk.teeth_lost_perio,
+      bone_loss_pct: risk.bone_loss_pct,
+    };
+
+    if (body.recall_interval_months !== undefined) update.recall_interval_months = body.recall_interval_months;
+
+    if (body.confirm) {
+      const confirmedValues: Record<string, string | null> = {};
+      for (const field of CONFIRMABLE_FIELDS) {
+        const sent = body[field];
+        confirmedValues[field] = sent !== undefined ? sent : ((suggested as unknown as Record<string, unknown>)[field] as string | null);
+      }
+
+      const needsFullSet = confirmedValues.diagnosis === 'periodontitis';
+      const requiredFields: readonly string[] = needsFullSet ? CONFIRMABLE_FIELDS : ['diagnosis'];
+      for (const field of requiredFields) {
+        if (confirmedValues[field] == null) {
+          throw new AppError(422, 'perio.assessment_incomplete', [{ field, key: 'perio.assessment_incomplete' }]);
+        }
+      }
+
+      const overrideReasons: Record<string, string> = {};
+      for (const field of CONFIRMABLE_FIELDS) {
+        const confirmedValue = confirmedValues[field];
+        const suggestedValue = (suggested as unknown as Record<string, unknown>)[field] as string | null;
+        if (confirmedValue != null && confirmedValue !== suggestedValue) {
+          const reason = body.override_reasons?.[field];
+          if (!reason || reason.trim() === '') {
+            throw new AppError(422, 'perio.override_reason_required', [{ field, key: 'perio.override_reason_required' }]);
+          }
+          overrideReasons[field] = reason;
+        }
+      }
+
+      if (body.recall_interval_months != null && !RECALL_INTERVALS.includes(body.recall_interval_months as never)) {
+        throw validationError([{ field: 'recall_interval_months', key: 'errors.perio_recall_interval_invalid' }]);
+      }
+
+      update.status = 'confirmed';
+      update.diagnosis = confirmedValues.diagnosis as $Enums.PerioDiagnosis | null;
+      update.stage = confirmedValues.stage as $Enums.PerioStage | null;
+      update.extent = confirmedValues.extent as $Enums.PerioExtent | null;
+      update.grade = confirmedValues.grade as $Enums.PerioGrade | null;
+      update.override_reasons = (Object.keys(overrideReasons).length > 0 ? overrideReasons : null) as Prisma.InputJsonValue;
+      update.confirmed_at = new Date();
+      update.confirmed_by = actor.id;
+
+      if (update.recall_interval_months != null) {
+        update.next_recall_date = addMonthsUtc(exam.exam_date, update.recall_interval_months as number);
+      }
+    }
+
+    const updated = await repo.updateAssessment(tx, existing.id, update);
+    return updated;
+  });
+
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'perio_exam',
+    entity_id: examId,
+    description: `perio_assessment:${examId}`,
+    changes: { assessment: { before: null, after: { confirm: Boolean(body.confirm) } } },
+  });
+
+  return assessmentDto(result);
+};
+
+/** `date + months` in UTC calendar months (no timezone — the exam date is a plain date). */
+const addMonthsUtc = (date: Date, months: number): Date => {
+  const result = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, date.getUTCDate()));
+  return result;
 };
