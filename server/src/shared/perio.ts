@@ -71,6 +71,63 @@ export const PROBING_ORDER: readonly ProbingStep[] = [
   ...pass(32, 17, 'buccal'),
 ];
 
+// ---- R19 probing orders (FR-064) ---------------------------------------------------------------------
+
+/** The eight quadrant/side segments a custom order lists once each (`user.constants.ts PERIO_SEGMENTS`). */
+export const PERIO_SEGMENTS = ['ur_b', 'ul_b', 'ul_o', 'ur_o', 'll_o', 'lr_o', 'lr_b', 'll_b'] as const;
+export type PerioSegmentId = (typeof PERIO_SEGMENTS)[number];
+export type ProbingDirection = 'md' | 'dm';
+export interface CustomProbingStep {
+  segment: PerioSegmentId;
+  direction: ProbingDirection;
+}
+export type ProbingOrderKind = 'standard' | 'bern' | 'right_to_left' | 'custom';
+
+/** Mesial and distal tooth of each segment (Universal numbering) and its side. */
+const SEGMENT_RANGE: Record<PerioSegmentId, { mesial: number; distal: number; side: PerioSide }> = {
+  ur_b: { mesial: 8, distal: 1, side: 'buccal' },
+  ul_b: { mesial: 9, distal: 16, side: 'buccal' },
+  ul_o: { mesial: 9, distal: 16, side: 'lingual' },
+  ur_o: { mesial: 8, distal: 1, side: 'lingual' },
+  ll_o: { mesial: 24, distal: 17, side: 'lingual' },
+  lr_o: { mesial: 25, distal: 32, side: 'lingual' },
+  lr_b: { mesial: 25, distal: 32, side: 'buccal' },
+  ll_b: { mesial: 24, distal: 17, side: 'buccal' },
+};
+
+const segmentPass = (step: CustomProbingStep): ProbingStep[] => {
+  const { mesial, distal, side } = SEGMENT_RANGE[step.segment];
+  return step.direction === 'md' ? pass(mesial, distal, side) : pass(distal, mesial, side);
+};
+
+/**
+ * R19 — `standard` is `PROBING_ORDER` unchanged; `bern` (University of Bern standard: upper buccal 18->28, upper
+ * palatal 28->18, lower buccal 38->48, lower lingual 48->38 in FDI) visits the lower arch buccal-then-lingual
+ * instead of `standard`'s lingual-then-buccal; `right_to_left` keeps the patient's right-to-left direction on
+ * every pass instead of serpentine (both sides of both jaws run right -> left). `custom` needs all eight
+ * `PERIO_SEGMENTS` exactly once with a direction each; invalid input (wrong length, a repeat or missing segment,
+ * an unknown direction) returns `null` so the caller falls back or refuses the write.
+ */
+export const probingOrder = (kind: ProbingOrderKind, custom?: readonly CustomProbingStep[]): readonly ProbingStep[] | null => {
+  if (kind === 'standard') return PROBING_ORDER;
+  if (kind === 'bern') {
+    return [...pass(1, 16, 'buccal'), ...pass(16, 1, 'lingual'), ...pass(17, 32, 'buccal'), ...pass(32, 17, 'lingual')];
+  }
+  if (kind === 'right_to_left') {
+    return [...pass(1, 16, 'buccal'), ...pass(1, 16, 'lingual'), ...pass(32, 17, 'buccal'), ...pass(32, 17, 'lingual')];
+  }
+  if (!custom || custom.length !== 8) return null;
+  const seen = new Set<PerioSegmentId>();
+  for (const step of custom) {
+    if (!(PERIO_SEGMENTS as readonly string[]).includes(step.segment)) return null;
+    if (step.direction !== 'md' && step.direction !== 'dm') return null;
+    if (seen.has(step.segment)) return null;
+    seen.add(step.segment);
+  }
+  if (seen.size !== PERIO_SEGMENTS.length) return null;
+  return custom.flatMap(segmentPass);
+};
+
 // ---- P6 summary --------------------------------------------------------------------------------------
 
 export interface PerioSiteInput {
