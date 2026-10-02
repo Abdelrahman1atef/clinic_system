@@ -30,7 +30,7 @@ interface BookingRequest {
   /** 021 R9: the time *Next available* found for a rebooking. */
   startTime?: string;
   providerId?: string;
-  /** 014 R9: e.g. *Book follow-up* books a Follow-up whatever the patient's history. */
+  /** 014 R9: e.g. *Book follow-up* starts on Follow-up; since 021 the visit-category rule replaces a New/Follow-up preset (FR-126). */
   type?: appointmentsApi.AppointmentType;
   /** 021 R9 (MVP v1.16 §8 rule 17): what a rebooking carries over from the appointment it replaces. */
   serviceId?: string;

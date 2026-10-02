@@ -15,7 +15,7 @@ import QuickPatientDialog from '../patients/QuickPatientDialog';
 import type { WaitlistPrefill } from './WaitlistEntryDialog';
 import { localToday } from '../../utils/date';
 import { getPreference, setPreference } from '../../preferences/store';
-import { bookingHint, bookingTypeOf } from '../encounters/visitCategory';
+import { bookingHint, bookingTypeOf, isRuleType } from '../encounters/visitCategory';
 
 export interface BookAppointmentDialogProps {
   open: boolean;
@@ -23,7 +23,10 @@ export interface BookAppointmentDialogProps {
   onBooked: (appointment: appointmentsApi.Appointment) => void;
   providers: providersApi.Provider[];
   rooms: Room[];
-  /** Pre-selected values (e.g. from a clicked empty grid cell). A caller's type/source win over the presets. */
+  /**
+   * Pre-selected values (e.g. from a clicked empty grid cell). A caller's source wins over the presets; a caller's New
+   * or Follow-up type is a starting value the visit-category rule replaces (FR-126).
+   */
   initial?: BookingInitial;
   /** 014 P4 (S007-7): offered when the caller may add to the waitlist — hands over what is already chosen. */
   onAddToWaitlist?: (prefill: WaitlistPrefill) => void;
@@ -129,12 +132,15 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     };
   }, [open, patient, providerId, date]);
 
-  // The rule pre-fills the type unless the caller (e.g. *Book follow-up*) or the user chose one.
-  const callerType = initial?.type;
+  // The rule pre-fills the type unless the user chose one (FR-126). A type the caller preset (*Rebook*, *Book
+  // follow-up*) is not the user's choice: the rule's answer replaces it, so the type agrees with the hint (and with the
+  // pre-visit panel) — smoke walk 1 D2. A preset Emergency or Consultation stays: the rule never answers it (FR-123).
+  const presetType = initial?.type;
+  const presetKept = presetType !== undefined && !isRuleType(presetType);
   useEffect(() => {
-    if (!open || callerType || typeTouched) return;
-    setType(category ? bookingTypeOf(category.category) : 'new');
-  }, [open, category, callerType, typeTouched]);
+    if (!open || presetKept || typeTouched) return;
+    setType(category ? bookingTypeOf(category.category) : (presetType ?? 'new'));
+  }, [open, category, presetType, presetKept, typeTouched]);
 
   // 013 B007-1: the dialog may open before the doctor list has loaded (booking from a profile or a visit).
   // Once doctors are known, make sure one is really selected — the requested one, else the first — so its

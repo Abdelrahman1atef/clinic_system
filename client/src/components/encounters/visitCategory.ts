@@ -39,6 +39,9 @@ export const typeShownBy = (category: RowCategory): AppointmentType => (category
 /** FR-126: the appointment type the rule pre-fills — follow-up, or new. */
 export const bookingTypeOf = (category: VisitCategory): AppointmentType => (category === 'follow_up' ? 'follow_up' : 'new');
 
+/** The types the rule chooses between; any other type (Emergency, Consultation) is never the rule's answer (FR-123). */
+export const isRuleType = (type: AppointmentType) => type === 'new' || type === 'follow_up';
+
 /** A `YYYY-MM-DD` day, short ("3 Oct"). */
 export const shortDay = (date: string, arabic: boolean) =>
   new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB', { day: 'numeric', month: 'short' });

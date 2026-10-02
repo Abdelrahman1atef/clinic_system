@@ -94,11 +94,41 @@ describe('<BookAppointmentDialog> — type from the visit category', () => {
     expect(typeSelect()).toHaveValue('emergency');
   });
 
-  it("keeps the caller's type (Book follow-up) and still shows what the rule says", async () => {
+  // Smoke walk 1 D2: a type the caller preset (Rebook, Book follow-up) is not the user's choice — the type agrees with
+  // the hint (and later with the pre-visit panel).
+  it('lets the rule replace a preset type (Book follow-up, Rebook) — the type agrees with the hint', async () => {
     vi.mocked(appointmentsApi.visitCategory).mockResolvedValue(newConsultation);
     renderDialog({ type: 'follow_up' });
     await waitFor(() => expect(typeSelect()).toHaveAccessibleDescription(/^New consultation/));
+    await waitFor(() => expect(typeSelect()).toHaveValue('new'));
+  });
+
+  it('follows the rule when the date of a preset booking changes (Book follow-up, then +15 days)', async () => {
+    renderDialog({ type: 'follow_up' });
+    await waitFor(() => expect(typeSelect()).toHaveAccessibleDescription(/^Follow-up/));
     expect(typeSelect()).toHaveValue('follow_up');
+
+    vi.mocked(appointmentsApi.visitCategory).mockResolvedValue(newConsultation);
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Date/), { target: { value: addDays(day, 15) } });
+    await waitFor(() => expect(typeSelect()).toHaveAccessibleDescription(/^New consultation/));
+    expect(typeSelect()).toHaveValue('new');
+  });
+
+  it("keeps the user's choice made over a preset type", async () => {
+    vi.mocked(appointmentsApi.visitCategory).mockResolvedValue(newConsultation);
+    renderDialog({ type: 'follow_up' });
+    await waitFor(() => expect(typeSelect()).toHaveValue('new'));
+    await userEvent.selectOptions(typeSelect(), 'follow_up');
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Date/), { target: { value: addDays(day, 1) } });
+    await waitFor(() => expect(appointmentsApi.visitCategory).toHaveBeenLastCalledWith({ patient_id: 'p1', provider_id: 'u2', date: addDays(day, 1) }));
+    expect(typeSelect()).toHaveValue('follow_up');
+  });
+
+  it('keeps a preset Emergency (rebooking an emergency) — the rule only chooses between New and Follow-up (FR-123)', async () => {
+    vi.mocked(appointmentsApi.visitCategory).mockResolvedValue(newConsultation);
+    renderDialog({ type: 'emergency' });
+    await waitFor(() => expect(typeSelect()).toHaveAccessibleDescription(/^New consultation/));
+    expect(typeSelect()).toHaveValue('emergency');
   });
 
   it('keeps New without a hint when the rule cannot be read (e.g. a doctor booking for a colleague)', async () => {
