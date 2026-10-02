@@ -11,6 +11,7 @@ import type { Intake } from '../../api/intake';
 import { summaryLine } from '../intake/intake';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { toothLabel } from '../dental/teeth';
+import { conditionName } from '../dental/chartText';
 import { Alert, Button, Card } from '../ui';
 import { summaryWarnings } from './summaryWarnings';
 import type { StepId } from './visitSteps';
@@ -59,7 +60,7 @@ export function VisitSummaryCard({
   const total = active.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
 
   const added = teeth.flatMap((tooth) =>
-    tooth.conditions.filter((c) => c.encounter_id === encounter.id).map((c) => ({ id: c.id, text: `${toothLabel(tooth, labelMode)} · ${t(`dental.condition_type.${c.condition}`)}` }))
+    tooth.conditions.filter((c) => c.encounter_id === encounter.id).map((c) => ({ id: c.id, text: `${toothLabel(tooth, labelMode)} · ${conditionName(c, t)}` }))
   );
 
   const planIds = new Set([...plans.filter((p) => p.encounter_id === encounter.id).map((p) => p.id), ...active.flatMap((p) => (p.treatment_plan_id ? [p.treatment_plan_id] : []))]);

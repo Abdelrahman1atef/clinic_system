@@ -14,6 +14,7 @@ import ToothNumberInput from '../dental/ToothNumberInput';
 import PickOnChartButton from '../dental/picker/PickOnChartButton';
 import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
 import { isValidToothNumber, surfacesFor } from '../dental/teeth';
+import { conditionName } from '../dental/chartText';
 import { DENTAL_PROCEDURE_KINDS, type InitialTooth } from '../dental/work';
 
 export interface ProcedureDialogProps {
@@ -386,7 +387,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
               {resolvableConditions.map((c) => (
                 <Checkbox
                   key={c.id}
-                  label={`${t(`dental.condition_type.${c.condition}`)} (${t(`dental.condition_status.${c.status}`)})`}
+                  label={`${conditionName(c, t)} (${t(`dental.condition_status.${c.status}`)})`}
                   checked={draft.resolves_condition_ids.includes(c.id)}
                   onChange={() => toggleResolveCondition(c.id)}
                 />
