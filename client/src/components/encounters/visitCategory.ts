@@ -53,4 +53,4 @@ export const nextFollowUpOrdinal = (info: VisitCategoryInfo, t: TFunction) => t(
 export const bookingHint = (info: VisitCategoryInfo, t: TFunction, arabic: boolean) =>
   info.category === 'follow_up' && info.anchor
     ? t('visitCategory.booking_hint_follow_up', { ordinal: nextFollowUpOrdinal(info, t), date: shortDay(info.anchor.date, arabic) })
-    : t('visitCategory.booking_hint_new', { days: info.window_days });
+    : t('visitCategory.booking_hint_new', { count: info.window_days });

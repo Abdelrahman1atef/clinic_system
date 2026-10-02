@@ -178,6 +178,28 @@ describe('<Today>', () => {
     expect(within(await cardOf('Patient a3')).getByText('In chair 17 min')).toBeInTheDocument();
   });
 
+  // Smoke walk 1: "منذ 7 دقيقة" — Arabic counts take their plural form.
+  it('counts the minutes in Arabic with the right plural form', async () => {
+    await switchLanguage('ar');
+    const waitingFor = (id: string, minutes: number) => card(id, { appointment: { status: 'checked_in', check_in_time: minutesAgo(minutes) } });
+    vi.mocked(appointmentsApi.today).mockResolvedValue(
+      board({
+        cards: [
+          waitingFor('w1', 1), waitingFor('w2', 2), waitingFor('w7', 7), waitingFor('w15', 15), waitingFor('w0', 0),
+          card('c3', { appointment: { status: 'in_progress', check_in_time: minutesAgo(9) }, encounter: { id: 'e9', status: 'in_progress', start_time: minutesAgo(3), follow_up_needed: false, follow_up_date: null } }),
+        ],
+      })
+    );
+    renderToday(frontDesk);
+    expect(within(await cardOf('Patient w1$')).getByText('ينتظر منذ دقيقة')).toBeInTheDocument();
+    expect(within(await cardOf('Patient w2$')).getByText('ينتظر منذ دقيقتين')).toBeInTheDocument();
+    expect(within(await cardOf('Patient w7$')).getByText('ينتظر منذ 7 دقائق')).toBeInTheDocument();
+    expect(within(await cardOf('Patient w15$')).getByText('ينتظر منذ 15 دقيقة')).toBeInTheDocument();
+    expect(within(await cardOf('Patient w0$')).getByText('ينتظر منذ أقل من دقيقة')).toBeInTheDocument();
+    expect(within(await cardOf('Patient c3$')).getByText('على الكرسي منذ 3 دقائق')).toBeInTheDocument();
+    await switchLanguage('en');
+  });
+
   it('does not colour a short wait', async () => {
     vi.mocked(appointmentsApi.today).mockResolvedValue(board({ cards: [card('a2', { appointment: { status: 'checked_in', check_in_time: minutesAgo(5) } })] }));
     renderToday(frontDesk);

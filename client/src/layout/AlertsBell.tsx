@@ -68,6 +68,8 @@ export default function AlertsBell() {
       }
     }
     if (typeof params.date === 'string') params.date = formatDate(params.date);
+    // The number a text counts picks its plural form (Arabic has six) — the waiting alert counts its minutes.
+    if (params.count === undefined && typeof params.minutes === 'number') params.count = params.minutes;
     return t(item.title_key, params);
   };
 

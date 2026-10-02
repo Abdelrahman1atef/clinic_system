@@ -212,12 +212,12 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
                           aria-valuemin={0}
                           aria-valuemax={plan.total_items}
                           aria-valuenow={plan.completed_items}
-                          aria-label={t('hub.overview.plan_progress', { done: plan.completed_items, total: plan.total_items })}
+                          aria-label={t('hub.overview.plan_progress', { done: plan.completed_items, count: plan.total_items })}
                           className="h-1.5 flex-1 overflow-hidden rounded-pill bg-table-header"
                         >
                           <span className="block h-full rounded-pill bg-primary" style={{ width: `${pct}%` }} />
                         </span>
-                        <span className="text-sm text-text-secondary">{t('hub.overview.plan_progress', { done: plan.completed_items, total: plan.total_items })}</span>
+                        <span className="text-sm text-text-secondary">{t('hub.overview.plan_progress', { done: plan.completed_items, count: plan.total_items })}</span>
                       </span>
                     </Link>
                   </li>

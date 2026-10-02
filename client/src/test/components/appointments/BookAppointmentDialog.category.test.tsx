@@ -111,7 +111,7 @@ describe('<BookAppointmentDialog> — type from the visit category', () => {
     vi.mocked(appointmentsApi.visitCategory).mockResolvedValue(newConsultation);
     fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Date/), { target: { value: addDays(day, 15) } });
     await waitFor(() => expect(typeSelect()).toHaveAccessibleDescription(/^New consultation/));
-    expect(typeSelect()).toHaveValue('new');
+    await waitFor(() => expect(typeSelect()).toHaveValue('new'));
   });
 
   it("keeps the user's choice made over a preset type", async () => {

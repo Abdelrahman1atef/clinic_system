@@ -160,6 +160,22 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
     await switchLanguage('en');
   });
 
+  // Smoke walk 1: Arabic counts take their plural form (the waiting minutes, the alerts not shown).
+  it('words the counts in Arabic with their plural forms', async () => {
+    vi.mocked(alertsApi.list).mockResolvedValue({
+      count: 5,
+      items: [alert({ params: { ...sara, minutes: 7, appointment_id: 'a1' } }), alert({ params: { name: 'Omar Hasan', name_ar: null, minutes: 2, appointment_id: 'a2' } })],
+    });
+    await switchLanguage('ar');
+    renderShell();
+    await userEvent.click(await screen.findByRole('button', { name: 'التنبيهات: 5' }));
+    const panel = await screen.findByRole('dialog', { name: 'التنبيهات' });
+    expect(within(panel).getByRole('link', { name: /سارة علي في الانتظار — 7 دقائق/ })).toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: /Omar Hasan في الانتظار — دقيقتان/ })).toBeInTheDocument();
+    expect(within(panel).getByText('3 تنبيهات أخرى غير معروضة')).toBeInTheDocument();
+    await switchLanguage('en');
+  });
+
   it('says so when there is nothing to show, without a count', async () => {
     renderShell();
     const bell = await screen.findByRole('button', { name: 'Alerts: 0' });

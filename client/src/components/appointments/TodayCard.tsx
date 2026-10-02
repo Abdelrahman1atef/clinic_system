@@ -161,7 +161,7 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
           className={cn('text-sm font-medium', timer.warning ? 'text-warning-text' : 'text-text-secondary')}
           data-warning={timer.warning ? 'true' : undefined}
         >
-          {t(timer.kind === 'waiting' ? 'today.waiting_for' : 'today.in_chair_for', { minutes: timer.minutes })}
+          {t(timer.kind === 'waiting' ? 'today.waiting_for' : 'today.in_chair_for', { count: timer.minutes })}
         </p>
       )}
 
