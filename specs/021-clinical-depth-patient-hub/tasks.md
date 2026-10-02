@@ -495,28 +495,28 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T073 [P] [US6] `server/tests/dental-depth/work.test.ts`: material per kind (A.2), kind × state refusals (A.3:
+- [X] T073 [P] [US6] `server/tests/dental-depth/work.test.ts`: material per kind (A.2), kind × state refusals (A.3:
   implant / missing / retained root), `covered_teeth` rules ("required for removable and bar kinds, ≥ 1 tooth, one
   arch, includes the row's tooth (the lowest)"), `parapulpal_pin` only on fillings, row placed on the lowest covered
   tooth, legacy free-text material kept, warnings returned (`dental.warn_work_on_missing`,
   `dental.warn_leakage_without_crown`, `dental.warn_denture_over_present`), new condition types incl.
   `filling_defect` surfaces required and `open_contact` surfaces ⊆ {M, D}, `missing_detail` only while missing and
   cleared on status change.
-- [ ] T074 [P] [US6] `client/src/test/components/encounters/ProcedureDialog.021.test.tsx` and
+- [X] T074 [P] [US6] `client/src/test/components/encounters/ProcedureDialog.021.test.tsx` and
   `client/src/test/components/dental/work.021.test.ts`: material select per kind, free text only for `other`,
   covered-teeth picker, warnings alert; drawing of every new kind (crown prep stump, partial canal, apicoectomy cut,
   attachments, denture band over covered teeth) and of `missing_detail`.
 
 ### Implementation
 
-- [ ] T075 [US6] `validateProcedureDental` (`dental.validator.ts:83`) + `validateBeforeProcedureSave`
+- [X] T075 [US6] `validateProcedureDental` (`dental.validator.ts:83`) + `validateBeforeProcedureSave`
   (`dental.service.ts:379`) + `reconcileProcedure` (`:434`) for `material_code`, `parapulpal_pin`, `covered_teeth`
   and A.3; `validateUpdateTooth` (`:30`) + `updateToothStatus` (`:196`) for `missing_detail`; warnings in responses.
-- [ ] T076 [US6] Seed (insert-only) services for the new kinds with `dental_kind` in the service seed; services
+- [X] T076 [US6] Seed (insert-only) services for the new kinds with `dental_kind` in the service seed; services
   catalogue returns them.
-- [ ] T077 [US6] `ProcedureDialog.tsx`: material `Select` by kind (`:378`), *Parapulpal pin*, *Covered teeth* via
+- [X] T077 [US6] `ProcedureDialog.tsx`: material `Select` by kind (`:378`), *Parapulpal pin*, *Covered teeth* via
   *Pick on chart* several-teeth mode, warnings `Alert`; `PlannedProcedureDialog` offers every kind (no tooth-state or material check for planned work — MVP §10 rule 15).
-- [ ] T078 [US6] `work.ts` (`DRAWN_KINDS :14`, `workOf :76`, `plannedWorkOf :173`) + Basic/Advanced drawing +
+- [X] T078 [US6] `work.ts` (`DRAWN_KINDS :14`, `workOf :76`, `plannedWorkOf :173`) + Basic/Advanced drawing +
   legend + material colour tokens; `summary.ts summarizeChart` counts dentures once; `ToothPanel` material and missing
   detail; locale `dental.material.*`, `dental.kind.*`, `dental.missingDetail.*`.
 
