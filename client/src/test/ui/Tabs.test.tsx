@@ -60,6 +60,16 @@ describe('<Tabs>', () => {
     }
   });
 
+  // Smoke walk 1: `overflow-x: auto` alone computes `overflow-y: auto`, and a tab pulled 1 px over the list's border
+  // (`-mb-px`) made the strip 1 px taller than its box — a stray vertical scrollbar.
+  it('scrolls sideways only: never a vertical scrollbar, and no tab overflows the strip', () => {
+    render(<Harness />);
+    const list = screen.getByRole('tablist', { name: 'Patient sections' });
+    expect(list.className).toMatch(/\boverflow-x-auto\b/);
+    expect(list.className).toMatch(/\boverflow-y-hidden\b/);
+    for (const t of screen.getAllByRole('tab')) expect(t.className).not.toMatch(/(^|\s)-m[by]-/);
+  });
+
   it('keeps one tab stop — the selected tab (roving tabindex)', () => {
     render(<Harness initial="visits" />);
     expect(screen.getAllByRole('tab').map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1]);
