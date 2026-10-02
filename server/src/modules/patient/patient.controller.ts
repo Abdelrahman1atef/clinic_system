@@ -2,7 +2,8 @@ import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as patientService from './patient.service';
 import * as coverageService from './patient.coverage.service';
-import { successResponse, createdResponse } from '../../utils/response';
+import { successResponse, createdResponse, fileResponse } from '../../utils/response';
+import { IMAGE_CACHE_CONTROL } from '../../shared/images';
 import { currentUser } from '../../middleware/auth.middleware';
 import * as permissionService from '../permission/permission.service';
 import { DEFAULT_TIMELINE_LIMIT, decodeCursor } from '../../shared/timeline-page';
@@ -123,3 +124,15 @@ export const getPatientAppointments = async (req: Request, res: Response) => {
 
 export const getBalance = async (req: Request, res: Response) =>
   successResponse(res, await patientService.patientBalance(req.params.id as string, currentUser(req).organization_id));
+
+// ---- 021 US18: the patient's photo (MVP v1.16 §7 rule 12) ---------------------------------------------------------
+
+export const uploadPhoto = async (req: Request, res: Response) => {
+  const file = req.file as unknown as { buffer: Buffer };
+  return successResponse(res, await patientService.uploadPhoto(req.params.id as string, file, currentUser(req).organization_id), 'messages.patient_photo_updated');
+};
+
+export const getPhoto = async (req: Request, res: Response) => {
+  const image = await patientService.openPhoto(req.params.id as string, currentUser(req).organization_id);
+  return fileResponse(res, { ...image, inline: true, cacheControl: IMAGE_CACHE_CONTROL });
+};

@@ -26,6 +26,9 @@ export const PATIENT_CREATE_FIELDS = [
   'emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relation', 'preferred_language',
   'occupation', 'referral_source', 'referred_by_patient_id', 'medical_notes', 'allergies', 'chronic_conditions',
   'current_medications', 'tags',
+  // 021 US18 (MVP v1.16 §7): ISO 3166-1 alpha-2, from server/src/shared/countries.ts (checked by the service). The photo
+  // (`photo_key`) is never set here — it is uploaded through POST /patients/:id/photo.
+  'nationality',
 ] as const;
 export const PATIENT_UPDATABLE_FIELDS = PATIENT_CREATE_FIELDS.filter((f) => f !== 'branch_id');
 

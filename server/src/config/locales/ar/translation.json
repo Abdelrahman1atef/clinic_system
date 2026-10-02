@@ -225,7 +225,9 @@
     "intake_saved": "تم حفظ القياسات الأولية",
     "insurance_company_added": "تمت إضافة شركة التأمين",
     "insurance_company_updated": "تم تحديث شركة التأمين",
-    "coverage_saved": "تم حفظ التغطية"
+    "coverage_saved": "تم حفظ التغطية",
+    "user_avatar_updated": "تم حفظ الصورة",
+    "patient_photo_updated": "تم حفظ الصورة"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -405,7 +407,10 @@
     "member_number": "رقم العضوية",
     "card_expiry": "تاريخ انتهاء البطاقة",
     "copay_pct": "نسبة التحمّل (%)",
-    "medication_copay_pct": "نسبة التحمّل للأدوية (%)"
+    "medication_copay_pct": "نسبة التحمّل للأدوية (%)",
+    "employee_number": "الرقم الوظيفي",
+    "default_room_id": "الغرفة الافتراضية",
+    "nationality": "الجنسية"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -450,9 +455,18 @@
     "logo_missing": "لا يوجد شعار للمؤسسة"
   },
   "perio": {},
-  "user": {},
+  "user": {
+    "employee_number_taken": "الرقم الوظيفي هذا مستخدم بالفعل في المؤسسة",
+    "room_other_branch": "يجب أن تكون الغرفة الافتراضية من غرف فرع المستخدم",
+    "avatar_upload_only": "تُرفع الصورة كملف صورة ولا يمكن إدخالها كنص",
+    "avatar_missing": "لا توجد صورة لهذا المستخدم"
+  },
   "insurance_company": {
     "name_taken": "توجد شركة تأمين بهذا الاسم",
     "not_found": "شركة التأمين غير موجودة"
+  },
+  "patient": {
+    "nationality_unknown": "اختر الجنسية من قائمة الدول",
+    "photo_missing": "لا توجد صورة لهذا المريض"
   }
 }

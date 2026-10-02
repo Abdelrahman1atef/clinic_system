@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
 import * as userService from './user.service';
-import { successResponse, createdResponse } from '../../utils/response';
+import { successResponse, createdResponse, fileResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
+import { IMAGE_CACHE_CONTROL } from '../../shared/images';
 
 const actorOf = (req: Request) => {
   const { id, organization_id } = currentUser(req);
@@ -63,4 +64,22 @@ export const getMyAlerts = async (req: Request, res: Response) => {
 export const updateMyPreferences = async (req: Request, res: Response) => {
   const preferences = await userService.updatePreferences(selfOf(req), req.body as Record<string, unknown>, requestContext(req));
   return successResponse(res, preferences);
+};
+
+// ---- 021 US18 staff photo (MVP v1.16 §6 rule 13) ----------------------------------------------------------------
+
+const uploadedFile = (req: Request) => req.file as unknown as { buffer: Buffer };
+
+/** Users Write: replaces any user's photo of the organisation. */
+export const uploadAvatar = async (req: Request, res: Response) =>
+  successResponse(res, await userService.uploadAvatar(req.params.id as string, uploadedFile(req), actorOf(req)), 'messages.user_avatar_updated');
+
+/** Self-service: always the caller's own photo. */
+export const uploadMyAvatar = async (req: Request, res: Response) =>
+  successResponse(res, await userService.uploadMyAvatar(selfOf(req), uploadedFile(req), requestContext(req)), 'messages.user_avatar_updated');
+
+/** Any signed-in member of the organisation: the photo shown on cards (404 while there is none). */
+export const getAvatar = async (req: Request, res: Response) => {
+  const image = await userService.openAvatar(req.params.id as string, currentUser(req).organization_id);
+  return fileResponse(res, { ...image, inline: true, cacheControl: IMAGE_CACHE_CONTROL });
 };

@@ -225,7 +225,9 @@
     "intake_saved": "Intake saved",
     "insurance_company_added": "Insurance company added",
     "insurance_company_updated": "Insurance company updated",
-    "coverage_saved": "Coverage saved"
+    "coverage_saved": "Coverage saved",
+    "user_avatar_updated": "Photo saved",
+    "patient_photo_updated": "Photo saved"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -405,7 +407,10 @@
     "member_number": "Member number",
     "card_expiry": "Card expiry",
     "copay_pct": "Co-pay (%)",
-    "medication_copay_pct": "Medication co-pay (%)"
+    "medication_copay_pct": "Medication co-pay (%)",
+    "employee_number": "Employee number",
+    "default_room_id": "Default room",
+    "nationality": "Nationality"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -450,9 +455,18 @@
     "logo_missing": "The organization has no logo"
   },
   "perio": {},
-  "user": {},
+  "user": {
+    "employee_number_taken": "This employee number is already used in the organization",
+    "room_other_branch": "The default room must be a room of the user's branch",
+    "avatar_upload_only": "The photo is uploaded as an image file — it cannot be set as text",
+    "avatar_missing": "The user has no photo"
+  },
   "insurance_company": {
     "name_taken": "An insurance company with this name already exists",
     "not_found": "Insurance company not found"
+  },
+  "patient": {
+    "nationality_unknown": "Choose the nationality from the country list",
+    "photo_missing": "The patient has no photo"
   }
 }

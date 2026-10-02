@@ -1,6 +1,8 @@
 import type { $Enums, Prisma } from '@prisma/client';
 import crypto from 'crypto';
-import { notFound, validationError } from '../../shared/errors';
+import { AppError, notFound, validationError } from '../../shared/errors';
+import { imageUrl, readImage, removeImage, storeImage } from '../../shared/images';
+import { isCountryCode } from '../../shared/countries';
 import { pick } from '../../shared/validation';
 import { invalidatePrefix, remember } from '../../shared/cache';
 import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../../shared/phone';
@@ -42,7 +44,23 @@ export const serialize = <T extends PatientRecord>({
   ...patient,
   blood_type: patient.blood_type ? BLOOD_TYPE_TO_LITERAL[patient.blood_type as $Enums.BloodType] : patient.blood_type,
   no_show_flag: typeof patient.no_show_count === 'number' && patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD,
+  // 021 US18 (MVP v1.16 §7 rule 12): `photo_key` stays (the audit diff of a replacement shows it); this is where it is read.
+  photo_url: patientPhotoUrl(patient as { id?: unknown; photo_key?: unknown }),
 });
+
+/** 021 US18: where a patient's photo is read (Patients Read), or `null` without one. */
+export const patientPhotoUrl = (patient: { id?: unknown; photo_key?: unknown }) =>
+  typeof patient.id === 'string' && typeof patient.photo_key === 'string' ? imageUrl(`/patients/${patient.id}/photo`, patient.photo_key) : null;
+
+/**
+ * 021 US18 (FR-115; MVP v1.16 §7): the nationality is a code of the ISO 3166-1 list (the validator upper-cases it); an
+ * empty one is no nationality. Anything else is refused with 422 on its field.
+ */
+const checkNationality = (data: { nationality?: unknown }) => {
+  if (data.nationality === '') data.nationality = null;
+  if (data.nationality === undefined || data.nationality === null) return;
+  if (!isCountryCode(data.nationality)) throw new AppError(422, 'patient.nationality_unknown', [{ field: 'nationality', key: 'patient.nationality_unknown' }]);
+};
 
 const cacheKey = {
   profile: (id: string, organization_id?: string) => `patient:${id}:profile:${organization_id ?? 'any'}`,
@@ -113,6 +131,7 @@ const assertEmergencyContactForMinor = (data: Record<string, unknown>, existing?
 
 export const createPatient = async (body: Record<string, unknown>, created_by: string, organization_id: string) => {
   const data = toDb(pick(body, PATIENT_CREATE_FIELDS)) as Prisma.PatientUncheckedCreateInput;
+  checkNationality(data);
   const branch = await patientRepository.findOrganizationOfBranch(data.branch_id);
   if (!branch || branch.organization_id !== organization_id) throw validationError([{ field: 'branch_id', key: 'errors.branch_not_found' }]);
   assertEmergencyContactForMinor(data as Record<string, unknown>);
@@ -139,6 +158,7 @@ export const updatePatient = async (id: string, body: Record<string, unknown>, o
   const existing = await patientRepository.findById(id, organization_id);
   if (!existing) throw notFound('errors.patient_not_found');
   const data = toDb(pick(body, PATIENT_UPDATABLE_FIELDS)) as Prisma.PatientUncheckedUpdateInput;
+  checkNationality(data);
   assertEmergencyContactForMinor(data as Record<string, unknown>, existing);
   if (typeof data.phone === 'string') data.phone_normalized = canonicalPhone(data.phone, await countryOfBranch(existing.branch_id));
   const updated = await patientRepository.update(id, data);
@@ -304,3 +324,35 @@ registerTimelineSource({
     }));
   },
 });
+
+// ---- 021 US18 patient photo (MVP v1.16 §7 rule 12) --------------------------------------------------------------
+
+/**
+ * Replaces the patient's photo (Patients Update). The new file is written first and its key saved; only then is the
+ * previous file removed — a refused or failed upload leaves the previous photo in place (§21 edge case 8). The photo is
+ * not a document: it never appears in the documents list. The audit middleware records the update (`photo_key`).
+ */
+export const uploadPhoto = async (id: string, file: { buffer: Buffer }, organization_id: string) => {
+  const existing = await patientRepository.findRecord(id, organization_id);
+  if (!existing) throw notFound('errors.patient_not_found');
+  const key = await storeImage({ organizationId: organization_id, kind: 'photo', ownerId: id, file });
+  let updated: Awaited<ReturnType<typeof patientRepository.update>>;
+  try {
+    updated = await patientRepository.update(id, { photo_key: key });
+  } catch (error) {
+    await removeImage(key);
+    throw error;
+  }
+  if (existing.photo_key !== key) await removeImage(existing.photo_key);
+  await invalidatePatient(id, existing.branch_id);
+  return serialize(updated);
+};
+
+/** The patient's photo (Patients Read); 404 while there is none (cards show initials). */
+export const openPhoto = async (id: string, organization_id: string) => {
+  const patient = await patientRepository.findRecord(id, organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  const image = await readImage(patient.photo_key);
+  if (!image) throw notFound('patient.photo_missing');
+  return image;
+};

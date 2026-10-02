@@ -31,6 +31,16 @@ export const imageKey = (p: { organizationId: string; kind: ImageKind; ownerId: 
 export const isImageKey = (value: string | null | undefined): value is string =>
   typeof value === 'string' && value.startsWith(KEY_PREFIX) && !value.includes('..') && value.slice(value.lastIndexOf('.')) in IMAGE_MIME;
 
+/**
+ * 021 US18: where an owner's image is read (relative to the API base), or `null` without one. The `v` parameter comes
+ * from the key — each upload writes a new key — so a replaced photo has a new address and no viewer keeps the old one.
+ */
+export const imageUrl = (path: string, key: string | null | undefined): string | null => {
+  if (!isImageKey(key)) return null;
+  const name = key.slice(key.lastIndexOf('/') + 1, key.lastIndexOf('.'));
+  return `${path}?v=${name.slice(-12)}`;
+};
+
 const refusal = (key: 'image.invalid_type' | 'image.too_large') => new AppError(422, key, [{ field: 'file', key }]);
 
 /** The image's own format, or a 422 refusal (`image.invalid_type` / `image.too_large`). */

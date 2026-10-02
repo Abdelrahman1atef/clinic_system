@@ -9,6 +9,7 @@
 import { logger } from '../../config/logger';
 import { notFound } from '../../shared/errors';
 import { personRef, type PersonRef } from '../../shared/person';
+import { imageUrl } from '../../shared/images';
 import { isoDate, nowInZone, parseDate } from '../../shared/time';
 import * as repo from './appointment.repository';
 import { NO_SHOW_FLAG_THRESHOLD } from './appointment.constants';
@@ -83,8 +84,21 @@ const toCard = (row: repo.BoardRow, extra: Record<string, unknown>) => {
       type: row.type,
       check_in_time: row.check_in_time,
     },
-    patient: { ...personRef(row.patient), patient_number: row.patient.patient_number, alert_flags: alertFlags(row.patient) },
-    provider: personRef(row.provider),
+    patient: {
+      ...personRef(row.patient),
+      patient_number: row.patient.patient_number,
+      alert_flags: alertFlags(row.patient),
+      // 021 US18 (contracts/endpoints.md): what the pre-visit panel's patient card shows before any other read.
+      photo_url: imageUrl(`/patients/${row.patient.id}/photo`, row.patient.photo_key),
+      nationality: row.patient.nationality,
+    },
+    // 021 US18 (MVP v1.16 §8 rule 19): the treating doctor's card — photo, specialty and usual room.
+    provider: {
+      ...personRef(row.provider),
+      photo_url: imageUrl(`/users/${row.provider.id}/avatar`, row.provider.avatar),
+      specialty: row.provider.specialty,
+      default_room: row.provider.default_room,
+    },
     room: row.room ? { id: row.room.id, name: row.room.name } : null,
     // The visit's status and start drive the *In chair* timer; the follow-up flag offers *Book follow-up* on done cards.
     encounter: visit

@@ -3,12 +3,13 @@ import './patient.coverage.sources';
 import * as patientController from './patient.controller';
 import {
   validateCreatePatient, validateUpdatePatient, validateSearchPatient, validateListPatients, validatePatientId, validateDuplicates,
-  validateTimeline, validatePatientAppointments, validateAdvancedSearch, validateToothHistory,
+  validateTimeline, validatePatientAppointments, validateAdvancedSearch, validateToothHistory, validatePhotoUpload,
 } from './patient.validator';
 import { validateSaveCoverage } from './patient.coverage.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest, validateRequestWith } from '../../middleware/validate.middleware';
+import { uploadImage } from '../../shared/images';
 
 const router = Router();
 
@@ -39,6 +40,10 @@ router.get('/:id/balance', requirePermission('patients', 'read'), validatePatien
 router.get('/:id/coverage', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getCoverage);
 router.put('/:id/coverage', requirePermission('patients', 'update'), validateSaveCoverage, validateRequest, patientController.saveCoverage);
 router.get('/:id/coverages', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getCoverageHistory);
+// 021 US18 (MVP v1.16 §7 rule 12, §20 v1.16 note): the patient's photo — uploaded with Patients Update (audited as an
+// update of the patient), read with Patients Read; never a document.
+router.post('/:id/photo', requirePermission('patients', 'update'), uploadImage, validatePhotoUpload, validateRequest, patientController.uploadPhoto);
+router.get('/:id/photo', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getPhoto);
 router.get('/:id', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getPatientById);
 router.put('/:id', requirePermission('patients', 'update'), validateUpdatePatient, validateRequest, patientController.updatePatient);
 router.delete('/:id', requirePermission('patients', 'delete'), validatePatientId, validateRequest, patientController.deletePatient);

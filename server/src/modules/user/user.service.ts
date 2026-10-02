@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import type { Prisma } from '@prisma/client';
-import { conflict, forbidden, notFound, validationError } from '../../shared/errors';
+import { AppError, conflict, forbidden, notFound, validationError } from '../../shared/errors';
+import { readImage, removeImage, storeImage } from '../../shared/images';
 import { pick } from '../../shared/validation';
 import * as userRepository from './user.repository';
 import {
@@ -42,15 +43,59 @@ const assertNotLastOwner = async (actor: Actor, userId: string) => {
   if ((await userRepository.countActiveOwners(actor.organization_id, userId)) === 0) throw conflict('errors.last_owner');
 };
 
+// ---- 021 US18 staff details (MVP v1.16 §6 rule 13) ------------------------------------------------------------
+
+/** The photo is uploaded as an image only — a free-text `avatar` (a URL) is refused, never stored (research R33). */
+const refuseFreeTextAvatar = (body: Record<string, unknown>) => {
+  if (body.avatar !== undefined) throw new AppError(422, 'user.avatar_upload_only', [{ field: 'avatar', key: 'user.avatar_upload_only' }]);
+};
+
+const employeeNumberTaken = () => new AppError(409, 'user.employee_number_taken', [{ field: 'employee_number', key: 'user.employee_number_taken' }]);
+
+/**
+ * The staff details of a create or an update: an empty employee number is no number (never a second "" in the
+ * organisation); a number held by another user of the organisation is refused (409); the default room must be a room of
+ * the user's branch (422) — a user moved to another branch without a new room loses the old one.
+ */
+const checkStaffDetails = async (
+  data: { employee_number?: unknown; default_room_id?: unknown; branch_id?: unknown },
+  organization_id: string,
+  existing?: { id: string; branch_id: string; default_room_id: string | null }
+) => {
+  if (typeof data.employee_number === 'string') {
+    data.employee_number = data.employee_number.trim() || null;
+    if (data.employee_number && (await userRepository.findEmployeeNumberHolder(organization_id, data.employee_number as string, existing?.id))) {
+      throw employeeNumberTaken();
+    }
+  }
+  const branchId = (typeof data.branch_id === 'string' ? data.branch_id : existing?.branch_id) as string;
+  if (data.default_room_id === undefined && existing?.default_room_id && branchId !== existing.branch_id) data.default_room_id = null;
+  if (typeof data.default_room_id === 'string' && !(await userRepository.findRoomOfBranch(data.default_room_id, branchId))) {
+    throw new AppError(422, 'user.room_other_branch', [{ field: 'default_room_id', key: 'user.room_other_branch' }]);
+  }
+};
+
+/** Runs a write, turning a clash on the partial unique index (a race past the check) into the same 409. */
+const guardEmployeeNumber = async <T>(write: () => Promise<T>): Promise<T> => {
+  try {
+    return await write();
+  } catch (error) {
+    if (userRepository.isEmployeeNumberClash(error)) throw employeeNumberTaken();
+    throw error;
+  }
+};
+
 export const createUser = async (body: Record<string, unknown>, actor: Actor) => {
+  refuseFreeTextAvatar(body);
   const data = pick(body, USER_CREATE_FIELDS) as Prisma.UserUncheckedCreateInput;
   // Tenant isolation: users are always created inside the actor's organisation.
   data.organization_id = actor.organization_id;
   if (await userRepository.findByEmail(data.email)) throw conflict('errors.email_taken');
   const role_ids = body.role_ids as string[];
   await resolveRoles(actor, role_ids);
+  await checkStaffDetails(data, actor.organization_id);
   const password_hash = await bcrypt.hash(String(body.password), HASH_ROUNDS);
-  return userRepository.create({ ...data, password_hash }, [...new Set(role_ids)]);
+  return guardEmployeeNumber(() => userRepository.create({ ...data, password_hash }, [...new Set(role_ids)]));
 };
 
 export const listUsers = (organization_id: string) => userRepository.findMany(organization_id);
@@ -63,7 +108,9 @@ export const getUser = async (id: string, organization_id?: string) => {
 
 export const updateUser = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const existing = await getUser(id, actor.organization_id);
+  refuseFreeTextAvatar(body);
   const data = pick(body, USER_UPDATABLE_FIELDS) as Prisma.UserUncheckedUpdateInput;
+  await checkStaffDetails(data, actor.organization_id, existing);
   if (typeof data.email === 'string' && data.email !== existing.email) {
     if (await userRepository.findByEmail(data.email)) throw conflict('errors.email_taken');
   }
@@ -72,7 +119,7 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
   }
   const deactivating = data.status !== undefined && data.status !== 'active' && existing.status === 'active';
   if (deactivating && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
-  return userRepository.update(id, data);
+  return guardEmployeeNumber(() => userRepository.update(id, data));
 };
 
 export const deleteUser = async (id: string, actor: Actor) => {
@@ -157,4 +204,58 @@ export const alertsFor = async (actor: SelfActor) => {
     scopes: permissionService.permissionScopes(effective),
     today: nowInZone(profile.organization.timezone).date,
   });
+};
+
+// ---- 021 US18 staff photo (MVP v1.16 §6 rule 13) --------------------------------------------------------------
+
+/**
+ * Replaces a user's photo. The new file is written first and its key saved; only then is the previous file removed — a
+ * refused or failed upload leaves the previous photo in place (§21 edge case 8).
+ */
+const replaceAvatar = async (id: string, organization_id: string, file: { buffer: Buffer }) => {
+  const previous = await userRepository.findAvatar(id, organization_id);
+  if (previous === undefined) throw notFound('errors.user_not_found');
+  const key = await storeImage({ organizationId: organization_id, kind: 'avatar', ownerId: id, file });
+  let updated: Awaited<ReturnType<typeof userRepository.update>>;
+  try {
+    updated = await userRepository.update(id, { avatar: key });
+  } catch (error) {
+    await removeImage(key);
+    throw error;
+  }
+  if (previous !== key) await removeImage(previous);
+  return { user: updated, previous };
+};
+
+/** `POST /users/:id/avatar` (Users Write): the audit middleware records the update (the `avatar` key before and after). */
+export const uploadAvatar = async (id: string, file: { buffer: Buffer }, actor: Actor) => (await replaceAvatar(id, actor.organization_id, file)).user;
+
+/**
+ * `POST /users/me/avatar` (self-service): the audit middleware cannot resolve `me` (014 research R4), so the service
+ * records the update itself.
+ */
+export const uploadMyAvatar = async (actor: SelfActor, file: { buffer: Buffer }, ctx: RequestContext = {}) => {
+  const { user, previous } = await replaceAvatar(actor.id, actor.organization_id, file);
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'user',
+    entity_id: actor.id,
+    description: auditService.describe('update', 'user', actor.id),
+    changes: { avatar: { before: previous ?? null, after: user.avatar } },
+    ip_address: ctx.ip_address ?? null,
+    user_agent: ctx.user_agent ?? null,
+  });
+  return user;
+};
+
+/** A user's photo — any signed-in member of the organisation; 404 while there is none (cards show initials). */
+export const openAvatar = async (id: string, organization_id: string) => {
+  const key = await userRepository.findAvatar(id, organization_id);
+  if (key === undefined) throw notFound('errors.user_not_found');
+  const image = await readImage(key);
+  if (!image) throw notFound('user.avatar_missing');
+  return image;
 };

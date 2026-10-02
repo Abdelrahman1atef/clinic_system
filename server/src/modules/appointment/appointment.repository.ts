@@ -251,9 +251,14 @@ export const findForBoard = (branch_id: string, organization_id: string, date: D
       id: true, appointment_number: true, status: true, date: true, start_time: true, end_time: true, type: true, check_in_time: true,
       patient_id: true, provider_id: true,
       patient: {
-        select: { ...NAME_SELECT, patient_number: true, no_show_count: true, allergies: true, chronic_conditions: true, current_medications: true },
+        select: {
+          ...NAME_SELECT, patient_number: true, no_show_count: true, allergies: true, chronic_conditions: true, current_medications: true,
+          // 021 US18 (MVP v1.16 §8 rule 19): the pre-visit panel's photo and nationality.
+          photo_key: true, nationality: true,
+        },
       },
-      provider: { select: NAME_SELECT },
+      // 021 US18: the treating doctor's card — photo, specialty and usual room.
+      provider: { select: { ...NAME_SELECT, avatar: true, specialty: true, default_room: { select: { id: true, name: true } } } },
       room: { select: { id: true, name: true } },
       encounters: {
         where: { status: { not: 'cancelled' } },

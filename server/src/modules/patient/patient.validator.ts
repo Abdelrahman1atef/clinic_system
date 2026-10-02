@@ -28,6 +28,8 @@ const optionalFields = [
   optionalString('last_name_ar', 100),
   enumIn('gender', GENDERS),
   optionalString('national_id', 50),
+  // 021 US18 (MVP v1.16 §7): a country code; whether it is on the ISO list is the service's (422 patient.nationality_unknown).
+  body('nationality').optional({ values: 'null' }).isString().withMessage(msg('validation.invalid_value', 'nationality')).bail().trim().toUpperCase(),
   phone('phone_secondary', true),
   phone('whatsapp_number', true),
   optionalEmail('email'),
@@ -143,3 +145,6 @@ export const validateSearchPatient = [
   query('q').trim().notEmpty().withMessage(msg('validation.required', 'q')).bail()
     .isLength({ max: 100 }).withMessage(msg('validation.max_length', 'q', { max: 100 })),
 ];
+
+/** 021 US18 (MVP v1.16 §7 rule 12): the multipart `file` of a photo upload (read by `uploadImage` before this chain runs). */
+export const validatePhotoUpload = [uuidParam('id'), body('file').custom((_value, { req }) => !!req.file).withMessage(msg('image.file_required', 'file'))];
