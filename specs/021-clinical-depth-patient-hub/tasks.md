@@ -624,9 +624,9 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T097 [P] [US10] `server/tests/perio-depth/probing-order.test.ts` (shared + client mirror): `standard` equals the
+- [X] T097 [P] [US10] `server/tests/perio-depth/probing-order.test.ts` (shared + client mirror): `standard` equals the
   019 constant; `bern`, `right_to_left`, custom (every segment once; refused otherwise) skip skipped teeth.
-- [ ] T098 [P] [US10] `server/tests/perio-depth/copy.test.ts`: copy layers from the latest / named completed exam,
+- [X] T098 [P] [US10] `server/tests/perio-depth/copy.test.ts`: copy layers from the latest / named completed exam,
   refused per non-empty layer (`perio.copy_layer_not_empty`), skipped source teeth left empty, `copied_layers` set and
   cleared on change, DELETE clears still-copied values, draft only, audited.
 - [ ] T099 [P] [US10] Client tests: pairs mode advance, row fill/Shift clear/drag paint/keyboard Space, copy popover
@@ -634,7 +634,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   Arabic words, Western and Arabic-Indic digits, minus, commands, out-of-range refused);
   `DictationControl.test.tsx` gating (org off → hidden even with preference on; unsupported → hidden; Arabic
   interface without Arabic recognition → English commands only, stated in the help).
-- [ ] T100 [P] [US10] `server/tests/modules/organization-voice.test.ts`: `voice_dictation_enabled` updatable by Owner
+- [X] T100 [P] [US10] `server/tests/modules/organization-voice.test.ts`: `voice_dictation_enabled` updatable by Owner
   only, in the login payload's organisation.
 
 ### Implementation
@@ -643,9 +643,9 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   (`nextStepKey :309`) reads the preference; *pairs* sub-step; `PerioOrderDialog.tsx` [R19].
 - [ ] T102 [US10] Row-header fill/paint + keyboard in `PerioEntryGrid.tsx`; highlights `Chip`s; quick recall view
   `PerioOcclusalOverview.tsx` [R20].
-- [ ] T103 [US10] `POST`/`DELETE /perio-exams/:id/copy` (validator, service under `withExamLock`, audit, auth
+- [X] T103 [US10] `POST`/`DELETE /perio-exams/:id/copy` (validator, service under `withExamLock`, audit, auth
   matrix/§20 replay); `saveTooth` maintains `copied_layers`; client copy popover + muted copied values [R21].
-- [ ] T104 [US10] Organisation setting: `ORGANIZATION_UPDATABLE_FIELDS` (`organization.constants.ts:7`) + validator +
+- [X] T104 [US10] Organisation setting: `ORGANIZATION_UPDATABLE_FIELDS` (`organization.constants.ts:7`) + validator +
   login payload; *Allow voice dictation* `Toggle` in organisation settings (Owner).
 - [ ] T105 [US10] `components/perio/dictation/{useDictation.ts, parseUtterance.ts, DictationControl.tsx}`
   (`processLocally` for English when available; notice text); locale `perio.order.*`, `perio.copy.*`,
