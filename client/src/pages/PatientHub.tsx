@@ -97,6 +97,22 @@ export default function PatientHub() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Smoke walk 1 (FR-003): a link to a tab the user may not open (or to no tab at all) shows Overview — and the address
+  // says so: the refused `?tab=` is replaced, without a history entry.
+  const requestedTab = searchParams.get('tab');
+  useEffect(() => {
+    if (requestedTab === null || requestedTab === tab) return;
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        if (tab === DEFAULT_HUB_TAB) params.delete('tab');
+        else params.set('tab', tab);
+        return params;
+      },
+      { replace: true }
+    );
+  }, [requestedTab, tab, setSearchParams]);
+
   const selectTab = useCallback(
     (next: HubTab) =>
       setSearchParams((prev) => {

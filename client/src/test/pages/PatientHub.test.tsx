@@ -280,6 +280,15 @@ describe('<PatientHub>', () => {
       expect(selectedTab()).toBe('Overview');
       expect(perioApi.list).not.toHaveBeenCalled();
       expect(screen.queryByText('Open findings')).toBeNull();
+      // Smoke walk 1: the address says what is shown — the refused tab is replaced, not added to the history.
+      await waitFor(() => expect(location()).toBe('/patients/p1'));
+    });
+
+    it('replaces an unknown tab in the address with the tab shown', async () => {
+      renderHub({ route: '/patients/p1?tab=billing&coverage=0' });
+      await screen.findByRole('tablist', { name: 'Patient sections' });
+      expect(selectedTab()).toBe('Overview');
+      await waitFor(() => expect(location()).toBe('/patients/p1?coverage=0'));
     });
 
     it('labels the tabs in Arabic', async () => {
