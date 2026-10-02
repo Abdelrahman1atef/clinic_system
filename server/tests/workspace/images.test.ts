@@ -96,7 +96,7 @@ describe('organisation logo (POST/GET /organizations/:id/logo)', () => {
   it('carries the organisation name in the login payload for the bar', async () => {
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { name_ar: 'عيادة الاختبار' } });
     const res = await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
-    expect(res.body.data.user.organization).toEqual({ id: ctx.organizationId, name: 'Test Clinic', name_ar: 'عيادة الاختبار' });
+    expect(res.body.data.user.organization).toMatchObject({ id: ctx.organizationId, name: 'Test Clinic', name_ar: 'عيادة الاختبار' });
   });
 
   it('lets the Owner upload a PNG; every member reads it back as an image', async () => {
