@@ -402,20 +402,20 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T166 [P] [US18] `server/tests/workspace/people.test.ts`: `employee_number` unique per organisation (409
+- [X] T166 [P] [US18] `server/tests/workspace/people.test.ts`: `employee_number` unique per organisation (409
   `user.employee_number_taken`), `default_room_id` of the user's branch (422 `user.room_other_branch`), avatar upload
   by Users Write and by the user via `/users/me/avatar`, patient `nationality` from the ISO list (422 otherwise),
   patient photo upload (Patients Update) / read (Patients Read), image rules as T153.
-- [ ] T167 [P] [US18] `client/src/test/components/patients/PreVisitPanel.test.tsx` (three cards, no visit created until
+- [X] T167 [P] [US18] `client/src/test/components/patients/PreVisitPanel.test.tsx` (three cards, no visit created until
   *Start visit*, receptionist without *Start visit*, debt slot hidden), `ImageAvatar.test.tsx` (initials fallback),
   patient form nationality + photo, user admin employee number / room / photo, hub header fields (FR-001).
 
 ### Implementation
 
-- [ ] T168 [US18] Server: user fields + `POST /users/:id/avatar`, `POST /users/me/avatar`, `GET /users/:id/avatar`;
+- [X] T168 [US18] Server: user fields + `POST /users/:id/avatar`, `POST /users/me/avatar`, `GET /users/:id/avatar`;
   patient `nationality` + `POST`/`GET /patients/:id/photo`; `server/src/shared/countries.ts` (ISO 3166-1 alpha-2 with
   EN/AR names, mirrored in `client/src/utils/countries.ts`); serializers add `photo_url` (auth matrix/§20 replay).
-- [ ] T169 [US18] Client: `ImageAvatar.tsx` (blob fetch through the axios client, session cache), `PatientCard.tsx`,
+- [X] T169 [US18] Client: `ImageAvatar.tsx` (blob fetch through the axios client, session cache), `PatientCard.tsx`,
   `VisitFileBox.tsx` (coverage + category + follow-ups + *Insurance details*), `DoctorCard.tsx`,
   `PreVisitPanel.tsx`; patient form *Nationality* + *Photo*; user admin *Employee number*, *Default room*, *Photo*;
   *My profile* photo; hub header photo, nationality, national ID, file type; locale `previsit.*`, `countries.*`.
