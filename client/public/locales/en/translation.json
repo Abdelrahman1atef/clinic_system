@@ -2573,7 +2573,13 @@
     "stability": {
       "title": "Stability report",
       "staging": "Staging and grading",
-      "targets": "Targets"
+      "targets": "Targets",
+      "target_plaque": "Plaque < 20%",
+      "target_bleeding": "Bleeding on probing < 20%",
+      "target_deep_sites": "No site ≥ 6 mm",
+      "target_furcation": "No furcation involvement",
+      "met": "Met",
+      "not_met": "Not met"
     }
   },
   "exchange": {},

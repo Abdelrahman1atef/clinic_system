@@ -21,7 +21,7 @@ import { useStripPatient } from '../components/patients/stripPatient';
 import { backLink, withFrom } from '../components/patients/backLink';
 import { ImageMenu } from '../components/reports/ImageMenu';
 import { ReportMenu } from '../components/reports/ReportMenu';
-import type { PerioReportSource, StabilityReportSource } from '../reports/builders';
+import { stagingLines, recallLines, targetLines, type PerioReportSource, type StabilityReportSource } from '../reports/builders';
 import type { StripPatient } from '../components/patients/stripPatient';
 import { downloadBlob } from '../utils/svgImage';
 import { recordReportEvent } from '../api/report-events';
@@ -47,18 +47,28 @@ const summaryLines = (summary: import('../api/perio').PerioSummaryFigures | null
   return lines;
 };
 
-const perioReportSource = (exam: import('../api/perio').PerioExamDetail, patient: StripPatient, t: (key: string) => string): PerioReportSource => ({
+const perioReportSource = (
+  exam: import('../api/perio').PerioExamDetail,
+  patient: StripPatient,
+  assessment: perioApi.PerioAssessment | null,
+  t: (key: string) => string
+): PerioReportSource => ({
   patient,
   readings: exam.teeth.map((tooth) => ({ label: `#${tooth.tooth_number}`, value: `${Object.keys(tooth.sites ?? {}).length}` })),
   summary: summaryLines(exam.summary, t),
-  staging: [],
-  recall: [],
+  staging: stagingLines(assessment, t),
+  recall: recallLines(assessment, t),
 });
 
-const stabilityReportSource = (patient: StripPatient): StabilityReportSource => ({
+const stabilityReportSource = (
+  patient: StripPatient,
+  summary: import('../api/perio').PerioSummaryFigures | null,
+  assessment: perioApi.PerioAssessment | null,
+  t: (key: string) => string
+): StabilityReportSource => ({
   patient,
-  staging: [],
-  targets: [],
+  staging: stagingLines(assessment, t),
+  targets: targetLines(summary, t),
 });
 
 /** Spec §10 (v1.12) / 019 contracts/ui.md §4: one periodontal exam — header, entry grid, graph and summary. */
@@ -406,8 +416,11 @@ export default function PerioExam() {
                 onPrint={() => window.print()}
                 buildPdfBlob={async () => {
                   // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
-                  const { buildPerioReportBlob } = await import('../reports/PerioReport');
-                  return buildPerioReportBlob({ source: perioReportSource(exam, stripPatient, t), can, rtl: i18n.language === 'ar', t });
+                  const [{ buildPerioReportBlob }, assessment] = await Promise.all([
+                    import('../reports/PerioReport'),
+                    perioApi.getAssessment(exam.id).catch(() => null),
+                  ]);
+                  return buildPerioReportBlob({ source: perioReportSource(exam, stripPatient, assessment, t), can, rtl: i18n.language === 'ar', t });
                 }}
               />
             )}
@@ -427,9 +440,9 @@ export default function PerioExam() {
           patientId={exam.patient_id}
           onStabilityReport={() =>
             // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
-            void import('../reports/StabilityReport')
-              .then(({ buildStabilityReportBlob }) =>
-                buildStabilityReportBlob({ source: stabilityReportSource(stripPatient), can, rtl: i18n.language === 'ar', t })
+            void Promise.all([import('../reports/StabilityReport'), perioApi.getAssessment(exam.id).catch(() => null)])
+              .then(([{ buildStabilityReportBlob }, assessment]) =>
+                buildStabilityReportBlob({ source: stabilityReportSource(stripPatient, exam.summary, assessment, t), can, rtl: i18n.language === 'ar', t })
               )
               .then((blob) => {
                 void recordReportEvent({ kind: 'stability', patient_id: exam.patient_id, subject_id: exam.id, format: 'pdf' }).catch(() => undefined);

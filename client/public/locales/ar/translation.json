@@ -2593,7 +2593,13 @@
     "stability": {
       "title": "تقرير الاستقرار",
       "staging": "المرحلة والدرجة",
-      "targets": "الأهداف"
+      "targets": "الأهداف",
+      "target_plaque": "اللويحة أقل من 20%",
+      "target_bleeding": "النزيف عند السبر أقل من 20%",
+      "target_deep_sites": "لا توجد مواقع بعمق 6 مم أو أكثر",
+      "target_furcation": "لا توجد إصابة في تفرعات الجذور",
+      "met": "تم تحقيقه",
+      "not_met": "لم يتحقق"
     }
   },
   "exchange": {},
