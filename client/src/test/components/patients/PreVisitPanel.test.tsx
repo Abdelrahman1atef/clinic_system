@@ -184,7 +184,7 @@ describe('<PreVisitPanel>', () => {
     expect(await screen.findByRole('dialog', { name: 'File type and insurance' })).toBeInTheDocument();
   });
 
-  it('for a search result (no appointment): the patient card and the file box, Cash without a coverage, no doctor card', async () => {
+  it('known to have no appointment (card null): the patient card and the file box, Cash without a coverage, no doctor card', async () => {
     vi.mocked(coverageApi.get).mockResolvedValue(null);
     renderPanel({ card: null });
     const patient = await waitFor(() => region('Patient'));
@@ -195,6 +195,31 @@ describe('<PreVisitPanel>', () => {
     expect(screen.queryByRole('region', { name: 'Treating doctor' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start visit' })).toBeNull();
     expect(appointmentsApi.visitCategory).not.toHaveBeenCalled();
+  });
+
+  it('opened without a card (a search result), finds the patient\'s appointment of the day itself (smoke walk 1 D1)', async () => {
+    const other = { ...CARD, appointment: { ...CARD.appointment, id: 'a7', status: 'cancelled' as const, start_time: '08:00' }, provider: { ...CARD.provider, id: 'u7', name: 'Omar Ortho' } };
+    const elsewhere = { ...CARD, appointment: { ...CARD.appointment, id: 'a8' }, patient: { ...CARD.patient, id: 'p8' } };
+    vi.mocked(appointmentsApi.today).mockReset().mockResolvedValue({
+      date: localToday(), branch_id: 'br1', holiday: null, providers: [], cards: [elsewhere, other, CARD],
+    });
+    renderPanel({ card: undefined });
+    const doctor = await screen.findByRole('region', { name: 'Treating doctor' });
+    expect(within(doctor).getByText('Dina Doctor')).toBeInTheDocument();
+    expect(appointmentsApi.today).toHaveBeenCalledWith({ date: localToday() });
+    await waitFor(() => expect(appointmentsApi.visitCategory).toHaveBeenCalledWith({ patient_id: 'p1', provider_id: 'u2', date: localToday() }));
+    expect(screen.queryByText(/No appointment today/)).toBeNull();
+    // Only one read of the patient, however late the appointment arrives.
+    expect(patientsApi.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('opened without a card, says "No appointment today" when the day has none (cancelled ones do not count)', async () => {
+    vi.mocked(appointmentsApi.today).mockReset().mockResolvedValue({
+      date: localToday(), branch_id: 'br1', holiday: null, providers: [], cards: [{ ...CARD, appointment: { ...CARD.appointment, status: 'cancelled' } }],
+    });
+    renderPanel({ card: undefined });
+    expect(await screen.findByText(/No appointment today/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Treating doctor' })).toBeNull();
   });
 
   it('shows the initials when the patient has no photo, and reads in Arabic', async () => {

@@ -44,6 +44,18 @@ export const timerOf = (card: TodayCard, now: number): { kind: 'waiting' | 'in_c
   return null;
 };
 
+/**
+ * Which of a patient's appointments of the day stands for "their appointment today" (FR-113, a search result opened in
+ * the pre-visit panel): the visit under way first, then a wait, then what is still to come, then what is done — the
+ * earliest of each. A cancelled or no-show appointment is not one.
+ */
+const PRESENCE_RANK: Partial<Record<AppointmentStatus, number>> = { in_progress: 0, checked_in: 1, confirmed: 2, scheduled: 2, completed: 3 };
+
+export const patientCardOf = (cards: readonly TodayCard[] | null | undefined, patientId: string): TodayCard | null =>
+  (cards ?? [])
+    .filter((card) => card.patient.id === patientId && PRESENCE_RANK[card.appointment.status] !== undefined)
+    .sort((a, b) => PRESENCE_RANK[a.appointment.status]! - PRESENCE_RANK[b.appointment.status]! || a.appointment.start_time.localeCompare(b.appointment.start_time))[0] ?? null;
+
 /** The patient's name in the interface language (the Arabic name when there is one). */
 export const cardPatientName = (card: TodayCard, language: string) => (language.startsWith('ar') && card.patient.name_ar ? card.patient.name_ar : card.patient.name);
 

@@ -8,6 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
 import { Button, PageHeader } from '../ui';
 import { useTodayBoard } from '../appointments/useTodayBoard';
+import { patientCardOf } from '../appointments/todayGroups';
 import { PatientSearchBox } from '../patients/PatientSearchBox';
 import { PreVisitPanel } from '../patients/PreVisitPanel';
 import { MyCard } from './MyCard';
@@ -29,7 +30,9 @@ export const ClinicDashboard = () => {
   // The clinic's day when the page opened: a dashboard left open across midnight keeps its day until reloaded.
   const [date] = useState(localToday);
   const board = useTodayBoard({ date });
-  const [preview, setPreview] = useState<{ patientId: string; card: TodayCard | null } | null>(null);
+  // A row hands its card over; a search result takes the patient's card from the list shown, else (`undefined`) the
+  // panel reads the day itself — smoke walk 1 D1 (FR-113).
+  const [preview, setPreview] = useState<{ patientId: string; card?: TodayCard } | null>(null);
 
   const name = [user?.first_name, user?.last_name].filter(Boolean).join(' ');
   const subtitle = new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB', {
@@ -58,7 +61,9 @@ export const ClinicDashboard = () => {
       <div className="mb-ds-6 grid items-start gap-ds-5 lg:grid-cols-2 xl:grid-cols-3">
         <MyCard />
         <TodayStats date={date} reloadKey={statsKey} />
-        {can('patients', 'read') && <PatientSearchBox onSelect={(patient) => setPreview({ patientId: patient.id, card: null })} />}
+        {can('patients', 'read') && (
+          <PatientSearchBox onSelect={(patient) => setPreview({ patientId: patient.id, card: patientCardOf(board.data?.cards, patient.id) ?? undefined })} />
+        )}
       </div>
 
       <WaitingList board={board} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />

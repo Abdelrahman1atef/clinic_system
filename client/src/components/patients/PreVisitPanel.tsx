@@ -11,6 +11,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
 import { Alert, Button, Modal, Skeleton, buttonClassName, useToast } from '../ui';
 import { startVisitFromAppointment } from '../encounters/startVisit';
+import { patientCardOf } from '../appointments/todayGroups';
 import { CoverageDialog } from './CoverageDialog';
 import { PatientCard } from './PatientCard';
 import { VisitFileBox } from './VisitFileBox';
@@ -20,7 +21,10 @@ export interface PreVisitPanelProps {
   open: boolean;
   onClose: () => void;
   patientId: string;
-  /** The waiting-list card it was opened from; `null` for a search result (no appointment, no doctor card). */
+  /**
+   * The waiting-list card it was opened from. Left out (a search result), the panel looks for the patient's appointment
+   * of the day itself; `null` = known to have none (no doctor card).
+   */
   card?: appointmentsApi.TodayCard | null;
   /** The board's day (`YYYY-MM-DD`) — the visit category is worked out for it; today by default. */
   date?: string;
@@ -38,7 +42,7 @@ export function PreVisitPanel(props: PreVisitPanelProps) {
   return <PreVisitBody key={`${props.patientId}:${props.card?.appointment.id ?? ''}`} {...props} />;
 }
 
-function PreVisitBody({ open, onClose, patientId, card = null, date }: PreVisitPanelProps) {
+function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitPanelProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const toast = useToast();
@@ -47,14 +51,19 @@ function PreVisitBody({ open, onClose, patientId, card = null, date }: PreVisitP
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
   const [coverage, setCoverage] = useState<coverageApi.Coverage | null | undefined>(undefined);
   const [lastFollowUp, setLastFollowUp] = useState<string | null | undefined>(undefined);
+  // Smoke walk 1 D1 (FR-113): the appointment of the day found for a search result; `undefined` while it is looked for.
+  const [found, setFound] = useState<appointmentsApi.TodayCard | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [coverageOpen, setCoverageOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const running = useRef(false); // a double click starts one visit
 
   const day = date ?? localToday();
-  const providerId = card?.provider.id;
   const mayReadAppointments = can('appointments', 'read');
+  const lookUp = given === undefined;
+  const card = lookUp ? (found ?? null) : given;
+  const cardPending = lookUp && mayReadAppointments && found === undefined;
+  const providerId = card?.provider.id;
 
   useEffect(() => {
     let cancelled = false;
@@ -66,16 +75,36 @@ function PreVisitBody({ open, onClose, patientId, card = null, date }: PreVisitP
       .get(patientId)
       .then((c) => !cancelled && setCoverage(c))
       .catch(() => !cancelled && setCoverage(null));
-    if (providerId && mayReadAppointments) {
-      appointmentsApi
-        .visitCategory({ patient_id: patientId, provider_id: providerId, date: day })
-        .then((info) => !cancelled && setLastFollowUp(info.last_follow_up_date))
-        .catch(() => !cancelled && setLastFollowUp(null));
-    }
     return () => {
       cancelled = true;
     };
-  }, [patientId, providerId, day, mayReadAppointments, t]);
+  }, [patientId, t]);
+
+  // A search result: the patient's appointment of the board's day, read fresh (it may have been booked since the
+  // waiting list last loaded). "No appointment today" only when the day really has none.
+  useEffect(() => {
+    if (!lookUp || !mayReadAppointments) return;
+    let cancelled = false;
+    appointmentsApi
+      .today({ date: day })
+      .then((board) => !cancelled && setFound(patientCardOf(board.cards, patientId)))
+      .catch(() => !cancelled && setFound(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [lookUp, mayReadAppointments, patientId, day]);
+
+  useEffect(() => {
+    if (!providerId || !mayReadAppointments) return;
+    let cancelled = false;
+    appointmentsApi
+      .visitCategory({ patient_id: patientId, provider_id: providerId, date: day })
+      .then((info) => !cancelled && setLastFollowUp(info.last_follow_up_date))
+      .catch(() => !cancelled && setLastFollowUp(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId, providerId, day, mayReadAppointments]);
 
   const appointment = card?.appointment ?? null;
   const encounter = card?.encounter ?? null;
@@ -169,7 +198,13 @@ function PreVisitBody({ open, onClose, patientId, card = null, date }: PreVisitP
               coverage={coverage}
               onInsuranceDetails={patient ? () => setCoverageOpen(true) : undefined}
             />
-            {card ? <DoctorCard provider={card.provider} room={card.room} /> : <p className="text-sm text-text-secondary">{t('previsit.no_appointment')}</p>}
+            {card ? (
+              <DoctorCard provider={card.provider} room={card.room} />
+            ) : cardPending ? (
+              <Skeleton variant="block" />
+            ) : (
+              <p className="text-sm text-text-secondary">{t('previsit.no_appointment')}</p>
+            )}
           </div>
         </div>
       </Modal>

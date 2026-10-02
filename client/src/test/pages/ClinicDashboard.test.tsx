@@ -211,8 +211,47 @@ describe('<ClinicDashboard>', () => {
 
       await userEvent.click(within(sara).getByRole('button', { name: /Sara Ali/ }));
       const panel = await screen.findByRole('dialog', { name: 'Before the visit' });
-      expect(await within(panel).findByText(/No appointment today/)).toBeInTheDocument();
       expect(patientsApi.get).toHaveBeenCalledWith('p1');
+      // Smoke walk 1 D1 (FR-113): she is checked in today — her appointment, the doctor card and Start visit, as from her row.
+      expect(await within(panel).findByRole('region', { name: 'Treating doctor' })).toHaveTextContent('Dina Doctor');
+      const file = within(panel).getByRole('region', { name: 'Visit and file' });
+      expect(within(file).getByText('Visit type', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Follow-up');
+      expect(await within(panel).findByRole('button', { name: 'Start visit' })).toBeInTheDocument();
+      expect(within(panel).queryByText(/No appointment today/)).toBeNull();
+      // Found on the waiting list already shown: no second read of the day.
+      expect(appointmentsApi.today).toHaveBeenCalledTimes(1);
+    });
+
+    it('says "No appointment today" only when the day really has none for the patient', async () => {
+      const mona = { ...SARA, id: 'p9', patient_number: 'P-00009', first_name: 'Mona', last_name: 'Fahad', first_name_ar: null, last_name_ar: null };
+      vi.mocked(patientsApi.advancedSearch).mockResolvedValue({ items: [mona], total: 1, skip: 0, take: 8 });
+      vi.mocked(patientsApi.get).mockResolvedValue(mona);
+      renderDashboard(doctor);
+      await rowOf('Sara Ali');
+      const search = await region('Find a patient');
+      await userEvent.type(within(search).getByRole('searchbox', { name: 'Search patients' }), 'mona');
+      await userEvent.click(await within(search).findByRole('button', { name: /Mona Fahad/ }));
+      const panel = await screen.findByRole('dialog', { name: 'Before the visit' });
+      // Not on the list shown: the panel asks for the day again before saying so (a booking made since the last refresh).
+      expect(await within(panel).findByText(/No appointment today/)).toBeInTheDocument();
+      expect(appointmentsApi.today).toHaveBeenCalledTimes(2);
+      expect(within(panel).queryByRole('region', { name: 'Treating doctor' })).toBeNull();
+    });
+
+    it('finds an appointment booked since the waiting list last loaded', async () => {
+      const mona = { ...SARA, id: 'p9', patient_number: 'P-00009', first_name: 'Mona', last_name: 'Fahad', first_name_ar: null, last_name_ar: null };
+      vi.mocked(patientsApi.advancedSearch).mockResolvedValue({ items: [mona], total: 1, skip: 0, take: 8 });
+      vi.mocked(patientsApi.get).mockResolvedValue(mona);
+      renderDashboard(doctor);
+      await rowOf('Sara Ali');
+      const monaCard = card('a9', { patient: { id: 'p9', name: 'Mona Fahad', name_ar: null, patient_number: 'P-00009', alert_flags: { allergies: false, chronic: false, medications: false, no_show: false } } });
+      vi.mocked(appointmentsApi.today).mockResolvedValue(BOARD([...CARDS, monaCard]));
+      const search = await region('Find a patient');
+      await userEvent.type(within(search).getByRole('searchbox', { name: 'Search patients' }), 'mona');
+      await userEvent.click(await within(search).findByRole('button', { name: /Mona Fahad/ }));
+      const panel = await screen.findByRole('dialog', { name: 'Before the visit' });
+      expect(await within(panel).findByRole('region', { name: 'Treating doctor' })).toHaveTextContent('Dina Doctor');
+      expect(within(panel).queryByText(/No appointment today/)).toBeNull();
     });
 
     it('says when nothing matches, and waits for two characters', async () => {
