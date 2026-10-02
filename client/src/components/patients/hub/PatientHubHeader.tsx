@@ -5,7 +5,9 @@ import type * as patientsApi from '../../../api/patients';
 import { useFormatTime } from '../../../utils/time';
 import { ageParts, localToday } from '../../../utils/date';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
-import { Alert, Avatar, Badge, Button, Chip, FileTrigger, Popover, cn } from '../../ui';
+import { Alert, Badge, Button, Chip, FileTrigger, Popover, cn } from '../../ui';
+import { ImageAvatar } from '../../ImageAvatar';
+import { countryName } from '../../../utils/countries';
 import { STATUS_CHIP, expiryNote, fileTypeLabel } from '../coverage';
 
 /** One quick action of the header (FR-009) — a button, or a file picker for *Upload document*. */
@@ -180,14 +182,15 @@ export function PatientHubHeader({ summary, actions, todays, error, onDismissErr
     ...(patient.gender ? [{ key: 'gender', value: <span>{t(`add_patient.${patient.gender}`)}</span> }] : []),
     { key: 'phone', value: <span className="tabular-nums" dir="ltr">{patient.phone}</span> },
     ...(patient.national_id ? [{ key: 'national_id', value: <span>{t('hub.header.national_id', { value: patient.national_id })}</span> }] : []),
-    // Part F (021 US18) adds the nationality here; the file type (US19) is the chip below.
+    // 021 US18 (FR-001): the nationality by its name in the reader's language; the file type (US19) is the chip below.
+    ...(patient.nationality ? [{ key: 'nationality', value: <span title={t('previsit.nationality')}>{countryName(patient.nationality, arabic)}</span> }] : []),
   ];
 
   return (
     <div className="space-y-ds-3 pb-ds-3">
       <div className="flex flex-wrap items-start gap-ds-4">
-        {/* Part F (US18) puts the patient's photo here; initials until then. */}
-        <Avatar name={name} size="lg" />
+        {/* 021 US18 (FR-001): the patient's photo; the initials without one. */}
+        <ImageAvatar name={name} size="lg" src={patient.photo_url} />
         <div className="min-w-0 flex-1 space-y-ds-2">
           <div>
             <div className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1">

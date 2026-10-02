@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { ChevronDown, LogOut, MonitorOff, UserRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
-import { Avatar, Button, Modal, Popover } from '../components/ui';
+import { Button, Modal, Popover } from '../components/ui';
+import { ImageAvatar } from '../components/ImageAvatar';
 import LanguageToggle from './LanguageToggle';
 import TimeFormatToggle from './TimeFormatToggle';
 import MyProfileDialog from './MyProfileDialog';
@@ -56,14 +57,14 @@ export default function UserMenu() {
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <Avatar size="sm" name={fullName || user?.email} />
+        <ImageAvatar size="sm" name={fullName || user?.email} src={user?.avatar_url} />
         <span className="hidden max-w-[140px] truncate text-md font-medium text-text lg:inline">{user?.first_name}</span>
         <ChevronDown className="h-4 w-4" aria-hidden="true" />
       </Button>
 
       <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={label} placement="bottom" className="w-[280px]">
         <div className="flex items-center gap-ds-3 border-b border-border px-ds-1 pb-ds-3">
-          <Avatar size="md" name={fullName || user?.email} />
+          <ImageAvatar size="md" name={fullName || user?.email} src={user?.avatar_url} />
           <div className="min-w-0">
             <p className="truncate text-md font-semibold text-text" title={fullName}>
               {fullName}

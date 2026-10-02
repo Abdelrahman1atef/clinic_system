@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import { Alert, Button, Card, EmptyState, PageHeader, Skeleton, useToast } from '../components/ui';
-import PatientForm from '../components/patients/PatientForm';
+import PatientForm, { type PatientFormExtras } from '../components/patients/PatientForm';
+import { useSavePatientPhoto } from '../components/patients/useSavePatientPhoto';
 import { CoverageDialog } from '../components/patients/CoverageDialog';
 import { changedFields, toFormValues, type PatientFormValues } from '../components/patients/form-values';
 
@@ -23,6 +24,7 @@ export default function EditPatient() {
   const [error, setError] = useState<string | null>(null);
   // 021 US19 (contracts/ui.md §11): the file type and insurance are kept apart from the form, with their history.
   const [coverageOpen, setCoverageOpen] = useState(false);
+  const savePhoto = useSavePatientPhoto();
 
   useEffect(() => {
     let cancelled = false;
@@ -44,10 +46,12 @@ export default function EditPatient() {
 
   const initial = useMemo(() => (patient ? toFormValues(patient) : null), [patient]);
 
-  const submit = async (values: PatientFormValues) => {
+  const submit = async (values: PatientFormValues, extras: PatientFormExtras) => {
     if (!initial) return;
     const patch = changedFields(initial, values);
     if (Object.keys(patch).length > 0) await patientsApi.update(id, patch);
+    // 021 US18: a new photo is uploaded after the fields (a refused photo keeps the saved fields).
+    await savePhoto(id, extras.photo);
     toast.show({ variant: 'success', message: t('edit_patient.saved') });
     navigate(`/patients/${id}`);
   };
@@ -88,7 +92,7 @@ export default function EditPatient() {
             <Skeleton variant="block" />
           </div>
         ) : initial ? (
-          <PatientForm initialValues={initial} submitLabel={t('edit_patient.submit')} onSubmit={submit} />
+          <PatientForm initialValues={initial} submitLabel={t('edit_patient.submit')} onSubmit={submit} photo={{ currentUrl: patient?.photo_url ?? null }} />
         ) : (
           <EmptyState title={t('patient_profile.not_found')} />
         )}

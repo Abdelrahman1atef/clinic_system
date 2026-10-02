@@ -334,7 +334,15 @@
     "edit_roles_title": "تعديل أدوار {{name}}",
     "roles_required": "يجب اختيار دور واحد على الأقل",
     "roles_saved": "تم تحديث الأدوار",
-    "no_roles": "بدون أدوار"
+    "no_roles": "بدون أدوار",
+    "employee_number": "الرقم الوظيفي",
+    "default_room": "الغرفة الافتراضية",
+    "no_room": "بدون غرفة افتراضية",
+    "photo": "الصورة",
+    "edit_details": "تعديل البيانات",
+    "details_title": "البيانات — {{name}}",
+    "details_saved": "تم حفظ البيانات",
+    "photo_failed": "تم حفظ البيانات، لكن لم تُحفظ الصورة: {{reason}}"
   },
   "roles": {
     "title": "الأدوار والصلاحيات",
@@ -417,7 +425,9 @@
     "list_hint": "اختر من القائمة أو اكتب بنفسك",
     "gender_unspecified": "غير محدد",
     "register_and_book": "تسجيل وحجز موعد",
-    "book_for_patient": "حجز موعد لهذا المريض"
+    "book_for_patient": "حجز موعد لهذا المريض",
+    "nationality": "الجنسية",
+    "photo": "الصورة"
   },
   "nav": {
     "main": "الرئيسية",
@@ -1873,7 +1883,10 @@
     "profile_email": "البريد الإلكتروني",
     "profile_phone": "الهاتف",
     "profile_specialty": "التخصص",
-    "profile_organization": "المؤسسة"
+    "profile_organization": "المؤسسة",
+    "profile_photo": "الصورة",
+    "profile_employee_number": "الرقم الوظيفي",
+    "change_photo": "تغيير الصورة"
   },
   "alerts": {
     "title": "التنبيهات",
@@ -1890,7 +1903,43 @@
     "coverage_expired": "انتهت بطاقة تأمين {{name}} ({{company}}) في {{date}}",
     "coverage_expiring": "تنتهي بطاقة تأمين {{name}} ({{company}}) في {{date}}"
   },
-  "previsit": {},
+  "previsit": {
+    "title": "قبل الزيارة",
+    "patient_card": "المريض",
+    "file_box": "الزيارة والملف",
+    "doctor_card": "الطبيب المعالج",
+    "file_number": "رقم الملف",
+    "nationality": "الجنسية",
+    "national_id": "رقم الهوية",
+    "gender": "الجنس",
+    "age": "العمر",
+    "age_value": "{{age}} · مواليد {{date}}",
+    "mobile": "الجوال",
+    "visit_type": "نوع الزيارة",
+    "visit_category": "تصنيف الزيارة",
+    "follow_ups_since": "المراجعات منذ الاستشارة",
+    "last_follow_up": "تاريخ المراجعة",
+    "insurance_details": "تفاصيل التأمين",
+    "specialty": "التخصص",
+    "room": "الغرفة",
+    "no_appointment": "لا يوجد موعد اليوم — يظهر نوع الزيارة والطبيب بعد حجز موعد للمريض.",
+    "load_failed": "تعذّر تحميل بيانات المريض.",
+    "actions": {
+      "label": "إجراءات المريض",
+      "open_file": "فتح الملف",
+      "edit": "تعديل"
+    },
+    "photo": {
+      "choose": "اختيار صورة",
+      "replace": "تغيير الصورة",
+      "hint": "JPEG أو PNG، بحد أقصى 2 ميغابايت",
+      "invalid_type": "يجب أن تكون الصورة بصيغة JPEG أو PNG",
+      "too_large": "حجم الصورة أكبر من 2 ميغابايت",
+      "pending": "تُحفظ الصورة الجديدة مع النموذج",
+      "saved": "تم حفظ الصورة",
+      "failed": "تم حفظ المريض، لكن لم تُحفظ الصورة: {{reason}}"
+    }
+  },
   "coverage": {
     "title": "نوع الملف والتأمين",
     "current": "التغطية الحالية",
@@ -1974,7 +2023,11 @@
     "case_reopened": "تم تسجيل أن العلاج مستمر"
   },
   "search": {},
-  "countries": {},
+  "countries": {
+    "search": "ابحث عن دولة",
+    "none": "لا توجد دولة مطابقة",
+    "clear": "إزالة {{name}}"
+  },
   "intake": {
     "title": "القياسات الأولية",
     "record": "تسجيل القياسات الأولية",

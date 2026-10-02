@@ -334,7 +334,15 @@
     "edit_roles_title": "Edit roles for {{name}}",
     "roles_required": "At least one role is required",
     "roles_saved": "Roles updated",
-    "no_roles": "No roles"
+    "no_roles": "No roles",
+    "employee_number": "Employee number",
+    "default_room": "Default room",
+    "no_room": "No default room",
+    "photo": "Photo",
+    "edit_details": "Edit details",
+    "details_title": "Details — {{name}}",
+    "details_saved": "Details saved",
+    "photo_failed": "The details were saved, but the photo was not: {{reason}}"
   },
   "roles": {
     "title": "Roles & permissions",
@@ -417,7 +425,9 @@
     "list_hint": "Pick from the list or type your own",
     "gender_unspecified": "Not specified",
     "register_and_book": "Register and book",
-    "book_for_patient": "Book for this patient"
+    "book_for_patient": "Book for this patient",
+    "nationality": "Nationality",
+    "photo": "Photo"
   },
   "nav": {
     "main": "Main",
@@ -1873,7 +1883,10 @@
     "profile_email": "Email",
     "profile_phone": "Phone",
     "profile_specialty": "Specialty",
-    "profile_organization": "Organization"
+    "profile_organization": "Organization",
+    "profile_photo": "Photo",
+    "profile_employee_number": "Employee number",
+    "change_photo": "Change photo"
   },
   "alerts": {
     "title": "Alerts",
@@ -1890,7 +1903,43 @@
     "coverage_expired": "{{name}}'s insurance card ({{company}}) expired on {{date}}",
     "coverage_expiring": "{{name}}'s insurance card ({{company}}) expires on {{date}}"
   },
-  "previsit": {},
+  "previsit": {
+    "title": "Before the visit",
+    "patient_card": "Patient",
+    "file_box": "Visit and file",
+    "doctor_card": "Treating doctor",
+    "file_number": "File number",
+    "nationality": "Nationality",
+    "national_id": "National ID",
+    "gender": "Gender",
+    "age": "Age",
+    "age_value": "{{age}} · born {{date}}",
+    "mobile": "Mobile",
+    "visit_type": "Visit type",
+    "visit_category": "Visit category",
+    "follow_ups_since": "Follow-ups since the consultation",
+    "last_follow_up": "Follow-up date",
+    "insurance_details": "Insurance details",
+    "specialty": "Specialty",
+    "room": "Room",
+    "no_appointment": "No appointment today — the visit type and the doctor show once the patient is booked.",
+    "load_failed": "The patient's details could not be loaded.",
+    "actions": {
+      "label": "Patient actions",
+      "open_file": "Open file",
+      "edit": "Edit"
+    },
+    "photo": {
+      "choose": "Choose photo",
+      "replace": "Replace photo",
+      "hint": "JPEG or PNG, at most 2 MB",
+      "invalid_type": "The photo must be a JPEG or PNG image",
+      "too_large": "The photo is larger than 2 MB",
+      "pending": "The new photo is saved with the form",
+      "saved": "Photo saved",
+      "failed": "The patient was saved, but the photo was not: {{reason}}"
+    }
+  },
   "coverage": {
     "title": "File type and insurance",
     "current": "Current coverage",
@@ -1974,7 +2023,11 @@
     "case_reopened": "Treatment marked as ongoing"
   },
   "search": {},
-  "countries": {},
+  "countries": {
+    "search": "Search for a country",
+    "none": "No country matches",
+    "clear": "Remove {{name}}"
+  },
   "intake": {
     "title": "Intake",
     "record": "Record intake",

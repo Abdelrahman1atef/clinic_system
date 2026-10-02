@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { CalendarClock, Inbox, ShieldCheck, UserCog, UserPlus } from 'lucide-react';
+import { CalendarClock, IdCard, Inbox, ShieldCheck, UserCog, UserPlus } from 'lucide-react';
 import ProviderScheduleDialog from '../components/appointments/ProviderScheduleDialog';
+import { ImageAvatar } from '../components/ImageAvatar';
+import { UserDetailsDialog } from '../components/users/UserDetailsDialog';
+import { useBranchRooms } from '../components/users/useBranchRooms';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions, roleDisplayName, roleDescription } from '../hooks/usePermissions';
@@ -10,7 +13,6 @@ import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import {
   Alert,
-  AvatarCell,
   Badge,
   Button,
   Checkbox,
@@ -18,6 +20,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  Select,
   Toggle,
   Skeleton,
   Table,
@@ -32,7 +35,7 @@ import {
   useToast,
 } from '../components/ui';
 
-const emptyForm = { first_name: '', last_name: '', email: '', password: '', is_provider: false };
+const emptyForm = { first_name: '', last_name: '', email: '', password: '', is_provider: false, employee_number: '', default_room_id: '' };
 const COLUMNS = 5;
 
 /** Checkbox list of the organisation's roles (spec §6 rule 3: at least one). */
@@ -86,6 +89,10 @@ export default function AdminUsers() {
   const [editError, setEditError] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
   const [scheduleFor, setScheduleFor] = useState<usersApi.User | null>(null);
+  // 021 US18 (FR-116): employee number, default room and photo of one user.
+  const [detailsFor, setDetailsFor] = useState<usersApi.User | null>(null);
+  // The add form's rooms: the new user joins the administrator's branch.
+  const addRooms = useBranchRooms(open ? user?.branch_id : null);
 
   const canWrite = can('users', 'write');
   // Only owners may hand out or take away the owner role (spec §6 / research R7).
@@ -146,6 +153,8 @@ export default function AdminUsers() {
         is_provider: formData.is_provider,
         branch_id: user?.branch_id ?? '',
         role_ids: selectedRoles,
+        employee_number: formData.employee_number.trim() || undefined,
+        default_room_id: formData.default_room_id || undefined,
       });
       setOpen(false);
       setFormData(emptyForm);
@@ -238,7 +247,15 @@ export default function AdminUsers() {
               users.map((u) => (
                 <TableRow key={u.id}>
                   <TableCell>
-                    <AvatarCell name={`${u.first_name} ${u.last_name}`} sub={u.is_provider ? t('common.provider') : t('common.staff')} />
+                    <div className="flex min-w-0 items-center gap-ds-2">
+                      <ImageAvatar size="sm" name={`${u.first_name} ${u.last_name}`} src={u.avatar_url} />
+                      <div className="min-w-0">
+                        <div className="truncate text-md font-medium text-text">{`${u.first_name} ${u.last_name}`}</div>
+                        <div className="truncate text-[12px] text-text-secondary">
+                          {[u.is_provider ? t('common.provider') : t('common.staff'), u.employee_number].filter(Boolean).join(' · ')}
+                        </div>
+                      </div>
+                    </div>
                   </TableCell>
                   <TableCell className="text-text-secondary" dir="ltr">
                     {u.email}
@@ -262,6 +279,10 @@ export default function AdminUsers() {
                   <TableCell align="end">
                     {canWrite && (
                       <TableActions>
+                        <Button variant="ghost" size="sm" onClick={() => setDetailsFor(u)} aria-label={`${t('users.edit_details')}: ${u.first_name} ${u.last_name}`}>
+                          <IdCard className="h-4 w-4" aria-hidden="true" />
+                          {t('users.edit_details')}
+                        </Button>
                         <Button variant="ghost" size="sm" onClick={() => openEditRoles(u)} aria-label={`${t('users.edit_roles')}: ${u.first_name} ${u.last_name}`}>
                           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                           {t('users.edit_roles')}
@@ -305,6 +326,15 @@ export default function AdminUsers() {
             <Input required name="last_name" label={t('users.last_name')} value={formData.last_name} error={fieldErrors.last_name} onChange={handleChange} />
             <Input required type="email" dir="ltr" name="email" label={t('users.email')} value={formData.email} error={fieldErrors.email} onChange={handleChange} />
             <Input required type="password" dir="ltr" name="password" label={t('common.password')} value={formData.password} error={fieldErrors.password} onChange={handleChange} />
+            <Input dir="ltr" name="employee_number" maxLength={30} label={t('users.employee_number')} value={formData.employee_number} error={fieldErrors.employee_number} onChange={handleChange} />
+            <Select
+              name="default_room_id"
+              label={t('users.default_room')}
+              value={formData.default_room_id}
+              error={fieldErrors.default_room_id}
+              options={[{ value: '', label: t('users.no_room') }, ...addRooms]}
+              onChange={handleChange}
+            />
             <div className="flex items-end pb-ds-2">
               <Toggle
                 name="is_provider"
@@ -353,6 +383,8 @@ export default function AdminUsers() {
           <RolePicker roles={roles} selected={editRoles} onChange={setEditRoles} disabledSlugs={lockedSlugs} />
         </form>
       </Modal>
+
+      <UserDetailsDialog user={detailsFor} onClose={() => setDetailsFor(null)} onSaved={() => void fetchUsers()} />
 
       <ProviderScheduleDialog provider={scheduleFor} onClose={() => setScheduleFor(null)} onSaved={() => toast.show({ variant: 'success', message: t('schedule.saved') })} />
     </div>

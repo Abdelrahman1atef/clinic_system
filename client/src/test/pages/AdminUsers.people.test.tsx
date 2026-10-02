@@ -113,7 +113,7 @@ describe('<AdminUsers> — staff details', () => {
     const roomSelect = within(dialog).getByLabelText('Default room');
     await waitFor(() => expect(within(roomSelect).getByRole('option', { name: 'Chair 2' })).toBeInTheDocument());
     await userEvent.selectOptions(roomSelect, 'room2');
-    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Doctor/ }));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Doctor/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() =>
       expect(usersApi.create).toHaveBeenCalledWith(expect.objectContaining({ email: 'nour@clinic.com', employee_number: 'EMP-010', default_room_id: 'room2' }))

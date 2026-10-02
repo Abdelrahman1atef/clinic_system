@@ -11,6 +11,8 @@ export interface PatientFormValues {
   date_of_birth: string;
   /** '' = not specified (013 B001-2 — no preset). */
   gender: patientsApi.Gender | '';
+  /** 021 US18: ISO 3166-1 alpha-2 code, '' = none. */
+  nationality: string;
   emergency_contact_name: string;
   emergency_contact_phone: string;
   allergies: string;
@@ -27,6 +29,7 @@ export const EMPTY_PATIENT_FORM: PatientFormValues = {
   email: '',
   date_of_birth: '',
   gender: '',
+  nationality: '',
   emergency_contact_name: '',
   emergency_contact_phone: '',
   allergies: '',
@@ -56,6 +59,7 @@ export const toFormValues = (p: patientsApi.Patient): PatientFormValues => ({
   email: p.email ?? '',
   date_of_birth: p.date_of_birth ? p.date_of_birth.slice(0, 10) : '',
   gender: p.gender ?? '',
+  nationality: p.nationality ?? '',
   emergency_contact_name: p.emergency_contact_name ?? '',
   emergency_contact_phone: p.emergency_contact_phone ?? '',
   allergies: (p.allergies ?? []).join(', '),
@@ -72,6 +76,7 @@ export const toCreateInput = (v: PatientFormValues, branch_id: string): patients
   last_name: v.last_name,
   phone: v.phone,
   gender: v.gender || undefined,
+  nationality: v.nationality || undefined,
   email: v.email || undefined,
   date_of_birth: v.date_of_birth ? toIsoDate(v.date_of_birth) : undefined,
   emergency_contact_name: v.emergency_contact_name || undefined,

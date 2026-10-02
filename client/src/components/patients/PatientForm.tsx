@@ -4,28 +4,38 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { Alert, Button, ChipListInput, Input, SegmentedControl } from '../ui';
 import { splitList, type PatientFormValues } from './form-values';
 import { ALLERGY_OPTIONS, CHRONIC_OPTIONS, MEDICATION_OPTIONS, TAG_OPTIONS } from './medical-options';
+import { CountryField } from './CountryField';
+import { PhotoPicker } from '../PhotoPicker';
+
+/** 021 US18: what the form hands over besides its values — the photo chosen (saved once the patient exists). */
+export interface PatientFormExtras {
+  photo: File | null;
+}
 
 export interface PatientFormProps {
   initialValues: PatientFormValues;
   submitLabel: string;
   /** Throws the ApiError on refusal — the form shows it on the fields and in the banner. */
-  onSubmit: (values: PatientFormValues) => Promise<void>;
+  onSubmit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void>;
   /** Called on every change (registration uses it for the duplicate check). */
   onValuesChange?: (values: PatientFormValues, changedField: string) => void;
   /** Rendered under the error banner (e.g. the duplicate warning). */
   notice?: ReactNode;
   /** 014 S008-1: a second way to submit (e.g. *Register and book*), with the same validation and error handling. */
-  secondarySubmit?: { label: string; onSubmit: (values: PatientFormValues) => Promise<void> };
+  secondarySubmit?: { label: string; onSubmit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void> };
+  /** 021 US18 (FR-115): offer the photo — the stored one's address when editing (`null` without one). */
+  photo?: { currentUrl: string | null };
 }
 
 const GENDERS = ['male', 'female'] as const;
 
 /** The patient registration form, shared by *Add patient* and *Edit patient* (013 B008-2, research R12). */
-export default function PatientForm({ initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit }: PatientFormProps) {
+export default function PatientForm({ initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit, photo }: PatientFormProps) {
   const { t } = useTranslation();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [values, setValues] = useState<PatientFormValues>(initialValues);
   const [loading, setLoading] = useState<'primary' | 'secondary' | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
 
   const setField = (name: string, value: string) => {
     const next = { ...values, [name]: value };
@@ -36,11 +46,11 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
 
   const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setField(e.target.name, e.target.value);
 
-  const run = async (which: 'primary' | 'secondary', submit: (values: PatientFormValues) => Promise<void>) => {
+  const run = async (which: 'primary' | 'secondary', submit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void>) => {
     reset();
     setLoading(which);
     try {
-      await submit(values);
+      await submit(values, { photo: photoFile });
     } catch (err) {
       setFromError(err);
     } finally {
@@ -78,6 +88,24 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
           onChange={(value) => setField('gender', value ?? '')}
           options={GENDERS.map((g) => ({ value: g, label: t(`add_patient.${g}`) }))}
         />
+        {/* 021 US18 (FR-115): a country of the ISO list, named in English and Arabic. */}
+        <CountryField
+          name="nationality"
+          label={t('add_patient.nationality')}
+          value={values.nationality}
+          error={fieldErrors.nationality}
+          onChange={(code) => setField('nationality', code)}
+        />
+        {photo && (
+          <PhotoPicker
+            name="patient_photo"
+            label={t('add_patient.photo')}
+            personName={[values.first_name, values.last_name].filter(Boolean).join(' ')}
+            currentUrl={photo.currentUrl}
+            file={photoFile}
+            onFile={setPhotoFile}
+          />
+        )}
       </div>
 
       <div className="border-t border-border pt-ds-5">
