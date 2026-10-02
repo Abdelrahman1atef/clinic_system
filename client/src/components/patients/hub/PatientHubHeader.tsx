@@ -134,7 +134,8 @@ function ActionList({ actions, layout, onDone }: { actions: HubAction[]; layout:
 /**
  * 021 contracts/ui.md §2 (FR-001, FR-009–FR-011): the patient hub's header — who the patient is, the alerts, the
  * next appointment and the periodontal status, and the quick actions (a *More* menu on narrow screens). The balance
- * has its place here once billing (022) exists; nothing of billing is shown before (FR-010).
+ * has its place here once billing (022) exists; nothing of billing is shown before (FR-010). Condensed (the page has
+ * scrolled), it is one line with *Show details* for the rest.
  */
 export function PatientHubHeader({
   summary, actions, todays, error, onDismissError, onOpenAppointment, onOpenPerio, onOpenCoverage, condensed = false,
@@ -149,6 +150,7 @@ export function PatientHubHeader({
   const [wasCondensed, setWasCondensed] = useState(condensed);
   if (wasCondensed !== condensed) {
     setWasCondensed(condensed);
+    setMoreOpen(false); // its button moves (or goes) with the layout
     if (!condensed) setDetails(false);
   }
   const folded = condensed && !details;

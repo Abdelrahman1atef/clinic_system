@@ -222,9 +222,17 @@ describe('<PatientHub>', () => {
         await user.click(h.getByRole('button', { name: 'Hide details' }));
         expect(h.queryByText('Jordan')).toBeNull();
 
+        // A More menu left open does not follow the header into the next layout.
+        await user.click(h.getByRole('button', { name: 'More' }));
+        expect(await screen.findByRole('button', { name: 'Book appointment' })).toBeInTheDocument();
         scrollTo(0);
         await waitFor(() => expect(pinned).not.toHaveAttribute('data-condensed'));
         expect(header().getByText('Jordan')).toBeInTheDocument();
+        scrollTo(600);
+        await waitFor(() => expect(pinned).toHaveAttribute('data-condensed', 'true'));
+        expect(header().getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
+        scrollTo(0);
+        await waitFor(() => expect(pinned).not.toHaveAttribute('data-condensed'));
         expect(header().queryByRole('button', { name: 'Show details' })).toBeNull();
         expect(header().getByRole('button', { name: 'Book appointment' })).toBeInTheDocument();
       } finally {
