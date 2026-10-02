@@ -454,35 +454,35 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Foundation for Part A (in this story)
 
-- [ ] T065 [US5] Migration `chart_depth` [data-model Migration 2]: enums `ToothConditionDetail` (20 values),
+- [X] T065 [US5] Migration `chart_depth` [data-model Migration 2]: enums `ToothConditionDetail` (20 values),
   `PeriapicalLesionType` "granuloma, cyst, abscess", `DentalMaterial` (13 values), `MissingToothDetail`
   "fresh_socket, closed_gap", `OrthoAppliance` "bracket, band", `OrthoDrift` "mesial, distal", `OrthoVertical`
   "extrusion, intrusion"; `ToothConditionType` + "crown_margin_leakage, filling_defect, open_contact,
   peri_implant_mucositis, peri_implantitis"; `DentalProcedureKind` + 11 values; columns on `tooth_records`
   (`mobility SMALLINT NULL CHECK 0–3`, …), `tooth_conditions`, `tooth_procedures` exactly as data-model; run
   `npm run prisma:migrate -- --name chart_depth`.
-- [ ] T066 [US5] `server/src/shared/dental-rules.ts` (tables A.1–A.3 + warnings) and the line-by-line client mirror
+- [X] T066 [US5] `server/src/shared/dental-rules.ts` (tables A.1–A.3 + warnings) and the line-by-line client mirror
   `client/src/components/dental/rules.ts`; fixture `server/tests/fixtures/dental-rules-reference.json` + client copy;
   parity tests `server/tests/dental-depth/rules.test.ts`, `client/src/test/components/dental/rules.test.ts` [R13].
 
 ### Tests (write first)
 
-- [ ] T067 [P] [US5] `server/tests/dental-depth/condition-detail.test.ts`: allowed detail per type (A.1), lesion type
+- [X] T067 [P] [US5] `server/tests/dental-depth/condition-detail.test.ts`: allowed detail per type (A.1), lesion type
   only on periapical_lesion, `surface_details` keys ⊆ the condition's surfaces and the tooth's anatomy, ICDAS 0–6,
   depth E1/E2/D1/D2/D3, `secondary`/`under_crown` only on caries, bulk accepts `detail` only, legacy rows unchanged,
   per-field 422 keys.
-- [ ] T068 [P] [US5] `client/src/test/components/dental/ConditionDialog.021.test.tsx` and
+- [X] T068 [P] [US5] `client/src/test/components/dental/ConditionDialog.021.test.tsx` and
   `.../anatomical/SideTooth.detail.test.tsx` + `Odontogram.detail.test.tsx`: detail controls per type, per-surface
   rows, drawing differences (fill strength classes, secondary ring, under-crown band, lesion shapes) in both styles.
 
 ### Implementation
 
-- [ ] T069 [US5] Validators (`dental.validator.ts:42/52/74`) and service (`addCondition :211`, update, bulk) apply
+- [X] T069 [US5] Validators (`dental.validator.ts:42/52/74`) and service (`addCondition :211`, update, bulk) apply
   rules; responses add `warnings`.
-- [ ] T070 [US5] Teeth list returns the new condition fields (`GET /dental-charts/:id/teeth`).
-- [ ] T071 [US5] `ConditionDialog.tsx`: *Detail* `Select`, lesion type, per-surface ICDAS/depth rows, *Secondary* /
+- [X] T070 [US5] Teeth list returns the new condition fields (`GET /dental-charts/:id/teeth`).
+- [X] T071 [US5] `ConditionDialog.tsx`: *Detail* `Select`, lesion type, per-surface ICDAS/depth rows, *Secondary* /
   *Under crown* checkboxes.
-- [ ] T072 [US5] Drawing: `Odontogram.tsx` (crown-level marks) and `anatomical/SideTooth.tsx` + new
+- [X] T072 [US5] Drawing: `Odontogram.tsx` (crown-level marks) and `anatomical/SideTooth.tsx` + new
   `anatomical/glyphs.ts` (depth fill steps, secondary ring, under-crown band, apex lesion shapes); `ChartLegend.tsx`
   entries; `ToothPanel` and tooltip text via `chartText.ts`; locale `dental.detail.*`.
 
