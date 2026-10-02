@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CalendarPlus, ClipboardList, FileText, Stethoscope, Upload, User, UserPen } from 'lucide-react';
@@ -8,6 +8,7 @@ import * as appointmentsApi from '../api/appointments';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
+import { useCondensedHeader } from '../hooks/useCondensedHeader';
 import { useFormatTime } from '../utils/time';
 import { localToday } from '../utils/date';
 import { personNames } from '../utils/names';
@@ -65,6 +66,9 @@ export default function PatientHub() {
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [walkInOpen, setWalkInOpen] = useState(false);
   const perioExam = useStartPerioExam(id);
+  // Smoke walk 1 (FR-001): the pinned header condenses to one line once the page scrolls past it.
+  const pinnedRef = useRef<HTMLDivElement>(null);
+  const condensed = useCondensedHeader(pinnedRef);
 
   // 013 B012-7: every documents view of the hub shares one change signal (the timeline and Overview reload on it).
   const [documentsVersion, setDocumentsVersion] = useState(0);
@@ -248,9 +252,15 @@ export default function PatientHub() {
   return (
     <DocumentsRefreshContext.Provider value={documentsRefresh}>
       <div>
-        <div className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-5 bg-bg px-ds-7 pt-ds-7 shadow-xs" data-testid="hub-header">
+        <div
+          ref={pinnedRef}
+          className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-5 bg-bg px-ds-7 pt-ds-7 shadow-xs"
+          data-testid="hub-header"
+          data-condensed={condensed ? 'true' : undefined}
+        >
           <PatientHubHeader
             summary={summary}
+            condensed={condensed}
             actions={actions}
             todays={todays}
             error={headerError}

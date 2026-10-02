@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, useLocation, useNavigate } from 'react-router-dom';
 import PatientHub from '../../pages/PatientHub';
@@ -163,6 +163,72 @@ describe('<PatientHub>', () => {
       for (const text of [/Penicillin/, /Diabetes/, /Metformin/, /Repeated no-shows/]) {
         const chip = h.getByText(text).closest('button') as HTMLElement;
         expect(chip.querySelector('svg')).not.toBeNull();
+      }
+    });
+
+    // Smoke walk 1: the pinned header took 310 of 702 px on a laptop — it condenses to one line once the page scrolls,
+    // every FR-001 field still reachable (*Show details*), the quick actions in the *More* menu.
+    it('condenses to one line once the page scrolls, every field still reachable, and opens again at the top', async () => {
+      const user = userEvent.setup();
+      const main = document.createElement('div');
+      main.id = 'app-main';
+      document.body.appendChild(main);
+      const scrollTo = (top: number) => {
+        Object.defineProperty(main, 'scrollTop', { configurable: true, value: top });
+        fireEvent.scroll(main);
+      };
+      try {
+        vi.mocked(patientsApi.summary).mockResolvedValue(
+          summaryFor({ patient: { ...PATIENT, allergies: ['Penicillin'], no_show_flag: true, nationality: 'JO', national_id: '1029384756' }, coverage: null })
+        );
+        renderHub();
+        const pinned = await screen.findByTestId('hub-header');
+        await header().findByText('Jordan');
+        expect(pinned).not.toHaveAttribute('data-condensed');
+        expect(header().queryByRole('button', { name: 'Show details' })).toBeNull();
+
+        scrollTo(600);
+        await waitFor(() => expect(pinned).toHaveAttribute('data-condensed', 'true'));
+        const h = header();
+        // Who the patient is, in one line: name, number, age, gender, phone and the alerts.
+        expect(h.getByRole('heading', { level: 1 })).toHaveTextContent('Sara Ali');
+        expect(h.getByText('P-00001')).toBeInTheDocument();
+        expect(h.getByText(`${ageParts(PATIENT.date_of_birth!)!.years} years`)).toBeInTheDocument();
+        expect(h.getByText('Female')).toBeInTheDocument();
+        expect(h.getByText('+966500000001')).toBeInTheDocument();
+        expect(h.getByRole('button', { name: /Penicillin/ })).toBeInTheDocument();
+        expect(h.getByRole('button', { name: /Repeated no-shows/ })).toBeInTheDocument();
+        // The rest waits behind Show details.
+        expect(h.queryByText('Jordan')).toBeNull();
+        expect(h.queryByRole('button', { name: /Next:/ })).toBeNull();
+        expect(h.queryByRole('button', { name: /BOP/ })).toBeNull();
+        expect(h.getByRole('tablist', { name: 'Patient sections' })).toBeInTheDocument();
+
+        // The quick actions stay in the header, in the More menu.
+        expect(h.queryByRole('button', { name: 'Book appointment' })).toBeNull();
+        await user.click(h.getByRole('button', { name: 'More' }));
+        expect(await screen.findByRole('button', { name: 'Book appointment' })).toBeInTheDocument();
+        await user.keyboard('{Escape}');
+
+        const show = h.getByRole('button', { name: 'Show details' });
+        expect(show).toHaveAttribute('aria-expanded', 'false');
+        await user.click(show);
+        expect(h.getByText('Jordan')).toBeInTheDocument();
+        expect(h.getByText(/1029384756/)).toBeInTheDocument();
+        expect(h.getByRole('button', { name: /Next:/ })).toBeInTheDocument();
+        expect(h.getByRole('button', { name: /BOP/ })).toBeInTheDocument();
+        expect(h.getByRole('button', { name: 'File type: Cash' })).toBeInTheDocument();
+        expect(h.getByRole('button', { name: 'Hide details' })).toHaveAttribute('aria-expanded', 'true');
+        await user.click(h.getByRole('button', { name: 'Hide details' }));
+        expect(h.queryByText('Jordan')).toBeNull();
+
+        scrollTo(0);
+        await waitFor(() => expect(pinned).not.toHaveAttribute('data-condensed'));
+        expect(header().getByText('Jordan')).toBeInTheDocument();
+        expect(header().queryByRole('button', { name: 'Show details' })).toBeNull();
+        expect(header().getByRole('button', { name: 'Book appointment' })).toBeInTheDocument();
+      } finally {
+        main.remove();
       }
     });
 

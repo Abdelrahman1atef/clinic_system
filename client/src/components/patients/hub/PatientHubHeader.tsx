@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CalendarClock, MoreHorizontal, Pill, ShieldAlert, Stethoscope, UserX, Wallet } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, MoreHorizontal, Pill, ShieldAlert, Stethoscope, UserX, Wallet } from 'lucide-react';
 import type * as patientsApi from '../../../api/patients';
 import { useFormatTime } from '../../../utils/time';
 import { ageParts, localToday } from '../../../utils/date';
@@ -41,7 +41,15 @@ export interface PatientHubHeaderProps {
   onOpenPerio: () => void;
   /** 021 US19: the file-type chip opens the coverage dialog. */
   onOpenCoverage?: () => void;
+  /**
+   * 021 smoke walk 1: the page has scrolled — one line (who the patient is and the alerts), the other FR-001 fields
+   * behind *Show details*, the quick actions in the *More* menu.
+   */
+  condensed?: boolean;
 }
+
+/** What the condensed line keeps of the details line: who the patient is at a glance. */
+const CONDENSED_META = new Set(['number', 'age', 'gender', 'phone']);
 
 /** A clinical alert as a chip that lists its items (or says what it means) when pressed (ui §2). */
 function AlertChip({ label, items, icon, detail }: { label: string; items: string[]; icon: ReactNode; detail?: string }) {
@@ -128,12 +136,22 @@ function ActionList({ actions, layout, onDone }: { actions: HubAction[]; layout:
  * next appointment and the periodontal status, and the quick actions (a *More* menu on narrow screens). The balance
  * has its place here once billing (022) exists; nothing of billing is shown before (FR-010).
  */
-export function PatientHubHeader({ summary, actions, todays, error, onDismissError, onOpenAppointment, onOpenPerio, onOpenCoverage }: PatientHubHeaderProps) {
+export function PatientHubHeader({
+  summary, actions, todays, error, onDismissError, onOpenAppointment, onOpenPerio, onOpenCoverage, condensed = false,
+}: PatientHubHeaderProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const wide = useMediaQuery('(min-width: 768px)');
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
+  // Smoke walk 1: the details shown on request while condensed; back at the top they fold for the next time.
+  const [details, setDetails] = useState(false);
+  const [wasCondensed, setWasCondensed] = useState(condensed);
+  if (wasCondensed !== condensed) {
+    setWasCondensed(condensed);
+    if (!condensed) setDetails(false);
+  }
+  const folded = condensed && !details;
   const { patient } = summary;
   const arabic = i18n.language.startsWith('ar');
   const locale = arabic ? 'ar-SA' : 'en-GB';
@@ -183,6 +201,77 @@ export function PatientHubHeader({ summary, actions, todays, error, onDismissErr
     ...(patient.nationality ? [{ key: 'nationality', value: <span title={t('previsit.nationality')}>{countryName(patient.nationality, arabic)}</span> }] : []),
   ];
 
+  const metaLine = (items: typeof meta) => (
+    <p className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 text-sm text-text-secondary">
+      {items.map((item, i) => (
+        <span key={item.key} className="inline-flex items-center gap-ds-3">
+          {i > 0 && <span aria-hidden="true" className="h-3 w-px bg-border" />}
+          {item.value}
+        </span>
+      ))}
+    </p>
+  );
+  const statusBadge = patient.status !== 'active' && <Badge variant="danger">{t(`patients.status_${patient.status}`)}</Badge>;
+  const alertChips = (
+    <>
+      {alerts.map((alert) => (
+        <AlertChip key={alert.key} label={alert.label} items={alert.items} icon={alert.icon} />
+      ))}
+      {patient.no_show_flag && <AlertChip label={t('hub.header.no_show')} items={[]} detail={t('patient_profile.no_show_warning')} icon={<UserX />} />}
+    </>
+  );
+  const moreMenu = actions.length > 0 && (
+    <>
+      <Button ref={moreRef} variant="secondary" size="sm" aria-expanded={moreOpen} aria-haspopup="dialog" onClick={() => setMoreOpen((v) => !v)}>
+        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+        {t('hub.actions.more')}
+      </Button>
+      <Popover open={moreOpen} onClose={() => setMoreOpen(false)} anchor={moreRef} label={t('hub.actions.label')} placement="bottom">
+        <div className="flex min-w-[220px] flex-col gap-ds-2">
+          <ActionList actions={actions} layout="menu" onDone={() => setMoreOpen(false)} />
+        </div>
+      </Popover>
+    </>
+  );
+  // While condensed, the rest of the header (FR-001) is one press away — and folds again at the user's word.
+  const detailsToggle = condensed && (
+    <Button variant="ghost" size="sm" aria-expanded={details} onClick={() => setDetails((v) => !v)}>
+      {details ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+      {t(details ? 'hub.header.hide_details' : 'hub.header.show_details')}
+    </Button>
+  );
+  const errorAlert = error && (
+    <Alert variant="error" onDismiss={onDismissError}>
+      {error}
+    </Alert>
+  );
+
+  // 021 smoke walk 1: once the page scrolls, one line — who the patient is (name, number, age, gender, phone, status)
+  // and the clinical alerts — with *Show details* for the rest and the quick actions in the *More* menu.
+  if (folded) {
+    return (
+      <div className="space-y-ds-2 pb-ds-2">
+        <div className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-2">
+          <ImageAvatar name={names.primary} size="sm" src={patient.photo_url} />
+          <h1 className="min-w-0 truncate text-lg font-semibold text-text">{names.primary}</h1>
+          {statusBadge}
+          {metaLine(meta.filter((item) => CONDENSED_META.has(item.key)))}
+          {alertChips}
+          {detailsToggle}
+          <div className="ms-auto flex flex-wrap items-center gap-ds-2" role="group" aria-label={t('hub.actions.label')}>
+            {todays && (
+              <Button size="sm" isLoading={todays.busy} onClick={todays.onStart} title={todays.text}>
+                {todays.label}
+              </Button>
+            )}
+            {moreMenu}
+          </div>
+        </div>
+        {errorAlert}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-ds-3 pb-ds-3">
       <div className="flex flex-wrap items-start gap-ds-4">
@@ -192,23 +281,13 @@ export function PatientHubHeader({ summary, actions, todays, error, onDismissErr
           <div>
             <div className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1">
               <h1 className="text-h2 text-text">{names.primary}</h1>
-              {patient.status !== 'active' && <Badge variant="danger">{t(`patients.status_${patient.status}`)}</Badge>}
+              {statusBadge}
             </div>
             <SecondName names={names} />
           </div>
-          <p className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 text-sm text-text-secondary">
-            {meta.map((item, i) => (
-              <span key={item.key} className="inline-flex items-center gap-ds-3">
-                {i > 0 && <span aria-hidden="true" className="h-3 w-px bg-border" />}
-                {item.value}
-              </span>
-            ))}
-          </p>
+          {metaLine(meta)}
           <div className="flex flex-wrap items-center gap-ds-2">
-            {alerts.map((alert) => (
-              <AlertChip key={alert.key} label={alert.label} items={alert.items} icon={alert.icon} />
-            ))}
-            {patient.no_show_flag && <AlertChip label={t('hub.header.no_show')} items={[]} detail={t('patient_profile.no_show_warning')} icon={<UserX />} />}
+            {alertChips}
             {coverage !== undefined && (
               <Chip
                 aria-label={[t('coverage.chip.label', { value: fileType }), cardNote].filter(Boolean).join(' — ')}
@@ -243,6 +322,7 @@ export function PatientHubHeader({ summary, actions, todays, error, onDismissErr
         </div>
         {/* FR-010: the balance takes its place here once billing (022) exists. */}
         <div className={cn('flex flex-wrap items-center gap-ds-2', wide ? 'max-w-[55%] justify-end' : 'w-full')} role="group" aria-label={t('hub.actions.label')}>
+          {detailsToggle}
           {todays && (
             <div className="flex items-center gap-ds-2 rounded-sm border border-primary bg-primary-light px-ds-3 py-ds-1" data-testid="todays-appointment">
               <span className="text-sm text-text">{todays.text}</span>
@@ -251,30 +331,10 @@ export function PatientHubHeader({ summary, actions, todays, error, onDismissErr
               </Button>
             </div>
           )}
-          {wide ? (
-            <ActionList actions={actions} layout="row" />
-          ) : (
-            actions.length > 0 && (
-              <>
-                <Button ref={moreRef} variant="secondary" size="sm" aria-expanded={moreOpen} aria-haspopup="dialog" onClick={() => setMoreOpen((v) => !v)}>
-                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                  {t('hub.actions.more')}
-                </Button>
-                <Popover open={moreOpen} onClose={() => setMoreOpen(false)} anchor={moreRef} label={t('hub.actions.label')} placement="bottom">
-                  <div className="flex min-w-[220px] flex-col gap-ds-2">
-                    <ActionList actions={actions} layout="menu" onDone={() => setMoreOpen(false)} />
-                  </div>
-                </Popover>
-              </>
-            )
-          )}
+          {wide ? <ActionList actions={actions} layout="row" /> : moreMenu}
         </div>
       </div>
-      {error && (
-        <Alert variant="error" onDismiss={onDismissError}>
-          {error}
-        </Alert>
-      )}
+      {errorAlert}
     </div>
   );
 }

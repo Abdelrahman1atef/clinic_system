@@ -1892,7 +1892,9 @@
       "next_appointment": "Next: {{date}} {{time}} · {{provider}}",
       "perio": "Perio {{date}} · BOP {{bop}}",
       "stage_grade": "Stage {{stage}} · Grade {{grade}}",
-      "recall_due": "Recall due {{date}}"
+      "recall_due": "Recall due {{date}}",
+      "show_details": "Show details",
+      "hide_details": "Hide details"
     },
     "actions": {
       "label": "Patient actions",

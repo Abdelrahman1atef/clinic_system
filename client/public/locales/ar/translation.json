@@ -1896,7 +1896,9 @@
       "next_appointment": "الموعد القادم: {{date}} {{time}} · {{provider}}",
       "perio": "دواعم السن {{date}} · النزف {{bop}}",
       "stage_grade": "المرحلة {{stage}} · الدرجة {{grade}}",
-      "recall_due": "موعد المتابعة الدورية {{date}}"
+      "recall_due": "موعد المتابعة الدورية {{date}}",
+      "show_details": "عرض التفاصيل",
+      "hide_details": "إخفاء التفاصيل"
     },
     "actions": {
       "label": "إجراءات المريض",
