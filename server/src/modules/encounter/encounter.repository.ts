@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, type $Enums } from '@prisma/client';
 import prisma from '../../config/db';
 import { nextSequence } from '../../shared/sequence';
 import { beforeDay, type TimelinePage } from '../../shared/timeline-page';
@@ -37,19 +37,72 @@ export const DETAIL_INCLUDE = {
   },
 } as const;
 
-export const create = (data: Prisma.EncounterUncheckedCreateInput) => prisma.encounter.create({ data, include: DETAIL_INCLUDE });
+// ---- 021 research R35 (MVP v1.16 §9 rule 23): the visits the visit-category rule reads -----------------------------
+
+const VISIT_HISTORY_SELECT = {
+  id: true, patient_id: true, provider_id: true, start_time: true, status: true, visit_category: true, case_closed: true,
+  follow_up_needed: true, follow_up_date: true,
+} as const;
+
+export type VisitHistoryRow = Prisma.EncounterGetPayload<{ select: typeof VISIT_HISTORY_SELECT }>;
+
+export interface VisitHistoryQuery {
+  organization_id: string;
+  patient_ids: string[];
+  provider_ids: string[];
+  /** Visits that started at or after this instant (the board only needs the window before its day). */
+  from?: Date;
+  /** Visits that started before this instant. */
+  until?: Date;
+}
+
+/** The visits (not cancelled) of these patients with these providers, oldest first. */
+export const findVisitHistory = (q: VisitHistoryQuery, client: Prisma.TransactionClient = prisma) =>
+  client.encounter.findMany({
+    where: {
+      branch: { organization_id: q.organization_id },
+      patient_id: { in: q.patient_ids },
+      provider_id: { in: q.provider_ids },
+      status: { not: 'cancelled' },
+      ...(q.from || q.until ? { start_time: { ...(q.from ? { gte: q.from } : {}), ...(q.until ? { lt: q.until } : {}) } } : {}),
+    },
+    select: VISIT_HISTORY_SELECT,
+    orderBy: [{ start_time: 'asc' }, { id: 'asc' }],
+  });
+
+/** The category fixed on these visits. */
+export const findVisitCategories = (ids: string[]) => prisma.encounter.findMany({ where: { id: { in: ids } }, select: { id: true, visit_category: true } });
+
+/** The organisation's time zone and follow-up window (MVP v1.16 §5). */
+export const findCategorySettings = (organization_id: string) =>
+  prisma.organization.findUnique({ where: { id: organization_id }, select: { timezone: true, follow_up_window_days: true } });
+
+/** Works out the category of a visit about to be created from the patient's visits with its provider (same transaction). */
+export type CategoryOf = (history: VisitHistoryRow[]) => $Enums.VisitCategory;
+
+const createCategorised = async (tx: Prisma.TransactionClient, data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf) => {
+  const history = await findVisitHistory({ organization_id, patient_ids: [data.patient_id], provider_ids: [data.provider_id] }, tx);
+  return tx.encounter.create({ data: { ...data, visit_category: categoryOf(history) }, include: DETAIL_INCLUDE });
+};
+
+/** 021 research R35: the visit and its category are written in one transaction — the category is never recomputed. */
+export const create = (data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf) =>
+  prisma.$transaction((tx) => createCategorised(tx, data, organization_id, categoryOf));
 
 /**
  * 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit and its appointment are written in one transaction —
  * `withAppointment` runs first and gives the appointment the visit links to; when either write fails neither stays.
+ * The visit's category is worked out in the same transaction (research R35).
  */
 export const createWithAppointment = async <T extends { appointment: { id: string } }>(
   data: Omit<Prisma.EncounterUncheckedCreateInput, 'appointment_id'>,
+  organization_id: string,
+  categoryOf: CategoryOf,
   withAppointment: (tx: Prisma.TransactionClient) => Promise<T>
 ) =>
   prisma.$transaction(async (tx) => {
     const linked = await withAppointment(tx);
-    const encounter = await tx.encounter.create({ data: { ...data, appointment_id: linked.appointment.id }, include: DETAIL_INCLUDE });
+    const encounter = await createCategorised(tx, { ...data, appointment_id: linked.appointment.id }, organization_id, categoryOf);
     return { encounter, linked };
   });
 

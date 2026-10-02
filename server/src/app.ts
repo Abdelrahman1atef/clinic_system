@@ -21,7 +21,7 @@ import holidayRoutes, { branchHolidayRoutes } from './modules/holiday/holiday.ro
 import appointmentRoutes from './modules/appointment/appointment.routes';
 import waitlistRoutes from './modules/waitlist/waitlist.routes';
 import providerRoutes from './modules/provider/provider.routes';
-import encounterRoutes, { diagnosisRoutes, procedureRoutes } from './modules/encounter/encounter.routes';
+import encounterRoutes, { appointmentVisitCategoryRoutes, diagnosisRoutes, procedureRoutes } from './modules/encounter/encounter.routes';
 import serviceRoutes from './modules/service/service.routes';
 import { patientDentalChartRoutes, dentalChartRoutes, teethRoutes, toothConditionRoutes } from './modules/dental/dental.routes';
 import { patientPlanRoutes, planRoutes, phaseRoutes, plannedProcedureRoutes } from './modules/treatment-plan/treatment-plan.routes';
@@ -56,6 +56,7 @@ app.use('/api/v1/rooms', roomRoutes);
 app.use('/api/v1/working-hours', workingHoursRoutes);
 app.use('/api/v1/holidays', holidayRoutes);
 app.use('/api/v1/appointments/:appointmentId/intake', appointmentIntakeRoutes);
+app.use('/api/v1/appointments/visit-category', appointmentVisitCategoryRoutes);
 app.use('/api/v1/appointments', appointmentRoutes);
 app.use('/api/v1/waitlist', waitlistRoutes);
 app.use('/api/v1/providers', providerRoutes);

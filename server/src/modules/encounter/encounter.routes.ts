@@ -3,10 +3,12 @@ import './encounter.timeline';
 import './encounter.summary';
 import './encounter.history';
 import './encounter.alerts';
+import './encounter.visit-category';
 import * as c from './encounter.controller';
 import {
   validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate,
-  validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateUpdateEncounter, validateUpdateFollowUp,
+  validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateSetCase, validateUpdateEncounter, validateUpdateFollowUp,
+  validateVisitCategory,
 } from './encounter.validator';
 import { validateProcedureDental } from '../dental/dental.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -23,6 +25,8 @@ encounters.get('/:id', requirePermission('encounters', 'read'), validateEncounte
 encounters.put('/:id', requirePermission('encounters', 'update'), validateUpdateEncounter, validateRequest, c.updateEncounter);
 // 021 research R11 (MVP v1.16 §9 rule 20): the follow-up stays editable after completion.
 encounters.put('/:id/follow-up', requirePermission('encounters', 'update'), validateUpdateFollowUp, validateRequest, c.updateFollowUp);
+// 021 research R35 (MVP v1.16 §9 rule 24): Treatment finished — Encounters Update with its scope.
+encounters.put('/:id/case', requirePermission('encounters', 'update'), validateSetCase, validateRequest, c.setCase);
 encounters.post('/:id/complete', requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.completeEncounter);
 encounters.post('/:id/cancel', requirePermission('encounters', 'update'), validateCancelEncounter, validateRequest, c.cancelEncounter);
 encounters.post('/:id/reopen', requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.reopenEncounter);
@@ -39,6 +43,17 @@ export const diagnosisRoutes = (() => {
   router.use(authenticate);
   router.put('/:id', requireAnyPermission(['encounters', 'update'], ['encounters', 'record_findings']), validateDiagnosisUpdate, validateRequest, c.updateDiagnosis);
   router.delete('/:id', requireAnyPermission(['encounters', 'update'], ['encounters', 'record_findings']), validateDiagnosisId, validateRequest, c.removeDiagnosis);
+  return router;
+})();
+
+/**
+ * 021 research R35 (MVP v1.16 §8 rule 20, §9 rule 23): `GET /appointments/visit-category`, mounted in `app.ts` with
+ * its literal prefix before the appointments router — the appointment module never imports this one.
+ */
+export const appointmentVisitCategoryRoutes = (() => {
+  const router = Router();
+  router.use(authenticate);
+  router.get('/', requirePermission('appointments', 'read'), validateVisitCategory, validateRequest, c.visitCategory);
   return router;
 })();
 

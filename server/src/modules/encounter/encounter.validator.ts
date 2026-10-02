@@ -53,6 +53,27 @@ export const validateUpdateFollowUp = [
     .withMessage(msg('validation.required', 'follow_up_needed')),
 ];
 
+/** 021 research R35 (MVP v1.16 §9 rule 24): `{ closed: boolean }` — set or clear *Treatment finished*. */
+export const validateSetCase = [
+  uuidParam('id'),
+  body('closed')
+    .exists({ values: 'null' })
+    .withMessage(msg('validation.required', 'closed'))
+    .bail()
+    .isBoolean({ strict: true })
+    .withMessage(msg('validation.invalid_value', 'closed')),
+];
+
+const requiredUuidQuery = (field: string) =>
+  query(field).notEmpty().withMessage(msg('validation.required', field)).bail().isUUID().withMessage(msg('validation.invalid_uuid', field));
+
+/** 021 research R35 (MVP v1.16 §8 rule 20) — GET /appointments/visit-category. */
+export const validateVisitCategory = [
+  requiredUuidQuery('patient_id'),
+  requiredUuidQuery('provider_id'),
+  query('date').optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'date')),
+];
+
 export const validateCancelEncounter = [uuidParam('id'), body('reason').trim().isLength({ min: 3, max: 500 }).withMessage(msg('validation.max_length', 'reason', { max: 500 }))];
 
 const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));

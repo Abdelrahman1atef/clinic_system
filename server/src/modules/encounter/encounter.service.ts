@@ -3,8 +3,9 @@ import { AppError, badRequest, conflict, forbidden, notFound, validationError } 
 import { pick } from '../../shared/validation';
 import { foldSearchText } from '../../shared/arabic';
 import { isValidToothNumber } from '../../shared/teeth';
-import { parseDate } from '../../shared/time';
+import { nowInZone, parseDate } from '../../shared/time';
 import { money, roundMoney } from '../../shared/money';
+import { visitCategoryFor } from '../../shared/visit-category';
 import * as repo from './encounter.repository';
 import * as appointmentService from '../appointment/appointment.service';
 import { AUDIT_ENCOUNTER_CANCELLED } from '../appointment/appointment.constants';
@@ -126,6 +127,23 @@ const appointmentScopeOf = async (actor: Actor): Promise<appointmentService.Scop
 
 const todayUtc = () => parseDate(new Date().toISOString().slice(0, 10));
 
+/** MVP v1.16 §5 defaults, for an organisation row that cannot be read (never expected). */
+export const DEFAULT_CATEGORY_SETTINGS = { timezone: 'UTC', follow_up_window_days: 14 } as const;
+
+export const categorySettings = async (organization_id: string) =>
+  (await repo.findCategorySettings(organization_id)) ?? DEFAULT_CATEGORY_SETTINGS;
+
+/**
+ * 021 research R35 (MVP v1.16 §9 rule 23): how the category of a visit starting now is worked out — the rule for the
+ * organisation's today, from the patient's visits with the provider read in the creating transaction.
+ */
+const categoryOfNewVisit = async (organization_id: string, provider_id: string): Promise<repo.CategoryOf> => {
+  const settings = await categorySettings(organization_id);
+  const day = nowInZone(settings.timezone).date;
+  return (history) =>
+    visitCategoryFor({ provider_id, day, timeZone: settings.timezone, windowDays: settings.follow_up_window_days, encounters: history }).category;
+};
+
 // ---- create -------------------------------------------------------------------------------------
 
 export interface RequestMeta {
@@ -185,15 +203,17 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
     created_by: actor.id,
   };
 
+  // 021 research R35 (MVP v1.16 §9 rule 23): the category is fixed on the visit as it is created, never recomputed.
+  const categoryOf = await categoryOfNewVisit(actor.organization_id, provider_id);
   let created: EncounterDetailRow;
   let warnings: string[] = [];
   if (appointment_id) {
-    created = await repo.create({ ...encounterData, appointment_id });
+    created = await repo.create({ ...encounterData, appointment_id }, actor.organization_id, categoryOf);
     await appointmentService.applyEncounterTransition(appointment_id, 'in_progress', actor);
   } else {
     // 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit gets its appointment in the same transaction.
     const type = body.appointment_type as appointmentService.WalkInInput['type'];
-    const { encounter, linked } = await repo.createWithAppointment(encounterData, (tx) =>
+    const { encounter, linked } = await repo.createWithAppointment(encounterData, actor.organization_id, categoryOf, (tx) =>
       appointmentService.createWalkInForEncounter(tx, { branch_id, patient_id, provider_id, type }, actor)
     );
     created = encounter;
@@ -291,6 +311,25 @@ export const updateFollowUp = async (id: string, body: Record<string, unknown>, 
   };
 
   const updated = await repo.update(id, update);
+  await invalidatePatient(existing.patient_id, existing.branch_id);
+  return serializeDetail(updated);
+};
+
+/**
+ * 021 research R35 (MVP v1.16 §9 rule 24, FR-125): *Treatment finished* on an in-progress or completed visit. Setting
+ * it records who and when; clearing it removes both. A closed case ends the provider's follow-up window (rule 23).
+ * Encounters Update with its scope (own: the provider's visits, 404 otherwise); a cancelled visit refuses it. Audited
+ * by the encounters registry entry (an update of the visit with the changed fields).
+ */
+export const setCaseClosed = async (id: string, closed: boolean, actor: Actor, scope: Scope) => {
+  const existing = await getEncounter(id, actor, scope);
+  if (existing.status === 'cancelled') throw conflict('encounter.cancelled');
+  if (existing.case_closed === closed) return serializeDetail(existing);
+
+  const updated = await repo.update(
+    id,
+    closed ? { case_closed: true, case_closed_at: new Date(), case_closed_by: actor.id } : { case_closed: false, case_closed_at: null, case_closed_by: null }
+  );
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
 };

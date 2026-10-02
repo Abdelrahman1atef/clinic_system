@@ -350,6 +350,8 @@
     "clinical_notes": "Clinical notes",
     "examination_notes": "Examination notes",
     "follow_up_date": "Follow-up date",
+    "follow_up_window_days": "Follow-up window (days)",
+    "closed": "Treatment finished",
     "quantity": "Quantity",
     "unit_price": "Unit price",
     "discount": "Discount",
@@ -432,8 +434,10 @@
   "dental": {},
   "diagnosis": {},
   "encounter": {
-    "cancelled": "This visit was cancelled — its follow-up can no longer be changed",
-    "follow_up_updated": "Follow-up saved"
+    "cancelled": "This visit was cancelled and can no longer be changed",
+    "follow_up_updated": "Follow-up saved",
+    "case_closed": "Treatment marked as finished — the next visit with this doctor will be a new consultation",
+    "case_reopened": "Treatment marked as ongoing — follow-ups within the window count again"
   },
   "exchange": {},
   "image": {

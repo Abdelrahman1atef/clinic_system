@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as encounterService from './encounter.service';
+import { visitCategoryOf, type VisitCategoryQuery } from './encounter.visit-category';
 import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
@@ -63,6 +64,17 @@ export const updateFollowUp = async (req: Request, res: Response) => {
   const encounter = await encounterService.updateFollowUp(req.params.id as string, req.body, actorOf(req), scopeOf(req));
   return successResponse(res, encounter, 'encounter.follow_up_updated');
 };
+
+/** 021 research R35 (MVP v1.16 §9 rule 24): *Treatment finished* (Encounters Update with its scope). */
+export const setCase = async (req: Request, res: Response) => {
+  const closed = req.body.closed as boolean;
+  const encounter = await encounterService.setCaseClosed(req.params.id as string, closed, actorOf(req), scopeOf(req));
+  return successResponse(res, encounter, closed ? 'encounter.case_closed' : 'encounter.case_reopened');
+};
+
+/** 021 research R35 — GET /appointments/visit-category (Appointments Read with its scope, resolved by the gate). */
+export const visitCategory = async (req: Request, res: Response) =>
+  successResponse(res, await visitCategoryOf(queryOf<VisitCategoryQuery>(req), actorOf(req), scopeOf(req)));
 
 export const completeEncounter = async (req: Request, res: Response) => {
   const encounter = await encounterService.completeEncounter(req.params.id as string, actorOf(req), scopeOf(req));
