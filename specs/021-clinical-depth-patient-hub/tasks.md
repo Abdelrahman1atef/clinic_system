@@ -530,22 +530,22 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T079 [P] [US7] `server/tests/dental-depth/implant-mobility-ortho.test.ts`: peri-implant conditions only on
+- [X] T079 [P] [US7] `server/tests/dental-depth/implant-mobility-ortho.test.ts`: peri-implant conditions only on
   implant teeth, severity for peri-implantitis; `PUT /teeth/:id` mobility 0–3 (refused on missing, warning 3 on
   implant) sets recorded_at/by; ortho fields; `mobility_latest` picks the newer of chart and last completed perio
   exam (via the reading source).
-- [ ] T080 [P] [US7] `server/tests/encounters/laterality.test.ts`: laterality accepted without teeth, refused with
+- [X] T080 [P] [US7] `server/tests/encounters/laterality.test.ts`: laterality accepted without teeth, refused with
   teeth (`diagnosis.laterality_with_teeth`), returned on reads.
-- [ ] T081 [P] [US7] Client tests: `SideTooth.implant.test.tsx` (bone loss by severity), `ToothPanel.021.test.tsx`
+- [X] T081 [P] [US7] Client tests: `SideTooth.implant.test.tsx` (bone loss by severity), `ToothPanel.021.test.tsx`
   (mobility with source, ortho popover), ortho layer toggle, `FindingDialog.laterality.test.tsx`.
 
 ### Implementation
 
-- [ ] T082 [US7] Perio registers a tooth-reading source (latest completed exam mobility) through
+- [X] T082 [US7] Perio registers a tooth-reading source (latest completed exam mobility) through
   `registerToothReadingSource`; dental teeth list adds `mobility_latest` [R15].
-- [ ] T083 [US7] `validateUpdateTooth` + service for mobility and ortho; laterality in `findingFields`
+- [X] T083 [US7] `validateUpdateTooth` + service for mobility and ortho; laterality in `findingFields`
   (`encounter.validator.ts:70`) and `DIAGNOSIS_FIELDS` (`encounter.constants.ts:35`).
-- [ ] T084 [US7] Drawing: implant bone loss (Advanced), mobility mark, ortho layer glyphs; `ChartSettingsDialog`
+- [X] T084 [US7] Drawing: implant bone loss (Advanced), mobility mark, ortho layer glyphs; `ChartSettingsDialog`
   layer toggles (`chart_layers`); `ToothPanel` *Set mobility*, *Orthodontics* `Popover`; `FindingDialog`
   laterality `SegmentedControl`; locale `dental.ortho.*`.
 
