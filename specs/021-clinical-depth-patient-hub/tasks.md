@@ -588,7 +588,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Foundation for Part B (in this story)
 
-- [ ] T091 [US9] Migration `perio_depth` [data-model Migration 3]: enums (`PerioExamType` "initial, re_evaluation,
+- [X] T091 [US9] Migration `perio_depth` [data-model Migration 3]: enums (`PerioExamType` "initial, re_evaluation,
   maintenance, custom", `ImplantPerioStatus`, `GingivalPhenotype`, `PerioAssessmentStatus`, `PerioDiagnosis`,
   `PerioStage`, `PerioExtent`, `PerioGrade`, `SmokingStatus` "none, under_10, ten_or_more", `DiabetesStatus`); columns
   on `perio_exams` (`exam_type_label VARCHAR(60) NULL`, "required when custom"), `perio_tooth_readings` (`ktw_b/l`

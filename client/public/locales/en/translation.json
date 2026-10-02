@@ -501,7 +501,8 @@
     "clinical_catalog": "Clinical catalogue",
     "perio_chart": "Periodontal chart",
     "follow_ups": "Follow-ups",
-    "insurance_companies": "Insurance companies"
+    "insurance_companies": "Insurance companies",
+    "microbiology": "Microbiology"
   },
   "actions": {
     "read": "Read",
@@ -514,7 +515,8 @@
     "send": "Send",
     "record_findings": "Record findings",
     "reopen": "Reopen",
-    "record_intake": "Record intake"
+    "record_intake": "Record intake",
+    "analyze": "Analyze"
   },
   "audit": {
     "title": "Audit log",

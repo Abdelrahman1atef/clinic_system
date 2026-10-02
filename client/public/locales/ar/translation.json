@@ -501,7 +501,8 @@
     "clinical_catalog": "الفهرس السريري",
     "perio_chart": "مخطط دواعم السن",
     "follow_ups": "المتابعات",
-    "insurance_companies": "شركات التأمين"
+    "insurance_companies": "شركات التأمين",
+    "microbiology": "الأحياء الدقيقة"
   },
   "actions": {
     "read": "قراءة",
@@ -514,7 +515,8 @@
     "send": "إرسال",
     "record_findings": "تسجيل النتائج",
     "reopen": "إعادة الفتح",
-    "record_intake": "تسجيل القياسات الأولية"
+    "record_intake": "تسجيل القياسات الأولية",
+    "analyze": "التحليل"
   },
   "audit": {
     "title": "سجل التدقيق",

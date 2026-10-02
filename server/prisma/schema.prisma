@@ -441,7 +441,7 @@ model Branch {
   created_at      DateTime     @default(now())
   updated_at      DateTime     @updatedAt
 
-  organization       Organization       @relation(fields: [organization_id], references: [id])
+  organization       Organization         @relation(fields: [organization_id], references: [id])
   users              User[]
   rooms              Room[]
   working_hours      WorkingHours[]
@@ -457,6 +457,8 @@ model Branch {
   documents          Document[]
   perio_exams        PerioExam[]
   visit_intakes      VisitIntake[]
+  perio_assessments  PerioAssessment[]
+  microbiology       MicrobiologySample[]
 
   @@unique([organization_id, code])
   @@map("branches")
@@ -488,29 +490,31 @@ model User {
   created_at      DateTime   @default(now())
   updated_at      DateTime   @updatedAt
 
-  organization           Organization                 @relation(fields: [organization_id], references: [id])
-  branch                 Branch                       @relation(fields: [branch_id], references: [id])
-  default_room           Room?                        @relation("UserDefaultRoom", fields: [default_room_id], references: [id])
-  appointments           Appointment[]
-  user_roles             UserRole[]
-  audit_logs             AuditLog[]
-  provider_schedules     ProviderSchedule[]
-  waitlist_entries       WaitlistEntry[]              @relation("WaitlistProvider")
-  encounters             Encounter[]                  @relation("EncounterProvider")
-  encounters_created     Encounter[]                  @relation("EncounterCreatedBy")
-  procedures             Procedure[]
-  treatment_plans        TreatmentPlan[]              @relation("TreatmentPlanProvider")
-  planned_procedures     PlannedProcedure[]           @relation("PlannedProcedureProvider")
-  documents_uploaded     Document[]                   @relation("DocumentUploadedBy")
-  documents_archived     Document[]                   @relation("DocumentArchivedBy")
-  perio_exams_examined   PerioExam[]                  @relation("PerioExamExaminer")
-  perio_exams_completed  PerioExam[]                  @relation("PerioExamCompletedBy")
-  intakes_recorded       VisitIntake[]                @relation("VisitIntakeRecordedBy")
-  intakes_updated        VisitIntake[]                @relation("VisitIntakeUpdatedBy")
-  encounters_case_closed Encounter[]                  @relation("EncounterCaseClosedBy")
-  suggestions_dismissed  FindingSuggestionDismissal[] @relation("FindingSuggestionDismissedBy")
-  coverages_recorded     PatientCoverage[]            @relation("PatientCoverageRecordedBy")
-  mobility_recorded      ToothRecord[]                @relation("ToothMobilityRecordedBy")
+  organization                Organization                 @relation(fields: [organization_id], references: [id])
+  branch                      Branch                       @relation(fields: [branch_id], references: [id])
+  default_room                Room?                        @relation("UserDefaultRoom", fields: [default_room_id], references: [id])
+  appointments                Appointment[]
+  user_roles                  UserRole[]
+  audit_logs                  AuditLog[]
+  provider_schedules          ProviderSchedule[]
+  waitlist_entries            WaitlistEntry[]              @relation("WaitlistProvider")
+  encounters                  Encounter[]                  @relation("EncounterProvider")
+  encounters_created          Encounter[]                  @relation("EncounterCreatedBy")
+  procedures                  Procedure[]
+  treatment_plans             TreatmentPlan[]              @relation("TreatmentPlanProvider")
+  planned_procedures          PlannedProcedure[]           @relation("PlannedProcedureProvider")
+  documents_uploaded          Document[]                   @relation("DocumentUploadedBy")
+  documents_archived          Document[]                   @relation("DocumentArchivedBy")
+  perio_exams_examined        PerioExam[]                  @relation("PerioExamExaminer")
+  perio_exams_completed       PerioExam[]                  @relation("PerioExamCompletedBy")
+  intakes_recorded            VisitIntake[]                @relation("VisitIntakeRecordedBy")
+  intakes_updated             VisitIntake[]                @relation("VisitIntakeUpdatedBy")
+  encounters_case_closed      Encounter[]                  @relation("EncounterCaseClosedBy")
+  suggestions_dismissed       FindingSuggestionDismissal[] @relation("FindingSuggestionDismissedBy")
+  coverages_recorded          PatientCoverage[]            @relation("PatientCoverageRecordedBy")
+  mobility_recorded           ToothRecord[]                @relation("ToothMobilityRecordedBy")
+  perio_assessments_confirmed PerioAssessment[]            @relation("PerioAssessmentConfirmedBy")
+  microbiology_recorded       MicrobiologySample[]         @relation("MicrobiologySampleRecordedBy")
 
   @@map("users")
 }
@@ -700,18 +704,20 @@ model Patient {
   updated_at                 DateTime        @updatedAt
   created_by                 String?         @db.Uuid
 
-  branch           Branch            @relation(fields: [branch_id], references: [id])
-  appointments     Appointment[]
-  waitlist_entries WaitlistEntry[]
-  encounters       Encounter[]
-  diagnoses        Diagnosis[]
-  procedures       Procedure[]
-  dental_chart     DentalChart?
-  treatment_plans  TreatmentPlan[]
-  documents        Document[]
-  perio_exams      PerioExam[]
-  visit_intakes    VisitIntake[]
-  coverages        PatientCoverage[]
+  branch            Branch               @relation(fields: [branch_id], references: [id])
+  appointments      Appointment[]
+  waitlist_entries  WaitlistEntry[]
+  encounters        Encounter[]
+  diagnoses         Diagnosis[]
+  procedures        Procedure[]
+  dental_chart      DentalChart?
+  treatment_plans   TreatmentPlan[]
+  documents         Document[]
+  perio_exams       PerioExam[]
+  visit_intakes     VisitIntake[]
+  coverages         PatientCoverage[]
+  perio_assessments PerioAssessment[]
+  microbiology      MicrobiologySample[]
 
   @@index([branch_id, status])
   @@index([phone])
@@ -1288,32 +1294,107 @@ enum PerioSiteCode {
   dl
 }
 
+/// MVP v1.16 §10 rule P14 — the kind of periodontal exam (a custom one carries a label).
+enum PerioExamType {
+  initial
+  re_evaluation
+  maintenance
+  custom
+}
+
+/// MVP v1.16 §10 rule P13 — an implant's periodontal status (implant readings only).
+enum ImplantPerioStatus {
+  healthy
+  mucositis
+  peri_implantitis
+  treated
+}
+
+/// MVP v1.16 §10 rule P12 — gingival phenotype of a tooth.
+enum GingivalPhenotype {
+  thin
+  medium
+  thick
+}
+
+/// MVP v1.16 §18 — Periodontal Assessment states.
+enum PerioAssessmentStatus {
+  suggested
+  confirmed
+}
+
+/// MVP v1.16 §10 rule P19 — 2018 classification.
+enum PerioDiagnosis {
+  health
+  gingivitis
+  periodontitis
+}
+
+enum PerioStage {
+  stage_1
+  stage_2
+  stage_3
+  stage_4
+}
+
+enum PerioExtent {
+  localized
+  generalized
+  molar_incisor
+}
+
+enum PerioGrade {
+  grade_a
+  grade_b
+  grade_c
+}
+
+/// MVP v1.16 §10 rule P19 — cigarettes a day ("10 or more" is `ten_or_more`: enum values may not start with a digit).
+enum SmokingStatus {
+  none
+  under_10
+  ten_or_more
+}
+
+enum DiabetesStatus {
+  none
+  hba1c_under_7
+  hba1c_7_or_more
+}
+
 /// Spec §10 (v1.12) Periodontal Charting — one exam of one patient on one date.
 model PerioExam {
-  id            String          @id @default(uuid()) @db.Uuid
-  branch_id     String          @db.Uuid
-  patient_id    String          @db.Uuid
-  encounter_id  String?         @db.Uuid
-  examiner_id   String          @db.Uuid
-  exam_date     DateTime        @db.Date
-  status        PerioExamStatus @default(draft)
-  notes         String?         @db.Text
-  /// Set on completion: the P6 figures at that moment.
-  summary       Json?
-  completed_at  DateTime?
-  completed_by  String?         @db.Uuid
+  id              String          @id @default(uuid()) @db.Uuid
+  branch_id       String          @db.Uuid
+  patient_id      String          @db.Uuid
+  encounter_id    String?         @db.Uuid
+  examiner_id     String          @db.Uuid
+  exam_date       DateTime        @db.Date
+  status          PerioExamStatus @default(draft)
+  /// MVP v1.16 rule P14 — hand-written CHECK: a custom exam has a label, no other type has one.
+  exam_type       PerioExamType   @default(initial)
+  exam_type_label String?         @db.VarChar(60)
+  /// MVP v1.16 rule P10 — the index sets holding at least one value (plaque, pi_gi, implant_indices, recession);
+  /// maintained by the server after every tooth save.
+  indices         String[]        @default([])
+  notes           String?         @db.Text
+  /// Set on completion: the P6 figures at that moment (v1.16: + rule P11's).
+  summary         Json?
+  completed_at    DateTime?
+  completed_by    String?         @db.Uuid
   /// True once ever completed - such an exam can never be deleted.
-  was_completed Boolean         @default(false)
-  deleted_at    DateTime?
-  created_at    DateTime        @default(now())
-  updated_at    DateTime        @updatedAt
+  was_completed   Boolean         @default(false)
+  deleted_at      DateTime?
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @updatedAt
 
-  branch    Branch              @relation(fields: [branch_id], references: [id])
-  patient   Patient             @relation(fields: [patient_id], references: [id])
-  encounter Encounter?          @relation(fields: [encounter_id], references: [id])
-  examiner  User                @relation("PerioExamExaminer", fields: [examiner_id], references: [id])
-  completer User?               @relation("PerioExamCompletedBy", fields: [completed_by], references: [id])
-  teeth     PerioToothReading[]
+  branch     Branch              @relation(fields: [branch_id], references: [id])
+  patient    Patient             @relation(fields: [patient_id], references: [id])
+  encounter  Encounter?          @relation(fields: [encounter_id], references: [id])
+  examiner   User                @relation("PerioExamExaminer", fields: [examiner_id], references: [id])
+  completer  User?               @relation("PerioExamCompletedBy", fields: [completed_by], references: [id])
+  teeth      PerioToothReading[]
+  assessment PerioAssessment?
 
   @@index([patient_id, exam_date])
   @@index([encounter_id])
@@ -1322,18 +1403,33 @@ model PerioExam {
 
 /// Spec §10 (v1.12) - one of the 32 permanent teeth of an exam.
 model PerioToothReading {
-  id            String   @id @default(uuid()) @db.Uuid
-  perio_exam_id String   @db.Uuid
-  tooth_number  Int      @db.SmallInt
-  skipped       Boolean  @default(false)
-  implant       Boolean  @default(false)
-  mobility      Int?     @db.SmallInt
-  furcation_b   Int?     @db.SmallInt
-  furcation_l   Int?     @db.SmallInt
-  furcation_m   Int?     @db.SmallInt
-  furcation_d   Int?     @db.SmallInt
-  notes         String?  @db.Text
-  updated_at    DateTime @updatedAt
+  id             String              @id @default(uuid()) @db.Uuid
+  perio_exam_id  String              @db.Uuid
+  tooth_number   Int                 @db.SmallInt
+  skipped        Boolean             @default(false)
+  implant        Boolean             @default(false)
+  mobility       Int?                @db.SmallInt
+  furcation_b    Int?                @db.SmallInt
+  furcation_l    Int?                @db.SmallInt
+  furcation_m    Int?                @db.SmallInt
+  furcation_d    Int?                @db.SmallInt
+  /// MVP v1.16 rule P13 — implant readings only (checked by the service).
+  implant_status ImplantPerioStatus?
+  /// MVP v1.16 rule P12 — the recession set: phenotype per tooth; keratinised tissue width (0-15 mm), Miller class (1-4),
+  /// CEJ visible and cervical step per side (hand-written range CHECKs).
+  phenotype      GingivalPhenotype?
+  ktw_b          Int?                @db.SmallInt
+  ktw_l          Int?                @db.SmallInt
+  miller_b       Int?                @db.SmallInt
+  miller_l       Int?                @db.SmallInt
+  cej_visible_b  Boolean?
+  cej_visible_l  Boolean?
+  step_b         Boolean?
+  step_l         Boolean?
+  /// MVP v1.16 rule P18 — layers copied from an earlier exam and not changed since.
+  copied_layers  String[]            @default([])
+  notes          String?             @db.Text
+  updated_at     DateTime            @updatedAt
 
   exam  PerioExam   @relation(fields: [perio_exam_id], references: [id], onDelete: Cascade)
   sites PerioSite[]
@@ -1351,11 +1447,82 @@ model PerioSite {
   gingival_margin  Int?          @db.SmallInt
   bleeding         Boolean       @default(false)
   suppuration      Boolean       @default(false)
+  /// MVP v1.16 rule P10 — O'Leary plaque (null = not assessed); Silness–Löe plaque index and Löe–Silness gingival
+  /// index 0-3; Mombelli modified plaque / bleeding index 0-3 on implant readings only (hand-written range CHECKs).
+  plaque           Boolean?
+  plaque_index     Int?          @db.SmallInt
+  gingival_index   Int?          @db.SmallInt
+  mpi              Int?          @db.SmallInt
+  mbi              Int?          @db.SmallInt
 
   tooth_reading PerioToothReading @relation(fields: [tooth_reading_id], references: [id], onDelete: Cascade)
 
   @@unique([tooth_reading_id, site])
   @@map("perio_sites")
+}
+
+/// MVP v1.16 §10 rule P19 — the 2018-classification assessment of a completed exam (one per exam), suggested at
+/// completion and confirmed by the clinician; §18 suggested -> confirmed -> suggested (reopen).
+model PerioAssessment {
+  id                     String                @id @default(uuid()) @db.Uuid
+  perio_exam_id          String                @unique @db.Uuid
+  patient_id             String                @db.Uuid
+  branch_id              String                @db.Uuid
+  status                 PerioAssessmentStatus @default(suggested)
+  /// {diagnosis, stage, extent, grade, recall_interval_months, reasons: [{field, rule, values}], missing: [field]}
+  suggested              Json
+  diagnosis              PerioDiagnosis?
+  stage                  PerioStage?
+  extent                 PerioExtent?
+  grade                  PerioGrade?
+  /// {field: reason} for each confirmed value that differs from the suggestion.
+  override_reasons       Json?
+  smoking                SmokingStatus?
+  diabetes               DiabetesStatus?
+  hba1c                  Decimal?              @db.Decimal(4, 1)
+  hba1c_date             DateTime?             @db.Date
+  teeth_lost_perio       Int?                  @db.SmallInt
+  bone_loss_pct          Int?                  @db.SmallInt
+  recall_interval_months Int?                  @db.SmallInt
+  next_recall_date       DateTime?             @db.Date
+  confirmed_at           DateTime?
+  confirmed_by           String?               @db.Uuid
+  created_at             DateTime              @default(now())
+  updated_at             DateTime              @updatedAt
+
+  exam      PerioExam @relation(fields: [perio_exam_id], references: [id], onDelete: Cascade)
+  patient   Patient   @relation(fields: [patient_id], references: [id])
+  branch    Branch    @relation(fields: [branch_id], references: [id])
+  confirmer User?     @relation("PerioAssessmentConfirmedBy", fields: [confirmed_by], references: [id])
+
+  @@index([branch_id, next_recall_date])
+  @@index([patient_id, created_at])
+  @@map("perio_assessments")
+}
+
+/// MVP v1.16 §10 rule P23 — a periodontal microbiology sample: semi-quantitative counts per panel organism
+/// (0 = not detected, n = 10^n). Soft-deleted.
+model MicrobiologySample {
+  id          String    @id @default(uuid()) @db.Uuid
+  patient_id  String    @db.Uuid
+  branch_id   String    @db.Uuid
+  sample_date DateTime  @db.Date
+  sites       String?   @db.VarChar(200)
+  laboratory  String?   @db.VarChar(120)
+  /// Keys ⊆ aa, pg, tf, td, pi, pm, fn, cr, en, ec, cs, total; integer values 0-9 (checked by the service).
+  counts      Json
+  notes       String?   @db.Text
+  recorded_by String    @db.Uuid
+  deleted_at  DateTime?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+
+  patient  Patient @relation(fields: [patient_id], references: [id])
+  branch   Branch  @relation(fields: [branch_id], references: [id])
+  recorder User    @relation("MicrobiologySampleRecordedBy", fields: [recorded_by], references: [id])
+
+  @@index([patient_id, sample_date])
+  @@map("microbiology_samples")
 }
 
 /// Spec §9 (v1.15) - when the blood-sugar reading was taken.
