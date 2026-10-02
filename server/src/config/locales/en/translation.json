@@ -458,6 +458,7 @@
     "parapulpal_pin_not_allowed": "A parapulpal pin goes with a filling only",
     "covered_teeth_invalid": "Choose the teeth this work covers: at least one, all in one arch, including the procedure's tooth",
     "kind_not_allowed_on_state": "This work cannot be recorded on the tooth as it is now",
+    "span_needs_implant": "An overdenture or a bar is held by implants: include at least one implant among the covered teeth",
     "missing_detail_requires_missing": "Socket or closed gap is recorded on a missing tooth only",
     "mobility_on_missing": "A missing tooth has no mobility",
     "mobility_invalid": "Mobility is 0, 1, 2 or 3",

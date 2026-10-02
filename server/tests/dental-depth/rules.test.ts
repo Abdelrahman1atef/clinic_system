@@ -2,11 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import { $Enums } from '@prisma/client';
 import {
-  CONDITION_DETAILS, COVERED_TEETH_KINDS, DENTAL_MATERIALS, DETAILS_BY_CONDITION, ICDAS_CODES, IMPLANT_ONLY_KINDS, KINDS_ON_IMPLANT, KINDS_ON_MISSING,
-  KINDS_ON_RETAINED_ROOT, LESION_TYPES, MATERIALS_BY_KIND, MISSING_DETAILS, ORTHO_APPLIANCES, ORTHO_DRIFTS, ORTHO_VERTICALS, RADIOGRAPHIC_DEPTHS,
-  REMOVABLE_KINDS, WARNED_ON_MISSING, conditionFailures, conditionWarnings, depthStep, detailsFor, materialsFor, normaliseSurfaceDetails,
-  pruneSurfaceDetails, rowToothOf, toothFailures, toothWarnings, workFailures, workWarnings,
-  type ConditionDetailInput, type RuleFailure, type SurfaceDetail, type WorkInput,
+  CONDITION_DETAILS, COVERED_TEETH_KINDS, DENTAL_MATERIALS, DETAILS_BY_CONDITION, ICDAS_CODES, IMPLANT_ONLY_KINDS, IMPLANT_RETAINED_KINDS, KINDS_ON_IMPLANT,
+  KINDS_ON_MISSING, KINDS_ON_RETAINED_ROOT, LESION_TYPES, MATERIALS_BY_KIND, MISSING_DETAILS, ORTHO_APPLIANCES, ORTHO_DRIFTS, ORTHO_VERTICALS,
+  RADIOGRAPHIC_DEPTHS, REMOVABLE_KINDS, WARNED_ON_MISSING, conditionFailures, conditionWarnings, depthStep, detailsFor, kindOfferedOn, materialsFor,
+  normaliseCoveredTeeth, normaliseSurfaceDetails, pruneSurfaceDetails, rowToothOf, toothFailures, toothWarnings, workFailures, workWarnings,
+  type ConditionDetailInput, type RuleFailure, type SurfaceDetail, type ToothState, type WorkInput,
 } from '../../src/shared/dental-rules';
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/dental-rules-reference.json'), 'utf8')) as {
@@ -23,12 +23,15 @@ const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/den
   implant_only_kinds: string[];
   removable_kinds: string[];
   covered_teeth_kinds: string[];
+  implant_retained_kinds: string[];
   condition_cases: { name: string; tooth: { tooth_number: number; status: string }; input: ConditionDetailInput; failures: RuleFailure[] }[];
   normalise_cases: { input: unknown; output: unknown }[];
   prune_cases: { input: unknown; surfaces: string[]; output: unknown }[];
   depth_steps: { entry: SurfaceDetail | null; step: number }[];
-  work_cases: { name: string; tooth: { status: string; open_conditions?: string[] }; input: WorkInput; failures: RuleFailure[] }[];
+  work_cases: { name: string; tooth: ToothState; input: WorkInput; covered?: ToothState[]; failures: RuleFailure[] }[];
+  offered_cases: { kind: string; tooth: ToothState; offered: boolean }[];
   row_tooth_cases: { kind: string; tooth_number: number; covered_teeth: number[]; row: number }[];
+  covered_normalise_cases: { input: number[]; output: number[] }[];
   tooth_cases: { input: { status: string; mobility?: number; missing_detail?: string }; failures: RuleFailure[]; warnings: string[] }[];
   condition_warning_cases: { condition: string; tooth: { status: string; work_kinds?: string[] }; warnings: string[] }[];
   work_warning_cases: { kind: string; tooth: { status: string }; covered_statuses: string[]; warnings: string[] }[];
@@ -64,6 +67,7 @@ describe('shared/dental-rules', () => {
     expect([...IMPLANT_ONLY_KINDS]).toEqual(fixture.implant_only_kinds);
     expect([...REMOVABLE_KINDS]).toEqual(fixture.removable_kinds);
     expect([...COVERED_TEETH_KINDS]).toEqual(fixture.covered_teeth_kinds);
+    expect([...IMPLANT_RETAINED_KINDS]).toEqual(fixture.implant_retained_kinds);
     // Every detail value belongs to exactly one condition type's list.
     expect(Object.values(DETAILS_BY_CONDITION).flat().sort()).toEqual([...CONDITION_DETAILS].sort());
   });
@@ -96,11 +100,16 @@ describe('shared/dental-rules', () => {
   });
 
   it.each(fixture.work_cases.map((c) => [c.name, c] as const))('work: %s', (_name, c) => {
-    expect(workFailures(c.input, c.tooth)).toEqual(c.failures);
+    expect(workFailures(c.input, c.tooth, c.covered)).toEqual(c.failures);
   });
 
-  it('places spanning work on the lowest covered tooth', () => {
+  it('offers spanning kinds by the span rule and the others by table A.3', () => {
+    for (const c of fixture.offered_cases) expect({ ...c, offered: kindOfferedOn(c.kind, c.tooth) }).toEqual(c);
+  });
+
+  it('places spanning work on the lowest covered tooth and stores covered teeth once, ascending', () => {
     for (const c of fixture.row_tooth_cases) expect(rowToothOf(c.kind, c.tooth_number, c.covered_teeth)).toBe(c.row);
+    for (const c of fixture.covered_normalise_cases) expect(normaliseCoveredTeeth(c.input)).toEqual(c.output);
   });
 
   it('checks the tooth-record fields and warns on mobility 3 of an implant', () => {

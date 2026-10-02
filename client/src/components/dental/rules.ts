@@ -214,9 +214,10 @@ export const KINDS_ON_IMPLANT = [
 export const KINDS_ON_MISSING = ['bridge_pontic', 'removable_partial_denture', 'removable_full_denture', 'implant', 'other'] as const;
 /**
  * Rule 19 names "a filling or root canal on a missing tooth" a contradiction that saves with a warning; it is not one
- * of rule 15's refusals (quickstart walk 6), so a missing tooth accepts these too and the save warns.
+ * of rule 15's refusals (quickstart walk 6), so a missing tooth accepts these too and the save warns. An extraction
+ * recorded after the chart already shows the tooth missing (010 rule 8) is the same kind of contradiction.
  */
-export const WARNED_ON_MISSING = ['filling', 'root_canal'] as const;
+export const WARNED_ON_MISSING = ['filling', 'root_canal', 'extraction'] as const;
 /** Work a tooth with an open `retained_root` condition accepts. */
 export const KINDS_ON_RETAINED_ROOT = ['extraction', 'post_core', 'other'] as const;
 /** Work that belongs on an implant only. */
@@ -225,6 +226,8 @@ export const IMPLANT_ONLY_KINDS = ['healing_abutment', 'locator_attachment', 'ba
 export const REMOVABLE_KINDS = ['removable_partial_denture', 'removable_full_denture', 'locator_overdenture', 'bar_overdenture'] as const;
 /** Work that spans several teeth of one arch (`covered_teeth`): the removable kinds and the bar. */
 export const COVERED_TEETH_KINDS = [...REMOVABLE_KINDS, 'bar_attachment'] as const;
+/** Spanning work held by implants: an implant must be among its covered teeth. */
+export const IMPLANT_RETAINED_KINDS = ['locator_overdenture', 'bar_overdenture', 'bar_attachment'] as const;
 /** Work that puts a crown on the tooth (crown-margin leakage needs one). */
 export const CROWN_KINDS = ['crown', 'bridge_abutment'] as const;
 
@@ -242,6 +245,26 @@ export const kindAllowedOn = (kind: string, tooth: ToothState): boolean => {
   return !has(IMPLANT_ONLY_KINDS, kind);
 };
 
+/**
+ * Rule 15 for spanning work (021 US6): a span crosses gaps, so a missing covered tooth always takes it; any other
+ * covered tooth is checked as table A.3 checks one tooth (a bar rests on implants only, a denture not on an implant
+ * or a retained root, an overdenture on implants or natural teeth).
+ */
+export const kindAllowedInSpan = (kind: string, tooth: ToothState): boolean => tooth.status === 'missing' || kindAllowedOn(kind, tooth);
+
+/** The kinds a form offers for a tooth in this state: spanning kinds by the span rule, the others by table A.3. */
+export const kindOfferedOn = (kind: string, tooth: ToothState): boolean =>
+  has(COVERED_TEETH_KINDS, kind) ? kindAllowedInSpan(kind, tooth) : kindAllowedOn(kind, tooth);
+
+/** Rule 15 over the covered teeth of spanning work: each takes the kind, and implant-retained work has an implant. */
+export const spanFailures = (kind: string, covered: readonly ToothState[]): RuleFailure[] => {
+  if (!has(COVERED_TEETH_KINDS, kind)) return [];
+  const failures: RuleFailure[] = [];
+  if (covered.some((tooth) => !kindAllowedInSpan(kind, tooth))) failures.push({ field: 'dental.covered_teeth', key: 'dental.kind_not_allowed_on_state' });
+  if (has(IMPLANT_RETAINED_KINDS, kind) && !covered.some((tooth) => tooth.status === 'implant')) failures.push({ field: 'dental.covered_teeth', key: 'dental.span_needs_implant' });
+  return failures;
+};
+
 /** `covered_teeth`: required for the spanning kinds (≥ 1 tooth, one arch, including the procedure's tooth), refused for others. */
 export const coveredTeethValid = (kind: string, covered: readonly number[], toothNumber: number): boolean => {
   if (!has(COVERED_TEETH_KINDS, kind)) return covered.length === 0;
@@ -254,6 +277,9 @@ export const coveredTeethValid = (kind: string, covered: readonly number[], toot
 export const rowToothOf = (kind: string, toothNumber: number, covered: readonly number[]): number =>
   has(COVERED_TEETH_KINDS, kind) && covered.length > 0 ? Math.min(...covered) : toothNumber;
 
+/** The stored form of covered teeth: each number once, ascending. */
+export const normaliseCoveredTeeth = (covered: readonly number[]): number[] => [...new Set(covered)].sort((a, b) => a - b);
+
 export interface WorkInput {
   kind: string;
   tooth_number: number;
@@ -262,8 +288,12 @@ export interface WorkInput {
   covered_teeth?: readonly number[] | null;
 }
 
-/** Rule 15 (tables A.2–A.3): every field of the work recorded on a tooth that does not fit its kind or the tooth. */
-export const workFailures = (input: WorkInput, tooth: ToothState): RuleFailure[] => {
+/**
+ * Rule 15 (tables A.2–A.3): every field of the work recorded on a tooth that does not fit its kind or the tooth.
+ * Spanning work is checked over the states of its covered teeth (`covered`, in any order; the procedure's tooth
+ * alone when not given) once their numbers are valid.
+ */
+export const workFailures = (input: WorkInput, tooth: ToothState, covered?: readonly ToothState[]): RuleFailure[] => {
   const failures: RuleFailure[] = [];
   const { kind } = input;
   if (input.material_code != null && !has(materialsFor(kind), input.material_code)) {
@@ -271,7 +301,8 @@ export const workFailures = (input: WorkInput, tooth: ToothState): RuleFailure[]
   }
   if (input.parapulpal_pin === true && !has(PARAPULPAL_PIN_KINDS, kind)) failures.push({ field: 'dental.parapulpal_pin', key: 'dental.parapulpal_pin_not_allowed' });
   if (!coveredTeethValid(kind, input.covered_teeth ?? [], input.tooth_number)) failures.push({ field: 'dental.covered_teeth', key: 'dental.covered_teeth_invalid' });
-  if (!kindAllowedOn(kind, tooth)) failures.push({ field: 'dental.kind', key: 'dental.kind_not_allowed_on_state' });
+  else if (has(COVERED_TEETH_KINDS, kind)) failures.push(...spanFailures(kind, covered ?? [tooth]));
+  if (!has(COVERED_TEETH_KINDS, kind) && !kindAllowedOn(kind, tooth)) failures.push({ field: 'dental.kind', key: 'dental.kind_not_allowed_on_state' });
   return failures;
 };
 
