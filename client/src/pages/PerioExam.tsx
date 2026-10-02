@@ -9,6 +9,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { PerioEntryGrid } from '../components/perio/PerioEntryGrid';
+import { PerioOcclusalOverview } from '../components/perio/PerioOcclusalOverview';
 import { PerioGraph } from '../components/perio/PerioGraph';
 import { summarize } from '../components/perio/metrics';
 import { PerioSummary } from '../components/perio/PerioSummary';
@@ -16,7 +17,11 @@ import { ToothHistoryDrawer } from '../components/patients/ToothHistoryDrawer';
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { useStripPatient } from '../components/patients/stripPatient';
 import { backLink, withFrom } from '../components/patients/backLink';
-import { Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select, Skeleton, Textarea, useToast } from '../components/ui';
+import {
+  Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Textarea, useToast,
+} from '../components/ui';
+
+type GridView = 'grid' | 'overview';
 
 type Confirm = 'complete' | 'reopen' | 'delete' | null;
 
@@ -31,6 +36,8 @@ export default function PerioExam() {
   const { can } = usePermissions();
   const { show } = useToast();
   const [labelMode] = useToothLabelMode();
+  // 021 US10 (FR-068, R20): a quick recall view alongside the entry grid.
+  const [gridView, setGridView] = useState<GridView>('grid');
   const form = useFieldErrors();
 
   const [exam, setExam] = useState<perioApi.PerioExamDetail | null>(null);
@@ -299,19 +306,37 @@ export default function PerioExam() {
         exam.notes && <Alert variant="info">{exam.notes}</Alert>
       )}
 
-      <Card title={t('perio.grid.label')}>
-        <PerioEntryGrid
-          key={`${exam.id}-${exam.status}`}
-          exam={exam}
-          previous={previous}
-          readOnly={!isDraft || !canWrite}
-          labelMode={labelMode}
-          onSaveTooth={saveTooth}
-          onToothHistory={can('dental_chart', 'read') ? setHistoryTooth : undefined}
-          onCopyLayers={isDraft && canWrite ? copyLayers : undefined}
-          onUndoCopy={isDraft && canWrite ? undoCopy : undefined}
-        />
-        {previous && <p className="mt-ds-2 text-sm text-text-faint">{t('perio.exam.previous_note')}</p>}
+      <Card
+        title={t('perio.grid.label')}
+        actions={
+          <SegmentedControl<GridView>
+            name="perio-grid-view"
+            aria-label={t('perio.overview.title')}
+            options={[
+              { value: 'grid', label: t('perio.grid.label') },
+              { value: 'overview', label: t('perio.overview.title') },
+            ]}
+            value={gridView}
+            onChange={(value) => value && setGridView(value)}
+          />
+        }
+      >
+        {gridView === 'overview' ? (
+          <PerioOcclusalOverview exam={exam} labelMode={labelMode} />
+        ) : (
+          <PerioEntryGrid
+            key={`${exam.id}-${exam.status}`}
+            exam={exam}
+            previous={previous}
+            readOnly={!isDraft || !canWrite}
+            labelMode={labelMode}
+            onSaveTooth={saveTooth}
+            onToothHistory={can('dental_chart', 'read') ? setHistoryTooth : undefined}
+            onCopyLayers={isDraft && canWrite ? copyLayers : undefined}
+            onUndoCopy={isDraft && canWrite ? undoCopy : undefined}
+          />
+        )}
+        {gridView === 'grid' && previous && <p className="mt-ds-2 text-sm text-text-faint">{t('perio.exam.previous_note')}</p>}
       </Card>
 
       <ToothHistoryDrawer open={historyTooth !== null} patientId={exam.patient_id} toothNumber={historyTooth} onClose={() => setHistoryTooth(null)} />
