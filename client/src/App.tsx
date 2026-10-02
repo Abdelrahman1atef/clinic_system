@@ -34,6 +34,8 @@ const PerioExam = lazy(() => import('./pages/PerioExam'));
 const PerioCompare = lazy(() => import('./pages/PerioCompare'));
 // 020: the follow-up list is a front-desk page most roles never open.
 const FollowUps = lazy(() => import('./pages/FollowUps'));
+// 021 US19: an administration list, opened now and then.
+const AdminInsuranceCompanies = lazy(() => import('./pages/AdminInsuranceCompanies'));
 
 const LazyPage = ({ children }: { children: ReactNode }) => (
   <Suspense
@@ -91,6 +93,7 @@ export function AppRoutes() {
         <Route path="admin/roles" element={<RequirePermission permission="roles:read"><AdminRoles /></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><AdminOrg /></RequirePermission>} />
         <Route path="admin/clinical-catalog" element={<RequirePermission permission="clinical_catalog:read"><AdminClinicalCatalog /></RequirePermission>} />
+        <Route path="admin/insurance-companies" element={<RequirePermission permission="insurance_companies:write"><LazyPage><AdminInsuranceCompanies /></LazyPage></RequirePermission>} />
         <Route path="admin/audit-logs" element={<RequirePermission permission="audit_logs:read"><AdminAuditLog /></RequirePermission>} />
         <Route path="admin/branch" element={<RequirePermission permission="branches:read"><AdminBranchSettings /></RequirePermission>} />
         {/* Developer-only component gallery (not linked from navigation). */}

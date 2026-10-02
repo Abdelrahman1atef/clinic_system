@@ -21,6 +21,7 @@ import { DocumentsRefreshContext } from '../components/documents/documents-refre
 import { ExaminerDialog } from '../components/perio/ExaminerDialog';
 import { useStartPerioExam } from '../components/perio/useStartPerioExam';
 import { PatientHubHeader, type HubAction, type TodaysVisit } from '../components/patients/hub/PatientHubHeader';
+import { CoverageDialog } from '../components/patients/CoverageDialog';
 import { OverviewTab } from '../components/patients/hub/OverviewTab';
 import { VisitsTab } from '../components/patients/hub/VisitsTab';
 import { AppointmentsTab } from '../components/patients/hub/AppointmentsTab';
@@ -71,6 +72,21 @@ export default function PatientHub() {
 
   const allowed = useMemo(() => hubTabsFor(can), [can]);
   const tab = resolveHubTab(searchParams.get('tab') ?? hubTabFromHash(location.hash), allowed);
+  // 021 US19: the coverage dialog — from the file-type chip, or `?coverage=1` (a bell alert links here).
+  const coverageOpen = searchParams.get('coverage') === '1';
+  const setCoverageOpen = useCallback(
+    (next: boolean) =>
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (next) params.set('coverage', '1');
+          else params.delete('coverage');
+          return params;
+        },
+        { replace: true }
+      ),
+    [setSearchParams]
+  );
 
   // Older links carried a `#section` anchor (014's profile): map it once to the tab's address.
   useEffect(() => {
@@ -227,6 +243,7 @@ export default function PatientHub() {
             }}
             onOpenAppointment={openAppointment}
             onOpenPerio={() => selectTab('perio')}
+            onOpenCoverage={() => setCoverageOpen(true)}
           />
           <Tabs id={TABS_ID} label={t('hub.tabs.label')} items={allowed.map((key) => ({ id: key, label: t(`hub.tabs.${key}`) }))} value={tab} onChange={selectTab} />
         </div>
@@ -302,6 +319,13 @@ export default function PatientHub() {
         />
 
         <PlanFormDialog open={planDialogOpen} patientId={patient.id} onClose={() => setPlanDialogOpen(false)} onSaved={() => setPlanDialogOpen(false)} />
+
+        <CoverageDialog
+          open={coverageOpen}
+          patient={{ id: patient.id, name: [patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(' ') }}
+          onClose={() => setCoverageOpen(false)}
+          onSaved={() => void loadSummary()}
+        />
 
         <ExaminerDialog
           open={perioExam.examinerOpen}

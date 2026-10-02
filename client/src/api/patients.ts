@@ -1,6 +1,7 @@
 import api from './client';
 import type { ToothConditionType } from './dental';
 import type { Intake } from './intake';
+import type { Coverage } from './coverage';
 import type { PerioSummaryFigures } from './perio';
 
 export interface Appointment {
@@ -251,6 +252,8 @@ export interface PatientSummary {
   active_plans?: SummaryPlan[] | null;
   recent_documents?: SummaryDocument[] | null;
   intake?: Intake | null;
+  /** 021 US19: the current coverage (the header's file-type chip); `null` = cash. */
+  coverage?: Coverage | null;
 }
 
 // ---- 021 tooth history (MVP v1.16 §7 rule 10) ------------------------------------------------------------

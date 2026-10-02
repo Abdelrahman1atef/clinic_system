@@ -59,11 +59,16 @@ export default function AlertsBell() {
   const formatDate = (date: string) =>
     new Date(`${date}T00:00:00Z`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB', { timeZone: 'UTC', dateStyle: 'medium' });
 
+  // A parameter with an Arabic twin (`name` / `name_ar`, `company` / `company_ar`) reads in Arabic when there is one.
   const textOf = (item: AlertItem) => {
-    const { params } = item;
-    const name = (arabic && typeof params.name_ar === 'string' && params.name_ar) || params.name;
-    const date = typeof params.date === 'string' ? formatDate(params.date) : params.date;
-    return t(item.title_key, { ...params, name, date });
+    const params: Record<string, string | number | null> = { ...item.params };
+    if (arabic) {
+      for (const [key, value] of Object.entries(item.params)) {
+        if (key.endsWith('_ar') && typeof value === 'string' && value) params[key.slice(0, -3)] = value;
+      }
+    }
+    if (typeof params.date === 'string') params.date = formatDate(params.date);
+    return t(item.title_key, params);
   };
 
   const count = alerts?.count ?? 0;

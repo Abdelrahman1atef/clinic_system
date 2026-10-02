@@ -422,7 +422,8 @@
     "visits": "الزيارات",
     "treatment_plans": "خطط العلاج",
     "clinical_catalog": "الفهرس السريري",
-    "follow_ups": "المتابعات"
+    "follow_ups": "المتابعات",
+    "insurance_companies": "شركات التأمين"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -503,7 +504,9 @@
       "user": "المستخدم",
       "role": "الدور",
       "patient": "المريض",
-      "visit_intake": "القياسات الأولية للزيارة"
+      "visit_intake": "القياسات الأولية للزيارة",
+      "insurance_company": "شركة التأمين",
+      "patient_coverage": "تغطية المريض"
     },
     "description": "الوصف",
     "entity_history": "السجل",
@@ -1880,11 +1883,77 @@
       "info": "معلومة",
       "warning": "تنبيه",
       "danger": "عاجل"
-    }
+    },
+    "coverage_expired": "انتهت بطاقة تأمين {{name}} ({{company}}) في {{date}}",
+    "coverage_expiring": "تنتهي بطاقة تأمين {{name}} ({{company}}) في {{date}}"
   },
   "previsit": {},
-  "coverage": {},
-  "insuranceCompanies": {},
+  "coverage": {
+    "title": "نوع الملف والتأمين",
+    "current": "التغطية الحالية",
+    "choose_company": "اختر شركة",
+    "no_companies": "لا توجد شركات تأمين بعد — يضيفها المسؤول من صفحة شركات التأمين.",
+    "company_inactive_hint": "لم تعد {{name}} متاحة — اختر شركة أخرى.",
+    "company_deactivated": "موقوفة",
+    "saved": "تم حفظ التغطية",
+    "expired_alert": "انتهت صلاحية بطاقة التأمين في {{date}}. اطلب البطاقة الجديدة وحدّث التغطية.",
+    "expiring_alert": "تنتهي صلاحية بطاقة التأمين في {{date}}.",
+    "file_type": {
+      "cash": "نقدي",
+      "discount": "خصم",
+      "insurance": "تأمين"
+    },
+    "fields": {
+      "file_type": "نوع الملف",
+      "discount_pct": "نسبة الخصم (%)",
+      "insurance_company_id": "شركة التأمين",
+      "insurance_class": "الفئة",
+      "policy_number": "رقم الوثيقة",
+      "policy_name": "اسم الوثيقة",
+      "member_number": "رقم العضوية",
+      "card_expiry": "تاريخ انتهاء البطاقة",
+      "copay_pct": "نسبة التحمّل (%)",
+      "medication_copay_pct": "نسبة التحمّل للأدوية (%)"
+    },
+    "status": {
+      "valid": "سارية",
+      "expiring": "تنتهي قريبًا",
+      "expired": "منتهية"
+    },
+    "chip": {
+      "label": "نوع الملف: {{value}}",
+      "discount": "خصم {{pct}}%",
+      "insurance": "تأمين · {{company}}",
+      "expired": "انتهت البطاقة في {{date}}",
+      "expiring": "تنتهي البطاقة في {{date}}"
+    },
+    "history": {
+      "title": "سجل التغطية",
+      "empty": "لا توجد تغطية مسجلة — الملف نقدي.",
+      "company": "الشركة",
+      "period": "الفترة",
+      "recorded_by": "سجّلها",
+      "current": "الحالية",
+      "since": "منذ {{date}}"
+    },
+    "errors": {
+      "number": "أدخل رقمًا بين 0 و100"
+    }
+  },
+  "insuranceCompanies": {
+    "title": "شركات التأمين",
+    "total": "الشركات: {{count}} · النشطة: {{active}}",
+    "add": "إضافة شركة",
+    "edit": "تعديل الشركة",
+    "name_en": "الاسم (بالإنجليزية)",
+    "name_ar": "الاسم (بالعربية)",
+    "active": "نشطة",
+    "inactive": "موقوفة",
+    "active_for": "نشطة: {{name}}",
+    "empty": "لا توجد شركات تأمين بعد",
+    "saved": "تم حفظ شركة التأمين",
+    "hint": "تُختار الشركات في تغطية المريض. الشركة الموقوفة لا تُعرض للتغطيات الجديدة، ويحتفظ بها المرضى المسجّلون عليها."
+  },
   "visitCategory": {},
   "search": {},
   "countries": {},

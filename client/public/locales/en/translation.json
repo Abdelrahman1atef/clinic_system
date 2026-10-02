@@ -422,7 +422,8 @@
     "visits": "Visits",
     "treatment_plans": "Treatment plans",
     "clinical_catalog": "Clinical catalogue",
-    "follow_ups": "Follow-ups"
+    "follow_ups": "Follow-ups",
+    "insurance_companies": "Insurance companies"
   },
   "gallery": {
     "title": "Component gallery",
@@ -503,7 +504,9 @@
       "user": "User",
       "role": "Role",
       "patient": "Patient",
-      "visit_intake": "Visit intake"
+      "visit_intake": "Visit intake",
+      "insurance_company": "Insurance company",
+      "patient_coverage": "Patient coverage"
     },
     "description": "Description",
     "entity_history": "History",
@@ -1880,11 +1883,77 @@
       "info": "Information",
       "warning": "Warning",
       "danger": "Urgent"
-    }
+    },
+    "coverage_expired": "{{name}}'s insurance card ({{company}}) expired on {{date}}",
+    "coverage_expiring": "{{name}}'s insurance card ({{company}}) expires on {{date}}"
   },
   "previsit": {},
-  "coverage": {},
-  "insuranceCompanies": {},
+  "coverage": {
+    "title": "File type and insurance",
+    "current": "Current coverage",
+    "choose_company": "Choose a company",
+    "no_companies": "No insurance companies yet — an administrator adds them under Insurance companies.",
+    "company_inactive_hint": "{{name}} is no longer offered — choose another company.",
+    "company_deactivated": "Deactivated",
+    "saved": "Coverage saved",
+    "expired_alert": "The insurance card expired on {{date}}. Ask for the new card and update the coverage.",
+    "expiring_alert": "The insurance card expires on {{date}}.",
+    "file_type": {
+      "cash": "Cash",
+      "discount": "Discount",
+      "insurance": "Insurance"
+    },
+    "fields": {
+      "file_type": "File type",
+      "discount_pct": "Discount (%)",
+      "insurance_company_id": "Insurance company",
+      "insurance_class": "Class",
+      "policy_number": "Policy number",
+      "policy_name": "Policy name",
+      "member_number": "Member number",
+      "card_expiry": "Card expiry",
+      "copay_pct": "Co-pay (%)",
+      "medication_copay_pct": "Medication co-pay (%)"
+    },
+    "status": {
+      "valid": "Valid",
+      "expiring": "Expires soon",
+      "expired": "Expired"
+    },
+    "chip": {
+      "label": "File type: {{value}}",
+      "discount": "Discount {{pct}}%",
+      "insurance": "Insurance · {{company}}",
+      "expired": "card expired on {{date}}",
+      "expiring": "card expires on {{date}}"
+    },
+    "history": {
+      "title": "Coverage history",
+      "empty": "No coverage recorded — the file is cash.",
+      "company": "Company",
+      "period": "Period",
+      "recorded_by": "Recorded by",
+      "current": "Current",
+      "since": "Since {{date}}"
+    },
+    "errors": {
+      "number": "Enter a number between 0 and 100"
+    }
+  },
+  "insuranceCompanies": {
+    "title": "Insurance companies",
+    "total": "Companies: {{count}} · active: {{active}}",
+    "add": "Add company",
+    "edit": "Edit company",
+    "name_en": "Name (English)",
+    "name_ar": "Name (Arabic)",
+    "active": "Active",
+    "inactive": "Deactivated",
+    "active_for": "Active: {{name}}",
+    "empty": "No insurance companies yet",
+    "saved": "Insurance company saved",
+    "hint": "Companies are chosen on a patient's coverage. A deactivated company is no longer offered for new coverages; the patients who have it keep it."
+  },
   "visitCategory": {},
   "search": {},
   "countries": {},

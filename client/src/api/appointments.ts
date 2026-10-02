@@ -1,4 +1,5 @@
 import api from './client';
+import type { CoverageBrief } from './coverage';
 
 export type AppointmentStatus = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 export type AppointmentType = 'new' | 'follow_up' | 'emergency' | 'consultation';
@@ -210,6 +211,8 @@ export interface TodayCard {
   encounter: { id: string; status: 'in_progress' | 'completed'; start_time: string; follow_up_needed: boolean; follow_up_date: string | null } | null;
   /** Feature 020: the appointment carries an intake. */
   has_intake: boolean;
+  /** 021 US19: the patient's file type, company and card status on the board's day (`null` = cash). */
+  coverage?: CoverageBrief | null;
 }
 
 export interface TodayData {

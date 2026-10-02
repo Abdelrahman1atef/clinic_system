@@ -1,11 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CalendarClock, MoreHorizontal, Pill, ShieldAlert, Stethoscope, UserX } from 'lucide-react';
+import { AlertTriangle, CalendarClock, MoreHorizontal, Pill, ShieldAlert, Stethoscope, UserX, Wallet } from 'lucide-react';
 import type * as patientsApi from '../../../api/patients';
 import { useFormatTime } from '../../../utils/time';
 import { ageParts, localToday } from '../../../utils/date';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { Alert, Avatar, Badge, Button, Chip, FileTrigger, Popover, cn } from '../../ui';
+import { STATUS_CHIP, expiryNote, fileTypeLabel } from '../coverage';
 
 /** One quick action of the header (FR-009) — a button, or a file picker for *Upload document*. */
 export interface HubAction {
@@ -34,6 +35,8 @@ export interface PatientHubHeaderProps {
   onDismissError?: () => void;
   onOpenAppointment: (appointmentId: string) => void;
   onOpenPerio: () => void;
+  /** 021 US19: the file-type chip opens the coverage dialog. */
+  onOpenCoverage?: () => void;
 }
 
 const patientName = (p: Pick<patientsApi.Patient, 'first_name' | 'middle_name' | 'last_name'>) => [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(' ');
@@ -126,7 +129,7 @@ function ActionList({ actions, layout, onDone }: { actions: HubAction[]; layout:
  * next appointment and the periodontal status, and the quick actions (a *More* menu on narrow screens). The balance
  * has its place here once billing (022) exists; nothing of billing is shown before (FR-010).
  */
-export function PatientHubHeader({ summary, actions, todays, error, onDismissError, onOpenAppointment, onOpenPerio }: PatientHubHeaderProps) {
+export function PatientHubHeader({ summary, actions, todays, error, onDismissError, onOpenAppointment, onOpenPerio, onOpenCoverage }: PatientHubHeaderProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const wide = useMediaQuery('(min-width: 768px)');
@@ -157,13 +160,27 @@ export function PatientHubHeader({ summary, actions, todays, error, onDismissErr
   const assessment = perio?.assessment ?? null;
   const recallPast = !!assessment?.next_recall_date && assessment.next_recall_date < localToday();
 
+  // 021 US19 (FR-121): the file type — Cash without a coverage — with the card's status; an expired card is red.
+  const coverage =
+    summary.coverage === undefined
+      ? undefined
+      : summary.coverage && {
+          file_type: summary.coverage.file_type,
+          discount_pct: summary.coverage.discount_pct,
+          company: summary.coverage.insurance_company,
+          card_expiry: summary.coverage.card_expiry,
+          status: summary.coverage.status,
+        };
+  const fileType = coverage !== undefined ? fileTypeLabel(coverage, t, arabic) : '';
+  const cardNote = coverage ? expiryNote(coverage, t, arabic) : null;
+
   const meta = [
     { key: 'number', value: <span className="tabular-nums" dir="ltr">{patient.patient_number}</span> },
     ...(age ? [{ key: 'age', value: <span title={[fullAge, t('hub.header.born', { date: dob })].join(' · ')}>{t('patient_profile.age_years', { count: age.years })}</span> }] : []),
     ...(patient.gender ? [{ key: 'gender', value: <span>{t(`add_patient.${patient.gender}`)}</span> }] : []),
     { key: 'phone', value: <span className="tabular-nums" dir="ltr">{patient.phone}</span> },
     ...(patient.national_id ? [{ key: 'national_id', value: <span>{t('hub.header.national_id', { value: patient.national_id })}</span> }] : []),
-    // Part F (021 US18/US19) adds the nationality and the file type here.
+    // Part F (021 US18) adds the nationality here; the file type (US19) is the chip below.
   ];
 
   return (
@@ -196,6 +213,20 @@ export function PatientHubHeader({ summary, actions, todays, error, onDismissErr
               <AlertChip key={alert.key} label={alert.label} items={alert.items} icon={alert.icon} />
             ))}
             {patient.no_show_flag && <AlertChip label={t('hub.header.no_show')} items={[]} detail={t('patient_profile.no_show_warning')} icon={<UserX />} />}
+            {coverage !== undefined && (
+              <Chip
+                aria-label={[t('coverage.chip.label', { value: fileType }), cardNote].filter(Boolean).join(' — ')}
+                data-status={coverage?.status ?? 'valid'}
+                className={cn('max-w-[320px]', coverage && STATUS_CHIP[coverage.status])}
+                onClick={onOpenCoverage}
+              >
+                <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {fileType}
+                  {cardNote && <span className="font-semibold"> · {cardNote}</span>}
+                </span>
+              </Chip>
+            )}
             {next && (
               <Chip aria-label={t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })} onClick={() => onOpenAppointment(next.id)}>
                 <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />

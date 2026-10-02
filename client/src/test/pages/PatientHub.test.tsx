@@ -687,7 +687,7 @@ describe('<PatientHub>', () => {
       vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ coverage: null }));
       vi.mocked(coverageApi.save).mockResolvedValue(coverageRow({ file_type: 'discount', discount_pct: 10 }));
       renderHub();
-      await user.click(await header().findByRole('button', { name: 'File type: Cash' }));
+      await user.click(await (await findHeader()).findByRole('button', { name: 'File type: Cash' }));
       const dialog = await screen.findByRole('dialog', { name: 'File type and insurance' });
       expect(coverageApi.history).toHaveBeenCalledWith('p1');
       await user.click(await within(dialog).findByRole('radio', { name: 'Discount' }));

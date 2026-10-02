@@ -33,13 +33,17 @@ const insured = (over: Partial<coverageApi.Coverage> = {}) =>
 
 const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB');
 
-const renderDialog = (over: Partial<CoverageDialogProps> = {}, user: typeof adminUser = receptionistUser) => {
+/** The front desk as shipped (MVP §20): Patients Update records the coverage; every role reads the companies. */
+const desk = { ...receptionistUser, permissions: [...receptionistUser.permissions, 'patients:update', 'insurance_companies:read'] };
+desk.scopes = Object.fromEntries(desk.permissions.map((p) => [p, 'all']));
+
+const renderDialog = (over: Partial<CoverageDialogProps> = {}, user: typeof adminUser = desk) => {
   const props: CoverageDialogProps = { open: true, onClose: vi.fn(), patient: { id: 'p1', name: 'Sara Ali' }, onSaved: vi.fn(), ...over };
   renderPage(<CoverageDialog {...props} />, { user });
   return props;
 };
 
-const findDialog = async () => within(await screen.findByRole('dialog', { name: 'File type and insurance' }));
+const findDialog = () => screen.findByRole('dialog', { name: 'File type and insurance' });
 
 /** 021 US19 (FR-118–FR-121, contracts/ui.md §11 *Coverage*): the patient's file type, insurance details and history. */
 describe('<CoverageDialog>', () => {

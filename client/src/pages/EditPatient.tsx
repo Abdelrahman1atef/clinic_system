@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { UserPen } from 'lucide-react';
+import { UserPen, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import { Alert, Button, Card, EmptyState, PageHeader, Skeleton, useToast } from '../components/ui';
 import PatientForm from '../components/patients/PatientForm';
+import { CoverageDialog } from '../components/patients/CoverageDialog';
 import { changedFields, toFormValues, type PatientFormValues } from '../components/patients/form-values';
 
 /**
@@ -20,6 +21,8 @@ export default function EditPatient() {
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // 021 US19 (contracts/ui.md §11): the file type and insurance are kept apart from the form, with their history.
+  const [coverageOpen, setCoverageOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,11 +59,26 @@ export default function EditPatient() {
         subtitle={patient ? `${patient.first_name} ${patient.last_name} · ${patient.patient_number}` : undefined}
         icon={<UserPen />}
         actions={
-          <Button variant="secondary" onClick={() => navigate(-1)}>
-            {t('common.cancel')}
-          </Button>
+          <>
+            {patient && (
+              <Button variant="secondary" onClick={() => setCoverageOpen(true)}>
+                <Wallet className="h-4 w-4" aria-hidden="true" />
+                {t('coverage.title')}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => navigate(-1)}>
+              {t('common.cancel')}
+            </Button>
+          </>
         }
       />
+      {patient && (
+        <CoverageDialog
+          open={coverageOpen}
+          patient={{ id: patient.id, name: `${patient.first_name} ${patient.last_name}` }}
+          onClose={() => setCoverageOpen(false)}
+        />
+      )}
       {error && <Alert variant="error" className="mb-ds-5">{error}</Alert>}
       <Card>
         {loading ? (
