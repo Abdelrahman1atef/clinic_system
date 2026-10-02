@@ -992,8 +992,17 @@
       "calculus": "جير الأسنان",
       "discoloration": "تلوّن السن",
       "resorption": "امتصاص",
-      "retained_root": "جذر متبقٍ"
+      "retained_root": "جذر متبقٍ",
+      "crown_margin_leakage": "تسرّب عند حافة التاج",
+      "filling_defect": "عيب في الحشوة",
+      "open_contact": "تماس مفتوح",
+      "peri_implant_mucositis": "التهاب الغشاء المخاطي حول الزرعة",
+      "peri_implantitis": "التهاب ما حول الزرعة"
     },
+    "warn_work_on_missing": "تنبيه: هذا السن مسجّل كمفقود.",
+    "warn_leakage_without_crown": "تنبيه: لا يوجد تاج مسجّل على هذا السن.",
+    "warn_implant_mobility": "تنبيه: سُجّلت حركة بدرجة 3 على زرعة.",
+    "warn_denture_over_present": "تنبيه: الطقم يغطي أسناناً مسجّلة كموجودة.",
     "condition_severity": {
       "mild": "خفيفة",
       "moderate": "متوسطة",
@@ -1235,7 +1244,128 @@
         "mixed": "مختلطة"
       }
     },
-    "detail": {},
+    "detail": {
+      "none": "غير محدد",
+      "label": {
+        "pulpitis": "حالة اللب",
+        "periapical_lesion": "الحالة الذروية",
+        "abscess": "نوع الخراج",
+        "resorption": "نوع الامتصاص",
+        "discoloration": "السبب",
+        "root_caries": "النشاط",
+        "filling_defect": "نوع العيب"
+      },
+      "values": {
+        "reversible": "عكوس",
+        "irreversible": "غير عكوس",
+        "symptomatic_apical_periodontitis": "التهاب النسج حول الذروية العرضي",
+        "asymptomatic_apical_periodontitis": "التهاب النسج حول الذروية اللاعرضي",
+        "condensing_osteitis": "التهاب العظم المكثِّف",
+        "acute_apical": "ذروي حاد",
+        "chronic_apical": "ذروي مزمن",
+        "internal": "داخلي",
+        "external_cervical": "عنقي خارجي",
+        "tetracycline": "التتراسيكلين",
+        "fluorosis": "التفلّور",
+        "non_vital": "سن غير حي",
+        "extrinsic": "خارجي المنشأ",
+        "other_cause": "سبب آخر",
+        "active": "نشط",
+        "arrested": "متوقف",
+        "active_cavitated": "نشط متجوّف",
+        "marginal": "عند الحافة",
+        "fracture": "كسر",
+        "wear": "اهتراء"
+      },
+      "named": {
+        "pulpitis": {
+          "reversible": "التهاب اللب العكوس",
+          "irreversible": "التهاب اللب غير العكوس"
+        },
+        "periapical_lesion": {
+          "symptomatic_apical_periodontitis": "التهاب النسج حول الذروية العرضي",
+          "asymptomatic_apical_periodontitis": "التهاب النسج حول الذروية اللاعرضي",
+          "condensing_osteitis": "التهاب العظم المكثِّف"
+        },
+        "abscess": {
+          "acute_apical": "خراج ذروي حاد",
+          "chronic_apical": "خراج ذروي مزمن"
+        },
+        "resorption": {
+          "internal": "امتصاص داخلي",
+          "external_cervical": "امتصاص عنقي خارجي"
+        },
+        "discoloration": {
+          "tetracycline": "تلوّن بالتتراسيكلين",
+          "fluorosis": "تلوّن بالتفلّور",
+          "non_vital": "تلوّن سن غير حي",
+          "extrinsic": "تلوّن خارجي المنشأ",
+          "other_cause": "تلوّن السن (سبب آخر)"
+        },
+        "root_caries": {
+          "active": "تسوس جذر نشط",
+          "arrested": "تسوس جذر متوقف",
+          "active_cavitated": "تسوس جذر نشط متجوّف"
+        },
+        "filling_defect": {
+          "marginal": "عيب في حافة الحشوة",
+          "fracture": "حشوة مكسورة",
+          "wear": "حشوة مهترئة"
+        }
+      },
+      "lesion_type": "نوع الآفة",
+      "lesion": {
+        "granuloma": "ورم حبيبي",
+        "cyst": "كيس",
+        "abscess": "خراج"
+      },
+      "lesion_in_name": {
+        "granuloma": "ورم حبيبي",
+        "cyst": "كيس",
+        "abscess": "خراج"
+      },
+      "with_lesion": "{{name}} ({{lesion}})",
+      "caries_named": {
+        "secondary": "تسوس ثانوي",
+        "under_crown": "تسوس تحت التاج",
+        "secondary_under_crown": "تسوس ثانوي تحت التاج"
+      },
+      "surfaces_title": "رمز ICDAS والعمق الشعاعي لكل سطح",
+      "whole_tooth_hint": "اختر الأسطح من الرسم لتسجيل ICDAS والعمق لكل سطح.",
+      "surface_name": "{{name}} ({{surface}})",
+      "icdas_for": "ICDAS — {{surface}}",
+      "depth_for": "العمق الشعاعي — {{surface}}",
+      "icdas_not_recorded": "ICDAS غير مسجل",
+      "depth_not_recorded": "العمق غير مسجل",
+      "icdas_codes": {
+        "0": "0 — سليم",
+        "1": "1 — أول تغيّر مرئي في المينا",
+        "2": "2 — تغيّر واضح في المينا",
+        "3": "3 — تكسّر موضعي في المينا",
+        "4": "4 — ظل داكن من العاج",
+        "5": "5 — تجويف واضح يكشف العاج",
+        "6": "6 — تجويف واسع يكشف العاج"
+      },
+      "depths": {
+        "E1": "E1 — النصف الخارجي من المينا",
+        "E2": "E2 — النصف الداخلي من المينا",
+        "D1": "D1 — الثلث الخارجي من العاج",
+        "D2": "D2 — الثلث الأوسط من العاج",
+        "D3": "D3 — الثلث الداخلي من العاج"
+      },
+      "icdas_value": "ICDAS {{code}}",
+      "surface_values": "{{surface}} {{values}}",
+      "secondary": "ثانوي (عند حافة ترميم)",
+      "under_crown": "تحت تاج",
+      "legend": {
+        "caries_depth": "عمق التسوس (الأغمق أعمق)",
+        "secondary_caries": "تسوس ثانوي",
+        "under_crown": "تسوس تحت التاج",
+        "lesion_granuloma": "ورم حبيبي",
+        "lesion_cyst": "كيس",
+        "lesion_abscess": "خراج ذروي"
+      }
+    },
     "material": {},
     "kind": {},
     "missingDetail": {},

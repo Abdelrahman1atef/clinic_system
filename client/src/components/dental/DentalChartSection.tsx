@@ -414,6 +414,9 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
               ? t('dental.tooth_panel.conditions_added', { count: saved.length })
               : t(conditionDialog.condition ? 'dental.tooth_panel.condition_updated' : 'dental.tooth_panel.condition_added');
             show({ variant: 'success', message });
+            // 021 (MVP v1.16 §10 rule 19): a save that contradicts the tooth still succeeds, with a warning.
+            const warnings = saved.warnings ?? [];
+            if (warnings.length > 0) show({ variant: 'warning', message: warnings.map((key) => t(key)).join(' ') });
             closeConditionDialog();
             // 010 FR-029: only a bulk add clears the selection.
             if (Array.isArray(saved)) clearSelection();

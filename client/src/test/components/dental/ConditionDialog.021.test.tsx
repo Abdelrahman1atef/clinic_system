@@ -178,7 +178,8 @@ describe('<ConditionDialog> detail (021 US5)', () => {
     vi.mocked(dentalApi.addCondition).mockResolvedValueOnce({ ...conditionFor({}), warnings: ['dental.warn_work_on_missing'] });
     const { unmount } = render(<ConditionDialog open tooth={molar} onClose={() => {}} onSaved={onSaved} />);
     await save(user);
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.anything(), ['dental.warn_work_on_missing']));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(onSaved.mock.calls[0][0].warnings).toEqual(['dental.warn_work_on_missing']);
     unmount();
 
     vi.mocked(dentalApi.addCondition).mockRejectedValueOnce(

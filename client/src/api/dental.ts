@@ -1,12 +1,16 @@
 import api, { ApiError, isApiError } from './client';
+import type { ConditionDetail, LesionType, SurfaceDetails } from '../components/dental/rules';
 
+export type { ConditionDetail, LesionType, SurfaceDetails };
 export type DentalChartType = 'adult' | 'child';
 export type ToothStatus = 'present' | 'missing' | 'implant' | 'impacted' | 'unerupted';
 export type ToothConditionType =
   | 'caries' | 'fracture' | 'abscess' | 'periodontitis' | 'erosion' | 'other'
   // MVP spec v1.2 (010 amendment A)
   | 'pulpitis' | 'pulp_necrosis' | 'periapical_lesion' | 'root_caries' | 'attrition' | 'abrasion'
-  | 'abfraction' | 'calculus' | 'discoloration' | 'resorption' | 'retained_root';
+  | 'abfraction' | 'calculus' | 'discoloration' | 'resorption' | 'retained_root'
+  // MVP spec v1.16 (021 migration chart_depth)
+  | 'crown_margin_leakage' | 'filling_defect' | 'open_contact' | 'peri_implant_mucositis' | 'peri_implantitis';
 export type ToothConditionSeverity = 'mild' | 'moderate' | 'severe';
 /** MVP spec v1.2 §10 Dental Procedure Kinds (010 amendment B), in spec order. */
 export type DentalProcedureKind =
@@ -35,7 +39,20 @@ export interface ToothCondition {
   diagnosed_at: string;
   resolved_at: string | null;
   encounter: { id: string; encounter_number: string } | null;
+  /** 021 (MVP v1.16 §10 rule 14) — what the type allows (components/dental/rules.ts); absent or null = none recorded. */
+  detail?: ConditionDetail | null;
+  /** `periapical_lesion` only. */
+  lesion_type?: LesionType | null;
+  /** `caries` only: ICDAS 0–6 and radiographic depth per surface. */
+  surface_details?: SurfaceDetails | null;
+  /** `caries` only: at or under an existing restoration. */
+  secondary?: boolean;
+  /** `caries` only: under a crown. */
+  under_crown?: boolean;
 }
+
+/** A condition write's answer: the saved condition and the rule 19 contradiction warnings (translation keys). */
+export type SavedCondition = ToothCondition & { warnings?: string[] };
 
 export interface Tooth {
   id: string;
@@ -106,7 +123,16 @@ export interface UpdateToothInput {
   notes?: string;
 }
 
-export interface ConditionInput {
+/** 021: the detail a condition write may carry (the server refuses what the type does not allow, per field). */
+export interface ConditionDetailInput {
+  detail?: ConditionDetail | null;
+  lesion_type?: LesionType | null;
+  surface_details?: SurfaceDetails | null;
+  secondary?: boolean;
+  under_crown?: boolean;
+}
+
+export interface ConditionInput extends ConditionDetailInput {
   condition: ToothConditionType;
   severity: ToothConditionSeverity;
   surfaces?: string[];
@@ -114,16 +140,17 @@ export interface ConditionInput {
   encounter_id?: string;
 }
 
-/** Spec §10 rule 9 (v1.2): one whole-tooth condition on several teeth of a chart, all-or-nothing. */
+/** Spec §10 rule 9 (v1.2): one whole-tooth condition on several teeth of a chart, all-or-nothing; 021: a `detail` only. */
 export interface BulkConditionInput {
   tooth_ids: string[];
   condition: ToothConditionType;
   severity: ToothConditionSeverity;
   description?: string;
   encounter_id?: string;
+  detail?: ConditionDetail;
 }
 
-export interface ConditionUpdateInput {
+export interface ConditionUpdateInput extends ConditionDetailInput {
   surfaces?: string[];
   severity?: ToothConditionSeverity;
   description?: string | null;
@@ -149,18 +176,21 @@ export const listTeeth = async (chartId: string): Promise<Tooth[]> => (await api
 
 export const updateTooth = async (id: string, body: UpdateToothInput): Promise<Tooth> => (await api.put<Tooth>(`/teeth/${id}`, body)).data;
 
-export const addCondition = async (toothId: string, body: ConditionInput): Promise<ToothCondition> =>
-  (await api.post<ToothCondition>(`/teeth/${toothId}/conditions`, body)).data;
+export const addCondition = async (toothId: string, body: ConditionInput): Promise<SavedCondition> =>
+  (await api.post<SavedCondition>(`/teeth/${toothId}/conditions`, body)).data;
 
-export const addConditionsBulk = async (chartId: string, body: BulkConditionInput): Promise<ToothCondition[]> =>
-  (await api.post<{ items: ToothCondition[] }>(`/dental-charts/${chartId}/conditions/bulk`, body)).data.items;
+/** The created conditions, in chart order; the array also carries the save's rule 19 `warnings` (021). */
+export const addConditionsBulk = async (chartId: string, body: BulkConditionInput): Promise<ToothCondition[] & { warnings?: string[] }> => {
+  const { items, warnings } = (await api.post<{ items: ToothCondition[]; warnings?: string[] }>(`/dental-charts/${chartId}/conditions/bulk`, body)).data;
+  return Object.assign(items, { warnings: warnings ?? [] });
+};
 
 /** 015 R12: the same status for several teeth of a chart in one request (unchanged teeth are skipped). */
 export const setStatusBulk = async (chartId: string, toothIds: string[], status: ToothStatus): Promise<{ updated: Tooth[]; unchanged: number }> =>
   (await api.post<{ updated: Tooth[]; unchanged: number }>(`/dental-charts/${chartId}/teeth/status/bulk`, { tooth_ids: toothIds, status })).data;
 
-export const updateCondition = async (id: string, body: ConditionUpdateInput): Promise<ToothCondition> =>
-  (await api.put<ToothCondition>(`/tooth-conditions/${id}`, body)).data;
+export const updateCondition = async (id: string, body: ConditionUpdateInput): Promise<SavedCondition> =>
+  (await api.put<SavedCondition>(`/tooth-conditions/${id}`, body)).data;
 
 export const toothProcedures = async (toothId: string): Promise<ToothProcedureItem[]> =>
   (await api.get<ToothProcedureItem[]>(`/teeth/${toothId}/procedures`)).data;

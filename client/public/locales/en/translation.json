@@ -992,8 +992,17 @@
       "calculus": "Calculus",
       "discoloration": "Discoloration",
       "resorption": "Resorption",
-      "retained_root": "Retained root"
+      "retained_root": "Retained root",
+      "crown_margin_leakage": "Crown margin leakage",
+      "filling_defect": "Filling defect",
+      "open_contact": "Open contact",
+      "peri_implant_mucositis": "Peri-implant mucositis",
+      "peri_implantitis": "Peri-implantitis"
     },
+    "warn_work_on_missing": "Note: this tooth is recorded as missing.",
+    "warn_leakage_without_crown": "Note: no crown is recorded on this tooth.",
+    "warn_implant_mobility": "Note: mobility 3 is recorded on an implant.",
+    "warn_denture_over_present": "Note: the denture covers teeth recorded as present.",
     "condition_severity": {
       "mild": "Mild",
       "moderate": "Moderate",
@@ -1235,7 +1244,128 @@
         "mixed": "Mixed"
       }
     },
-    "detail": {},
+    "detail": {
+      "none": "Not specified",
+      "label": {
+        "pulpitis": "Pulp state",
+        "periapical_lesion": "Apical state",
+        "abscess": "Abscess type",
+        "resorption": "Resorption type",
+        "discoloration": "Cause",
+        "root_caries": "Activity",
+        "filling_defect": "Defect"
+      },
+      "values": {
+        "reversible": "Reversible",
+        "irreversible": "Irreversible",
+        "symptomatic_apical_periodontitis": "Symptomatic apical periodontitis",
+        "asymptomatic_apical_periodontitis": "Asymptomatic apical periodontitis",
+        "condensing_osteitis": "Condensing osteitis",
+        "acute_apical": "Acute apical",
+        "chronic_apical": "Chronic apical",
+        "internal": "Internal",
+        "external_cervical": "External cervical",
+        "tetracycline": "Tetracycline",
+        "fluorosis": "Fluorosis",
+        "non_vital": "Non-vital tooth",
+        "extrinsic": "Extrinsic",
+        "other_cause": "Other cause",
+        "active": "Active",
+        "arrested": "Arrested",
+        "active_cavitated": "Active, cavitated",
+        "marginal": "Marginal",
+        "fracture": "Fracture",
+        "wear": "Wear"
+      },
+      "named": {
+        "pulpitis": {
+          "reversible": "Reversible pulpitis",
+          "irreversible": "Irreversible pulpitis"
+        },
+        "periapical_lesion": {
+          "symptomatic_apical_periodontitis": "Symptomatic apical periodontitis",
+          "asymptomatic_apical_periodontitis": "Asymptomatic apical periodontitis",
+          "condensing_osteitis": "Condensing osteitis"
+        },
+        "abscess": {
+          "acute_apical": "Acute apical abscess",
+          "chronic_apical": "Chronic apical abscess"
+        },
+        "resorption": {
+          "internal": "Internal resorption",
+          "external_cervical": "External cervical resorption"
+        },
+        "discoloration": {
+          "tetracycline": "Tetracycline discoloration",
+          "fluorosis": "Fluorosis discoloration",
+          "non_vital": "Discoloration of a non-vital tooth",
+          "extrinsic": "Extrinsic discoloration",
+          "other_cause": "Discoloration (other cause)"
+        },
+        "root_caries": {
+          "active": "Active root caries",
+          "arrested": "Arrested root caries",
+          "active_cavitated": "Active cavitated root caries"
+        },
+        "filling_defect": {
+          "marginal": "Marginal filling defect",
+          "fracture": "Fractured filling",
+          "wear": "Worn filling"
+        }
+      },
+      "lesion_type": "Lesion type",
+      "lesion": {
+        "granuloma": "Granuloma",
+        "cyst": "Cyst",
+        "abscess": "Abscess"
+      },
+      "lesion_in_name": {
+        "granuloma": "granuloma",
+        "cyst": "cyst",
+        "abscess": "abscess"
+      },
+      "with_lesion": "{{name}} ({{lesion}})",
+      "caries_named": {
+        "secondary": "Secondary caries",
+        "under_crown": "Caries under a crown",
+        "secondary_under_crown": "Secondary caries under a crown"
+      },
+      "surfaces_title": "ICDAS and radiographic depth per surface",
+      "whole_tooth_hint": "Choose surfaces on the drawing to record ICDAS and depth per surface.",
+      "surface_name": "{{name}} ({{surface}})",
+      "icdas_for": "ICDAS — {{surface}}",
+      "depth_for": "Radiographic depth — {{surface}}",
+      "icdas_not_recorded": "ICDAS not recorded",
+      "depth_not_recorded": "Depth not recorded",
+      "icdas_codes": {
+        "0": "0 — Sound",
+        "1": "1 — First visual change in enamel",
+        "2": "2 — Distinct visual change in enamel",
+        "3": "3 — Localised enamel breakdown",
+        "4": "4 — Dark shadow from dentine",
+        "5": "5 — Distinct cavity with visible dentine",
+        "6": "6 — Extensive cavity with visible dentine"
+      },
+      "depths": {
+        "E1": "E1 — Outer half of enamel",
+        "E2": "E2 — Inner half of enamel",
+        "D1": "D1 — Outer third of dentine",
+        "D2": "D2 — Middle third of dentine",
+        "D3": "D3 — Inner third of dentine"
+      },
+      "icdas_value": "ICDAS {{code}}",
+      "surface_values": "{{surface}} {{values}}",
+      "secondary": "Secondary (at a restoration)",
+      "under_crown": "Under a crown",
+      "legend": {
+        "caries_depth": "Caries depth (stronger = deeper)",
+        "secondary_caries": "Secondary caries",
+        "under_crown": "Caries under a crown",
+        "lesion_granuloma": "Granuloma",
+        "lesion_cyst": "Cyst",
+        "lesion_abscess": "Apical abscess"
+      }
+    },
     "material": {},
     "kind": {},
     "missingDetail": {},
