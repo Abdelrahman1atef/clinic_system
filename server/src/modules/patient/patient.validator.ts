@@ -7,6 +7,7 @@ import {
 } from './patient.constants';
 import { MAX_TIMELINE_LIMIT, decodeCursor } from '../../shared/timeline-page';
 import { isValidToothNumber } from '../../shared/teeth';
+import { FILE_TYPES } from '../../shared/coverage';
 
 /** Date of birth is required to register a patient (age drives the chart type and minor rules); an update may omit it but never blank it. */
 const requiredPastDate = (field: string) =>
@@ -137,6 +138,12 @@ export const validateAdvancedSearch = [
   enumIn('referral_source', REFERRAL_SOURCES),
   age('min_age'),
   age('max_age'),
+  // 021 US21 (§7 rule 14, R36):
+  body('nationality').optional({ values: 'null' }).isString().withMessage(msg('validation.invalid_value', 'nationality')).bail().trim().toUpperCase(),
+  enumIn('file_type', FILE_TYPES),
+  uuidBody('insurance_company_id', true),
+  body('last_visit_from').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_date', 'last_visit_from')),
+  body('last_visit_to').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_date', 'last_visit_to')),
   body('skip').optional({ values: 'null' }).isInt({ min: 0 }).withMessage(msg('validation.invalid_value', 'skip')).toInt(),
   body('take').optional({ values: 'null' }).isInt({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
 ];

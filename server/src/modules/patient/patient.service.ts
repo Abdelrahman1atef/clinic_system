@@ -46,6 +46,8 @@ export const serialize = <T extends PatientRecord>({
   no_show_flag: typeof patient.no_show_count === 'number' && patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD,
   // 021 US18 (MVP v1.16 §7 rule 12): `photo_key` stays (the audit diff of a replacement shows it); this is where it is read.
   photo_url: patientPhotoUrl(patient as { id?: unknown; photo_key?: unknown }),
+  // 021 US21 (§7 rule 14): the search result's age, worked out from the date of birth, never stored.
+  age: patient.date_of_birth instanceof Date ? ageOn(patient.date_of_birth) : null,
 });
 
 /** 021 US18: where a patient's photo is read (Patients Read), or `null` without one. */
@@ -137,7 +139,10 @@ export const createPatient = async (body: Record<string, unknown>, created_by: s
   assertEmergencyContactForMinor(data as Record<string, unknown>);
   const patient_number = await nextPatientNumber(data.branch_id);
   const phone_normalized = canonicalPhone(data.phone, branch.country);
-  const created = await patientRepository.create({ ...data, phone_normalized, patient_number, created_by });
+  // 021 US21 (§7 rule 14, R36): the secondary and WhatsApp numbers get their own canonical forms, like `phone`'s.
+  const phone_secondary_normalized = typeof data.phone_secondary === 'string' ? canonicalPhone(data.phone_secondary, branch.country) : null;
+  const whatsapp_normalized = typeof data.whatsapp_number === 'string' ? canonicalPhone(data.whatsapp_number, branch.country) : null;
+  const created = await patientRepository.create({ ...data, phone_normalized, phone_secondary_normalized, whatsapp_normalized, patient_number, created_by });
   // Spec §7 rule 3 / §21 case 1: warn about look-alikes, never block.
   const possible_duplicates = await findDuplicates(organization_id, { phone: created.phone, first_name: created.first_name, last_name: created.last_name, branch_id: created.branch_id }, created.id);
   await invalidatePatient(created.id, created.branch_id);
@@ -160,7 +165,15 @@ export const updatePatient = async (id: string, body: Record<string, unknown>, o
   const data = toDb(pick(body, PATIENT_UPDATABLE_FIELDS)) as Prisma.PatientUncheckedUpdateInput;
   checkNationality(data);
   assertEmergencyContactForMinor(data as Record<string, unknown>, existing);
-  if (typeof data.phone === 'string') data.phone_normalized = canonicalPhone(data.phone, await countryOfBranch(existing.branch_id));
+  if (typeof data.phone === 'string' || typeof data.phone_secondary === 'string' || typeof data.whatsapp_number === 'string') {
+    const country = await countryOfBranch(existing.branch_id);
+    if (typeof data.phone === 'string') data.phone_normalized = canonicalPhone(data.phone, country);
+    if (typeof data.phone_secondary === 'string') data.phone_secondary_normalized = canonicalPhone(data.phone_secondary, country);
+    if (typeof data.whatsapp_number === 'string') data.whatsapp_normalized = canonicalPhone(data.whatsapp_number, country);
+  }
+  // 013 B008-2: `null` clears the field and its canonical twin.
+  if (data.phone_secondary === null) data.phone_secondary_normalized = null;
+  if (data.whatsapp_number === null) data.whatsapp_normalized = null;
   const updated = await patientRepository.update(id, data);
   await invalidatePatient(id, existing.branch_id);
   return serialize(updated);
@@ -195,6 +208,13 @@ export interface AdvancedSearchInput {
   referral_source?: $Enums.ReferralSource;
   min_age?: number;
   max_age?: number;
+  // 021 US21 (§7 rule 14, R36):
+  nationality?: string;
+  file_type?: $Enums.FileType;
+  insurance_company_id?: string;
+  /** `YYYY-MM-DD`. */
+  last_visit_from?: string;
+  last_visit_to?: string;
   skip?: number;
   take?: number;
 }
@@ -211,7 +231,13 @@ const dobBounds = (min_age?: number, max_age?: number) => {
 export const advancedSearch = async (branch_id: string, input: AdvancedSearchInput) => {
   const skip = input.skip ?? 0;
   const take = input.take ?? 20;
-  const filters = { branch_id, q: input.q, tags: input.tags, gender: input.gender, status: input.status, city: input.city, referral_source: input.referral_source, ...dobBounds(input.min_age, input.max_age) };
+  const filters = {
+    branch_id, q: input.q, tags: input.tags, gender: input.gender, status: input.status, city: input.city, referral_source: input.referral_source,
+    nationality: input.nationality, file_type: input.file_type, insurance_company_id: input.insurance_company_id,
+    last_visit_from: input.last_visit_from ? new Date(`${input.last_visit_from}T00:00:00.000Z`) : undefined,
+    last_visit_to: input.last_visit_to ? new Date(`${input.last_visit_to}T00:00:00.000Z`) : undefined,
+    ...dobBounds(input.min_age, input.max_age),
+  };
   const digest = crypto.createHash('sha1').update(JSON.stringify({ ...filters, skip, take })).digest('hex').slice(0, 16);
   return remember(cacheKey.search(branch_id, digest), SEARCH_TTL, async () => {
     const { items, total } = await patientRepository.advancedSearch({ ...filters, phone_needle: await needleFor(branch_id, input.q) }, skip, take);

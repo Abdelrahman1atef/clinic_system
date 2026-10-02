@@ -27,11 +27,40 @@ export const update = (id: string, data: Prisma.PatientUncheckedUpdateInput) => 
 
 export const softDelete = (id: string) => prisma.patient.update({ where: { id }, data: { status: 'inactive' } });
 
-/** MVP v1.5 §7 rule 3 (013 B008-1): the canonical-phone arm; the raw arm stays for rows without one. */
-const phoneArms = (query: string, needle: string | null | undefined): Prisma.PatientWhereInput[] => [
-  { phone: { contains: query } },
-  ...(needle ? [{ phone_normalized: { contains: needle } }] : []),
-];
+const BIRTH_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 021 US21 (FR-128–FR-130, §7 rule 14, R36): every arm the header and full search share — names (incl. middle,
+ * EN/AR), file number, national ID, email, every phone canonically (`phone_normalized` covers `phone`;
+ * `phone_secondary_normalized` / `whatsapp_normalized` cover the other two — the raw `phone` arm stays for rows
+ * without a canonical form), and the exact date of birth when the query is a `YYYY-MM-DD` date.
+ */
+const matchArms = (query: string, phoneNeedle: string | null | undefined): Prisma.PatientWhereInput[] => {
+  const arms: Prisma.PatientWhereInput[] = [
+    { first_name: { contains: query, mode: 'insensitive' } },
+    { last_name: { contains: query, mode: 'insensitive' } },
+    { middle_name: { contains: query, mode: 'insensitive' } },
+    { first_name_ar: { contains: query } },
+    { last_name_ar: { contains: query } },
+    { middle_name_ar: { contains: query } },
+    { email: { contains: query, mode: 'insensitive' } },
+    { national_id: { contains: query } },
+    { patient_number: { contains: query, mode: 'insensitive' } },
+    { phone: { contains: query } },
+    ...(phoneNeedle
+      ? [
+          { phone_normalized: { contains: phoneNeedle } },
+          { phone_secondary_normalized: { contains: phoneNeedle } },
+          { whatsapp_normalized: { contains: phoneNeedle } },
+        ]
+      : []),
+  ];
+  if (BIRTH_DATE_RE.test(query)) {
+    const dob = new Date(`${query}T00:00:00.000Z`);
+    if (!Number.isNaN(dob.getTime())) arms.push({ date_of_birth: dob });
+  }
+  return arms;
+};
 
 /** Quick search: names use ILIKE (served by the §19 trigram index), identifiers use prefix/contains. */
 export const search = (branch_id: string, query: string, phoneNeedle?: string | null, take = 10) =>
@@ -39,15 +68,7 @@ export const search = (branch_id: string, query: string, phoneNeedle?: string | 
     where: {
       branch_id,
       status: 'active',
-      OR: [
-        { first_name: { contains: query, mode: 'insensitive' } },
-        { last_name: { contains: query, mode: 'insensitive' } },
-        { first_name_ar: { contains: query } },
-        { last_name_ar: { contains: query } },
-        ...phoneArms(query, phoneNeedle),
-        { national_id: { contains: query } },
-        { patient_number: { contains: query, mode: 'insensitive' } },
-      ],
+      OR: matchArms(query, phoneNeedle),
     },
     take,
   });
@@ -66,6 +87,14 @@ export interface AdvancedFilters {
   /** Date-of-birth bounds derived from an age range. */
   born_after?: Date;
   born_before?: Date;
+  /** 021 US21 (R36): ISO 3166-1 alpha-2. */
+  nationality?: string;
+  /** 021 US21: the *current* coverage's file type / insurance company (joined on `patient_coverages`). */
+  file_type?: $Enums.FileType;
+  insurance_company_id?: string;
+  /** 021 US21: `last_visit_date` bounds. */
+  last_visit_from?: Date;
+  last_visit_to?: Date;
 }
 
 const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
@@ -78,18 +107,22 @@ const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
   ...(f.born_after || f.born_before
     ? { date_of_birth: { ...(f.born_after ? { gte: f.born_after } : {}), ...(f.born_before ? { lte: f.born_before } : {}) } }
     : {}),
-  ...(f.q
+  ...(f.nationality ? { nationality: f.nationality } : {}),
+  ...(f.last_visit_from || f.last_visit_to
+    ? { last_visit_date: { ...(f.last_visit_from ? { gte: f.last_visit_from } : {}), ...(f.last_visit_to ? { lte: f.last_visit_to } : {}) } }
+    : {}),
+  ...(f.file_type || f.insurance_company_id
     ? {
-        OR: [
-          { first_name: { contains: f.q, mode: 'insensitive' } },
-          { last_name: { contains: f.q, mode: 'insensitive' } },
-          { first_name_ar: { contains: f.q } },
-          { last_name_ar: { contains: f.q } },
-          ...phoneArms(f.q, f.phone_needle),
-          { patient_number: { contains: f.q, mode: 'insensitive' } },
-        ],
+        coverages: {
+          some: {
+            is_current: true,
+            ...(f.file_type ? { file_type: f.file_type } : {}),
+            ...(f.insurance_company_id ? { insurance_company_id: f.insurance_company_id } : {}),
+          },
+        },
       }
     : {}),
+  ...(f.q ? { OR: matchArms(f.q, f.phone_needle) } : {}),
 });
 
 export const advancedSearch = async (f: AdvancedFilters, skip: number, take: number) => {
