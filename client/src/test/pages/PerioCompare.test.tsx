@@ -87,6 +87,17 @@ describe('<PerioCompare>', () => {
     expect(deltas).toHaveTextContent('+1');
   });
 
+  it('shows closed pockets and sites needing treatment (P22)', async () => {
+    renderCompare();
+    const closed = await screen.findByTestId('perio-closed-pockets');
+    expect(closed).toHaveTextContent('Closed pockets');
+    const needs = screen.getByTestId('perio-needs-treatment');
+    expect(needs).toHaveTextContent('Sites needing treatment');
+    // 19/mb (10mm) ranks before 3/ml (6mm) and 8/b (4mm with bleeding).
+    const text = needs.textContent ?? '';
+    expect(text.indexOf('10')).toBeLessThan(text.indexOf('4'));
+  });
+
   it('asks for two completed exams when there are fewer', async () => {
     vi.mocked(perioApi.list).mockResolvedValue([rows[0], rows[3]]);
     renderCompare();

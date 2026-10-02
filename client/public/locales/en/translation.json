@@ -2042,7 +2042,9 @@
       "bop": "Bleeding",
       "sup": "Suppuration",
       "furcation": "Furcation (grade)",
-      "mobility": "Mobility"
+      "mobility": "Mobility",
+      "implant": "Implant",
+      "compare_pocket": "Comparison exam pocket"
     },
     "compare": {
       "title": "Compare periodontal exams",
@@ -2053,7 +2055,13 @@
       "delta": "Change",
       "need_two": "Complete at least two exams to compare them.",
       "no_sites": "The two exams have no site measured in both.",
-      "flagged": "Changes of 2 mm or more are highlighted."
+      "flagged": "Changes of 2 mm or more are highlighted.",
+      "closed_pockets": "Closed pockets",
+      "closed_pockets_empty": "No pockets closed.",
+      "needs_treatment": "Sites needing treatment",
+      "needs_treatment_empty": "No sites need treatment.",
+      "bop": "bleeding",
+      "overlay": "Depth overlay"
     },
     "entrance": {
       "b": "B",
@@ -2224,7 +2232,34 @@
       "next_date": "Next recall date",
       "none": "No recall date set"
     },
-    "history": {},
+    "history": {
+      "title": "Periodontal history",
+      "empty": "No completed exams yet.",
+      "columns": "Exam history",
+      "heatmap": "Heatmap",
+      "heatmap_cell": "Tooth {{tooth}}, {{date}}: {{band}}",
+      "play": "Play",
+      "pause": "Pause",
+      "loop": "Loop",
+      "row": {
+        "type": "Type",
+        "bop": "Bleeding (BOP)",
+        "sites4": "Sites at 4 mm",
+        "sites5": "Sites at 5 mm",
+        "sites6": "Sites ≥ 6 mm",
+        "plaque": "Plaque",
+        "mean_pd": "Mean depth (mm)",
+        "mean_cal": "Mean attachment level (mm)",
+        "stage": "Stage",
+        "grade": "Grade",
+        "recall": "Recall"
+      },
+      "timeliness": {
+        "early": "Early",
+        "on_time": "On time",
+        "late": "Late"
+      }
+    },
     "micro": {},
     "research": {},
     "overview": {
@@ -2236,6 +2271,15 @@
         "shallow": "4 mm",
         "moderate": "5 mm",
         "deep": "6 mm or more"
+      }
+    },
+    "graph": {
+      "mirror": "Mirror layout",
+      "highlight": {
+        "plaque": "Plaque",
+        "bleeding": "Bleeding",
+        "five": "5 mm",
+        "six": "≥ 6 mm"
       }
     }
   },

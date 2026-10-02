@@ -6,11 +6,12 @@ import * as perioApi from '../api/perio';
 import { isApiError } from '../api/client';
 import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { ARCH_TEETH, screenSites, type Arch } from '../components/perio/layout';
-import { compareExams, type PerioSide, type SiteChange, type SummaryDelta } from '../components/perio/metrics';
-import { PERMANENT_TEETH, toothLabel } from '../components/dental/teeth';
+import { compareExams, type ClosedPocketSite, type NeedsTreatmentSite, type PerioSide, type SiteChange, type SummaryDelta } from '../components/perio/metrics';
+import { PERMANENT_TEETH, toothLabel, type LabelMode } from '../components/dental/teeth';
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { useStripPatient } from '../components/patients/stripPatient';
 import { backLink } from '../components/patients/backLink';
+import { PerioGraph } from '../components/perio/PerioGraph';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Select, Skeleton, StatCard, StatsGrid, cn } from '../components/ui';
 
 const ROWS: { id: string; arch: Arch; side: PerioSide }[] = [
@@ -187,9 +188,59 @@ export default function PerioCompare() {
           </Card>
 
           <SummaryDeltas delta={comparison.summary_delta} />
+          <ClosedPockets sites={comparison.closed_pockets} labelMode={labelMode} />
+          <NeedsTreatment sites={comparison.needs_treatment} labelMode={labelMode} />
+          <Card title={t('perio.compare.overlay')}>
+            <PerioGraph exam={exams.b} compareWith={exams.a} labelMode={labelMode} />
+          </Card>
         </>
       )}
     </div>
+  );
+}
+
+/** FR-082 — sites now ≤ 4 mm without bleeding that were ≥ 5 mm, or 4 mm with bleeding. */
+function ClosedPockets({ sites, labelMode }: { sites: readonly ClosedPocketSite[]; labelMode: LabelMode }) {
+  const { t } = useTranslation();
+  return (
+    <Card title={t('perio.compare.closed_pockets')} data-testid="perio-closed-pockets">
+      {sites.length === 0 ? (
+        <p className="text-sm text-text-secondary">{t('perio.compare.closed_pockets_empty')}</p>
+      ) : (
+        <ul className="flex flex-wrap gap-ds-2" dir="ltr">
+          {sites.map((site) => (
+            <li key={`${site.tooth_number}-${site.site}`}>
+              <Badge variant="success">
+                {toothLabel(PERMANENT_TEETH[site.tooth_number - 1], labelMode)} {site.site} {site.pd_a}→{site.pd_b}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** FR-082 — the later exam's sites ≥ 5 mm, then 4 mm with bleeding, deepest first. */
+function NeedsTreatment({ sites, labelMode }: { sites: readonly NeedsTreatmentSite[]; labelMode: LabelMode }) {
+  const { t } = useTranslation();
+  return (
+    <Card title={t('perio.compare.needs_treatment')} data-testid="perio-needs-treatment">
+      {sites.length === 0 ? (
+        <p className="text-sm text-text-secondary">{t('perio.compare.needs_treatment_empty')}</p>
+      ) : (
+        <ol className="flex flex-wrap gap-ds-2" dir="ltr">
+          {sites.map((site, i) => (
+            <li key={`${site.tooth_number}-${site.site}`}>
+              <Badge variant="danger">
+                {i + 1}. {toothLabel(PERMANENT_TEETH[site.tooth_number - 1], labelMode)} {site.site} {site.pd}
+                {site.bop ? ` · ${t('perio.compare.bop')}` : ''}
+              </Badge>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Card>
   );
 }
 
