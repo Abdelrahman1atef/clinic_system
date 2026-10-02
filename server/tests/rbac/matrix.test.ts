@@ -165,6 +165,7 @@ const ROUTES: GuardedRoute[] = [
   // 019 periodontal charting (MVP v1.12 §20): reopen is Owner/Admin only, the rest also doctor and assistant
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/perio-exams`, permission: 'perio_chart:read' },
   { method: 'post', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/perio-exams`, permission: 'perio_chart:write', body: () => ({}) },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/perio-history`, permission: 'perio_chart:read' },
   { method: 'get', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:read' },
   { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:write', body: () => ({ notes: 'probe' }) },
   { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/teeth/3`, permission: 'perio_chart:write', body: () => ({ mobility: 1 }) },

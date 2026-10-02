@@ -26,7 +26,7 @@ import serviceRoutes from './modules/service/service.routes';
 import { patientDentalChartRoutes, dentalChartRoutes, teethRoutes, toothConditionRoutes } from './modules/dental/dental.routes';
 import { patientPlanRoutes, planRoutes, phaseRoutes, plannedProcedureRoutes } from './modules/treatment-plan/treatment-plan.routes';
 import { documentRoutes, patientDocumentRoutes } from './modules/document/document.routes';
-import { patientPerioRoutes, perioRoutes } from './modules/perio/perio.routes';
+import { patientPerioRoutes, patientPerioHistoryRoutes, perioRoutes } from './modules/perio/perio.routes';
 import { appointmentIntakeRoutes, encounterIntakeRoutes } from './modules/intake/intake.routes';
 import followUpRoutes from './modules/follow-up/follow-up.routes';
 import insuranceCompanyRoutes from './modules/insurance-company/insurance-company.routes';
@@ -68,6 +68,8 @@ app.use('/api/v1/patients/:patientId/dental-chart', patientDentalChartRoutes);
 app.use('/api/v1/patients/:patientId/treatment-plans', patientPlanRoutes);
 app.use('/api/v1/patients/:patientId/documents', patientDocumentRoutes);
 app.use('/api/v1/patients/:patientId/perio-exams', patientPerioRoutes);
+// 021 US12 (FR-083): before `/patients` and `/perio-exams` is `/:id/perio-history`, not `/perio-exams/:id`.
+app.use('/api/v1/patients/:patientId/perio-history', patientPerioHistoryRoutes);
 app.use('/api/v1/patients', patientRoutes);
 app.use('/api/v1/encounters/:encounterId/intake', encounterIntakeRoutes);
 app.use('/api/v1/encounters', encounterRoutes);

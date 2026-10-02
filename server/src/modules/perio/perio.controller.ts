@@ -25,6 +25,9 @@ export const start = async (req: Request, res: Response) => {
   return createdResponse(res, exam, 'messages.perio_exam_started');
 };
 
+export const getHistory = async (req: Request, res: Response) =>
+  successResponse(res, await service.historyForPatient(req.params.patientId as string, actorOf(req)));
+
 export const getOne = async (req: Request, res: Response) =>
   successResponse(res, await service.getExam(req.params.id as string, actorOf(req)));
 

@@ -24,6 +24,15 @@ patientPerioRoutes.use(authenticate);
 patientPerioRoutes.get('/', requirePermission('perio_chart', 'read'), validatePatientExams, validateRequest, c.listForPatient);
 patientPerioRoutes.post('/', requirePermission('perio_chart', 'write'), validateStartExam, validateRequest, c.start);
 
+/**
+ * 021 US12 (FR-083, research R23) — `/patients/:patientId/perio-history`, mounted in `app.ts` with its own
+ * literal prefix (same pattern as `patientPerioRoutes`): every completed exam, oldest first, for the graph/
+ * history/comparison views.
+ */
+export const patientPerioHistoryRoutes = Router({ mergeParams: true });
+patientPerioHistoryRoutes.use(authenticate);
+patientPerioHistoryRoutes.get('/', requirePermission('perio_chart', 'read'), validatePatientExams, validateRequest, c.getHistory);
+
 export const perioRoutes = Router();
 perioRoutes.use(authenticate);
 perioRoutes.get('/:id', requirePermission('perio_chart', 'read'), validateExamId, validateRequest, c.getOne);

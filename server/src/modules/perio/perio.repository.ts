@@ -77,6 +77,22 @@ export const findLastCompletedMobility = (patient_id: string, organization_id: s
     orderBy: [{ exam_date: 'desc' }, { completed_at: 'desc' }],
   });
 
+/** 021 US12 (FR-083, research R23): every completed exam, oldest first, for `GET /patients/:id/perio-history`. */
+export const HISTORY_INCLUDE = {
+  examiner: { select: NAME_SELECT },
+  teeth: { include: { sites: true }, orderBy: { tooth_number: 'asc' } },
+  assessment: true,
+} satisfies Prisma.PerioExamInclude;
+
+export type HistoryExamRow = Prisma.PerioExamGetPayload<{ include: typeof HISTORY_INCLUDE }>;
+
+export const findCompletedForHistory = (patientId: string, organizationId: string) =>
+  prisma.perioExam.findMany({
+    where: { patient_id: patientId, status: 'completed', ...scoped(organizationId) },
+    include: HISTORY_INCLUDE,
+    orderBy: [{ exam_date: 'asc' }, { completed_at: 'asc' }],
+  });
+
 /** 021 tooth history: the readings of these teeth in every completed exam (skipped teeth left out), oldest exam first. */
 export const findToothReadings = (patient_id: string, organization_id: string, teeth: readonly number[]) =>
   prisma.perioToothReading.findMany({

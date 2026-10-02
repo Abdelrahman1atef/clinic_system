@@ -163,6 +163,7 @@ const CONTRACT: Route[] = [
   { method: 'delete', path: '/api/v1/documents/:id' },
   { method: 'get', path: '/api/v1/patients/:patientId/perio-exams' },
   { method: 'post', path: '/api/v1/patients/:patientId/perio-exams' },
+  { method: 'get', path: '/api/v1/patients/:patientId/perio-history' },
   { method: 'get', path: '/api/v1/perio-exams/:id' },
   { method: 'put', path: '/api/v1/perio-exams/:id' },
   { method: 'put', path: '/api/v1/perio-exams/:id/teeth/:toothNumber' },

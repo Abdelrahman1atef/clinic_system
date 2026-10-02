@@ -196,6 +196,57 @@ export const listExams = async (patientId: string, actor: Actor) => {
 
 export const getExam = async (id: string, actor: Actor) => toDetail(await loadExam(id, actor));
 
+// ---- history (021 US12, FR-083, research R23) -----------------------------------------------------------
+
+/** One exam's 6 sites per tooth, compacted in `SITE_CODES` order for the heatmap/graph history views. */
+const compactSites = (reading: repo.ReadingRow) => {
+  const bySite = new Map(reading.sites.map((s) => [s.site, s]));
+  const pd: (number | null)[] = [];
+  const gm: (number | null)[] = [];
+  const bop: boolean[] = [];
+  const plaque: (boolean | null)[] = [];
+  for (const code of SITE_CODES) {
+    const site = bySite.get(code);
+    pd.push(site?.probing_depth ?? null);
+    gm.push(site?.gingival_margin ?? null);
+    bop.push(site?.bleeding ?? false);
+    plaque.push(site?.plaque ?? null);
+  }
+  return { pd, gm, bop, plaque };
+};
+
+const historyExamDto = (exam: repo.HistoryExamRow) => ({
+  id: exam.id,
+  exam_date: isoDate(exam.exam_date),
+  exam_type: exam.exam_type,
+  exam_type_label: exam.exam_type_label,
+  examiner: nameOf(exam.examiner),
+  summary: exam.summary,
+  assessment: exam.assessment
+    ? {
+        stage: exam.assessment.stage,
+        grade: exam.assessment.grade,
+        recall_interval_months: exam.assessment.recall_interval_months,
+        next_recall_date: exam.assessment.next_recall_date ? isoDate(exam.assessment.next_recall_date) : null,
+      }
+    : null,
+  teeth: exam.teeth.map((tooth) => ({
+    tooth_number: tooth.tooth_number,
+    skipped: tooth.skipped,
+    implant: tooth.implant,
+    mobility: tooth.mobility,
+    sites: compactSites(tooth),
+  })),
+});
+
+/** `GET /patients/:id/perio-history` — every completed exam, oldest first (research R23: graph/history/comparison). */
+export const historyForPatient = async (patientId: string, actor: Actor) => {
+  const patient = await repo.findPatient(patientId, actor.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  const exams = await repo.findCompletedForHistory(patientId, actor.organization_id);
+  return { exams: exams.map(historyExamDto) };
+};
+
 export const startExam = async (patientId: string, body: Record<string, unknown>, actor: Actor) => {
   const data = pick(body, EXAM_FIELDS) as {
     exam_date?: string; examiner_id?: string | null; encounter_id?: string | null; notes?: string | null;
