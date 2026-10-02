@@ -15,6 +15,7 @@ import QuickPatientDialog from '../patients/QuickPatientDialog';
 import type { WaitlistPrefill } from './WaitlistEntryDialog';
 import { localToday } from '../../utils/date';
 import { getPreference, setPreference } from '../../preferences/store';
+import { bookingHint, bookingTypeOf } from '../encounters/visitCategory';
 
 export interface BookAppointmentDialogProps {
   open: boolean;
@@ -46,16 +47,6 @@ export interface BookingInitial {
   rebooked_from?: { id: string; number: string };
 }
 
-/**
- * 014 R9 (S007-1a): a returning patient — one whose visit was completed (the profile's *Last visit*) or who has a
- * completed appointment — books a Follow-up by default.
- */
-const isReturning = async (patient: patientsApi.Patient): Promise<boolean> => {
-  if (patient.last_visit_date) return true;
-  const history = await patientsApi.appointments(patient.id, { take: 50 });
-  return history.items.some((a) => a.status === 'completed');
-};
-
 /** 021 R9: the length and service a slot search uses when the booking carries them (a rebooking). */
 const sizeOf = (duration?: number, serviceId?: string) => ({ ...(duration ? { duration } : {}), ...(serviceId ? { service_id: serviceId } : {}) });
 
@@ -81,6 +72,8 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const [registering, setRegistering] = useState<{ query: string } | null>(null);
   const [type, setType] = useState<appointmentsApi.AppointmentType>(initial?.type ?? 'new');
   const [typeTouched, setTypeTouched] = useState(false);
+  // 021 US20: what the visit-category rule says for the chosen patient, provider and date (null = not known).
+  const [category, setCategory] = useState<appointmentsApi.VisitCategoryInfo | null>(null);
   const [priority, setPriority] = useState<appointmentsApi.AppointmentPriority>('normal');
   const [source, setSource] = useState<appointmentsApi.AppointmentSource>(initial?.source ?? getPreference('last_booking_source'));
   const [complaint, setComplaint] = useState('');
@@ -106,6 +99,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     // 014 R9: every opening starts from the presets (type/source/priority used to leak between bookings).
     setType(initial?.type ?? 'new');
     setTypeTouched(false);
+    setCategory(null);
     setPriority('normal');
     setSource(initial?.source ?? getPreference('last_booking_source'));
     setComplaint('');
@@ -113,20 +107,34 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // 014 P3 (S007-1a): Follow-up for a returning patient, New otherwise — unless the caller or the user chose.
-  const callerType = initial?.type;
+  // 021 US20 (FR-126; MVP v1.16 §8 rule 20): the visit category of §9 rule 23 for the chosen patient, provider and
+  // date — it replaces the 014 "returning patient" guess. A rule that cannot be read (e.g. a doctor booking for a
+  // colleague: own scope) leaves the type alone and shows no hint.
   useEffect(() => {
-    if (!open || !patient || callerType || typeTouched) return;
+    if (!open || !patient || !providerId || !date) {
+      setCategory(null);
+      return;
+    }
     let cancelled = false;
-    isReturning(patient)
-      .then((returning) => {
-        if (!cancelled) setType(returning ? 'follow_up' : 'new');
+    appointmentsApi
+      .visitCategory({ patient_id: patient.id, provider_id: providerId, date })
+      .then((info) => {
+        if (!cancelled) setCategory(info);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setCategory(null);
+      });
     return () => {
       cancelled = true;
     };
-  }, [open, patient, callerType, typeTouched]);
+  }, [open, patient, providerId, date]);
+
+  // The rule pre-fills the type unless the caller (e.g. *Book follow-up*) or the user chose one.
+  const callerType = initial?.type;
+  useEffect(() => {
+    if (!open || callerType || typeTouched) return;
+    setType(category ? bookingTypeOf(category.category) : 'new');
+  }, [open, category, callerType, typeTouched]);
 
   // 013 B007-1: the dialog may open before the doctor list has loaded (booking from a profile or a visit).
   // Once doctors are known, make sure one is really selected — the requested one, else the first — so its
@@ -325,7 +333,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
 
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-3">
           <Select name="room_id" label={t('appointments.room')} value={roomId} error={form.fieldErrors.room_id} onChange={(e) => setRoomId(e.target.value)} options={[{ value: '', label: t('appointments.no_room') }, ...rooms.filter((r) => r.status === 'active').map((r) => ({ value: r.id, label: r.name }))]} />
-          <Select name="type" label={t('appointments.type')} value={type} onChange={(e) => { setTypeTouched(true); setType(e.target.value as appointmentsApi.AppointmentType); }} options={appointmentsApi.APPOINTMENT_TYPES.map((v) => ({ value: v, label: t(`appointments.types.${v}`) }))} />
+          <Select name="type" label={t('appointments.type')} hint={category ? bookingHint(category, t, i18n.language === 'ar') : undefined} value={type} onChange={(e) => { setTypeTouched(true); setType(e.target.value as appointmentsApi.AppointmentType); }} options={appointmentsApi.APPOINTMENT_TYPES.map((v) => ({ value: v, label: t(`appointments.types.${v}`) }))} />
           <Select name="priority" label={t('appointments.priority')} value={priority} onChange={(e) => setPriority(e.target.value as appointmentsApi.AppointmentPriority)} options={appointmentsApi.APPOINTMENT_PRIORITIES.map((v) => ({ value: v, label: t(`appointments.priorities.${v}`) }))} />
           <Select name="source" label={t('appointments.source')} value={source} onChange={(e) => setSource(e.target.value as appointmentsApi.AppointmentSource)} options={appointmentsApi.APPOINTMENT_SOURCES.map((v) => ({ value: v, label: t(`appointments.sources.${v}`) }))} />
           <Textarea name="chief_complaint" label={t('appointments.chief_complaint')} value={complaint} onChange={(e) => setComplaint(e.target.value)} className="md:col-span-2" rows={2} />

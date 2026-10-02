@@ -35,7 +35,8 @@ const renderDialog = (initial: BookingInitial = {}) =>
     { route: '/appointments', path: '/appointments' }
   );
 
-const typeSelect = () => within(screen.getByRole('dialog')).getByLabelText(/^Type/) as HTMLSelectElement;
+/** The type control, found by its name so the Arabic case finds it too. */
+const typeSelect = () => screen.getByRole('dialog').querySelector('select[name="type"]') as HTMLSelectElement;
 
 /**
  * 021 US20 (FR-126; MVP v1.16 §8 rule 20, §9 rule 23; ui §11 *Booking dialog*): the booking's type is pre-filled from

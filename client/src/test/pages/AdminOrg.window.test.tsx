@@ -19,7 +19,7 @@ const organization = (over: Partial<organizationsApi.Organization> = {}): organi
 });
 
 const windowField = () => screen.getByLabelText(/Follow-up window \(days\)/) as HTMLInputElement;
-const save = () => userEvent.click(screen.getByRole('button', { name: 'Save' }));
+const save = () => userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
 
 /** 021 US20 (FR-122; MVP v1.16 §5, §9 rule 23): the Owner sets the follow-up window on the organisation settings page. */
 describe('<AdminOrg> — follow-up window', () => {

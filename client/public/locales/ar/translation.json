@@ -95,7 +95,10 @@
     "logo_replace": "استبدال الشعار",
     "logo_saved": "تم حفظ الشعار",
     "logo_invalid_type": "يجب أن يكون الشعار صورة JPEG أو PNG",
-    "logo_too_large": "حجم الشعار أكبر من 2 ميغابايت"
+    "logo_too_large": "حجم الشعار أكبر من 2 ميغابايت",
+    "follow_up_window_days": "مدة المتابعة (بالأيام)",
+    "follow_up_window_hint": "تكون الزيارة متابعة إذا راجع المريض الطبيب نفسه في استشارة جديدة خلال هذا العدد من الأيام (1–365). تحتفظ الزيارات التي بدأت بتصنيفها.",
+    "follow_up_window_invalid": "أدخل عددًا صحيحًا من الأيام من 1 إلى 365"
   },
   "login": {
     "title": "تسجيل الدخول إلى عيادتك",
@@ -1954,7 +1957,22 @@
     "saved": "تم حفظ شركة التأمين",
     "hint": "تُختار الشركات في تغطية المريض. الشركة الموقوفة لا تُعرض للتغطيات الجديدة، ويحتفظ بها المرضى المسجّلون عليها."
   },
-  "visitCategory": {},
+  "visitCategory": {
+    "category": {
+      "new_consultation": "استشارة جديدة",
+      "follow_up": "متابعة"
+    },
+    "nth_ordinal_one": "{{count}}",
+    "nth_ordinal_two": "{{count}}",
+    "nth_ordinal_few": "{{count}}",
+    "nth_ordinal_other": "{{count}}",
+    "booking_hint_follow_up": "متابعة — المتابعة رقم {{ordinal}} منذ استشارة {{date}}",
+    "booking_hint_new": "استشارة جديدة — لا توجد استشارة مفتوحة مع هذا الطبيب خلال آخر {{days}} يومًا",
+    "treatment_finished": "انتهى العلاج",
+    "treatment_finished_hint": "عند تفعيله تكون زيارة المريض التالية مع هذا الطبيب استشارة جديدة، حتى ضمن مدة المتابعة.",
+    "case_closed": "تم تسجيل انتهاء العلاج",
+    "case_reopened": "تم تسجيل أن العلاج مستمر"
+  },
   "search": {},
   "countries": {},
   "intake": {

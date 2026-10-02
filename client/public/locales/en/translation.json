@@ -95,7 +95,10 @@
     "logo_replace": "Replace logo",
     "logo_saved": "Logo saved",
     "logo_invalid_type": "The logo must be a JPEG or PNG image",
-    "logo_too_large": "The logo is larger than 2 MB"
+    "logo_too_large": "The logo is larger than 2 MB",
+    "follow_up_window_days": "Follow-up window (days)",
+    "follow_up_window_hint": "A visit is a follow-up when the patient saw the same doctor for a new consultation within this many days (1–365). Visits already started keep their category.",
+    "follow_up_window_invalid": "Enter a whole number of days from 1 to 365"
   },
   "login": {
     "title": "Sign in to your clinic",
@@ -1954,7 +1957,22 @@
     "saved": "Insurance company saved",
     "hint": "Companies are chosen on a patient's coverage. A deactivated company is no longer offered for new coverages; the patients who have it keep it."
   },
-  "visitCategory": {},
+  "visitCategory": {
+    "category": {
+      "new_consultation": "New consultation",
+      "follow_up": "Follow-up"
+    },
+    "nth_ordinal_one": "{{count}}st",
+    "nth_ordinal_two": "{{count}}nd",
+    "nth_ordinal_few": "{{count}}rd",
+    "nth_ordinal_other": "{{count}}th",
+    "booking_hint_follow_up": "Follow-up — {{ordinal}} since {{date}}",
+    "booking_hint_new": "New consultation — no open consultation with this doctor in the last {{days}} days",
+    "treatment_finished": "Treatment finished",
+    "treatment_finished_hint": "When set, the patient's next visit with this doctor will be a new consultation, even within the follow-up window.",
+    "case_closed": "Treatment marked as finished",
+    "case_reopened": "Treatment marked as ongoing"
+  },
   "search": {},
   "countries": {},
   "intake": {

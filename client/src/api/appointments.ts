@@ -213,6 +213,10 @@ export interface TodayCard {
   has_intake: boolean;
   /** 021 US19: the patient's file type, company and card status on the board's day (`null` = cash). */
   coverage?: CoverageBrief | null;
+  /** 021 US20: the category fixed on the visit once it started, else the rule's answer for the board's day. */
+  visit_category?: VisitCategory | null;
+  /** 021 US20: completed follow-ups with the provider since the anchoring consultation (0 for a new consultation). */
+  follow_ups_since_consultation?: number;
 }
 
 export interface TodayData {
@@ -229,3 +233,22 @@ export const today = async (q: { date?: string; branch_id?: string; provider_id?
 
 export const reschedule = async (id: string, input: { date?: string; start_time?: string; provider_id?: string; room_id?: string | null; reason?: string; override_conflicts?: boolean }): Promise<Appointment> =>
   (await api.post<Appointment>(`/appointments/${id}/reschedule`, input)).data;
+
+// ---- 021 US20 visit category (MVP v1.16 §9 rule 23, §8 rule 20) ------------------------------------------------
+
+export type VisitCategory = 'new_consultation' | 'follow_up';
+
+export interface VisitCategoryInfo {
+  category: VisitCategory;
+  /** The consultation that makes the visit a follow-up (`null` for a new consultation). */
+  anchor: { encounter_id: string; date: string } | null;
+  /** Completed follow-ups with the provider since that consultation. */
+  follow_ups_since: number;
+  /** The follow-up date the provider set on their last visit, if any. */
+  last_follow_up_date: string | null;
+  window_days: number;
+}
+
+/** What the rule says for a patient, a provider and a day (the organisation's today when no date is given). */
+export const visitCategory = async (q: { patient_id: string; provider_id: string; date?: string }): Promise<VisitCategoryInfo> =>
+  (await api.get<VisitCategoryInfo>('/appointments/visit-category', { params: clean(q) })).data;

@@ -15,7 +15,12 @@ export interface Organization {
   logo?: string | null;
   /** Where the logo is read (relative to the API base), or `null` without one. */
   logo_url?: string | null;
+  /** 021 US20 (MVP v1.16 §5, §9 rule 23): the follow-up window in days, 1–365 (default 14). */
+  follow_up_window_days?: number;
 }
+
+/** FR-122: the follow-up window's limits (the server and the database check them too). */
+export const FOLLOW_UP_WINDOW_DAYS = { min: 1, max: 365 } as const;
 
 /** MVP v1.16 §5: JPEG or PNG, at most 2 MB — the server checks the file's own bytes again. */
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
@@ -25,7 +30,7 @@ export const get = async (id: string): Promise<Organization> => (await api.get<O
 
 export const update = async (
   id: string,
-  input: Partial<Pick<Organization, 'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix'>>
+  input: Partial<Pick<Organization, 'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days'>>
 ): Promise<Organization> => (await api.put<Organization>(`/organizations/${id}`, input)).data;
 
 /** Organization Write (the Owner): replaces the logo. */

@@ -21,6 +21,7 @@ import { VisitSummaryCard } from '../components/encounters/VisitSummaryCard';
 import { NextStepsPanel } from '../components/encounters/NextStepsPanel';
 import { clearJustCompleted, markJustCompleted, readJustCompleted } from '../components/encounters/justCompleted';
 import { isFollowUpBooked } from '../components/encounters/summaryWarnings';
+import { CATEGORY_BADGE } from '../components/encounters/visitCategory';
 import { EncounterIntakeCard } from '../components/intake/EncounterIntakeCard';
 import { canRecordInVisit } from '../components/intake/intake';
 import { PatientStrip } from '../components/patients/PatientStrip';
@@ -38,7 +39,7 @@ import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefre
 import { ACCEPT } from '../components/documents/documents';
 import {
   Alert, Badge, Button, Card, DetailCard, FileTrigger, DetailRow, EmptyState, Modal, PageHeader, Skeleton, StepBar, Table, TableActions, TableBody, TableCell,
-  TableHead, TableHeaderCell, TableRow, Textarea, useToast, type BadgeVariant,
+  TableHead, TableHeaderCell, TableRow, Textarea, Toggle, useToast, type BadgeVariant,
 } from '../components/ui';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
@@ -71,6 +72,8 @@ export default function Encounter() {
   const [notes, setNotes] = useState({ chief_complaint: '', clinical_notes: '', examination_notes: '' });
   const [followUp, setFollowUp] = useState({ follow_up_needed: false, follow_up_date: '', follow_up_notes: '' });
   const [busy, setBusy] = useState(false);
+  // 021 US20: *Treatment finished* is saved on its own (no other draft is touched).
+  const [caseBusy, setCaseBusy] = useState(false);
 
   const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null; planned?: treatmentPlansApi.PlannedProcedureView }>({ open: false, item: null });
   // 018 R4: the chart is inline — `chartVersion` reloads its teeth in place after a save that changes it.
@@ -366,6 +369,20 @@ export default function Encounter() {
     }
   };
 
+  /** 021 US20 (MVP v1.16 §9 rule 24): set or clear *Treatment finished* — only the case fields change on the page. */
+  const setCaseClosed = async (closed: boolean) => {
+    setCaseBusy(true);
+    try {
+      const updated = await encountersApi.setCase(encounter.id, closed);
+      setEncounter((e) => e && { ...e, case_closed: updated.case_closed, case_closed_at: updated.case_closed_at, case_closed_by: updated.case_closed_by });
+      toast.show({ variant: 'success', message: t(closed ? 'visitCategory.case_closed' : 'visitCategory.case_reopened') });
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      setCaseBusy(false);
+    }
+  };
+
   const removeDiagnosis = async () => {
     if (!removeDiagnosisId) return;
     try {
@@ -435,6 +452,11 @@ export default function Encounter() {
     'aria-label': t(`encounter.steps.${step}`),
     className: 'scroll-mt-[var(--visit-header-h)] space-y-ds-5 focus:outline-none',
   });
+
+  // 021 US20 (FR-124): the category fixed when the visit started, next to the patient's name in the strip.
+  const categoryBadge = encounter.visit_category ? (
+    <Badge variant={CATEGORY_BADGE[encounter.visit_category]}>{t(`visitCategory.category.${encounter.visit_category}`)}</Badge>
+  ) : undefined;
 
   const canTreat = isOpen && canUpdate && can('dental_chart', 'write');
   const documentsCard =
@@ -512,6 +534,7 @@ export default function Encounter() {
         appointment={encounter.appointment}
         onOpenAppointment={canReadAppointments ? openAppointment : undefined}
         notice={!isOpen ? t('encounter.read_only_notice', { status: t(`encounters.statuses.${encounter.status}`) }) : undefined}
+        badges={categoryBadge}
       />
       </div>
 
@@ -571,6 +594,19 @@ export default function Encounter() {
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     {t('encounter.actions.reopen')}
                   </Button>
+                )}
+                {/* 021 US20 (FR-125, MVP v1.16 §9 rule 24): providers close the case on an in-progress or completed visit. */}
+                {isProvider && encounter.status !== 'cancelled' && (
+                  <div className="space-y-ds-1">
+                    <Toggle
+                      name="case_closed"
+                      label={t('visitCategory.treatment_finished')}
+                      checked={!!encounter.case_closed}
+                      disabled={caseBusy}
+                      onChange={(closed) => void setCaseClosed(closed)}
+                    />
+                    <p className="text-sm text-text-secondary">{t('visitCategory.treatment_finished_hint')}</p>
+                  </div>
                 )}
               </div>
             </DetailCard>

@@ -1,5 +1,6 @@
 import api from './client';
 import type { DentalProcedureKind, ToothConditionType, ToothStatus } from './dental';
+import type { VisitCategory } from './appointments';
 
 export type EncounterStatus = 'in_progress' | 'completed' | 'cancelled';
 export type DiagnosisType = 'primary' | 'secondary';
@@ -108,6 +109,12 @@ export interface EncounterDetail {
   follow_up_date: string | null;
   follow_up_notes: string | null;
   cancel_reason: string | null;
+  /** 021 US20 (MVP v1.16 §9 rule 23): fixed when the visit started. */
+  visit_category?: VisitCategory;
+  /** 021 US20 (§9 rule 24): *Treatment finished* — who and when. */
+  case_closed?: boolean;
+  case_closed_at?: string | null;
+  case_closed_by?: string | null;
   patient: EncounterPatient;
   provider: { id: string; first_name: string; last_name: string; is_provider: boolean };
   appointment: { id: string; appointment_number: string; status: string; date: string; start_time: string } | null;
@@ -208,6 +215,9 @@ export interface FollowUpInput {
 
 export const updateFollowUp = async (id: string, input: FollowUpInput): Promise<EncounterDetail> =>
   (await api.put<EncounterDetail>(`/encounters/${id}/follow-up`, input)).data;
+
+/** 021 US20 (MVP v1.16 §9 rule 24): set or clear *Treatment finished* on an in-progress or completed visit. */
+export const setCase = async (id: string, closed: boolean): Promise<EncounterDetail> => (await api.put<EncounterDetail>(`/encounters/${id}/case`, { closed })).data;
 
 export const complete = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/complete`, {})).data;
 

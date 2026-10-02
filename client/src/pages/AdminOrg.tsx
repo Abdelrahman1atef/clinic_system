@@ -3,11 +3,14 @@ import { Building2, ImageUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import * as organizationsApi from '../api/organizations';
-import { isApiError } from '../api/client';
+import { ApiError, isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { usePermissions } from '../hooks/usePermissions';
 import { invalidateOrgLogo, useOrgLogo } from '../layout/logoStore';
 import { Alert, Button, Card, FileTrigger, Input, PageHeader, Skeleton } from '../components/ui';
+
+/** MVP v1.16 §5: the follow-up window of an organisation that never set one. */
+const DEFAULT_WINDOW_DAYS = 14;
 
 /**
  * 021 US17 (FR-112, MVP v1.16 §5): the organisation's logo — shown here and in every member's top bar; uploaded by
@@ -75,13 +78,20 @@ export default function AdminOrg() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
+  // 021 US20 (FR-122): the follow-up window as typed — checked to be a whole number of days, 1–365, before sending.
+  const [windowDays, setWindowDays] = useState('');
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
+
+  const loaded = (organization: organizationsApi.Organization) => {
+    setOrg(organization);
+    setWindowDays(String(organization.follow_up_window_days ?? DEFAULT_WINDOW_DAYS));
+  };
 
   useEffect(() => {
     if (!user?.organization_id) return;
     organizationsApi
       .get(user.organization_id)
-      .then(setOrg)
+      .then(loaded)
       .catch((err: unknown) => setLoadError(isApiError(err) ? err.message : t('errors.unexpected')));
   }, [user?.organization_id, t]);
 
@@ -97,6 +107,12 @@ export default function AdminOrg() {
     if (!org || !user?.organization_id) return;
     reset();
     setSuccess(null);
+    const days = Number(windowDays);
+    const { min, max } = organizationsApi.FOLLOW_UP_WINDOW_DAYS;
+    if (!/^\d+$/.test(windowDays.trim()) || days < min || days > max) {
+      setFromError(new ApiError(400, t('errors.validation_failed'), { follow_up_window_days: t('organization.follow_up_window_invalid') }));
+      return;
+    }
     setSaving(true);
     try {
       const updated = await organizationsApi.update(user.organization_id, {
@@ -104,8 +120,9 @@ export default function AdminOrg() {
         email: org.email ?? undefined,
         phone: org.phone ?? undefined,
         patient_number_prefix: org.patient_number_prefix ?? undefined,
+        follow_up_window_days: days,
       });
-      setOrg(updated);
+      loaded(updated);
       setSuccess(t('organization.saved'));
     } catch (err) {
       setFromError(err);
@@ -149,6 +166,24 @@ export default function AdminOrg() {
               value={org.patient_number_prefix || ''}
               error={fieldErrors.patient_number_prefix}
               onChange={handleChange}
+            />
+            <Input
+              type="number"
+              dir="ltr"
+              inputMode="numeric"
+              name="follow_up_window_days"
+              min={organizationsApi.FOLLOW_UP_WINDOW_DAYS.min}
+              max={organizationsApi.FOLLOW_UP_WINDOW_DAYS.max}
+              step={1}
+              label={t('organization.follow_up_window_days')}
+              hint={t('organization.follow_up_window_hint')}
+              value={windowDays}
+              error={fieldErrors.follow_up_window_days}
+              onChange={(e) => {
+                setWindowDays(e.target.value);
+                clearField('follow_up_window_days');
+                setSuccess(null);
+              }}
             />
             <div className="flex justify-end border-t border-border pt-ds-5">
               <Button type="submit" isLoading={saving}>
