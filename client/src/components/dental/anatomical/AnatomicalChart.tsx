@@ -44,7 +44,7 @@ function TemplateClips({ uid, template, primary, art }: { uid: string; template:
  * Implements the same `ChartViewProps` as the Basic arch; always `dir="ltr"`, patient's right on the viewer's left.
  */
 export function AnatomicalChart({
-  teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false, layers = DEFAULT_CHART_LAYERS,
+  teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false, layers = DEFAULT_CHART_LAYERS, onClear,
 }: ChartViewProps) {
   const { t } = useTranslation();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -54,6 +54,9 @@ export function AnatomicalChart({
   const drawPlanned = showPlanned && view !== 'existing';
   // 021 US7 (rule 22): the orthodontic markers are a display layer the user can hide.
   const showOrtho = layers.includes('ortho');
+  // 021 US8 (FR-057): healthy pulp and the bone & gum line — the Advanced style's anatomy layers.
+  const showPulp = layers.includes('pulp');
+  const showBone = layers.includes('bone');
 
   // One set of clip paths per drawing in use — not per tooth (research R13).
   const clips = useMemo(() => {
@@ -140,6 +143,9 @@ export function AnatomicalChart({
               docCount={markedTeeth?.get(p.tooth.tooth_number) ?? 0}
               covering={covering.get(p.tooth.tooth_number)}
               showOrtho={showOrtho}
+              showPulp={showPulp}
+              showBone={showBone}
+              onClear={onClear}
             />
           ))}
 
@@ -171,6 +177,7 @@ export function AnatomicalChart({
           work={legend.marks}
           materials={legend.materials}
           ortho={showOrtho ? orthoMarksOf(layout.placed.map((p) => p.tooth)) : undefined}
+          anatomy={[...(showPulp ? (['pulp'] as const) : []), ...(showBone ? (['bone', 'gum'] as const) : [])]}
         />
       )}
     </div>

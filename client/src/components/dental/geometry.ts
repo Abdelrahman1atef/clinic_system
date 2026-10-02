@@ -240,32 +240,109 @@ export const crownForToothNumber = (toothNumber: number) => {
 };
 
 /** Quick-select regions (FR-028, research R21). */
-export type RegionFilter = 'upper' | 'lower' | 'ur' | 'ul' | 'll' | 'lr' | 'anterior' | 'posterior';
-export const REGION_FILTERS: readonly RegionFilter[] = ['upper', 'lower', 'ur', 'ul', 'll', 'lr', 'anterior', 'posterior'];
+export type AreaFilter = 'upper' | 'lower' | 'ur' | 'ul' | 'll' | 'lr' | 'anterior' | 'posterior';
+export const REGION_FILTERS: readonly AreaFilter[] = ['upper', 'lower', 'ur', 'ul', 'll', 'lr', 'anterior', 'posterior'];
+
+/** 021 US8 (FR-051, MVP v1.16 §10 rule 22): quick selection by status, and by group of teeth. */
+export type StatusFilter = 'implants' | 'missing' | 'primary' | 'permanent';
+export const STATUS_FILTERS: readonly StatusFilter[] = ['implants', 'missing', 'primary', 'permanent'];
+export type GroupFilter = 'upper_front' | 'lower_front' | 'upper_molars' | 'lower_molars';
+export const GROUP_FILTERS: readonly GroupFilter[] = ['upper_front', 'lower_front', 'upper_molars', 'lower_molars'];
+
+/** Any quick-select filter of the chart. */
+export type RegionFilter = AreaFilter | StatusFilter | GroupFilter;
 
 /** Whether an FDI-coded tooth lies in a region: quadrant 1 UR, 2 UL, 3 LL, 4 LR (deciduous folded);
- * anterior = incisors and canines (positions 1–3), posterior = premolars and molars (4+). */
-export const inRegion = (fdi: number, filter: RegionFilter): boolean => {
+ * anterior = incisors and canines (positions 1–3), posterior = premolars and molars (4+). 021 US8: the front six are
+ * positions 1–3 of a jaw; the molars positions 6–8 of a permanent tooth and 4–5 of a primary one. */
+export const inRegion = (fdi: number, filter: AreaFilter | GroupFilter): boolean => {
   const { quadrant, slot } = placementOf(fdi);
+  const upper = quadrant === 1 || quadrant === 2;
+  const molar = Math.floor(fdi / 10) > 4 ? slot >= 4 : slot >= 6;
   switch (filter) {
-    case 'upper': return quadrant === 1 || quadrant === 2;
-    case 'lower': return quadrant === 3 || quadrant === 4;
+    case 'upper': return upper;
+    case 'lower': return !upper;
     case 'ur': return quadrant === 1;
     case 'ul': return quadrant === 2;
     case 'll': return quadrant === 3;
     case 'lr': return quadrant === 4;
     case 'anterior': return slot <= 3;
     case 'posterior': return slot >= 4;
+    case 'upper_front': return upper && slot <= 3;
+    case 'lower_front': return !upper && slot <= 3;
+    case 'upper_molars': return upper && molar;
+    case 'lower_molars': return !upper && molar;
   }
 };
 
-/** Ids of the non-missing teeth matching every active filter; no filter selects nothing. */
-export const selectRegion = (
-  teeth: readonly { id: string; fdi: number; status: string }[],
-  filters: ReadonlySet<RegionFilter>,
-): string[] => {
+type FilterableTooth = { id: string; fdi: number; status: string; dentition?: string | null };
+
+const STATUS_FILTER_SET = new Set<string>(STATUS_FILTERS);
+
+const matches = (tooth: FilterableTooth, filter: RegionFilter): boolean => {
+  if (!STATUS_FILTER_SET.has(filter)) return inRegion(tooth.fdi, filter as AreaFilter | GroupFilter);
+  const deciduous = (tooth.dentition ?? (Math.floor(tooth.fdi / 10) > 4 ? 'deciduous' : 'permanent')) === 'deciduous';
+  switch (filter as StatusFilter) {
+    case 'implants': return tooth.status === 'implant';
+    case 'missing': return tooth.status === 'missing';
+    case 'primary': return deciduous;
+    case 'permanent': return !deciduous;
+  }
+};
+
+/** Ids of the teeth matching every active filter; no filter selects nothing. Missing teeth are left out unless the
+ * *Missing* filter is one of them (021 US8). */
+export const selectRegion = (teeth: readonly FilterableTooth[], filters: ReadonlySet<RegionFilter>): string[] => {
   if (filters.size === 0) return [];
+  const withMissing = filters.has('missing');
   return teeth
-    .filter((tooth) => tooth.status !== 'missing' && [...filters].every((f) => inRegion(tooth.fdi, f)))
+    .filter((tooth) => (withMissing || tooth.status !== 'missing') && [...filters].every((f) => matches(tooth, f)))
     .map((tooth) => tooth.id);
+};
+
+// ---- 021 US8: hidden wisdom teeth and the arch switch (MVP v1.16 §10 rule 22 — display only) -----------------------
+
+/** The third molars (Universal 1, 16, 17, 32). */
+export const WISDOM_TEETH: ReadonlySet<number> = new Set([1, 16, 17, 32]);
+
+type RecordFields = Pick<Tooth, 'status' | 'conditions' | 'procedures'> &
+  Partial<Pick<Tooth, 'planned' | 'notes' | 'mobility' | 'ortho_appliance' | 'ortho_drift' | 'ortho_vertical' | 'ortho_rotated'>>;
+
+/**
+ * Whether a tooth carries a record: any condition (treated ones too), work, planned work, notes, mobility, an
+ * orthodontic marker, or a status that is a finding (implant, impacted). Being absent — missing, unerupted or simply
+ * present — is not a record, so hiding wisdom teeth hides the usual absent ones.
+ */
+export const hasRecord = (tooth: RecordFields): boolean =>
+  tooth.conditions.length > 0 ||
+  tooth.procedures.length > 0 ||
+  (tooth.planned?.length ?? 0) > 0 ||
+  tooth.status === 'implant' ||
+  tooth.status === 'impacted' ||
+  !!tooth.notes?.trim() ||
+  tooth.mobility != null ||
+  orthoMarksOfTooth({ status: 'present', ortho_appliance: tooth.ortho_appliance, ortho_drift: tooth.ortho_drift, ortho_vertical: tooth.ortho_vertical, ortho_rotated: tooth.ortho_rotated }).length > 0;
+
+export type ArchView = 'both' | 'upper' | 'lower';
+export const ARCH_VIEWS: readonly ArchView[] = ['upper', 'both', 'lower'];
+
+export interface VisibleTeethOptions {
+  /** The `hide_wisdom_teeth` preference. */
+  hideWisdom: boolean;
+  /** A selected wisdom tooth stays shown. */
+  selectedIds?: readonly string[];
+  /** The arch switch (FR-050); `both` by default. */
+  arch?: ArchView;
+}
+
+/** The teeth a chart draws: one arch or both, without the wisdom teeth that carry no record, are not selected and that
+ * no spanning work covers (FR-052). */
+export const visibleTeeth = <T extends Tooth>(teeth: readonly T[], { hideWisdom, selectedIds = [], arch = 'both' }: VisibleTeethOptions): T[] => {
+  const covered = hideWisdom ? new Set(teeth.flatMap((tooth) => tooth.procedures.flatMap((p) => p.covered_teeth ?? []))) : new Set<number>();
+  const selected = new Set(selectedIds);
+  return teeth.filter((tooth) => {
+    if (arch !== 'both' && inRegion(tooth.fdi, arch) === false) return false;
+    if (!hideWisdom || !WISDOM_TEETH.has(tooth.tooth_number)) return true;
+    return hasRecord(tooth) || selected.has(tooth.id) || covered.has(tooth.tooth_number);
+  });
 };

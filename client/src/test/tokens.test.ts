@@ -86,6 +86,8 @@ describe('tokens.css defines the full token set', () => {
     ...[1, 2, 3].map((series) => `research-${series}`),
     // 021 US16 (FR-107): the waiting list's visit-category colours, each with its soft background.
     ...['new', 'followup', 'emergency'].flatMap((kind) => [`visit-${kind}`, `visit-${kind}-bg`]),
+    // 021 US8 (FR-057): the Advanced chart's pulp and bone & gum layers.
+    'pulp', 'bone', 'gum',
   ].map((c) => `color-${c}`);
 
   it.each([

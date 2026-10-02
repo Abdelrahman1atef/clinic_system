@@ -33,7 +33,7 @@ describe('geometry — status and group filters', () => {
   });
 
   it('selects the primary or the permanent teeth that are present', () => {
-    expect(select(mouth, 'primary')).toEqual(DECIDUOUS_TEETH.map((t) => t.number).filter((n) => n !== 85));
+    expect(select(mouth, 'primary')).toEqual(DECIDUOUS_TEETH.map((t) => t.number).filter((n) => n !== 85).sort((a, b) => a - b));
     const permanent = select(mouth, 'permanent');
     expect(permanent).toHaveLength(30);
     expect(permanent).not.toContain(1);

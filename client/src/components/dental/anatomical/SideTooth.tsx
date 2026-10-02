@@ -158,10 +158,22 @@ interface SideToothProps {
   covering?: readonly ToothWorkItem[];
   /** 021 US7: the `ortho` display layer is on — draw the orthodontic markers. */
   showOrtho?: boolean;
+  /** 021 US8 (FR-057): the `pulp` layer — a healthy pulp drawn filled. */
+  showPulp?: boolean;
+  /** 021 US8 (FR-057): the `bone` layer — the bone level and the gum line across the column. */
+  showBone?: boolean;
+  /** 021 US8: Escape clears the selection. */
+  onClear?: () => void;
 }
 
+/** 021 US8: the bone crest sits this far root-ward of the neck line, the gum margin this far crown-ward (art units ≈ 0.4 mm). */
+const BONE_GAP = 5;
+const GUM_OVERLAP = 1.5;
+
 /** One tooth of the Advanced chart: the buccal side view with roots, the five-surface top view and the label. */
-function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, showPlanned, docCount, covering, showOrtho = false }: SideToothProps) {
+function SideToothBase({
+  placed, uid, label, selected, onSelect, showExisting, showPlanned, docCount, covering, showOrtho = false, showPulp = false, showBone = false, onClear,
+}: SideToothProps) {
   const { t } = useTranslation();
   const { tooth, template, quadrant, x, occlusalY, crossY, labelY, rootEndY, upper } = placed;
   const templ = SIDE_TEMPLATES[template];
@@ -199,7 +211,7 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
   const surfaceConditions = tooth.conditions.filter((c) => !GLYPH_OF[c.condition]);
 
   const tooltip = toothTooltip({ tooth, label, work, planned, docCount }, t);
-  const activation = useToothActivation((additive, extra) => (extra ? onSelect(tooth, additive, extra) : onSelect(tooth, additive)));
+  const activation = useToothActivation((additive, extra) => (extra ? onSelect(tooth, additive, extra) : onSelect(tooth, additive)), { onClear });
 
   const { sx, sy } = SIGNS[quadrant];
   const k = scaled ? PRIMARY_FALLBACK_SCALE : 1;
@@ -237,6 +249,13 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
   const outlineStroke = selected ? 2 : 1.2;
   const dash = shifted || missing ? '6 5' : undefined;
   const retainedRoot = of('radix').length > 0;
+  // 021 US8 (FR-057, rule 22 — display only): a natural tooth's pulp is "healthy" when nothing about it is drawn already —
+  // no pulpitis or necrosis, no root canal (complete, incomplete or a dressing).
+  const naturalBody = !implantDrawn && !work.pontic && !dentureTooth && !retainedRoot && !socket && !closedGap && !missing;
+  const healthyPulp = showPulp && naturalBody && of('pulp').length === 0 && !work.canal && !work.endo;
+  // The bone level and the gum margin in chart coordinates (root-ward / crown-ward of the neck line).
+  const boneY = Math.round((neckY - sy * k * BONE_GAP) * 10) / 10;
+  const gumY = Math.round((neckY + sy * k * GUM_OVERLAP) * 10) / 10;
 
   const paths = (list: string[] | undefined, props: Record<string, unknown>) => list?.map((d, i) => <path key={i} d={d} {...props} />);
   const cross = (dx: number, dy: number, cls: string, extra: Record<string, unknown> = {}) =>
@@ -272,6 +291,18 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
         onKeyDown={activation.onKeyDown}
       >
         <title>{tooltip}</title>
+        {/* 021 US8 (FR-057): the bone layer — the alveolar bone behind the roots, from its crest to the end of the row. */}
+        {showBone && (
+          <rect
+            data-layer="bone"
+            x={left}
+            y={Math.min(boneY, rootEndY)}
+            width={COL_W}
+            height={Math.abs(rootEndY - boneY)}
+            fillOpacity={0.35}
+            className="pointer-events-none fill-bone"
+          />
+        )}
         <g transform={place}>
           <g transform={shift} data-status={missing ? 'missing' : shifted ? status : undefined} opacity={missing ? 0.4 : shifted ? 0.7 : undefined}>
             {/* The tooth itself: whole outline, a crown only (implant, pontic), or a retained root's ghost crown. */}
@@ -300,6 +331,7 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
               <path d={art.outline} className={cn('transition-colors duration-fast ease-ds', bodyClass, lineClass)} strokeWidth={outlineStroke} strokeLinejoin="round" strokeDasharray={dash} />
             )}
             {!implantDrawn && !work.pontic && !dentureTooth && !retainedRoot && !socket && !closedGap && paths(art.pulp, { className: 'fill-none stroke-text-faint', strokeWidth: 0.6, opacity: 0.7 })}
+            {healthyPulp && <g data-layer="pulp">{paths(art.pulp, { className: 'fill-pulp stroke-none', opacity: 0.6 })}</g>}
             {boneLoss && disease?.implantitis && (
               <g
                 data-condition-glyph="bone-loss"
@@ -532,6 +564,14 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
             )}
           </g>
         </g>
+
+        {/* 021 US8 (FR-057): the bone crest and the gum margin across the column, so neighbouring columns join into lines. */}
+        {showBone && (
+          <g data-layer="bone-lines" className="pointer-events-none">
+            <line x1={left} x2={left + COL_W} y1={boneY} y2={boneY} className="stroke-bone" strokeWidth={1.4} />
+            <line x1={left} x2={left + COL_W} y1={gumY} y2={gumY} className="stroke-gum" strokeWidth={1.6} strokeLinecap="round" />
+          </g>
+        )}
 
         {/* 021 US6: spanning work runs across the columns at the neck line — the bar solid, a denture as a band in its
             material with dashed (removable) edges; neighbouring covered teeth join into one band. */}

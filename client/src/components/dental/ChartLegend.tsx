@@ -57,13 +57,23 @@ export interface ChartLegendProps {
   materials?: ReadonlySet<DentalMaterial>;
   /** 021 US7: the orthodontic marks the chart draws (none while the layer is hidden). */
   ortho?: ReadonlySet<OrthoMark>;
+  /** 021 US8: the Advanced style's anatomy layers that are on — healthy pulp, the bone level and the gum line. */
+  anatomy?: readonly AnatomyMark[];
 }
+
+export type AnatomyMark = 'pulp' | 'bone' | 'gum';
+
+const ANATOMY_SWATCHES: Record<AnatomyMark, string> = {
+  pulp: 'h-3 w-1.5 rounded-full bg-pulp opacity-60',
+  bone: 'h-2 w-4 rounded-sm bg-bone opacity-60',
+  gum: 'h-0.5 w-4 rounded-full bg-gum',
+};
 
 /**
  * The legend under a chart. Basic keeps today's items in today's order; Advanced adds the root-level ones (016). The
  * condition-detail marks (021 US5), the v1.16 work and the materials (021 US6) are listed only when the chart draws them.
  */
-export function ChartLegend({ style, showPlanned, showDocs, details, work, materials, ortho }: ChartLegendProps) {
+export function ChartLegend({ style, showPlanned, showDocs, details, work, materials, ortho, anatomy }: ChartLegendProps) {
   const { t } = useTranslation();
   const items = [
     { key: 'active', swatch: 'h-3 w-3 rounded-sm bg-danger', label: t('dental.condition_status.active') },
@@ -107,6 +117,8 @@ export function ChartLegend({ style, showPlanned, showDocs, details, work, mater
       swatch: item.swatch,
       label: t(`dental.ortho.legend.${item.key}`),
     })),
+    // 021 US8 — the anatomy layers (Advanced only).
+    ...(style === 'advanced' ? (anatomy ?? []) : []).map((key) => ({ key: `anatomy-${key}`, swatch: ANATOMY_SWATCHES[key], label: t(`dental.anatomy.${key}`) })),
     // 021 US6 — material colours, in the order of the material list.
     ...DENTAL_MATERIALS.filter((material) => materials?.has(material)).map((material) => ({
       key: `material-${material}`,

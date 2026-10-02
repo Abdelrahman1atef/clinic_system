@@ -108,7 +108,7 @@ describe('<PresetsMenu>', () => {
     const dialog = await openPreset(user, 'Primary dentition');
     expect(listed(dialog, 'Teeth that change')).toHaveLength(20);
     expect(listed(dialog, 'Teeth that change')[0]).toBe('55');
-    expect(within(dialog).getByText('The permanent teeth already on the chart stay — nothing is deleted.')).toBeInTheDocument();
+    expect(within(dialog).getByText('The teeth already on the chart stay — nothing is deleted.')).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(dentalApi.updateChart).toHaveBeenCalledWith('chart1', { chart_type: 'child' }));

@@ -264,6 +264,20 @@ export const bandOf = (tooth: { fdi: number; dentition: Dentition | null }): Cha
 export const readingOrderOf = <T extends { fdi: number; dentition: Dentition | null }>(teeth: readonly T[]): T[] =>
   [...teeth].sort((a, b) => CHART_BANDS.indexOf(bandOf(a)) - CHART_BANDS.indexOf(bandOf(b)) || columnOf(a.fdi) - columnOf(b.fdi));
 
+/**
+ * 021 US8 (FR-049): the stored number one step from `from` in reading order among `numbers` (the teeth a chart draws) —
+ * `1` the next, `-1` the previous, or the first / last. Null past either end, or when `from` is not among them.
+ */
+export const stepInReadingOrder = (numbers: readonly number[], from: number, step: 1 | -1 | 'first' | 'last'): number | null => {
+  const ordered = readingOrderOf(numbers.flatMap((n) => (TEETH.has(n) ? [TEETH.get(n)!] : []))).map((tooth) => tooth.number);
+  if (ordered.length === 0) return null;
+  if (step === 'first') return ordered[0];
+  if (step === 'last') return ordered[ordered.length - 1];
+  const at = ordered.indexOf(from);
+  if (at < 0) return null;
+  return ordered[at + step] ?? null;
+};
+
 /** 016 R12: present, condition-free teeth of a dentition for a chart that has not been read (never sent to the API). */
 export const blankTeeth = (dentition: 'permanent' | 'deciduous' | 'mixed'): Tooth[] =>
   [...(dentition === 'deciduous' ? [] : PERMANENT_TEETH), ...(dentition === 'permanent' ? [] : DECIDUOUS_TEETH)].map((info) => ({

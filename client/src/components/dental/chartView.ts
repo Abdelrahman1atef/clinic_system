@@ -34,6 +34,9 @@ export interface ChartViewProps {
   markedTeeth?: ReadonlyMap<number, number>;
   /** 016: no legend and no side labels — the tooth picker. */
   compact?: boolean;
-  /** 021 US7: the display layers to draw (`chart_layers` preference): `ortho` = the orthodontic markers. Display only. */
+  /** 021 US7: the display layers to draw (`chart_layers` preference): `ortho` = the orthodontic markers. Display only.
+   * 021 US8: `pulp` (healthy pulp) and `bone` (bone and gum line) are drawn by the Advanced style only. */
   layers?: readonly ChartLayer[];
+  /** 021 US8 (FR-049): Escape on a tooth clears the selection. */
+  onClear?: () => void;
 }

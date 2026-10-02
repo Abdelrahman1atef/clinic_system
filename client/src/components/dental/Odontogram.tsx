@@ -118,6 +118,8 @@ interface CrownProps {
   covering?: readonly ToothWorkItem[];
   /** 021 US7: the `ortho` display layer is on — draw the orthodontic markers. */
   showOrtho?: boolean;
+  /** 021 US8: Escape clears the selection. */
+  onClear?: () => void;
 }
 
 const NO_WORK = workOf({ status: 'present', procedures: [] });
@@ -187,7 +189,7 @@ function OrthoCrown({ tooth, crown }: { tooth: Tooth; crown: CrownShape }) {
 }
 
 /** One tooth: react-odontogram's crown (fill, shading, outline, highlight lines) plus our status and surface layers. */
-function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned, docCount, covering, showOrtho = false }: CrownProps) {
+function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned, docCount, covering, showOrtho = false, onClear }: CrownProps) {
   const { t } = useTranslation();
   const severity = toothSeverity(tooth.conditions);
   const work = showExisting ? workOf(tooth, covering) : NO_WORK;
@@ -231,7 +233,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
   const underCrown = tooth.status === 'missing' ? null : underCrownSeverity(tooth.conditions);
 
   const tooltip = toothTooltip({ tooth, label, work, planned, docCount }, t);
-  const activation = useToothActivation(onSelect);
+  const activation = useToothActivation(onSelect, { onClear });
 
   return (
     <g
@@ -471,7 +473,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
  * Mixed dentition draws the deciduous teeth on an inner ring.
  */
 export function Odontogram({
-  teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false, layers = DEFAULT_CHART_LAYERS,
+  teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false, layers = DEFAULT_CHART_LAYERS, onClear,
 }: OdontogramProps) {
   const { t } = useTranslation();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -515,6 +517,7 @@ export function Odontogram({
               docCount={markedTeeth?.get(tooth.tooth_number) ?? 0}
               covering={covering.get(tooth.tooth_number)}
               showOrtho={showOrtho}
+              onClear={onClear}
             />
           ))}
         </g>
@@ -561,10 +564,16 @@ export function Odontogram({
   const barConnectors = spanSegments(spans.bar, 'bar');
   const legend = useMemo(() => workLegendOf(teeth), [teeth]);
 
+  // 021 US8 (FR-050): the arch switch hands one jaw only — the drawing crops to that half of the arch.
+  const upperShown = placed.some((p) => p.quadrant <= 2);
+  const lowerShown = placed.some((p) => p.quadrant >= 3);
+  const top = upperShown || !lowerShown ? -PAD_Y : height / 2 - PAD_Y;
+  const bottom = lowerShown || !upperShown ? height + PAD_Y : height / 2 + PAD_Y;
+
   return (
     <div dir="ltr" className="flex w-full flex-col items-center gap-ds-3" data-testid="odontogram">
       <svg
-        viewBox={`${-PAD_X} ${-PAD_Y} ${ARCH_WIDTH + PAD_X * 2} ${height + PAD_Y * 2}`}
+        viewBox={`${-PAD_X} ${top} ${ARCH_WIDTH + PAD_X * 2} ${bottom - top}`}
         className="h-auto w-full max-w-sm select-none"
         role="group"
         aria-label={t('dental.section_title')}

@@ -561,7 +561,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   cases), no suggestion for unknown caries depth or missing teeth; `GET /encounters/:id/finding-suggestions` filters
   inactive catalogue items, already-recorded (same code + tooth) and dismissed; dismiss is idempotent, audited, needs
   the writing grant of the kind; empty for completed visits.
-- [ ] T086 [P] [US8] Client tests: `useToothActivation.arrows.test.ts` (reading order, Escape),
+- [X] T086 [P] [US8] Client tests: `useToothActivation.arrows.test.ts` (reading order, Escape),
   `useChartTouch.test.ts` (tap vs long press, pinch clamp 0.5–3, reset), status filters in `geometry.test.ts`, hide
   wisdom teeth keeps teeth with records/selection, `PresetsMenu.test.tsx` (confirmation lists affected teeth; bulk
   calls), `chartText.describeMouth` per grouping in en/ar, `PlannedChanges.test.tsx`,
@@ -572,9 +572,9 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 - [X] T087 [US8] `server/src/shared/finding-rules.ts` (table A.4) + dental suggestion source registration + encounter
   routes `GET /encounters/:id/finding-suggestions`, `POST …/dismiss` (validator, service, audit, auth matrix/§20
   replay) [R12].
-- [ ] T088 [US8] `useToothActivation.ts` arrows/Escape; `useChartTouch.ts`; tooth quick-actions `Popover`; arch switch
+- [X] T088 [US8] `useToothActivation.ts` arrows/Escape; `useChartTouch.ts`; tooth quick-actions `Popover`; arch switch
   `SegmentedControl`; zoom reset.
-- [ ] T089 [US8] `geometry.ts` status and group filters; hide wisdom teeth (`hide_wisdom_teeth` preference);
+- [X] T089 [US8] `geometry.ts` status and group filters; hide wisdom teeth (`hide_wisdom_teeth` preference);
   `PresetsMenu.tsx`; `PlannedChanges.tsx`; `chartText.ts describeMouth` + `DentalSummary` grouping control; Advanced
   pulp/bone layers.
 - [ ] T090 [US8] *Suggested from the chart* group in `components/encounters/findings/EncounterFindingsCard.tsx`;

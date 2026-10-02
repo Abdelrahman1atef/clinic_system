@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { DentalMaterial, DentalProcedureKind, Tooth, ToothCondition } from '../../api/dental';
-import type { PlannedWork, ToothWork } from './work';
-import { TOOTH_SURFACES } from './teeth';
+import { DENTAL_PROCEDURE_KINDS, DRAWN_KINDS, workOf, type PlannedWork, type ToothWork } from './work';
+import { CONDITION_TYPE_ORDER, TOOTH_SURFACES, readingOrderOf, toothLabelOf, type LabelMode } from './teeth';
 
 /** The accessible name of a tooth — identical in every chart style (016 FR-015). */
 export const toothAria = (label: string, status: Tooth['status'], t: TFunction): string =>
@@ -95,4 +95,77 @@ export const toothTooltip = ({ tooth, label, work, planned, docCount }: TooltipI
     ...(tooth.status !== 'missing' ? orthoTexts(tooth, t) : []),
     ...(docCount > 0 ? [t('dental.docs_count', { count: docCount })] : []),
   ].join(' · ');
+};
+
+// ---- 021 US8: the written summary of the mouth (FR-054, MVP v1.16 §10 rule 22) --------------------------------------
+
+export type SummaryGrouping = 'jaw' | 'quadrant' | 'sextant';
+/** Jaws, quadrants (patient's upper right, upper left, lower left, lower right) and sextants 1–6 (back, front, back). */
+export type MouthGroup = 'upper' | 'lower' | 'ur' | 'ul' | 'll' | 'lr' | 's1' | 's2' | 's3' | 's4' | 's5' | 's6';
+
+export const MOUTH_GROUPS: Readonly<Record<SummaryGrouping, readonly MouthGroup[]>> = {
+  jaw: ['upper', 'lower'],
+  quadrant: ['ur', 'ul', 'll', 'lr'],
+  sextant: ['s1', 's2', 's3', 's4', 's5', 's6'],
+};
+
+/** The group of an FDI-coded tooth (primary teeth fold onto their quadrant): the front six are positions 1–3. */
+const groupOf = (fdi: number, grouping: SummaryGrouping): MouthGroup => {
+  const q = Math.floor(fdi / 10);
+  const quadrant = q > 4 ? q - 4 : q;
+  if (grouping === 'jaw') return quadrant <= 2 ? 'upper' : 'lower';
+  if (grouping === 'quadrant') return (['ur', 'ul', 'll', 'lr'] as const)[quadrant - 1];
+  const front = fdi % 10 <= 3;
+  if (quadrant <= 2) return front ? 's2' : quadrant === 1 ? 's1' : 's3';
+  return front ? 's5' : quadrant === 3 ? 's4' : 's6';
+};
+
+/** Statuses that are worth saying (present is the default), in this order, before the conditions and the work. */
+const STATUS_ORDER: readonly Tooth['status'][] = ['missing', 'implant', 'impacted', 'unerupted'];
+const DRAWN = new Set<DentalProcedureKind>(DRAWN_KINDS);
+
+export interface MouthGroupText {
+  group: MouthGroup;
+  label: string;
+  text: string;
+}
+
+/**
+ * One line per group: what is missing or replaced, the open conditions by type and the existing work by kind, each with
+ * its teeth in the chart's notation and reading order — or that nothing is recorded. Display only (rule 22).
+ */
+export const describeMouth = (teeth: readonly Tooth[], grouping: SummaryGrouping, t: TFunction, labelMode: LabelMode = 'universal'): MouthGroupText[] => {
+  const entries = new Map<MouthGroup, Map<string, { rank: number; teeth: string[] }>>();
+  const add = (group: MouthGroup, rank: number, name: string, tooth: number) => {
+    const items = entries.get(group) ?? new Map<string, { rank: number; teeth: string[] }>();
+    const item = items.get(name) ?? { rank, teeth: [] };
+    const label = toothLabelOf(tooth, labelMode);
+    if (!item.teeth.includes(label)) item.teeth.push(label);
+    items.set(name, item);
+    entries.set(group, items);
+  };
+
+  for (const tooth of readingOrderOf(teeth)) {
+    const group = groupOf(tooth.fdi, grouping);
+    const statusRank = STATUS_ORDER.indexOf(tooth.status);
+    if (statusRank >= 0) add(group, statusRank, t(`dental.tooth_status.${tooth.status}`), tooth.tooth_number);
+    if (tooth.status !== 'missing') {
+      for (const type of new Set(tooth.conditions.filter((c) => c.status !== 'treated').map((c) => c.condition))) {
+        add(group, 10 + CONDITION_TYPE_ORDER.indexOf(type), t(`dental.condition_type.${type}`), tooth.tooth_number);
+      }
+    }
+    for (const kind of workOf(tooth).kinds) {
+      if (!DRAWN.has(kind) || (kind === 'implant' && tooth.status === 'implant')) continue;
+      add(group, 100 + DENTAL_PROCEDURE_KINDS.indexOf(kind), t(`dental.procedure_kind.${kind}`), tooth.tooth_number);
+    }
+  }
+
+  const toothSeparator = t('dental.summaryText.tooth_separator');
+  return MOUTH_GROUPS[grouping].map((group) => {
+    const items = [...(entries.get(group)?.entries() ?? [])].sort((a, b) => a[1].rank - b[1].rank);
+    const text = items.length
+      ? items.map(([name, item]) => t('dental.summaryText.item', { name, teeth: item.teeth.join(toothSeparator) })).join(t('dental.summaryText.item_separator'))
+      : t('dental.summaryText.nothing');
+    return { group, label: t(`dental.summaryText.groups.${group}`), text };
+  });
 };

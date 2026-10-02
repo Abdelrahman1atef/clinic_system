@@ -552,7 +552,8 @@
       "patient": "Patient",
       "visit_intake": "Visit intake",
       "insurance_company": "Insurance company",
-      "patient_coverage": "Patient coverage"
+      "patient_coverage": "Patient coverage",
+      "finding_suggestion_dismissal": "Dismissed chart suggestion"
     },
     "description": "Description",
     "entity_history": "History",
@@ -1118,8 +1119,12 @@
       "display": "Display",
       "display_hint": "Only how the chart looks for you — nothing on the chart changes.",
       "layers": {
-        "ortho": "Orthodontic markers"
-      }
+        "ortho": "Orthodontic markers",
+        "pulp": "Healthy pulp (Advanced style)",
+        "bone": "Bone and gum line (Advanced style)"
+      },
+      "hide_wisdom": "Hide wisdom teeth",
+      "hide_wisdom_hint": "A wisdom tooth with any record, or one that is selected, stays shown."
     },
     "procedure_fields": {
       "material": "Material",
@@ -1178,7 +1183,17 @@
       "lr": "Lower right",
       "anterior": "Anterior",
       "posterior": "Posterior",
-      "clear": "Clear"
+      "clear": "Clear",
+      "implants": "Implants",
+      "missing": "Missing",
+      "primary": "Primary",
+      "permanent": "Permanent",
+      "upper_front": "Upper front 6",
+      "lower_front": "Lower front 6",
+      "upper_molars": "Upper molars",
+      "lower_molars": "Lower molars",
+      "status_label": "By status",
+      "groups_label": "Groups"
     },
     "selection": {
       "title": "Selected teeth",
@@ -1481,8 +1496,68 @@
         "ortho_rotated": "Rotation"
       }
     },
-    "presets": {},
-    "summaryText": {},
+    "presets": {
+      "title": "Presets",
+      "chart_group": "Chart",
+      "span_group": "Prosthetic spans (planned)",
+      "primary": "Primary dentition",
+      "mixed": "Mixed dentition",
+      "edentulous_upper": "Edentulous upper",
+      "edentulous_lower": "Edentulous lower",
+      "bridge": "Bridge {{span}}",
+      "full_arch_upper": "Full-arch restoration, upper",
+      "full_arch_lower": "Full-arch restoration, lower",
+      "explain": {
+        "primary": "The chart becomes a child's chart and gains the primary teeth it lacks.",
+        "mixed": "The chart holds both the primary and the permanent teeth (a child's chart); the teeth it lacks are added.",
+        "edentulous_upper": "Every upper tooth that is not an implant is set to missing, in one change.",
+        "edentulous_lower": "Every lower tooth that is not an implant is set to missing, in one change.",
+        "span": "Planned items are added to a draft plan: an abutment on each tooth that is there and a pontic over each gap."
+      },
+      "affected": "Teeth that change",
+      "review": "Check these first",
+      "nothing_deleted": "The teeth already on the chart stay — nothing is deleted.",
+      "abutments": "Abutments",
+      "pontics": "Pontics",
+      "plan": "Draft plan",
+      "plan_title_default": "Prosthetic plan",
+      "phase_name": "Prosthetics",
+      "abutment_service": "Abutment service",
+      "pontic_service": "Pontic service",
+      "apply": "Apply",
+      "done": {
+        "chart": "Chart updated",
+        "teeth": "Teeth updated",
+        "plan": "Planned items added"
+      }
+    },
+    "summaryText": {
+      "title": "Written summary",
+      "grouping": "Group by",
+      "groupings": {
+        "jaw": "Jaw",
+        "quadrant": "Quadrant",
+        "sextant": "Sextant"
+      },
+      "groups": {
+        "upper": "Upper jaw",
+        "lower": "Lower jaw",
+        "ur": "Upper right",
+        "ul": "Upper left",
+        "ll": "Lower left",
+        "lr": "Lower right",
+        "s1": "Upper right back",
+        "s2": "Upper front",
+        "s3": "Upper left back",
+        "s4": "Lower left back",
+        "s5": "Lower front",
+        "s6": "Lower right back"
+      },
+      "item": "{{name}}: {{teeth}}",
+      "tooth_separator": ", ",
+      "item_separator": "; ",
+      "nothing": "Nothing recorded"
+    },
     "mobility": {
       "value": "Mobility {{value}}",
       "none": "Mobility: Not recorded",
@@ -1492,6 +1567,36 @@
       "from_chart_by": "Recorded on the chart on {{date}} by {{name}}",
       "from_perio": "From the periodontal exam of {{date}}",
       "saved": "Mobility saved"
+    },
+    "arch": {
+      "title": "Arches",
+      "upper": "Upper",
+      "both": "Both",
+      "lower": "Lower"
+    },
+    "zoom": {
+      "reset": "Reset zoom ({{percent}}%)"
+    },
+    "quick": {
+      "label": "Tooth {{label}} actions",
+      "details": "Show details",
+      "more": "All actions",
+      "add_to_selection": "Add to selection",
+      "remove_from_selection": "Remove from selection"
+    },
+    "anatomy": {
+      "pulp": "Healthy pulp",
+      "bone": "Bone level",
+      "gum": "Gum line"
+    },
+    "plannedChanges": {
+      "title": "Planned changes",
+      "hint": "Each tooth with open planned work: as it is now, and once the open plans are done.",
+      "tooth": "Tooth",
+      "now": "Now",
+      "after": "After plans",
+      "plans": "Plans",
+      "list_separator": ", "
     }
   },
   "timeline": {
@@ -2162,7 +2267,33 @@
       "plans": "Back to treatment plans"
     }
   },
-  "suggestions": {},
+  "suggestions": {
+    "title": "Suggested from the chart",
+    "hint": "Coded findings from what is charted in this visit — nothing is added until you add it.",
+    "add": "Add",
+    "dismiss": "Dismiss",
+    "rules": {
+      "caries_enamel_pit": "Enamel caries, pit and fissure",
+      "caries_enamel_smooth": "Enamel caries, smooth surface",
+      "caries_dentin_pit": "Dentine caries, pit and fissure",
+      "caries_dentin_smooth": "Dentine caries, smooth surface",
+      "root_caries": "Root caries",
+      "pulpitis_reversible": "Reversible pulpitis",
+      "pulpitis_irreversible": "Irreversible pulpitis",
+      "pulp_necrosis": "Pulp necrosis",
+      "apical_symptomatic": "Symptomatic apical periodontitis",
+      "apical_asymptomatic": "Asymptomatic apical periodontitis",
+      "radicular_cyst": "Radicular cyst",
+      "abscess_acute": "Acute apical abscess",
+      "abscess_chronic": "Chronic apical abscess",
+      "attrition": "Attrition",
+      "abrasion": "Abrasion",
+      "erosion": "Erosion",
+      "resorption": "Resorption",
+      "calculus": "Calculus",
+      "retained_root": "Retained root"
+    }
+  },
   "reports": {},
   "exchange": {},
   "topbar": {

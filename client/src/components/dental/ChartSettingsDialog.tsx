@@ -16,8 +16,9 @@ export interface ChartSettingsDialogProps {
 
 const CHART_TYPES: dentalApi.DentalChartType[] = ['adult', 'child'];
 
-/** 021 US7 (MVP v1.16 §10 rule 22): the display layers offered so far — the orthodontic markers (US8 adds pulp and bone). */
-const OFFERED_LAYERS: readonly ChartLayer[] = ['ortho'];
+/** 021 US7/US8 (MVP v1.16 §10 rule 22, FR-057): the display layers — healthy pulp and the bone & gum line (Advanced style)
+ * and the orthodontic markers (both styles). */
+const OFFERED_LAYERS: readonly ChartLayer[] = ['pulp', 'bone', 'ortho'];
 
 export function ChartSettingsDialog({ open, chart, canWrite = true, onClose, onSaved }: ChartSettingsDialogProps) {
   const { t } = useTranslation();
@@ -25,6 +26,7 @@ export function ChartSettingsDialog({ open, chart, canWrite = true, onClose, onS
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState({ chart_type: chart.chart_type, notes: chart.notes ?? '' });
   const layers = usePreference('chart_layers');
+  const hideWisdom = usePreference('hide_wisdom_teeth');
 
   useEffect(() => {
     if (open) {
@@ -102,6 +104,14 @@ export function ChartSettingsDialog({ open, chart, canWrite = true, onClose, onS
               onChange={(e) => toggleLayer(layer, e.target.checked)}
             />
           ))}
+          {/* 021 US8 (FR-052): wisdom teeth without a record — and not selected — are left off the chart. */}
+          <Checkbox
+            name="chart-hide-wisdom"
+            label={t('dental.settings_dialog.hide_wisdom')}
+            hint={t('dental.settings_dialog.hide_wisdom_hint')}
+            checked={hideWisdom}
+            onChange={(e) => setPreference('hide_wisdom_teeth', e.target.checked)}
+          />
         </div>
       </div>
     </Modal>

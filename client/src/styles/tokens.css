@@ -62,6 +62,11 @@
   --color-material-acrylic: #d55181;
   --color-material-metal-framework: #283548;
 
+  /* === Colour — anatomy layers of the Advanced chart (021 US8, FR-057): display only, named in the legend === */
+  --color-pulp: #ec9aa8;
+  --color-bone: #cdbb8f;
+  --color-gum: #c65b70;
+
   /* === Colour — periodontal heatmap (021): one hue, light → dark = shallow → deep === */
   --color-heatmap-1: #cde2fb;
   --color-heatmap-2: #86b6ef;
