@@ -1,7 +1,11 @@
 import { AppError, badRequest, conflict, notFound, validationError } from '../../shared/errors';
 import { DECIDUOUS_TEETH, PERMANENT_TEETH, TEETH, dedupeSurfaces, surfacesFor } from '../../shared/teeth';
 import {
-  ADULT_AGE_THRESHOLD, CONDITION_TRANSITIONS, STATUS_BY_KIND,
+  conditionFailures, conditionWarnings, normaliseSurfaceDetails, pruneSurfaceDetails, type ConditionDetailInput, type RuleFailure, type SurfaceDetails,
+} from '../../shared/dental-rules';
+import {
+  ADULT_AGE_THRESHOLD, BULK_REFUSED_DETAIL_FIELDS, CONDITION_BULK_FIELDS, CONDITION_CREATE_FIELDS, CONDITION_DETAIL_FIELDS, CONDITION_TRANSITIONS,
+  CONDITION_UPDATE_FIELDS, STATUS_BY_KIND,
   type DentalChartType, type DentalProcedureKind, type ToothConditionStatus, type ToothStatus,
 } from './dental.constants';
 import { pick } from '../../shared/validation';
@@ -208,14 +212,46 @@ export const updateToothStatus = async (id: string, body: Record<string, unknown
   return { ...updated, universal_label: info?.universal_label ?? String(updated.tooth_number), fdi: info?.fdi ?? updated.tooth_number };
 };
 
+// ---- 021 condition detail (MVP v1.16 §10 rules 14, 16, 19) ------------------------------------------------------
+
+/** The chart's rule refusals answer 422, field by field; one failure lends the envelope its own message. */
+const refusal = (failures: RuleFailure[]) => new AppError(422, failures.length === 1 ? failures[0].key : 'errors.validation_error', failures);
+
+const uniqueFailures = (failures: RuleFailure[]) => [...new Map(failures.map((f) => [`${f.field}|${f.key}`, f])).values()];
+
+/** The detail fields of a write, with their defaults when absent. */
+const detailInputOf = (condition: string, surfaces: readonly string[], data: Record<string, unknown>): ConditionDetailInput => ({
+  condition,
+  surfaces,
+  detail: (data.detail as string | null | undefined) ?? null,
+  lesion_type: (data.lesion_type as string | null | undefined) ?? null,
+  surface_details: data.surface_details ?? null,
+  secondary: (data.secondary as boolean | null | undefined) ?? false,
+  under_crown: (data.under_crown as boolean | null | undefined) ?? false,
+});
+
+/** Rule 19: the work kinds on each of these tooth records, for the contradiction warnings. */
+const workKindsByTooth = async (toothIds: readonly string[]) => {
+  const byTooth = new Map<string, string[]>();
+  for (const row of await repo.findWorkKindsOfTeeth(toothIds)) byTooth.set(row.tooth_record_id, [...(byTooth.get(row.tooth_record_id) ?? []), row.kind]);
+  return byTooth;
+};
+
+const warningsFor = async (condition: string, tooth: { id: string; status: string }) =>
+  conditionWarnings(condition, { status: tooth.status, work_kinds: (await workKindsByTooth([tooth.id])).get(tooth.id) ?? [] });
+
 export const addCondition = async (toothId: string, body: Record<string, unknown>, actor: Actor) => {
   const tooth = await loadToothScoped(toothId, actor);
   assertPatientWritable(tooth.dental_chart.patient);
-  const data = pick(body, ['condition', 'severity', 'surfaces', 'description', 'encounter_id']);
+  const data = pick(body, [...CONDITION_CREATE_FIELDS]);
 
   const validSurfaces = new Set(surfacesFor(tooth.tooth_number));
   const surfaces = [...new Set((data.surfaces as string[] | undefined) ?? [])];
   if (surfaces.some((s) => !validSurfaces.has(s as never))) throw badRequest('errors.surface_not_on_tooth');
+
+  const detail = detailInputOf(data.condition as string, surfaces, data);
+  const failures = conditionFailures(detail, tooth);
+  if (failures.length > 0) throw refusal(failures);
 
   let encounter_id: string | null = null;
   if (data.encounter_id) {
@@ -231,9 +267,14 @@ export const addCondition = async (toothId: string, body: Record<string, unknown
     severity: data.severity as never,
     surfaces,
     description: (data.description as string | undefined) ?? null,
+    detail: detail.detail as never,
+    lesion_type: detail.lesion_type as never,
+    surface_details: normaliseSurfaceDetails(detail.surface_details),
+    secondary: detail.secondary === true,
+    under_crown: detail.under_crown === true,
   });
   await repo.touchChart(tooth.dental_chart_id);
-  return created;
+  return { ...created, warnings: await warningsFor(created.condition, tooth) };
 };
 
 export interface RequestMeta {
@@ -248,11 +289,19 @@ export const addConditionsBulk = async (chartId: string, body: Record<string, un
   const chart = await repo.findChartWithPatient(chartId, actor.organization_id);
   if (!chart) throw notFound('errors.dental_chart_not_found');
   assertPatientWritable(chart.patient);
-  const data = pick(body, ['tooth_ids', 'condition', 'severity', 'description', 'encounter_id']);
+  const data = pick(body, [...CONDITION_BULK_FIELDS]);
 
   const ids = [...new Set(data.tooth_ids as string[])];
   const teeth = await repo.findTeethInChart(ids, chart.id);
   if (teeth.length !== ids.length) throw notFound('errors.tooth_not_found');
+
+  // 021: whole-tooth on every tooth — a `detail` only, checked against the type and each tooth (rules 14, 16).
+  const surfaceBound = BULK_REFUSED_DETAIL_FIELDS.filter((field) => body[field] != null && body[field] !== false);
+  if (surfaceBound.length > 0) throw refusal(surfaceBound.map((field) => ({ field, key: 'dental.bulk_detail_only' })));
+  const condition = data.condition as string;
+  const detail = detailInputOf(condition, [], { detail: data.detail });
+  const failures = uniqueFailures(teeth.flatMap((tooth) => conditionFailures(detail, tooth)));
+  if (failures.length > 0) throw refusal(failures);
 
   let encounter_id: string | null = null;
   if (data.encounter_id) {
@@ -269,6 +318,7 @@ export const addConditionsBulk = async (chartId: string, body: Record<string, un
       severity: data.severity as never,
       surfaces: [],
       description: (data.description as string | undefined) ?? null,
+      detail: detail.detail as never,
     })),
   );
   await repo.touchChart(chart.id);
@@ -288,7 +338,10 @@ export const addConditionsBulk = async (chartId: string, body: Record<string, un
   }
 
   const order = new Map(sortTeeth(teeth).map((tooth, i) => [tooth.id, i]));
-  return [...created].sort((a, b) => (order.get(a.tooth_record_id) ?? 0) - (order.get(b.tooth_record_id) ?? 0));
+  const items = [...created].sort((a, b) => (order.get(a.tooth_record_id) ?? 0) - (order.get(b.tooth_record_id) ?? 0));
+  const kinds = await workKindsByTooth(teeth.map((tooth) => tooth.id));
+  const warnings = [...new Set(teeth.flatMap((tooth) => conditionWarnings(condition, { status: tooth.status, work_kinds: kinds.get(tooth.id) ?? [] })))];
+  return { items, warnings };
 };
 
 /** 015 R12 (S010-2b): one status for several teeth of the chart, all-or-nothing. Teeth already at that
@@ -336,13 +389,33 @@ export const updateConditionStatus = async (id: string, body: Record<string, unk
   const condition = await repo.findConditionScoped(id, actor.organization_id);
   if (!condition) throw notFound('errors.tooth_condition_not_found');
   assertPatientWritable(condition.tooth_record.dental_chart.patient);
-  const data = pick(body, ['surfaces', 'severity', 'description', 'status']);
+  const data = pick(body, [...CONDITION_UPDATE_FIELDS]);
 
   if (data.surfaces !== undefined) {
     const validSurfaces = new Set(surfacesFor(condition.tooth_record.tooth_number));
     const surfaces = [...new Set(data.surfaces as string[])];
     if (surfaces.some((s) => !validSurfaces.has(s as never))) throw badRequest('errors.surface_not_on_tooth');
     data.surfaces = surfaces;
+  }
+
+  // 021 (rule 14, FR-036): the detail is checked as it will be stored — the body over what the condition holds — and
+  // only the fields the body touches can be refused, so a condition recorded before 021 edits as before. New surfaces
+  // drop the values of the surfaces the condition no longer covers.
+  const given = (field: string) => data[field] !== undefined;
+  let surface_details: SurfaceDetails | null | undefined;
+  if (CONDITION_DETAIL_FIELDS.some(given) || given('surfaces')) {
+    const surfaces = (data.surfaces as string[] | undefined) ?? condition.surfaces;
+    const merged = detailInputOf(condition.condition, surfaces, {
+      detail: given('detail') ? data.detail : condition.detail,
+      lesion_type: given('lesion_type') ? data.lesion_type : condition.lesion_type,
+      surface_details: given('surface_details') ? data.surface_details : pruneSurfaceDetails(condition.surface_details, surfaces),
+      secondary: given('secondary') ? data.secondary : condition.secondary,
+      under_crown: given('under_crown') ? data.under_crown : condition.under_crown,
+    });
+    const failures = conditionFailures(merged, condition.tooth_record).filter((f) => given(f.field.split('.')[0]));
+    if (failures.length > 0) throw refusal(failures);
+    const next = normaliseSurfaceDetails(merged.surface_details);
+    if (given('surface_details') || JSON.stringify(next) !== JSON.stringify(normaliseSurfaceDetails(condition.surface_details))) surface_details = next;
   }
 
   if (data.status !== undefined && data.status !== condition.status) {
@@ -360,11 +433,16 @@ export const updateConditionStatus = async (id: string, body: Record<string, unk
     ...(data.severity !== undefined ? { severity: data.severity as never } : {}),
     ...(data.description !== undefined ? { description: data.description as string | null } : {}),
     ...(data.status !== undefined ? { status: data.status as never } : {}),
+    ...(given('detail') ? { detail: (data.detail ?? null) as never } : {}),
+    ...(given('lesion_type') ? { lesion_type: (data.lesion_type ?? null) as never } : {}),
+    ...(surface_details !== undefined ? { surface_details } : {}),
+    ...(given('secondary') ? { secondary: data.secondary === true } : {}),
+    ...(given('under_crown') ? { under_crown: data.under_crown === true } : {}),
     ...(enteringTreated ? { resolved_at: new Date() } : {}),
     ...(leavingTreated ? { resolved_at: null } : {}),
   });
   await repo.touchChart(condition.tooth_record.dental_chart_id);
-  return updated;
+  return { ...updated, warnings: await warningsFor(updated.condition, condition.tooth_record) };
 };
 
 export const listToothProcedureHistory = async (toothId: string, actor: Actor) => {

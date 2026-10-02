@@ -74,6 +74,8 @@ registerToothHistorySource({
       const base = {
         tooth_number: numberOf.get(c.tooth_record_id) ?? toothNumber,
         condition_id: c.id, condition: c.condition, surfaces: c.surfaces, severity: c.severity, status: c.status, description: c.description,
+        // 021 US5 (FR-035): the history names the detail too.
+        detail: c.detail, lesion_type: c.lesion_type, surface_details: c.surface_details, secondary: c.secondary, under_crown: c.under_crown,
       };
       entries.push({
         kind: 'conditions',

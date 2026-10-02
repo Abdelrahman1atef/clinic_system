@@ -1,6 +1,7 @@
 import { body } from 'express-validator';
 import { enumIn, msg, optionalString, uuidArray, uuidBody, uuidParam } from '../../shared/validation';
 import { TOOTH_SURFACES } from '../../shared/teeth';
+import { CONDITION_DETAILS, LESION_TYPES } from '../../shared/dental-rules';
 import {
   DENTAL_CHART_TYPES, DENTAL_PROCEDURE_KINDS, MAX_BULK_TEETH, TOOTH_CONDITION_SEVERITIES, TOOTH_CONDITION_STATUSES, TOOTH_CONDITION_TYPES,
   TOOTH_STATUSES,
@@ -16,6 +17,25 @@ const surfacesArray = (field: string): ReturnType<typeof body> =>
     .bail()
     .custom((arr: unknown[]) => arr.every((v) => (TOOTH_SURFACES as readonly string[]).includes(v as string)))
     .withMessage(msg('validation.invalid_value', field));
+
+/** A JSON boolean — `"true"` or `1` are not. */
+const strictBoolean = (field: string) =>
+  body(field).optional({ values: 'null' }).custom((v) => typeof v === 'boolean').withMessage(msg('validation.invalid_value', field));
+
+/**
+ * 021 (MVP v1.16 §10 rule 14): the shapes of a condition's detail. Which values a type allows, and the per-surface
+ * ICDAS / depth inside `surface_details`, are rules (`shared/dental-rules.ts`) the service refuses per field with a 422.
+ */
+const conditionDetailShape = [
+  enumIn('detail', CONDITION_DETAILS),
+  enumIn('lesion_type', LESION_TYPES),
+  body('surface_details')
+    .optional({ values: 'null' })
+    .custom((v) => typeof v === 'object' && !Array.isArray(v))
+    .withMessage(msg('validation.invalid_value', 'surface_details')),
+  strictBoolean('secondary'),
+  strictBoolean('under_crown'),
+];
 
 export const validatePatientIdParam = [uuidParam('patientId')];
 
@@ -46,9 +66,10 @@ export const validateCreateCondition = [
   surfacesArray('surfaces'),
   optionalString('description', 2000),
   uuidBody('encounter_id', true),
+  ...conditionDetailShape,
 ];
 
-/** Spec §10 rule 9 (v1.2): one whole-tooth condition for 1–52 teeth of the chart — no surfaces. */
+/** Spec §10 rule 9 (v1.2): one whole-tooth condition for 1–52 teeth of the chart — no surfaces; 021: a `detail` only. */
 export const validateBulkConditions = [
   uuidParam('id'),
   uuidArray('tooth_ids', 1),
@@ -59,6 +80,7 @@ export const validateBulkConditions = [
   enumIn('severity', TOOTH_CONDITION_SEVERITIES, false),
   optionalString('description', 2000),
   uuidBody('encounter_id', true),
+  enumIn('detail', CONDITION_DETAILS),
 ];
 
 /** 015 R12: the same status for 1–52 teeth of the chart (Set status in the selection card). */
@@ -77,6 +99,7 @@ export const validateUpdateCondition = [
   enumIn('severity', TOOTH_CONDITION_SEVERITIES),
   optionalString('description', 2000),
   enumIn('status', TOOTH_CONDITION_STATUSES),
+  ...conditionDetailShape,
 ];
 
 /** Spec §10 rule 6/7 — the `dental` sub-object accepted on procedure create/update (research R7). */
