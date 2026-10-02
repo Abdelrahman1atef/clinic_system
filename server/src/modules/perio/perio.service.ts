@@ -10,7 +10,7 @@ import * as dentalService from '../dental/dental.service';
 import * as auditService from '../audit/audit.service';
 import * as repo from './perio.repository';
 import {
-  EXAM_FIELDS, EXAM_TYPES, FIRST_TOOTH, LAST_TOOTH, MAX_EXAM_TYPE_LABEL, assertPerioTransition,
+  EXAM_FIELDS, FIRST_TOOTH, LAST_TOOTH, assertPerioTransition,
   type GingivalPhenotype, type ImplantPerioStatus, type PerioExamType,
 } from './perio.constants';
 

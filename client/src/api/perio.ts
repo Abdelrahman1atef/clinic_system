@@ -2,6 +2,15 @@ import api from './client';
 import type { FurcationEntrance, SiteCode } from '../components/perio/metrics';
 
 export type PerioExamStatus = 'draft' | 'completed';
+/** v1.16 rule P14 — `custom` carries `exam_type_label`, every other type carries none. */
+export type PerioExamType = 'initial' | 're_evaluation' | 'maintenance' | 'custom';
+/** v1.16 rule P13 — Mombelli's indices and this status are recorded on implant readings only. */
+export type ImplantPerioStatus = 'healthy' | 'mucositis' | 'peri_implantitis' | 'treated';
+/** v1.16 rule P12 — the gingival phenotype of the recession set. */
+export type GingivalPhenotype = 'thin' | 'medium' | 'thick';
+/** v1.16 rule P10 — the index sets held anywhere in the exam. */
+export type PerioIndexSet = 'plaque' | 'pi_gi' | 'implant_indices' | 'recession';
+export type CairoType = 'RT1' | 'RT2' | 'RT3';
 
 export interface PerioSummaryFigures {
   bop_pct: number | null;
@@ -13,6 +22,13 @@ export interface PerioSummaryFigures {
   furcation_teeth: number;
   measured_teeth: number;
   measured_sites: number;
+  /** v1.16 rule P11 — each null ("not recorded") when no site was assessed for it, never 0. */
+  plaque_pct: number | null;
+  mean_pi: number | null;
+  mean_gi: number | null;
+  mean_mpi: number | null;
+  mean_mbi: number | null;
+  recession_sites: number | null;
   /** Present on a draft: the figures are computed live, not fixed. */
   live?: boolean;
 }
@@ -27,9 +43,13 @@ export interface PerioExamRow {
   id: string;
   exam_date: string;
   status: PerioExamStatus;
+  exam_type: PerioExamType;
+  exam_type_label: string | null;
   examiner: PerioExaminer;
   encounter_id: string | null;
   summary: PerioSummaryFigures | null;
+  /** v1.16 rule P10 — the index sets held anywhere in the exam, in list order. */
+  indices: PerioIndexSet[];
   completed_at: string | null;
 }
 
@@ -39,14 +59,38 @@ export interface PerioSite {
   bleeding: boolean;
   suppuration: boolean;
   attachment_level: number | null;
+  /** v1.16 rule P10 — O'Leary plaque, Silness-Loe PI, Loe-Silness GI, Mombelli mPI / mBI (implant-only). */
+  plaque: boolean | null;
+  plaque_index: number | null;
+  gingival_index: number | null;
+  mpi: number | null;
+  mbi: number | null;
+  /** v1.16 rule P12 — the gingival margin where it is apical to the CEJ, else 0; null without a margin. */
+  recession: number | null;
 }
 
 export interface PerioTooth {
   tooth_number: number;
   skipped: boolean;
   implant: boolean;
+  implant_status: ImplantPerioStatus | null;
   mobility: number | null;
   furcation: Record<FurcationEntrance, number | null>;
+  // v1.16 rule P12 — the recession set.
+  phenotype: GingivalPhenotype | null;
+  ktw_b: number | null;
+  ktw_l: number | null;
+  miller_b: number | null;
+  miller_l: number | null;
+  cej_visible_b: boolean | null;
+  cej_visible_l: boolean | null;
+  step_b: boolean | null;
+  step_l: boolean | null;
+  /** P12 — computed, never stored. */
+  cairo_b: CairoType | null;
+  cairo_l: CairoType | null;
+  /** P18 — layers copied from an earlier exam and not changed since. */
+  copied_layers: string[];
   notes: string | null;
   updated_at: string;
   /** Only the sites that have been saved. */
@@ -70,6 +114,11 @@ export interface SaveToothSite {
   gingival_margin?: number | null;
   bleeding?: boolean;
   suppuration?: boolean;
+  plaque?: boolean | null;
+  plaque_index?: number | null;
+  gingival_index?: number | null;
+  mpi?: number | null;
+  mbi?: number | null;
 }
 
 export interface SaveToothBody {
@@ -79,6 +128,16 @@ export interface SaveToothBody {
   notes?: string | null;
   sites?: Partial<Record<SiteCode, SaveToothSite>>;
   expected_updated_at?: string;
+  phenotype?: GingivalPhenotype | null;
+  ktw_b?: number | null;
+  ktw_l?: number | null;
+  miller_b?: number | null;
+  miller_l?: number | null;
+  cej_visible_b?: boolean | null;
+  cej_visible_l?: boolean | null;
+  step_b?: boolean | null;
+  step_l?: boolean | null;
+  implant_status?: ImplantPerioStatus | null;
 }
 
 export interface SaveToothResult {
@@ -91,6 +150,8 @@ export interface StartExamInput {
   exam_date?: string;
   examiner_id?: string | null;
   notes?: string | null;
+  exam_type?: PerioExamType;
+  exam_type_label?: string | null;
 }
 
 export type UpdateExamInput = StartExamInput;

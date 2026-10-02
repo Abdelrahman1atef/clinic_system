@@ -41,7 +41,9 @@ export default function PerioExam() {
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
-  const [header, setHeader] = useState({ exam_date: '', examiner_id: '', notes: '' });
+  const [header, setHeader] = useState<{
+    exam_date: string; examiner_id: string; notes: string; exam_type: perioApi.PerioExamType; exam_type_label: string;
+  }>({ exam_date: '', examiner_id: '', notes: '', exam_type: 'initial', exam_type_label: '' });
   const [savingHeader, setSavingHeader] = useState(false);
   // 021 US2: the tooth whose history is open (from a tooth header of the grid, or H on a cell).
   const [historyTooth, setHistoryTooth] = useState<number | null>(null);
@@ -52,7 +54,10 @@ export default function PerioExam() {
   const nameOf = (person: { name: string; name_ar: string | null }) => (arabic && person.name_ar ? person.name_ar : person.name);
 
   const syncHeader = (detail: perioApi.PerioExamDetail) =>
-    setHeader({ exam_date: detail.exam_date, examiner_id: detail.examiner_id, notes: detail.notes ?? '' });
+    setHeader({
+      exam_date: detail.exam_date, examiner_id: detail.examiner_id, notes: detail.notes ?? '',
+      exam_type: detail.exam_type, exam_type_label: detail.exam_type_label ?? '',
+    });
 
   const load = useCallback(async () => {
     setError(null);
@@ -111,7 +116,10 @@ export default function PerioExam() {
     setSavingHeader(true);
     form.reset();
     try {
-      const detail = await perioApi.update(examId, { exam_date: header.exam_date, examiner_id: header.examiner_id, notes: header.notes || null });
+      const detail = await perioApi.update(examId, {
+        exam_date: header.exam_date, examiner_id: header.examiner_id, notes: header.notes || null,
+        exam_type: header.exam_type, exam_type_label: header.exam_type === 'custom' ? header.exam_type_label || null : null,
+      });
       setExam((current) => (current ? { ...current, ...detail, teeth: current.teeth } : detail));
       show({ variant: 'success', message: t('perio.exam.details_saved') });
     } catch (err) {
@@ -163,13 +171,15 @@ export default function PerioExam() {
   const compareTo = `/patients/${exam.patient_id}/perio/compare${!isDraft && previousCompleted ? `?a=${previousCompleted.id}&b=${exam.id}` : ''}`;
   const dateText = new Date(`${exam.exam_date}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
   const confirmText = confirm ? t(`perio.exam.${confirm}_confirm`) : '';
+  const examTypeText = exam.exam_type === 'custom' && exam.exam_type_label ? exam.exam_type_label : t(`perio.exam_type.${exam.exam_type}`);
+  const EXAM_TYPE_OPTIONS: readonly perioApi.PerioExamType[] = ['initial', 're_evaluation', 'maintenance', 'custom'];
 
   return (
     <div className="space-y-ds-5">
       <PageHeader
         icon={<Stethoscope />}
         title={t('perio.exam.title', { date: dateText })}
-        subtitle={`${t('perio.exam.examiner')}: ${nameOf(exam.examiner)}`}
+        subtitle={`${t('perio.exam.examiner')}: ${nameOf(exam.examiner)} · ${examTypeText}`}
         actions={
           <>
             <Badge variant={isDraft ? 'warning' : 'success'} size="lg" data-status={exam.status}>{t(`perio.exam.status.${exam.status}`)}</Badge>
@@ -236,6 +246,23 @@ export default function PerioExam() {
               }))}
               onChange={(e) => setHeader({ ...header, examiner_id: e.target.value })}
             />
+            <Select
+              name="exam_type"
+              label={t('perio.exam_type.label')}
+              value={header.exam_type}
+              error={form.fieldErrors.exam_type}
+              options={EXAM_TYPE_OPTIONS.map((value) => ({ value, label: t(`perio.exam_type.${value}`) }))}
+              onChange={(e) => setHeader({ ...header, exam_type: e.target.value as perioApi.PerioExamType })}
+            />
+            {header.exam_type === 'custom' && (
+              <Input
+                name="exam_type_label"
+                label={t('perio.exam_type.custom_label')}
+                value={header.exam_type_label}
+                error={form.fieldErrors.exam_type_label}
+                onChange={(e) => setHeader({ ...header, exam_type_label: e.target.value })}
+              />
+            )}
             <Textarea
               name="notes"
               label={t('perio.exam.notes')}

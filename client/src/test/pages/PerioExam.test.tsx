@@ -70,7 +70,15 @@ describe('<PerioExam>', () => {
       const base = examDetail().teeth.find((t) => t.tooth_number === toothNumber)!;
       return {
         overwritten: false,
-        tooth: { ...base, sites: { db: { probing_depth: 6, gingival_margin: 1, bleeding: true, suppuration: false, attachment_level: 7 } } },
+        tooth: {
+          ...base,
+          sites: {
+            db: {
+              probing_depth: 6, gingival_margin: 1, bleeding: true, suppuration: false, attachment_level: 7,
+              plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: 1,
+            },
+          },
+        },
       };
     });
     renderExam();
@@ -98,7 +106,11 @@ describe('<PerioExam>', () => {
     await screen.findByRole('grid');
     await user.type(screen.getByLabelText('Notes'), 'Heavy calculus');
     await user.click(screen.getByRole('button', { name: 'Save details' }));
-    await waitFor(() => expect(perioApi.update).toHaveBeenCalledWith('e1', { exam_date: '2026-09-30', examiner_id: 'u2', notes: 'Heavy calculus' }));
+    await waitFor(() =>
+      expect(perioApi.update).toHaveBeenCalledWith('e1', {
+        exam_date: '2026-09-30', examiner_id: 'u2', notes: 'Heavy calculus', exam_type: 'initial', exam_type_label: null,
+      })
+    );
   });
 
   it('completes a draft after a confirmation', async () => {
@@ -166,7 +178,16 @@ describe('<PerioExam>', () => {
     vi.mocked(perioApi.list).mockResolvedValue([examRow({ id: 'e0', exam_date: '2026-06-01' })]);
     vi.mocked(perioApi.get).mockImplementation(async (id: string) =>
       id === 'e0'
-        ? examDetail({ id: 'e0', status: 'completed', exam_date: '2026-06-01' }, { 1: { sites: { db: { probing_depth: 6, gingival_margin: null, bleeding: false, suppuration: false, attachment_level: null } } } })
+        ? examDetail({ id: 'e0', status: 'completed', exam_date: '2026-06-01' }, {
+            1: {
+              sites: {
+                db: {
+                  probing_depth: 6, gingival_margin: null, bleeding: false, suppuration: false, attachment_level: null,
+                  plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: null,
+                },
+              },
+            },
+          })
         : examDetail()
     );
     renderExam();

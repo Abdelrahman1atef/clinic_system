@@ -249,10 +249,15 @@ describe('opening the tooth history', () => {
 
   describe('from the perio grid', () => {
     const tooth = (n: number): PerioTooth => ({
-      tooth_number: n, skipped: false, implant: false, mobility: null, furcation: { b: null, l: null, m: null, d: null }, notes: null, updated_at: '2026-09-30T08:00:00.000Z', sites: {},
+      tooth_number: n, skipped: false, implant: false, implant_status: null, mobility: null,
+      furcation: { b: null, l: null, m: null, d: null },
+      phenotype: null, ktw_b: null, ktw_l: null, miller_b: null, miller_l: null,
+      cej_visible_b: null, cej_visible_l: null, step_b: null, step_l: null, cairo_b: null, cairo_l: null, copied_layers: [],
+      notes: null, updated_at: '2026-09-30T08:00:00.000Z', sites: {},
     });
     const exam: PerioExamDetail = {
-      id: 'x1', exam_date: '2026-09-30', status: 'completed', examiner: { id: 'u2', name: 'Dina Doctor', name_ar: null }, encounter_id: null, summary: null, completed_at: null,
+      id: 'x1', exam_date: '2026-09-30', status: 'completed', exam_type: 'initial', exam_type_label: null,
+      examiner: { id: 'u2', name: 'Dina Doctor', name_ar: null }, encounter_id: null, summary: null, indices: [], completed_at: null,
       branch_id: 'b1', patient_id: 'p1', examiner_id: 'u2', notes: null, was_completed: true, completed_by: null, created_at: '', updated_at: '',
       teeth: Array.from({ length: 32 }, (_, i) => tooth(i + 1)),
     };

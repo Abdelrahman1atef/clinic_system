@@ -61,7 +61,9 @@
     "leave": "Leave",
     "logout_all": "Sign out of all devices",
     "logout_all_confirm": "This ends your session on every device, including this one.",
-    "save_and_add_another": "Save and add another"
+    "save_and_add_another": "Save and add another",
+    "done": "Done",
+    "not_recorded": "Not recorded"
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
@@ -1993,7 +1995,15 @@
       "gm": "Margin (mm)",
       "marks": "Bleeding / pus",
       "mobility": "Mobility",
-      "furcation": "Furcation"
+      "furcation": "Furcation",
+      "plaque": "Plaque",
+      "pi": "Plaque index",
+      "gi": "Gingival index",
+      "mpi": "Modified plaque index",
+      "mbi": "Modified bleeding index",
+      "note": "Note",
+      "implant_status": "Implant status",
+      "recession": "Recession ({{side}})"
     },
     "summary": {
       "bop": "Bleeding on probing",
@@ -2004,6 +2014,12 @@
       "mobile": "Mobile teeth",
       "furcation": "Teeth with furcation",
       "measured": "Teeth measured",
+      "plaque_pct": "Plaque (O'Leary)",
+      "mean_pi": "Mean plaque index",
+      "mean_gi": "Mean gingival index",
+      "mean_mpi": "Mean mPI",
+      "mean_mbi": "Mean mBI",
+      "recession_sites": "Recession sites",
       "none": "—"
     },
     "legend": {
@@ -2033,8 +2049,44 @@
       "m": "M",
       "d": "D"
     },
-    "indices": {},
-    "recession": {},
+    "indices": {
+      "button": "Indices",
+      "plaque": "Plaque (O'Leary)",
+      "pi_gi": "Plaque / gingival index",
+      "implant_indices": "Implant indices (mPI / mBI)",
+      "recession": "Recession (Cairo type)"
+    },
+    "recession": {
+      "title": "Recession",
+      "phenotype": "Gingival phenotype",
+      "ktw": "Keratinised tissue width (mm)",
+      "miller": "Miller class",
+      "cej_visible": "CEJ visible",
+      "step": "Cervical step",
+      "cairo": "Cairo type"
+    },
+    "note": {
+      "title": "Tooth note"
+    },
+    "exam_type": {
+      "label": "Exam type",
+      "initial": "Initial",
+      "re_evaluation": "Re-evaluation",
+      "maintenance": "Maintenance",
+      "custom": "Custom",
+      "custom_label": "Custom type name"
+    },
+    "implant_status": {
+      "healthy": "Healthy",
+      "mucositis": "Mucositis",
+      "peri_implantitis": "Peri-implantitis",
+      "treated": "Treated"
+    },
+    "phenotype": {
+      "thin": "Thin",
+      "medium": "Medium",
+      "thick": "Thick"
+    },
     "order": {},
     "copy": {},
     "dictation": {},

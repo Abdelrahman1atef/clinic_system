@@ -78,7 +78,11 @@ export function PatientPerioSection({ patientId, allowNew = true }: PatientPerio
             <div key={row.id} data-exam={row.id} className="flex flex-wrap items-center justify-between gap-ds-3 rounded-md border border-border p-ds-3">
               <div>
                 <p className="font-medium text-text">{dateFmt(row.exam_date)}</p>
-                <p className="text-sm text-text-secondary">{arabic && row.examiner.name_ar ? row.examiner.name_ar : row.examiner.name}</p>
+                <p className="text-sm text-text-secondary">
+                  {arabic && row.examiner.name_ar ? row.examiner.name_ar : row.examiner.name}
+                  {' · '}
+                  {row.exam_type === 'custom' && row.exam_type_label ? row.exam_type_label : t(`perio.exam_type.${row.exam_type}`)}
+                </p>
               </div>
               <div className="flex flex-wrap items-center gap-ds-3 text-sm text-text-secondary">
                 {row.summary && (

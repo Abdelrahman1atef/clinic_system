@@ -43,11 +43,17 @@ export const summaryFor = (over: Partial<patientsApi.PatientSummary> = {}): pati
     perio: {
       last_exam: {
         id: 'x2', exam_date: '2026-09-01', examiner: person('u2', 'Dina Doctor'),
-        summary: { bop_pct: 18.5, mean_pd: 2.9, mean_cal: 3.1, sites_ge4: 8, sites_ge6: 1, mobile_teeth: 0, furcation_teeth: 0, measured_teeth: 28, measured_sites: 168 },
+        summary: {
+          bop_pct: 18.5, mean_pd: 2.9, mean_cal: 3.1, sites_ge4: 8, sites_ge6: 1, mobile_teeth: 0, furcation_teeth: 0, measured_teeth: 28, measured_sites: 168,
+          plaque_pct: null, mean_pi: null, mean_gi: null, mean_mpi: null, mean_mbi: null, recession_sites: null,
+        },
       },
       previous_exam: {
         id: 'x1', exam_date: '2026-03-01', examiner: person('u2', 'Dina Doctor'),
-        summary: { bop_pct: 30, mean_pd: 3.4, mean_cal: 3.6, sites_ge4: 14, sites_ge6: 3, mobile_teeth: 1, furcation_teeth: 0, measured_teeth: 28, measured_sites: 168 },
+        summary: {
+          bop_pct: 30, mean_pd: 3.4, mean_cal: 3.6, sites_ge4: 14, sites_ge6: 3, mobile_teeth: 1, furcation_teeth: 0, measured_teeth: 28, measured_sites: 168,
+          plaque_pct: null, mean_pi: null, mean_gi: null, mean_mpi: null, mean_mbi: null, recession_sites: null,
+        },
       },
       assessment: null,
     },
