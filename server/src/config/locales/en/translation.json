@@ -116,6 +116,7 @@
     "document_empty": "The file is empty",
     "document_type_unsupported": "Unsupported file type — use JPEG, PNG, PDF, TIFF or DICOM",
     "document_teeth_not_allowed": "Teeth can only be tagged on X-rays and photos",
+    "document_report_pdf_only": "Reports can only be filed as PDF",
     "document_encounter_mismatch": "The visit does not belong to this patient",
     "document_encounter_cancelled": "Documents cannot be linked to a cancelled visit",
     "document_private_forbidden": "Only providers and administrators can change a document's privacy",

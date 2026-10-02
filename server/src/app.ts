@@ -30,6 +30,7 @@ import { patientPerioRoutes, patientPerioHistoryRoutes, perioRoutes } from './mo
 import { appointmentIntakeRoutes, encounterIntakeRoutes } from './modules/intake/intake.routes';
 import followUpRoutes from './modules/follow-up/follow-up.routes';
 import insuranceCompanyRoutes from './modules/insurance-company/insurance-company.routes';
+import clinicalExchangeRoutes from './modules/clinical-exchange/clinical-exchange.routes';
 
 const app = express();
 
@@ -87,6 +88,7 @@ app.use('/api/v1/perio-exams', perioRoutes);
 app.use('/api/v1/clinical-catalog', clinicalCatalogRoutes);
 app.use('/api/v1/follow-ups', followUpRoutes);
 app.use('/api/v1/insurance-companies', insuranceCompanyRoutes);
+app.use('/api/v1/report-events', clinicalExchangeRoutes);
 
 // Unknown routes and errors always answer with the standard envelope
 app.use(notFoundHandler);

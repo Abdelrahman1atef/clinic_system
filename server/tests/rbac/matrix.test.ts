@@ -96,6 +96,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => '/api/v1/insurance-companies', permission: 'insurance_companies:read' },
   { method: 'post', path: () => '/api/v1/insurance-companies', permission: 'insurance_companies:write', body: () => ({ name: `Probe insurer ${Math.random().toString(36).slice(2, 8)}` }) },
   { method: 'put', path: (c) => `/api/v1/insurance-companies/${c.insuranceCompanyId}`, permission: 'insurance_companies:write', body: () => ({ name_ar: 'شركة اختبار' }) },
+  // 021 US13: POST /report-events checks the subject's read grant per kind — probed here with kind 'visit' (encounters:read)
+  { method: 'post', path: () => '/api/v1/report-events', permission: 'encounters:read', body: (c) => ({ kind: 'visit', patient_id: (c as MatrixCtx).patientId, subject_id: (c as MatrixCtx).encounterId, format: 'pdf' }) },
   { method: 'post', path: () => '/api/v1/patients', permission: 'patients:create', body: (c) => ({ branch_id: c.branchId, first_name: 'Probe', last_name: 'P', phone: `+9665${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}` }) },
   { method: 'put', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:update', body: () => ({ city: 'Riyadh' }) },
   { method: 'delete', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:delete' },

@@ -120,6 +120,8 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/insurance-companies' },
   { method: 'post', path: '/api/v1/insurance-companies' },
   { method: 'put', path: '/api/v1/insurance-companies/:id' },
+  // 021 US13 (MVP §16 r15): print/save events — any signed-in user who may read the subject
+  { method: 'post', path: '/api/v1/report-events' },
   { method: 'post', path: '/api/v1/patients' },
   { method: 'get', path: '/api/v1/patients' },
   { method: 'get', path: '/api/v1/patients/:id' },

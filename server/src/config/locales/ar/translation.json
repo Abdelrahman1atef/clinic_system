@@ -116,6 +116,7 @@
     "document_empty": "الملف فارغ",
     "document_type_unsupported": "نوع الملف غير مدعوم — استخدم JPEG أو PNG أو PDF أو TIFF أو DICOM",
     "document_teeth_not_allowed": "يمكن ربط الأسنان بصور الأشعة والصور فقط",
+    "document_report_pdf_only": "لا يمكن حفظ التقارير إلا بصيغة PDF",
     "document_encounter_mismatch": "لا تخص هذه الزيارة هذا المريض",
     "document_encounter_cancelled": "لا يمكن ربط المستندات بزيارة ملغاة",
     "document_private_forbidden": "يمكن لمقدمي الخدمة والمسؤولين فقط تغيير خصوصية المستند",

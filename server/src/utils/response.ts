@@ -44,6 +44,9 @@ export const createdResponse = <T>(res: Response, data: T, messageKey?: string, 
   return res.status(201).json(body);
 };
 
+/** 204 No Content — spec contracts that answer with no envelope (e.g. `POST /report-events`). */
+export const noContentResponse = (res: Response) => res.status(204).end();
+
 export const errorResponse = <E = unknown>(
   res: Response,
   status: number,
