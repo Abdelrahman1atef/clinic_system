@@ -23,7 +23,7 @@ import { clearJustCompleted, markJustCompleted, readJustCompleted } from '../com
 import { isFollowUpBooked } from '../components/encounters/summaryWarnings';
 import { VisitCategoryBadge } from '../components/encounters/VisitCategoryBadge';
 import { EncounterIntakeCard } from '../components/intake/EncounterIntakeCard';
-import { canRecordInVisit } from '../components/intake/intake';
+import { canRecordInVisit, summaryLine as intakeSummaryLine } from '../components/intake/intake';
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { backLink } from '../components/patients/backLink';
 import { EncounterPerioCard } from '../components/perio/EncounterPerioCard';
@@ -34,6 +34,8 @@ import type { InitialTooth } from '../components/dental/work';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlansCard';
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
+import { ReportMenu } from '../components/reports/ReportMenu';
+import type { VisitReportSource } from '../reports/builders';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
 import { ACCEPT } from '../components/documents/documents';
@@ -436,6 +438,34 @@ export default function Encounter() {
   const activeProcedures = encounter.procedures.filter((p) => p.status !== 'cancelled');
   const visitTotal = activeProcedures.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
 
+  // 021 US13 (T123): the visit report — patient header + sections the viewer may read (FR-085).
+  const visitReportSource: VisitReportSource = {
+    patient: encounter.patient,
+    complaint: encounter.chief_complaint ?? undefined,
+    intake: intake ? [{ label: t('reports.visit.intake'), value: intakeSummaryLine(intake, t) }] : [],
+    findings: encounter.diagnoses.map((d) => ({ label: d.name, value: t(`encounter.findings.kind.${d.kind}`) })),
+    procedures: activeProcedures.map((p) => ({ label: p.name, value: `${p.total_price}` })),
+    plan: plans.map((p) => ({ label: p.title, value: t(`treatment_plan.status.${p.status}`) })),
+    followUp: followUp.follow_up_needed
+      ? [{ label: t('reports.visit.follow_up'), value: followUp.follow_up_date || t('encounter.summary.none') }]
+      : [],
+  };
+  const visitReportMenu = (
+    <ReportMenu
+      kind="visit"
+      patientId={encounter.patient.id}
+      subjectId={encounter.id}
+      encounterId={encounter.id}
+      fileName={`visit-${encounter.encounter_number}.pdf`}
+      onPrint={() => window.print()}
+      buildPdfBlob={async () => {
+        // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
+        const { buildVisitReportBlob } = await import('../reports/VisitReport');
+        return buildVisitReportBlob({ source: visitReportSource, can, rtl: i18n.language === 'ar', t });
+      }}
+    />
+  );
+
   const steps = visitSteps({ encounter, findings: encounter.diagnoses, teeth, plans, reviewed: chartReviewed, canSee: { chart: canChart, plan: canReadPlans } });
 
   /** 018 R2: scroll a step's section just under the sticky header and move focus to it. */
@@ -540,7 +570,7 @@ export default function Encounter() {
         <NextStepsPanel
           onBookFollowUp={followUpOpen && canBookFollowUp ? () => void bookFollowUp() : undefined}
           onBackToToday={canReadAppointments ? () => navigate('/today') : undefined}
-          onPrint={() => window.print()}
+          reportMenu={visitReportMenu}
           onDismiss={() => setCompletedId(null)}
           busy={busy}
         />

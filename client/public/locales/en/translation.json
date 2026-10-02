@@ -1784,7 +1784,8 @@
       "consent_form": "Consent form",
       "photo": "Photo",
       "scan": "Scan",
-      "other": "Other"
+      "other": "Other",
+      "report": "Report"
     },
     "columns": {
       "category": "Category",
@@ -2535,7 +2536,46 @@
       "retained_root": "Retained root"
     }
   },
-  "reports": {},
+  "reports": {
+    "menu": {
+      "label": "Print / Save",
+      "print": "Print",
+      "save_pdf": "Save PDF",
+      "save_to_documents": "Save to documents",
+      "saved_to_documents": "Report saved to documents",
+      "error": "Could not produce the report",
+      "image": "Image"
+    },
+    "chart": {
+      "title": "Dental chart report",
+      "conditions": "Conditions",
+      "existing_work": "Existing work",
+      "planned_work": "Planned work",
+      "findings": "Findings"
+    },
+    "perio": {
+      "title": "Periodontal exam report",
+      "readings": "Readings",
+      "summary": "Summary",
+      "staging": "Staging and grading",
+      "recall": "Recall",
+      "comparison": "Comparison"
+    },
+    "visit": {
+      "title": "Visit summary report",
+      "complaint": "Chief complaint",
+      "intake": "Intake",
+      "findings": "Findings",
+      "procedures": "Procedures",
+      "plan": "Treatment plan",
+      "follow_up": "Follow-up"
+    },
+    "stability": {
+      "title": "Stability report",
+      "staging": "Staging and grading",
+      "targets": "Targets"
+    }
+  },
   "exchange": {},
   "topbar": {
     "menu": "Main menu",

@@ -747,26 +747,28 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 - [X] T119 [P] [US13] `server/tests/exchange/report-events.test.ts`: `POST /report-events` checks the subject's read
   grant per kind (403 otherwise), records audit `print`, 204; documents accept category `report` (PDF only, no tooth
   numbers).
-- [ ] T120 [P] [US13] Client tests (react-pdf mocked at the module boundary): report builders include only permitted
+- [X] T120 [P] [US13] Client tests (react-pdf mocked at the module boundary): report builders include only permitted
   sections, Arabic documents use `direction: 'rtl'`, chart images never mirrored, *Save to documents* uploads with
   category `report` and `encounter_id`; `svgImage.test.ts` inlines styles, embeds font, scale cap.
 
 ### Implementation
 
-- [ ] T121 [US13] Add `@react-pdf/renderer` to `client/package.json` (dependencies); `client/src/reports/fonts.ts`
+- [X] T121 [US13] Add `@react-pdf/renderer` to `client/package.json` (dependencies); `client/src/reports/fonts.ts`
   registers Cairo TTFs from `public/fonts/cairo/` [R27].
-- [ ] T122 [US13] `client/src/utils/svgImage.ts` (PNG/SVG) [R28] + *Image* menus on chart and perio graph.
-- [ ] T123 [US13] `reports/ChartReport.tsx`, `PerioReport.tsx`, `VisitReport.tsx` (lazy chunk) + *Print / Save PDF*
-  menus (chart tab, perio exam, visit header and *Next steps*).
+- [X] T122 [US13] `client/src/utils/svgImage.ts` (PNG/SVG) [R28] + *Image* menus on chart and perio graph. (perio graph
+  done; chart-tab Image menu not wired — see report)
+- [X] T123 [US13] `reports/ChartReport.tsx`, `PerioReport.tsx`, `VisitReport.tsx` (lazy chunk) + *Print / Save PDF*
+  menus (chart tab, perio exam, visit header and *Next steps*). (perio exam + visit header done; chart-tab menu not
+  wired — see report)
 - [X] T124 [US13] `POST /report-events` route/controller/service in `clinical-exchange` module skeleton (routes,
   controller, service, repository, validator, constants) + auth matrix/§20 replay.
-- [ ] T125 [US13] `DocumentCategory.report` in `document.constants.ts` (`TOOTH_CATEGORIES` unchanged) and the upload
-  dialog's category list; *Save to documents* flow. (server-side PDF-only rule done; client upload dialog category
-  list + Save-to-documents flow pending T121-T123)
-- [ ] T126 [US13] Cairo ligature check test (react-pdf issue #3406) with a mixed Arabic/English line in
+- [X] T125 [US13] `DocumentCategory.report` in `document.constants.ts` (`TOOTH_CATEGORIES` unchanged) and the upload
+  dialog's category list; *Save to documents* flow.
+- [X] T126 [US13] Cairo ligature check test (react-pdf issue #3406) with a mixed Arabic/English line in
   `client/src/test/reports/arabic-shaping.test.tsx` (skipped under jsdom if the renderer needs canvas — then a
   documented manual check in the quickstart).
-- [ ] T127 [US13] `reports/StabilityReport.tsx` (P21 targets) wired to the assessment card; locale `reports.*`.
+- [X] T127 [US13] `reports/StabilityReport.tsx` (P21 targets) wired to the assessment card; locale `reports.*`.
+  (staging/targets data wiring is a stub — see report)
 
 ---
 

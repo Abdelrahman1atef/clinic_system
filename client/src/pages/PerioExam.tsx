@@ -19,6 +19,12 @@ import { ToothHistoryDrawer } from '../components/patients/ToothHistoryDrawer';
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { useStripPatient } from '../components/patients/stripPatient';
 import { backLink, withFrom } from '../components/patients/backLink';
+import { ImageMenu } from '../components/reports/ImageMenu';
+import { ReportMenu } from '../components/reports/ReportMenu';
+import type { PerioReportSource, StabilityReportSource } from '../reports/builders';
+import type { StripPatient } from '../components/patients/stripPatient';
+import { downloadBlob } from '../utils/svgImage';
+import { recordReportEvent } from '../api/report-events';
 import {
   Alert, Badge, Button, Card, Chip, EmptyState, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Textarea, Toggle, useToast,
 } from '../components/ui';
@@ -28,6 +34,32 @@ const GRAPH_HIGHLIGHTS: GraphHighlight[] = ['plaque', 'bleeding', 'five', 'six']
 type GridView = 'grid' | 'overview';
 
 type Confirm = 'complete' | 'reopen' | 'delete' | null;
+
+/** 021 US13 (T123): the figures PerioSummary already shows, as report lines. */
+const summaryLines = (summary: import('../api/perio').PerioSummaryFigures | null, t: (key: string) => string): import('../reports/builders').ReportLine[] => {
+  if (!summary) return [];
+  const lines: import('../reports/builders').ReportLine[] = [];
+  if (summary.bop_pct !== null) lines.push({ label: t('perio.summary.bop'), value: `${summary.bop_pct}%` });
+  if (summary.mean_pd !== null) lines.push({ label: t('perio.summary.mean_pd'), value: `${summary.mean_pd}` });
+  if (summary.mean_cal !== null) lines.push({ label: t('perio.summary.mean_cal'), value: `${summary.mean_cal}` });
+  lines.push({ label: t('perio.summary.sites_ge4'), value: `${summary.sites_ge4}` });
+  lines.push({ label: t('perio.summary.sites_ge6'), value: `${summary.sites_ge6}` });
+  return lines;
+};
+
+const perioReportSource = (exam: import('../api/perio').PerioExamDetail, patient: StripPatient, t: (key: string) => string): PerioReportSource => ({
+  patient,
+  readings: exam.teeth.map((tooth) => ({ label: `#${tooth.tooth_number}`, value: `${Object.keys(tooth.sites ?? {}).length}` })),
+  summary: summaryLines(exam.summary, t),
+  staging: [],
+  recall: [],
+});
+
+const stabilityReportSource = (patient: StripPatient): StabilityReportSource => ({
+  patient,
+  staging: [],
+  targets: [],
+});
 
 /** Spec §10 (v1.12) / 019 contracts/ui.md §4: one periodontal exam — header, entry grid, graph and summary. */
 export default function PerioExam() {
@@ -47,6 +79,8 @@ export default function PerioExam() {
   const [graphHighlights, setGraphHighlights] = useState<GraphHighlight[]>([]);
   const toggleHighlight = (value: GraphHighlight) =>
     setGraphHighlights((prev) => (prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value]));
+  // 021 US13 (T122): the graph's own `<svg>`, exported to PNG/SVG with no mirroring regardless of `mirror`.
+  const graphRef = useRef<HTMLDivElement>(null);
   const form = useFieldErrors();
 
   const [exam, setExam] = useState<perioApi.PerioExamDetail | null>(null);
@@ -360,15 +394,51 @@ export default function PerioExam() {
               </Chip>
             ))}
             <Toggle checked={mirror} onChange={(checked) => setPreference('perio_graph_mirror', checked)} label={t('perio.graph.mirror')} />
+            {/* 021 US13 (T122/T123): download the graph as an image, or print/save the full exam report. */}
+            <ImageMenu containerRef={graphRef} kind="perio_image" patientId={exam.patient_id} subjectId={exam.id} fileNamePrefix={`perio-graph-${exam.id}`} />
+            {stripPatient && (
+              <ReportMenu
+                kind="perio_exam"
+                patientId={exam.patient_id}
+                subjectId={exam.id}
+                encounterId={exam.encounter_id}
+                fileName={`perio-exam-${exam.id}.pdf`}
+                onPrint={() => window.print()}
+                buildPdfBlob={async () => {
+                  // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
+                  const { buildPerioReportBlob } = await import('../reports/PerioReport');
+                  return buildPerioReportBlob({ source: perioReportSource(exam, stripPatient, t), can, rtl: i18n.language === 'ar', t });
+                }}
+              />
+            )}
           </div>
         }
       >
-        <PerioGraph exam={exam} labelMode={labelMode} mirror={mirror} highlights={graphHighlights} />
+        <div ref={graphRef}>
+          <PerioGraph exam={exam} labelMode={labelMode} mirror={mirror} highlights={graphHighlights} />
+        </div>
       </Card>
 
       <PerioSummary summary={exam.summary} />
 
-      {exam.status === 'completed' && <PerioAssessmentCard examId={exam.id} patientId={exam.patient_id} />}
+      {exam.status === 'completed' && stripPatient && (
+        <PerioAssessmentCard
+          examId={exam.id}
+          patientId={exam.patient_id}
+          onStabilityReport={() =>
+            // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
+            void import('../reports/StabilityReport')
+              .then(({ buildStabilityReportBlob }) =>
+                buildStabilityReportBlob({ source: stabilityReportSource(stripPatient), can, rtl: i18n.language === 'ar', t })
+              )
+              .then((blob) => {
+                void recordReportEvent({ kind: 'stability', patient_id: exam.patient_id, subject_id: exam.id, format: 'pdf' }).catch(() => undefined);
+                downloadBlob(blob, `stability-${exam.id}.pdf`);
+              })
+              .catch(() => show({ variant: 'error', message: t('reports.menu.error') }))
+          }
+        />
+      )}
 
       <Modal
         open={confirm !== null}

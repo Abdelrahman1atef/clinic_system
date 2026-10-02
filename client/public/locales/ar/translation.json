@@ -1788,7 +1788,8 @@
       "consent_form": "نموذج موافقة",
       "photo": "صورة",
       "scan": "مسح ضوئي",
-      "other": "أخرى"
+      "other": "أخرى",
+      "report": "تقرير"
     },
     "columns": {
       "category": "الفئة",
@@ -2555,7 +2556,46 @@
       "retained_root": "جذر متبقٍ"
     }
   },
-  "reports": {},
+  "reports": {
+    "menu": {
+      "label": "طباعة / حفظ",
+      "print": "طباعة",
+      "save_pdf": "حفظ PDF",
+      "save_to_documents": "حفظ في المستندات",
+      "saved_to_documents": "تم حفظ التقرير في المستندات",
+      "error": "تعذّر إنشاء التقرير",
+      "image": "صورة"
+    },
+    "chart": {
+      "title": "تقرير مخطط الأسنان",
+      "conditions": "الحالات",
+      "existing_work": "الأعمال الحالية",
+      "planned_work": "الأعمال المخطط لها",
+      "findings": "النتائج السريرية"
+    },
+    "perio": {
+      "title": "تقرير فحص دواعم السن",
+      "readings": "القراءات",
+      "summary": "الملخص",
+      "staging": "المرحلة والدرجة",
+      "recall": "الموعد التالي",
+      "comparison": "المقارنة"
+    },
+    "visit": {
+      "title": "تقرير ملخص الزيارة",
+      "complaint": "الشكوى الرئيسية",
+      "intake": "بيانات الاستقبال",
+      "findings": "النتائج السريرية",
+      "procedures": "الإجراءات",
+      "plan": "خطة العلاج",
+      "follow_up": "المتابعة"
+    },
+    "stability": {
+      "title": "تقرير الاستقرار",
+      "staging": "المرحلة والدرجة",
+      "targets": "الأهداف"
+    }
+  },
   "exchange": {},
   "topbar": {
     "menu": "القائمة الرئيسية",

@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarPlus, CheckCircle2, LayoutList, Printer, X } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, LayoutList, X } from 'lucide-react';
 import { Button } from '../ui';
 
 export interface NextStepsPanelProps {
@@ -7,7 +8,8 @@ export interface NextStepsPanelProps {
   onBookFollowUp?: () => void;
   /** *Back to Today* — given when the user may open the Today board. */
   onBackToToday?: () => void;
-  onPrint: () => void;
+  /** 021 US13 (T123): the visit report's `<ReportMenu>` (Print / Save PDF / Save to documents). */
+  reportMenu: ReactNode;
   onDismiss: () => void;
   busy?: boolean;
 }
@@ -16,7 +18,7 @@ export interface NextStepsPanelProps {
  * 021 contracts/ui.md §5 (FR-030; MVP v1.16 §9 rule 21): what to do once the visit is completed — *Book follow-up*,
  * *Back to Today*, *Print visit summary*. *Create invoice* joins them once billing (022) exists.
  */
-export function NextStepsPanel({ onBookFollowUp, onBackToToday, onPrint, onDismiss, busy = false }: NextStepsPanelProps) {
+export function NextStepsPanel({ onBookFollowUp, onBackToToday, reportMenu, onDismiss, busy = false }: NextStepsPanelProps) {
   const { t } = useTranslation();
   return (
     <section
@@ -50,10 +52,7 @@ export function NextStepsPanel({ onBookFollowUp, onBackToToday, onPrint, onDismi
             {t('visit.nextSteps.back_to_today')}
           </Button>
         )}
-        <Button size="sm" variant="secondary" onClick={onPrint}>
-          <Printer className="h-4 w-4" aria-hidden="true" />
-          {t('visit.nextSteps.print')}
-        </Button>
+        {reportMenu}
         {/* 022: *Create invoice* is offered here once billing (MVP §12) is implemented. */}
       </div>
     </section>

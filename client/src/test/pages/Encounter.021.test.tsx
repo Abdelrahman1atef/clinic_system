@@ -397,7 +397,9 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
       const region = screen.getByRole('region', { name: 'Next steps' });
       expect(region.compareDocumentPosition(document.getElementById('step-complaint')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-      await user.click(panel.getByRole('button', { name: 'Print visit summary' }));
+      // 021 US13 (T123): *Print* now lives in the report menu (Print / Save PDF / Save to documents).
+      await user.click(panel.getByRole('button', { name: 'Print / Save' }));
+      await user.click(await screen.findByRole('button', { name: 'Print' }));
       expect(print).toHaveBeenCalled();
       print.mockRestore();
 
