@@ -99,4 +99,8 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);
 
-export const ENTITY_TYPES = [...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake', 'patient_coverage'])];
+// 021 US8: `finding_suggestion_dismissal` is recorded by the encounter service (POST /encounters/:id/finding-suggestions/dismiss
+// lies deeper than the middleware's resource paths).
+export const ENTITY_TYPES = [
+  ...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal']),
+];

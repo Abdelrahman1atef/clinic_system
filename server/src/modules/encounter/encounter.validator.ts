@@ -5,6 +5,7 @@ import {
   PROCEDURE_STATUSES,
 } from './encounter.constants';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
+import { FINDING_RULE_KEYS } from '../../shared/finding-rules';
 import { APPOINTMENT_TYPES } from '../appointment/appointment.constants';
 
 const isoDate = (field: string, optional: boolean) => {
@@ -52,6 +53,27 @@ export const validateUpdateFollowUp = [
   body()
     .custom((_value, { req }) => ENCOUNTER_FOLLOW_UP_FIELDS.some((field) => req.body?.[field] !== undefined))
     .withMessage(msg('validation.required', 'follow_up_needed')),
+];
+
+/** 021 research R12 (MVP v1.16 §9 rule 22): `{ rule_key, tooth_number }` — a rule of the published table and a stored tooth. */
+export const validateDismissSuggestion = [
+  uuidParam('id'),
+  body('rule_key')
+    .exists({ values: 'null' })
+    .withMessage(msg('validation.required', 'rule_key'))
+    .bail()
+    .isIn([...FINDING_RULE_KEYS])
+    .withMessage(msg('validation.invalid_value', 'rule_key')),
+  body('tooth_number')
+    .exists({ values: 'null' })
+    .withMessage(msg('validation.required', 'tooth_number'))
+    .bail()
+    .isInt()
+    .withMessage(msg('validation.invalid_value', 'tooth_number'))
+    .bail()
+    .toInt()
+    .custom((n: number) => isValidToothNumber(n))
+    .withMessage(msg('validation.invalid_value', 'tooth_number')),
 ];
 
 /** 021 research R35 (MVP v1.16 §9 rule 24): `{ closed: boolean }` — set or clear *Treatment finished*. */

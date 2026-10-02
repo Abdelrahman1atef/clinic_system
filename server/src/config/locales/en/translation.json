@@ -354,6 +354,7 @@
     "follow_up_date": "Follow-up date",
     "follow_up_window_days": "Follow-up window (days)",
     "closed": "Treatment finished",
+    "rule_key": "Suggestion",
     "quantity": "Quantity",
     "unit_price": "Unit price",
     "discount": "Discount",
@@ -474,7 +475,8 @@
     "cancelled": "This visit was cancelled and can no longer be changed",
     "follow_up_updated": "Follow-up saved",
     "case_closed": "Treatment marked as finished — the next visit with this doctor will be a new consultation",
-    "case_reopened": "Treatment marked as ongoing — follow-ups within the window count again"
+    "case_reopened": "Treatment marked as ongoing — follow-ups within the window count again",
+    "suggestion_dismissed": "Suggestion dismissed for this visit"
   },
   "exchange": {},
   "image": {

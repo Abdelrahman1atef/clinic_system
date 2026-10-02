@@ -6,13 +6,13 @@ import './encounter.alerts';
 import './encounter.visit-category';
 import * as c from './encounter.controller';
 import {
-  validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate,
+  validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate, validateDismissSuggestion,
   validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateSetCase, validateUpdateEncounter, validateUpdateFollowUp,
   validateVisitCategory,
 } from './encounter.validator';
 import { validateProcedureDental } from '../dental/dental.validator';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requireAnyPermission, requirePermission } from '../../middleware/role.middleware';
+import { requireAnyPermission, requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 
 // Spec §9 endpoints, guarded per the §20 Encounters rows.
@@ -27,7 +27,17 @@ encounters.put('/:id', requirePermission('encounters', 'update'), validateUpdate
 encounters.put('/:id/follow-up', requirePermission('encounters', 'update'), validateUpdateFollowUp, validateRequest, c.updateFollowUp);
 // 021 research R35 (MVP v1.16 §9 rule 24): Treatment finished — Encounters Update with its scope.
 encounters.put('/:id/case', requirePermission('encounters', 'update'), validateSetCase, validateRequest, c.setCase);
-encounters.post('/:id/complete', requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.completeEncounter);
+// 021 research R12 (MVP v1.16 §9 rule 22, §20 v1.16 note): chart-derived suggestions — reading needs Encounters Read and
+// Dental Chart Read; dismissing needs the grant that writes the suggested finding's kind (checked per kind in the service).
+encounters.get('/:id/finding-suggestions', requirePermissions(['encounters', 'read'], ['dental_chart', 'read']), validateEncounterId, validateRequest, c.listFindingSuggestions);
+encounters.post(
+  '/:id/finding-suggestions/dismiss',
+  requireAnyPermission(['encounters', 'update'], ['encounters', 'record_findings']),
+  validateDismissSuggestion,
+  validateRequest,
+  c.dismissFindingSuggestion,
+);
+encounters.post('/:id/complete',requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.completeEncounter);
 encounters.post('/:id/cancel', requirePermission('encounters', 'update'), validateCancelEncounter, validateRequest, c.cancelEncounter);
 encounters.post('/:id/reopen', requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.reopenEncounter);
 

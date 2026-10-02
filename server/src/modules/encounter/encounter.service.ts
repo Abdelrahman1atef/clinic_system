@@ -2,7 +2,8 @@ import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { foldSearchText } from '../../shared/arabic';
-import { isValidToothNumber } from '../../shared/teeth';
+import { TEETH, isValidToothNumber } from '../../shared/teeth';
+import { FINDING_RULE_KEYS, findingRuleOf } from '../../shared/finding-rules';
 import { nowInZone, parseDate } from '../../shared/time';
 import { money, roundMoney } from '../../shared/money';
 import { visitCategoryFor } from '../../shared/visit-category';
@@ -13,7 +14,7 @@ import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import { invalidatePatient } from '../patient/patient.service';
-import { runBeforeProcedureSave, runEncounterCancelled, runEncounterOpened, runProcedureSaved } from '../../shared/clinical-hooks';
+import { runBeforeProcedureSave, runEncounterCancelled, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved } from '../../shared/clinical-hooks';
 import {
   DIAGNOSER_KINDS, DIAGNOSIS_FIELDS, DIAGNOSIS_SNAPSHOT_FIELDS, DIAGNOSIS_UPDATE_IMMUTABLE, ENCOUNTER_CREATE_FIELDS,
   ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, MAX_FINDING_TEETH, OPENABLE_APPOINTMENT_STATUSES, PROCEDURE_CREATE_FIELDS,
@@ -560,9 +561,100 @@ export const removeDiagnosis = async (diagnosisId: string, actor: Actor, access:
   return { id: diagnosisId };
 };
 
+// ---- chart-derived suggestions (021 research R12, MVP v1.16 §9 rule 22) ---------------------------------------------
+
+export const DISMISSAL_ENTITY_TYPE = 'finding_suggestion_dismissal';
+
+export interface FindingSuggestionView {
+  rule_key: string;
+  tooth_number: number;
+  catalog_item: { id: string; code: string; name: string; name_ar: string; kind: FindingKind };
+}
+
+/** Chart order of a stored tooth number (permanent before primary, then the tooth's §10 order). */
+const chartOrderOf = (n: number) => {
+  const info = TEETH.get(n);
+  return info ? (info.dentition === 'permanent' ? 0 : 100) + info.order : 1000 + n;
+};
+
+const suggestionKey = (ruleKey: string, toothNumber: number) => `${ruleKey}|${toothNumber}`;
+
+/**
+ * `GET /encounters/:id/finding-suggestions` (Encounters Read + Dental Chart Read; the encounter is located like its
+ * findings). An in-progress visit only: the chart's sources name a rule, a tooth and a code; each code resolves to the
+ * organisation's active catalogue entry, and a suggestion is left out when its entry is inactive or absent, when the
+ * visit already has a finding with that code on that tooth, or when it was dismissed for this visit. Nothing is written.
+ */
+export const listFindingSuggestions = async (encounterId: string, actor: Actor, scope: Scope, widen = false): Promise<FindingSuggestionView[]> => {
+  const encounter = await getEncounter(encounterId, actor, scope, widen);
+  if (encounter.status !== 'in_progress') return [];
+  const suggestions = await runFindingSuggestionSources({
+    organization_id: actor.organization_id,
+    encounter: { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status },
+  });
+  if (suggestions.length === 0) return [];
+
+  const [items, dismissals] = await Promise.all([
+    clinicalCatalogService.findActiveByCodes(actor.organization_id, [...new Set(suggestions.map((s) => s.code))]),
+    repo.findDismissals(encounter.id),
+  ]);
+  const recorded = new Set(encounter.diagnoses.flatMap((f) => (f.code ? f.tooth_numbers.map((n) => suggestionKey(f.code!.toUpperCase(), n)) : [])));
+  const dismissed = new Set(dismissals.map((d) => suggestionKey(d.rule_key, d.tooth_number)));
+
+  return suggestions
+    .flatMap((s): FindingSuggestionView[] => {
+      const item = items.get(s.code);
+      if (!item || recorded.has(suggestionKey(s.code.toUpperCase(), s.tooth_number)) || dismissed.has(suggestionKey(s.rule_key, s.tooth_number))) return [];
+      return [{ rule_key: s.rule_key, tooth_number: s.tooth_number, catalog_item: { id: item.id, code: s.code, name: item.name, name_ar: item.name_ar, kind: item.kind } }];
+    })
+    .sort((a, b) => chartOrderOf(a.tooth_number) - chartOrderOf(b.tooth_number) || FINDING_RULE_KEYS.indexOf(a.rule_key) - FINDING_RULE_KEYS.indexOf(b.rule_key));
+};
+
+/**
+ * `POST /encounters/:id/finding-suggestions/dismiss` — `{ rule_key, tooth_number }` is not offered again on this visit.
+ * Needs the grant that writes the finding kind the rule suggests (§9 rule 14 — every rule of the table names a diagnosis,
+ * so Encounters Update); an open visit only (409 otherwise). Idempotent: an existing dismissal is answered as it is
+ * (`created: false`) and recorded once — the first one is audited as a `create`, by this service (the path is deeper than
+ * the audit middleware reads).
+ */
+export const dismissFindingSuggestion = async (
+  encounterId: string,
+  body: { rule_key: string; tooth_number: number },
+  actor: Actor,
+  access: FindingAccess = FINDING_DEFAULTS,
+  meta: RequestMeta = NO_META,
+) => {
+  const encounter = await getEncounter(encounterId, actor, access.scope, access.widen);
+  const rule = findingRuleOf(body.rule_key);
+  if (!rule) throw validationError([{ field: 'rule_key', key: 'validation.invalid_value' }]);
+  assertKindAllowed(rule.kind, access);
+  assertEditable(encounter);
+
+  const { row, created } = await repo.dismissOnce({ encounter_id: encounter.id, rule_key: rule.key, tooth_number: Number(body.tooth_number) }, actor.id);
+  if (created) {
+    void auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'create',
+      entity_type: DISMISSAL_ENTITY_TYPE,
+      entity_id: row.id,
+      description: auditService.describe('create', DISMISSAL_ENTITY_TYPE, row.id),
+      changes: {
+        encounter_id: { before: null, after: row.encounter_id },
+        rule_key: { before: null, after: row.rule_key },
+        tooth_number: { before: null, after: row.tooth_number },
+      },
+      ip_address: meta.ip_address,
+      user_agent: meta.user_agent,
+    });
+  }
+  return { dismissal: row, created };
+};
+
 // ---- procedures -----------------------------------------------------------------------------------
 
-const computeTotal = (unit_price: number, quantity: number, discount: number) => {
+const computeTotal =(unit_price: number, quantity: number, discount: number) => {
   const subtotal = unit_price * quantity;
   if (discount > subtotal) throw new AppError(400, 'errors.discount_exceeds_total');
   return roundMoney(subtotal - discount);

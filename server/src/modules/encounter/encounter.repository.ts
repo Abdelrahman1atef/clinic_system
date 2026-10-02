@@ -207,6 +207,33 @@ export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdat
 
 export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
 
+// ---- 021 chart-derived suggestions dismissed for a visit (MVP v1.16 §9 rule 22) -----------------------------------
+
+export const findDismissals = (encounter_id: string) =>
+  prisma.findingSuggestionDismissal.findMany({ where: { encounter_id }, select: { rule_key: true, tooth_number: true } });
+
+export interface DismissalKey {
+  encounter_id: string;
+  rule_key: string;
+  tooth_number: number;
+}
+
+/** Idempotent: the row of (visit, rule, tooth), created when absent — a concurrent dismissal of the same one is absorbed
+ * by the unique key. Rows are never deleted. */
+export const dismissOnce = async (key: DismissalKey, dismissed_by: string) => {
+  const where = { encounter_id_rule_key_tooth_number: key };
+  const existing = await prisma.findingSuggestionDismissal.findUnique({ where });
+  if (existing) return { row: existing, created: false };
+  try {
+    return { row: await prisma.findingSuggestionDismissal.create({ data: { ...key, dismissed_by } }), created: true };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return { row: await prisma.findingSuggestionDismissal.findUniqueOrThrow({ where }), created: false };
+    }
+    throw error;
+  }
+};
+
 // ---- procedures -----------------------------------------------------------------------------------
 
 const PROCEDURE_INCLUDE = {

@@ -111,6 +111,18 @@ export const removeDiagnosis = async (req: Request, res: Response) => {
   return successResponse(res, result, 'messages.diagnosis_removed');
 };
 
+/** 021 research R12 (MVP v1.16 §9 rule 22): the chart's coded suggestions, located like the visit's findings. */
+export const listFindingSuggestions = async (req: Request, res: Response) => {
+  const access = await findingAccessOf(req);
+  return successResponse(res, await encounterService.listFindingSuggestions(req.params.id as string, actorOf(req), scopeOf(req), access.widen));
+};
+
+/** 021 research R12: 201 for a new dismissal, 200 when the suggestion was already dismissed for this visit. */
+export const dismissFindingSuggestion = async (req: Request, res: Response) => {
+  const { dismissal, created } = await encounterService.dismissFindingSuggestion(req.params.id as string, req.body, actorOf(req), await findingAccessOf(req), requestMeta(req));
+  return (created ? createdResponse : successResponse)(res, dismissal, 'encounter.suggestion_dismissed');
+};
+
 export const addProcedure = async (req: Request, res: Response) => {
   const procedure = await encounterService.addProcedure(req.params.id as string, req.body, actorOf(req), scopeOf(req));
   return createdResponse(res, procedure, 'messages.procedure_added');

@@ -557,7 +557,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T085 [P] [US8] `server/tests/dental-depth/finding-rules.test.ts`: every row of data-model A.4 (reference
+- [X] T085 [P] [US8] `server/tests/dental-depth/finding-rules.test.ts`: every row of data-model A.4 (reference
   cases), no suggestion for unknown caries depth or missing teeth; `GET /encounters/:id/finding-suggestions` filters
   inactive catalogue items, already-recorded (same code + tooth) and dismissed; dismiss is idempotent, audited, needs
   the writing grant of the kind; empty for completed visits.
@@ -569,7 +569,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Implementation
 
-- [ ] T087 [US8] `server/src/shared/finding-rules.ts` (table A.4) + dental suggestion source registration + encounter
+- [X] T087 [US8] `server/src/shared/finding-rules.ts` (table A.4) + dental suggestion source registration + encounter
   routes `GET /encounters/:id/finding-suggestions`, `POST …/dismiss` (validator, service, audit, auth matrix/§20
   replay) [R12].
 - [ ] T088 [US8] `useToothActivation.ts` arrows/Escape; `useChartTouch.ts`; tooth quick-actions `Popover`; arch switch

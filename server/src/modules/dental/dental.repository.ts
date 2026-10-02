@@ -185,6 +185,33 @@ export const findConditionsForResolve = (ids: readonly string[], tooth_record_id
 export const resolveConditions = (ids: readonly string[], at: Date) =>
   prisma.toothCondition.updateMany({ where: { id: { in: [...ids] } }, data: { status: 'treated', resolved_at: at } });
 
+// ---- 021 chart-derived suggestions (MVP v1.16 §9 rule 22) --------------------------------------------
+
+/**
+ * The teeth of the patient's chart a visit touched — a condition linked to it, or a tooth procedure of it that is still on
+ * the tooth (procedure not cancelled) — with their status and the conditions the rule table reads: the open ones and any
+ * linked to the visit (a caries diagnosed and treated in the same visit is still that visit's diagnosis). Chart order.
+ */
+export const findTeethTouchedBy = (encounter_id: string, patient_id: string) =>
+  prisma.toothRecord.findMany({
+    where: {
+      dental_chart: { patient_id },
+      OR: [
+        { conditions: { some: { encounter_id } } },
+        { procedures: { some: { deleted_at: null, procedure: { encounter_id, status: { not: 'cancelled' } } } } },
+      ],
+    },
+    select: {
+      tooth_number: true,
+      status: true,
+      conditions: {
+        where: { OR: [{ status: { not: 'treated' } }, { encounter_id }] },
+        select: { condition: true, detail: true, lesion_type: true, surface_details: true },
+      },
+    },
+    orderBy: { tooth_number: 'asc' },
+  });
+
 // ---- 021 tooth history (MVP v1.16 §7 rule 10) ------------------------------------------------------
 
 const VISIT_REF = { select: { id: true, encounter_number: true } } as const;
