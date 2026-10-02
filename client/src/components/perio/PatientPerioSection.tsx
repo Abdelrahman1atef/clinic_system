@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { GitCompare, Plus, Stethoscope } from 'lucide-react';
+import { GitCompare, History, Plus, Stethoscope } from 'lucide-react';
 import * as perioApi from '../../api/perio';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -46,6 +46,10 @@ export function PatientPerioSection({ patientId, allowNew = true }: PatientPerio
       title={t('perio.section.title')}
       actions={
         <div className="flex flex-wrap gap-ds-2">
+          <Button variant="ghost" size="sm" disabled={completed < 1} onClick={() => navigate(`/patients/${patientId}/perio/history`)}>
+            <History className="h-4 w-4" aria-hidden="true" />
+            {t('perio.history.title')}
+          </Button>
           <Button variant="ghost" size="sm" disabled={completed < 2} onClick={() => navigate(`/patients/${patientId}/perio/compare`)}>
             <GitCompare className="h-4 w-4" aria-hidden="true" />
             {t('perio.section.compare')}

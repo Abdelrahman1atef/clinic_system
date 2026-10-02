@@ -694,21 +694,21 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T113 [P] [US12] `compareExams` extensions (shared + mirror, fixture): site class at ±2 mm, closed pockets
+- [X] T113 [P] [US12] `compareExams` extensions (shared + mirror, fixture): site class at ±2 mm, closed pockets
   (≤ 4 mm without bleeding where earlier ≥ 5 mm or 4 mm with bleeding), needs-treatment ranking.
-- [ ] T114 [P] [US12] `server/tests/perio-depth/history.test.ts`: `GET /patients/:id/perio-history` completed exams
+- [X] T114 [P] [US12] `server/tests/perio-depth/history.test.ts`: `GET /patients/:id/perio-history` completed exams
   only, oldest first, compact site arrays, assessment fields, perio_chart:read.
-- [ ] T115 [P] [US12] Client tests: `PerioGraph.021.test.tsx` (fill polygon, implant fixture, mirror, overlay legend),
+- [X] T115 [P] [US12] Client tests: `PerioGraph.021.test.tsx` (fill polygon, implant fixture, mirror, overlay legend),
   `PerioHistory.test.tsx` (columns, consecutive bleeding marks 2/3/4, timeliness ±30 days), `PerioHeatmap.test.tsx`,
   time-lapse play/pause/loop with fake timers.
 
 ### Implementation
 
-- [ ] T116 [US12] `compareExams` additions (`shared/perio.ts:190` + mirror) and `PerioCompare.tsx` colours, counts,
+- [X] T116 [US12] `compareExams` additions (`shared/perio.ts:190` + mirror) and `PerioCompare.tsx` colours, counts,
   list.
-- [ ] T117 [US12] History route/service (auth matrix/§20 replay) + `PerioHistory.tsx`, `PerioHeatmap.tsx`, time-lapse,
+- [X] T117 [US12] History route/service (auth matrix/§20 replay) + `PerioHistory.tsx`, `PerioHeatmap.tsx`, time-lapse,
   timeliness in the hub *Periodontal* tab.
-- [ ] T118 [US12] `PerioGraph.tsx` fill, implant, mirror (preference), highlights, `compareWith` overlay;
+- [X] T118 [US12] `PerioGraph.tsx` fill, implant, mirror (preference), highlights, `compareWith` overlay;
   `PerioOcclusalOverview` plaque/bleeding/missing mode; locale `perio.history.*`, `perio.compare.*`.
 
 ---

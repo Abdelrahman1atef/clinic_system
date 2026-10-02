@@ -32,6 +32,7 @@ import { RouteCrashScreen } from './components/ErrorBoundary';
 // 019: the periodontal pages carry the tooth artwork, so they load on demand and stay out of the main chunk.
 const PerioExam = lazy(() => import('./pages/PerioExam'));
 const PerioCompare = lazy(() => import('./pages/PerioCompare'));
+const PerioHistory = lazy(() => import('./pages/PerioHistory'));
 // 020: the follow-up list is a front-desk page most roles never open.
 const FollowUps = lazy(() => import('./pages/FollowUps'));
 // 021 US19: an administration list, opened now and then.
@@ -79,6 +80,7 @@ export function AppRoutes() {
         <Route path="patients/:id" element={<PatientHub />} />
         <Route path="patients/:id/edit" element={<RequirePermission permission="patients:update"><EditPatient /></RequirePermission>} />
         <Route path="patients/:patientId/perio/compare" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioCompare /></LazyPage></RequirePermission>} />
+        <Route path="patients/:patientId/perio/history" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioHistory /></LazyPage></RequirePermission>} />
         <Route path="patients/:patientId/perio/:examId" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioExam /></LazyPage></RequirePermission>} />
         <Route path="appointments" element={<RequirePermission permission="appointments:read"><Appointments /></RequirePermission>} />
         {/* 021 US3 (MVP v1.16 §8 rule 18): the Today board — also the Appointments page's *Today* view. */}
