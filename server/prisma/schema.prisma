@@ -213,6 +213,82 @@ enum ToothConditionType {
   discoloration
   resorption
   retained_root
+  // MVP spec v1.16 (021 data-model Migration 2)
+  crown_margin_leakage
+  filling_defect
+  open_contact
+  peri_implant_mucositis
+  peri_implantitis
+}
+
+/// Spec §10 (v1.16) Condition Details — the values allowed per condition type are in shared/dental-rules.ts (rule 14).
+enum ToothConditionDetail {
+  reversible
+  irreversible
+  symptomatic_apical_periodontitis
+  asymptomatic_apical_periodontitis
+  condensing_osteitis
+  acute_apical
+  chronic_apical
+  internal
+  external_cervical
+  tetracycline
+  fluorosis
+  non_vital
+  extrinsic
+  other_cause
+  active
+  arrested
+  active_cavitated
+  marginal
+  fracture
+  wear
+}
+
+/// Spec §10 (v1.16) — `periapical_lesion` only.
+enum PeriapicalLesionType {
+  granuloma
+  cyst
+  abscess
+}
+
+/// Spec §10 (v1.16) Dental Materials — the values allowed per kind are in shared/dental-rules.ts (rule 15).
+enum DentalMaterial {
+  amalgam
+  composite
+  glass_ionomer
+  temporary
+  lithium_disilicate
+  gold
+  zirconia
+  metal
+  metal_ceramic
+  telescopic
+  fibre
+  acrylic
+  metal_framework
+}
+
+/// Spec §10 (v1.16) — only while the tooth is missing.
+enum MissingToothDetail {
+  fresh_socket
+  closed_gap
+}
+
+/// Spec §10 (v1.16) orthodontic markers (rule 18).
+enum OrthoAppliance {
+  bracket
+  band
+}
+
+enum OrthoDrift {
+  mesial
+  distal
+}
+
+enum OrthoVertical {
+  extrusion
+  intrusion
 }
 
 enum ToothConditionSeverity {
@@ -242,6 +318,18 @@ enum DentalProcedureKind {
   bridge_pontic
   scaling
   other
+  // MVP spec v1.16 (021 data-model Migration 2)
+  crown_preparation
+  endo_dressing
+  root_filling_incomplete
+  apicoectomy
+  removable_partial_denture
+  removable_full_denture
+  healing_abutment
+  locator_attachment
+  bar_attachment
+  locator_overdenture
+  bar_overdenture
 }
 
 /// Spec §11 (v1.3)
@@ -422,6 +510,7 @@ model User {
   encounters_case_closed Encounter[]                  @relation("EncounterCaseClosedBy")
   suggestions_dismissed  FindingSuggestionDismissal[] @relation("FindingSuggestionDismissedBy")
   coverages_recorded     PatientCoverage[]            @relation("PatientCoverageRecordedBy")
+  mobility_recorded      ToothRecord[]                @relation("ToothMobilityRecordedBy")
 
   @@map("users")
 }
@@ -956,17 +1045,29 @@ model DentalChart {
 
 /// Spec §10 Tooth record. Part of a dental chart; immutable once linked to a procedure.
 model ToothRecord {
-  id              String      @id @default(uuid()) @db.Uuid
-  dental_chart_id String      @db.Uuid
-  tooth_number    Int
-  status          ToothStatus @default(present)
-  notes           String?     @db.Text
-  created_at      DateTime    @default(now())
-  updated_at      DateTime    @updatedAt
+  id                   String              @id @default(uuid()) @db.Uuid
+  dental_chart_id      String              @db.Uuid
+  tooth_number         Int
+  status               ToothStatus         @default(present)
+  notes                String?             @db.Text
+  /// Spec §10 (v1.16): only while `status` is missing — cleared by any status change (service).
+  missing_detail       MissingToothDetail?
+  /// Spec §10 rule 17 (v1.16): 0–3 (hand-written CHECK), not on a missing tooth (service).
+  mobility             Int?                @db.SmallInt
+  mobility_recorded_at DateTime?
+  mobility_recorded_by String?             @db.Uuid
+  /// Spec §10 rule 18 (v1.16): orthodontic markers.
+  ortho_appliance      OrthoAppliance?
+  ortho_drift          OrthoDrift?
+  ortho_vertical       OrthoVertical?
+  ortho_rotated        Boolean             @default(false)
+  created_at           DateTime            @default(now())
+  updated_at           DateTime            @updatedAt
 
-  dental_chart DentalChart      @relation(fields: [dental_chart_id], references: [id])
-  conditions   ToothCondition[]
-  procedures   ToothProcedure[]
+  dental_chart      DentalChart      @relation(fields: [dental_chart_id], references: [id])
+  mobility_recorder User?            @relation("ToothMobilityRecordedBy", fields: [mobility_recorded_by], references: [id])
+  conditions        ToothCondition[]
+  procedures        ToothProcedure[]
 
   @@unique([dental_chart_id, tooth_number])
   @@index([dental_chart_id])
@@ -981,6 +1082,15 @@ model ToothCondition {
   condition       ToothConditionType
   surfaces        String[]               @default([])
   severity        ToothConditionSeverity
+  /// Spec §10 rule 14 (v1.16): allowed values per type (shared/dental-rules.ts; hand-written CHECK).
+  detail          ToothConditionDetail?
+  /// Spec §10 (v1.16): `periapical_lesion` only (hand-written CHECK).
+  lesion_type     PeriapicalLesionType?
+  /// Spec §10 (v1.16): `caries` only — `{ "<surface>": { icdas 0–6, radiographic_depth E1/E2/D1/D2/D3 } }`.
+  surface_details Json?
+  /// Spec §10 (v1.16): `caries` only — at or under an existing restoration / under a crown.
+  secondary       Boolean                @default(false)
+  under_crown     Boolean                @default(false)
   description     String?                @db.Text
   status          ToothConditionStatus   @default(active)
   diagnosed_at    DateTime               @default(now())
@@ -1004,6 +1114,14 @@ model ToothProcedure {
   kind            DentalProcedureKind @default(other)
   surfaces        String[]            @default([])
   material        String?             @db.VarChar(100)
+  /// Spec §10 rule 15 (v1.16): the structured material, allowed per kind (shared/dental-rules.ts). `material` stays
+  /// free text for rows recorded before v1.16 and for kind `other`.
+  material_code   DentalMaterial?
+  /// Spec §10 (v1.16): `filling` only.
+  parapulpal_pin  Boolean             @default(false)
+  /// Spec §10 rule 15 (v1.16): removable and bar kinds only — every tooth the work spans (one arch, stored numbers);
+  /// the row sits on the lowest of them.
+  covered_teeth   Int[]               @default([]) @db.SmallInt
   shade           String?             @db.VarChar(20)
   notes           String?             @db.Text
   performed_at    DateTime
