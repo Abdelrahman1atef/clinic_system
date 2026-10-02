@@ -55,6 +55,8 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/appointments/next-available' },
   // 021 US3 (MVP v1.16 §8 rule 18): the Today board
   { method: 'get', path: '/api/v1/appointments/today' },
+  // 021 US20 (MVP v1.16 §8 rule 20, §9 rule 23): the visit category for booking and the pre-visit box
+  { method: 'get', path: '/api/v1/appointments/visit-category' },
   { method: 'get', path: '/api/v1/appointments/:id' },
   { method: 'put', path: '/api/v1/appointments/:id' },
   { method: 'delete', path: '/api/v1/appointments/:id' },
@@ -120,6 +122,8 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/encounters/:id' },
   // 021 US4 (MVP v1.16 §9 rule 20): the follow-up after completion
   { method: 'put', path: '/api/v1/encounters/:id/follow-up' },
+  // 021 US20 (MVP v1.16 §9 rule 24): Treatment finished
+  { method: 'put', path: '/api/v1/encounters/:id/case' },
   { method: 'post', path: '/api/v1/encounters/:id/complete' },
   { method: 'post', path: '/api/v1/encounters/:id/cancel' },
   { method: 'post', path: '/api/v1/encounters/:id/reopen' },

@@ -58,6 +58,9 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/appointments/next-available?provider_id=${c.userId}`, permission: 'appointments:read' },
   // 021 US3 (MVP v1.16 §8 rule 18): the Today board — own scope for doctors and assistants
   { method: 'get', path: () => '/api/v1/appointments/today', permission: 'appointments:read' },
+  // 021 US20 (MVP v1.16 §8 rule 20, §20 v1.16 note): the visit category — Appointments Read, own scope (a doctor asking
+  // about another provider gets 404, never 403)
+  { method: 'get', path: (c) => `/api/v1/appointments/visit-category?patient_id=${(c as MatrixCtx).patientId}&provider_id=${c.userId}`, permission: 'appointments:read' },
   { method: 'get', path: () => '/api/v1/providers', permission: 'appointments:read' },
   { method: 'get', path: () => '/api/v1/users', permission: 'users:read' },
   { method: 'get', path: (c) => `/api/v1/users/${c.userId}`, permission: 'users:read' },
@@ -98,6 +101,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}`, permission: 'encounters:update', body: () => ({ clinical_notes: 'probe' }) },
   // 021 US4 (MVP v1.16 §9 rule 20): the follow-up stays editable after completion — Encounters Update with its scope
   { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/follow-up`, permission: 'encounters:update', body: () => ({ follow_up_notes: 'probe' }) },
+  // 021 US20 (MVP v1.16 §9 rule 24): Treatment finished — Encounters Update with its scope
+  { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/case`, permission: 'encounters:update', body: () => ({ closed: false }) },
   // 017: finding writes are any-of (encounters:update | encounters:record_findings); the probes are symptoms, which either grant may record.
   { method: 'post', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: ['encounters:update', 'encounters:record_findings'], any: true, body: () => ({ kind: 'symptom', name: 'Probe symptom' }) },
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: 'encounters:read' },
