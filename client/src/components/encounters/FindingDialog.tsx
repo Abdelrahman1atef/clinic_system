@@ -33,12 +33,15 @@ interface Draft {
   certainty: encountersApi.DiagnosisCertainty;
   severity: encountersApi.DiagnosisSeverity | undefined;
   tooth_numbers: number[];
+  /** 021 US7 (FR-048): the side of a finding without teeth; null = not recorded. */
+  laterality: encountersApi.FindingLaterality | null;
   description: string;
   notes: string;
 }
 
 const blank = (hasPrimary: boolean, name: string): Draft => ({
-  name, name_ar: '', code: '', type: hasPrimary ? 'secondary' : 'primary', certainty: 'confirmed', severity: undefined, tooth_numbers: [], description: '', notes: '',
+  name, name_ar: '', code: '', type: hasPrimary ? 'secondary' : 'primary', certainty: 'confirmed', severity: undefined, tooth_numbers: [], laterality: null,
+  description: '', notes: '',
 });
 
 const draftOf = (f: encountersApi.Diagnosis): Draft => ({
@@ -49,6 +52,7 @@ const draftOf = (f: encountersApi.Diagnosis): Draft => ({
   certainty: f.certainty ?? 'confirmed',
   severity: f.severity ?? undefined,
   tooth_numbers: f.tooth_numbers ?? [],
+  laterality: f.laterality ?? null,
   description: f.description ?? '',
   notes: f.notes ?? '',
 });
@@ -56,7 +60,7 @@ const draftOf = (f: encountersApi.Diagnosis): Draft => ({
 /**
  * Spec §9 v1.10 rules 11–13 (017): add or edit a finding — a diagnosis, symptom, sign or chronic condition. A finding
  * picked from the catalogue keeps its catalogue names (read-only); a free-text one may carry both names and a code.
- * The kind never changes after creation.
+ * The kind never changes after creation. 021 US7 (FR-048): a finding without teeth may carry its side.
  */
 export function FindingDialog({ open, encounterId, patientId, patientDateOfBirth, finding, kind, initialName = '', hasPrimary = true, onClose, onSaved }: FindingDialogProps) {
   const { t } = useTranslation();
@@ -83,9 +87,12 @@ export function FindingDialog({ open, encounterId, patientId, patientDateOfBirth
     setSaving(true);
     form.reset();
     try {
+      // 021 US7: a side only without teeth; an edit always sends it so it can be cleared.
+      const laterality = draft.tooth_numbers.length > 0 ? null : draft.laterality;
       const shared: encountersApi.DiagnosisInput = {
         severity: draft.severity,
         tooth_numbers: draft.tooth_numbers,
+        ...(finding || laterality ? { laterality } : {}),
         description: draft.description || undefined,
         notes: draft.notes || undefined,
         ...(isDiagnosis ? { type: draft.type, certainty: draft.certainty } : {}),
@@ -192,11 +199,24 @@ export function FindingDialog({ open, encounterId, patientId, patientDateOfBirth
           name="finding-teeth"
           label={t('encounter.findings.teeth')}
           value={draft.tooth_numbers}
-          onChange={(numbers) => setDraft({ ...draft, tooth_numbers: numbers })}
+          onChange={(numbers) => setDraft({ ...draft, tooth_numbers: numbers, laterality: numbers.length > 0 ? null : draft.laterality })}
           labelMode={labelMode}
           onPickOnChart={() => setPicking(true)}
         />
         {form.fieldErrors.tooth_numbers && <p role="alert" className="text-sm text-danger">{form.fieldErrors.tooth_numbers}</p>}
+        {/* 021 US7 (FR-048): the side of a finding without teeth (a temporomandibular or salivary gland finding). */}
+        <SegmentedControl
+          name="laterality"
+          label={t('encounter.findings.side.label')}
+          hint={draft.tooth_numbers.length > 0 ? t('encounter.findings.side.teeth_hint') : undefined}
+          allowDeselect
+          wrap
+          value={draft.tooth_numbers.length > 0 ? null : draft.laterality}
+          disabled={draft.tooth_numbers.length > 0}
+          error={form.fieldErrors.laterality}
+          onChange={(value) => setDraft({ ...draft, laterality: value as encountersApi.FindingLaterality | null })}
+          options={encountersApi.FINDING_LATERALITIES.map((v) => ({ value: v, label: t(`encounter.findings.side.${v}`) }))}
+        />
         <Textarea name="description" label={t('encounter.diagnosis.description')} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} rows={2} />
         <Textarea name="notes" label={t('encounter.diagnosis.notes')} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={2} />
       </form>

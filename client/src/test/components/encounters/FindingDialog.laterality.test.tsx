@@ -47,7 +47,7 @@ describe('<FindingDialog> — side of a finding without teeth (021 US7)', () => 
     const group = sides();
     expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Left', 'Right', 'Both sides', 'Not specified']);
     await u.click(within(group).getByRole('radio', { name: 'Left' }));
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'TMJ disorder', tooth_numbers: [], laterality: 'left' })));
     expect(onSaved).toHaveBeenCalled();
   });
@@ -62,7 +62,7 @@ describe('<FindingDialog> — side of a finding without teeth (021 US7)', () => 
       expect(radio).toHaveAttribute('aria-checked', 'false');
     }
     expect(screen.getByText('A side is recorded only for a finding without teeth.')).toBeInTheDocument();
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalled());
     const sent = vi.mocked(encountersApi.addDiagnosis).mock.calls[0][1];
     expect(sent.tooth_numbers).toEqual([32]);
@@ -75,7 +75,7 @@ describe('<FindingDialog> — side of a finding without teeth (021 US7)', () => 
     const right = within(sides()).getByRole('radio', { name: 'Right' });
     expect(right).toHaveAttribute('aria-checked', 'true');
     await u.click(right);
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.updateDiagnosis).toHaveBeenCalledWith('d1', expect.objectContaining({ laterality: null })));
   });
 
@@ -86,7 +86,7 @@ describe('<FindingDialog> — side of a finding without teeth (021 US7)', () => 
     );
     open({ initialName: 'Sialadenitis' });
     await u.click(within(sides()).getByRole('radio', { name: 'Both sides' }));
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findAllByText('A side is recorded only for a finding without teeth')).not.toHaveLength(0);
     expect(sides()).toHaveAttribute('aria-invalid', 'true');
   });

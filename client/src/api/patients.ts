@@ -197,6 +197,8 @@ export interface SummaryFinding {
   code: string | null;
   certainty: 'suspected' | 'provisional';
   tooth_numbers: number[];
+  /** 021 US7: the side of a finding without teeth. */
+  laterality?: 'left' | 'right' | 'bilateral' | 'unspecified' | null;
   encounter_id: string;
   created_at: string;
 }

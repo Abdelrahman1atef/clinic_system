@@ -8,9 +8,12 @@ export type DiagnosisType = 'primary' | 'secondary';
 export type FindingKind = 'diagnosis' | 'symptom' | 'sign' | 'chronic_condition';
 export type DiagnosisCertainty = 'suspected' | 'provisional' | 'confirmed';
 export type DiagnosisSeverity = 'mild' | 'moderate' | 'severe';
+/** 021 US7 (MVP v1.16 §9): the side of a finding without teeth. */
+export type FindingLaterality = 'left' | 'right' | 'bilateral' | 'unspecified';
 export type ProcedureStatus = 'completed' | 'cancelled';
 
 export const ENCOUNTER_STATUSES: EncounterStatus[] = ['in_progress', 'completed', 'cancelled'];
+export const FINDING_LATERALITIES: FindingLaterality[] = ['left', 'right', 'bilateral', 'unspecified'];
 export const FINDING_KINDS: FindingKind[] = ['diagnosis', 'symptom', 'sign', 'chronic_condition'];
 export const DIAGNOSIS_CERTAINTIES: DiagnosisCertainty[] = ['suspected', 'provisional', 'confirmed'];
 export const DIAGNOSIS_TYPES: DiagnosisType[] = ['primary', 'secondary'];
@@ -54,6 +57,8 @@ export interface Diagnosis {
   /** The catalogue entry's chart mapping (drives *Add to chart*); null for free text. */
   catalog_item: { dental_condition: ToothConditionType | null; tooth_status: ToothStatus | null } | null;
   tooth_numbers: number[];
+  /** 021 US7: only on a finding without teeth; absent on findings read before 021. */
+  laterality?: FindingLaterality | null;
   severity: DiagnosisSeverity | null;
   description: string | null;
   notes: string | null;
@@ -189,6 +194,8 @@ export interface DiagnosisInput {
   type?: DiagnosisType;
   certainty?: DiagnosisCertainty;
   tooth_numbers?: number[];
+  /** 021 US7: refused (422) together with teeth; null clears it. */
+  laterality?: FindingLaterality | null;
   severity?: DiagnosisSeverity;
   description?: string;
   notes?: string;

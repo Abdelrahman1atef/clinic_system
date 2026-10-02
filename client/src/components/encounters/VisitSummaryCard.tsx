@@ -115,7 +115,11 @@ export function VisitSummaryCard({
               {KINDS.filter((k) => findings.some((f) => f.kind === k)).map((k) => (
                 <li key={k}>
                   <span className="font-medium">{t(`encounter.findings.groups.${k}`)}: </span>
-                  {findings.filter((f) => f.kind === k).map((f) => f.name).join(', ')}
+                  {findings
+                    .filter((f) => f.kind === k)
+                    // 021 US7 (FR-048): a finding's side goes with its name.
+                    .map((f) => (f.laterality ? t('encounter.findings.with_side', { name: f.name, side: t(`encounter.findings.side_named.${f.laterality}`) }) : f.name))
+                    .join(', ')}
                 </li>
               ))}
             </ul>
