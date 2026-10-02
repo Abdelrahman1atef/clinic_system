@@ -1,9 +1,11 @@
 import { Router } from 'express';
+import './patient.coverage.sources';
 import * as patientController from './patient.controller';
 import {
   validateCreatePatient, validateUpdatePatient, validateSearchPatient, validateListPatients, validatePatientId, validateDuplicates,
   validateTimeline, validatePatientAppointments, validateAdvancedSearch, validateToothHistory,
 } from './patient.validator';
+import { validateSaveCoverage } from './patient.coverage.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest, validateRequestWith } from '../../middleware/validate.middleware';
@@ -32,6 +34,11 @@ router.get(
 );
 router.get('/:id/appointments', requirePermission('patients', 'read'), validatePatientAppointments, validateRequest, patientController.getPatientAppointments);
 router.get('/:id/balance', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getBalance);
+// 021 US19 (MVP v1.16 §7 rule 13): the file type and coverage — read with Patients Read, recorded with Patients Update;
+// the save is audited by the coverage service (registry `selfAudited`).
+router.get('/:id/coverage', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getCoverage);
+router.put('/:id/coverage', requirePermission('patients', 'update'), validateSaveCoverage, validateRequest, patientController.saveCoverage);
+router.get('/:id/coverages', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getCoverageHistory);
 router.get('/:id', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getPatientById);
 router.put('/:id', requirePermission('patients', 'update'), validateUpdatePatient, validateRequest, patientController.updatePatient);
 router.delete('/:id', requirePermission('patients', 'delete'), validatePatientId, validateRequest, patientController.deletePatient);

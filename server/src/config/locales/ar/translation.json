@@ -224,7 +224,8 @@
     "perio_tooth_saved": "تم حفظ السن",
     "intake_saved": "تم حفظ القياسات الأولية",
     "insurance_company_added": "تمت إضافة شركة التأمين",
-    "insurance_company_updated": "تم تحديث شركة التأمين"
+    "insurance_company_updated": "تم تحديث شركة التأمين",
+    "coverage_saved": "تم حفظ التغطية"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -392,7 +393,17 @@
     "kinds": "الأنواع",
     "rebooked_from": "إعادة الحجز من",
     "appointment_type": "نوع الموعد",
-    "is_active": "نشط"
+    "is_active": "نشط",
+    "file_type": "نوع الملف",
+    "discount_pct": "نسبة الخصم (%)",
+    "insurance_company_id": "شركة التأمين",
+    "insurance_class": "الفئة",
+    "policy_number": "رقم الوثيقة",
+    "policy_name": "اسم الوثيقة",
+    "member_number": "رقم العضوية",
+    "card_expiry": "تاريخ انتهاء البطاقة",
+    "copay_pct": "نسبة التحمّل (%)",
+    "medication_copay_pct": "نسبة التحمّل للأدوية (%)"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -410,7 +421,14 @@
     "encounter_cancelled": "أُعيد إلى تم تسجيل الوصول لأن زيارته أُلغيت",
     "walk_in": "أُنشئ موعد حضور مباشر مع زيارته"
   },
-  "coverage": {},
+  "coverage": {
+    "discount_required": "أدخل نسبة الخصم",
+    "company_required": "اختر شركة التأمين",
+    "expiry_required": "أدخل تاريخ انتهاء البطاقة",
+    "pct_range": "النسب بين 0 و100",
+    "company_inactive": "لم تعد شركة التأمين هذه متاحة — اختر شركة أخرى",
+    "company_unknown": "اختر شركة تأمين من قائمة المؤسسة"
+  },
   "dental": {},
   "diagnosis": {},
   "encounter": {

@@ -224,7 +224,8 @@
     "perio_tooth_saved": "Tooth saved",
     "intake_saved": "Intake saved",
     "insurance_company_added": "Insurance company added",
-    "insurance_company_updated": "Insurance company updated"
+    "insurance_company_updated": "Insurance company updated",
+    "coverage_saved": "Coverage saved"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -392,7 +393,17 @@
     "kinds": "Kinds",
     "rebooked_from": "Rebooked from",
     "appointment_type": "Appointment type",
-    "is_active": "Active"
+    "is_active": "Active",
+    "file_type": "File type",
+    "discount_pct": "Discount (%)",
+    "insurance_company_id": "Insurance company",
+    "insurance_class": "Class",
+    "policy_number": "Policy number",
+    "policy_name": "Policy name",
+    "member_number": "Member number",
+    "card_expiry": "Card expiry",
+    "copay_pct": "Co-pay (%)",
+    "medication_copay_pct": "Medication co-pay (%)"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -410,7 +421,14 @@
     "encounter_cancelled": "Returned to checked-in because its visit was cancelled",
     "walk_in": "Walk-in appointment created with its visit"
   },
-  "coverage": {},
+  "coverage": {
+    "discount_required": "Enter the discount percentage",
+    "company_required": "Choose the insurance company",
+    "expiry_required": "Enter the card's expiry date",
+    "pct_range": "Percentages are between 0 and 100",
+    "company_inactive": "This insurance company is no longer offered — choose another one",
+    "company_unknown": "Choose an insurance company from the organization's list"
+  },
   "dental": {},
   "diagnosis": {},
   "encounter": {

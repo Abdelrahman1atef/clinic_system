@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as patientService from './patient.service';
+import * as coverageService from './patient.coverage.service';
 import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import * as permissionService from '../permission/permission.service';
@@ -89,6 +90,31 @@ export const getToothHistory = async (req: Request, res: Response) => {
     await patientService.patientToothHistory(req.params.id as string, currentUser(req).organization_id, toothNumber, await viewerOf(req), wanted),
   );
 };
+
+// ---- 021 US19: file type and coverage (MVP v1.16 §7 rule 13) --------------------------------------------------
+
+const coverageActorOf = (req: Request): coverageService.CoverageActor => {
+  const { id, organization_id, branch_id } = currentUser(req);
+  return { id, organization_id, branch_id };
+};
+
+const requestMeta = (req: Request): coverageService.RequestMeta => {
+  const forwarded = req.get('x-forwarded-for');
+  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+};
+
+export const getCoverage = async (req: Request, res: Response) =>
+  successResponse(res, await coverageService.currentCoverage(req.params.id as string, currentUser(req).organization_id));
+
+export const getCoverageHistory = async (req: Request, res: Response) =>
+  successResponse(res, await coverageService.coverageHistory(req.params.id as string, currentUser(req).organization_id));
+
+export const saveCoverage = async (req: Request, res: Response) =>
+  successResponse(
+    res,
+    await coverageService.saveCoverage(req.params.id as string, matchedData(req, { locations: ['body'] }), coverageActorOf(req), requestMeta(req)),
+    'messages.coverage_saved'
+  );
 
 export const getPatientAppointments = async (req: Request, res: Response) => {
   const { skip, take } = pageOf(req);

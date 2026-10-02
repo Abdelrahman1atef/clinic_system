@@ -47,7 +47,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     include: { role_permissions: { select: { scope: true, permission: { select: { resource: true, action: true } } } } },
     sensitiveRead: false,
   },
-  { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true, unaudited: ['search'] },
+  // 021 US19: PUT /:id/coverage is recorded by the coverage service — a `patient_coverage` create for the new row and
+  // an update of the one it replaced — not as an update of the patient.
+  { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true, unaudited: ['search'], selfAudited: ['coverage'] },
   { route: 'rooms', entityType: 'room', model: 'room', sensitiveRead: false },
   { route: 'working-hours', entityType: 'working_hours', model: 'workingHours', sensitiveRead: false },
   { route: 'holidays', entityType: 'holiday', model: 'holiday', sensitiveRead: false },
@@ -97,4 +99,4 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);
 
-export const ENTITY_TYPES = [...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake'])];
+export const ENTITY_TYPES = [...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake', 'patient_coverage'])];
