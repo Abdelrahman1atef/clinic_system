@@ -140,6 +140,26 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
     expect(screen.queryByRole('dialog', { name: 'Alerts' })).toBeNull();
   });
 
+  it("words the coverage alerts (021 US19) with the company in the user's language, each linking to the patient's coverage", async () => {
+    const params = { name: 'Sara Ali', name_ar: 'سارة علي', company: 'Gulf Health', company_ar: 'الخليج الصحية', patient_id: 'p1' };
+    vi.mocked(alertsApi.list).mockResolvedValue({
+      count: 2,
+      items: [
+        alert({ kind: 'coverage_expired', severity: 'danger', title_key: 'alerts.coverage_expired', params: { ...params, date: '2026-10-01' }, link: '/patients/p1?coverage=1' }),
+        alert({ kind: 'coverage_expiring', severity: 'warning', title_key: 'alerts.coverage_expiring', params: { ...params, date: '2026-10-20' }, link: '/patients/p1?coverage=1' }),
+      ],
+    });
+    renderShell();
+    await userEvent.click(await screen.findByRole('button', { name: 'Alerts: 2' }));
+    const panel = await screen.findByRole('dialog', { name: 'Alerts' });
+    expect(within(panel).getByRole('link', { name: /Sara Ali's insurance card \(Gulf Health\) expired on 1 Oct 2026/ })).toHaveAttribute('href', '/patients/p1?coverage=1');
+    expect(within(panel).getByRole('link', { name: /Sara Ali's insurance card \(Gulf Health\) expires on 20 Oct 2026/ })).toHaveAttribute('data-severity', 'warning');
+
+    await switchLanguage('ar');
+    expect(await within(panel).findAllByRole('link', { name: /سارة علي.*الخليج الصحية/ })).toHaveLength(2);
+    await switchLanguage('en');
+  });
+
   it('says so when there is nothing to show, without a count', async () => {
     renderShell();
     const bell = await screen.findByRole('button', { name: 'Alerts: 0' });

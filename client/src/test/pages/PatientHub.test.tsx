@@ -11,6 +11,8 @@ import * as perioApi from '../../api/perio';
 import * as appointmentsApi from '../../api/appointments';
 import * as encountersApi from '../../api/encounters';
 import * as providersApi from '../../api/providers';
+import * as coverageApi from '../../api/coverage';
+import * as insuranceCompaniesApi from '../../api/insurance-companies';
 import { examRow } from '../components/perio/fixtures';
 import { PATIENT, appointmentRow, receptionistSummary, summaryAppointment, summaryFor } from '../components/patients/hub/fixtures';
 import { renderPage } from '../render';
@@ -51,6 +53,17 @@ vi.mock('../../api/intake', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/intake')>();
   const fns = { getForAppointment: vi.fn().mockResolvedValue(null), saveForAppointment: vi.fn(), getForEncounter: vi.fn(), saveForEncounter: vi.fn() };
   return { ...actual, ...fns, intakeApi: fns };
+});
+
+// 021 US19: the file-type chip opens the coverage dialog.
+vi.mock('../../api/coverage');
+vi.mock('../../api/insurance-companies');
+
+const coverageRow = (over: Partial<coverageApi.Coverage> = {}): coverageApi.Coverage => ({
+  id: 'cv1', patient_id: 'p1', file_type: 'cash', discount_pct: null, insurance_company: null, insurance_class: null, policy_number: null,
+  policy_name: null, member_number: null, card_expiry: null, copay_pct: null, medication_copay_pct: null, is_current: true,
+  valid_from: '2026-09-01', valid_to: null, recorded_by: { id: 'u3', name: 'Rana Reception', name_ar: null }, status: 'valid',
+  created_at: '2026-09-01T08:00:00.000Z', ...over,
 });
 
 /** Every hub grant: the owner fixture plus the chart and plan grants it lacks. */
@@ -125,9 +138,12 @@ describe('<PatientHub>', () => {
     vi.mocked(appointmentsApi.get).mockReset().mockResolvedValue(appointmentRow());
     vi.mocked(encountersApi.create).mockReset();
     vi.mocked(encountersApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(coverageApi.history).mockReset().mockResolvedValue([]);
+    vi.mocked(coverageApi.save).mockReset();
+    vi.mocked(insuranceCompaniesApi.list).mockReset().mockResolvedValue([]);
   });
 
-  // ---- header (FR-001, FR-009–FR-011) ---------------------------------------------------------------
+  // ---- header (FR-001, FR-009–FR-011)---------------------------------------------------------------
   describe('pinned header', () => {
     it('pins the name in both languages, number, age, gender, phone and the alert chips', async () => {
       vi.mocked(patientsApi.summary).mockResolvedValue(
@@ -661,6 +677,33 @@ describe('<PatientHub>', () => {
       await user.click(await screen.findByRole('button', { name: 'Archive' }));
       await waitFor(() => expect(vi.mocked(documentsApi.list).mock.calls.length).toBeGreaterThan(listCalls));
       await waitFor(() => expect(vi.mocked(patientsApi.timeline).mock.calls.length).toBeGreaterThan(timelineCalls));
+    });
+  });
+
+  // ---- 021 US19: the file-type chip and the coverage dialog (FR-117–FR-121) ------------------------------
+  describe('file type and coverage', () => {
+    it('opens the coverage dialog from the file-type chip and reloads the header after a save', async () => {
+      const user = userEvent.setup();
+      vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ coverage: null }));
+      vi.mocked(coverageApi.save).mockResolvedValue(coverageRow({ file_type: 'discount', discount_pct: 10 }));
+      renderHub();
+      await user.click(await header().findByRole('button', { name: 'File type: Cash' }));
+      const dialog = await screen.findByRole('dialog', { name: 'File type and insurance' });
+      expect(coverageApi.history).toHaveBeenCalledWith('p1');
+      await user.click(await within(dialog).findByRole('radio', { name: 'Discount' }));
+      await user.type(within(dialog).getByLabelText(/^Discount \(%\)/), '10');
+      const summaryCalls = vi.mocked(patientsApi.summary).mock.calls.length;
+      await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(vi.mocked(patientsApi.summary).mock.calls.length).toBeGreaterThan(summaryCalls));
+    });
+
+    it('opens the dialog on arrival from a bell alert (?coverage=1) and drops the flag when it closes', async () => {
+      const user = userEvent.setup();
+      vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ coverage: coverageRow({ file_type: 'insurance', card_expiry: '2026-09-30', status: 'expired' }) }));
+      renderHub({ route: '/patients/p1?coverage=1' });
+      const dialog = await screen.findByRole('dialog', { name: 'File type and insurance' });
+      await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(location()).toBe('/patients/p1'));
     });
   });
 
