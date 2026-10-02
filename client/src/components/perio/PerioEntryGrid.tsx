@@ -11,6 +11,8 @@ import { PERMANENT_TEETH, toothLabel, type LabelMode } from '../dental/teeth';
 import { usePreference, setPreference, PERIO_INDEX_SETS, type PerioIndexSet } from '../../preferences/store';
 import { ARCH_TEETH, BUCCAL_SITES, LINGUAL_SITES, screenSites, type Arch } from './layout';
 import { PerioOrderDialog } from './PerioOrderDialog';
+import { DictationControl } from './dictation/DictationControl';
+import type { DictationAction } from './dictation/parseUtterance';
 import {
   PROBING_ORDER, cairoType, furcationEntrances, probingOrder, type CustomProbingStep, type FurcationEntrance, type PerioSide, type SiteCode,
 } from './metrics';
@@ -467,6 +469,50 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
       else next.add(key);
       return next;
     });
+
+  // ---- voice dictation (FR-070, R24) -----------------------------------------------------------------------
+
+  const applyDictationAction = (action: DictationAction) => {
+    if (readOnly) return;
+    const { tooth, row, site } = parseKey(cursorRef.current);
+    if (action.type === 'tooth') {
+      if (!teethRef.current[action.tooth]) return;
+      go(cellKey(action.tooth, 'pd', BUCCAL_SITES[0]));
+      return;
+    }
+    if (action.type === 'command') {
+      if (action.command === 'stop') return; // the control itself stops listening
+      if (action.command === 'skip') {
+        toggleSkip(tooth);
+        void saveTooth(tooth);
+        return;
+      }
+      if (action.command === 'next_tooth') {
+        const idx = order.findIndex((s) => s.tooth === tooth);
+        for (let i = idx + 1; i < order.length; i += 1) {
+          if (order[i].tooth !== tooth && !teethRef.current[order[i].tooth]?.skipped) {
+            go(cellKey(order[i].tooth, 'pd', order[i].site));
+            return;
+          }
+        }
+        return;
+      }
+      if (action.command === 'undo') return; // no dictation undo stack yet
+      if (teethRef.current[tooth]?.skipped) return;
+      if (action.command === 'bleeding') toggleMark(tooth, site as SiteCode, 'bleeding');
+      else if (action.command === 'pus') toggleMark(tooth, site as SiteCode, 'suppuration');
+      else if (action.command === 'plaque') togglePlaque(tooth, site as SiteCode);
+      return;
+    }
+    if (action.type === 'out_of_range') return;
+    if (teethRef.current[tooth]?.skipped) return;
+    if (row !== 'pd' && row !== 'gm' && row !== 'marks') return;
+    const kind: Pass = row === 'marks' ? passRef.current : row;
+    const value = action.negative ? -action.value : action.value;
+    setValue(tooth, kind, site, value);
+    const next = nextStepKey(tooth, site, kind);
+    if (next) go(next);
+  };
 
   // ---- copy from the last completed exam (R21) -------------------------------------------------------------
 
@@ -996,12 +1042,15 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
             </div>
           </Popover>
         </div>
-        <div className="flex flex-wrap items-center gap-ds-2" role="group" aria-label={t('perio.grid.highlights.label')}>
-          {(['plaque', 'bleeding', 'five', 'six'] as const).map((key) => (
-            <Chip key={key} pressed={highlights.has(key)} onClick={() => toggleHighlight(key)}>
-              {t(`perio.grid.highlights.${key}`)}
-            </Chip>
-          ))}
+        <div className="flex flex-wrap items-center gap-ds-3">
+          <div className="flex flex-wrap items-center gap-ds-2" role="group" aria-label={t('perio.grid.highlights.label')}>
+            {(['plaque', 'bleeding', 'five', 'six'] as const).map((key) => (
+              <Chip key={key} pressed={highlights.has(key)} onClick={() => toggleHighlight(key)}>
+                {t(`perio.grid.highlights.${key}`)}
+              </Chip>
+            ))}
+          </div>
+          {!readOnly && <DictationControl onAction={applyDictationAction} />}
         </div>
         <p className="max-w-[60ch] text-sm text-text-faint">
           {t('perio.grid.help')}

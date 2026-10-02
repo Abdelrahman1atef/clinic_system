@@ -20,7 +20,10 @@ interface AuthContextType {
   updateUser: (patch: Partial<AuthUser>) => void;
 }
 
-const AuthContext = createContext<AuthContextType | null>(null);
+/** Exported (only) so components that must degrade gracefully outside an `AuthProvider` (e.g. in a unit test
+ * that renders a component in isolation) can read it with `useContext` directly instead of `useAuth()`,
+ * which throws. Pages should still use `useAuth()`. */
+export const AuthContext = createContext<AuthContextType | null>(null);
 
 const readStored = <T,>(key: string, parse: (raw: string) => T): T | null => {
   try {
