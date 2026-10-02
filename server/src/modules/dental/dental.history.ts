@@ -10,8 +10,8 @@ import { personRef } from '../../shared/person';
 import { toothSiteNumbers } from '../../shared/teeth';
 import { registerToothHistorySource, type ToothHistoryEntry } from '../patient/patient.tooth-history';
 
-/** Tooth-record fields whose changes belong to the history (021 US6 adds the detail fields here). */
-const TOOTH_FIELDS = ['status'] as const;
+/** Tooth-record fields whose changes belong to the history (021 US6: the missing-tooth detail; US7 adds its fields here). */
+const TOOTH_FIELDS = ['status', 'missing_detail'] as const;
 
 type Change = { before: unknown; after: unknown };
 type Trail = Awaited<ReturnType<typeof auditService.updateHistory>>;
@@ -118,6 +118,8 @@ registerToothHistorySource({
         data: {
           tooth_number: covered ? toothNumber : row.tooth_record.tooth_number,
           procedure_id: row.procedure.id, name: row.procedure.name, kind: row.kind, surfaces: row.surfaces, material: row.material, shade: row.shade,
+          // 021 US6: the structured material, the pin and the teeth spanning work covers.
+          material_code: row.material_code, parapulpal_pin: row.parapulpal_pin, covered_teeth: row.covered_teeth,
           status: row.procedure.status, provider: personRef(row.procedure.provider), covered,
         },
       });

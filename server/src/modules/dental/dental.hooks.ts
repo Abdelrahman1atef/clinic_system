@@ -16,7 +16,9 @@ registerClinicalHooks({
       const grant = perms?.find((p) => p.resource === 'dental_chart' && p.action === 'write');
       if (!grant) throw forbidden();
     }
-    await dentalService.validateBeforeProcedureSave(ctx);
+    // 021 US6: rule 19's contradictions go back to the caller with the saved procedure.
+    const warnings = await dentalService.validateBeforeProcedureSave(ctx);
+    return warnings.length ? { warnings } : undefined;
   },
 
   onProcedureSaved: (ctx) => dentalService.reconcileProcedure(ctx),

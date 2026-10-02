@@ -53,7 +53,10 @@ const serializePatient = (p: EncounterDetailRow['patient']) => ({
 
 const serializeProcedure = (
   proc: EncounterDetailRow['procedures'][number] & {
-    tooth_procedure?: { id: string; kind: string; material: string | null; shade: string | null; notes: string | null } | null;
+    tooth_procedure?: {
+      id: string; kind: string; material: string | null; material_code: string | null; parapulpal_pin: boolean; covered_teeth: number[];
+      shade: string | null; notes: string | null;
+    } | null;
   },
 ) => {
   const { tooth_procedure, ...rest } = proc;
@@ -67,12 +70,19 @@ const serializeProcedure = (
           tooth_procedure_id: tooth_procedure.id,
           kind: tooth_procedure.kind,
           material: tooth_procedure.material,
+          // 021 US6 (MVP v1.16 §10 rule 15): the structured material, the pin and the teeth spanning work covers.
+          material_code: tooth_procedure.material_code,
+          parapulpal_pin: tooth_procedure.parapulpal_pin,
+          covered_teeth: tooth_procedure.covered_teeth,
           shade: tooth_procedure.shade,
           notes: tooth_procedure.notes,
         }
       : null,
   };
 };
+
+/** 021 US6 (rule 19): a procedure write answers with the contradictions it went through with, when there are any. */
+const withWarnings = <T extends object>(body: T, derived: { warnings?: string[] }) => (derived.warnings?.length ? { ...body, warnings: derived.warnings } : body);
 
 export const serializeDetail = (row: EncounterDetailRow) => ({
   ...row,
@@ -571,7 +581,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
   const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status, encounter_date: encounter.encounter_date };
 
   const derived = await runBeforeProcedureSave({
-    actor: actorCtx, encounter: encounterCtx, dental, tooth_number, tooth_surface, existingProcedure: null,
+    actor: actorCtx, encounter: encounterCtx, dental, tooth_number, tooth_surface, existingProcedure: null, service_id: service_id ?? null,
     planned_procedure_id, status: 'completed',
   });
 
@@ -612,7 +622,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     dental,
   });
 
-  return serializeProcedure(await refetchProcedure(created.id));
+  return withWarnings(serializeProcedure(await refetchProcedure(created.id)), derived);
 };
 
 const refetchProcedure = async (id: string) => {
@@ -685,6 +695,7 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     tooth_number,
     tooth_surface,
     existingProcedure: previous,
+    service_id: data.service_id !== undefined ? (data.service_id as string | null) : existing.service_id,
     planned_procedure_id,
     status: resultingStatus,
   });
@@ -713,5 +724,5 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     dental,
   });
 
-  return serializeProcedure(await refetchProcedure(updated.id));
+  return withWarnings(serializeProcedure(await refetchProcedure(updated.id)), derived);
 };

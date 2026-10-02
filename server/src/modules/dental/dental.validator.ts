@@ -1,9 +1,9 @@
 import { body } from 'express-validator';
 import { enumIn, msg, optionalString, uuidArray, uuidBody, uuidParam } from '../../shared/validation';
 import { TOOTH_SURFACES } from '../../shared/teeth';
-import { CONDITION_DETAILS, LESION_TYPES } from '../../shared/dental-rules';
+import { CONDITION_DETAILS, DENTAL_MATERIALS, LESION_TYPES, MISSING_DETAILS } from '../../shared/dental-rules';
 import {
-  DENTAL_CHART_TYPES, DENTAL_PROCEDURE_KINDS, MAX_BULK_TEETH, TOOTH_CONDITION_SEVERITIES, TOOTH_CONDITION_STATUSES, TOOTH_CONDITION_TYPES,
+  DENTAL_CHART_TYPES, DENTAL_PROCEDURE_KINDS, MAX_BULK_TEETH, MAX_COVERED_TEETH, TOOTH_CONDITION_SEVERITIES, TOOTH_CONDITION_STATUSES, TOOTH_CONDITION_TYPES,
   TOOTH_STATUSES,
 } from './dental.constants';
 
@@ -51,8 +51,10 @@ export const validateUpdateTooth = [
   uuidParam('id'),
   enumIn('status', TOOTH_STATUSES),
   optionalString('notes', 2000),
+  // 021 US6: a socket or closed gap; whether the tooth is missing is a rule the service refuses with a 422.
+  enumIn('missing_detail', MISSING_DETAILS),
   body().custom((_, { req }) => {
-    if (req.body.status === undefined && req.body.notes === undefined) {
+    if (req.body.status === undefined && req.body.notes === undefined && req.body.missing_detail === undefined) {
       throw new Error('at_least_one');
     }
     return true;
@@ -116,4 +118,15 @@ export const validateProcedureDental = [
     .bail()
     .custom((arr: unknown[]) => arr.every((v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)))
     .withMessage(msg('validation.invalid_uuid', 'resolves_condition_ids')),
+  // 021 US6 (MVP v1.16 §10 rule 15): the shapes only — which material a kind takes, the pin's kind and the covered
+  // teeth's arch and state are rules the dental hook refuses per field with a 422 (shared/dental-rules.ts).
+  body('dental.material_code').optional({ values: 'null' }).isIn([...DENTAL_MATERIALS]).withMessage(msg('validation.invalid_value', 'material_code')),
+  body('dental.parapulpal_pin').optional({ values: 'null' }).custom((v) => typeof v === 'boolean').withMessage(msg('validation.invalid_value', 'parapulpal_pin')),
+  body('dental.covered_teeth')
+    .optional({ values: 'null' })
+    .isArray({ max: MAX_COVERED_TEETH })
+    .withMessage(msg('validation.invalid_value', 'covered_teeth'))
+    .bail()
+    .custom((arr: unknown[]) => arr.every((v) => Number.isInteger(v)))
+    .withMessage(msg('validation.invalid_value', 'covered_teeth')),
 ];

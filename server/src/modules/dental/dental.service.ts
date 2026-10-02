@@ -1,11 +1,12 @@
 import { AppError, badRequest, conflict, notFound, validationError } from '../../shared/errors';
 import { DECIDUOUS_TEETH, PERMANENT_TEETH, TEETH, dedupeSurfaces, surfacesFor } from '../../shared/teeth';
 import {
-  conditionFailures, conditionWarnings, normaliseSurfaceDetails, pruneSurfaceDetails, type ConditionDetailInput, type RuleFailure, type SurfaceDetails,
+  conditionFailures, conditionWarnings, normaliseCoveredTeeth, normaliseSurfaceDetails, pruneSurfaceDetails, rowToothOf, toothFailures, toothWarnings,
+  workFailures, workWarnings, type ConditionDetailInput, type RuleFailure, type SurfaceDetails, type ToothState,
 } from '../../shared/dental-rules';
 import {
   ADULT_AGE_THRESHOLD, BULK_REFUSED_DETAIL_FIELDS, CONDITION_BULK_FIELDS, CONDITION_CREATE_FIELDS, CONDITION_DETAIL_FIELDS, CONDITION_TRANSITIONS,
-  CONDITION_UPDATE_FIELDS, STATUS_BY_KIND,
+  CONDITION_UPDATE_FIELDS, STATUS_BY_KIND, TOOTH_UPDATE_FIELDS,
   type DentalChartType, type DentalProcedureKind, type ToothConditionStatus, type ToothStatus,
 } from './dental.constants';
 import { pick } from '../../shared/validation';
@@ -90,6 +91,9 @@ export const serializeToothProcedure = (row: Awaited<ReturnType<typeof repo.list
   kind: row.kind,
   surfaces: row.surfaces,
   material: row.material,
+  material_code: row.material_code,
+  parapulpal_pin: row.parapulpal_pin,
+  covered_teeth: row.covered_teeth,
   shade: row.shade,
   notes: row.notes,
   performed_at: row.performed_at,
@@ -200,22 +204,40 @@ const loadToothScoped = async (id: string, actor: Actor) => {
 export const updateToothStatus = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const tooth = await loadToothScoped(id, actor);
   assertPatientWritable(tooth.dental_chart.patient);
-  const data = pick(body, ['status', 'notes']);
+  const data = pick(body, [...TOOTH_UPDATE_FIELDS]);
+
+  // 021 US6 (MVP v1.16 §10, §21 chart depth edge case 9): a socket or closed gap belongs to a missing tooth — checked
+  // against the status after this write — and any status change clears it unless the same write sets it again.
+  const status = (data.status as string | undefined) ?? tooth.status;
+  const statusChanges = data.status !== undefined && data.status !== tooth.status;
+  if (data.missing_detail != null) {
+    const failures = toothFailures({ status, missing_detail: data.missing_detail as string });
+    if (failures.length > 0) throw refusal(failures);
+  }
+  const missingDetail = data.missing_detail !== undefined ? (data.missing_detail as string | null) : statusChanges ? null : undefined;
 
   const updated = await repo.updateTooth(id, {
     ...(data.status !== undefined ? { status: data.status as never } : {}),
     ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
+    ...(missingDetail !== undefined ? { missing_detail: missingDetail as never } : {}),
   });
   await repo.touchChart(tooth.dental_chart_id);
 
   const info = TEETH.get(updated.tooth_number);
-  return { ...updated, universal_label: info?.universal_label ?? String(updated.tooth_number), fdi: info?.fdi ?? updated.tooth_number };
+  return {
+    ...updated,
+    universal_label: info?.universal_label ?? String(updated.tooth_number),
+    fdi: info?.fdi ?? updated.tooth_number,
+    warnings: toothWarnings(updated),
+  };
 };
 
 // ---- 021 condition detail (MVP v1.16 §10 rules 14, 16, 19) ------------------------------------------------------
 
-/** The chart's rule refusals answer 422, field by field; one failure lends the envelope its own message. */
-const refusal = (failures: RuleFailure[]) => new AppError(422, failures.length === 1 ? failures[0].key : 'errors.validation_error', failures);
+/** The chart's rule refusals answer 422, field by field; one failure lends the envelope its own message (and values). */
+function refusal(failures: RuleFailure[]) {
+  return failures.length === 1 ? new AppError(422, failures[0].key, failures, failures[0].params) : new AppError(422, 'errors.validation_error', failures);
+}
 
 const uniqueFailures = (failures: RuleFailure[]) => [...new Map(failures.map((f) => [`${f.field}|${f.key}`, f])).values()];
 
@@ -344,6 +366,10 @@ export const addConditionsBulk = async (chartId: string, body: Record<string, un
   return { items, warnings };
 };
 
+/** 021 US6: a status change clears the missing-tooth detail — the audit entry records it when there was one. */
+const missingDetailCleared = (before: string | null): Record<string, { before: unknown; after: unknown }> =>
+  before ? { missing_detail: { before, after: null } } : {};
+
 /** 015 R12 (S010-2b): one status for several teeth of the chart, all-or-nothing. Teeth already at that
  * status are left alone (`unchanged`); one audit entry per changed tooth — the middleware does not match
  * this five-segment path. */
@@ -370,7 +396,7 @@ export const setStatusBulk = async (chartId: string, body: Record<string, unknow
         action: 'update',
         entity_type: 'tooth_record',
         entity_id: tooth.id,
-        changes: { status: { before: tooth.status, after: status } },
+        changes: { status: { before: tooth.status, after: status }, ...missingDetailCleared(tooth.missing_detail) },
         description: `bulk:${chart.id}`,
         ip_address: meta.ip_address,
         user_agent: meta.user_agent,
@@ -453,8 +479,72 @@ export const listToothProcedureHistory = async (toothId: string, actor: Actor) =
 
 // ---- clinical hooks (research R6/R7/R8) --------------------------------------------------------------
 
-/** Before-hook: throws propagate and abort the procedure write — nothing has been persisted yet. */
-export const validateBeforeProcedureSave = async (ctx: BeforeProcedureSaveContext) => {
+/**
+ * The kind the work will be stored with — the order `reconcileProcedure` uses: chosen kind → the entry's stored kind →
+ * the planned item's kind → the service's kind → other. (The treatment-plan hook derives the planned kind after this
+ * module's hook, so it is read here from the item itself.)
+ */
+const workKindOf = async (
+  ctx: Pick<BeforeProcedureSaveContext, 'dental' | 'planned_procedure_id' | 'service_id'>,
+  existing: { kind: DentalProcedureKind } | null,
+): Promise<DentalProcedureKind> =>
+  (ctx.dental?.kind as DentalProcedureKind | undefined) ??
+  existing?.kind ??
+  (ctx.planned_procedure_id ? (await repo.findPlannedKind(ctx.planned_procedure_id))?.dental_kind : null) ??
+  (ctx.service_id ? (await repo.findServiceKind(ctx.service_id))?.dental_kind : null) ??
+  'other';
+
+/** The covered teeth a write stores: as given in `dental`, else (no `dental` object) the stored ones. */
+const coveredTeethOf = (dental: Record<string, unknown> | null | undefined, kept: { covered_teeth: number[] } | null) =>
+  normaliseCoveredTeeth(dental ? ((dental.covered_teeth as number[] | null | undefined) ?? []) : (kept?.covered_teeth ?? []));
+
+/**
+ * 021 US6 (MVP v1.16 §10 rules 15 and 19, data-model A.2/A.3): the work a procedure records on the chart — its material,
+ * the parapulpal pin, the covered teeth and kind × tooth state. Refusals are 422 per field; the contradictions rule 19
+ * lets through come back as warnings. The tooth's state is checked only when the work *lands* (new, moved, re-kinded or
+ * re-spanned — as rule 8 applies), so re-saving an extraction on the tooth it left missing is never refused; a write
+ * that cancels the procedure, or one without a `dental` object that changes nothing on the chart, is not checked.
+ */
+const checkWork = async (ctx: BeforeProcedureSaveContext): Promise<string[]> => {
+  const { tooth_number, dental, encounter, existingProcedure, status } = ctx;
+  if (tooth_number == null || status === 'cancelled') return [];
+
+  const existing = existingProcedure ? await repo.findToothProcedureByProcedure(existingProcedure.id) : null;
+  const live = existing && existing.deleted_at === null ? existing : null;
+  const kept = dental ? null : live;
+  const kind = await workKindOf(ctx, existing);
+  const covered = coveredTeethOf(dental, kept);
+  const input = {
+    kind,
+    tooth_number,
+    material_code: dental ? ((dental.material_code as string | null | undefined) ?? null) : (kept?.material_code ?? null),
+    parapulpal_pin: dental ? dental.parapulpal_pin === true : (kept?.parapulpal_pin ?? false),
+    covered_teeth: covered,
+  };
+
+  const chart = await repo.findChartByPatient(encounter.patient_id);
+  const rowNumber = rowToothOf(kind, tooth_number, covered);
+  const records = chart ? await repo.findToothStates(chart.id, [...new Set([tooth_number, rowNumber, ...covered])]) : [];
+  const recordOf = (n: number) => records.find((r) => r.tooth_number === n);
+  const stateOf = (n: number): ToothState => {
+    const record = recordOf(n);
+    return { status: record?.status ?? 'present', open_conditions: record?.conditions.map((c) => c.condition) ?? [] };
+  };
+
+  const landed =
+    !live || live.kind !== kind || live.tooth_record_id !== recordOf(rowNumber)?.id || live.covered_teeth.join(',') !== covered.join(',');
+  if (!landed && !dental) return [];
+
+  const failures = workFailures(input, stateOf(tooth_number), covered.map(stateOf));
+  const stateRefusals = new Set(['dental.kind_not_allowed_on_state', 'dental.span_needs_implant']);
+  const refused = landed ? failures : failures.filter((f) => !stateRefusals.has(f.key));
+  if (refused.length > 0) throw refusal(refused);
+  return landed ? workWarnings(kind, stateOf(tooth_number), covered.map((n) => stateOf(n).status)) : [];
+};
+
+/** Before-hook: throws propagate and abort the procedure write — nothing has been persisted yet. Returns the rule 19
+ * warnings of the work (021 US6). */
+export const validateBeforeProcedureSave = async (ctx: BeforeProcedureSaveContext): Promise<string[]> => {
   const { tooth_number, tooth_surface, dental, encounter, actor } = ctx;
 
   if (tooth_number != null) {
@@ -462,8 +552,10 @@ export const validateBeforeProcedureSave = async (ctx: BeforeProcedureSaveContex
     if (tooth_surface.some((s) => !valid.has(s as never))) throw badRequest('errors.surface_not_on_tooth');
   }
 
+  const warnings = await checkWork(ctx);
+
   const resolves = (dental?.resolves_condition_ids as string[] | undefined) ?? [];
-  if (resolves.length === 0) return;
+  if (resolves.length === 0) return warnings;
 
   const patient = await repo.findPatient(encounter.patient_id, actor.organization_id);
   if (patient && patient.status !== 'active') throw conflict('errors.patient_inactive');
@@ -475,6 +567,7 @@ export const validateBeforeProcedureSave = async (ctx: BeforeProcedureSaveContex
 
   const found = await repo.findConditionsForResolve(resolves, tooth.id);
   if (found.length !== resolves.length) throw validationError([{ field: 'dental.resolves_condition_ids', key: 'errors.condition_not_resolvable' }]);
+  return warnings;
 };
 
 /** Spec §10 rule 8 (v1.2, research R28): an extraction leaves the tooth missing, an implant leaves it an
@@ -485,7 +578,7 @@ const applyStatusRule = async ({
 }: {
   actor: ProcedureSavedContext['actor'];
   procedure: ProcedureSavedContext['procedure'];
-  tooth: { id: string; status: ToothStatus };
+  tooth: { id: string; status: ToothStatus; missing_detail: string | null };
   existing: Awaited<ReturnType<typeof repo.findToothProcedureByProcedure>>;
   kind: DentalProcedureKind;
 }) => {
@@ -494,7 +587,8 @@ const applyStatusRule = async ({
   const landed = !existing || existing.deleted_at !== null || existing.tooth_record_id !== tooth.id || existing.kind !== kind;
   if (!landed) return;
 
-  await repo.updateTooth(tooth.id, { status: target });
+  // 021 US6: like any status change, the rule clears the missing-tooth detail.
+  await repo.updateTooth(tooth.id, { status: target, missing_detail: null });
   await auditService.record({
     organization_id: actor.organization_id,
     branch_id: actor.branch_id,
@@ -503,7 +597,7 @@ const applyStatusRule = async ({
     entity_type: 'tooth_record',
     entity_id: tooth.id,
     description: `procedure:${procedure.id}`,
-    changes: { status: { before: tooth.status, after: target } },
+    changes: { status: { before: tooth.status, after: target }, ...missingDetailCleared(tooth.missing_detail) },
   });
 };
 
@@ -518,7 +612,6 @@ export const reconcileProcedure = async (ctx: ProcedureSavedContext) => {
   }
 
   const { chart } = await ensureChart(encounter.patient_id, actor, { source: 'hook', reason: `procedure:${procedure.id}` });
-  const tooth = await repo.ensureToothRecord(chart.id, procedure.tooth_number);
   const existing = await repo.findToothProcedureByProcedure(procedure.id);
 
   // Research R27 / 011 FR-018: chosen kind → the entry's stored kind → the planned item's kind
@@ -532,10 +625,17 @@ export const reconcileProcedure = async (ctx: ProcedureSavedContext) => {
   // A write without a `dental` object (e.g. a status-only cancel) keeps the stored dental fields.
   const keepDental = !dental && existing;
 
+  // 021 US6 (MVP v1.16 §10 rule 15): spanning work sits on the lowest tooth it covers; the rest stays on the procedure's tooth.
+  const covered = coveredTeethOf(dental, keepDental ? existing : null);
+  const tooth = await repo.ensureToothRecord(chart.id, rowToothOf(kind, procedure.tooth_number, covered));
+
   const row = await repo.upsertToothProcedure(procedure.id, tooth.id, {
     kind,
     surfaces: dedupeSurfaces(procedure.tooth_surface),
     material: keepDental ? existing.material : ((dental?.material as string | undefined) ?? null),
+    material_code: keepDental ? existing.material_code : (((dental?.material_code as string | null | undefined) ?? null) as never),
+    parapulpal_pin: keepDental ? existing.parapulpal_pin : dental?.parapulpal_pin === true,
+    covered_teeth: covered,
     shade: keepDental ? existing.shade : ((dental?.shade as string | undefined) ?? null),
     notes: keepDental ? existing.notes : ((dental?.notes as string | undefined) ?? null),
     performed_at: procedure.performed_at,
@@ -554,8 +654,10 @@ export const reconcileProcedure = async (ctx: ProcedureSavedContext) => {
   await applyStatusRule({ actor, procedure, tooth, existing, kind });
 
   const resolves = (dental?.resolves_condition_ids as string[] | undefined) ?? [];
-  if (resolves.length > 0) {
-    const found = await repo.findConditionsForResolve(resolves, tooth.id);
+  // The resolved conditions are on the procedure's tooth (checked before the save) — not always the row's.
+  const treated = resolves.length > 0 && tooth.tooth_number !== procedure.tooth_number ? await repo.findToothByChartAndNumber(chart.id, procedure.tooth_number) : tooth;
+  if (resolves.length > 0 && treated) {
+    const found = await repo.findConditionsForResolve(resolves, treated.id);
     if (found.length > 0) {
       const now = new Date();
       await repo.resolveConditions(found.map((c) => c.id), now);

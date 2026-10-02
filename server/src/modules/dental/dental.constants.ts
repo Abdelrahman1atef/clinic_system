@@ -28,7 +28,10 @@ export const CONDITION_TRANSITIONS: Record<ToothConditionStatus, readonly ToothC
 export const ADULT_AGE_THRESHOLD = 12;
 
 export const CHART_UPDATE_FIELDS = ['notes', 'chart_type'] as const;
-export const TOOTH_UPDATE_FIELDS = ['status', 'notes'] as const;
+/** 021 US6 (MVP v1.16 §10): + the missing-tooth detail, kept only while the tooth is missing. */
+export const TOOTH_UPDATE_FIELDS = ['status', 'notes', 'missing_detail'] as const;
+/** 021 US6: covered teeth — at most every position of one arch (16 permanent + 10 deciduous). */
+export const MAX_COVERED_TEETH = 26;
 /** 021 (MVP v1.16 §10 rule 14): a condition's detail — what each type allows is in shared/dental-rules.ts. */
 export const CONDITION_DETAIL_FIELDS = ['detail', 'lesion_type', 'surface_details', 'secondary', 'under_crown'] as const;
 export const CONDITION_CREATE_FIELDS = ['condition', 'severity', 'surfaces', 'description', 'encounter_id', ...CONDITION_DETAIL_FIELDS] as const;
