@@ -180,5 +180,15 @@ export const reopen = async (id: string): Promise<PerioExamDetail> => (await api
 export const remove = async (id: string): Promise<{ id: string; deleted_at: string }> =>
   (await api.delete<{ id: string; deleted_at: string }>(`/perio-exams/${id}`)).data;
 
+/** 021 US10 (FR-067, research R21): the layers `POST`/`DELETE /perio-exams/:id/copy` accept. */
+export const COPY_LAYERS = ['skipped', 'mobility', 'furcation', 'pd', 'gm', 'bleeding', 'plaque'] as const;
+export type CopyLayer = (typeof COPY_LAYERS)[number];
+
+export const copyLayers = async (id: string, layers: CopyLayer[], sourceExamId?: string): Promise<PerioExamDetail> =>
+  (await api.post<PerioExamDetail>(`/perio-exams/${id}/copy`, { layers, source_exam_id: sourceExamId ?? null })).data;
+
+export const undoCopy = async (id: string, layers: CopyLayer[]): Promise<PerioExamDetail> =>
+  (await api.delete<PerioExamDetail>(`/perio-exams/${id}/copy`, { params: { layers: layers.join(',') } })).data;
+
 /** The tooth inputs `summarize` / `compareExams` read (an exam detail's teeth already have that shape). */
 export const toInputs = (teeth: readonly PerioTooth[]) => teeth;

@@ -1974,8 +1974,18 @@
       "retry": "Retry",
       "overwritten": "Tooth {{tooth}} was changed elsewhere; your values replaced them.",
       "announce": "{{value}}, next: tooth {{tooth}}, {{site}}",
-      "help": "Type a depth to fill the site and move on. Press + then 0–5 for 10–15 mm, G to switch between depth and margin, - then a digit for a negative margin, B for bleeding, S for suppuration, X to skip a tooth, and the arrow keys to move. Letter keys work by position on any keyboard layout.",
-      "cell_tooth": "Tooth {{tooth}}, {{row}}: {{value}}"
+      "help": "Type a depth to fill the site and move on. Press + then 0–5 for 10–15 mm, G to switch between depth and margin, - then a digit for a negative margin, B for bleeding, S for suppuration, X to skip a tooth, and the arrow keys to move. Letter keys work by position on any keyboard layout. Click a row label to fill it, Shift-click to clear it, or drag across a row to paint.",
+      "cell_tooth": "Tooth {{tooth}}, {{row}}: {{value}}",
+      "row_header_label": "{{row}} — Space to fill, Shift+Space to clear",
+      "row_filled": "{{row}} filled",
+      "row_cleared": "{{row}} cleared",
+      "highlights": {
+        "label": "Highlight",
+        "plaque": "Plaque",
+        "bleeding": "Bleeding",
+        "five": "5 mm",
+        "six": "6 mm or more"
+      }
     },
     "side": {
       "buccal": "Buccal",
@@ -2157,7 +2167,18 @@
     "recall": {},
     "history": {},
     "micro": {},
-    "research": {}
+    "research": {},
+    "overview": {
+      "title": "Quick recall view",
+      "tooth": "Tooth {{tooth}}: buccal {{b}}, lingual {{l}}, mesial {{m}}, distal {{d}}",
+      "tooth_skipped": "Tooth {{tooth}}: skipped",
+      "band": {
+        "none": "Healthy",
+        "shallow": "4 mm",
+        "moderate": "5 mm",
+        "deep": "6 mm or more"
+      }
+    }
   },
   "hub": {
     "tabs": {

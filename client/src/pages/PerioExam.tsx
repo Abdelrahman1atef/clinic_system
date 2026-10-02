@@ -111,6 +111,25 @@ export default function PerioExam() {
     [examId]
   );
 
+  // 021 US10 (FR-067, R21): the grid asks for these only when there is a previous completed exam to copy from.
+  const copyLayers = useCallback(
+    async (layers: perioApi.CopyLayer[]) => {
+      const detail = await perioApi.copyLayers(examId, layers);
+      setExam(detail);
+      return detail;
+    },
+    [examId]
+  );
+
+  const undoCopy = useCallback(
+    async (layers: perioApi.CopyLayer[]) => {
+      const detail = await perioApi.undoCopy(examId, layers);
+      setExam(detail);
+      return detail;
+    },
+    [examId]
+  );
+
   const saveHeader = async (e: FormEvent) => {
     e.preventDefault();
     setSavingHeader(true);
@@ -289,6 +308,8 @@ export default function PerioExam() {
           labelMode={labelMode}
           onSaveTooth={saveTooth}
           onToothHistory={can('dental_chart', 'read') ? setHistoryTooth : undefined}
+          onCopyLayers={isDraft && canWrite ? copyLayers : undefined}
+          onUndoCopy={isDraft && canWrite ? undoCopy : undefined}
         />
         {previous && <p className="mt-ds-2 text-sm text-text-faint">{t('perio.exam.previous_note')}</p>}
       </Card>

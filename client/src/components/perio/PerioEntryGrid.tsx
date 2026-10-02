@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Check, History as HistoryIcon, Loader2, SlidersHorizontal, StickyNote } from 'lucide-react';
 import type {
-  CairoType, GingivalPhenotype, ImplantPerioStatus, PerioExamDetail, PerioSite, PerioTooth, SaveToothBody, SaveToothResult,
+  CairoType, CopyLayer, GingivalPhenotype, ImplantPerioStatus, PerioExamDetail, PerioSite, PerioTooth, SaveToothBody, SaveToothResult,
 } from '../../api/perio';
+import { COPY_LAYERS } from '../../api/perio';
+import { isApiError } from '../../api/client';
 import { Alert, Button, Checkbox, Chip, Input, Popover, Select, SegmentedControl, Textarea, cn } from '../ui';
 import { PERMANENT_TEETH, toothLabel, type LabelMode } from '../dental/teeth';
 import { usePreference, setPreference, PERIO_INDEX_SETS, type PerioIndexSet } from '../../preferences/store';
@@ -30,6 +32,9 @@ export interface PerioEntryGridProps {
   onSaveTooth: (toothNumber: number, body: SaveToothBody) => Promise<SaveToothResult>;
   /** 021 US2 (FR-012): opens a tooth's history — a *History* action on each tooth header and the H key on a cell. */
   onToothHistory?: (toothNumber: number) => void;
+  /** 021 US10 (FR-067, R21): copies layers from `previous` (the patient's latest completed exam) into this draft. */
+  onCopyLayers?: (layers: CopyLayer[]) => Promise<PerioExamDetail>;
+  onUndoCopy?: (layers: CopyLayer[]) => Promise<PerioExamDetail>;
 }
 
 type SiteRowKind = 'pd' | 'gm' | 'marks' | 'plaque' | 'pi' | 'gi' | 'mpi' | 'mbi';
@@ -173,7 +178,7 @@ const digitOf = (e: KeyboardEvent<HTMLElement>): number | null => {
 const isPlus = (e: KeyboardEvent<HTMLElement>) => e.code === 'NumpadAdd' || (e.code === 'Equal' && e.shiftKey) || e.key === '+';
 const isMinus = (e: KeyboardEvent<HTMLElement>) => e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-';
 
-export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveTooth, onToothHistory }: PerioEntryGridProps) {
+export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveTooth, onToothHistory, onCopyLayers, onUndoCopy }: PerioEntryGridProps) {
   const { t } = useTranslation();
   const shownIndices = usePreference('perio_indices');
   const orderKind = usePreference('perio_probing_order');
@@ -210,6 +215,17 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
   const [popover, setPopover] = useState<{ type: 'note' | 'recession'; tooth: number; side?: 'b' | 'l' } | null>(null);
   const popoverAnchorRef = useRef<HTMLElement | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+
+  // R20 — row-header fill/paint (FR-066) and highlight switches (FR-069).
+  const paintRef = useRef<{ rowId: string; kind: 'marks' | 'plaque'; value: boolean; touched: Set<number> } | null>(null);
+  const [highlights, setHighlights] = useState<Set<'plaque' | 'bleeding' | 'five' | 'six'>>(new Set());
+
+  // R21 — copy from the last completed exam.
+  const [copyOpen, setCopyOpen] = useState(false);
+  const copyButtonRef = useRef<HTMLSpanElement>(null);
+  const [copySelection, setCopySelection] = useState<Set<CopyLayer>>(new Set());
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const [lastCopiedLayers, setLastCopiedLayers] = useState<CopyLayer[] | null>(null);
 
   const startKey = useMemo(() => {
     const step = order.find((s) => !initial[s.tooth]?.skipped) ?? order[0];
@@ -315,6 +331,7 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
   }, [saveTooth]);
 
   const flushRef = useRef(flushAll);
+  const endPaintRef = useRef<() => void>(() => {});
   useEffect(() => {
     onSaveRef.current = onSaveTooth;
     flushRef.current = flushAll;
@@ -324,9 +341,12 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
     const onHidden = () => {
       if (document.visibilityState === 'hidden') flushRef.current();
     };
+    const onPointerUp = () => endPaintRef.current();
     document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pointerup', onPointerUp);
     return () => {
       document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pointerup', onPointerUp);
       flushRef.current();
     };
   }, []);
@@ -369,6 +389,11 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
     });
   };
 
+  const setBleeding = (tooth: number, site: SiteCode, value: boolean) => {
+    if (teethRef.current[tooth]?.skipped) return;
+    edit(tooth, (draft) => void (siteOf(draft, site).bleeding = value));
+  };
+
   const togglePlaque = (tooth: number, site: SiteCode) => {
     if (teethRef.current[tooth]?.skipped) return;
     edit(tooth, (draft) => {
@@ -377,7 +402,124 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
     });
   };
 
+  const setPlaque = (tooth: number, site: SiteCode, value: boolean) => {
+    if (teethRef.current[tooth]?.skipped) return;
+    edit(tooth, (draft) => void (siteOf(draft, site).plaque = value));
+  };
+
   const toggleSkip = (tooth: number) => edit(tooth, (draft) => void (draft.skipped = !draft.skipped));
+
+  /** FR-066 — fills (or, with `clear`, clears) every cell of one row for the tooth's side; each touched tooth is saved. */
+  const fillRow = (rowIndex: number, clear: boolean) => {
+    if (readOnly) return;
+    const row = visibleRows[rowIndex];
+    const cells = rowCells[rowIndex];
+    const touched = new Set<number>();
+    cells.forEach((cell) => {
+      if (teethRef.current[cell.tooth]?.skipped) return;
+      if (row.kind === 'marks') setBleeding(cell.tooth, cell.site as SiteCode, !clear);
+      else if (row.kind === 'plaque') setPlaque(cell.tooth, cell.site as SiteCode, !clear);
+      else return;
+      touched.add(cell.tooth);
+    });
+    touched.forEach((tooth) => void saveTooth(tooth));
+    setAnnounce(t(clear ? 'perio.grid.row_cleared' : 'perio.grid.row_filled', { row: rowLabel(row) }));
+  };
+
+  /**
+   * Arms a potential drag-paint: the value to paint is fixed now (so every dragged-over cell gets the same
+   * result), but it is only ever applied starting with the *next* cell — the first cell's own click handler
+   * (`onCellClick`) still does the ordinary single-cell toggle, so a plain click behaves exactly as before.
+   */
+  const beginPaint = (rowIndex: number, tooth: number, site: SiteCode, shiftKey: boolean) => {
+    if (readOnly || teethRef.current[tooth]?.skipped) return;
+    const row = visibleRows[rowIndex];
+    if (row.kind !== 'marks' && row.kind !== 'plaque') return;
+    const current = row.kind === 'marks' ? !!teethRef.current[tooth]?.sites[site]?.bleeding : !!teethRef.current[tooth]?.sites[site]?.plaque;
+    const value = shiftKey ? false : !current;
+    paintRef.current = { rowId: row.id, kind: row.kind, value, touched: new Set() };
+  };
+
+  const continuePaint = (rowIndex: number, tooth: number, site: SiteCode) => {
+    const paint = paintRef.current;
+    if (!paint) return;
+    const row = visibleRows[rowIndex];
+    if (row.id !== paint.rowId || teethRef.current[tooth]?.skipped) return;
+    paint.touched.add(tooth);
+    if (paint.kind === 'marks') setBleeding(tooth, site, paint.value);
+    else setPlaque(tooth, site, paint.value);
+  };
+
+  const endPaint = () => {
+    const paint = paintRef.current;
+    if (!paint) return;
+    paintRef.current = null;
+    paint.touched.forEach((tooth) => void saveTooth(tooth));
+  };
+  useEffect(() => {
+    endPaintRef.current = endPaint;
+  });
+
+  const toggleHighlight = (key: 'plaque' | 'bleeding' | 'five' | 'six') =>
+    setHighlights((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  // ---- copy from the last completed exam (R21) -------------------------------------------------------------
+
+  /** Mirrors the server's `layerIsEmpty`: a layer already holding a value anywhere is not offered for copy. */
+  const layerHasValue = (layer: CopyLayer): boolean =>
+    Object.values(teeth).some((tooth) => {
+      if (layer === 'skipped') return tooth.skipped || tooth.implant;
+      if (layer === 'mobility') return tooth.mobility != null;
+      if (layer === 'furcation') return (['b', 'l', 'm', 'd'] as const).some((e) => tooth.furcation[e] != null);
+      const field = layer === 'pd' ? 'probing_depth' : layer === 'gm' ? 'gingival_margin' : layer;
+      return Object.values(tooth.sites).some((site) => (field === 'bleeding' ? !!site[field] : site[field as 'probing_depth' | 'gingival_margin' | 'plaque'] != null));
+    });
+
+  const applyServerExam = (result: PerioExamDetail) => {
+    const next = Object.fromEntries(result.teeth.map((tooth) => [tooth.tooth_number, cloneTooth(tooth)]));
+    teethRef.current = next;
+    setTeeth(next);
+    baselineRef.current = Object.fromEntries(result.teeth.map((tooth) => [tooth.tooth_number, cloneTooth(tooth)]));
+  };
+
+  const toggleCopySelection = (layer: CopyLayer) =>
+    setCopySelection((prev) => {
+      const next = new Set(prev);
+      if (next.has(layer)) next.delete(layer);
+      else next.add(layer);
+      return next;
+    });
+
+  const applyCopy = async () => {
+    if (!onCopyLayers || copySelection.size === 0) return;
+    setCopyError(null);
+    const layers = Array.from(copySelection);
+    try {
+      const result = await onCopyLayers(layers);
+      applyServerExam(result);
+      setLastCopiedLayers(layers);
+      setCopySelection(new Set());
+      setCopyOpen(false);
+    } catch (err) {
+      setCopyError(isApiError(err) ? err.message : t('errors.unexpected'));
+    }
+  };
+
+  const undoLastCopy = async () => {
+    if (!onUndoCopy || !lastCopiedLayers) return;
+    try {
+      const result = await onUndoCopy(lastCopiedLayers);
+      applyServerExam(result);
+      setLastCopiedLayers(null);
+    } catch {
+      // the layers simply stay marked copied; the examiner can retry from the Copy menu
+    }
+  };
 
   const cycleImplantStatus = (tooth: number) => {
     if (!teethRef.current[tooth]?.implant) return;
@@ -681,7 +823,7 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
     return `${side} · ${t(`perio.row.${row.kind}`)}`;
   };
 
-  const renderCell = (row: RowDef, cell: Cell) => {
+  const renderCell = (row: RowDef, cell: Cell, rowIndex: number) => {
     const tooth = teeth[cell.tooth];
     const text = valueText(tooth, row.kind, cell.site);
     const skipped = tooth.skipped;
@@ -696,6 +838,17 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
         ? t('perio.grid.cell_tooth', { tooth: label(cell.tooth), row: rowName, value: text || t('perio.grid.empty') })
         : t('perio.grid.cell', { tooth: label(cell.tooth), site: siteName(cell.site), row: rowName, value: text || t('perio.grid.empty') });
     const current = cell.key === cursor;
+    // FR-069 — highlight switches mark matching cells on the grid.
+    const highlighted =
+      (highlights.has('plaque') && row.kind === 'plaque' && !!entry?.plaque) ||
+      (highlights.has('bleeding') && row.kind === 'marks' && !!entry?.bleeding) ||
+      (highlights.has('five') && row.kind === 'pd' && depth === 5) ||
+      (highlights.has('six') && row.kind === 'pd' && depth != null && depth >= 6);
+    const paintable = row.kind === 'marks' || row.kind === 'plaque';
+    // R21 — a value this row still carries from a copy (never edited since) is shown muted.
+    const copyLayer: CopyLayer | null =
+      row.kind === 'pd' ? 'pd' : row.kind === 'gm' ? 'gm' : row.kind === 'marks' ? 'bleeding' : row.kind === 'plaque' ? 'plaque' : row.kind === 'mobility' ? 'mobility' : row.kind === 'furcation' ? 'furcation' : null;
+    const copied = !!copyLayer && tooth.copied_layers.includes(copyLayer);
     return (
       <div
         key={cell.key}
@@ -713,13 +866,19 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
         data-suppuration={row.kind === 'marks' && entry?.suppuration ? 'true' : undefined}
         data-plaque={row.kind === 'plaque' && entry?.plaque ? 'true' : undefined}
         data-deep={depth != null && depth >= 5 ? 'true' : undefined}
+        data-highlighted={highlighted || undefined}
+        data-copied={copied || undefined}
+        onPointerDown={paintable && !readOnly ? (e) => beginPaint(rowIndex, cell.tooth, cell.site as SiteCode, e.shiftKey) : undefined}
+        onPointerEnter={paintable && !readOnly ? () => continuePaint(rowIndex, cell.tooth, cell.site as SiteCode) : undefined}
         className={cn(
           'relative flex h-7 w-full min-w-0 cursor-pointer items-center justify-center border border-border text-sm tabular-nums',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           current ? 'bg-primary-light' : 'bg-surface',
           depth != null && depth >= 5 && 'bg-danger-bg font-semibold text-danger-text',
           skipped && 'opacity-40',
-          inert && !skipped && 'text-text-secondary'
+          inert && !skipped && 'text-text-secondary',
+          copied && !skipped && 'text-text-faint italic',
+          highlighted && 'ring-2 ring-inset ring-accent'
         )}
       >
         {row.kind === 'marks' ? (
@@ -782,6 +941,42 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
           <Button type="button" variant="secondary" size="sm" onClick={() => setOrderDialogOpen(true)}>
             {t('perio.order.button')}
           </Button>
+          {!readOnly && previous && onCopyLayers && (
+            <>
+              <span ref={copyButtonRef} className="inline-flex">
+                <Button type="button" variant="secondary" size="sm" onClick={() => setCopyOpen((prev) => !prev)}>
+                  {t('perio.copy.button')}
+                </Button>
+              </span>
+              <Popover open={copyOpen} onClose={() => setCopyOpen(false)} anchor={copyButtonRef as RefObject<HTMLElement | null>} label={t('perio.copy.title')}>
+                <div className="flex w-64 flex-col gap-ds-3 p-ds-3">
+                  {copyError && <Alert variant="error">{copyError}</Alert>}
+                  <p className="text-sm font-semibold text-text">{t('perio.copy.layers')}</p>
+                  {COPY_LAYERS.map((layer) => {
+                    const disabled = layerHasValue(layer);
+                    return (
+                      <Checkbox
+                        key={layer}
+                        label={t(`perio.copy.layer.${layer}`)}
+                        hint={disabled ? t('perio.copy.disabled_not_empty') : undefined}
+                        checked={copySelection.has(layer)}
+                        disabled={disabled}
+                        onChange={() => toggleCopySelection(layer)}
+                      />
+                    );
+                  })}
+                  <div className="flex justify-end">
+                    <Button type="button" size="sm" disabled={copySelection.size === 0} onClick={() => void applyCopy()}>
+                      {t('perio.copy.apply')}
+                    </Button>
+                  </div>
+                </div>
+              </Popover>
+            </>
+          )}
+          {!readOnly && lastCopiedLayers && onUndoCopy && (
+            <Chip onClick={() => void undoLastCopy()}>{t('perio.copy.undo')}</Chip>
+          )}
           <span ref={indicesButtonRef} className="inline-flex">
             <Button type="button" variant="secondary" size="sm" onClick={() => setIndicesOpen((prev) => !prev)}>
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -800,6 +995,13 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
               ))}
             </div>
           </Popover>
+        </div>
+        <div className="flex flex-wrap items-center gap-ds-2" role="group" aria-label={t('perio.grid.highlights.label')}>
+          {(['plaque', 'bleeding', 'five', 'six'] as const).map((key) => (
+            <Chip key={key} pressed={highlights.has(key)} onClick={() => toggleHighlight(key)}>
+              {t(`perio.grid.highlights.${key}`)}
+            </Chip>
+          ))}
         </div>
         <p className="max-w-[60ch] text-sm text-text-faint">
           {t('perio.grid.help')}
@@ -886,13 +1088,35 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
               {visibleRows.map((row, r) =>
                 row.arch !== arch ? null : (
                   <div key={row.id} role="row" style={template} data-row-id={row.id}>
-                    <div role="rowheader" className="flex items-center pe-ds-2 text-sm text-text-secondary">{rowLabel(row)}</div>
+                    {row.kind === 'marks' || row.kind === 'plaque' ? (
+                      <div
+                        role="rowheader"
+                        tabIndex={readOnly ? -1 : 0}
+                        aria-label={t('perio.grid.row_header_label', { row: rowLabel(row) })}
+                        data-row-header={row.id}
+                        className={cn(
+                          'flex cursor-pointer items-center pe-ds-2 text-sm text-text-secondary',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+                        )}
+                        onClick={(e) => fillRow(r, e.shiftKey)}
+                        onKeyDown={(e) => {
+                          if (e.code === 'Space' || e.code === 'Enter') {
+                            e.preventDefault();
+                            fillRow(r, e.shiftKey);
+                          }
+                        }}
+                      >
+                        {rowLabel(row)}
+                      </div>
+                    ) : (
+                      <div role="rowheader" className="flex items-center pe-ds-2 text-sm text-text-secondary">{rowLabel(row)}</div>
+                    )}
                     {TOOTH_SINGLE_KINDS.has(row.kind) || row.kind === 'furcation' ? (
                       ARCH_TEETH[arch].map((n) => (
                         <div key={n} role="presentation" style={{ gridColumn: 'span 3' }} className="flex">
                           {rowCells[r].filter((cell) => cell.tooth === n).map((cell) => (
                             <div key={cell.key} className="flex flex-1">
-                              {renderCell(row, cell)}
+                              {renderCell(row, cell, r)}
                             </div>
                           ))}
                           {row.kind === 'furcation' && rowCells[r].every((cell) => cell.tooth !== n) && <div className="flex-1" />}
@@ -904,14 +1128,14 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
                           {rowCells[r].filter((cell) => cell.tooth === n).length > 0
                             ? rowCells[r].filter((cell) => cell.tooth === n).map((cell) => (
                                 <div key={cell.key} className="flex flex-1">
-                                  {renderCell(row, cell)}
+                                  {renderCell(row, cell, r)}
                                 </div>
                               ))
                             : <div className="flex-1" />}
                         </div>
                       ))
                     ) : (
-                      rowCells[r].map((cell) => renderCell(row, cell))
+                      rowCells[r].map((cell) => renderCell(row, cell, r))
                     )}
                   </div>
                 )

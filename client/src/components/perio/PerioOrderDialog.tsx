@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Modal, Select, SegmentedControl } from '../ui';
 import {
@@ -35,12 +35,16 @@ export function PerioOrderDialog({ open, onClose }: PerioOrderDialogProps) {
   const savedCustom = usePreference('perio_probing_custom');
   const [kind, setKind] = useState<PerioProbingOrder>(savedKind);
   const [custom, setCustom] = useState<PerioProbingStep[]>(savedCustom && savedCustom.length === 8 ? savedCustom : DEFAULT_CUSTOM);
-
-  useEffect(() => {
-    if (!open) return;
-    setKind(savedKind);
-    setCustom(savedCustom && savedCustom.length === 8 ? savedCustom : DEFAULT_CUSTOM);
-  }, [open, savedKind, savedCustom]);
+  // Re-reads the saved choice each time the dialog opens, without an effect (React's "adjusting state during
+  // render" pattern): a plain state write during render, guarded so it only fires on the open transition.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setKind(savedKind);
+      setCustom(savedCustom && savedCustom.length === 8 ? savedCustom : DEFAULT_CUSTOM);
+    }
+  }
 
   const usedSegments = new Set(custom.map((s) => s.segment));
   const duplicate = usedSegments.size !== custom.length;
