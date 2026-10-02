@@ -131,6 +131,8 @@
     "perio_examiner_invalid": "The examiner must be an active provider",
     "perio_furcation_entrance": "Tooth {{tooth}} has no {{entrance}} furcation entrance",
     "perio_tooth_not_found": "Tooth not found (use 1 to 32)",
+    "perio_implant_only": "Only an implant takes this value",
+    "perio_custom_label_required": "A custom exam type needs a label",
     "intake_not_editable": "The intake can only be recorded for today's appointment or while the visit is in progress",
     "intake_empty": "Enter at least one value or a note"
   },

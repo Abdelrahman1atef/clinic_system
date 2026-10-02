@@ -3,13 +3,16 @@ import { AppError, conflict, notFound, validationError } from '../../shared/erro
 import { pick } from '../../shared/validation';
 import { isoDate, nowInZone, parseDate } from '../../shared/time';
 import {
-  SITE_CODES, attachmentLevel, furcationEntrances, summarize,
+  SITE_CODES, attachmentLevel, cairoType, furcationEntrances, indexSets, recessionOf, summarize,
   type FurcationEntrance, type PerioToothInput, type SiteCode,
 } from '../../shared/perio';
 import * as dentalService from '../dental/dental.service';
 import * as auditService from '../audit/audit.service';
 import * as repo from './perio.repository';
-import { EXAM_FIELDS, FIRST_TOOTH, LAST_TOOTH, assertPerioTransition } from './perio.constants';
+import {
+  EXAM_FIELDS, EXAM_TYPES, FIRST_TOOTH, LAST_TOOTH, MAX_EXAM_TYPE_LABEL, assertPerioTransition,
+  type GingivalPhenotype, type ImplantPerioStatus, type PerioExamType,
+} from './perio.constants';
 
 export interface Actor {
   id: string;
@@ -25,36 +28,71 @@ const nameOf = (u: { id: string; first_name: string; last_name: string; first_na
   name_ar: u.first_name_ar && u.last_name_ar ? `${u.first_name_ar} ${u.last_name_ar}` : null,
 });
 
-const toothDto = (r: repo.ReadingRow) => ({
+/** The recession set + sites of a reading, shaped as `shared/perio.ts` expects (toDetail, indexSets, summarize). */
+const perioInputOf = (r: repo.ReadingRow): PerioToothInput => ({
   tooth_number: r.tooth_number,
   skipped: r.skipped,
   implant: r.implant,
   mobility: r.mobility,
   furcation: { b: r.furcation_b, l: r.furcation_l, m: r.furcation_m, d: r.furcation_d },
-  notes: r.notes,
-  updated_at: r.updated_at,
-  sites: Object.fromEntries(
-    r.sites.map((s) => [
-      s.site,
-      {
-        probing_depth: s.probing_depth,
-        gingival_margin: s.gingival_margin,
-        bleeding: s.bleeding,
-        suppuration: s.suppuration,
-        attachment_level: attachmentLevel(s.probing_depth, s.gingival_margin),
-      },
-    ])
-  ),
+  phenotype: r.phenotype,
+  ktw_b: r.ktw_b,
+  ktw_l: r.ktw_l,
+  miller_b: r.miller_b,
+  miller_l: r.miller_l,
+  cej_visible_b: r.cej_visible_b,
+  cej_visible_l: r.cej_visible_l,
+  step_b: r.step_b,
+  step_l: r.step_l,
+  sites: Object.fromEntries(r.sites.map((s) => [s.site, s])),
 });
 
-const inputsOf = (teeth: repo.ReadingRow[]): PerioToothInput[] =>
-  teeth.map((r) => ({
+const toothDto = (r: repo.ReadingRow) => {
+  const input = perioInputOf(r);
+  return {
     tooth_number: r.tooth_number,
     skipped: r.skipped,
+    implant: r.implant,
+    implant_status: r.implant_status,
     mobility: r.mobility,
     furcation: { b: r.furcation_b, l: r.furcation_l, m: r.furcation_m, d: r.furcation_d },
-    sites: Object.fromEntries(r.sites.map((s) => [s.site, s])),
-  }));
+    // v1.16 P12 recession set — Cairo type (P12) is computed here, never stored.
+    phenotype: r.phenotype,
+    ktw_b: r.ktw_b,
+    ktw_l: r.ktw_l,
+    miller_b: r.miller_b,
+    miller_l: r.miller_l,
+    cej_visible_b: r.cej_visible_b,
+    cej_visible_l: r.cej_visible_l,
+    step_b: r.step_b,
+    step_l: r.step_l,
+    cairo_b: cairoType(input, 'buccal'),
+    cairo_l: cairoType(input, 'lingual'),
+    copied_layers: r.copied_layers,
+    notes: r.notes,
+    updated_at: r.updated_at,
+    sites: Object.fromEntries(
+      r.sites.map((s) => [
+        s.site,
+        {
+          probing_depth: s.probing_depth,
+          gingival_margin: s.gingival_margin,
+          bleeding: s.bleeding,
+          suppuration: s.suppuration,
+          attachment_level: attachmentLevel(s.probing_depth, s.gingival_margin),
+          plaque: s.plaque,
+          plaque_index: s.plaque_index,
+          gingival_index: s.gingival_index,
+          mpi: s.mpi,
+          mbi: s.mbi,
+          recession: recessionOf(s.gingival_margin),
+        },
+      ])
+    ),
+  };
+};
+
+const inputsOf = (teeth: repo.ReadingRow[]): PerioToothInput[] => teeth.map(perioInputOf);
 
 /**
  * The P6 figures: fixed at completion, and computed live (with `live: true`) while the exam is a draft.
@@ -67,9 +105,12 @@ const rowDto = (exam: repo.ExamRow) => ({
   id: exam.id,
   exam_date: isoDate(exam.exam_date),
   status: exam.status,
+  exam_type: exam.exam_type,
+  exam_type_label: exam.exam_type_label,
   examiner: nameOf(exam.examiner),
   encounter_id: exam.encounter_id,
   summary: summaryOf(exam),
+  indices: exam.indices,
   completed_at: exam.completed_at,
 });
 
@@ -118,6 +159,32 @@ const assertEncounter = async (encounterId: string, patientId: string, actor: Ac
   }
 };
 
+// ---- exam type (P14) -------------------------------------------------------------------------------------
+
+interface ExamTypeFields {
+  exam_type?: PerioExamType;
+  exam_type_label?: string | null;
+}
+
+/**
+ * P14 — a custom exam is named by its label, every other type carries none (a label given with a non-custom
+ * type is dropped, not refused). `null` returned means neither field was sent (no change). 422 when a custom
+ * exam (new or kept) ends up without a label.
+ */
+const resolveExamType = (
+  data: ExamTypeFields,
+  current: { exam_type: PerioExamType; exam_type_label: string | null }
+): { exam_type: PerioExamType; exam_type_label: string | null } | null => {
+  if (data.exam_type === undefined && data.exam_type_label === undefined) return null;
+  const exam_type = data.exam_type ?? current.exam_type;
+  if (exam_type !== 'custom') return { exam_type, exam_type_label: null };
+  const label = data.exam_type_label !== undefined ? data.exam_type_label : current.exam_type_label;
+  if (!label || label.trim() === '') {
+    throw new AppError(422, 'errors.perio_custom_label_required', [{ field: 'exam_type_label', key: 'errors.perio_custom_label_required' }]);
+  }
+  return { exam_type, exam_type_label: label };
+};
+
 // ---- endpoints ------------------------------------------------------------------------------------------
 
 export const listExams = async (patientId: string, actor: Actor) => {
@@ -129,7 +196,9 @@ export const listExams = async (patientId: string, actor: Actor) => {
 export const getExam = async (id: string, actor: Actor) => toDetail(await loadExam(id, actor));
 
 export const startExam = async (patientId: string, body: Record<string, unknown>, actor: Actor) => {
-  const data = pick(body, EXAM_FIELDS) as { exam_date?: string; examiner_id?: string | null; encounter_id?: string | null; notes?: string | null };
+  const data = pick(body, EXAM_FIELDS) as {
+    exam_date?: string; examiner_id?: string | null; encounter_id?: string | null; notes?: string | null;
+  } & ExamTypeFields;
 
   const patient = await repo.findPatient(patientId, actor.organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
@@ -153,6 +222,8 @@ export const startExam = async (patientId: string, body: Record<string, unknown>
     return { tooth_number: i + FIRST_TOOTH, skipped: status === 'missing', implant: status === 'implant' };
   });
 
+  const examType = resolveExamType(data, { exam_type: 'initial', exam_type_label: null }) ?? { exam_type: 'initial' as PerioExamType, exam_type_label: null };
+
   const timezone = (await repo.findOrganizationTimezone(actor.organization_id))?.timezone ?? 'UTC';
   const exam = await repo.createWithReadings({
     branch_id: actor.branch_id,
@@ -161,19 +232,28 @@ export const startExam = async (patientId: string, body: Record<string, unknown>
     examiner_id: examinerId,
     exam_date: parseDate(data.exam_date ?? nowInZone(timezone).date),
     notes: data.notes ?? null,
+    exam_type: examType.exam_type,
+    exam_type_label: examType.exam_type_label,
     readings,
   });
   return toDetail(exam);
 };
 
 export const updateHeader = async (id: string, body: Record<string, unknown>, actor: Actor) => {
-  const data = pick(body, EXAM_FIELDS) as { exam_date?: string; examiner_id?: string | null; encounter_id?: string | null; notes?: string | null };
+  const data = pick(body, EXAM_FIELDS) as {
+    exam_date?: string; examiner_id?: string | null; encounter_id?: string | null; notes?: string | null;
+  } & ExamTypeFields;
   const row = await repo.withExamLock(id, async (tx) => {
     const exam = await loadExam(id, actor, tx);
     assertDraft(exam);
 
     const update: Prisma.PerioExamUncheckedUpdateInput = {};
     if (data.exam_date) update.exam_date = parseDate(data.exam_date);
+    const typeChange = resolveExamType(data, { exam_type: exam.exam_type, exam_type_label: exam.exam_type_label });
+    if (typeChange) {
+      update.exam_type = typeChange.exam_type;
+      update.exam_type_label = typeChange.exam_type_label;
+    }
     if (data.examiner_id) {
       await assertExaminer(data.examiner_id, actor);
       update.examiner_id = data.examiner_id;
@@ -195,6 +275,12 @@ export interface SiteBody {
   gingival_margin?: number | null;
   bleeding?: boolean | null;
   suppuration?: boolean | null;
+  plaque?: boolean | null;
+  plaque_index?: number | null;
+  gingival_index?: number | null;
+  /** v1.16 P13 — Mombelli's indices; refused (422) on a reading that is not an implant. */
+  mpi?: number | null;
+  mbi?: number | null;
 }
 
 export interface ToothBody {
@@ -204,7 +290,26 @@ export interface ToothBody {
   notes?: string | null;
   sites?: Partial<Record<SiteCode, SiteBody | null>> | null;
   expected_updated_at?: string | null;
+  // v1.16 P12 recession set.
+  phenotype?: GingivalPhenotype | null;
+  ktw_b?: number | null;
+  ktw_l?: number | null;
+  miller_b?: number | null;
+  miller_l?: number | null;
+  cej_visible_b?: boolean | null;
+  cej_visible_l?: boolean | null;
+  step_b?: boolean | null;
+  step_l?: boolean | null;
+  /** v1.16 P13 — refused (422) on a reading that is not an implant. */
+  implant_status?: ImplantPerioStatus | null;
 }
+
+/** P13 — mPI/mBI/implant status take a value only on an implant reading; `null` always clears them. */
+const implantOnly = (field: string, value: unknown, isImplant: boolean): void => {
+  if (value != null && !isImplant) {
+    throw new AppError(422, 'errors.perio_implant_only', [{ field, key: 'errors.perio_implant_only' }]);
+  }
+};
 
 type Changes = Record<string, { before: unknown; after: unknown }>;
 
@@ -234,6 +339,9 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
       if (before !== after) changes[key] = { before, after };
     };
 
+    // P13: the implant-only fields refuse a value on a reading that is not an implant (null always clears them).
+    implantOnly('implant_status', body.implant_status, current.implant);
+
     const update: repo.ReadingUpdate = {};
     if (body.skipped !== undefined) {
       update.skipped = body.skipped;
@@ -254,11 +362,24 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
       update[column] = grade;
       track(`furcation.${entrance}`, current[column], grade);
     }
+    // P12 — the recession set.
+    for (const field of ['phenotype', 'ktw_b', 'ktw_l', 'miller_b', 'miller_l', 'cej_visible_b', 'cej_visible_l', 'step_b', 'step_l'] as const) {
+      const value = body[field];
+      if (value === undefined) continue;
+      update[field] = value as never;
+      track(field, current[field], value);
+    }
+    if (body.implant_status !== undefined) {
+      update.implant_status = body.implant_status;
+      track('implant_status', current.implant_status, body.implant_status);
+    }
 
     const sites: repo.SiteUpsert[] = [];
     for (const code of SITE_CODES) {
       const given = body.sites?.[code];
       if (!given) continue;
+      implantOnly(`sites.${code}.mpi`, given.mpi, current.implant);
+      implantOnly(`sites.${code}.mbi`, given.mbi, current.implant);
       const existing = current.sites.find((s) => s.site === code);
       const next: repo.SiteUpsert = {
         site: code,
@@ -266,8 +387,15 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
         gingival_margin: 'gingival_margin' in given ? (given.gingival_margin ?? null) : (existing?.gingival_margin ?? null),
         bleeding: 'bleeding' in given ? Boolean(given.bleeding) : (existing?.bleeding ?? false),
         suppuration: 'suppuration' in given ? Boolean(given.suppuration) : (existing?.suppuration ?? false),
+        plaque: 'plaque' in given ? (given.plaque ?? null) : (existing?.plaque ?? null),
+        plaque_index: 'plaque_index' in given ? (given.plaque_index ?? null) : (existing?.plaque_index ?? null),
+        gingival_index: 'gingival_index' in given ? (given.gingival_index ?? null) : (existing?.gingival_index ?? null),
+        mpi: 'mpi' in given ? (given.mpi ?? null) : (existing?.mpi ?? null),
+        mbi: 'mbi' in given ? (given.mbi ?? null) : (existing?.mbi ?? null),
       };
-      for (const field of ['probing_depth', 'gingival_margin', 'bleeding', 'suppuration'] as const) {
+      for (const field of [
+        'probing_depth', 'gingival_margin', 'bleeding', 'suppuration', 'plaque', 'plaque_index', 'gingival_index', 'mpi', 'mbi',
+      ] as const) {
         if (field in given) {
           track(`sites.${code}.${field}`, existing ? existing[field] : field === 'bleeding' || field === 'suppuration' ? false : null, next[field]);
         }
@@ -278,6 +406,12 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
     const overwritten =
       !!body.expected_updated_at && new Date(body.expected_updated_at).getTime() !== current.updated_at.getTime();
     const reading = await repo.saveReading(tx, current.id, update, sites);
+
+    // P10 — the index sets held anywhere in the exam, recomputed after every tooth save.
+    const teethAfter = exam.teeth.map((t) => (t.tooth_number === toothNumber ? reading : t));
+    const indices = indexSets(inputsOf(teethAfter));
+    await repo.updateHeader(tx, examId, { indices });
+
     return { reading, changes, overwritten };
   });
 

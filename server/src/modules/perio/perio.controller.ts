@@ -10,7 +10,11 @@ export const actorOf = (req: Request): service.Actor => {
   return { id, organization_id, branch_id };
 };
 
-const TOOTH_FIELDS = ['skipped', 'mobility', 'furcation', 'notes', 'sites', 'expected_updated_at'] as const;
+const TOOTH_FIELDS = [
+  'skipped', 'mobility', 'furcation', 'notes', 'sites', 'expected_updated_at',
+  'phenotype', 'ktw_b', 'ktw_l', 'miller_b', 'miller_l', 'cej_visible_b', 'cej_visible_l', 'step_b', 'step_l',
+  'implant_status',
+] as const;
 
 export const listForPatient = async (req: Request, res: Response) =>
   successResponse(res, await service.listExams(req.params.patientId as string, actorOf(req)));

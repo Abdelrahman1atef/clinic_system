@@ -13,7 +13,7 @@ export interface TimelineItem {
   /** ISO timestamp used for ordering (newest first). */
   date: string;
   title_key: string;
-  title_params?: Record<string, string | number>;
+  title_params?: Record<string, string | number | null>;
   status?: string | null;
   description?: string | null;
   /** Who acted, when known. */

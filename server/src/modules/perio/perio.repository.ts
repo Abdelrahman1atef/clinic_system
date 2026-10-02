@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, type $Enums } from '@prisma/client';
 import prisma from '../../config/db';
 import type { SiteCode } from '../../shared/perio';
 import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
@@ -48,7 +48,7 @@ export const listForPatient = (patient_id: string, organization_id: string) =>
 export const findCompletedForTimeline = (patient_id: string, organization_id: string, page: TimelinePage) =>
   prisma.perioExam.findMany({
     where: { patient_id, status: 'completed', ...scoped(organization_id), ...beforeTimestamp<Prisma.PerioExamWhereInput>('completed_at', 'perio_exam', page) },
-    select: { id: true, exam_date: true, completed_at: true, summary: true, examiner: { select: NAME_SELECT } },
+    select: { id: true, exam_date: true, completed_at: true, summary: true, exam_type: true, exam_type_label: true, examiner: { select: NAME_SELECT } },
     orderBy: [{ completed_at: 'desc' }, { id: 'desc' }],
     take: page.limit,
   });
@@ -92,6 +92,8 @@ export interface CreateExamInput {
   examiner_id: string;
   exam_date: Date;
   notes: string | null;
+  exam_type: $Enums.PerioExamType;
+  exam_type_label: string | null;
   readings: { tooth_number: number; skipped: boolean; implant: boolean }[];
 }
 
@@ -105,6 +107,8 @@ export const createWithReadings = (input: CreateExamInput) =>
       examiner_id: input.examiner_id,
       exam_date: input.exam_date,
       notes: input.notes,
+      exam_type: input.exam_type,
+      exam_type_label: input.exam_type_label,
       teeth: { create: input.readings },
     },
     include: EXAM_INCLUDE,
@@ -128,6 +132,16 @@ export interface ReadingUpdate {
   furcation_m?: number | null;
   furcation_d?: number | null;
   notes?: string | null;
+  implant_status?: $Enums.ImplantPerioStatus | null;
+  phenotype?: $Enums.GingivalPhenotype | null;
+  ktw_b?: number | null;
+  ktw_l?: number | null;
+  miller_b?: number | null;
+  miller_l?: number | null;
+  cej_visible_b?: boolean | null;
+  cej_visible_l?: boolean | null;
+  step_b?: boolean | null;
+  step_l?: boolean | null;
 }
 
 export interface SiteUpsert {
@@ -136,6 +150,11 @@ export interface SiteUpsert {
   gingival_margin: number | null;
   bleeding: boolean;
   suppuration: boolean;
+  plaque: boolean | null;
+  plaque_index: number | null;
+  gingival_index: number | null;
+  mpi: number | null;
+  mbi: number | null;
 }
 
 /** Research R4 step 4-5: the reading and its given sites, inside the caller's lock. */

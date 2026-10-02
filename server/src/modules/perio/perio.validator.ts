@@ -1,7 +1,10 @@
 import { body, param } from 'express-validator';
 import { msg, optionalString, uuidBody, uuidParam } from '../../shared/validation';
 import { SITE_CODES } from '../../shared/perio';
-import { DEPTH_RANGE, GRADE_RANGE, MARGIN_RANGE, MAX_EXAM_NOTES, MAX_TOOTH_NOTES } from './perio.constants';
+import {
+  DEPTH_RANGE, EXAM_TYPES, GRADE_RANGE, IMPLANT_STATUSES, INDEX03_RANGE, KTW_RANGE, MARGIN_RANGE, MAX_EXAM_NOTES,
+  MAX_EXAM_TYPE_LABEL, MAX_TOOTH_NOTES, MILLER_RANGE, PHENOTYPES,
+} from './perio.constants';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -24,12 +27,23 @@ const nullableBoolean = (field: string) =>
 
 export const validatePatientExams = [uuidParam('patientId')];
 
+/** v1.16 rule P14: the type itself only; whether a label is required/allowed is a service rule (422). */
+const examTypeRules = () => [
+  body('exam_type').optional().isIn(EXAM_TYPES).withMessage(msg('validation.invalid_value', 'exam_type')),
+  body('exam_type_label')
+    .optional({ values: 'null' })
+    .trim()
+    .isLength({ max: MAX_EXAM_TYPE_LABEL })
+    .withMessage(msg('validation.max_length', 'exam_type_label', { max: MAX_EXAM_TYPE_LABEL })),
+];
+
 export const validateStartExam = [
   uuidParam('patientId'),
   examDate(),
   uuidBody('examiner_id', true),
   uuidBody('encounter_id', true),
   optionalString('notes', MAX_EXAM_NOTES),
+  ...examTypeRules(),
 ];
 
 export const validateExamId = [uuidParam('id')];
@@ -40,6 +54,7 @@ export const validateUpdateExam = [
   uuidBody('examiner_id', true),
   uuidBody('encounter_id', true),
   optionalString('notes', MAX_EXAM_NOTES),
+  ...examTypeRules(),
 ];
 
 const siteRules = SITE_CODES.flatMap((code) => [
@@ -48,6 +63,12 @@ const siteRules = SITE_CODES.flatMap((code) => [
   nullableInt(`sites.${code}.gingival_margin`, MARGIN_RANGE),
   nullableBoolean(`sites.${code}.bleeding`),
   nullableBoolean(`sites.${code}.suppuration`),
+  // v1.16 P10: O'Leary plaque + Silness-Loe PI / Loe-Silness GI / Mombelli mPI / mBI (implant-only, checked by the service).
+  nullableBoolean(`sites.${code}.plaque`),
+  nullableInt(`sites.${code}.plaque_index`, INDEX03_RANGE),
+  nullableInt(`sites.${code}.gingival_index`, INDEX03_RANGE),
+  nullableInt(`sites.${code}.mpi`, INDEX03_RANGE),
+  nullableInt(`sites.${code}.mbi`, INDEX03_RANGE),
 ]);
 
 export const validateSaveTooth = [
@@ -59,6 +80,17 @@ export const validateSaveTooth = [
   body('furcation').optional({ values: 'null' }).isObject().withMessage(msg('validation.invalid_value', 'furcation')),
   ...(['b', 'l', 'm', 'd'] as const).map((entrance) => nullableInt(`furcation.${entrance}`, GRADE_RANGE)),
   body('notes').optional({ values: 'null' }).trim().isLength({ max: MAX_TOOTH_NOTES }).withMessage(msg('validation.max_length', 'notes', { max: MAX_TOOTH_NOTES })),
+  // v1.16 P12 recession set — the implant-only P13 check (implant_status) is a service rule (422).
+  body('phenotype').optional({ values: 'null' }).isIn(PHENOTYPES).withMessage(msg('validation.invalid_value', 'phenotype')),
+  nullableInt('ktw_b', KTW_RANGE),
+  nullableInt('ktw_l', KTW_RANGE),
+  nullableInt('miller_b', MILLER_RANGE),
+  nullableInt('miller_l', MILLER_RANGE),
+  nullableBoolean('cej_visible_b'),
+  nullableBoolean('cej_visible_l'),
+  nullableBoolean('step_b'),
+  nullableBoolean('step_l'),
+  body('implant_status').optional({ values: 'null' }).isIn(IMPLANT_STATUSES).withMessage(msg('validation.invalid_value', 'implant_status')),
   body('sites').optional({ values: 'null' }).isObject().withMessage(msg('validation.invalid_value', 'sites')),
   body('sites')
     .optional({ values: 'null' })

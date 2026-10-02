@@ -602,7 +602,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T093 [P] [US9] `server/tests/perio-depth/indices.test.ts`: tooth save accepts new fields with ranges,
+- [X] T093 [P] [US9] `server/tests/perio-depth/indices.test.ts`: tooth save accepts new fields with ranges,
   implant-only fields refused on natural teeth, `indices` recomputed, summary P11 on completion, exam type + label
   rules, plaque 30/120 → 25 %, Cairo per side.
 - [ ] T094 [P] [US9] `client/src/test/components/perio/PerioEntryGrid.indices.test.tsx`: *Indices* popover rows,
@@ -611,7 +611,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Implementation
 
-- [ ] T095 [US9] `perio.validator.ts:53-68` + `perio.service.ts saveTooth` (`:258-276`) + `PUT /perio-exams/:id`
+- [X] T095 [US9] `perio.validator.ts:53-68` + `perio.service.ts saveTooth` (`:258-276`) + `PUT /perio-exams/:id`
   header fields + list/detail serialisation [R18].
 - [ ] T096 [US9] Grid rows, *Indices* `Popover` (preference `perio_indices`), recession rows, note and implant status
   cells; summary card figures; exam type `Select` + label; locale `perio.indices.*`, `perio.recession.*`.
