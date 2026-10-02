@@ -241,7 +241,8 @@ describe('<Encounter>', () => {
     expect(kind()).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/^Tooth number/), { target: { value: '14' } });
     expect(kind()!.value).toBe('filling');
-    expect(within(kind()!).getAllByRole('option')).toHaveLength(13);
+    // 021 US6: the 24 kinds of MVP v1.16 (no chart here, so no tooth state narrows them).
+    expect(within(kind()!).getAllByRole('option')).toHaveLength(24);
 
     await user.selectOptions(serviceSelect, 's2');
     expect(kind()!.value).toBe('crown');

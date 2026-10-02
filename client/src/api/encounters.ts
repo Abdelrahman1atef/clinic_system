@@ -1,5 +1,5 @@
 import api from './client';
-import type { DentalProcedureKind, ToothConditionType, ToothStatus } from './dental';
+import type { DentalMaterial, DentalProcedureKind, ToothConditionType, ToothStatus } from './dental';
 import type { VisitCategory } from './appointments';
 
 export type EncounterStatus = 'in_progress' | 'completed' | 'cancelled';
@@ -76,7 +76,20 @@ export interface Procedure {
   planned_procedure_id: string | null;
   notes: string | null;
   performed_at: string;
-  dental: { tooth_procedure_id: string; kind: DentalProcedureKind; material: string | null; shade: string | null; notes: string | null } | null;
+  dental: {
+    tooth_procedure_id: string;
+    kind: DentalProcedureKind;
+    /** Free text: rows recorded before 021, and kind `other`. */
+    material: string | null;
+    /** 021 US6 (MVP v1.16 §10 rule 15) — absent on answers from before 021. */
+    material_code?: DentalMaterial | null;
+    parapulpal_pin?: boolean;
+    covered_teeth?: number[];
+    shade: string | null;
+    notes: string | null;
+  } | null;
+  /** 021 US6 (§10 rule 19): translation keys of contradictions the save went through with. */
+  warnings?: string[];
 }
 
 export interface EncounterListItem {
@@ -192,7 +205,17 @@ export interface ProcedureInput {
   notes?: string;
   status?: ProcedureStatus;
   provider_id?: string;
-  dental?: { kind?: DentalProcedureKind; material?: string; shade?: string; notes?: string; resolves_condition_ids?: string[] };
+  dental?: {
+    kind?: DentalProcedureKind;
+    material?: string;
+    /** 021 US6: allowed per kind (components/dental/rules.ts `materialsFor`). */
+    material_code?: DentalMaterial | null;
+    parapulpal_pin?: boolean;
+    covered_teeth?: number[];
+    shade?: string;
+    notes?: string;
+    resolves_condition_ids?: string[];
+  };
 }
 
 const clean = (q: Record<string, unknown>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '' && v !== null));
