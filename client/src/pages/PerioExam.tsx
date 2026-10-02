@@ -13,6 +13,7 @@ import { PerioOcclusalOverview } from '../components/perio/PerioOcclusalOverview
 import { PerioGraph } from '../components/perio/PerioGraph';
 import { summarize } from '../components/perio/metrics';
 import { PerioSummary } from '../components/perio/PerioSummary';
+import { PerioAssessmentCard } from '../components/perio/PerioAssessmentCard';
 import { ToothHistoryDrawer } from '../components/patients/ToothHistoryDrawer';
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { useStripPatient } from '../components/patients/stripPatient';
@@ -346,6 +347,8 @@ export default function PerioExam() {
       </Card>
 
       <PerioSummary summary={exam.summary} />
+
+      {exam.status === 'completed' && <PerioAssessmentCard examId={exam.id} patientId={exam.patient_id} />}
 
       <Modal
         open={confirm !== null}

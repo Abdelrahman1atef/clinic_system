@@ -190,5 +190,75 @@ export const copyLayers = async (id: string, layers: CopyLayer[], sourceExamId?:
 export const undoCopy = async (id: string, layers: CopyLayer[]): Promise<PerioExamDetail> =>
   (await api.delete<PerioExamDetail>(`/perio-exams/${id}/copy`, { params: { layers: layers.join(',') } })).data;
 
+// ---- assessment (021 US11, FR-071-078, research R22) ----------------------------------------------------
+
+export type PerioAssessmentStatus = 'suggested' | 'confirmed';
+export type PerioDiagnosisValue = 'health' | 'gingivitis' | 'periodontitis';
+export type PerioStageValue = 'stage_1' | 'stage_2' | 'stage_3' | 'stage_4';
+export type PerioExtentValue = 'localized' | 'generalized' | 'molar_incisor';
+export type PerioGradeValue = 'grade_a' | 'grade_b' | 'grade_c';
+export type SmokingStatus = 'none' | 'under_10' | 'ten_or_more';
+export type DiabetesStatus = 'none' | 'hba1c_under_7' | 'hba1c_7_or_more';
+export const RECALL_INTERVALS = [3, 4, 6, 9, 12] as const;
+export type RecallInterval = (typeof RECALL_INTERVALS)[number];
+
+export interface PerioAssessmentReason {
+  field: string;
+  rule: string;
+  values?: Record<string, number | string | null>;
+}
+
+export interface PerioAssessmentSuggested {
+  diagnosis: PerioDiagnosisValue | null;
+  stage: PerioStageValue | null;
+  extent: PerioExtentValue | null;
+  grade: PerioGradeValue | null;
+  recall_interval_months: RecallInterval;
+  reasons: PerioAssessmentReason[];
+  missing: string[];
+}
+
+export interface PerioAssessment {
+  status: PerioAssessmentStatus;
+  suggested: PerioAssessmentSuggested;
+  diagnosis: PerioDiagnosisValue | null;
+  stage: PerioStageValue | null;
+  extent: PerioExtentValue | null;
+  grade: PerioGradeValue | null;
+  override_reasons: Record<string, string> | null;
+  smoking: SmokingStatus | null;
+  diabetes: DiabetesStatus | null;
+  hba1c: number | null;
+  hba1c_date: string | null;
+  teeth_lost_perio: number | null;
+  bone_loss_pct: number | null;
+  recall_interval_months: RecallInterval | null;
+  next_recall_date: string | null;
+  confirmed_at: string | null;
+  confirmed_by: string | null;
+}
+
+export interface PerioAssessmentInput {
+  smoking?: SmokingStatus | null;
+  diabetes?: DiabetesStatus | null;
+  hba1c?: number | null;
+  hba1c_date?: string | null;
+  teeth_lost_perio?: number | null;
+  bone_loss_pct?: number | null;
+  diagnosis?: PerioDiagnosisValue | null;
+  stage?: PerioStageValue | null;
+  extent?: PerioExtentValue | null;
+  grade?: PerioGradeValue | null;
+  override_reasons?: Record<string, string> | null;
+  recall_interval_months?: RecallInterval | null;
+  confirm?: boolean;
+}
+
+export const getAssessment = async (examId: string): Promise<PerioAssessment> =>
+  (await api.get<PerioAssessment>(`/perio-exams/${examId}/assessment`)).data;
+
+export const updateAssessment = async (examId: string, input: PerioAssessmentInput): Promise<PerioAssessment> =>
+  (await api.put<PerioAssessment>(`/perio-exams/${examId}/assessment`, input)).data;
+
 /** The tooth inputs `summarize` / `compareExams` read (an exam detail's teeth already have that shape). */
 export const toInputs = (teeth: readonly PerioTooth[]) => teeth;

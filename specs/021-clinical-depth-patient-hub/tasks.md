@@ -659,31 +659,31 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T106 [P] [US11] `server/tests/perio-depth/assessment-rules.test.ts` with
+- [X] T106 [P] [US11] `server/tests/perio-depth/assessment-rules.test.ts` with
   `server/tests/fixtures/perio-assessment-reference.json`: health / gingivitis (BOP 10 %, PD ≤ 3), periodontitis case
   definition, stages I–IV incl. complexity (PD ≥ 6, furcation ≥ 2 → III; mobility ≥ 2 or < 20 teeth → IV), extent
   (< 30 %, molar-incisor), grade (start B; ratio < 0.25 A, > 1.0 C; smoking and HbA1c modifiers; missing bone loss
   → B + reason), recall table rows 3/4/6/9/12 and the one-step shortening (smoker, diabetes, furcation ≥ 2, BOP > 23 %
   / > 16 % smoker), never under 3.
-- [ ] T107 [P] [US11] `server/tests/perio-depth/assessment-api.test.ts`: created suggested on completion (same
+- [X] T107 [P] [US11] `server/tests/perio-depth/assessment-api.test.ts`: created suggested on completion (same
   transaction); `PUT` recomputes on risk changes; confirm needs completeness; override needs reason
   (`perio.override_reason_required`); reopen → suggested keeping confirmed values; `next_recall_date`; 409 on drafts;
   audit.
-- [ ] T108 [P] [US11] `client/src/test/components/perio/PerioAssessmentCard.test.tsx`: risk fields, reasons popovers,
+- [X] T108 [P] [US11] `client/src/test/components/perio/PerioAssessmentCard.test.tsx`: risk fields, reasons popovers,
   override reason, recall choice, *Add to findings* (catalogue code lookup K05.3xx / K05.10), stability report action.
 
 ### Implementation
 
-- [ ] T109 [US11] `shared/perio-anatomy.ts` (root length and root surface area per tooth type, sources in comments)
+- [X] T109 [US11] `shared/perio-anatomy.ts` (root length and root surface area per tooth type, sources in comments)
   and `shared/perio-assessment.ts` (`assess`, `suggestRecall`) [R22].
-- [ ] T110 [US11] Assessment repository/service in the perio module; creation in `completeExam` (`perio.service.ts:303`),
+- [X] T110 [US11] Assessment repository/service in the perio module; creation in `completeExam` (`perio.service.ts:303`),
   reset in `reopenExam` (`:313`); routes `GET`/`PUT /perio-exams/:id/assessment` (auth matrix/§20 replay); the perio
   summary source adds the assessment.
-- [ ] T111 [US11] Recall rows: register a `recall` source with 020's `registerFollowUpSource`
+- [X] T111 [US11] Recall rows: register a `recall` source with 020's `registerFollowUpSource`
   (`server/src/modules/follow-up/follow-up.sources.ts`; rows are `FollowUpRow` with `kind: 'recall'`) (confirmed assessments with
   `next_recall_date`, no later completed exam) [R2]; test in `server/tests/perio-depth/recall-follow-up.test.ts`;
   also register the `recall_due` alert source of US17 (R32) with its test.
-- [ ] T112 [US11] `PerioAssessmentCard.tsx`, *Add to findings* (visit picker), header perio chip shows stage/grade +
+- [X] T112 [US11] `PerioAssessmentCard.tsx`, *Add to findings* (visit picker), header perio chip shows stage/grade +
   recall; locale `perio.assessment.*`, `perio.recall.*`. (Stability report PDF is produced in US13 T127.)
 
 ---
