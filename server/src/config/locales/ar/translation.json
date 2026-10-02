@@ -355,6 +355,7 @@
     "examination_notes": "ملاحظات الفحص",
     "follow_up_date": "تاريخ المتابعة",
     "follow_up_window_days": "مدة المتابعة (بالأيام)",
+    "voice_dictation_enabled": "السماح بالإدخال الصوتي",
     "closed": "انتهاء العلاج",
     "rule_key": "الاقتراح",
     "quantity": "الكمية",

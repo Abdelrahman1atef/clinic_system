@@ -21,8 +21,12 @@ export interface AuthUser {
   last_name_ar?: string | null;
   phone?: string | null;
   specialty?: string | null;
-  /** 021 US17: the organisation's name for the top bar (absent on sessions stored before 021). */
-  organization?: { id: string; name: string; name_ar: string | null } | null;
+  /**
+   * 021 US17: the organisation's name for the top bar (absent on sessions stored before 021).
+   * US10 (FR-070): `voice_dictation_enabled` gates the perio dictation control; `undefined` on an older session
+   * reads as `false`.
+   */
+  organization?: { id: string; name: string; name_ar: string | null; voice_dictation_enabled?: boolean } | null;
   /** 021 US18 (MVP v1.16 §6 rule 13): where the user's photo is read, or `null` without one. */
   avatar_url?: string | null;
   employee_number?: string | null;

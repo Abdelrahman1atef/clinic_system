@@ -17,6 +17,8 @@ export interface Organization {
   logo_url?: string | null;
   /** 021 US20 (MVP v1.16 §5, §9 rule 23): the follow-up window in days, 1–365 (default 14). */
   follow_up_window_days?: number;
+  /** 021 US10 (FR-070, research R24): off by default; gates voice dictation for every user in the organisation. */
+  voice_dictation_enabled?: boolean;
 }
 
 /** FR-122: the follow-up window's limits (the server and the database check them too). */
@@ -30,7 +32,9 @@ export const get = async (id: string): Promise<Organization> => (await api.get<O
 
 export const update = async (
   id: string,
-  input: Partial<Pick<Organization, 'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days'>>
+  input: Partial<
+    Pick<Organization, 'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days' | 'voice_dictation_enabled'>
+  >
 ): Promise<Organization> => (await api.put<Organization>(`/organizations/${id}`, input)).data;
 
 /** Organization Write (the Owner): replaces the logo. */

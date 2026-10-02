@@ -27,6 +27,8 @@ const OPTIONAL_FIELDS = [
     .isInt(FOLLOW_UP_WINDOW_DAYS)
     .withMessage(msg('validation.out_of_range', 'follow_up_window_days', FOLLOW_UP_WINDOW_DAYS))
     .toInt(),
+  // 021 (MVP v1.16, FR-070): off by default; turning it off hides voice dictation for every user.
+  body('voice_dictation_enabled').optional().isBoolean().withMessage(msg('validation.invalid_value', 'voice_dictation_enabled')).toBoolean(),
 ];
 
 export const validateCreateOrganization = [requiredString('name', 255), ...OPTIONAL_FIELDS];

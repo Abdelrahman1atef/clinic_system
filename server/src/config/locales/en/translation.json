@@ -355,6 +355,7 @@
     "examination_notes": "Examination notes",
     "follow_up_date": "Follow-up date",
     "follow_up_window_days": "Follow-up window (days)",
+    "voice_dictation_enabled": "Allow voice dictation",
     "closed": "Treatment finished",
     "rule_key": "Suggestion",
     "quantity": "Quantity",

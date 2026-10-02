@@ -133,7 +133,9 @@
     "logo_too_large": "The logo is larger than 2 MB",
     "follow_up_window_days": "Follow-up window (days)",
     "follow_up_window_hint": "A visit is a follow-up when the patient saw the same doctor for a new consultation within this many days (1–365). Visits already started keep their category.",
-    "follow_up_window_invalid": "Enter a whole number of days from 1 to 365"
+    "follow_up_window_invalid": "Enter a whole number of days from 1 to 365",
+    "voice_dictation_enabled": "Allow voice dictation",
+    "voice_dictation_hint": "Lets any user turn on voice dictation for the periodontal chart. Some browsers send audio to the browser vendor to recognise speech. Off by default; turning it off hides dictation for everyone."
   },
   "login": {
     "title": "Sign in to your clinic",

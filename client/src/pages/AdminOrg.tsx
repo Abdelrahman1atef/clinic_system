@@ -7,7 +7,7 @@ import { ApiError, isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { usePermissions } from '../hooks/usePermissions';
 import { invalidateOrgLogo, useOrgLogo } from '../layout/logoStore';
-import { Alert, Button, Card, FileTrigger, Input, PageHeader, Skeleton } from '../components/ui';
+import { Alert, Button, Card, FileTrigger, Input, PageHeader, Skeleton, Toggle } from '../components/ui';
 
 /** MVP v1.16 §5: the follow-up window of an organisation that never set one. */
 const DEFAULT_WINDOW_DAYS = 14;
@@ -121,6 +121,7 @@ export default function AdminOrg() {
         phone: org.phone ?? undefined,
         patient_number_prefix: org.patient_number_prefix ?? undefined,
         follow_up_window_days: days,
+        voice_dictation_enabled: org.voice_dictation_enabled ?? false,
       });
       loaded(updated);
       setSuccess(t('organization.saved'));
@@ -185,6 +186,21 @@ export default function AdminOrg() {
                 setSuccess(null);
               }}
             />
+            <div className="flex items-center justify-between gap-ds-4 rounded-md border border-border bg-surface-subtle p-ds-4">
+              <div>
+                <p className="text-md font-medium text-text">{t('organization.voice_dictation_enabled')}</p>
+                <p className="text-sm text-text-secondary">{t('organization.voice_dictation_hint')}</p>
+              </div>
+              <Toggle
+                name="voice_dictation_enabled"
+                aria-label={t('organization.voice_dictation_enabled')}
+                checked={!!org.voice_dictation_enabled}
+                onChange={(next) => {
+                  setOrg((prev) => (prev ? { ...prev, voice_dictation_enabled: next } : prev));
+                  setSuccess(null);
+                }}
+              />
+            </div>
             <div className="flex justify-end border-t border-border pt-ds-5">
               <Button type="submit" isLoading={saving}>
                 {t('common.save')}
