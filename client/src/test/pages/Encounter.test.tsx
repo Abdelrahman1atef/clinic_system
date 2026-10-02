@@ -1174,7 +1174,7 @@ describe('<Encounter>', () => {
       renderEncounter();
       await screen.findByText('Visit ENC-00001');
       expect(await step('complaint').findByText('No intake recorded')).toBeInTheDocument();
-      expect(intakeRow()).toHaveTextContent('Not recorded');
+      expect(intakeRow()).toHaveTextContent('None');
       const ticksBefore = ticks();
       const warningsBefore = warnings();
       expect(warningsBefore.join('|')).not.toMatch(/intake/i);

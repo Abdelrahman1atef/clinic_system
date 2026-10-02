@@ -932,7 +932,6 @@
     "summary": {
       "title": "Visit summary",
       "go_to": "Go to step",
-      "not_recorded": "Not recorded",
       "conditions_added": "Conditions added",
       "visit_total": "Visit total",
       "plans": "Treatment plans",
@@ -2257,7 +2256,6 @@
     "record": "Record intake",
     "edit": "Edit intake",
     "none": "No intake recorded",
-    "not_recorded": "Not recorded",
     "empty": "Enter at least one value or a note",
     "saved": "Intake saved",
     "patient_file": "Patient file (allergies, chronic conditions, medications)",

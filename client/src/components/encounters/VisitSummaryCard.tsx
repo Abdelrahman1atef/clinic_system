@@ -49,8 +49,8 @@ export function VisitSummaryCard({
   const { t, i18n } = useTranslation();
   const [labelMode] = useToothLabelMode();
   const warnings = summaryWarnings({ encounter, findings, notesDirty, followUp, upcomingAppointments });
-  const notRecorded = <span className="text-text-secondary">{t('encounter.summary.not_recorded')}</span>;
-  // 021 FR-028: optional rows say *None* — never a warning.
+  // 021 FR-028 (ui §5, MVP §9 rule 16): an empty row says *None* — every row alike since smoke walk 1 (the 018 rows said
+  // "Not recorded", the 020 intake row too). The warnings above say what is missing.
   const none = <span className="text-text-secondary">{t('encounter.summary.none')}</span>;
   const examDate = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB');
   // 020: the recorded values in one line; an intake with only a note shows the note.
@@ -105,12 +105,12 @@ export function VisitSummaryCard({
               {encounter.chief_complaint && <p>{encounter.chief_complaint}</p>}
               {encounter.clinical_notes && <p className="text-text-secondary">{encounter.clinical_notes}</p>}
             </>
-          ) : notRecorded)}
+          ) : none)}
 
           {/* 020 (FR-011): the intake is optional — a row, never a warning. */}
-          {row('complaint', t('intake.title'), intakeText || <span className="text-text-secondary">{t('intake.not_recorded')}</span>)}
+          {row('complaint', t('intake.title'), intakeText || none)}
 
-          {row('findings', t('encounter.steps.findings'), findings.length === 0 ? notRecorded : (
+          {row('findings', t('encounter.steps.findings'), findings.length === 0 ? none : (
             <ul className="space-y-ds-1">
               {KINDS.filter((k) => findings.some((f) => f.kind === k)).map((k) => (
                 <li key={k}>
@@ -121,11 +121,11 @@ export function VisitSummaryCard({
             </ul>
           ))}
 
-          {row('chart', t('encounter.summary.conditions_added'), added.length === 0 ? notRecorded : (
+          {row('chart', t('encounter.summary.conditions_added'), added.length === 0 ? none : (
             <ul className="space-y-ds-1">{added.map((c) => <li key={c.id}>{c.text}</li>)}</ul>
           ))}
 
-          {row('procedures', t('encounter.procedures'), active.length === 0 ? notRecorded : (
+          {row('procedures', t('encounter.procedures'), active.length === 0 ? none : (
             <>
               <ul className="space-y-ds-1">
                 {active.map((p) => (
@@ -140,7 +140,7 @@ export function VisitSummaryCard({
             </>
           ))}
 
-          {row('plan', t('encounter.summary.plans'), visitPlans.length === 0 ? notRecorded : (
+          {row('plan', t('encounter.summary.plans'), visitPlans.length === 0 ? none : (
             <ul className="space-y-ds-1">{visitPlans.map((p) => <li key={p.id}>{p.plan_number} · {p.title}</li>)}</ul>
           ))}
 
