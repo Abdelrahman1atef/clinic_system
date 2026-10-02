@@ -11,7 +11,7 @@ export interface AuditedResource {
   model:
     | 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday' | 'appointment'
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
-    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam';
+    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -91,6 +91,8 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'perio-exams', entityType: 'perio_exam', model: 'perioExam', sensitiveRead: true, softDelete: true },
   // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
   { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
+  // 021 US19 (FR-099): add = create, edit / (de)activate = update with a before-snapshot; never deleted.
+  { route: 'insurance-companies', entityType: 'insurance_company', model: 'insuranceCompany', sensitiveRead: false },
 ];
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);

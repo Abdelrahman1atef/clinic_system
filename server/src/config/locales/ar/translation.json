@@ -222,7 +222,9 @@
     "perio_exam_reopened": "أُعيد فتح فحص اللثة",
     "perio_exam_deleted": "تم حذف فحص اللثة",
     "perio_tooth_saved": "تم حفظ السن",
-    "intake_saved": "تم حفظ القياسات الأولية"
+    "intake_saved": "تم حفظ القياسات الأولية",
+    "insurance_company_added": "تمت إضافة شركة التأمين",
+    "insurance_company_updated": "تم تحديث شركة التأمين"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -389,7 +391,8 @@
     "toothNumber": "رقم السن",
     "kinds": "الأنواع",
     "rebooked_from": "إعادة الحجز من",
-    "appointment_type": "نوع الموعد"
+    "appointment_type": "نوع الموعد",
+    "is_active": "نشط"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -425,5 +428,9 @@
     "logo_missing": "لا يوجد شعار للمؤسسة"
   },
   "perio": {},
-  "user": {}
+  "user": {},
+  "insurance_company": {
+    "name_taken": "توجد شركة تأمين بهذا الاسم",
+    "not_found": "شركة التأمين غير موجودة"
+  }
 }

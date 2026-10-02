@@ -222,7 +222,9 @@
     "perio_exam_reopened": "Periodontal exam reopened",
     "perio_exam_deleted": "Periodontal exam deleted",
     "perio_tooth_saved": "Tooth saved",
-    "intake_saved": "Intake saved"
+    "intake_saved": "Intake saved",
+    "insurance_company_added": "Insurance company added",
+    "insurance_company_updated": "Insurance company updated"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -389,7 +391,8 @@
     "toothNumber": "Tooth number",
     "kinds": "Kinds",
     "rebooked_from": "Rebooked from",
-    "appointment_type": "Appointment type"
+    "appointment_type": "Appointment type",
+    "is_active": "Active"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -425,5 +428,9 @@
     "logo_missing": "The organization has no logo"
   },
   "perio": {},
-  "user": {}
+  "user": {},
+  "insurance_company": {
+    "name_taken": "An insurance company with this name already exists",
+    "not_found": "Insurance company not found"
+  }
 }
