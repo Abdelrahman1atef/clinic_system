@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Search, UserPlus } from 'lucide-react';
 import * as patientsApi from '../../api/patients';
 import { Badge, Button, Input } from '../ui';
+import { joinName, namePair } from '../../utils/names';
 
 export interface PatientPickerProps {
   value: patientsApi.Patient | null;
@@ -17,8 +18,9 @@ export interface PatientPickerProps {
   onCreateNew?: (query: string) => void;
 }
 
-const patientDisplayName = (p: Pick<patientsApi.Patient, 'first_name' | 'last_name'> & { first_name_ar?: string | null; last_name_ar?: string | null }, lng?: string) =>
-  lng === 'ar' && p.first_name_ar ? `${p.first_name_ar} ${p.last_name_ar ?? ''}`.trim() : `${p.first_name} ${p.last_name}`;
+// 021 smoke walk 1: the name in the reader's language (the Arabic name in Arabic, English without one).
+const patientDisplayName = (p: Pick<patientsApi.Patient, 'first_name' | 'last_name'> & { first_name_ar?: string | null; last_name_ar?: string | null }, language: string) =>
+  namePair(joinName([p.first_name, p.last_name]), joinName([p.first_name_ar, p.last_name_ar]), language).primary;
 
 /**
  * Search → pick → selected chip with *Change* (013 research R10). One component for the booking dialog, the
@@ -26,7 +28,7 @@ const patientDisplayName = (p: Pick<patientsApi.Patient, 'first_name' | 'last_na
  * searches; it never submits a surrounding form.
  */
 export default function PatientPicker({ value, onChange, label, onError, showNoShow = false, onCreateNew }: PatientPickerProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<patientsApi.Patient[]>([]);
   const [searched, setSearched] = useState(false);
@@ -53,7 +55,7 @@ export default function PatientPicker({ value, onChange, label, onError, showNoS
       {label && <h3 className="text-md font-semibold text-text">{label}</h3>}
       {value ? (
         <div className="flex flex-wrap items-center gap-ds-2 rounded-sm border border-border bg-bg px-ds-3 py-ds-2">
-          <span className="font-medium">{patientDisplayName(value)}</span>
+          <span className="font-medium">{patientDisplayName(value, i18n.language)}</span>
           <span className="text-sm text-text-secondary tabular-nums" dir="ltr">
             {value.patient_number} · {value.phone}
           </span>
@@ -95,7 +97,7 @@ export default function PatientPicker({ value, onChange, label, onError, showNoS
               {results.map((p) => (
                 <li key={p.id}>
                   <Button variant="ghost" className="w-full justify-between rounded-none px-ds-3 py-ds-2 font-normal" onClick={() => pick(p)} role="option" aria-selected={false}>
-                    <span>{patientDisplayName(p)}</span>
+                    <span>{patientDisplayName(p, i18n.language)}</span>
                     <span className="text-sm text-text-secondary tabular-nums" dir="ltr">{p.phone}</span>
                   </Button>
                 </li>

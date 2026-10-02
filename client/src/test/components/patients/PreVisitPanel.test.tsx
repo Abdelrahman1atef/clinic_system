@@ -228,6 +228,8 @@ describe('<PreVisitPanel>', () => {
     renderPanel({ card: { ...CARD, provider: { ...CARD.provider, photo_url: null } } });
     const patient = await waitFor(() => region('المريض'));
     expect(await within(patient).findByRole('img', { name: 'سارة علي' })).toHaveTextContent('سع');
+    // Smoke walk 1: the Arabic name first in Arabic, the English one under it.
+    expect(within(patient).getAllByText(/^(سارة علي|Sara Ali)$/).map((el) => el.textContent)).toEqual(['سارة علي', 'Sara Ali']);
     expect(valueOf(patient, 'الجنسية')).toHaveTextContent('الأردن');
     expect(imagesApi.fetchImage).not.toHaveBeenCalled();
     await switchLanguage('en');

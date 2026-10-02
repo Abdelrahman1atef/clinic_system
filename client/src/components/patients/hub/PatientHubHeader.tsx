@@ -7,6 +7,8 @@ import { ageParts, localToday } from '../../../utils/date';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { Alert, Badge, Button, Chip, FileTrigger, Popover, cn } from '../../ui';
 import { ImageAvatar } from '../../ImageAvatar';
+import { SecondName } from '../../SecondName';
+import { personNames } from '../../../utils/names';
 import { countryName } from '../../../utils/countries';
 import { STATUS_CHIP, expiryNote, fileTypeLabel } from '../coverage';
 
@@ -40,11 +42,6 @@ export interface PatientHubHeaderProps {
   /** 021 US19: the file-type chip opens the coverage dialog. */
   onOpenCoverage?: () => void;
 }
-
-const patientName = (p: Pick<patientsApi.Patient, 'first_name' | 'middle_name' | 'last_name'>) => [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(' ');
-
-const patientNameAr = (p: Pick<patientsApi.Patient, 'first_name_ar' | 'middle_name_ar' | 'last_name_ar'>) =>
-  [p.first_name_ar, p.middle_name_ar, p.last_name_ar].filter(Boolean).join(' ');
 
 /** A clinical alert as a chip that lists its items (or says what it means) when pressed (ui §2). */
 function AlertChip({ label, items, icon, detail }: { label: string; items: string[]; icon: ReactNode; detail?: string }) {
@@ -141,8 +138,8 @@ export function PatientHubHeader({ summary, actions, todays, error, onDismissErr
   const arabic = i18n.language.startsWith('ar');
   const locale = arabic ? 'ar-SA' : 'en-GB';
 
-  const name = patientName(patient);
-  const nameAr = patientNameAr(patient);
+  // Smoke walk 1: the reader's language first (the Arabic name in Arabic), the other one under it.
+  const names = personNames(patient, i18n.language);
   const age = patient.date_of_birth ? ageParts(patient.date_of_birth.slice(0, 10), localToday()) : null;
   const dob = patient.date_of_birth ? new Date(`${patient.date_of_birth.slice(0, 10)}T00:00:00`).toLocaleDateString(locale) : null;
   const fullAge = age
@@ -190,18 +187,14 @@ export function PatientHubHeader({ summary, actions, todays, error, onDismissErr
     <div className="space-y-ds-3 pb-ds-3">
       <div className="flex flex-wrap items-start gap-ds-4">
         {/* 021 US18 (FR-001): the patient's photo; the initials without one. */}
-        <ImageAvatar name={name} size="lg" src={patient.photo_url} />
+        <ImageAvatar name={names.primary} size="lg" src={patient.photo_url} />
         <div className="min-w-0 flex-1 space-y-ds-2">
           <div>
             <div className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1">
-              <h1 className="text-h2 text-text">{name}</h1>
+              <h1 className="text-h2 text-text">{names.primary}</h1>
               {patient.status !== 'active' && <Badge variant="danger">{t(`patients.status_${patient.status}`)}</Badge>}
             </div>
-            {nameAr && (
-              <p className="text-md text-text-secondary" dir="rtl" lang="ar">
-                {nameAr}
-              </p>
-            )}
+            <SecondName names={names} />
           </div>
           <p className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 text-sm text-text-secondary">
             {meta.map((item, i) => (

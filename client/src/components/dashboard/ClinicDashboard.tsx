@@ -6,6 +6,7 @@ import type { TodayCard } from '../../api/appointments';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
+import { personNames } from '../../utils/names';
 import { Button, PageHeader } from '../ui';
 import { useTodayBoard } from '../appointments/useTodayBoard';
 import { patientCardOf } from '../appointments/todayGroups';
@@ -34,7 +35,8 @@ export const ClinicDashboard = () => {
   // panel reads the day itself — smoke walk 1 D1 (FR-113).
   const [preview, setPreview] = useState<{ patientId: string; card?: TodayCard } | null>(null);
 
-  const name = [user?.first_name, user?.last_name].filter(Boolean).join(' ');
+  // Smoke walk 1: the Arabic name in the Arabic interface (English without one).
+  const name = user ? personNames(user, i18n.language).primary : '';
   const subtitle = new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   });

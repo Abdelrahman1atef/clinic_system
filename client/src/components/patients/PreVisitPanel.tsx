@@ -12,6 +12,7 @@ import { localToday } from '../../utils/date';
 import { Alert, Button, Modal, Skeleton, buttonClassName, useToast } from '../ui';
 import { startVisitFromAppointment } from '../encounters/startVisit';
 import { patientCardOf } from '../appointments/todayGroups';
+import { personNames } from '../../utils/names';
 import { CoverageDialog } from './CoverageDialog';
 import { PatientCard } from './PatientCard';
 import { VisitFileBox } from './VisitFileBox';
@@ -43,7 +44,7 @@ export function PreVisitPanel(props: PreVisitPanelProps) {
 }
 
 function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const toast = useToast();
   const { user } = useAuth();
@@ -166,7 +167,7 @@ function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitP
     </>
   );
 
-  const patientName = patient ? [patient.first_name, patient.last_name].filter(Boolean).join(' ') : '';
+  const patientName = patient ? personNames(patient, i18n.language).primary : '';
 
   return (
     <>

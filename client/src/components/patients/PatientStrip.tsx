@@ -8,6 +8,7 @@ import { summaryLine } from '../intake/intake';
 import { Badge, Button, cn, type BadgeVariant } from '../ui';
 import { hubPath, type HubTab } from './hub/hubTabs';
 import type { StripPatient } from './stripPatient';
+import { personNames } from '../../utils/names';
 
 export interface PatientStripProps {
   patient: StripPatient;
@@ -42,8 +43,9 @@ const Separator = () => <span aria-hidden="true" className="h-3 w-px bg-border" 
  * appointment. Reads what the page already loaded; it makes no request of its own.
  */
 export function PatientStrip({ patient, hubTab, intake, onRecordIntake, appointment, onOpenAppointment, notice, badges, className }: PatientStripProps) {
-  const { t } = useTranslation();
-  const name = `${patient.first_name} ${patient.last_name}`;
+  const { t, i18n } = useTranslation();
+  // Smoke walk 1: the name in the reader's language (the Arabic name in Arabic, English without one).
+  const name = personNames(patient, i18n.language).primary;
   const age = patient.date_of_birth ? ageParts(patient.date_of_birth.slice(0, 10), localToday()) : null;
 
   const alerts: StripAlert[] = [];

@@ -40,6 +40,9 @@ const serializePatient = (p: EncounterDetailRow['patient']) => ({
   patient_number: p.patient_number,
   first_name: p.first_name,
   last_name: p.last_name,
+  // 021 (smoke walk 1): the patient strip names the patient in Arabic in the Arabic interface.
+  first_name_ar: p.first_name_ar,
+  last_name_ar: p.last_name_ar,
   date_of_birth: p.date_of_birth,
   gender: p.gender,
   phone: p.phone,

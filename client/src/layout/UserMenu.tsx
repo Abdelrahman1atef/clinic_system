@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { Button, Modal, Popover } from '../components/ui';
 import { ImageAvatar } from '../components/ImageAvatar';
+import { namePair, personNames } from '../utils/names';
 import LanguageToggle from './LanguageToggle';
 import TimeFormatToggle from './TimeFormatToggle';
 import MyProfileDialog from './MyProfileDialog';
@@ -16,7 +17,7 @@ import MyProfileDialog from './MyProfileDialog';
  * where the bar has no room for them, it also holds the time-format and language switches.
  */
 export default function UserMenu() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, logout } = useAuth();
   const { roleLabel } = usePermissions();
   const navigate = useNavigate();
@@ -27,7 +28,9 @@ export default function UserMenu() {
   const [confirmAll, setConfirmAll] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
-  const fullName = [user?.first_name, user?.last_name].filter(Boolean).join(' ');
+  // Smoke walk 1: the Arabic name in the Arabic interface (English without one).
+  const fullName = user ? personNames(user, i18n.language).primary : '';
+  const shortName = user ? namePair(user.first_name, user.first_name_ar, i18n.language).primary : '';
   const role = roleLabel || (user?.is_provider ? t('common.provider') : t('common.staff'));
   const label = t('topbar.user_menu', { name: fullName || user?.email || '' });
 
@@ -58,7 +61,7 @@ export default function UserMenu() {
         onClick={() => setOpen((v) => !v)}
       >
         <ImageAvatar size="sm" name={fullName || user?.email} src={user?.avatar_url} />
-        <span className="hidden max-w-[140px] truncate text-md font-medium text-text lg:inline">{user?.first_name}</span>
+        <span className="hidden max-w-[140px] truncate text-md font-medium text-text lg:inline">{shortName}</span>
         <ChevronDown className="h-4 w-4" aria-hidden="true" />
       </Button>
 

@@ -29,6 +29,9 @@ export interface EncounterPatient {
   patient_number: string;
   first_name: string;
   last_name: string;
+  /** 021 smoke walk 1: the patient strip names the patient in Arabic in the Arabic interface. */
+  first_name_ar?: string | null;
+  last_name_ar?: string | null;
   date_of_birth: string | null;
   gender: string | null;
   phone: string;

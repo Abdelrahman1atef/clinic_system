@@ -5,8 +5,8 @@ import { ageParts, localToday } from '../../utils/date';
 import { countryName } from '../../utils/countries';
 import { Card, DetailRow } from '../ui';
 import { ImageAvatar } from '../ImageAvatar';
-
-const fullName = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' ');
+import { SecondName } from '../SecondName';
+import { personNames } from '../../utils/names';
 
 export interface PatientCardProps {
   patient: patientsApi.Patient;
@@ -22,8 +22,8 @@ export interface PatientCardProps {
 export function PatientCard({ patient, actions }: PatientCardProps) {
   const { t, i18n } = useTranslation();
   const arabic = i18n.language.startsWith('ar');
-  const name = fullName([patient.first_name, patient.middle_name, patient.last_name]);
-  const nameAr = fullName([patient.first_name_ar, patient.middle_name_ar, patient.last_name_ar]);
+  // Smoke walk 1: the reader's language first (the Arabic name in Arabic), the other one under it.
+  const names = personNames(patient, i18n.language);
   const birth = patient.date_of_birth?.slice(0, 10) ?? null;
   const age = birth ? ageParts(birth, localToday()) : null;
   const born = birth ? new Date(`${birth}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB') : null;
@@ -33,14 +33,10 @@ export function PatientCard({ patient, actions }: PatientCardProps) {
   return (
     <Card title={title} aria-label={title} className="min-w-0">
       <div className="mb-ds-4 flex items-center gap-ds-3">
-        <ImageAvatar size="lg" name={arabic && nameAr ? nameAr : name} src={patient.photo_url} />
+        <ImageAvatar size="lg" name={names.primary} src={patient.photo_url} />
         <div className="min-w-0">
-          <p className="truncate text-lg font-semibold text-text">{name}</p>
-          {nameAr && (
-            <p className="truncate text-md text-text-secondary" dir="rtl" lang="ar">
-              {nameAr}
-            </p>
-          )}
+          <p className="truncate text-lg font-semibold text-text">{names.primary}</p>
+          <SecondName names={names} className="truncate" />
         </div>
       </div>
       <dl className="grid gap-ds-3 sm:grid-cols-2">

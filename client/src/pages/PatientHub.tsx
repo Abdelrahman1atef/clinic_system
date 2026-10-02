@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFormatTime } from '../utils/time';
 import { localToday } from '../utils/date';
+import { personNames } from '../utils/names';
 import { startVisitFromAppointment } from '../components/encounters/startVisit';
 import { WalkInCheckInDialog } from '../components/appointments/WalkInCheckInDialog';
 import { AppointmentDialog } from '../components/appointments/AppointmentDialog';
@@ -339,7 +340,7 @@ export default function PatientHub() {
 
         <CoverageDialog
           open={coverageOpen}
-          patient={{ id: patient.id, name: [patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(' ') }}
+          patient={{ id: patient.id, name: personNames(patient, i18n.language).primary }}
           onClose={() => setCoverageOpen(false)}
           onSaved={() => void loadSummary()}
         />

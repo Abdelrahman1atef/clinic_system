@@ -9,6 +9,7 @@ import PatientForm, { type PatientFormExtras } from '../components/patients/Pati
 import { useSavePatientPhoto } from '../components/patients/useSavePatientPhoto';
 import { CoverageDialog } from '../components/patients/CoverageDialog';
 import { changedFields, toFormValues, type PatientFormValues } from '../components/patients/form-values';
+import { personNames } from '../utils/names';
 
 /**
  * Spec §7 patient update (013 B008-2): the registration form pre-filled with the stored values. Only the
@@ -17,7 +18,7 @@ import { changedFields, toFormValues, type PatientFormValues } from '../componen
 export default function EditPatient() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,7 +80,7 @@ export default function EditPatient() {
       {patient && (
         <CoverageDialog
           open={coverageOpen}
-          patient={{ id: patient.id, name: `${patient.first_name} ${patient.last_name}` }}
+          patient={{ id: patient.id, name: personNames(patient, i18n.language).primary }}
           onClose={() => setCoverageOpen(false)}
         />
       )}

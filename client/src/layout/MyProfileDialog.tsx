@@ -7,7 +7,9 @@ import * as usersApi from '../api/users';
 import { isApiError } from '../api/client';
 import { Alert, DetailRow, FileTrigger, Modal } from '../components/ui';
 import { ImageAvatar } from '../components/ImageAvatar';
+import { SecondName } from '../components/SecondName';
 import { IMAGE_TYPES, checkPhotoFile } from '../components/photo';
+import { personNames } from '../utils/names';
 
 /**
  * 021 US17 (contracts/ui.md §11): *My profile* from the user menu — who is signed in, as the session knows them.
@@ -15,7 +17,7 @@ import { IMAGE_TYPES, checkPhotoFile } from '../components/photo';
  * session keeps the new photo's address so the user menu shows it at once.
  */
 export default function MyProfileDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, updateUser } = useAuth();
   const { roleLabel } = usePermissions();
   const [uploading, setUploading] = useState(false);
@@ -40,8 +42,9 @@ export default function MyProfileDialog({ open, onClose }: { open: boolean; onCl
     }
   };
 
-  const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ');
-  const arabicName = user.first_name_ar && user.last_name_ar ? `${user.first_name_ar} ${user.last_name_ar}` : null;
+  // Smoke walk 1: the reader's language first (the Arabic name in Arabic), the other one under it.
+  const names = personNames(user, i18n.language);
+  const fullName = names.primary;
   const role = roleLabel || (user.is_provider ? t('common.provider') : t('common.staff'));
 
   return (
@@ -55,11 +58,7 @@ export default function MyProfileDialog({ open, onClose }: { open: boolean; onCl
         <ImageAvatar size="lg" name={fullName || user.email} src={user.avatar_url} />
         <div className="min-w-0">
           <p className="truncate text-lg font-semibold text-text">{fullName}</p>
-          {arabicName && (
-            <p className="truncate text-md text-text-secondary" dir="rtl" lang="ar">
-              {arabicName}
-            </p>
-          )}
+          <SecondName names={names} className="truncate" />
           <p className="truncate text-sm text-text-secondary">{role}</p>
         </div>
       </div>

@@ -162,6 +162,16 @@ describe('<ClinicDashboard>', () => {
       expect(within(mine).getByText('الرقم الوظيفي')).toBeInTheDocument();
       expect(within(mine).getByText('Chair 4')).toBeInTheDocument();
     });
+
+    // Smoke walk 1: the Arabic name first in the Arabic interface, wherever 021 names a person.
+    it('greets and names the user in Arabic when they have an Arabic name, the English name under it', async () => {
+      await switchLanguage('ar');
+      renderDashboard({ ...doctor, first_name_ar: 'دينا', last_name_ar: 'الطبيبة' } as typeof doctor);
+      expect(screen.getByRole('heading', { level: 1, name: /مرحباً بعودتك، دينا الطبيبة/ })).toBeInTheDocument();
+      const mine = await region('بطاقتي');
+      expect(within(mine).getAllByText(/^(دينا الطبيبة|Dina Doctor)$/).map((el) => el.textContent)).toEqual(['دينا الطبيبة', 'Dina Doctor']);
+      expect(within(mine).getByText('Dina Doctor')).toHaveAttribute('lang', 'en');
+    });
   });
 
   describe("Today's statistics (FR-105)", () => {

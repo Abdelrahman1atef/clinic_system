@@ -11,6 +11,8 @@ export interface StripPatient {
   patient_number: string;
   first_name: string;
   last_name: string;
+  first_name_ar?: string | null;
+  last_name_ar?: string | null;
   date_of_birth?: string | null;
   gender?: string | null;
   alerts: PatientAlerts;
@@ -23,6 +25,8 @@ export const stripPatientOf = (p: patientsApi.Patient): StripPatient => ({
   patient_number: p.patient_number,
   first_name: p.first_name,
   last_name: p.last_name,
+  first_name_ar: p.first_name_ar ?? null,
+  last_name_ar: p.last_name_ar ?? null,
   date_of_birth: p.date_of_birth ?? null,
   gender: p.gender ?? null,
   alerts: {

@@ -53,6 +53,19 @@ describe('encounters: create', () => {
     expect(reloaded.body.data.status).toBe('in_progress');
   });
 
+  // 021 smoke walk 1: the visit page's patient strip names the patient in Arabic in the Arabic interface.
+  it('names the visit\'s patient in both languages', async () => {
+    await prisma.patient.update({ where: { id: patientId }, data: { first_name_ar: 'سارة', last_name_ar: 'علي' } });
+    const appt = await book({ date: nextDate(1, 12), start_time: '09:00' });
+    await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id });
+    expect(created.status).toBe(201);
+    const res = await request(app).get(`/api/v1/encounters/${created.body.data.id}`).set(bearer(provider.token));
+    expect(res.status).toBe(200);
+    expect(res.body.data.patient).toMatchObject({ id: patientId, first_name_ar: 'سارة', last_name_ar: 'علي' });
+  });
+
   it('opens a visit from an already in_progress appointment', async () => {
     const appt = await book({ start_time: '10:30' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });

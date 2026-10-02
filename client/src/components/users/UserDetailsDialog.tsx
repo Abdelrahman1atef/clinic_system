@@ -6,6 +6,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { Alert, Button, Input, Modal, Select, useToast } from '../ui';
 import { PhotoPicker } from '../PhotoPicker';
 import { useBranchRooms } from './useBranchRooms';
+import { personNames } from '../../utils/names';
 
 export interface UserDetailsDialogProps {
   /** The user whose details are edited; `null` = closed. */
@@ -21,7 +22,7 @@ export interface UserDetailsDialogProps {
  * the changed fields are sent; the photo is uploaded after them.
  */
 export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [employeeNumber, setEmployeeNumber] = useState('');
@@ -42,7 +43,8 @@ export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogP
   }, [user?.id]);
 
   if (!user) return null;
-  const name = `${user.first_name} ${user.last_name}`;
+  // Smoke walk 1: the Arabic name in the Arabic interface (English without one).
+  const name = personNames(user, i18n.language).primary;
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
