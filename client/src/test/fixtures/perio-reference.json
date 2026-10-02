@@ -190,23 +190,33 @@
   ],
   "compare": {
     "changes": [
-      { "tooth_number": 3, "site": "mb", "pd_a": 4, "pd_b": 3, "delta_pd": -1, "cal_a": 5, "cal_b": 4, "delta_cal": -1, "flag": null },
-      { "tooth_number": 3, "site": "b", "pd_a": 3, "pd_b": 3, "delta_pd": 0, "cal_a": 3, "cal_b": 3, "delta_cal": 0, "flag": null },
-      { "tooth_number": 3, "site": "db", "pd_a": 5, "pd_b": 2, "delta_pd": -3, "cal_a": 6, "cal_b": 3, "delta_cal": -3, "flag": "better" },
-      { "tooth_number": 3, "site": "ml", "pd_a": 6, "pd_b": 6, "delta_pd": 0, "cal_a": 8, "cal_b": 8, "delta_cal": 0, "flag": null },
-      { "tooth_number": 3, "site": "l", "pd_a": 3, "pd_b": 5, "delta_pd": 2, "cal_a": null, "cal_b": null, "delta_cal": null, "flag": "worse" },
-      { "tooth_number": 3, "site": "dl", "pd_a": 4, "pd_b": 4, "delta_pd": 0, "cal_a": 5, "cal_b": 5, "delta_cal": 0, "flag": null },
-      { "tooth_number": 8, "site": "mb", "pd_a": 2, "pd_b": 2, "delta_pd": 0, "cal_a": 2, "cal_b": 2, "delta_cal": 0, "flag": null },
-      { "tooth_number": 8, "site": "b", "pd_a": 2, "pd_b": 4, "delta_pd": 2, "cal_a": 1, "cal_b": 3, "delta_cal": 2, "flag": "worse" },
-      { "tooth_number": 8, "site": "db", "pd_a": 3, "pd_b": 3, "delta_pd": 0, "cal_a": 3, "cal_b": 3, "delta_cal": 0, "flag": null },
-      { "tooth_number": 19, "site": "mb", "pd_a": 12, "pd_b": 10, "delta_pd": -2, "cal_a": 12, "cal_b": 10, "delta_cal": -2, "flag": "better" },
-      { "tooth_number": 19, "site": "b", "pd_a": 4, "pd_b": 4, "delta_pd": 0, "cal_a": 6, "cal_b": 6, "delta_cal": 0, "flag": null },
-      { "tooth_number": 25, "site": "b", "pd_a": 1, "pd_b": 1, "delta_pd": 0, "cal_a": -1, "cal_b": -1, "delta_cal": 0, "flag": null }
+      { "tooth_number": 3, "site": "mb", "pd_a": 4, "pd_b": 3, "delta_pd": -1, "cal_a": 5, "cal_b": 4, "delta_cal": -1, "bop_a": true, "bop_b": false, "flag": null, "class": "stable" },
+      { "tooth_number": 3, "site": "b", "pd_a": 3, "pd_b": 3, "delta_pd": 0, "cal_a": 3, "cal_b": 3, "delta_cal": 0, "bop_a": false, "bop_b": false, "flag": null, "class": "stable" },
+      { "tooth_number": 3, "site": "db", "pd_a": 5, "pd_b": 2, "delta_pd": -3, "cal_a": 6, "cal_b": 3, "delta_cal": -3, "bop_a": true, "bop_b": false, "flag": "better", "class": "improved" },
+      { "tooth_number": 3, "site": "ml", "pd_a": 6, "pd_b": 6, "delta_pd": 0, "cal_a": 8, "cal_b": 8, "delta_cal": 0, "bop_a": true, "bop_b": true, "flag": null, "class": "stable" },
+      { "tooth_number": 3, "site": "l", "pd_a": 3, "pd_b": 5, "delta_pd": 2, "cal_a": null, "cal_b": null, "delta_cal": null, "bop_a": false, "bop_b": false, "flag": "worse", "class": "worse" },
+      { "tooth_number": 3, "site": "dl", "pd_a": 4, "pd_b": 4, "delta_pd": 0, "cal_a": 5, "cal_b": 5, "delta_cal": 0, "bop_a": false, "bop_b": false, "flag": null, "class": "stable" },
+      { "tooth_number": 8, "site": "mb", "pd_a": 2, "pd_b": 2, "delta_pd": 0, "cal_a": 2, "cal_b": 2, "delta_cal": 0, "bop_a": false, "bop_b": false, "flag": null, "class": "stable" },
+      { "tooth_number": 8, "site": "b", "pd_a": 2, "pd_b": 4, "delta_pd": 2, "cal_a": 1, "cal_b": 3, "delta_cal": 2, "bop_a": false, "bop_b": true, "flag": "worse", "class": "worse" },
+      { "tooth_number": 8, "site": "db", "pd_a": 3, "pd_b": 3, "delta_pd": 0, "cal_a": 3, "cal_b": 3, "delta_cal": 0, "bop_a": false, "bop_b": false, "flag": null, "class": "stable" },
+      { "tooth_number": 19, "site": "mb", "pd_a": 12, "pd_b": 10, "delta_pd": -2, "cal_a": 12, "cal_b": 10, "delta_cal": -2, "bop_a": true, "bop_b": true, "flag": "better", "class": "improved" },
+      { "tooth_number": 19, "site": "b", "pd_a": 4, "pd_b": 4, "delta_pd": 0, "cal_a": 6, "cal_b": 6, "delta_cal": 0, "bop_a": false, "bop_b": false, "flag": null, "class": "stable" },
+      { "tooth_number": 25, "site": "b", "pd_a": 1, "pd_b": 1, "delta_pd": 0, "cal_a": -1, "cal_b": -1, "delta_cal": 0, "bop_a": false, "bop_b": false, "flag": null, "class": "stable" }
     ],
     "summary_delta": {
       "bop_pct": -6.6, "mean_pd": -0.2, "mean_cal": -0.4, "sites_ge4": 1, "sites_ge6": 0,
       "mobile_teeth": 1, "furcation_teeth": 0, "measured_teeth": 2, "measured_sites": 3,
       "plaque_pct": null, "mean_pi": null, "mean_gi": null, "mean_mpi": null, "mean_mbi": null, "recession_sites": 0
-    }
+    },
+    "closed_pockets": [
+      { "tooth_number": 3, "site": "mb", "pd_a": 4, "pd_b": 3 },
+      { "tooth_number": 3, "site": "db", "pd_a": 5, "pd_b": 2 }
+    ],
+    "needs_treatment": [
+      { "tooth_number": 19, "site": "mb", "pd": 10, "bop": true },
+      { "tooth_number": 3, "site": "ml", "pd": 6, "bop": true },
+      { "tooth_number": 3, "site": "l", "pd": 5, "bop": false },
+      { "tooth_number": 8, "site": "b", "pd": 4, "bop": true }
+    ]
   }
 }

@@ -328,9 +328,11 @@ export const cairoType = (tooth: Pick<PerioToothInput, 'sites'>, side: PerioSide
   return interproximal <= mid ? 'RT2' : 'RT3';
 };
 
-// ---- P9 comparison ---------------------------------------------------------------------------------
+// ---- P9/P22 comparison ------------------------------------------------------------------------------
 
 export type CompareFlag = 'worse' | 'better' | null;
+/** v1.16 P22 — the same three-way read as `flag`, with the unflagged case spelled out instead of `null`. */
+export type SiteClass = 'improved' | 'stable' | 'worse';
 
 export interface SiteChange {
   tooth_number: number;
@@ -341,7 +343,24 @@ export interface SiteChange {
   cal_a: number | null;
   cal_b: number | null;
   delta_cal: number | null;
+  bop_a: boolean;
+  bop_b: boolean;
   flag: CompareFlag;
+  class: SiteClass;
+}
+
+export interface ClosedPocketSite {
+  tooth_number: number;
+  site: SiteCode;
+  pd_a: number;
+  pd_b: number;
+}
+
+export interface NeedsTreatmentSite {
+  tooth_number: number;
+  site: SiteCode;
+  pd: number;
+  bop: boolean;
 }
 
 export type SummaryDelta = { [K in keyof PerioSummary]: number | null };
@@ -349,16 +368,22 @@ export type SummaryDelta = { [K in keyof PerioSummary]: number | null };
 export interface PerioComparison {
   changes: SiteChange[];
   summary_delta: SummaryDelta;
+  /** v1.16 P22 — a site now ≤ 4 mm without bleeding that was ≥ 5 mm, or 4 mm with bleeding. */
+  closed_pockets: ClosedPocketSite[];
+  /** v1.16 P22 — the later exam's sites ≥ 5 mm, then 4 mm with bleeding, deepest first. */
+  needs_treatment: NeedsTreatmentSite[];
 }
 
 const delta = (a: number | null, b: number | null, decimals: boolean): number | null =>
   a == null || b == null ? null : decimals ? round1(b - a) : b - a;
 
 /**
- * P9 — `a` is the earlier exam, `b` the later. Only sites with a probing depth in both exams, on teeth skipped
- * in neither, are compared. A depth change of 2 mm or more is flagged (`worse` when deeper, `better` when
- * shallower); attachment-level changes are shown but never flagged. The summary delta is `b - a` of the two
- * (rounded) summaries.
+ * P9/P22 — `a` is the earlier exam, `b` the later. Only sites with a probing depth in both exams, on teeth
+ * skipped in neither, are compared. A depth change of 2 mm or more is flagged (`worse` when deeper, `better`
+ * when shallower, `class` spells the same three-way read as `improved`/`stable`/`worse`); attachment-level
+ * changes are shown but never flagged. A **closed pocket** is a site now ≤ 4 mm without bleeding that was
+ * ≥ 5 mm, or 4 mm with bleeding; **sites needing treatment** are the later exam's sites ≥ 5 mm, then 4 mm with
+ * bleeding, deepest first. The summary delta is `b - a` of the two (rounded) summaries.
  */
 export const compareExams = (a: readonly PerioToothInput[], b: readonly PerioToothInput[]): PerioComparison => {
   const byNumber = new Map(b.map((tooth) => [tooth.tooth_number, tooth]));
@@ -375,6 +400,7 @@ export const compareExams = (a: readonly PerioToothInput[], b: readonly PerioToo
       const change = siteB.probing_depth - siteA.probing_depth;
       const calA = attachmentLevel(siteA.probing_depth, siteA.gingival_margin);
       const calB = attachmentLevel(siteB.probing_depth, siteB.gingival_margin);
+      const flag: CompareFlag = change >= 2 ? 'worse' : change <= -2 ? 'better' : null;
       changes.push({
         tooth_number: before.tooth_number,
         site: code,
@@ -384,10 +410,22 @@ export const compareExams = (a: readonly PerioToothInput[], b: readonly PerioToo
         cal_a: calA,
         cal_b: calB,
         delta_cal: delta(calA, calB, false),
-        flag: change >= 2 ? 'worse' : change <= -2 ? 'better' : null,
+        bop_a: Boolean(siteA.bleeding),
+        bop_b: Boolean(siteB.bleeding),
+        flag,
+        class: flag === 'worse' ? 'worse' : flag === 'better' ? 'improved' : 'stable',
       });
     }
   }
+
+  const closedPockets: ClosedPocketSite[] = changes
+    .filter((c) => c.pd_b <= 4 && !c.bop_b && (c.pd_a >= 5 || (c.pd_a === 4 && c.bop_a)))
+    .map((c) => ({ tooth_number: c.tooth_number, site: c.site, pd_a: c.pd_a, pd_b: c.pd_b }));
+
+  const needsTreatment: NeedsTreatmentSite[] = changes
+    .filter((c) => c.pd_b >= 5 || (c.pd_b === 4 && c.bop_b))
+    .map((c) => ({ tooth_number: c.tooth_number, site: c.site, pd: c.pd_b, bop: c.bop_b }))
+    .sort((x, y) => y.pd - x.pd);
 
   const sa = summarize(a);
   const sb = summarize(b);
@@ -410,5 +448,7 @@ export const compareExams = (a: readonly PerioToothInput[], b: readonly PerioToo
       mean_mbi: delta(sa.mean_mbi, sb.mean_mbi, true),
       recession_sites: delta(sa.recession_sites, sb.recession_sites, false),
     },
+    closed_pockets: closedPockets,
+    needs_treatment: needsTreatment,
   };
 };

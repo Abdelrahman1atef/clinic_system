@@ -29,7 +29,12 @@ Keys:
 - `cairo_cases`: `cairoType(exam_c tooth, side)` (P12) with the reason in `why`.
 - `compare`: expected `compareExams(exam_a, exam_b)`.
   - `changes`: only sites with a depth in both exams on teeth skipped in neither; ordered by tooth number, then
-    `mb, b, db, ml, l, dl`. `flag` is `worse` at +2 mm or more, `better` at -2 mm or less, else `null`.
-    `delta_cal` is null unless both exams have an attachment level.
+    `mb, b, db, ml, l, dl`. `flag` is `worse` at +2 mm or more, `better` at -2 mm or less, else `null`; `class`
+    spells the same read (`improved`/`stable`/`worse`). `delta_cal` is null unless both exams have an attachment
+    level. `bop_a`/`bop_b` are the two exams' bleeding at that site.
   - `summary_delta`: `summary_b - summary_a` per key, rounded to one decimal for the percentages and means, and
     null if either side is null.
+  - `closed_pockets` (v1.16 P22): sites now ≤ 4 mm without bleeding that were ≥ 5 mm, or 4 mm with bleeding
+    (3/mb: 4 mm bleeding → 3 mm no bleeding; 3/db: 5 mm bleeding → 2 mm no bleeding).
+  - `needs_treatment` (v1.16 P22): the later exam's sites ≥ 5 mm, or 4 mm with bleeding, deepest first
+    (19/mb 10, 3/ml 6, 3/l 5, 8/b 4-with-bleeding).

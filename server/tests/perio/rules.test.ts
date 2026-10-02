@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import {
   BUCCAL, INDEX_SETS, LINGUAL, PROBING_ORDER, SITE_CODES, attachmentLevel, cairoType, compareExams, furcationEntrances, indexSets,
-  recessionOf, summarize, type PerioSide, type PerioToothInput,
+  recessionOf, summarize, type PerioComparison, type PerioSide, type PerioToothInput,
 } from '../../src/shared/perio';
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/perio-reference.json'), 'utf8')) as {
@@ -143,6 +143,33 @@ describe('shared/perio rules (spec §10 P2-P6, P9)', () => {
       expect(PROBING_ORDER[48]).toEqual({ tooth: 16, side: 'lingual', site: 'dl' });
       expect(PROBING_ORDER[96]).toEqual({ tooth: 17, side: 'lingual', site: 'dl' });
       expect(PROBING_ORDER[191]).toEqual({ tooth: 17, side: 'buccal', site: 'db' });
+    });
+  });
+
+  describe('v1.16 graph/history additions (P22, 021 US12 T113)', () => {
+    const expectedCompare = fixture.compare as PerioComparison;
+
+    it('classes every site improved/stable/worse the same way as flag (±2 mm)', () => {
+      const result = compareExams(fixture.exam_a, fixture.exam_b);
+      for (const change of result.changes) {
+        expect(change.class).toBe(change.flag === 'worse' ? 'worse' : change.flag === 'better' ? 'improved' : 'stable');
+      }
+      expect(result).toEqual(expectedCompare);
+    });
+
+    it('counts closed pockets: >=4mm-with-bleeding or >=5mm earlier, now <=4mm without bleeding', () => {
+      const result = compareExams(fixture.exam_a, fixture.exam_b);
+      expect(result.closed_pockets).toEqual(expectedCompare.closed_pockets);
+      // 3/ml stayed 6mm with bleeding both times: not closed even though pd is unchanged.
+      expect(result.closed_pockets.some((s) => s.tooth_number === 3 && s.site === 'ml')).toBe(false);
+    });
+
+    it('ranks sites needing treatment (>=5mm, then 4mm-with-bleeding) deepest first', () => {
+      const result = compareExams(fixture.exam_a, fixture.exam_b);
+      expect(result.needs_treatment).toEqual(expectedCompare.needs_treatment);
+      expect(result.needs_treatment.map((s) => s.pd)).toEqual([10, 6, 5, 4]);
+      // A 4mm site without bleeding does not need treatment.
+      expect(result.needs_treatment.some((s) => s.tooth_number === 3 && s.site === 'dl')).toBe(false);
     });
   });
 });
