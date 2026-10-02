@@ -6,11 +6,14 @@ import {
 } from '../../shared/dental-rules';
 import {
   ADULT_AGE_THRESHOLD, BULK_REFUSED_DETAIL_FIELDS, CONDITION_BULK_FIELDS, CONDITION_CREATE_FIELDS, CONDITION_DETAIL_FIELDS, CONDITION_TRANSITIONS,
-  CONDITION_UPDATE_FIELDS, STATUS_BY_KIND, TOOTH_UPDATE_FIELDS,
+  CONDITION_UPDATE_FIELDS, MOBILITY_CLEARED, STATUS_BY_KIND, TOOTH_UPDATE_FIELDS,
   type DentalChartType, type DentalProcedureKind, type ToothConditionStatus, type ToothStatus,
 } from './dental.constants';
 import { pick } from '../../shared/validation';
-import type { BeforeProcedureSaveContext, ProcedureSavedContext } from '../../shared/clinical-hooks';
+import { personRef } from '../../shared/person';
+import {
+  runToothReadingSources, type BeforeProcedureSaveContext, type ProcedureSavedContext, type ToothReading,
+} from '../../shared/clinical-hooks';
 import * as repo from './dental.repository';
 import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
@@ -73,16 +76,55 @@ export const serializeChart = (chart: Awaited<ReturnType<typeof repo.findChartBy
   created_at: chart!.created_at,
 });
 
-export const serializeTooth = (tooth: Awaited<ReturnType<typeof repo.listTeeth>>[number]) => {
+type MobilityFields = {
+  status: string;
+  mobility: number | null;
+  mobility_recorded_at: Date | null;
+  mobility_recorder?: Parameters<typeof personRef>[0] | null;
+};
+
+/**
+ * 021 US7 (MVP v1.16 §10 rule 17, research R15): the mobility the chart shows — the newer of its own value (with who
+ * recorded it) and the reading of the last completed perio exam (with the exam); none on a missing tooth. On a tie
+ * the chart's value stands.
+ */
+export const latestMobility = (tooth: MobilityFields, reading?: ToothReading | null) => {
+  if (tooth.status === 'missing') return null;
+  const chart = tooth.mobility != null && tooth.mobility_recorded_at
+    ? { value: tooth.mobility, source: 'chart' as const, at: tooth.mobility_recorded_at, by: tooth.mobility_recorder ? personRef(tooth.mobility_recorder) : null }
+    : null;
+  const perio = reading?.mobility != null
+    ? { value: reading.mobility, source: 'perio' as const, at: reading.at, exam_id: reading.source_id, exam_date: reading.day ?? null }
+    : null;
+  if (!chart || !perio) return chart ?? perio;
+  return perio.at.getTime() > chart.at.getTime() ? perio : chart;
+};
+
+/** The readings registered sources hold for the patient's teeth (today: mobility of the last completed perio exam), by
+ * tooth — only for a viewer who may read them (Perio Chart Read), as the planned layer needs Treatment Plans Read. */
+const readingsByTooth = async (patient_id: string, organization_id: string, canReadPerio: boolean): Promise<Map<number, ToothReading>> => {
+  if (!canReadPerio) return new Map();
+  const byTooth = new Map<number, ToothReading>();
+  for (const reading of await runToothReadingSources({ organization_id, patient_id })) {
+    if (reading.mobility == null) continue;
+    const kept = byTooth.get(reading.tooth_number);
+    if (!kept || reading.at.getTime() > kept.at.getTime()) byTooth.set(reading.tooth_number, reading);
+  }
+  return byTooth;
+};
+
+export const serializeTooth = (tooth: Awaited<ReturnType<typeof repo.listTeeth>>[number], reading?: ToothReading | null) => {
   const info = TEETH.get(tooth.tooth_number);
+  const { mobility_recorder: _recorder, ...record } = tooth;
   return {
-    ...tooth,
+    ...record,
     dentition: info?.dentition ?? null,
     type: info?.type ?? null,
     universal_label: info?.universal_label ?? String(tooth.tooth_number),
     fdi: info?.fdi ?? tooth.tooth_number,
     valid_surfaces: surfacesFor(tooth.tooth_number),
     procedure_count: tooth.procedures.length,
+    mobility_latest: latestMobility(tooth, reading),
   };
 };
 
@@ -166,12 +208,14 @@ export const listTeethForChart = async (chart_id: string, actor: Actor) => {
   const teeth = sortTeeth(await repo.listTeeth(chart_id));
 
   const perms = await permissionService.effectivePermissions(actor.id);
-  const canReadPlans = !!perms?.some((p) => p.resource === 'treatment_plans' && p.action === 'read');
-  if (!canReadPlans) return teeth.map(serializeTooth);
+  const holds = (resource: string, action: string) => !!perms?.some((p) => p.resource === resource && p.action === action);
+  const readings = await readingsByTooth(chart.patient_id, actor.organization_id, holds('perio_chart', 'read'));
+  const serialize = (tooth: (typeof teeth)[number]) => serializeTooth(tooth, readings.get(tooth.tooth_number));
+  if (!holds('treatment_plans', 'read')) return teeth.map(serialize);
 
   const planned = plannedByTooth(await loadPlannedWork(chart.patient_id, actor.organization_id));
   return teeth.map((tooth) => {
-    const serialized = serializeTooth(tooth);
+    const serialized = serialize(tooth);
     const items = planned.get(tooth.tooth_number);
     return items ? { ...serialized, planned: items } : serialized;
   });
@@ -201,34 +245,57 @@ const loadToothScoped = async (id: string, actor: Actor) => {
   return tooth;
 };
 
+/** 021 US7 (rule 17): the chart mobility a write stores — a value with when and by whom; null clears all three. */
+const mobilityWrite = (value: number | null, actor: Actor) =>
+  value === null ? MOBILITY_CLEARED : { mobility: value, mobility_recorded_at: new Date(), mobility_recorded_by: actor.id };
+
 export const updateToothStatus = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const tooth = await loadToothScoped(id, actor);
   assertPatientWritable(tooth.dental_chart.patient);
   const data = pick(body, [...TOOTH_UPDATE_FIELDS]);
+  const given = (field: string) => data[field] !== undefined;
 
   // 021 US6 (MVP v1.16 §10, §21 chart depth edge case 9): a socket or closed gap belongs to a missing tooth — checked
   // against the status after this write — and any status change clears it unless the same write sets it again.
+  // US7 (rule 17): mobility 0–3, never on a missing tooth (checked the same way); a tooth set missing loses its value.
   const status = (data.status as string | undefined) ?? tooth.status;
-  const statusChanges = data.status !== undefined && data.status !== tooth.status;
-  if (data.missing_detail != null) {
-    const failures = toothFailures({ status, missing_detail: data.missing_detail as string });
-    if (failures.length > 0) throw refusal(failures);
-  }
-  const missingDetail = data.missing_detail !== undefined ? (data.missing_detail as string | null) : statusChanges ? null : undefined;
+  const statusChanges = given('status') && data.status !== tooth.status;
+  const failures = toothFailures({
+    status,
+    missing_detail: (data.missing_detail as string | null | undefined) ?? null,
+    mobility: (data.mobility as number | null | undefined) ?? null,
+  });
+  if (failures.length > 0) throw refusal(failures);
+  const missingDetail = given('missing_detail') ? (data.missing_detail as string | null) : statusChanges ? null : undefined;
+  const mobility = given('mobility')
+    ? mobilityWrite(data.mobility as number | null, actor)
+    : statusChanges && status === 'missing' && tooth.mobility != null ? MOBILITY_CLEARED : {};
 
-  const updated = await repo.updateTooth(id, {
-    ...(data.status !== undefined ? { status: data.status as never } : {}),
-    ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
+  // Rule 18: the orthodontic markers, audited like the status (the audit middleware diffs this write).
+  const updated = await repo.updateToothWithRecorder(id, {
+    ...(given('status') ? { status: data.status as never } : {}),
+    ...(given('notes') ? { notes: data.notes as string | null } : {}),
     ...(missingDetail !== undefined ? { missing_detail: missingDetail as never } : {}),
+    ...mobility,
+    ...(given('ortho_appliance') ? { ortho_appliance: (data.ortho_appliance ?? null) as never } : {}),
+    ...(given('ortho_drift') ? { ortho_drift: (data.ortho_drift ?? null) as never } : {}),
+    ...(given('ortho_vertical') ? { ortho_vertical: (data.ortho_vertical ?? null) as never } : {}),
+    ...(given('ortho_rotated') ? { ortho_rotated: data.ortho_rotated === true } : {}),
   });
   await repo.touchChart(tooth.dental_chart_id);
 
+  const perms = await permissionService.effectivePermissions(actor.id);
+  const canReadPerio = !!perms?.some((p) => p.resource === 'perio_chart' && p.action === 'read');
+  const reading = (await readingsByTooth(tooth.dental_chart.patient_id, actor.organization_id, canReadPerio)).get(updated.tooth_number);
+  const { mobility_recorder: _recorder, ...record } = updated;
   const info = TEETH.get(updated.tooth_number);
   return {
-    ...updated,
+    ...record,
     universal_label: info?.universal_label ?? String(updated.tooth_number),
     fdi: info?.fdi ?? updated.tooth_number,
-    warnings: toothWarnings(updated),
+    mobility_latest: latestMobility(updated, reading),
+    // Rule 19: a write that records the contradiction says so (mobility 3 on an implant) — a note on the tooth does not.
+    warnings: given('mobility') || statusChanges ? toothWarnings(updated) : [],
   };
 };
 
@@ -366,9 +433,12 @@ export const addConditionsBulk = async (chartId: string, body: Record<string, un
   return { items, warnings };
 };
 
-/** 021 US6: a status change clears the missing-tooth detail — the audit entry records it when there was one. */
-const missingDetailCleared = (before: string | null): Record<string, { before: unknown; after: unknown }> =>
-  before ? { missing_detail: { before, after: null } } : {};
+/** 021 US6: a status change clears the missing-tooth detail; US7: a tooth set missing loses its chart mobility — the audit
+ * entry records what was there. */
+const clearedByStatus = (tooth: { missing_detail: string | null; mobility: number | null }, status: string): Record<string, { before: unknown; after: unknown }> => ({
+  ...(tooth.missing_detail ? { missing_detail: { before: tooth.missing_detail, after: null } } : {}),
+  ...(status === 'missing' && tooth.mobility != null ? { mobility: { before: tooth.mobility, after: null } } : {}),
+});
 
 /** 015 R12 (S010-2b): one status for several teeth of the chart, all-or-nothing. Teeth already at that
  * status are left alone (`unchanged`); one audit entry per changed tooth — the middleware does not match
@@ -396,7 +466,7 @@ export const setStatusBulk = async (chartId: string, body: Record<string, unknow
         action: 'update',
         entity_type: 'tooth_record',
         entity_id: tooth.id,
-        changes: { status: { before: tooth.status, after: status }, ...missingDetailCleared(tooth.missing_detail) },
+        changes: { status: { before: tooth.status, after: status }, ...clearedByStatus(tooth, status) },
         description: `bulk:${chart.id}`,
         ip_address: meta.ip_address,
         user_agent: meta.user_agent,
@@ -578,7 +648,7 @@ const applyStatusRule = async ({
 }: {
   actor: ProcedureSavedContext['actor'];
   procedure: ProcedureSavedContext['procedure'];
-  tooth: { id: string; status: ToothStatus; missing_detail: string | null };
+  tooth: { id: string; status: ToothStatus; missing_detail: string | null; mobility: number | null };
   existing: Awaited<ReturnType<typeof repo.findToothProcedureByProcedure>>;
   kind: DentalProcedureKind;
 }) => {
@@ -587,8 +657,8 @@ const applyStatusRule = async ({
   const landed = !existing || existing.deleted_at !== null || existing.tooth_record_id !== tooth.id || existing.kind !== kind;
   if (!landed) return;
 
-  // 021 US6: like any status change, the rule clears the missing-tooth detail.
-  await repo.updateTooth(tooth.id, { status: target, missing_detail: null });
+  // 021 US6: like any status change, the rule clears the missing-tooth detail; US7: an extracted tooth loses its mobility.
+  await repo.updateTooth(tooth.id, { status: target, missing_detail: null, ...(target === 'missing' ? MOBILITY_CLEARED : {}) });
   await auditService.record({
     organization_id: actor.organization_id,
     branch_id: actor.branch_id,
@@ -597,7 +667,7 @@ const applyStatusRule = async ({
     entity_type: 'tooth_record',
     entity_id: tooth.id,
     description: `procedure:${procedure.id}`,
-    changes: { status: { before: tooth.status, after: target }, ...missingDetailCleared(tooth.missing_detail) },
+    changes: { status: { before: tooth.status, after: target }, ...clearedByStatus(tooth, target) },
   });
 };
 

@@ -62,6 +62,17 @@ export const findLatestCompleted = (patient_id: string, organization_id: string,
     take,
   });
 
+/** 021 US7 (research R15): the last completed exam (by exam date) with the mobility it graded per tooth (skipped teeth left out). */
+export const findLastCompletedMobility = (patient_id: string, organization_id: string) =>
+  prisma.perioExam.findFirst({
+    where: { patient_id, status: 'completed', ...scoped(organization_id) },
+    select: {
+      id: true, exam_date: true, completed_at: true,
+      teeth: { where: { skipped: false, mobility: { not: null } }, select: { tooth_number: true, mobility: true } },
+    },
+    orderBy: [{ exam_date: 'desc' }, { completed_at: 'desc' }],
+  });
+
 /** 021 tooth history: the readings of these teeth in every completed exam (skipped teeth left out), oldest exam first. */
 export const findToothReadings = (patient_id: string, organization_id: string, teeth: readonly number[]) =>
   prisma.perioToothReading.findMany({

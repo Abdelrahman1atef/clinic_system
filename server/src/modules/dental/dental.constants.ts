@@ -28,8 +28,13 @@ export const CONDITION_TRANSITIONS: Record<ToothConditionStatus, readonly ToothC
 export const ADULT_AGE_THRESHOLD = 12;
 
 export const CHART_UPDATE_FIELDS = ['notes', 'chart_type'] as const;
-/** 021 US6 (MVP v1.16 §10): + the missing-tooth detail, kept only while the tooth is missing. */
-export const TOOTH_UPDATE_FIELDS = ['status', 'notes', 'missing_detail'] as const;
+/** 021 US7 (MVP v1.16 §10 rule 17): a missing tooth has no chart mobility — the value and when and by whom go together. */
+export const MOBILITY_CLEARED = { mobility: null, mobility_recorded_at: null, mobility_recorded_by: null } as const;
+/** 021 US7 (MVP v1.16 §10 rule 18): the orthodontic markers of a tooth record. */
+export const ORTHO_FIELDS = ['ortho_appliance', 'ortho_drift', 'ortho_vertical', 'ortho_rotated'] as const;
+/** 021 US6 (MVP v1.16 §10): + the missing-tooth detail, kept only while the tooth is missing; US7: + chart mobility
+ * (rule 17) and the orthodontic markers. */
+export const TOOTH_UPDATE_FIELDS = ['status', 'notes', 'missing_detail', 'mobility', ...ORTHO_FIELDS] as const;
 /** 021 US6: covered teeth — at most every position of one arch (16 permanent + 10 deciduous). */
 export const MAX_COVERED_TEETH = 26;
 /** 021 (MVP v1.16 §10 rule 14): a condition's detail — what each type allows is in shared/dental-rules.ts. */

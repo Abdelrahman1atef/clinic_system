@@ -1,10 +1,12 @@
 import { body } from 'express-validator';
 import { enumIn, msg, optionalString, uuidArray, uuidBody, uuidParam } from '../../shared/validation';
 import { TOOTH_SURFACES } from '../../shared/teeth';
-import { CONDITION_DETAILS, DENTAL_MATERIALS, LESION_TYPES, MISSING_DETAILS } from '../../shared/dental-rules';
+import {
+  CONDITION_DETAILS, DENTAL_MATERIALS, LESION_TYPES, MISSING_DETAILS, ORTHO_APPLIANCES, ORTHO_DRIFTS, ORTHO_VERTICALS,
+} from '../../shared/dental-rules';
 import {
   DENTAL_CHART_TYPES, DENTAL_PROCEDURE_KINDS, MAX_BULK_TEETH, MAX_COVERED_TEETH, TOOTH_CONDITION_SEVERITIES, TOOTH_CONDITION_STATUSES, TOOTH_CONDITION_TYPES,
-  TOOTH_STATUSES,
+  TOOTH_STATUSES, TOOTH_UPDATE_FIELDS,
 } from './dental.constants';
 
 export { uuidParam };
@@ -53,10 +55,15 @@ export const validateUpdateTooth = [
   optionalString('notes', 2000),
   // 021 US6: a socket or closed gap; whether the tooth is missing is a rule the service refuses with a 422.
   enumIn('missing_detail', MISSING_DETAILS),
+  // 021 US7 (MVP v1.16 §10 rules 17–18): mobility is a whole number — 0–3 and never on a missing tooth are rules the
+  // service refuses with a 422 (shared/dental-rules.ts `toothFailures`); null clears it. The markers by their enums.
+  body('mobility').optional({ values: 'null' }).custom((v) => Number.isInteger(v)).withMessage(msg('validation.invalid_value', 'mobility')),
+  enumIn('ortho_appliance', ORTHO_APPLIANCES),
+  enumIn('ortho_drift', ORTHO_DRIFTS),
+  enumIn('ortho_vertical', ORTHO_VERTICALS),
+  strictBoolean('ortho_rotated'),
   body().custom((_, { req }) => {
-    if (req.body.status === undefined && req.body.notes === undefined && req.body.missing_detail === undefined) {
-      throw new Error('at_least_one');
-    }
+    if (TOOTH_UPDATE_FIELDS.every((field) => req.body[field] === undefined)) throw new Error('at_least_one');
     return true;
   }).withMessage(msg('validation.required', 'status')),
 ];

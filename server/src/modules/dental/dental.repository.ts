@@ -3,6 +3,7 @@ import prisma from '../../config/db';
 import { PERMANENT_TEETH, DECIDUOUS_TEETH } from '../../shared/teeth';
 import { PERSON_SELECT } from '../../shared/person';
 import type { SurfaceDetails } from '../../shared/dental-rules';
+import { MOBILITY_CLEARED } from './dental.constants';
 
 /** 021: a condition write carries its per-surface caries detail as an object, or `null` to clear it. */
 type WithSurfaceDetails<T> = Omit<T, 'surface_details'> & { surface_details?: SurfaceDetails | null };
@@ -97,16 +98,24 @@ export const ensureToothRecord = async (dental_chart_id: string, tooth_number: n
 
 export const updateTooth = (id: string, data: Prisma.ToothRecordUncheckedUpdateInput) => prisma.toothRecord.update({ where: { id }, data });
 
+/** 021 US7: `PUT /teeth/:id` answers with who recorded the chart mobility (the panel names them). */
+export const updateToothWithRecorder = (id: string, data: Prisma.ToothRecordUncheckedUpdateInput) =>
+  prisma.toothRecord.update({ where: { id }, data, include: { mobility_recorder: { select: PERSON_SELECT } } });
+
 /** 015 R12: one transaction; only rows whose status differs are written (the caller filters). 021: a status change
- * clears the missing-tooth detail (MVP v1.16 §10, `missing_detail` only while missing). */
+ * clears the missing-tooth detail (MVP v1.16 §10, `missing_detail` only while missing); US7: a tooth set missing loses
+ * its chart mobility. */
 export const updateTeethStatusTx = (ids: readonly string[], status: Prisma.ToothRecordUncheckedUpdateInput['status']) =>
   prisma.$transaction(async (tx) => {
-    await tx.toothRecord.updateMany({ where: { id: { in: [...ids] } }, data: { status, missing_detail: null } });
+    await tx.toothRecord.updateMany({ where: { id: { in: [...ids] } }, data: { status, missing_detail: null, ...(status === 'missing' ? MOBILITY_CLEARED : {}) } });
     return tx.toothRecord.findMany({ where: { id: { in: [...ids] } } });
   });
 
 export const findTeethStatusInChart = (ids: readonly string[], dental_chart_id: string) =>
-  prisma.toothRecord.findMany({ where: { id: { in: [...ids] }, dental_chart_id }, select: { id: true, tooth_number: true, status: true, missing_detail: true } });
+  prisma.toothRecord.findMany({
+    where: { id: { in: [...ids] }, dental_chart_id },
+    select: { id: true, tooth_number: true, status: true, missing_detail: true, mobility: true },
+  });
 
 /** 021 US6 (rule 15): the state of these teeth of a chart — status and the types of their open conditions. */
 export const findToothStates = (dental_chart_id: string, numbers: readonly number[]) =>
@@ -130,6 +139,8 @@ const TEETH_LIST_INCLUDE = {
     select: { id: true, kind: true, surfaces: true, material: true, material_code: true, parapulpal_pin: true, covered_teeth: true },
     orderBy: { performed_at: 'asc' as const },
   },
+  // 021 US7: who recorded the chart mobility — named with the latest mobility (the record itself is not returned).
+  mobility_recorder: { select: PERSON_SELECT },
 } as const;
 
 export const listTeeth = (dental_chart_id: string) =>

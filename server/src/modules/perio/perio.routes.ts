@@ -2,6 +2,7 @@ import { Router } from 'express';
 import './perio.timeline';
 import './perio.summary';
 import './perio.history';
+import './perio.readings';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';

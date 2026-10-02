@@ -10,8 +10,9 @@ import { personRef } from '../../shared/person';
 import { toothSiteNumbers } from '../../shared/teeth';
 import { registerToothHistorySource, type ToothHistoryEntry } from '../patient/patient.tooth-history';
 
-/** Tooth-record fields whose changes belong to the history (021 US6: the missing-tooth detail; US7 adds its fields here). */
-const TOOTH_FIELDS = ['status', 'missing_detail'] as const;
+/** Tooth-record fields whose changes belong to the history (021 US6: the missing-tooth detail; US7: chart mobility and the
+ * orthodontic markers — FR-047, listed even while the chart's ortho layer is hidden). */
+const TOOTH_FIELDS = ['status', 'missing_detail', 'mobility', 'ortho_appliance', 'ortho_drift', 'ortho_vertical', 'ortho_rotated'] as const;
 
 type Change = { before: unknown; after: unknown };
 type Trail = Awaited<ReturnType<typeof auditService.updateHistory>>;

@@ -215,6 +215,8 @@ export interface ToothReading {
   source: 'perio';
   /** The record it comes from (the exam), for linking. */
   source_id: string;
+  /** 021 US7: the calendar day it was measured on (YYYY-MM-DD) when the source is dated by day — shown instead of `at`. */
+  day?: string;
 }
 
 export type ToothReadingSource = (ctx: ToothReadingContext) => Promise<ToothReading[]>;
