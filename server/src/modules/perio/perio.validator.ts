@@ -1,9 +1,9 @@
-import { body, param } from 'express-validator';
+import { body, param, query } from 'express-validator';
 import { msg, optionalString, uuidBody, uuidParam } from '../../shared/validation';
 import { SITE_CODES } from '../../shared/perio';
 import {
-  DEPTH_RANGE, EXAM_TYPES, GRADE_RANGE, IMPLANT_STATUSES, INDEX03_RANGE, KTW_RANGE, MARGIN_RANGE, MAX_EXAM_NOTES,
-  MAX_EXAM_TYPE_LABEL, MAX_TOOTH_NOTES, MILLER_RANGE, PHENOTYPES,
+  COPY_LAYERS, DEPTH_RANGE, EXAM_TYPES, GRADE_RANGE, IMPLANT_STATUSES, INDEX03_RANGE, KTW_RANGE, MARGIN_RANGE,
+  MAX_EXAM_NOTES, MAX_EXAM_TYPE_LABEL, MAX_TOOTH_NOTES, MILLER_RANGE, PHENOTYPES,
 } from './perio.constants';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -98,4 +98,29 @@ export const validateSaveTooth = [
     .withMessage(msg('validation.invalid_value', 'sites')),
   ...siteRules,
   body('expected_updated_at').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_date', 'expected_updated_at')),
+];
+
+/** 021 US10 (FR-067, R21): a non-empty list of layers, each one of `COPY_LAYERS`, no repeats. */
+export const validateCopyLayers = [
+  uuidParam('id'),
+  body('layers')
+    .isArray({ min: 1 })
+    .withMessage(msg('validation.invalid_value', 'layers'))
+    .bail()
+    .custom((value: unknown[]) => value.every((v) => (COPY_LAYERS as readonly string[]).includes(v as string)) && new Set(value).size === value.length)
+    .withMessage(msg('validation.invalid_value', 'layers')),
+  uuidBody('source_exam_id', true),
+];
+
+export const validateUndoCopy = [
+  uuidParam('id'),
+  query('layers')
+    .custom((value: unknown) => typeof value === 'string' && value.length > 0)
+    .withMessage(msg('validation.invalid_value', 'layers'))
+    .bail()
+    .custom((value: string) => {
+      const list = value.split(',');
+      return list.every((v) => (COPY_LAYERS as readonly string[]).includes(v)) && new Set(list).size === list.length;
+    })
+    .withMessage(msg('validation.invalid_value', 'layers')),
 ];

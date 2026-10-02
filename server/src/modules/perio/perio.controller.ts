@@ -3,6 +3,7 @@ import { currentUser } from '../../middleware/auth.middleware';
 import { createdResponse, successResponse } from '../../utils/response';
 import { pick } from '../../shared/validation';
 import * as service from './perio.service';
+import type { CopyLayer } from './perio.constants';
 
 /** Spec §10 Periodontal Charting (v1.12) — every handler resolves the actor this way (research R2). */
 export const actorOf = (req: Request): service.Actor => {
@@ -44,3 +45,15 @@ export const reopen = async (req: Request, res: Response) =>
 
 export const remove = async (req: Request, res: Response) =>
   successResponse(res, await service.deleteExam(req.params.id as string, actorOf(req)), 'messages.perio_exam_deleted');
+
+export const copy = async (req: Request, res: Response) => {
+  const { layers, source_exam_id } = req.body as { layers: CopyLayer[]; source_exam_id?: string | null };
+  const result = await service.copyLayers(req.params.id as string, { layers, source_exam_id }, actorOf(req));
+  return successResponse(res, result, 'messages.perio_copy_applied');
+};
+
+export const undoCopy = async (req: Request, res: Response) => {
+  const layers = String(req.query.layers).split(',') as CopyLayer[];
+  const result = await service.undoCopy(req.params.id as string, layers, actorOf(req));
+  return successResponse(res, result, 'messages.perio_copy_undone');
+};

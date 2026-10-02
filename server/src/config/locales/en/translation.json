@@ -133,6 +133,7 @@
     "perio_tooth_not_found": "Tooth not found (use 1 to 32)",
     "perio_implant_only": "Only an implant takes this value",
     "perio_custom_label_required": "A custom exam type needs a label",
+    "perio_copy_source_not_found": "There is no completed periodontal exam to copy from",
     "intake_not_editable": "The intake can only be recorded for today's appointment or while the visit is in progress",
     "intake_empty": "Enter at least one value or a note"
   },
@@ -223,6 +224,8 @@
     "perio_exam_completed": "Periodontal exam completed",
     "perio_exam_reopened": "Periodontal exam reopened",
     "perio_exam_deleted": "Periodontal exam deleted",
+    "perio_copy_applied": "Copied from the last exam",
+    "perio_copy_undone": "Copy undone",
     "perio_tooth_saved": "Tooth saved",
     "intake_saved": "Intake saved",
     "insurance_company_added": "Insurance company added",
@@ -319,6 +322,7 @@
     "branchId": "Branch",
     "capacity": "Capacity",
     "notes": "Notes",
+    "layers": "Layers",
     "include_inactive": "Include inactive",
     "day_of_week": "Day of week",
     "start_time": "Start time",
@@ -491,7 +495,9 @@
     "logo_upload_only": "The logo is uploaded as an image file — it cannot be set as text",
     "logo_missing": "The organization has no logo"
   },
-  "perio": {},
+  "perio": {
+    "copy_layer_not_empty": "This layer already has values in the draft — clear it before copying"
+  },
   "user": {
     "employee_number_taken": "This employee number is already used in the organization",
     "room_other_branch": "The default room must be a room of the user's branch",

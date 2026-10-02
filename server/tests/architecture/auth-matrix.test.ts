@@ -168,6 +168,8 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/perio-exams/:id/teeth/:toothNumber' },
   { method: 'post', path: '/api/v1/perio-exams/:id/complete' },
   { method: 'post', path: '/api/v1/perio-exams/:id/reopen' },
+  { method: 'post', path: '/api/v1/perio-exams/:id/copy' },
+  { method: 'delete', path: '/api/v1/perio-exams/:id/copy' },
   { method: 'delete', path: '/api/v1/perio-exams/:id' },
   // 020 — MVP v1.15 §9: the visit intake on the appointment.
   { method: 'get', path: '/api/v1/appointments/:appointmentId/intake' },

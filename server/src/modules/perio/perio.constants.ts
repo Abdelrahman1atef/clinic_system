@@ -42,3 +42,10 @@ export const IMPLANT_STATUSES = Object.values($Enums.ImplantPerioStatus) as read
 
 export type GingivalPhenotype = $Enums.GingivalPhenotype;
 export const PHENOTYPES = Object.values($Enums.GingivalPhenotype) as readonly GingivalPhenotype[];
+
+/**
+ * 021 US10 (FR-067, research R21): the layers a draft exam may copy from the patient's last completed exam —
+ * matches the `perio_tooth_readings_copied_layers_check` constraint (021 T091) exactly.
+ */
+export const COPY_LAYERS = ['skipped', 'mobility', 'furcation', 'pd', 'gm', 'bleeding', 'plaque'] as const;
+export type CopyLayer = (typeof COPY_LAYERS)[number];

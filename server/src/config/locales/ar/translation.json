@@ -133,6 +133,7 @@
     "perio_tooth_not_found": "السن غير موجود (استخدم من 1 إلى 32)",
     "perio_implant_only": "هذه القيمة تُسجَّل على الزرعة فقط",
     "perio_custom_label_required": "النوع المخصص يحتاج إلى وصف",
+    "perio_copy_source_not_found": "لا يوجد فحص لثة مكتمل يمكن النسخ منه",
     "intake_not_editable": "يمكن تسجيل القياسات الأولية لموعد اليوم أو أثناء الزيارة الجارية فقط",
     "intake_empty": "أدخل قيمة واحدة على الأقل أو ملاحظة"
   },
@@ -223,6 +224,8 @@
     "perio_exam_completed": "اكتمل فحص اللثة",
     "perio_exam_reopened": "أُعيد فتح فحص اللثة",
     "perio_exam_deleted": "تم حذف فحص اللثة",
+    "perio_copy_applied": "تم النسخ من الفحص الأخير",
+    "perio_copy_undone": "تم التراجع عن النسخ",
     "perio_tooth_saved": "تم حفظ السن",
     "intake_saved": "تم حفظ القياسات الأولية",
     "insurance_company_added": "تمت إضافة شركة التأمين",
@@ -319,6 +322,7 @@
     "branchId": "الفرع",
     "capacity": "السعة",
     "notes": "ملاحظات",
+    "layers": "الطبقات",
     "include_inactive": "تضمين غير النشط",
     "day_of_week": "يوم الأسبوع",
     "start_time": "وقت البداية",
@@ -491,7 +495,9 @@
     "logo_upload_only": "يُرفع الشعار كملف صورة ولا يمكن إدخاله كنص",
     "logo_missing": "لا يوجد شعار للمؤسسة"
   },
-  "perio": {},
+  "perio": {
+    "copy_layer_not_empty": "تحتوي هذه الطبقة على قيم في المسودة بالفعل — احذفها قبل النسخ"
+  },
   "user": {
     "employee_number_taken": "الرقم الوظيفي هذا مستخدم بالفعل في المؤسسة",
     "room_other_branch": "يجب أن تكون الغرفة الافتراضية من غرف فرع المستخدم",

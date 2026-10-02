@@ -142,6 +142,8 @@ export interface ReadingUpdate {
   cej_visible_l?: boolean | null;
   step_b?: boolean | null;
   step_l?: boolean | null;
+  /** 021 US10 (R21): saveTooth removes a layer here when any of its values changes for this tooth. */
+  copied_layers?: string[];
 }
 
 export interface SiteUpsert {
@@ -171,6 +173,77 @@ export const saveReading = async (tx: Tx, readingId: string, update: ReadingUpda
     where: { id: readingId },
     // Always stamp updated_at: it is the overwrite-notice token (research R4), even when only sites changed.
     data: { ...update, updated_at: new Date() },
+    include: { sites: true },
+  });
+};
+
+/** 021 US10 (R21): the exam to copy from — a named completed exam of the same patient, or the latest one. */
+export const findCompletedForCopy = (patientId: string, organizationId: string, sourceExamId: string | null, excludeId: string, tx: Tx | typeof prisma = prisma) =>
+  sourceExamId
+    ? tx.perioExam.findFirst({ where: { id: sourceExamId, patient_id: patientId, status: 'completed', ...scoped(organizationId) }, include: EXAM_INCLUDE })
+    : tx.perioExam.findFirst({
+        where: { patient_id: patientId, status: 'completed', id: { not: excludeId }, ...scoped(organizationId) },
+        include: EXAM_INCLUDE,
+        orderBy: [{ exam_date: 'desc' }, { completed_at: 'desc' }],
+      });
+
+export interface CopyReadingUpdate extends ReadingUpdate {
+  implant?: boolean;
+  copied_layers?: string[];
+}
+
+/** 021 US10 (R21): one reading's copied fields + its sites, union-merging `copied_layers` (never overwrites it wholesale). */
+export const copyIntoReading = async (
+  tx: Tx,
+  readingId: string,
+  update: CopyReadingUpdate,
+  sites: { site: SiteCode; values: Partial<SiteUpsert> }[],
+  addLayers: readonly string[]
+) => {
+  for (const s of sites) {
+    await tx.perioSite.upsert({
+      where: { tooth_reading_id_site: { tooth_reading_id: readingId, site: s.site } },
+      create: {
+        tooth_reading_id: readingId,
+        site: s.site,
+        probing_depth: s.values.probing_depth ?? null,
+        gingival_margin: s.values.gingival_margin ?? null,
+        bleeding: s.values.bleeding ?? false,
+        suppuration: s.values.suppuration ?? false,
+        plaque: s.values.plaque ?? null,
+        plaque_index: s.values.plaque_index ?? null,
+        gingival_index: s.values.gingival_index ?? null,
+        mpi: s.values.mpi ?? null,
+        mbi: s.values.mbi ?? null,
+      },
+      update: s.values,
+    });
+  }
+  const current = await tx.perioToothReading.findUniqueOrThrow({ where: { id: readingId }, select: { copied_layers: true } });
+  const nextLayers = Array.from(new Set([...current.copied_layers, ...addLayers]));
+  return tx.perioToothReading.update({
+    where: { id: readingId },
+    data: { ...update, copied_layers: nextLayers, updated_at: new Date() },
+    include: { sites: true },
+  });
+};
+
+/** 021 US10 (R21): removes layers from `copied_layers` and clears the values they still hold (DELETE /copy). */
+export const clearCopiedLayers = async (
+  tx: Tx,
+  readingId: string,
+  layers: readonly string[],
+  clearedFields: Partial<ReadingUpdate> & { implant?: boolean },
+  clearedSiteFields: Partial<Pick<SiteUpsert, 'probing_depth' | 'gingival_margin' | 'bleeding' | 'plaque'>>
+) => {
+  const current = await tx.perioToothReading.findUniqueOrThrow({ where: { id: readingId }, select: { copied_layers: true } });
+  const remaining = current.copied_layers.filter((l) => !layers.includes(l));
+  if (Object.keys(clearedSiteFields).length > 0) {
+    await tx.perioSite.updateMany({ where: { tooth_reading_id: readingId }, data: clearedSiteFields });
+  }
+  return tx.perioToothReading.update({
+    where: { id: readingId },
+    data: { ...clearedFields, copied_layers: remaining, updated_at: new Date() },
     include: { sites: true },
   });
 };

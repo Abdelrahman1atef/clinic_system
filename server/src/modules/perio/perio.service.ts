@@ -11,7 +11,7 @@ import * as auditService from '../audit/audit.service';
 import * as repo from './perio.repository';
 import {
   EXAM_FIELDS, FIRST_TOOTH, LAST_TOOTH, assertPerioTransition,
-  type GingivalPhenotype, type ImplantPerioStatus, type PerioExamType,
+  type CopyLayer, type GingivalPhenotype, type ImplantPerioStatus, type PerioExamType,
 } from './perio.constants';
 
 export interface Actor {
@@ -403,6 +403,21 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
       sites.push(next);
     }
 
+    // R21 — any value a copy left on this tooth is no longer "copied" once it changes.
+    const changedLayers = new Set<CopyLayer>();
+    for (const key of Object.keys(changes)) {
+      if (key === 'skipped') changedLayers.add('skipped');
+      else if (key === 'mobility') changedLayers.add('mobility');
+      else if (key.startsWith('furcation.')) changedLayers.add('furcation');
+      else if (key.endsWith('.probing_depth')) changedLayers.add('pd');
+      else if (key.endsWith('.gingival_margin')) changedLayers.add('gm');
+      else if (key.endsWith('.bleeding')) changedLayers.add('bleeding');
+      else if (key.endsWith('.plaque')) changedLayers.add('plaque');
+    }
+    if (changedLayers.size > 0 && current.copied_layers.some((l) => changedLayers.has(l as CopyLayer))) {
+      update.copied_layers = current.copied_layers.filter((l) => !changedLayers.has(l as CopyLayer));
+    }
+
     const overwritten =
       !!body.expected_updated_at && new Date(body.expected_updated_at).getTime() !== current.updated_at.getTime();
     const reading = await repo.saveReading(tx, current.id, update, sites);
@@ -459,3 +474,152 @@ export const deleteExam = async (id: string, actor: Actor) =>
     if (exam.status !== 'draft' || exam.was_completed) throw conflict('errors.perio_exam_not_deletable');
     return repo.softDelete(tx, id);
   });
+
+// ---- copy from a previous exam (FR-067, research R21) --------------------------------------------------
+
+/** Tooth-level fields a layer copies, or `null` when the layer lives at site level instead. */
+const LAYER_TOOTH_FIELDS: Record<CopyLayer, readonly string[] | null> = {
+  skipped: ['skipped', 'implant'],
+  mobility: ['mobility'],
+  furcation: ['furcation_b', 'furcation_l', 'furcation_m', 'furcation_d'],
+  pd: null,
+  gm: null,
+  bleeding: null,
+  plaque: null,
+};
+
+const LAYER_SITE_FIELD: Partial<Record<CopyLayer, keyof repo.SiteUpsert>> = {
+  pd: 'probing_depth',
+  gm: 'gingival_margin',
+  bleeding: 'bleeding',
+  plaque: 'plaque',
+};
+
+/** `true`/non-null/non-zero-boolean counts as a value held; `false` and `null` read as empty. */
+const isHeld = (value: unknown): boolean => value !== null && value !== undefined && value !== false;
+
+const layerIsEmpty = (teeth: repo.ReadingRow[], layer: CopyLayer): boolean => {
+  const toothFields = LAYER_TOOTH_FIELDS[layer];
+  if (toothFields) return !teeth.some((t) => toothFields.some((f) => isHeld((t as unknown as Record<string, unknown>)[f])));
+  const siteField = LAYER_SITE_FIELD[layer]!;
+  return !teeth.some((t) => t.sites.some((s) => isHeld((s as unknown as Record<string, unknown>)[siteField])));
+};
+
+/**
+ * POST /perio-exams/:id/copy. Refuses (422 `perio.copy_layer_not_empty`) when any requested layer already holds a
+ * value anywhere in the draft; a source tooth that is skipped leaves every non-`skipped` layer untouched on that
+ * tooth (nothing to copy). One audit entry lists the layers copied.
+ */
+export const copyLayers = async (examId: string, body: { layers: CopyLayer[]; source_exam_id?: string | null }, actor: Actor) => {
+  const { source, touched } = await repo.withExamLock(examId, async (tx) => {
+    const exam = await loadExam(examId, actor, tx);
+    assertDraft(exam);
+
+    const source = await repo.findCompletedForCopy(exam.patient_id, actor.organization_id, body.source_exam_id ?? null, examId, tx);
+    if (!source) throw validationError([{ field: 'source_exam_id', key: 'errors.perio_copy_source_not_found' }]);
+
+    for (const layer of body.layers) {
+      if (!layerIsEmpty(exam.teeth, layer)) {
+        throw new AppError(422, 'perio.copy_layer_not_empty', [{ field: 'layers', key: 'perio.copy_layer_not_empty' }], { layer });
+      }
+    }
+
+    const touched: { tooth: number; layers: CopyLayer[] }[] = [];
+    for (const draftTooth of exam.teeth) {
+      const sourceTooth = source.teeth.find((t) => t.tooth_number === draftTooth.tooth_number);
+      if (!sourceTooth) continue;
+
+      const toothUpdate: repo.CopyReadingUpdate = {};
+      const siteUpdates = new Map<SiteCode, Partial<repo.SiteUpsert>>();
+      const layersApplied: CopyLayer[] = [];
+
+      for (const layer of body.layers) {
+        if (layer !== 'skipped' && sourceTooth.skipped) continue; // skipped source teeth stay empty on every other layer
+        const toothFields = LAYER_TOOTH_FIELDS[layer];
+        if (toothFields) {
+          for (const field of toothFields) (toothUpdate as Record<string, unknown>)[field] = (sourceTooth as unknown as Record<string, unknown>)[field];
+          layersApplied.push(layer);
+          continue;
+        }
+        const siteField = LAYER_SITE_FIELD[layer]!;
+        for (const code of SITE_CODES) {
+          const sourceSite = sourceTooth.sites.find((s) => s.site === code);
+          const value = sourceSite ? (sourceSite as unknown as Record<string, unknown>)[siteField] : null;
+          const current = siteUpdates.get(code) ?? {};
+          (current as Record<string, unknown>)[siteField] = value ?? (siteField === 'bleeding' ? false : null);
+          siteUpdates.set(code, current);
+        }
+        layersApplied.push(layer);
+      }
+
+      if (layersApplied.length === 0) continue;
+      const sites = Array.from(siteUpdates, ([site, values]) => ({ site, values }));
+      await repo.copyIntoReading(tx, draftTooth.id, toothUpdate, sites, layersApplied);
+      touched.push({ tooth: draftTooth.tooth_number, layers: layersApplied });
+    }
+
+    return { source, touched };
+  });
+
+  if (touched.length > 0) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'update',
+      entity_type: 'perio_exam',
+      entity_id: examId,
+      description: `perio_copy:${body.layers.join(',')} from ${source.id}`,
+      changes: { copy: { before: null, after: { source_exam_id: source.id, layers: body.layers, teeth: touched.map((t) => t.tooth) } } },
+    });
+  }
+
+  return toDetail(await loadExam(examId, actor));
+};
+
+/**
+ * DELETE /perio-exams/:id/copy?layers=… — clears the values of these layers wherever they are still marked
+ * copied (never changed since), removes the layer from `copied_layers`, and is itself audited as an update.
+ */
+export const undoCopy = async (examId: string, layers: CopyLayer[], actor: Actor) => {
+  const touched = await repo.withExamLock(examId, async (tx) => {
+    const exam = await loadExam(examId, actor, tx);
+    assertDraft(exam);
+
+    const touched: number[] = [];
+    for (const tooth of exam.teeth) {
+      const remove = layers.filter((l) => tooth.copied_layers.includes(l));
+      if (remove.length === 0) continue;
+
+      const toothUpdate: Partial<repo.ReadingUpdate> & { implant?: boolean } = {};
+      const siteFields: Partial<Pick<repo.SiteUpsert, 'probing_depth' | 'gingival_margin' | 'bleeding' | 'plaque'>> = {};
+      for (const layer of remove) {
+        const toothFields = LAYER_TOOTH_FIELDS[layer];
+        if (toothFields) {
+          for (const field of toothFields) (toothUpdate as Record<string, unknown>)[field] = field === 'implant' || field === 'skipped' ? false : null;
+          continue;
+        }
+        const siteField = LAYER_SITE_FIELD[layer]!;
+        (siteFields as Record<string, unknown>)[siteField] = siteField === 'bleeding' ? false : null;
+      }
+      await repo.clearCopiedLayers(tx, tooth.id, remove, toothUpdate, siteFields);
+      touched.push(tooth.tooth_number);
+    }
+    return touched;
+  });
+
+  if (touched.length > 0) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'update',
+      entity_type: 'perio_exam',
+      entity_id: examId,
+      description: `perio_copy_undo:${layers.join(',')}`,
+      changes: { copy: { before: { layers, teeth: touched }, after: null } },
+    });
+  }
+
+  return toDetail(await loadExam(examId, actor));
+};

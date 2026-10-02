@@ -170,6 +170,13 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/teeth/3`, permission: 'perio_chart:write', body: () => ({ mobility: 1 }) },
   { method: 'post', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/complete`, permission: 'perio_chart:write' },
   { method: 'post', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/reopen`, permission: 'perio_chart:reopen' },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/copy`,
+    permission: 'perio_chart:write',
+    body: () => ({ layers: ['mobility'] }),
+  },
+  { method: 'delete', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/copy?layers=mobility`, permission: 'perio_chart:write' },
   { method: 'delete', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:write' },
 
   // 020 front-desk intake (MVP v1.15 §20). Reading on the appointment also needs record_intake or encounters:read; every default

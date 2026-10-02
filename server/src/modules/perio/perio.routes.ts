@@ -8,7 +8,7 @@ import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import * as c from './perio.controller';
 import {
-  validateExamId, validatePatientExams, validateSaveTooth, validateStartExam, validateUpdateExam,
+  validateCopyLayers, validateExamId, validatePatientExams, validateSaveTooth, validateStartExam, validateUndoCopy, validateUpdateExam,
 } from './perio.validator';
 
 /**
@@ -29,4 +29,7 @@ perioRoutes.put('/:id', requirePermission('perio_chart', 'write'), validateUpdat
 perioRoutes.put('/:id/teeth/:toothNumber', requirePermission('perio_chart', 'write'), validateSaveTooth, validateRequest, c.saveTooth);
 perioRoutes.post('/:id/complete', requirePermission('perio_chart', 'write'), validateExamId, validateRequest, c.complete);
 perioRoutes.post('/:id/reopen', requirePermission('perio_chart', 'reopen'), validateExamId, validateRequest, c.reopen);
+// 021 US10 (FR-067, R21): copy chosen layers from a completed exam into this draft; DELETE undoes still-copied values.
+perioRoutes.post('/:id/copy', requirePermission('perio_chart', 'write'), validateCopyLayers, validateRequest, c.copy);
+perioRoutes.delete('/:id/copy', requirePermission('perio_chart', 'write'), validateUndoCopy, validateRequest, c.undoCopy);
 perioRoutes.delete('/:id', requirePermission('perio_chart', 'write'), validateExamId, validateRequest, c.remove);

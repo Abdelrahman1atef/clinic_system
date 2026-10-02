@@ -90,7 +90,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   },
   // 019: start = create (nested under /patients/:id), complete / reopen = update with a before-snapshot (the old summary
   // stays in the trail), DELETE = soft delete; the 5-segment tooth PUT is recorded by the service.
-  { route: 'perio-exams', entityType: 'perio_exam', model: 'perioExam', sensitiveRead: true, softDelete: true },
+  // 021 US10 (R21): POST/DELETE /:id/copy touch nested readings only (an empty top-level diff), so the service
+  // records its own audit entry, same as the tooth PUT.
+  { route: 'perio-exams', entityType: 'perio_exam', model: 'perioExam', sensitiveRead: true, softDelete: true, selfAudited: ['copy'] },
   // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
   { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
   // 021 US19 (FR-099): add = create, edit / (de)activate = update with a before-snapshot; never deleted.
