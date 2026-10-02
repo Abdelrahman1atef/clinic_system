@@ -4,6 +4,18 @@ import type { ConditionDetail, DentalMaterial, LesionType, SurfaceDetails } from
 export type { ConditionDetail, DentalMaterial, LesionType, SurfaceDetails };
 /** 021 US6 (MVP v1.16 §10): what a missing tooth's gap looks like. */
 export type MissingDetail = 'fresh_socket' | 'closed_gap';
+/** 021 US7 (MVP v1.16 §10 rule 18): the orthodontic markers of a tooth. */
+export type OrthoAppliance = 'bracket' | 'band';
+export type OrthoDrift = 'mesial' | 'distal';
+export type OrthoVertical = 'extrusion' | 'intrusion';
+
+/**
+ * 021 US7 (MVP v1.16 §10 rule 17, research R15): the mobility the chart shows — the newer of the chart's own value (with
+ * who recorded it) and the last completed perio exam's (with the exam). The exam's value is sent only to Perio Chart readers.
+ */
+export type MobilityLatest =
+  | { value: number; source: 'chart'; at: string; by: { id: string; name: string; name_ar: string | null } | null }
+  | { value: number; source: 'perio'; at: string; exam_id: string; exam_date: string | null };
 export type DentalChartType = 'adult' | 'child';
 export type ToothStatus = 'present' | 'missing' | 'implant' | 'impacted' | 'unerupted';
 export type ToothConditionType =
@@ -66,6 +78,16 @@ export interface Tooth {
   notes: string | null;
   /** 021 US6: a socket or closed gap — only while the tooth is missing (absent or null = not recorded). */
   missing_detail?: MissingDetail | null;
+  /** 021 US7: mobility 0–3 recorded on the chart, with when and by whom (absent on teeth read before 021). */
+  mobility?: number | null;
+  mobility_recorded_at?: string | null;
+  mobility_recorded_by?: string | null;
+  /** 021 US7: what the chart shows — see `MobilityLatest`; null = none recorded (or a missing tooth). */
+  mobility_latest?: MobilityLatest | null;
+  ortho_appliance?: OrthoAppliance | null;
+  ortho_drift?: OrthoDrift | null;
+  ortho_vertical?: OrthoVertical | null;
+  ortho_rotated?: boolean;
   dentition: 'permanent' | 'deciduous' | null;
   type: 'incisor' | 'canine' | 'premolar' | 'molar' | null;
   universal_label: string;
@@ -139,6 +161,12 @@ export interface UpdateToothInput {
   notes?: string;
   /** 021 US6: refused (422) unless the tooth is — or this write makes it — missing; null clears it. */
   missing_detail?: MissingDetail | null;
+  /** 021 US7: 0–3, refused (422) on a missing tooth; null clears it. A save of 3 on an implant warns. */
+  mobility?: number | null;
+  ortho_appliance?: OrthoAppliance | null;
+  ortho_drift?: OrthoDrift | null;
+  ortho_vertical?: OrthoVertical | null;
+  ortho_rotated?: boolean;
 }
 
 /** A tooth write's answer carries the save's rule 19 warnings (021). */

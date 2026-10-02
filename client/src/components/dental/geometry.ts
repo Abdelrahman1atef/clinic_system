@@ -89,20 +89,93 @@ export const failedRestorationsOf = (conditions: readonly ToothCondition[]): Fai
   };
 };
 
+// ---- 021 US7: implants, mobility, orthodontics (MVP v1.16 *drawing additions*) ---------------------------------------
+
+/** The mobility mark next to a tooth's label: its latest value 1–3 (0, none or a missing tooth draw no mark). */
+export const mobilityMarkOf = (tooth: Pick<Tooth, 'status' | 'mobility_latest'>): 1 | 2 | 3 | null => {
+  const value = tooth.status === 'missing' ? null : tooth.mobility_latest?.value;
+  return value === 1 || value === 2 || value === 3 ? value : null;
+};
+
+const DISEASE_RANK: Record<ToothCondition['severity'], number> = { mild: 1, moderate: 2, severe: 3 };
+
+/** Peri-implant disease around a fixture (open conditions): mucositis tints the gum; peri-implantitis loses bone by its
+ * worst severity (rule 16). Each carries the worst status, for the colour. */
+export interface PeriImplant {
+  mucositis: Severity | null;
+  implantitis: { severity: ToothCondition['severity']; status: Severity } | null;
+}
+
+export const periImplantOf = (conditions: readonly ToothCondition[]): PeriImplant => {
+  const open = conditions.filter((c) => c.status !== 'treated');
+  const mucositis = open.filter((c) => c.condition === 'peri_implant_mucositis').reduce<Severity | null>((acc, c) => worse(acc ?? undefined, c.status as Severity), null);
+  const implantitis = open
+    .filter((c) => c.condition === 'peri_implantitis')
+    .reduce<PeriImplant['implantitis']>(
+      (acc, c) => ({
+        severity: !acc || DISEASE_RANK[c.severity] > DISEASE_RANK[acc.severity] ? c.severity : acc.severity,
+        status: worse(acc?.status, c.status as Severity),
+      }),
+      null,
+    );
+  return { mucositis, implantitis };
+};
+
+/** Legend keys of the orthodontic layer (MVP v1.16 §10 rule 18). */
+export type OrthoMark = 'ortho_bracket' | 'ortho_band' | 'ortho_drift' | 'ortho_vertical' | 'ortho_rotated';
+export const ORTHO_MARKS: readonly OrthoMark[] = ['ortho_bracket', 'ortho_band', 'ortho_drift', 'ortho_vertical', 'ortho_rotated'];
+
+type OrthoFields = Pick<Tooth, 'status' | 'ortho_appliance' | 'ortho_drift' | 'ortho_vertical' | 'ortho_rotated'>;
+
+/** The orthodontic marks a tooth draws on the ortho layer — none on a missing tooth. */
+export const orthoMarksOfTooth = (tooth: OrthoFields): OrthoMark[] => {
+  if (tooth.status === 'missing') return [];
+  const marks: OrthoMark[] = [];
+  if (tooth.ortho_appliance) marks.push(tooth.ortho_appliance === 'band' ? 'ortho_band' : 'ortho_bracket');
+  if (tooth.ortho_drift) marks.push('ortho_drift');
+  if (tooth.ortho_vertical) marks.push('ortho_vertical');
+  if (tooth.ortho_rotated) marks.push('ortho_rotated');
+  return marks;
+};
+
+/** Which orthodontic marks a chart draws (the legend lists only these). */
+export const orthoMarksOf = (teeth: readonly OrthoFields[]): Set<OrthoMark> => new Set(teeth.flatMap(orthoMarksOfTooth));
+
+/** An arrow head: a triangle whose tip is at (x, y), pointing along (dx, dy), `size` long. */
+export const arrowHead = (x: number, y: number, dx: number, dy: number, size: number): string => {
+  const length = Math.hypot(dx, dy) || 1;
+  const [ux, uy] = [dx / length, dy / length];
+  const [bx, by] = [x - ux * size, y - uy * size];
+  const half = size * 0.6;
+  return [[x, y], [bx - uy * half, by + ux * half], [bx + uy * half, by - ux * half]].map(([px, py]) => `${round(px)},${round(py)}`).join(' ');
+};
+
+/** A rotation mark: three quarters of a circle of radius `r` around (cx, cy), clockwise from 3 o'clock, with its head at 12. */
+export const rotationArc = (cx: number, cy: number, r: number, head: number) => ({
+  d: `M ${round(cx + r)} ${round(cy)} A ${round(r)} ${round(r)} 0 1 1 ${round(cx)} ${round(cy - r)}`,
+  head: arrowHead(cx + head * 0.8, cy - r, 1, 0, head),
+});
+
 /** Legend keys of the detail drawn on a chart; the lesion shapes are root-level (Advanced only). 021 US6 adds the
- * failed restorations and the missing-tooth detail. */
+ * failed restorations and the missing-tooth detail; US7 the mobility mark and peri-implant disease. */
 export type DetailMark =
   | 'caries_depth' | 'secondary_caries' | 'under_crown' | 'lesion_granuloma' | 'lesion_cyst' | 'lesion_abscess'
-  | 'leakage' | 'filling_defect' | 'open_contact' | 'fresh_socket' | 'closed_gap';
+  | 'leakage' | 'filling_defect' | 'open_contact' | 'fresh_socket' | 'closed_gap' | 'mobility' | 'gum_tint' | 'bone_loss';
 
 /** Which detail marks a chart draws — open conditions of teeth that are not missing, as the chart draws them, and the
  * detail of missing teeth. */
-export const detailMarksOf = (teeth: readonly Pick<Tooth, 'status' | 'conditions' | 'missing_detail'>[]): Set<DetailMark> => {
+export const detailMarksOf = (teeth: readonly Pick<Tooth, 'status' | 'conditions' | 'missing_detail' | 'mobility_latest'>[]): Set<DetailMark> => {
   const marks = new Set<DetailMark>();
   for (const tooth of teeth) {
     if (tooth.status === 'missing') {
       if (tooth.missing_detail) marks.add(tooth.missing_detail);
       continue;
+    }
+    if (mobilityMarkOf(tooth)) marks.add('mobility');
+    if (tooth.status === 'implant') {
+      const disease = periImplantOf(tooth.conditions);
+      if (disease.mucositis) marks.add('gum_tint');
+      if (disease.implantitis) marks.add('bone_loss');
     }
     for (const c of tooth.conditions) {
       if (c.status === 'treated') continue;

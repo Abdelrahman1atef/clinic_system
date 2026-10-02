@@ -58,8 +58,19 @@ export const statusText = (tooth: Pick<Tooth, 'status' | 'missing_detail'>, t: T
     ? t('dental.missingDetail.with_status', { status: t('dental.tooth_status.missing'), detail: t(`dental.missingDetail.${tooth.missing_detail}`) })
     : t(`dental.tooth_status.${tooth.status}`);
 
+type OrthoFields = Pick<Tooth, 'ortho_appliance' | 'ortho_drift' | 'ortho_vertical' | 'ortho_rotated'>;
+
+/** 021 US7 (FR-047): a tooth's orthodontic markers in words — "Bracket", "Mesial drift", "Intrusion", "Rotated". */
+export const orthoTexts = (tooth: OrthoFields, t: TFunction): string[] =>
+  [
+    tooth.ortho_appliance ? t(`dental.ortho.appliances.${tooth.ortho_appliance}`) : null,
+    tooth.ortho_drift ? t(`dental.ortho.drifts.${tooth.ortho_drift}`) : null,
+    tooth.ortho_vertical ? t(`dental.ortho.verticals.${tooth.ortho_vertical}`) : null,
+    tooth.ortho_rotated ? t('dental.ortho.rotated') : null,
+  ].filter((text): text is string => text !== null);
+
 export interface TooltipInput {
-  tooth: Pick<Tooth, 'status' | 'conditions' | 'missing_detail'>;
+  tooth: Pick<Tooth, 'status' | 'conditions' | 'missing_detail' | 'mobility_latest'> & Partial<OrthoFields>;
   label: string;
   work: Pick<ToothWork, 'kinds'> & Partial<Pick<ToothWork, 'materials'>>;
   planned: Pick<PlannedWork, 'kinds'>;
@@ -67,18 +78,21 @@ export interface TooltipInput {
 }
 
 /** The hover/title text of a tooth: name, status, open conditions (with their detail), existing work (with materials)
- * and planned work, documents. */
+ * and planned work, 021 US7 mobility and orthodontic markers, documents. */
 export const toothTooltip = ({ tooth, label, work, planned, docCount }: TooltipInput, t: TFunction): string => {
   const openConditions = tooth.conditions.filter((c) => c.status !== 'treated').map((c) => conditionText(c, t));
   const workLabels = work.kinds.map((kind) => workLabel(kind, work.materials?.[kind], t));
   const plannedLabels =
     planned.kinds.length > 0 ? [t('dental.planned.tooltip', { kinds: planned.kinds.map((kind) => t(`dental.procedure_kind.${kind}`)).join(', ') })] : [];
+  const mobility = tooth.status !== 'missing' && tooth.mobility_latest ? [t('dental.mobility.value', { value: tooth.mobility_latest.value })] : [];
   return [
     t('dental.tooth_panel.title', { label }),
     statusText(tooth, t),
     ...openConditions,
     ...workLabels,
     ...plannedLabels,
+    ...mobility,
+    ...(tooth.status !== 'missing' ? orthoTexts(tooth, t) : []),
     ...(docCount > 0 ? [t('dental.docs_count', { count: docCount })] : []),
   ].join(' · ');
 };

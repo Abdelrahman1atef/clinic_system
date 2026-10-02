@@ -5,16 +5,17 @@ import { cn } from '../ui';
 import { toothLabel, type LabelMode, type ToothSurface } from './teeth';
 import { ARCH_HEIGHT, ARCH_WIDTH, CROWNS, type CrownShape, type Point } from './toothShapes';
 import {
-  CROWN_BY_SLOT, DEPTH_FILL, ZONES, depthForSurface, detailMarksOf, failedRestorationsOf, placementOf, pointOn, round, secondaryRings, severityForSurface,
-  toothSeverity, underCrownSeverity, type FailedRestorations, type Severity,
+  CROWN_BY_SLOT, DEPTH_FILL, ZONES, arrowHead, depthForSurface, detailMarksOf, failedRestorationsOf, mobilityMarkOf, orthoMarksOf, orthoMarksOfTooth, placementOf,
+  pointOn, rotationArc, round, secondaryRings, severityForSurface, toothSeverity, underCrownSeverity, type FailedRestorations, type Severity,
 } from './geometry';
 import {
   MATERIAL_STROKE, bridgeConnectors, coveringWorkOf, fillClassOf, plannedBridgeConnectors, plannedWorkOf, spanConnectors, workLegendOf, workOf,
 } from './work';
-import type { ChartViewProps, ChartSelectExtra, WorkView } from './chartView';
+import { DEFAULT_CHART_LAYERS, type ChartViewProps, type ChartSelectExtra, type WorkView } from './chartView';
 import { toothAria, toothTooltip } from './chartText';
 import { useToothActivation } from './useToothActivation';
 import { ChartLegend } from './ChartLegend';
+import { MobilityMark } from './MobilityMark';
 
 export type { LabelMode };
 
@@ -115,13 +116,78 @@ interface CrownProps {
   docCount: number;
   /** 021 US6: spanning work placed on another tooth that covers this one. */
   covering?: readonly ToothWorkItem[];
+  /** 021 US7: the `ortho` display layer is on — draw the orthodontic markers. */
+  showOrtho?: boolean;
 }
 
 const NO_WORK = workOf({ status: 'present', procedures: [] });
 const NO_PLANNED = plannedWorkOf({ status: 'present', planned: [] });
 
+const ORTHO_STROKE = 'stroke-text-secondary';
+const ORTHO_FILL = 'fill-text-secondary';
+/** A band: a metal ring hugging the crown, inside a crown's ring. */
+const bandTransform = (crown: CrownShape) => scaledAbout(crown, 1.09);
+const pointsOf = (list: Point[]) => list.map((p) => `${p.x},${p.y}`).join(' ');
+
+/**
+ * 021 US7 (MVP v1.16 *drawing additions*, FR-047): the orthodontic markers on the occlusal crown, in its own frame — a
+ * bracket on the buccal face with its wire, a band around the crown, an arrow along the mesio-distal axis toward the
+ * drift, extrusion (out of the page: a dot) or intrusion (into it: a cross) in a ring at the centre, and a curved arrow
+ * around that ring for a rotation.
+ */
+function OrthoCrown({ tooth, crown }: { tooth: Tooth; crown: CrownShape }) {
+  const r = crown.radius;
+  const s = 0.15 * r;
+  const centre = crown.center;
+  const driftSign = tooth.ortho_drift === 'mesial' ? 1 : -1;
+  const driftFrom = pointOn(crown, -driftSign * 0.45 * r, -0.62 * r);
+  const driftTo = pointOn(crown, driftSign * 0.45 * r, -0.62 * r);
+  const driftDir = { x: driftTo.x - driftFrom.x, y: driftTo.y - driftFrom.y };
+  const ring = 0.2 * r;
+  const rotation = rotationArc(centre.x, centre.y, 0.38 * r, 4);
+  return (
+    <g data-layer="ortho" className="pointer-events-none">
+      {tooth.ortho_appliance === 'band' && <path data-ortho="band" d={crown.outline} transform={bandTransform(crown)} className={cn('fill-none', ORTHO_STROKE)} strokeWidth={2.5} />}
+      {tooth.ortho_appliance === 'bracket' && (
+        <g data-ortho="bracket">
+          <line {...line(pointOn(crown, -0.85 * r, 0.62 * r), pointOn(crown, 0.85 * r, 0.62 * r))} className={ORTHO_STROKE} strokeWidth={1.5} />
+          <polygon
+            points={pointsOf([pointOn(crown, -s, 0.62 * r - s), pointOn(crown, s, 0.62 * r - s), pointOn(crown, s, 0.62 * r + s), pointOn(crown, -s, 0.62 * r + s)])}
+            className={cn(ORTHO_FILL, 'stroke-surface')}
+            strokeWidth={1}
+          />
+        </g>
+      )}
+      {tooth.ortho_drift && (
+        <g data-ortho="drift" data-direction={tooth.ortho_drift} className={cn(ORTHO_STROKE, ORTHO_FILL)}>
+          <line {...line(driftFrom, driftTo)} strokeWidth={2} />
+          <polygon points={arrowHead(driftTo.x, driftTo.y, driftDir.x, driftDir.y, 5)} className="stroke-none" />
+        </g>
+      )}
+      {tooth.ortho_vertical && (
+        <g data-ortho="vertical" data-direction={tooth.ortho_vertical} className={ORTHO_STROKE}>
+          <circle cx={centre.x} cy={centre.y} r={round(ring)} className="fill-surface" strokeWidth={1.5} />
+          {tooth.ortho_vertical === 'extrusion' ? (
+            <circle cx={centre.x} cy={centre.y} r={round(ring * 0.3)} className={cn(ORTHO_FILL, 'stroke-none')} />
+          ) : (
+            [[-1, -1, 1, 1], [-1, 1, 1, -1]].map(([ax, ay, bx, by]) => (
+              <line key={`${ax}${ay}`} x1={round(centre.x + ax * ring * 0.6)} y1={round(centre.y + ay * ring * 0.6)} x2={round(centre.x + bx * ring * 0.6)} y2={round(centre.y + by * ring * 0.6)} strokeWidth={1.5} />
+            ))
+          )}
+        </g>
+      )}
+      {tooth.ortho_rotated && (
+        <g data-ortho="rotated" className={cn(ORTHO_STROKE, ORTHO_FILL)}>
+          <path d={rotation.d} className="fill-none" strokeWidth={1.75} />
+          <polygon points={rotation.head} className="stroke-none" />
+        </g>
+      )}
+    </g>
+  );
+}
+
 /** One tooth: react-odontogram's crown (fill, shading, outline, highlight lines) plus our status and surface layers. */
-function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned, docCount, covering }: CrownProps) {
+function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned, docCount, covering, showOrtho = false }: CrownProps) {
   const { t } = useTranslation();
   const severity = toothSeverity(tooth.conditions);
   const work = showExisting ? workOf(tooth, covering) : NO_WORK;
@@ -358,6 +424,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
       {work.generic && (
         <circle data-marker="procedure" cx={crown.center.x} cy={crown.center.y} r={5.5} className="fill-primary stroke-surface" strokeWidth={2} />
       )}
+      {showOrtho && orthoMarksOfTooth(tooth).length > 0 && <OrthoCrown tooth={tooth} crown={crown} />}
 
       {/* 011 US5 (contract odontogram-planned.md) — the planned layer, dashed primary over existing work. */}
       {planned.fill === 'whole' && (
@@ -403,13 +470,17 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
  * quadrants of anatomical crowns, patient's right on the viewer's left, always `dir="ltr"` (spec R12).
  * Mixed dentition draws the deciduous teeth on an inner ring.
  */
-export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false }: OdontogramProps) {
+export function Odontogram({
+  teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false, layers = DEFAULT_CHART_LAYERS,
+}: OdontogramProps) {
   const { t } = useTranslation();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const selectedIds = new Set(selectedToothIds);
   const clipIdFor = (slot: number) => `odontogram-${uid}-crown-${slot}`;
   const showExisting = view !== 'planned';
   const drawPlanned = showPlanned && view !== 'existing';
+  // 021 US7 (rule 22): the orthodontic markers are a display layer the user can hide.
+  const showOrtho = layers.includes('ortho');
   // 021 US6: spanning work (dentures, bars) is drawn on every tooth it covers.
   const covering = useMemo(() => coveringWorkOf(teeth), [teeth]);
 
@@ -443,6 +514,7 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
               showPlanned={drawPlanned}
               docCount={markedTeeth?.get(tooth.tooth_number) ?? 0}
               covering={covering.get(tooth.tooth_number)}
+              showOrtho={showOrtho}
             />
           ))}
         </g>
@@ -572,19 +644,23 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
         {placed.map(({ tooth, quadrant, crown, inner }) => {
           const anchor = inner ? toInner(mirror(crown.innerLabel, quadrant, height)) : mirror(crown.label, quadrant, height);
           const selected = selectedIds.has(tooth.id);
+          const mobility = mobilityMarkOf(tooth);
           return (
-            <text
-              key={`label-${tooth.id}`}
-              x={round(anchor.x)}
-              y={round(anchor.y)}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontSize={inner ? (labelMode === 'palmer' ? 10 : 12) : 15}
-              aria-hidden="true"
-              className={cn('pointer-events-none', selected ? 'fill-primary font-semibold' : 'fill-text-secondary')}
-            >
-              {toothLabel(tooth, labelMode)}
-            </text>
+            <g key={`label-${tooth.id}`}>
+              <text
+                x={round(anchor.x)}
+                y={round(anchor.y)}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={inner ? (labelMode === 'palmer' ? 10 : 12) : 15}
+                aria-hidden="true"
+                className={cn('pointer-events-none', selected ? 'fill-primary font-semibold' : 'fill-text-secondary')}
+              >
+                {toothLabel(tooth, labelMode)}
+              </text>
+              {/* 021 US7: the latest mobility, a small mark at the label's upper corner. */}
+              {mobility && <MobilityMark x={round(anchor.x + (inner ? 10 : 13))} y={round(anchor.y - (inner ? 7 : 9))} value={mobility} toothNumber={tooth.tooth_number} />}
+            </g>
           );
         })}
       </svg>
@@ -596,6 +672,7 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
           details={detailMarksOf(placed.map((p) => p.tooth))}
           work={legend.marks}
           materials={legend.materials}
+          ortho={showOrtho ? orthoMarksOf(placed.map((p) => p.tooth)) : undefined}
         />
       )}
     </div>

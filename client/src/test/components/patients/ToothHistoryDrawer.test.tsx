@@ -293,3 +293,25 @@ describe('opening the tooth history', () => {
     });
   });
 });
+
+/** 021 US7 (FR-046, FR-047): chart mobility and the orthodontic markers are listed in words, ortho layer hidden or not. */
+describe('<ToothHistoryDrawer> — mobility and orthodontic markers (021 US7)', () => {
+  it('names each changed field and its values', async () => {
+    vi.mocked(patientsApi.toothHistory).mockReset().mockResolvedValue(
+      historyOf(8, [
+        {
+          kind: 'status', occurred_at: '2026-10-02T10:00:00.000Z', source: { type: 'tooth', id: 't8' },
+          data: { tooth_number: 8, changes: { ortho_appliance: { before: null, after: 'bracket' }, ortho_rotated: { before: false, after: true } }, by: doctor },
+        },
+        {
+          kind: 'status', occurred_at: '2026-10-01T10:00:00.000Z', source: { type: 'tooth', id: 't8' },
+          data: { tooth_number: 8, changes: { mobility: { before: null, after: 2 }, missing_detail: { before: 'fresh_socket', after: null } }, by: doctor },
+        },
+      ]),
+    );
+    renderDrawer(8);
+    const sheet = await screen.findByRole('dialog', { name: 'Tooth 8 history' });
+    expect(await within(sheet).findByText('Appliance: — → Bracket · Rotated: No → Yes')).toBeInTheDocument();
+    expect(within(sheet).getByText('Mobility: — → 2 · Missing tooth: Fresh extraction socket → —')).toBeInTheDocument();
+  });
+});

@@ -1,9 +1,9 @@
 import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toothLabel } from '../teeth';
-import type { ChartViewProps } from '../chartView';
+import { DEFAULT_CHART_LAYERS, type ChartViewProps } from '../chartView';
 import { ChartLegend } from '../ChartLegend';
-import { detailMarksOf } from '../geometry';
+import { detailMarksOf, orthoMarksOf } from '../geometry';
 import { bridgeConnectors, coveringWorkOf, plannedBridgeConnectors, workLegendOf } from '../work';
 import { canalHalf, canalHalfIdFor, hatchIdFor } from './glyphs';
 import { COL_W, PAD_X, layoutChart, type PlacedTooth } from './layout';
@@ -43,13 +43,17 @@ function TemplateClips({ uid, template, primary, art }: { uid: string; template:
  * five-surface top view, on one 16-column grid where deciduous teeth sit under their permanent successors.
  * Implements the same `ChartViewProps` as the Basic arch; always `dir="ltr"`, patient's right on the viewer's left.
  */
-export function AnatomicalChart({ teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false }: ChartViewProps) {
+export function AnatomicalChart({
+  teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false, layers = DEFAULT_CHART_LAYERS,
+}: ChartViewProps) {
   const { t } = useTranslation();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const layout = useMemo(() => layoutChart(teeth), [teeth]);
   const selectedIds = new Set(selectedToothIds);
   const showExisting = view !== 'planned';
   const drawPlanned = showPlanned && view !== 'existing';
+  // 021 US7 (rule 22): the orthodontic markers are a display layer the user can hide.
+  const showOrtho = layers.includes('ortho');
 
   // One set of clip paths per drawing in use — not per tooth (research R13).
   const clips = useMemo(() => {
@@ -135,6 +139,7 @@ export function AnatomicalChart({ teeth, selectedToothIds, onSelect, labelMode, 
               showPlanned={drawPlanned}
               docCount={markedTeeth?.get(p.tooth.tooth_number) ?? 0}
               covering={covering.get(p.tooth.tooth_number)}
+              showOrtho={showOrtho}
             />
           ))}
 
@@ -165,6 +170,7 @@ export function AnatomicalChart({ teeth, selectedToothIds, onSelect, labelMode, 
           details={detailMarksOf(layout.placed.map((p) => p.tooth))}
           work={legend.marks}
           materials={legend.materials}
+          ortho={showOrtho ? orthoMarksOf(layout.placed.map((p) => p.tooth)) : undefined}
         />
       )}
     </div>

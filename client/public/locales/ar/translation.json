@@ -915,7 +915,22 @@
       "dialog_edit": "تعديل: {{kind}}",
       "no_findings": "لم تُسجَّل موجودات في هذه الزيارة بعد",
       "remove_confirm": "هل تريد حذف هذه الموجودة من الزيارة؟",
-      "saving_failed": "تعذّر حفظ التغيير"
+      "saving_failed": "تعذّر حفظ التغيير",
+      "side": {
+        "label": "الجانب",
+        "left": "أيسر",
+        "right": "أيمن",
+        "bilateral": "الجانبان",
+        "unspecified": "غير محدد",
+        "teeth_hint": "يُسجَّل الجانب فقط لموجودة لا تحدد أسناناً."
+      },
+      "side_named": {
+        "left": "الجانب الأيسر",
+        "right": "الجانب الأيمن",
+        "bilateral": "الجانبان",
+        "unspecified": "الجانب غير محدد"
+      },
+      "with_side": "{{name}} ({{side}})"
     },
     "steps": {
       "label": "خطوات الزيارة",
@@ -1099,7 +1114,12 @@
       "chart_type": "نوع المخطط",
       "notes": "ملاحظات",
       "submit": "حفظ",
-      "saved": "تم تحديث المخطط"
+      "saved": "تم تحديث المخطط",
+      "display": "العرض",
+      "display_hint": "طريقة ظهور المخطط لك فقط — لا يتغيّر شيء في المخطط.",
+      "layers": {
+        "ortho": "علامات التقويم"
+      }
     },
     "procedure_fields": {
       "material": "المادة",
@@ -1378,7 +1398,10 @@
         "filling_defect": "عيب في الحشوة",
         "open_contact": "تماس مفتوح",
         "fresh_socket": "سنخ خلع حديث",
-        "closed_gap": "فراغ مغلق"
+        "closed_gap": "فراغ مغلق",
+        "mobility": "الحركة (1–3)",
+        "gum_tint": "التهاب الغشاء المخاطي حول الزرعة",
+        "bone_loss": "فقدان العظم حول الزرعة"
       },
       "surfaces_hint": {
         "open_contact": "اختر الجهة الإنسية (M) أو الوحشية (D).",
@@ -1426,9 +1449,50 @@
       "closed_gap": "فراغ مغلق",
       "with_status": "{{status}} — {{detail}}"
     },
-    "ortho": {},
+    "ortho": {
+      "title": "علامات التقويم",
+      "markers": "علامات التقويم",
+      "open": "تقويم الأسنان",
+      "none": "لا يوجد",
+      "no_value": "لا يوجد",
+      "appliance": "جهاز التقويم",
+      "drift": "الانجراف",
+      "vertical": "البثق / الغرز",
+      "rotated": "دوران",
+      "appliances": {
+        "bracket": "حاصرة (براكيت)",
+        "band": "طوق تقويمي"
+      },
+      "drifts": {
+        "mesial": "انجراف أنسي",
+        "distal": "انجراف وحشي"
+      },
+      "verticals": {
+        "extrusion": "بثق",
+        "intrusion": "غرز"
+      },
+      "save": "حفظ العلامات",
+      "saved": "حُفظت علامات التقويم",
+      "legend": {
+        "ortho_bracket": "حاصرة",
+        "ortho_band": "طوق تقويمي",
+        "ortho_drift": "انجراف",
+        "ortho_vertical": "بثق / غرز",
+        "ortho_rotated": "دوران"
+      }
+    },
     "presets": {},
-    "summaryText": {}
+    "summaryText": {},
+    "mobility": {
+      "value": "الحركة {{value}}",
+      "none": "الحركة: غير مسجّلة",
+      "set": "تسجيل الحركة",
+      "hint": "الدرجة من 0 إلى 3 على المخطط؛ اختر الدرجة نفسها مرة أخرى لمسحها.",
+      "from_chart": "سُجّلت على المخطط في {{date}}",
+      "from_chart_by": "سُجّلت على المخطط في {{date}} بواسطة {{name}}",
+      "from_perio": "من فحص دواعم السن بتاريخ {{date}}",
+      "saved": "حُفظت درجة الحركة"
+    }
   },
   "timeline": {
     "encounter": "زيارة {{number}}",
@@ -2086,6 +2150,14 @@
       "plan": "الخطة {{number}}",
       "exam": "فحص {{date}}",
       "document": "فتح المستند"
+    },
+    "fields": {
+      "missing_detail": "السن المفقود",
+      "mobility": "الحركة",
+      "ortho_appliance": "جهاز التقويم",
+      "ortho_drift": "الانجراف",
+      "ortho_vertical": "البثق / الغرز",
+      "ortho_rotated": "دوران"
     }
   },
   "visit": {

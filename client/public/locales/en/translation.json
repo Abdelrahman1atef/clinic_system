@@ -915,7 +915,22 @@
       "dialog_edit": "Edit: {{kind}}",
       "no_findings": "No findings recorded on this visit yet",
       "remove_confirm": "Remove this finding from the visit?",
-      "saving_failed": "The change could not be saved"
+      "saving_failed": "The change could not be saved",
+      "side": {
+        "label": "Side",
+        "left": "Left",
+        "right": "Right",
+        "bilateral": "Both sides",
+        "unspecified": "Not specified",
+        "teeth_hint": "A side is recorded only for a finding without teeth."
+      },
+      "side_named": {
+        "left": "Left side",
+        "right": "Right side",
+        "bilateral": "Both sides",
+        "unspecified": "Side not specified"
+      },
+      "with_side": "{{name}} ({{side}})"
     },
     "steps": {
       "label": "Visit steps",
@@ -1099,7 +1114,12 @@
       "chart_type": "Chart type",
       "notes": "Notes",
       "submit": "Save",
-      "saved": "Chart updated"
+      "saved": "Chart updated",
+      "display": "Display",
+      "display_hint": "Only how the chart looks for you — nothing on the chart changes.",
+      "layers": {
+        "ortho": "Orthodontic markers"
+      }
     },
     "procedure_fields": {
       "material": "Material",
@@ -1378,7 +1398,10 @@
         "filling_defect": "Filling defect",
         "open_contact": "Open contact",
         "fresh_socket": "Fresh extraction socket",
-        "closed_gap": "Closed gap"
+        "closed_gap": "Closed gap",
+        "mobility": "Mobility (1–3)",
+        "gum_tint": "Peri-implant mucositis",
+        "bone_loss": "Bone loss around an implant"
       },
       "surfaces_hint": {
         "open_contact": "Choose the mesial (M) or distal (D) side.",
@@ -1426,9 +1449,50 @@
       "closed_gap": "Closed gap",
       "with_status": "{{status}} — {{detail}}"
     },
-    "ortho": {},
+    "ortho": {
+      "title": "Orthodontic markers",
+      "markers": "Orthodontic markers",
+      "open": "Orthodontics",
+      "none": "None",
+      "no_value": "None",
+      "appliance": "Appliance",
+      "drift": "Drift",
+      "vertical": "Extrusion / intrusion",
+      "rotated": "Rotated",
+      "appliances": {
+        "bracket": "Bracket",
+        "band": "Band"
+      },
+      "drifts": {
+        "mesial": "Mesial drift",
+        "distal": "Distal drift"
+      },
+      "verticals": {
+        "extrusion": "Extrusion",
+        "intrusion": "Intrusion"
+      },
+      "save": "Save markers",
+      "saved": "Orthodontic markers saved",
+      "legend": {
+        "ortho_bracket": "Bracket",
+        "ortho_band": "Band",
+        "ortho_drift": "Drift",
+        "ortho_vertical": "Extrusion / intrusion",
+        "ortho_rotated": "Rotation"
+      }
+    },
     "presets": {},
-    "summaryText": {}
+    "summaryText": {},
+    "mobility": {
+      "value": "Mobility {{value}}",
+      "none": "Mobility: Not recorded",
+      "set": "Set mobility",
+      "hint": "Grade 0–3 on the chart; choose the same grade again to clear it.",
+      "from_chart": "Recorded on the chart on {{date}}",
+      "from_chart_by": "Recorded on the chart on {{date}} by {{name}}",
+      "from_perio": "From the periodontal exam of {{date}}",
+      "saved": "Mobility saved"
+    }
   },
   "timeline": {
     "encounter": "Visit {{number}}",
@@ -2066,6 +2130,14 @@
       "plan": "Plan {{number}}",
       "exam": "Exam of {{date}}",
       "document": "Open document"
+    },
+    "fields": {
+      "missing_detail": "Missing tooth",
+      "mobility": "Mobility",
+      "ortho_appliance": "Appliance",
+      "ortho_drift": "Drift",
+      "ortho_vertical": "Extrusion / intrusion",
+      "ortho_rotated": "Rotated"
     }
   },
   "visit": {

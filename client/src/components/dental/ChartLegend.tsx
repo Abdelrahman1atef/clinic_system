@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { DentalMaterial } from '../../api/dental';
 import { cn } from '../ui';
 import type { ChartStyle } from './chartView';
-import type { DetailMark } from './geometry';
+import type { DetailMark, OrthoMark } from './geometry';
 import { DENTAL_MATERIALS } from './rules';
 import { MATERIAL_SWATCH, type WorkMark } from './work';
 
@@ -20,6 +20,19 @@ const DETAIL_SWATCHES: { key: DetailMark; swatch: string; advancedOnly?: boolean
   { key: 'open_contact', swatch: 'h-3 w-1 border-x-2 border-danger' },
   { key: 'fresh_socket', swatch: 'h-3 w-3 rounded-full border-2 border-text-secondary bg-surface-subtle' },
   { key: 'closed_gap', swatch: 'h-1 w-4 rounded-full bg-text-secondary' },
+  // 021 US7: chart mobility (both styles); peri-implant disease around the fixture is root-level (Advanced only).
+  { key: 'mobility', swatch: 'h-3 w-3 rounded-sm border border-warning bg-warning-bg' },
+  { key: 'gum_tint', swatch: 'h-2 w-3 rounded-sm bg-danger opacity-50', advancedOnly: true },
+  { key: 'bone_loss', swatch: 'h-3 w-2 rounded-b-full bg-danger opacity-60', advancedOnly: true },
+];
+
+/** 021 US7: the orthodontic layer (MVP v1.16 §10 rule 18), listed only while the layer is on and draws them. */
+const ORTHO_SWATCHES: { key: OrthoMark; swatch: string }[] = [
+  { key: 'ortho_bracket', swatch: 'h-2 w-2 rounded-sm bg-text-secondary' },
+  { key: 'ortho_band', swatch: 'h-2 w-3 rounded-sm border border-text-secondary bg-surface-subtle' },
+  { key: 'ortho_drift', swatch: 'h-0.5 w-3 bg-text-secondary' },
+  { key: 'ortho_vertical', swatch: 'h-3 w-0.5 bg-text-secondary' },
+  { key: 'ortho_rotated', swatch: 'h-3 w-3 rounded-full border-2 border-text-secondary border-t-transparent' },
 ];
 
 /** 021 US6: the v1.16 work drawings; the apicoectomy cut is root-level (Advanced only — Basic shows the generic marker). */
@@ -42,13 +55,15 @@ export interface ChartLegendProps {
   work?: ReadonlySet<WorkMark>;
   /** 021 US6: the materials the chart draws — each named with its colour. */
   materials?: ReadonlySet<DentalMaterial>;
+  /** 021 US7: the orthodontic marks the chart draws (none while the layer is hidden). */
+  ortho?: ReadonlySet<OrthoMark>;
 }
 
 /**
  * The legend under a chart. Basic keeps today's items in today's order; Advanced adds the root-level ones (016). The
  * condition-detail marks (021 US5), the v1.16 work and the materials (021 US6) are listed only when the chart draws them.
  */
-export function ChartLegend({ style, showPlanned, showDocs, details, work, materials }: ChartLegendProps) {
+export function ChartLegend({ style, showPlanned, showDocs, details, work, materials, ortho }: ChartLegendProps) {
   const { t } = useTranslation();
   const items = [
     { key: 'active', swatch: 'h-3 w-3 rounded-sm bg-danger', label: t('dental.condition_status.active') },
@@ -85,6 +100,12 @@ export function ChartLegend({ style, showPlanned, showDocs, details, work, mater
       key: item.key,
       swatch: item.swatch,
       label: t(`dental.detail.legend.${item.key}`),
+    })),
+    // 021 US7 — the orthodontic layer.
+    ...ORTHO_SWATCHES.filter((item) => ortho?.has(item.key)).map((item) => ({
+      key: item.key,
+      swatch: item.swatch,
+      label: t(`dental.ortho.legend.${item.key}`),
     })),
     // 021 US6 — material colours, in the order of the material list.
     ...DENTAL_MATERIALS.filter((material) => materials?.has(material)).map((material) => ({

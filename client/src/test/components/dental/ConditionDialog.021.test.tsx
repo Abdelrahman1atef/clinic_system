@@ -192,3 +192,43 @@ describe('<ConditionDialog> detail (021 US5)', () => {
     await waitFor(() => expect(combo('ICDAS — Occlusal')).toHaveAttribute('aria-invalid', 'true'));
   });
 });
+
+/** 021 US7 (FR-045, MVP v1.16 §10 rule 16): the peri-implant conditions are offered on implants only. */
+describe('<ConditionDialog> peri-implant conditions (021 US7)', () => {
+  const PERI = ['peri_implant_mucositis', 'peri_implantitis'];
+  const implant = toothFor(30, { status: 'implant' });
+
+  beforeEach(() => {
+    vi.mocked(dentalApi.addCondition).mockReset().mockResolvedValue({ ...conditionFor({}), warnings: [] });
+    vi.mocked(dentalApi.addConditionsBulk).mockReset().mockResolvedValue(Object.assign([conditionFor({})], { warnings: [] }));
+  });
+
+  it('offers them on an implant and records peri-implantitis with its severity', async () => {
+    const user = userEvent.setup();
+    render(<ConditionDialog open tooth={implant} onClose={() => {}} onSaved={() => {}} />);
+    expect(optionValues('Condition')).toEqual(expect.arrayContaining(PERI));
+    await pickType(user, 'peri_implantitis');
+    await user.click(screen.getByRole('radio', { name: 'Moderate' }));
+    await save(user);
+    await waitFor(() => expect(dentalApi.addCondition).toHaveBeenCalledWith('t30', expect.objectContaining({ condition: 'peri_implantitis', severity: 'moderate' })));
+  });
+
+  it('leaves them out for a natural tooth, and for a selection that is not all implants', () => {
+    const { unmount } = render(<ConditionDialog open tooth={molar} onClose={() => {}} onSaved={() => {}} />);
+    for (const type of PERI) expect(optionValues('Condition')).not.toContain(type);
+    unmount();
+
+    const mixed = render(<ConditionDialog open bulk={{ chartId: 'chart1', teeth: [implant, molar] }} onClose={() => {}} onSaved={() => {}} />);
+    for (const type of PERI) expect(optionValues('Condition')).not.toContain(type);
+    mixed.unmount();
+
+    render(<ConditionDialog open bulk={{ chartId: 'chart1', teeth: [implant, toothFor(19, { status: 'implant' })] }} onClose={() => {}} onSaved={() => {}} />);
+    expect(optionValues('Condition')).toEqual(expect.arrayContaining(PERI));
+  });
+
+  it('keeps the type of an edited peri-implant condition', () => {
+    const condition = conditionFor({ id: 'p1', condition: 'peri_implant_mucositis', tooth_record_id: 't3' });
+    render(<ConditionDialog open tooth={toothFor(3)} condition={condition} onClose={() => {}} onSaved={() => {}} />);
+    expect(combo('Condition').value).toBe('peri_implant_mucositis');
+  });
+});

@@ -6,7 +6,7 @@ import { Alert, Button, Checkbox, Modal, SegmentedControl, Select, Textarea } fr
 import SurfacePicker from './SurfacePicker';
 import { CONDITION_TYPE_ORDER, TOOTH_SURFACES } from './teeth';
 import {
-  CARIES_DETAIL_CONDITIONS, ICDAS_CODES, LESION_TYPES, LESION_TYPE_CONDITIONS, RADIOGRAPHIC_DEPTHS, detailsFor, normaliseSurfaceDetails,
+  CARIES_DETAIL_CONDITIONS, ICDAS_CODES, IMPLANT_CONDITIONS, LESION_TYPES, LESION_TYPE_CONDITIONS, RADIOGRAPHIC_DEPTHS, detailsFor, normaliseSurfaceDetails,
   type ConditionDetail, type LesionType, type RadiographicDepth, type SurfaceDetails,
 } from './rules';
 
@@ -163,6 +163,10 @@ export function ConditionDialog({ open, tooth, condition, bulk, encounterId, ini
 
   const details = detailsFor(draft.condition);
   const caries = !bulk && isCaries(draft.condition);
+  // 021 US7 (MVP v1.16 §10 rule 16): peri-implant conditions are offered when every tooth in hand is an implant (an
+  // edited condition always shows its own type).
+  const onImplants = bulk ? bulk.teeth.length > 0 && bulk.teeth.every((t2) => t2.status === 'implant') : tooth?.status === 'implant';
+  const offeredTypes = CONDITION_TYPE_ORDER.filter((c) => onImplants || !(IMPLANT_CONDITIONS as readonly string[]).includes(c) || c === condition?.condition);
   const rows = detailRowsOf(draft);
   const flagError = form.fieldErrors.secondary ?? form.fieldErrors.under_crown;
 
@@ -194,7 +198,7 @@ export function ConditionDialog({ open, tooth, condition, bulk, encounterId, ini
             disabled={editing}
             error={form.fieldErrors.condition}
             onChange={(e) => changeType(e.target.value as dentalApi.ToothConditionType)}
-            options={CONDITION_TYPE_ORDER.map((c) => ({ value: c, label: t(`dental.condition_type.${c}`) }))}
+            options={offeredTypes.map((c) => ({ value: c, label: t(`dental.condition_type.${c}`) }))}
           />
           {/* 014 P2 (S010-1): severity in one click. */}
           <SegmentedControl

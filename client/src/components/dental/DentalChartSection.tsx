@@ -264,11 +264,10 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
     <Card
       title={t('dental.section_title')}
       actions={
-        canWrite && (
-          <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
-            {t('dental.settings_dialog.title')}
-          </Button>
-        )
+        // 021 US7: every reader may open it for the display layers; the chart's own settings stay with chart write.
+        <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
+          {t('dental.settings_dialog.title')}
+        </Button>
       }
     >
       {!canWrite && <p className="mb-ds-3 text-md text-text-secondary">{t('dental.read_only_notice')}</p>}
@@ -447,6 +446,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
       <ChartSettingsDialog
         open={settingsOpen}
         chart={chart}
+        canWrite={canWrite}
         onClose={() => setSettingsOpen(false)}
         onSaved={(updated) => {
           setChart(updated);

@@ -195,6 +195,54 @@ export const canalHalf = (art: Pick<SideArt, 'canal' | 'cejY'>): { x: number; y:
   return { x: round(b.minX - 2), y: mid, width: round(b.maxX - b.minX + 4), height: round(Math.max(b.maxY, art.cejY) - mid + 4) };
 };
 
+// ---- 021 US7: the implant fixture's surroundings ----------------------------------------------------------------
+
+const fixtureCache = new WeakMap<object, Bounds | null>();
+
+/** The fixture of an implant drawing — the parts of its implant layer on the root side of the neck line; null without one. */
+const fixtureBounds = (art: Pick<SideArt, 'implant' | 'cejY'>): Bounds | null => {
+  if (fixtureCache.has(art)) return fixtureCache.get(art)!;
+  const boxes = (art.implant ?? []).map(pathBounds).filter((b) => (b.minY + b.maxY) / 2 < art.cejY);
+  const bounds = boxes.length
+    ? { minX: Math.min(...boxes.map((b) => b.minX)), minY: Math.min(...boxes.map((b) => b.minY)), maxX: Math.max(...boxes.map((b) => b.maxX)), maxY: Math.max(...boxes.map((b) => b.maxY)) }
+    : null;
+  fixtureCache.set(art, bounds);
+  return bounds;
+};
+
+/** How much of the fixture's length peri-implantitis has lost, from the neck toward the apex, by its severity. */
+export const BONE_LOSS_SHARE = { mild: 0.25, moderate: 0.45, severe: 0.7 } as const;
+
+const pointsOf = (list: [number, number][]) => list.map(([x, y]) => `${round(x)},${round(y)}`).join(' ');
+
+/**
+ * 021 US7 (MVP v1.16 *drawing additions*, FR-045): the bone lost around an implant — a crater on each side of the fixture,
+ * open at the neck line and narrowing down the fixture to a floor `depth` below it (apex up: `floorY` < `cejY`).
+ * Measured from the drawing's implant layer; null for a drawing without one.
+ */
+export const implantBoneLoss = (art: Pick<SideArt, 'implant' | 'cejY'>, severity: keyof typeof BONE_LOSS_SHARE) => {
+  const fixture = fixtureBounds(art);
+  if (!fixture) return null;
+  const depth = round((art.cejY - fixture.minY) * BONE_LOSS_SHARE[severity]);
+  const floorY = round(art.cejY - depth);
+  const spread = Math.max(3, depth * 0.35);
+  return {
+    depth,
+    floorY,
+    apexY: round(fixture.minY),
+    left: pointsOf([[fixture.minX - spread, art.cejY], [fixture.minX, art.cejY], [fixture.minX, floorY]]),
+    right: pointsOf([[fixture.maxX + spread, art.cejY], [fixture.maxX, art.cejY], [fixture.maxX, floorY]]),
+  };
+};
+
+/** Peri-implant mucositis: the gum around the fixture's neck — a cuff on each side, across the neck line. */
+export const implantGumCuffs = (art: Pick<SideArt, 'implant' | 'cejY'>) => {
+  const fixture = fixtureBounds(art);
+  if (!fixture) return [];
+  const width = 5;
+  return [fixture.minX - width, fixture.maxX].map((x) => ({ x: round(x), y: round(art.cejY - 4), width, height: 9 }));
+};
+
 /** Caries under a crown: a band at the crown margin, just below the neck line (drawn clipped to the tooth outline). */
 export const crownMarginBand = (art: Pick<SideArt, 'width' | 'cejY' | 'tipY'>) => ({
   x: 0,

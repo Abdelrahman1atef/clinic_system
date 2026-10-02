@@ -5,12 +5,16 @@ import { cn } from '../../ui';
 import type { ChartSelectExtra } from '../chartView';
 import { toothAria, toothTooltip } from '../chartText';
 import {
-  DEPTH_FILL, depthForSurface, failedRestorationsOf, secondaryRings, severityForSurface, toothSeverity, underCrownSeverity, type FailedRestorations, type Severity,
+  DEPTH_FILL, arrowHead, depthForSurface, failedRestorationsOf, mobilityMarkOf, orthoMarksOfTooth, periImplantOf, rotationArc, secondaryRings, severityForSurface,
+  toothSeverity, underCrownSeverity, type FailedRestorations, type Severity,
 } from '../geometry';
 import type { ToothSurface } from '../teeth';
 import { useToothActivation } from '../useToothActivation';
 import { MATERIAL_FILL, fillClassOf, plannedWorkOf, workOf } from '../work';
-import { apicoectomyCut, burstPoints, canalHalfIdFor, crownMarginBand, hatchIdFor, lesionEllipse } from './glyphs';
+import { MobilityMark } from '../MobilityMark';
+import {
+  apicoectomyCut, burstPoints, canalHalfIdFor, crownMarginBand, hatchIdFor, implantBoneLoss, implantGumCuffs, lesionEllipse, pathBounds,
+} from './glyphs';
 import { COL_W, SIGNS, quadrantTransformFor, type PlacedTooth } from './layout';
 import { PRIMARY_FALLBACK_SCALE, SIDE_TEMPLATES, type SideArt } from './toothSideShapes';
 import { CROSS_SIZE, crossZones, sideZones } from './zones';
@@ -23,8 +27,8 @@ export type ClipRegion = 'out' | 'crown' | 'root';
 export const clipIdFor = (uid: string, template: string, primary: boolean, region: ClipRegion) => `${uid}-${template}-${primary ? 'm' : 'p'}-${region}`;
 const NO_FAILED: FailedRestorations = { leakage: null, defects: [], contacts: [] };
 
-/** Hidden-surface conditions that draw a glyph on the root end, and where. */
-const GLYPH_OF: Partial<Record<ToothConditionType, 'pulp' | 'apex' | 'neck' | 'root' | 'radix'>> = {
+/** Hidden-surface conditions that draw a glyph on the root end, and where. 021 US7: peri-implant disease around the fixture. */
+const GLYPH_OF: Partial<Record<ToothConditionType, 'pulp' | 'apex' | 'neck' | 'root' | 'radix' | 'fixture'>> = {
   pulpitis: 'pulp',
   pulp_necrosis: 'pulp',
   periapical_lesion: 'apex',
@@ -33,7 +37,63 @@ const GLYPH_OF: Partial<Record<ToothConditionType, 'pulp' | 'apex' | 'neck' | 'r
   calculus: 'neck',
   resorption: 'root',
   retained_root: 'radix',
+  peri_implant_mucositis: 'fixture',
+  peri_implantitis: 'fixture',
 };
+
+const ORTHO_STROKE = 'stroke-text-secondary';
+const ORTHO_FILL = 'fill-text-secondary';
+
+/**
+ * 021 US7 (MVP v1.16 *drawing additions*, FR-047): the orthodontic markers in a side view's own frame (apex up, crown
+ * down) — a bracket on the crown's face with its wire, a band around the crown's neck third, an arrow across the crown's
+ * occlusal third toward the drift, an arrow along the root toward the crown (extrusion) or the apex (intrusion).
+ */
+function OrthoSide({ tooth, art, clip }: { tooth: Tooth; art: SideArt; clip: string }) {
+  const crownHeight = art.tipY - art.cejY;
+  const cx = art.width / 2;
+  const midY = art.cejY + crownHeight / 2;
+  const driftY = art.cejY + crownHeight * 0.85;
+  const driftSign = tooth.ortho_drift === 'mesial' ? art.mesialSign : -art.mesialSign;
+  const span = art.width * 0.28;
+  const rootLength = Math.min(18, (art.cejY - pathBounds(art.outline).minY) * 0.45);
+  const [rootFrom, rootTo] = tooth.ortho_vertical === 'extrusion' ? [art.cejY - 4 - rootLength, art.cejY - 4] : [art.cejY - 4, art.cejY - 4 - rootLength];
+  return (
+    <>
+      {tooth.ortho_appliance === 'band' && (
+        <rect
+          data-ortho="band"
+          x={0}
+          y={art.cejY + crownHeight * 0.1}
+          width={art.width}
+          height={crownHeight * 0.36}
+          clipPath={clip}
+          fillOpacity={0.3}
+          className={cn(ORTHO_FILL, ORTHO_STROKE)}
+          strokeWidth={1.2}
+        />
+      )}
+      {tooth.ortho_appliance === 'bracket' && (
+        <g data-ortho="bracket">
+          <line x1={0} x2={art.width} y1={midY} y2={midY} clipPath={clip} className={ORTHO_STROKE} strokeWidth={1} />
+          <rect x={cx - 3.5} y={midY - 3.5} width={7} height={7} rx={1} className={cn(ORTHO_FILL, 'stroke-surface')} strokeWidth={0.8} />
+        </g>
+      )}
+      {tooth.ortho_drift && (
+        <g data-ortho="drift" data-direction={tooth.ortho_drift} className={cn(ORTHO_STROKE, ORTHO_FILL)}>
+          <line x1={cx - driftSign * span} x2={cx + driftSign * (span - 2)} y1={driftY} y2={driftY} strokeWidth={1.4} />
+          <polygon points={arrowHead(cx + driftSign * span, driftY, driftSign, 0, 4)} className="stroke-none" />
+        </g>
+      )}
+      {tooth.ortho_vertical && (
+        <g data-ortho="vertical" data-direction={tooth.ortho_vertical} className={cn(ORTHO_STROKE, ORTHO_FILL)}>
+          <line x1={cx} x2={cx} y1={rootFrom} y2={rootTo + Math.sign(rootFrom - rootTo) * 2} strokeWidth={1.4} />
+          <polygon points={arrowHead(cx, rootTo, 0, Math.sign(rootTo - rootFrom), 4)} className="stroke-none" />
+        </g>
+      )}
+    </>
+  );
+}
 
 const zoneCache = new WeakMap<SideArt, Record<'front' | 'back', Partial<Record<ToothSurface, string>>>>();
 const sideZonesOf = (art: SideArt, front: boolean) => {
@@ -74,6 +134,9 @@ function LesionShape({ type, paths, severity }: { type: 'granuloma' | 'cyst' | '
   return <ellipse cx={e.cx} cy={e.cy} rx={e.rx} ry={e.ry} className={severityClass(severity)} opacity={0.6} />;
 }
 
+/** 021 US7: the rotation arrow around the top view (one shape, in the cross's frame). */
+const ROTATION = rotationArc(0, 0, CROSS_HALF + 3, 4);
+
 const DocsGlyph = ({ x, y }: { x: number; y: number }) => (
   <g data-marker="docs" className="pointer-events-none">
     <rect x={x - 4} y={y - 5} width={8} height={10} rx={1.5} className="fill-surface stroke-info" strokeWidth={1.5} />
@@ -93,10 +156,12 @@ interface SideToothProps {
   docCount: number;
   /** 021 US6: spanning work placed on another tooth that covers this one. */
   covering?: readonly ToothWorkItem[];
+  /** 021 US7: the `ortho` display layer is on — draw the orthodontic markers. */
+  showOrtho?: boolean;
 }
 
 /** One tooth of the Advanced chart: the buccal side view with roots, the five-surface top view and the label. */
-function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, showPlanned, docCount, covering }: SideToothProps) {
+function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, showPlanned, docCount, covering, showOrtho = false }: SideToothProps) {
   const { t } = useTranslation();
   const { tooth, template, quadrant, x, occlusalY, crossY, labelY, rootEndY, upper } = placed;
   const templ = SIDE_TEMPLATES[template];
@@ -123,6 +188,12 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
   const hasCap = work.kinds.includes('crown') || work.kinds.includes('bridge_abutment');
   const open = status === 'missing' ? [] : tooth.conditions.filter((c) => c.status !== 'treated');
   const of = (glyph: 'pulp' | 'apex' | 'neck' | 'root' | 'radix') => open.filter((c) => GLYPH_OF[c.condition] === glyph);
+  // 021 US7 (FR-045): peri-implant disease around a drawn fixture — bone loss by severity, the gum tinted for mucositis.
+  const disease = implantDrawn ? periImplantOf(tooth.conditions) : null;
+  const boneLoss = disease?.implantitis ? implantBoneLoss(layers, disease.implantitis.severity) : null;
+  const gumCuffs = disease?.mucositis ? implantGumCuffs(layers) : [];
+  const mobility = mobilityMarkOf(tooth);
+  const ortho = showOrtho && orthoMarksOfTooth(tooth).length > 0;
   const severity = toothSeverity(tooth.conditions);
   // Conditions with their own root-level drawing (glyphs) do not also tint the whole crown.
   const surfaceConditions = tooth.conditions.filter((c) => !GLYPH_OF[c.condition]);
@@ -229,6 +300,25 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
               <path d={art.outline} className={cn('transition-colors duration-fast ease-ds', bodyClass, lineClass)} strokeWidth={outlineStroke} strokeLinejoin="round" strokeDasharray={dash} />
             )}
             {!implantDrawn && !work.pontic && !dentureTooth && !retainedRoot && !socket && !closedGap && paths(art.pulp, { className: 'fill-none stroke-text-faint', strokeWidth: 0.6, opacity: 0.7 })}
+            {boneLoss && disease?.implantitis && (
+              <g
+                data-condition-glyph="bone-loss"
+                data-severity={disease.implantitis.severity}
+                data-depth={boneLoss.depth}
+                className={severityClass(disease.implantitis.status)}
+                opacity={0.6}
+              >
+                <polygon points={boneLoss.left} />
+                <polygon points={boneLoss.right} />
+              </g>
+            )}
+            {gumCuffs.length > 0 && disease?.mucositis && (
+              <g data-condition-glyph="gum-tint" className={severityClass(disease.mucositis)} opacity={0.5}>
+                {gumCuffs.map((cuff) => (
+                  <rect key={cuff.x} x={cuff.x} y={cuff.y} width={cuff.width} height={cuff.height} rx={2} />
+                ))}
+              </g>
+            )}
 
             {/* Surface conditions and work, tinted inside the outline. */}
             {coloured.length > 0 && (
@@ -410,6 +500,12 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
             )}
             {work.genericAdvanced && <circle data-marker="procedure" cx={crownCentre.x} cy={crownCentre.y} r={5} className="fill-primary stroke-surface" strokeWidth={1.5} />}
             {missing && !socket && !closedGap && cross(9, 9, 'stroke-text-secondary')}
+            {/* 021 US7 (FR-047): the orthodontic layer. */}
+            {ortho && (
+              <g data-layer="ortho" className="pointer-events-none">
+                <OrthoSide tooth={tooth} art={art} clip={clip('out')} />
+              </g>
+            )}
 
             {/* 011 US5 — the planned layer: the same shapes, dashed primary. */}
             {planned.fill === 'whole' && (
@@ -503,6 +599,13 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
               />
             ) : null;
           })}
+          {/* 021 US7: a rotated tooth — a curved arrow around its top view. */}
+          {ortho && tooth.ortho_rotated && (
+            <g data-ortho="rotated" className={cn('pointer-events-none', ORTHO_STROKE, ORTHO_FILL)}>
+              <path d={ROTATION.d} className="fill-none" strokeWidth={1.4} />
+              <polygon points={ROTATION.head} className="stroke-none" />
+            </g>
+          )}
         </g>
         {docCount > 0 && <DocsGlyph x={x + COL_W / 2 - 8} y={upper ? rootEndY + 9 : rootEndY - 9} />}
       </g>
@@ -517,6 +620,7 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
       >
         {label}
       </text>
+      {mobility && <MobilityMark x={x + 15} y={labelY} value={mobility} toothNumber={tooth.tooth_number} />}
     </>
   );
 }

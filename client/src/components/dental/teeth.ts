@@ -232,11 +232,11 @@ export const defaultChartType = (dateOfBirth: string | null | undefined, today: 
 };
 
 /** Condition types in clinical grouping — hard tissue, failed restorations (021 US6, FR-041), pulp and periapex, then
- * support (research R23). The peri-implant types join with US7. */
+ * support (research R23) with the peri-implant types (021 US7 — the condition form offers them on implants only). */
 export const CONDITION_TYPE_ORDER: readonly ToothConditionType[] = [
   'caries', 'root_caries', 'fracture', 'attrition', 'abrasion', 'abfraction', 'erosion', 'discoloration', 'calculus',
   'filling_defect', 'crown_margin_leakage', 'open_contact',
-  'pulpitis', 'pulp_necrosis', 'periapical_lesion', 'abscess', 'periodontitis', 'resorption', 'retained_root', 'other',
+  'pulpitis', 'pulp_necrosis', 'periapical_lesion', 'abscess', 'periodontitis', 'peri_implant_mucositis', 'peri_implantitis', 'resorption', 'retained_root', 'other',
 ];
 
 // ---- 016: chart layout helpers that carry no artwork (shared by the Advanced chart and the picker) -----

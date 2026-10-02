@@ -118,6 +118,18 @@ function HistoryBody({ patientId, toothNumber, labelMode, onClose, onOpenDocumen
   const toggle = (kind: Kind) => setKinds((prev) => (prev.includes(kind) ? prev.filter((k) => k !== kind) : [...prev, kind]));
   const dateOnly = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(locale);
   const arrow = (from: string, to: string) => t('toothHistory.change', { from, to });
+  /** A tooth-record value in words (021 US6 missing-tooth detail, US7 mobility and orthodontic markers). */
+  const fieldValue = (field: string, value: unknown): string => {
+    if (value === null || value === undefined || value === '') return '—';
+    switch (field) {
+      case 'missing_detail': return t(`dental.missingDetail.${String(value)}`);
+      case 'ortho_appliance': return t(`dental.ortho.appliances.${String(value)}`);
+      case 'ortho_drift': return t(`dental.ortho.drifts.${String(value)}`);
+      case 'ortho_vertical': return t(`dental.ortho.verticals.${String(value)}`);
+      case 'ortho_rotated': return t(value === true ? 'common.yes' : 'common.no');
+      default: return String(value);
+    }
+  };
 
   /** The main line and the secondary details of an entry, and its badges. */
   const describe = (entry: Entry): { line: string; details?: string; badges: ReactNode[] } => {
@@ -126,7 +138,7 @@ function HistoryBody({ patientId, toothNumber, labelMode, onClose, onOpenDocumen
         const lines = Object.entries(entry.data.changes).map(([field, change]) =>
           field === 'status'
             ? t('toothHistory.status_line', { change: arrow(t(`dental.tooth_status.${change.before}`), t(`dental.tooth_status.${change.after}`)) })
-            : t('toothHistory.field_line', { field: t(`toothHistory.fields.${field}`, { defaultValue: field }), change: arrow(String(change.before ?? '—'), String(change.after ?? '—')) })
+            : t('toothHistory.field_line', { field: t(`toothHistory.fields.${field}`, { defaultValue: field }), change: arrow(fieldValue(field, change.before), fieldValue(field, change.after)) })
         );
         const by = entry.data.by ? (arabic && entry.data.by.name_ar ? entry.data.by.name_ar : entry.data.by.name) : null;
         return { line: lines.join(' · '), details: by ? t('toothHistory.by', { name: by }) : undefined, badges: [] };
