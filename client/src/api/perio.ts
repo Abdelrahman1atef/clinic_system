@@ -262,3 +262,41 @@ export const updateAssessment = async (examId: string, input: PerioAssessmentInp
 
 /** The tooth inputs `summarize` / `compareExams` read (an exam detail's teeth already have that shape). */
 export const toInputs = (teeth: readonly PerioTooth[]) => teeth;
+
+// ---- history (021 US12, FR-083, research R23) -------------------------------------------------------------
+
+export interface PerioHistorySites {
+  pd: (number | null)[];
+  gm: (number | null)[];
+  bop: boolean[];
+  plaque: (boolean | null)[];
+}
+
+export interface PerioHistoryTooth {
+  tooth_number: number;
+  skipped: boolean;
+  implant: boolean;
+  mobility: number | null;
+  sites: PerioHistorySites;
+}
+
+export interface PerioHistoryAssessment {
+  stage: PerioStageValue | null;
+  grade: PerioGradeValue | null;
+  recall_interval_months: RecallInterval | null;
+  next_recall_date: string | null;
+}
+
+export interface PerioHistoryExam {
+  id: string;
+  exam_date: string;
+  exam_type: PerioExamType;
+  exam_type_label: string | null;
+  examiner: PerioExaminer;
+  summary: PerioSummaryFigures | null;
+  assessment: PerioHistoryAssessment | null;
+  teeth: PerioHistoryTooth[];
+}
+
+export const history = async (patientId: string): Promise<PerioHistoryExam[]> =>
+  (await api.get<{ exams: PerioHistoryExam[] }>(`/patients/${patientId}/perio-history`)).data.exams;

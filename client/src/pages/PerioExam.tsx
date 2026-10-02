@@ -10,7 +10,8 @@ import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { PerioEntryGrid } from '../components/perio/PerioEntryGrid';
 import { PerioOcclusalOverview } from '../components/perio/PerioOcclusalOverview';
-import { PerioGraph } from '../components/perio/PerioGraph';
+import { PerioGraph, type GraphHighlight } from '../components/perio/PerioGraph';
+import { usePreference, setPreference } from '../preferences/store';
 import { summarize } from '../components/perio/metrics';
 import { PerioSummary } from '../components/perio/PerioSummary';
 import { PerioAssessmentCard } from '../components/perio/PerioAssessmentCard';
@@ -19,8 +20,10 @@ import { PatientStrip } from '../components/patients/PatientStrip';
 import { useStripPatient } from '../components/patients/stripPatient';
 import { backLink, withFrom } from '../components/patients/backLink';
 import {
-  Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Textarea, useToast,
+  Alert, Badge, Button, Card, Chip, EmptyState, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Textarea, Toggle, useToast,
 } from '../components/ui';
+
+const GRAPH_HIGHLIGHTS: GraphHighlight[] = ['plaque', 'bleeding', 'five', 'six'];
 
 type GridView = 'grid' | 'overview';
 
@@ -39,6 +42,11 @@ export default function PerioExam() {
   const [labelMode] = useToothLabelMode();
   // 021 US10 (FR-068, R20): a quick recall view alongside the entry grid.
   const [gridView, setGridView] = useState<GridView>('grid');
+  // 021 US12 (FR-079, FR-082): the graph's per-user mirror and the highlight Chips (Plaque, Bleeding, 5 mm, ≥ 6 mm).
+  const mirror = usePreference('perio_graph_mirror');
+  const [graphHighlights, setGraphHighlights] = useState<GraphHighlight[]>([]);
+  const toggleHighlight = (value: GraphHighlight) =>
+    setGraphHighlights((prev) => (prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value]));
   const form = useFieldErrors();
 
   const [exam, setExam] = useState<perioApi.PerioExamDetail | null>(null);
@@ -342,8 +350,20 @@ export default function PerioExam() {
 
       <ToothHistoryDrawer open={historyTooth !== null} patientId={exam.patient_id} toothNumber={historyTooth} onClose={() => setHistoryTooth(null)} />
 
-      <Card title={t('perio.exam.graph')}>
-        <PerioGraph exam={exam} labelMode={labelMode} />
+      <Card
+        title={t('perio.exam.graph')}
+        actions={
+          <div className="flex flex-wrap items-center gap-ds-2">
+            {GRAPH_HIGHLIGHTS.map((value) => (
+              <Chip key={value} pressed={graphHighlights.includes(value)} onClick={() => toggleHighlight(value)}>
+                {t(`perio.graph.highlight.${value}`)}
+              </Chip>
+            ))}
+            <Toggle checked={mirror} onChange={(checked) => setPreference('perio_graph_mirror', checked)} label={t('perio.graph.mirror')} />
+          </div>
+        }
+      >
+        <PerioGraph exam={exam} labelMode={labelMode} mirror={mirror} highlights={graphHighlights} />
       </Card>
 
       <PerioSummary summary={exam.summary} />
