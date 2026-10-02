@@ -1,13 +1,40 @@
 import type { TFunction } from 'i18next';
 import type { AppointmentType, VisitCategory, VisitCategoryInfo } from '../../api/appointments';
-import type { BadgeVariant } from '../ui';
 
 /**
- * 021 US20 (FR-123–FR-127; MVP v1.16 §9 rule 23, §8 rule 20): how a visit category reads — the badge, the booking type
+ * 021 US20 (FR-123–FR-127; MVP v1.16 §9 rule 23, §8 rule 20): how a visit category reads — its colours, the booking type
  * it pre-fills and the booking dialog's hint. The category always comes from the server (fixed on a visit, or the
  * rule's answer from `GET /appointments/visit-category`); the client has no copy of the rule.
  */
-export const CATEGORY_BADGE: Record<VisitCategory, BadgeVariant> = { new_consultation: 'primary', follow_up: 'info' };
+
+/**
+ * 021 US16 (FR-107): what colours a waiting-list row — the visit category, or *Emergency* for an emergency booking
+ * (which outranks the category).
+ */
+export type RowCategory = VisitCategory | 'emergency';
+
+export const ROW_CATEGORIES: readonly RowCategory[] = ['new_consultation', 'follow_up', 'emergency'];
+
+export const rowCategoryOf = (type: AppointmentType, category: VisitCategory | null | undefined): RowCategory | null =>
+  type === 'emergency' ? 'emergency' : (category ?? null);
+
+/** The `--color-visit-*` token classes of each category: the row, the label (text + border) and the legend dot. */
+export const CATEGORY_TONE: Record<RowCategory, { row: string; label: string; dot: string }> = {
+  new_consultation: { row: 'border-s-4 border-s-visit-new bg-visit-new-bg', label: 'border-visit-new bg-visit-new-bg text-visit-new', dot: 'bg-visit-new' },
+  follow_up: {
+    row: 'border-s-4 border-s-visit-followup bg-visit-followup-bg',
+    label: 'border-visit-followup bg-visit-followup-bg text-visit-followup',
+    dot: 'bg-visit-followup',
+  },
+  emergency: {
+    row: 'border-s-4 border-s-visit-emergency bg-visit-emergency-bg',
+    label: 'border-visit-emergency bg-visit-emergency-bg text-visit-emergency',
+    dot: 'bg-visit-emergency',
+  },
+};
+
+/** The booking type a category's label already says (so a card does not name it twice). */
+export const typeShownBy = (category: RowCategory): AppointmentType => (category === 'emergency' ? 'emergency' : bookingTypeOf(category));
 
 /** FR-126: the appointment type the rule pre-fills — follow-up, or new. */
 export const bookingTypeOf = (category: VisitCategory): AppointmentType => (category === 'follow_up' ? 'follow_up' : 'new');

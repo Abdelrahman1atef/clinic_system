@@ -79,6 +79,16 @@
   --color-research-2: #eb6834;
   --color-research-3: #1baf7a;
 
+  /* === Colour — visit category (021 US16, FR-107): waiting-list rows, legend and labels ===
+     A strong colour (row edge, legend dot, label text and border) and a soft background per category. Every label
+     also names its category, so colour is never the only signal; each strong colour reads at ≥ 4.5:1 on its soft one. */
+  --color-visit-new: #1d5fc4;
+  --color-visit-new-bg: #e7effc;
+  --color-visit-followup: #6d3fc0;
+  --color-visit-followup-bg: #efe9fa;
+  --color-visit-emergency: #b9461a;
+  --color-visit-emergency-bg: #fcebe3;
+
   /* === Typography === */
   --font-sans: 'Cairo', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
   --font-display: 'Cairo', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;

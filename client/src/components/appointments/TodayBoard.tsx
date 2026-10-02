@@ -4,6 +4,8 @@ import { CalendarDays, ChevronDown } from 'lucide-react';
 import type { TodayCard as TodayCardData, TodayData } from '../../api/appointments';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { Button, EmptyState, cn } from '../ui';
+import { rowCategoryOf } from '../encounters/visitCategory';
+import { VisitCategoryLegend } from '../encounters/VisitCategoryBadge';
 import { TodayCard } from './TodayCard';
 import { TODAY_GROUPS, cardPatientName, cardProviderName, groupOf, type TodayGroup } from './todayGroups';
 
@@ -121,9 +123,13 @@ export function TodayBoard({ data, onChanged, onOpen, compact = false }: TodayBo
     return [...providers.values()].sort((a, b) => (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER));
   }, [data]);
 
+  // 021 US16 (FR-107): rows are coloured by visit category — the key to the colours goes with them.
+  const coloured = data.cards.some((c) => rowCategoryOf(c.appointment.type, c.visit_category) !== null);
+
   return (
     <div data-testid="today-board" data-layout={stacked ? 'stacked' : 'columns'}>
       <p className="sr-only" aria-live="polite">{announcement}</p>
+      {coloured && <VisitCategoryLegend className="mb-ds-3" />}
       {data.cards.length === 0 ? (
         <EmptyState icon={<CalendarDays />} title={t('today.empty')} className="py-ds-6" />
       ) : stacked ? (

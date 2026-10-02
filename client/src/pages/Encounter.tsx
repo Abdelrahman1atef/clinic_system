@@ -21,7 +21,7 @@ import { VisitSummaryCard } from '../components/encounters/VisitSummaryCard';
 import { NextStepsPanel } from '../components/encounters/NextStepsPanel';
 import { clearJustCompleted, markJustCompleted, readJustCompleted } from '../components/encounters/justCompleted';
 import { isFollowUpBooked } from '../components/encounters/summaryWarnings';
-import { CATEGORY_BADGE } from '../components/encounters/visitCategory';
+import { VisitCategoryBadge } from '../components/encounters/VisitCategoryBadge';
 import { EncounterIntakeCard } from '../components/intake/EncounterIntakeCard';
 import { canRecordInVisit } from '../components/intake/intake';
 import { PatientStrip } from '../components/patients/PatientStrip';
@@ -454,9 +454,7 @@ export default function Encounter() {
   });
 
   // 021 US20 (FR-124): the category fixed when the visit started, next to the patient's name in the strip.
-  const categoryBadge = encounter.visit_category ? (
-    <Badge variant={CATEGORY_BADGE[encounter.visit_category]}>{t(`visitCategory.category.${encounter.visit_category}`)}</Badge>
-  ) : undefined;
+  const categoryBadge = encounter.visit_category ? <VisitCategoryBadge category={encounter.visit_category} /> : undefined;
 
   const canTreat = isOpen && canUpdate && can('dental_chart', 'write');
   const documentsCard =

@@ -2,8 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { Wallet } from 'lucide-react';
 import type { AppointmentType, VisitCategory } from '../../api/appointments';
 import type { Coverage } from '../../api/coverage';
-import { Badge, Button, Card, DetailRow, Skeleton } from '../ui';
-import { CATEGORY_BADGE } from '../encounters/visitCategory';
+import { Button, Card, DetailRow, Skeleton } from '../ui';
+import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { STATUS_TEXT, companyName, formatDay } from './coverage';
 
 export interface VisitFileBoxProps {
@@ -54,7 +54,7 @@ export function VisitFileBox({ visit, coverage, onInsuranceDetails }: VisitFileB
             <DetailRow label={t('previsit.visit_type')} value={t(`appointments.types.${visit.type}`)} />
             <DetailRow
               label={t('previsit.visit_category')}
-              value={visit.category ? <Badge variant={CATEGORY_BADGE[visit.category]}>{t(`visitCategory.category.${visit.category}`)}</Badge> : none}
+              value={visit.category ? <VisitCategoryBadge category={visit.category} /> : none}
             />
           </>
         )}

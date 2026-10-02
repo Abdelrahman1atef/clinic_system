@@ -14,6 +14,8 @@ import { Badge, Button, cn, useToast } from '../ui';
 import { IntakeDialog } from '../intake/IntakeDialog';
 import { canRecordOnAppointment } from '../intake/intake';
 import { startVisitFromAppointment } from '../encounters/startVisit';
+import { CATEGORY_TONE, rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
+import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { cardPatientName, cardProviderName, timerOf } from './todayGroups';
 
 export interface TodayCardProps {
@@ -40,6 +42,7 @@ const ALERTS = [
 /**
  * 021 ui §4 (FR-018): one appointment on the Today board — time, patient, alert icons, room, type, intake tick and the
  * running time — with the actions the user may take on it. The API enforces every rule again (§20).
+ * 021 US16 (FR-107): coloured by visit category, which it also names (the type badge only when it says more).
  */
 export function TodayCard({ card, boardDate, now, showProvider = false, onChanged, onOpen }: TodayCardProps) {
   const { t, i18n } = useTranslation();
@@ -118,10 +121,15 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
       });
     });
 
+  // 021 US16 (FR-107): the row's colour and label — the visit category, or Emergency for an emergency booking.
+  const category = rowCategoryOf(appointment.type, card.visit_category);
+  const showType = !category || typeShownBy(category) !== appointment.type;
+
   return (
     <article
       aria-label={`${fmt(appointment.start_time)} · ${name}`}
-      className="space-y-ds-2 rounded-md border border-border bg-surface p-ds-3 shadow-xs"
+      data-category={category ?? undefined}
+      className={cn('space-y-ds-2 rounded-md border border-border p-ds-3 shadow-xs', category ? CATEGORY_TONE[category].row : 'bg-surface')}
     >
       <div className="flex flex-wrap items-center gap-ds-2">
         <span dir="ltr" className="text-sm font-semibold tabular-nums text-text">{fmt(appointment.start_time)}</span>
@@ -144,7 +152,8 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
         <span dir="ltr" className="tabular-nums">{card.patient.patient_number}</span>
         {card.room && <span>{card.room.name}</span>}
         {showProvider && <span>{cardProviderName(card.provider, i18n.language)}</span>}
-        <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>
+        {category && <VisitCategoryBadge category={category} />}
+        {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
       </div>
 
       {timer && (
