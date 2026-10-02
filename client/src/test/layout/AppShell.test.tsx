@@ -1,15 +1,32 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../components/ui';
 import AppShell from '../../layout/AppShell';
 import { NAV_SECTIONS } from '../../layout/navigation';
-import { adminUser, doctorUser } from '../mocks/api';
+import { adminUser, doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import * as authApi from '../../api/auth';
+import * as organizationsApi from '../../api/organizations';
+import { alertsApi } from '../../api/alerts';
 
 vi.mock('../../api/auth');
+vi.mock('../../api/alerts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/alerts')>();
+  const fns = { list: vi.fn() };
+  return { ...actual, ...fns, alertsApi: fns };
+});
+vi.mock('../../api/organizations', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/organizations')>();
+  return { ...actual, fetchLogo: vi.fn() };
+});
+
+/** 021 US17: the user block moved from the sidebar to the top bar's user menu. */
+const openUserMenu = async (name = 'Admin User') => {
+  fireEvent.click(screen.getByRole('button', { name: `Account: ${name}` }));
+  return screen.findByRole('dialog', { name: `Account: ${name}` });
+};
 
 const renderShell = (route = '/patients', user = adminUser) => {
   localStorage.setItem('token', 't');
@@ -34,6 +51,11 @@ const renderShell = (route = '/patients', user = adminUser) => {
 };
 
 describe('<AppShell>', () => {
+  beforeEach(() => {
+    vi.mocked(alertsApi.list).mockReset().mockResolvedValue({ count: 0, items: [] });
+    vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));
+  });
+
   it('renders every configured nav item under its section label and highlights the current route', () => {
     renderShell('/patients');
     for (const section of NAV_SECTIONS) {
@@ -46,13 +68,14 @@ describe('<AppShell>', () => {
     expect(screen.getByText('patients page')).toBeInTheDocument();
   });
 
-  it('shows the signed-in user and role in the profile block and offers logout (revoking the session on the API)', async () => {
+  it('shows the signed-in user and role in the user menu and offers logout (revoking the session on the API)', async () => {
     vi.mocked(authApi.logout).mockResolvedValue();
     localStorage.setItem('refresh_token', 'r1');
     renderShell('/dashboard');
-    expect(screen.getByText('Admin User')).toBeInTheDocument();
-    expect(screen.getByText('Owner')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Logout' }));
+    const menu = await openUserMenu();
+    expect(within(menu).getByText('Admin User')).toBeInTheDocument();
+    expect(within(menu).getByText('Owner')).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Logout' }));
     expect(await screen.findByText('login page')).toBeInTheDocument();
     expect(authApi.logout).toHaveBeenCalledWith('r1', false);
     expect(localStorage.getItem('token')).toBeNull();
@@ -63,7 +86,7 @@ describe('<AppShell>', () => {
     vi.mocked(authApi.logout).mockResolvedValue();
     localStorage.setItem('refresh_token', 'r1');
     renderShell('/dashboard');
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out of all devices' }));
+    fireEvent.click(within(await openUserMenu()).getByRole('button', { name: 'Sign out of all devices' }));
     const dialog = await screen.findByRole('dialog', { name: 'Sign out of all devices' });
     expect(dialog).toHaveTextContent('including this one');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out of all devices' }));
@@ -72,23 +95,23 @@ describe('<AppShell>', () => {
     expect(localStorage.getItem('refresh_token')).toBeNull();
   });
 
-  it('labels the user by role and lists several roles', () => {
+  it('labels the user by role and lists several roles', async () => {
     renderShell('/dashboard', { ...adminUser, roles: ['doctor', 'admin'] });
-    expect(screen.getByText('Doctor, Admin')).toBeInTheDocument();
+    expect(within(await openUserMenu()).getByText('Doctor, Admin')).toBeInTheDocument();
   });
 
-  it('falls back to provider/staff when the user has no roles yet', () => {
+  it('falls back to provider/staff when the user has no roles yet', async () => {
     renderShell('/dashboard', { ...adminUser, roles: [], is_provider: true });
-    expect(screen.getByText('Provider')).toBeInTheDocument();
+    expect(within(await openUserMenu()).getByText('Provider')).toBeInTheDocument();
   });
 
-  it('hides navigation the user has no permission for (spec §20)', () => {
+  it('hides navigation the user has no permission for (spec §20)', async () => {
     renderShell('/dashboard', doctorUser);
     expect(screen.queryByText('Administration')).toBeNull();
     expect(screen.queryByRole('link', { name: /Users/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /Roles/ })).toBeNull();
     expect(screen.getByRole('link', { name: /Patients/ })).toBeInTheDocument();
-    expect(screen.getByText('Doctor')).toBeInTheDocument();
+    expect(within(await openUserMenu('Dina Doctor')).getByText('Doctor')).toBeInTheDocument();
   });
 
   it('shows the treatment plans sidebar entry only with treatment_plans:read (T049)', () => {

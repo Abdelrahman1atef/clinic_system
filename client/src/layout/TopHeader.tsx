@@ -1,23 +1,45 @@
 import { useTranslation } from 'react-i18next';
-import { useAuth } from '../context/AuthContext';
+import { Menu } from 'lucide-react';
+import { Button } from '../components/ui';
 import LanguageToggle from './LanguageToggle';
 import TimeFormatToggle from './TimeFormatToggle';
 import HeaderPatientSearch from './HeaderPatientSearch';
+import OrgLogo from './OrgLogo';
+import AlertsBell from './AlertsBell';
+import QueueDrawerButton from './QueueDrawerButton';
+import UserMenu from './UserMenu';
 
-/** 64px top header: patient search (014 P1), language toggle and greeting (reference: .top-header). */
-export default function TopHeader() {
+export interface TopHeaderProps {
+  /** The main-menu button: collapses / expands the side menu, or opens it as a drawer on a narrow screen. */
+  onMenu: () => void;
+  /** Whether the side menu is shown in full (wide screens) or the drawer is open (narrow screens). */
+  menuExpanded: boolean;
+}
+
+/**
+ * 021 US17 (FR-108–FR-111, research R31, contracts/ui.md §11): the control bar on top of every signed-in page, visits
+ * included — main-menu button, the organisation's logo (or name), the patient search (014), the waiting-list panel, the
+ * alerts bell, the time-format and language switches (in the user menu on narrow screens) and the user menu. There is
+ * no light/dark control (dark mode is a later feature).
+ */
+export default function TopHeader({ onMenu, menuExpanded }: TopHeaderProps) {
   const { t } = useTranslation();
-  const { user } = useAuth();
 
   return (
-    <header className="flex h-header shrink-0 items-center gap-ds-4 border-b border-border bg-surface px-ds-7">
-      <HeaderPatientSearch />
-      <div className="ms-auto flex shrink-0 items-center gap-ds-4">
-        <TimeFormatToggle />
-        <LanguageToggle />
-        <span className="text-md text-text-secondary">
-          {t('dashboard.welcome_nav')}, {user?.first_name}
-        </span>
+    <header className="flex h-header shrink-0 items-center gap-ds-2 border-b border-border bg-surface px-ds-3 md:gap-ds-4 md:px-ds-5">
+      <Button variant="ghost" size="sm" iconOnly aria-label={t('topbar.menu')} aria-expanded={menuExpanded} onClick={onMenu}>
+        <Menu className="h-5 w-5" aria-hidden="true" />
+      </Button>
+      <OrgLogo />
+      <div className="min-w-0 flex-1">
+        <HeaderPatientSearch />
+      </div>
+      <div className="flex shrink-0 items-center gap-ds-1 md:gap-ds-2">
+        <QueueDrawerButton />
+        <AlertsBell />
+        <TimeFormatToggle className="hidden lg:block" />
+        <LanguageToggle className="hidden lg:inline-flex" />
+        <UserMenu />
       </div>
     </header>
   );

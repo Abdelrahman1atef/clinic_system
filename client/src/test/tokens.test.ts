@@ -69,7 +69,7 @@ describe('tokens.css defines the full token set', () => {
     ...['success', 'warning', 'info', 'danger'].flatMap((s) => [s, `${s}-bg`, `${s}-text`]),
   ].map((c) => `color-${c}`);
   const expectedText = ['h1', 'h2', 'h3', 'lg', 'md', 'sm'].flatMap((t) => [`text-${t}`, `text-${t}--line-height`, `text-${t}--font-weight`]);
-  const expectedSpacing = Array.from({ length: 10 }, (_, i) => `spacing-ds-${i + 1}`).concat(['spacing-sidebar', 'spacing-header']);
+  const expectedSpacing = Array.from({ length: 10 }, (_, i) => `spacing-ds-${i + 1}`).concat(['spacing-sidebar', 'spacing-sidebar-rail', 'spacing-header']);
   const expectedRadii = ['sm', 'md', 'lg', 'xl', 'pill', 'full'].map((r) => `radius-${r}`);
   const expectedShadows = ['xs', 'sm', 'md', 'lg', 'xl', 'primary'].map((s) => `shadow-${s}`);
   const expectedMisc = ['font-sans', 'font-display', 'font-data', 'container-content', 'container-filter', 'ease-ds', 'duration-fast', 'duration-base'];

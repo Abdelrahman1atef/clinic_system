@@ -1,0 +1,132 @@
+import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { ChevronDown, LogOut, MonitorOff, UserRound } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { usePermissions } from '../hooks/usePermissions';
+import { Avatar, Button, Modal, Popover } from '../components/ui';
+import LanguageToggle from './LanguageToggle';
+import TimeFormatToggle from './TimeFormatToggle';
+import MyProfileDialog from './MyProfileDialog';
+
+/**
+ * 021 US17 (FR-108, research R31): the user button at the end of the control bar — name and role, *My profile*,
+ * *Sign out* and *Sign out of all devices* (moved here from the sidebar, which can now be a rail). On narrow screens,
+ * where the bar has no room for them, it also holds the time-format and language switches.
+ */
+export default function UserMenu() {
+  const { t } = useTranslation();
+  const { user, logout } = useAuth();
+  const { roleLabel } = usePermissions();
+  const navigate = useNavigate();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  // 013 B005-1: ending every session (a lost or shared device) is confirmed first — it signs this device out too.
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const fullName = [user?.first_name, user?.last_name].filter(Boolean).join(' ');
+  const role = roleLabel || (user?.is_provider ? t('common.provider') : t('common.staff'));
+  const label = t('topbar.user_menu', { name: fullName || user?.email || '' });
+
+  const signOut = async () => {
+    setOpen(false);
+    await logout();
+    navigate('/login');
+  };
+
+  const signOutEverywhere = async () => {
+    setSigningOut(true);
+    await logout(true);
+    navigate('/login');
+  };
+
+  const itemClass = 'w-full justify-start';
+
+  return (
+    <>
+      <Button
+        ref={anchor}
+        variant="ghost"
+        size="sm"
+        className="gap-ds-2 px-ds-1"
+        aria-label={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Avatar size="sm" name={fullName || user?.email} />
+        <span className="hidden max-w-[140px] truncate text-md font-medium text-text lg:inline">{user?.first_name}</span>
+        <ChevronDown className="h-4 w-4" aria-hidden="true" />
+      </Button>
+
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={label} placement="bottom" className="w-[280px]">
+        <div className="flex items-center gap-ds-3 border-b border-border px-ds-1 pb-ds-3">
+          <Avatar size="md" name={fullName || user?.email} />
+          <div className="min-w-0">
+            <p className="truncate text-md font-semibold text-text" title={fullName}>
+              {fullName}
+            </p>
+            <p className="truncate text-sm text-text-secondary">{role}</p>
+          </div>
+        </div>
+        <div className="flex flex-col gap-ds-1 pt-ds-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className={itemClass}
+            onClick={() => {
+              setOpen(false);
+              setProfileOpen(true);
+            }}
+          >
+            <UserRound className="h-4 w-4" aria-hidden="true" />
+            {t('topbar.my_profile')}
+          </Button>
+          <div className="flex flex-wrap items-center gap-ds-2 px-ds-2 py-ds-1 lg:hidden">
+            <TimeFormatToggle />
+            <LanguageToggle />
+          </div>
+          <Button variant="ghost" size="sm" className={itemClass} onClick={() => void signOut()}>
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            {t('common.logout')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={`${itemClass} hover:text-danger`}
+            onClick={() => {
+              setOpen(false);
+              setConfirmAll(true);
+            }}
+          >
+            <MonitorOff className="h-4 w-4" aria-hidden="true" />
+            {t('common.logout_all')}
+          </Button>
+        </div>
+      </Popover>
+
+      <MyProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
+
+      <Modal
+        open={confirmAll}
+        size="sm"
+        onClose={() => setConfirmAll(false)}
+        title={t('common.logout_all')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmAll(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" isLoading={signingOut} onClick={() => void signOutEverywhere()}>
+              {t('common.logout_all')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-md text-text-secondary">{t('common.logout_all_confirm')}</p>
+      </Modal>
+    </>
+  );
+}

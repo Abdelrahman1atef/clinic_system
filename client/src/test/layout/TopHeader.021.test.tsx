@@ -5,7 +5,7 @@ import { createMemoryRouter, Route, RouterProvider, Routes, useLocation } from '
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../components/ui';
 import AppShell from '../../layout/AppShell';
-import { invalidateOrgLogo } from '../../layout/OrgLogo';
+import { invalidateOrgLogo } from '../../layout/logoStore';
 import * as authApi from '../../api/auth';
 import * as appointmentsApi from '../../api/appointments';
 import * as organizationsApi from '../../api/organizations';

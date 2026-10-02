@@ -87,7 +87,15 @@
     "phone": "Phone",
     "saved": "Settings saved successfully",
     "patient_number_prefix": "Patient number prefix",
-    "patient_number_prefix_hint": "1-5 uppercase letters or digits, e.g. P-"
+    "patient_number_prefix_hint": "1-5 uppercase letters or digits, e.g. P-",
+    "logo": "Logo",
+    "logo_hint": "JPEG or PNG, at most 2 MB. Shown in the top bar for everyone; without a logo the organization's name is shown.",
+    "logo_none": "No logo yet — the top bar shows the organization's name.",
+    "logo_upload": "Upload logo",
+    "logo_replace": "Replace logo",
+    "logo_saved": "Logo saved",
+    "logo_invalid_type": "The logo must be a JPEG or PNG image",
+    "logo_too_large": "The logo is larger than 2 MB"
   },
   "login": {
     "title": "Sign in to your clinic",
@@ -1849,8 +1857,31 @@
   "suggestions": {},
   "reports": {},
   "exchange": {},
-  "topbar": {},
-  "alerts": {},
+  "topbar": {
+    "menu": "Main menu",
+    "queue": "Waiting list",
+    "queue_title": "Today's waiting list",
+    "queue_open_board": "Open the Today board",
+    "user_menu": "Account: {{name}}",
+    "my_profile": "My profile",
+    "profile_email": "Email",
+    "profile_phone": "Phone",
+    "profile_specialty": "Specialty",
+    "profile_organization": "Organization"
+  },
+  "alerts": {
+    "title": "Alerts",
+    "bell": "Alerts: {{count}}",
+    "empty": "No alerts right now",
+    "more": "{{count}} more not shown",
+    "waiting": "{{name}} is waiting — {{minutes}} min",
+    "follow_up_due": "Follow-up due for {{name}} on {{date}}",
+    "severity": {
+      "info": "Information",
+      "warning": "Warning",
+      "danger": "Urgent"
+    }
+  },
   "previsit": {},
   "coverage": {},
   "insuranceCompanies": {},

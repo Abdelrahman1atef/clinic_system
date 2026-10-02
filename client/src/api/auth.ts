@@ -17,6 +17,12 @@ export interface AuthUser {
   scopes?: Record<string, string>;
   /** 014 (MVP v1.6 §6 rule 9): the user's remembered interface choices; read through `preferences/store`. */
   preferences?: Record<string, unknown>;
+  first_name_ar?: string | null;
+  last_name_ar?: string | null;
+  phone?: string | null;
+  specialty?: string | null;
+  /** 021 US17: the organisation's name for the top bar (absent on sessions stored before 021). */
+  organization?: { id: string; name: string; name_ar: string | null } | null;
 }
 
 /** Spec §6 Authentication Flow: short-lived access token + revocable refresh token. */

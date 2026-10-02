@@ -87,7 +87,15 @@
     "phone": "الهاتف",
     "saved": "تم حفظ الإعدادات بنجاح",
     "patient_number_prefix": "بادئة رقم المريض",
-    "patient_number_prefix_hint": "1-5 أحرف كبيرة أو أرقام، مثل P-"
+    "patient_number_prefix_hint": "1-5 أحرف كبيرة أو أرقام، مثل P-",
+    "logo": "الشعار",
+    "logo_hint": "JPEG أو PNG بحجم 2 ميغابايت كحد أقصى. يظهر في الشريط العلوي للجميع، ويظهر اسم المؤسسة عند عدم وجود شعار.",
+    "logo_none": "لا يوجد شعار بعد — يعرض الشريط العلوي اسم المؤسسة.",
+    "logo_upload": "رفع الشعار",
+    "logo_replace": "استبدال الشعار",
+    "logo_saved": "تم حفظ الشعار",
+    "logo_invalid_type": "يجب أن يكون الشعار صورة JPEG أو PNG",
+    "logo_too_large": "حجم الشعار أكبر من 2 ميغابايت"
   },
   "login": {
     "title": "تسجيل الدخول إلى عيادتك",
@@ -1849,8 +1857,31 @@
   "suggestions": {},
   "reports": {},
   "exchange": {},
-  "topbar": {},
-  "alerts": {},
+  "topbar": {
+    "menu": "القائمة الرئيسية",
+    "queue": "قائمة المنتظرين",
+    "queue_title": "المنتظرون اليوم",
+    "queue_open_board": "فتح لوحة اليوم",
+    "user_menu": "الحساب: {{name}}",
+    "my_profile": "ملفي الشخصي",
+    "profile_email": "البريد الإلكتروني",
+    "profile_phone": "الهاتف",
+    "profile_specialty": "التخصص",
+    "profile_organization": "المؤسسة"
+  },
+  "alerts": {
+    "title": "التنبيهات",
+    "bell": "التنبيهات: {{count}}",
+    "empty": "لا توجد تنبيهات حالياً",
+    "more": "{{count}} تنبيهات أخرى غير معروضة",
+    "waiting": "{{name}} في الانتظار — {{minutes}} دقيقة",
+    "follow_up_due": "متابعة مستحقة لـ {{name}} في {{date}}",
+    "severity": {
+      "info": "معلومة",
+      "warning": "تنبيه",
+      "danger": "عاجل"
+    }
+  },
   "previsit": {},
   "coverage": {},
   "insuranceCompanies": {},

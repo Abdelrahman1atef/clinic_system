@@ -117,6 +117,8 @@
 
   /* === Layout === */
   --spacing-sidebar: 264px;
+  /* 021 US17: the side menu folded to icons */
+  --spacing-sidebar-rail: 72px;
   --spacing-header: 64px;
   --container-content: 1560px;
   --container-filter: 160px;
