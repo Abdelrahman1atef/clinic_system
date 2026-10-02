@@ -1,5 +1,5 @@
 import api from './client';
-import type { ToothConditionType } from './dental';
+import type { ToothCondition, ToothConditionType } from './dental';
 import type { Intake } from './intake';
 import type { Coverage } from './coverage';
 import type { PerioSummaryFigures } from './perio';
@@ -290,7 +290,7 @@ export type ToothHistoryEntry =
   | HistoryEntryOf<'conditions', {
       condition_id: string; event: 'recorded' | 'status_changed'; condition: ToothConditionType; surfaces: string[]; severity: string; status: string;
       description: string | null; from?: string | null; to?: string;
-    }>
+    } & Pick<ToothCondition, 'detail' | 'lesion_type' | 'surface_details' | 'secondary' | 'under_crown'>>
   | HistoryEntryOf<'procedures', {
       procedure_id: string; name: string; kind: string; surfaces: string[]; material: string | null; shade: string | null; status: string;
       provider: SummaryPerson | null; covered: boolean;

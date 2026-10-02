@@ -1,6 +1,7 @@
-import type { ToothCondition } from '../../api/dental';
+import type { Tooth, ToothCondition } from '../../api/dental';
 import { TEETH, type ToothSurface } from './teeth';
 import { CROWNS, type CrownShape, type Point } from './toothShapes';
+import { depthStep } from './rules';
 
 /** Geometry and condition rules shared by the odontogram and the surface picker (research R13/R14). */
 
@@ -25,6 +26,56 @@ export const toothSeverity = (conditions: readonly ToothCondition[]): Severity |
     const severity = c.status as Severity;
     return !best || RANK[severity] > RANK[best] ? severity : best;
   }, null);
+
+// ---- 021 US5: condition detail drawn in both styles (MVP v1.16 *drawing additions*) ------------------------------
+
+/** The caries fill gets stronger with depth: the fill-strength class of each step (rules.ts `depthStep`). */
+export const DEPTH_FILL: Record<1 | 2 | 3, string> = { 1: 'opacity-35', 2: 'opacity-60', 3: 'opacity-90' };
+
+const openCaries = (conditions: readonly ToothCondition[]) => conditions.filter((c) => c.condition === 'caries' && c.status !== 'treated');
+const worse = (a: Severity | undefined, b: Severity): Severity => (a && RANK[a] >= RANK[b] ? a : b);
+
+/** The deepest recorded step (1–3) of the open caries covering a surface; 0 = no depth recorded. */
+export const depthForSurface = (conditions: readonly ToothCondition[], surface: ToothSurface): 0 | 1 | 2 | 3 =>
+  openCaries(conditions).reduce<0 | 1 | 2 | 3>((deepest, c) => {
+    if (c.surfaces.length > 0 && !c.surfaces.includes(surface)) return deepest;
+    const step = depthStep(c.surface_details?.[surface]);
+    return step > deepest ? step : deepest;
+  }, 0);
+
+/** Where secondary caries rings go — each surface of an open secondary caries (`whole` for a whole-tooth one), worst severity first. */
+export const secondaryRings = (conditions: readonly ToothCondition[]): { surface: ToothSurface | 'whole'; severity: Severity }[] => {
+  const rings = new Map<ToothSurface | 'whole', Severity>();
+  for (const c of openCaries(conditions).filter((x) => x.secondary)) {
+    for (const surface of c.surfaces.length > 0 ? (c.surfaces as ToothSurface[]) : (['whole'] as const)) rings.set(surface, worse(rings.get(surface), c.status as Severity));
+  }
+  return [...rings.entries()].map(([surface, severity]) => ({ surface, severity }));
+};
+
+/** The worst severity of the open caries under a crown, or null — drawn as a band at the crown margin. */
+export const underCrownSeverity = (conditions: readonly ToothCondition[]): Severity | null =>
+  openCaries(conditions)
+    .filter((c) => c.under_crown)
+    .reduce<Severity | null>((best, c) => worse(best ?? undefined, c.status as Severity), null);
+
+/** Legend keys of the detail drawn on a chart; the lesion shapes are root-level (Advanced only). */
+export type DetailMark = 'caries_depth' | 'secondary_caries' | 'under_crown' | 'lesion_granuloma' | 'lesion_cyst' | 'lesion_abscess';
+
+/** Which detail marks a chart draws — open conditions of teeth that are not missing, as the chart draws them. */
+export const detailMarksOf = (teeth: readonly Pick<Tooth, 'status' | 'conditions'>[]): Set<DetailMark> => {
+  const marks = new Set<DetailMark>();
+  for (const tooth of teeth) {
+    if (tooth.status === 'missing') continue;
+    for (const c of tooth.conditions) {
+      if (c.status === 'treated') continue;
+      if (c.condition === 'caries' && Object.values(c.surface_details ?? {}).some((entry) => depthStep(entry) > 0)) marks.add('caries_depth');
+      if (c.condition === 'caries' && c.secondary) marks.add('secondary_caries');
+      if (c.condition === 'caries' && c.under_crown) marks.add('under_crown');
+      if (c.condition === 'periapical_lesion' && c.lesion_type) marks.add(`lesion_${c.lesion_type}`);
+    }
+  }
+  return marks;
+};
 
 /** Stored numbers carry their FDI code: quadrant 1–4 (deciduous 5–8 map onto 1–4) and slot 1–8 from the midline. */
 export const placementOf = (fdi: number) => {

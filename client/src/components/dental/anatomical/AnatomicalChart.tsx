@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toothLabel } from '../teeth';
 import type { ChartViewProps } from '../chartView';
 import { ChartLegend } from '../ChartLegend';
+import { detailMarksOf } from '../geometry';
 import { bridgeConnectors, plannedBridgeConnectors } from '../work';
 import { COL_W, PAD_X, layoutChart, type PlacedTooth } from './layout';
 import { SideTooth, clipIdFor } from './SideTooth';
@@ -139,7 +140,14 @@ export function AnatomicalChart({ teeth, selectedToothIds, onSelect, labelMode, 
           ))}
         </svg>
       </div>
-      {!compact && <ChartLegend style="advanced" showPlanned={showPlanned} showDocs={layout.placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)} />}
+      {!compact && (
+        <ChartLegend
+          style="advanced"
+          showPlanned={showPlanned}
+          showDocs={layout.placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)}
+          details={detailMarksOf(layout.placed.map((p) => p.tooth))}
+        />
+      )}
     </div>
   );
 }

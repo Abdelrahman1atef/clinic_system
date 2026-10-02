@@ -4,7 +4,10 @@ import type { Tooth } from '../../api/dental';
 import { cn } from '../ui';
 import { toothLabel, type LabelMode, type ToothSurface } from './teeth';
 import { ARCH_HEIGHT, ARCH_WIDTH, CROWNS, type CrownShape, type Point } from './toothShapes';
-import { CROWN_BY_SLOT, ZONES, placementOf, pointOn, round, severityForSurface, toothSeverity, type Severity } from './geometry';
+import {
+  CROWN_BY_SLOT, DEPTH_FILL, ZONES, depthForSurface, detailMarksOf, placementOf, pointOn, round, secondaryRings, severityForSurface, toothSeverity,
+  underCrownSeverity, type Severity,
+} from './geometry';
 import { bridgeConnectors, plannedBridgeConnectors, plannedWorkOf, workOf } from './work';
 import type { ChartViewProps, ChartSelectExtra, WorkView } from './chartView';
 import { toothAria, toothTooltip } from './chartText';
@@ -56,8 +59,14 @@ const crossFor = (crown: CrownShape) => {
 
 /** Existing-work shapes in the crown's own frame (research R32): a ring just outside the outline and a
  * veneer arc along the buccal (cheek) edge — both follow the quadrant mirror like the zones do. */
-const ringTransform = (crown: CrownShape) =>
-  `translate(${crown.center.x} ${crown.center.y}) scale(1.14) translate(${-crown.center.x} ${-crown.center.y})`;
+const scaledAbout = (crown: CrownShape, k: number) =>
+  `translate(${crown.center.x} ${crown.center.y}) scale(${k}) translate(${-crown.center.x} ${-crown.center.y})`;
+const ringTransform = (crown: CrownShape) => scaledAbout(crown, 1.14);
+/** 021 US5: caries under a crown — a band at the crown margin, between the outline and a crown's ring; a whole-tooth
+ * secondary caries rings the inside of the outline. */
+const marginTransform = (crown: CrownShape) => scaledAbout(crown, 1.06);
+const innerRingTransform = (crown: CrownShape) => scaledAbout(crown, 0.86);
+const severityStroke = (severity: Severity) => (severity === 'active' ? 'stroke-danger' : 'stroke-warning');
 const veneerArc = (crown: CrownShape) => {
   const r = crown.radius;
   const from = pointOn(crown, -0.7 * r, 0.95 * r);
@@ -127,6 +136,9 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
     : (tooth.valid_surfaces as ToothSurface[])
         .map((surface) => [surface, severityForSurface(tooth.conditions, surface)] as const)
         .filter((entry): entry is readonly [ToothSurface, Severity] => entry[1] !== null);
+  // 021 US5 (MVP v1.16 drawing additions): caries depth as fill strength, secondary rings, the under-crown band.
+  const rings = tooth.status === 'missing' ? [] : secondaryRings(tooth.conditions);
+  const underCrown = tooth.status === 'missing' ? null : underCrownSeverity(tooth.conditions);
 
   const tooltip = toothTooltip({ tooth, label, work, planned, docCount }, t);
   const activation = useToothActivation(onSelect);
@@ -158,9 +170,30 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
       )}
       {coloured.length > 0 && (
         <g clipPath={`url(#${clipId})`}>
-          {coloured.map(([surface, sev]) => (
-            <polygon key={surface} data-surface={surface} points={zones[surface]} opacity={0.7} className={sev === 'active' ? 'fill-danger' : 'fill-warning'} />
-          ))}
+          {coloured.map(([surface, sev]) => {
+            const depth = depthForSurface(tooth.conditions, surface);
+            return (
+              <polygon
+                key={surface}
+                data-surface={surface}
+                data-depth={depth || undefined}
+                points={zones[surface]}
+                opacity={depth ? undefined : 0.7}
+                className={cn(sev === 'active' ? 'fill-danger' : 'fill-warning', depth ? DEPTH_FILL[depth] : undefined)}
+              />
+            );
+          })}
+        </g>
+      )}
+      {rings.length > 0 && (
+        <g clipPath={`url(#${clipId})`}>
+          {rings.map(({ surface, severity }) =>
+            surface === 'whole' ? (
+              <path key={surface} d={crown.outline} data-detail="secondary" data-ring-surface="whole" transform={innerRingTransform(crown)} className={cn('fill-none', severityStroke(severity))} strokeWidth={2.5} />
+            ) : zones[surface] ? (
+              <polygon key={surface} data-detail="secondary" data-ring-surface={surface} points={zones[surface]} className={cn('fill-none', severityStroke(severity))} strokeWidth={2.5} strokeLinejoin="round" />
+            ) : null,
+          )}
         </g>
       )}
       <path
@@ -175,6 +208,9 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
         <path key={d} d={d} className={cn('fill-none transition-colors duration-fast ease-ds', lineClass)} strokeWidth={selected ? 1.75 : 1.25} strokeLinecap="round" strokeLinejoin="round" />
       ))}
       {work.ring && <path d={crown.outline} data-work="ring" transform={ringTransform(crown)} className="fill-none stroke-accent" strokeWidth={2} />}
+      {underCrown && (
+        <path d={crown.outline} data-detail="under_crown" transform={marginTransform(crown)} className={cn('fill-none', severityStroke(underCrown))} strokeWidth={3.5} strokeLinejoin="round" />
+      )}
       {work.veneer && <path d={veneerArc(crown)} data-work="veneer" className="fill-none stroke-accent" strokeWidth={3} strokeLinecap="round" />}
       {work.pulp && <circle data-work="pulp" cx={crown.center.x} cy={crown.center.y} r={5} className="fill-surface stroke-accent" strokeWidth={2} />}
       {missing &&
@@ -374,7 +410,14 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
           );
         })}
       </svg>
-      {!compact && <ChartLegend style="basic" showPlanned={showPlanned} showDocs={placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)} />}
+      {!compact && (
+        <ChartLegend
+          style="basic"
+          showPlanned={showPlanned}
+          showDocs={placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)}
+          details={detailMarksOf(placed.map((p) => p.tooth))}
+        />
+      )}
     </div>
   );
 }

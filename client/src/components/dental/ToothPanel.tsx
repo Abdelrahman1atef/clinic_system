@@ -5,6 +5,7 @@ import { History as HistoryIcon } from 'lucide-react';
 import * as dentalApi from '../../api/dental';
 import { isApiError } from '../../api/client';
 import { toothLabel, type LabelMode } from './teeth';
+import { conditionText } from './chartText';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import {
   Alert, Badge, Button, DetailCard, SegmentedControl, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea, useToast,
@@ -177,7 +178,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
               <TableBody>
                 {tooth.conditions.map((c) => (
                   <TableRow key={c.id}>
-                    <TableCell>{t(`dental.condition_type.${c.condition}`)}{c.surfaces.length > 0 ? ` (${c.surfaces.join(', ')})` : ''}</TableCell>
+                    <TableCell>{conditionText(c, t)}</TableCell>
                     <TableCell><Badge variant={c.severity === 'severe' ? 'danger' : c.severity === 'moderate' ? 'warning' : 'secondary'}>{t(`dental.condition_severity.${c.severity}`)}</Badge></TableCell>
                     <TableCell>
                       {canWrite ? (

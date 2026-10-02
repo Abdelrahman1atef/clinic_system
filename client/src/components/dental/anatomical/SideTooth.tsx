@@ -4,13 +4,14 @@ import type { Tooth, ToothConditionType } from '../../../api/dental';
 import { cn } from '../../ui';
 import type { ChartSelectExtra } from '../chartView';
 import { toothAria, toothTooltip } from '../chartText';
-import { severityForSurface, toothSeverity, type Severity } from '../geometry';
+import { DEPTH_FILL, depthForSurface, secondaryRings, severityForSurface, toothSeverity, underCrownSeverity, type Severity } from '../geometry';
 import type { ToothSurface } from '../teeth';
 import { useToothActivation } from '../useToothActivation';
 import { plannedWorkOf, workOf } from '../work';
+import { burstPoints, crownMarginBand, lesionEllipse } from './glyphs';
 import { COL_W, SIGNS, quadrantTransformFor, type PlacedTooth } from './layout';
 import { PRIMARY_FALLBACK_SCALE, SIDE_TEMPLATES, type SideArt } from './toothSideShapes';
-import { crossZones, sideZones } from './zones';
+import { CROSS_SIZE, crossZones, sideZones } from './zones';
 
 const NO_WORK = workOf({ status: 'present', procedures: [] });
 const NO_PLANNED = plannedWorkOf({ status: 'present', planned: [] });
@@ -44,8 +45,31 @@ const CROSS_FRONT = crossZones(true);
 const CROSS_BACK = crossZones(false);
 
 const severityClass = (severity: Severity) => (severity === 'active' ? 'fill-danger' : 'fill-warning');
+const severityStroke = (severity: Severity) => (severity === 'active' ? 'stroke-danger' : 'stroke-warning');
 const worst = (list: readonly { status: string }[]): Severity => (list.some((c) => c.status === 'active') ? 'active' : 'monitoring');
 const PLANNED_SHAPE = 'fill-primary-light stroke-primary';
+
+/** 021 US5: the outer square of the top view — the ring of a whole-tooth secondary caries. */
+const CROSS_HALF = CROSS_SIZE / 2;
+const CROSS_OUTLINE = `${-CROSS_HALF},${-CROSS_HALF} ${CROSS_HALF},${-CROSS_HALF} ${CROSS_HALF},${CROSS_HALF} ${-CROSS_HALF},${CROSS_HALF}`;
+
+const lesionCache = new WeakMap<readonly string[], ReturnType<typeof lesionEllipse>>();
+const lesionOf = (paths: readonly string[]) => {
+  let ellipse = lesionCache.get(paths);
+  if (!ellipse) {
+    ellipse = lesionEllipse(paths);
+    lesionCache.set(paths, ellipse);
+  }
+  return ellipse;
+};
+
+/** MVP v1.16: a periapical lesion's type at the apex — a granuloma round and filled, a cyst outlined, an abscess a filled burst. */
+function LesionShape({ type, paths, severity }: { type: 'granuloma' | 'cyst' | 'abscess'; paths: readonly string[]; severity: Severity }) {
+  const e = lesionOf(paths);
+  if (type === 'abscess') return <polygon points={burstPoints(e)} className={severityClass(severity)} opacity={0.85} strokeLinejoin="round" />;
+  if (type === 'cyst') return <ellipse cx={e.cx} cy={e.cy} rx={e.rx} ry={e.ry} className={cn('fill-none', severityStroke(severity))} strokeWidth={1.8} />;
+  return <ellipse cx={e.cx} cy={e.cy} rx={e.rx} ry={e.ry} className={severityClass(severity)} opacity={0.6} />;
+}
 
 const DocsGlyph = ({ x, y }: { x: number; y: number }) => (
   <g data-marker="docs" className="pointer-events-none">
@@ -106,6 +130,10 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
   const zones = sideZonesOf(art, front);
   const crossBase = front ? CROSS_FRONT : CROSS_BACK;
   const coloured = status === 'missing' ? [] : (tooth.valid_surfaces as ToothSurface[]).map((s) => [s, severityForSurface(surfaceConditions, s)] as const).filter((e): e is readonly [ToothSurface, Severity] => e[1] !== null);
+  // 021 US5 (MVP v1.16 drawing additions): caries depth as fill strength, secondary rings, the under-crown band, lesion types.
+  const rings = status === 'missing' ? [] : secondaryRings(tooth.conditions);
+  const underCrown = status === 'missing' ? null : underCrownSeverity(tooth.conditions);
+  const band = crownMarginBand(art);
   const fillSurfaces: ToothSurface[] = work.fill && work.fill !== 'whole' ? [...work.fill] : [];
   const plannedFillSurfaces: ToothSurface[] = planned.fill && planned.fill !== 'whole' ? [...planned.fill] : [];
 
@@ -134,9 +162,10 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
 
   const crossOf = (surface: ToothSurface) => {
     const sev = status === 'missing' ? null : severityForSurface(surfaceConditions, surface);
+    const depth = sev ? depthForSurface(tooth.conditions, surface) : 0;
     const filled = work.fill === 'whole' || (work.fill instanceof Set && work.fill.has(surface));
     const plannedFilled = planned.fill === 'whole' || (planned.fill instanceof Set && planned.fill.has(surface));
-    return { sev, filled, plannedFilled };
+    return { sev, depth, filled, plannedFilled };
   };
 
   return (
@@ -179,9 +208,20 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
             {/* Surface conditions and work, tinted inside the outline. */}
             {coloured.length > 0 && (
               <g clipPath={clip('out')}>
-                {coloured.map(([surface, sev]) =>
-                  zones[surface] ? <polygon key={surface} data-surface={surface} points={zones[surface]} opacity={0.7} className={severityClass(sev)} /> : null,
-                )}
+                {coloured.map(([surface, sev]) => {
+                  if (!zones[surface]) return null;
+                  const depth = depthForSurface(tooth.conditions, surface);
+                  return (
+                    <polygon
+                      key={surface}
+                      data-surface={surface}
+                      data-depth={depth || undefined}
+                      points={zones[surface]}
+                      opacity={depth ? undefined : 0.7}
+                      className={cn(severityClass(sev), depth ? DEPTH_FILL[depth] : undefined)}
+                    />
+                  );
+                })}
               </g>
             )}
             {work.fill === 'whole' && <path d={art.outline} clipPath={clip('crown')} data-work="fill" data-fill-surface="whole" opacity={0.55} className="fill-accent" />}
@@ -192,6 +232,17 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
                 )}
               </g>
             )}
+            {rings.length > 0 && (
+              <g clipPath={clip('out')}>
+                {rings.map(({ surface, severity }) =>
+                  surface === 'whole' ? (
+                    <path key={surface} d={art.outline} clipPath={clip('crown')} data-detail="secondary" data-ring-surface="whole" className={cn('fill-none', severityStroke(severity))} strokeWidth={2.4} />
+                  ) : zones[surface] ? (
+                    <polygon key={surface} data-detail="secondary" data-ring-surface={surface} points={zones[surface]} className={cn('fill-none', severityStroke(severity))} strokeWidth={1.6} strokeLinejoin="round" />
+                  ) : null,
+                )}
+              </g>
+            )}
 
             {/* Root-level condition glyphs (MVP §10 Chart Styles). */}
             {of('pulp').length > 0 && (
@@ -199,11 +250,17 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
                 {paths(art.pulp, { className: severityClass(worst(of('pulp'))) })}
               </g>
             )}
-            {of('apex').map((c) => (
-              <g key={c.id} data-condition-glyph="apex" opacity={0.7}>
-                {paths(c.condition === 'abscess' ? layers.abscess : layers.lesion, { className: severityClass(c.status === 'active' ? 'active' : 'monitoring') })}
-              </g>
-            ))}
+            {of('apex').map((c) =>
+              c.condition === 'periapical_lesion' && c.lesion_type && layers.lesion ? (
+                <g key={c.id} data-condition-glyph="apex" data-lesion-type={c.lesion_type}>
+                  <LesionShape type={c.lesion_type} paths={layers.lesion} severity={c.status === 'active' ? 'active' : 'monitoring'} />
+                </g>
+              ) : (
+                <g key={c.id} data-condition-glyph="apex" opacity={0.7}>
+                  {paths(c.condition === 'abscess' ? layers.abscess : layers.lesion, { className: severityClass(c.status === 'active' ? 'active' : 'monitoring') })}
+                </g>
+              ),
+            )}
             {of('neck').map((c) => (
               <g key={c.id} data-condition-glyph="neck" opacity={0.75}>
                 {paths(c.condition === 'root_caries' ? layers.rootCaries : layers.calculus, { className: severityClass(c.status === 'active' ? 'active' : 'monitoring') })}
@@ -215,6 +272,18 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
 
             {/* Existing work. */}
             {hasCap && <g data-work="cap">{paths(layers.cap, { className: 'fill-accent-soft stroke-accent', strokeWidth: 1, opacity: 0.85 })}</g>}
+            {underCrown && (
+              <rect
+                data-detail="under_crown"
+                x={band.x}
+                y={band.y}
+                width={band.width}
+                height={band.height}
+                clipPath={clip('out')}
+                opacity={0.85}
+                className={severityClass(underCrown)}
+              />
+            )}
             {work.veneer && <g data-work="veneer">{paths(layers.veneer, { className: 'fill-none stroke-accent', strokeWidth: 1.6 })}</g>}
             {work.canal && <g data-work="canal">{paths(layers.canal, { className: 'fill-accent stroke-none' })}</g>}
             {work.post && <g data-work="post">{paths(layers.post, { className: 'fill-text-secondary stroke-none' })}</g>}
@@ -250,18 +319,20 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
         {/* The five-surface top view: every zone is also a click target that pre-fills *Add condition* (FR-016). */}
         <g transform={`translate(${x} ${crossY}) ${quadrantTransformFor(quadrant) ?? ''}`} opacity={missing ? 0.4 : undefined}>
           {(Object.entries(crossBase) as [ToothSurface, string][]).map(([surface, points]) => {
-            const { sev, filled, plannedFilled } = crossOf(surface);
+            const { sev, depth, filled, plannedFilled } = crossOf(surface);
             return (
               <polygon
                 key={surface}
                 data-cross-surface={surface}
+                data-depth={depth || undefined}
                 points={points}
                 strokeWidth={selected ? 1.5 : 1}
                 strokeDasharray={plannedFilled ? '3 2' : undefined}
-                opacity={sev ? 0.75 : filled ? 0.55 : 1}
+                opacity={depth ? undefined : sev ? 0.75 : filled ? 0.55 : 1}
                 className={cn(
                   'transition-colors duration-fast ease-ds',
                   sev ? severityClass(sev) : filled ? 'fill-accent' : 'fill-surface group-hover:fill-primary-soft',
+                  depth ? DEPTH_FILL[depth] : undefined,
                   selected || plannedFilled ? 'stroke-primary' : 'stroke-text-faint',
                 )}
                 onClick={(e) => {
@@ -270,6 +341,20 @@ function SideToothBase({ placed, uid, label, selected, onSelect, showExisting, s
                 }}
               />
             );
+          })}
+          {rings.map(({ surface, severity }) => {
+            const points = surface === 'whole' ? CROSS_OUTLINE : crossBase[surface];
+            return points ? (
+              <polygon
+                key={`ring-${surface}`}
+                data-detail="secondary"
+                data-ring-surface={surface}
+                points={points}
+                className={cn('pointer-events-none fill-none', severityStroke(severity))}
+                strokeWidth={2}
+                strokeLinejoin="round"
+              />
+            ) : null;
           })}
         </g>
         {docCount > 0 && <DocsGlyph x={x + COL_W / 2 - 8} y={upper ? rootEndY + 9 : rootEndY - 9} />}

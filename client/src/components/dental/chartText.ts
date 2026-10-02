@@ -1,10 +1,46 @@
 import type { TFunction } from 'i18next';
-import type { Tooth } from '../../api/dental';
+import type { Tooth, ToothCondition } from '../../api/dental';
 import type { PlannedWork, ToothWork } from './work';
 
 /** The accessible name of a tooth — identical in every chart style (016 FR-015). */
 export const toothAria = (label: string, status: Tooth['status'], t: TFunction): string =>
   t('dental.tooth_aria', { label, status: t(`dental.tooth_status.${status}`) });
+
+type NamedCondition = Pick<ToothCondition, 'condition' | 'detail' | 'lesion_type' | 'secondary' | 'under_crown'>;
+
+/**
+ * 021 US5 (FR-035): a condition named in words with its detail — "Irreversible pulpitis", "Chronic apical abscess",
+ * "Secondary caries", and a periapical lesion's type in brackets. A condition without detail keeps its type's name.
+ */
+export const conditionName = (c: NamedCondition, t: TFunction): string => {
+  const type = t(`dental.condition_type.${c.condition}`);
+  let name = type;
+  if (c.detail) name = t(`dental.detail.named.${c.condition}.${c.detail}`, { defaultValue: `${type} (${t(`dental.detail.values.${c.detail}`)})` });
+  else if (c.secondary && c.under_crown) name = t('dental.detail.caries_named.secondary_under_crown');
+  else if (c.secondary) name = t('dental.detail.caries_named.secondary');
+  else if (c.under_crown) name = t('dental.detail.caries_named.under_crown');
+  return c.lesion_type ? t('dental.detail.with_lesion', { name, lesion: t(`dental.detail.lesion_in_name.${c.lesion_type}`) }) : name;
+};
+
+/** A condition's surfaces, each with its ICDAS and radiographic depth ("M ICDAS 2, O ICDAS 5 D2"); a whole-tooth caries
+ * lists the surfaces that carry values. Empty for a whole-tooth condition without values. */
+export const surfacesText = (c: Pick<ToothCondition, 'surfaces' | 'surface_details'>, t: TFunction): string => {
+  const details = c.surface_details ?? {};
+  const listed = c.surfaces.length > 0 ? c.surfaces : Object.keys(details);
+  return listed
+    .map((surface) => {
+      const entry = details[surface];
+      const values = [entry?.icdas != null ? t('dental.detail.icdas_value', { code: entry.icdas }) : null, entry?.radiographic_depth ?? null].filter(Boolean);
+      return values.length > 0 ? t('dental.detail.surface_values', { surface, values: values.join(' ') }) : surface;
+    })
+    .join(', ');
+};
+
+/** The one-line text of a condition — its name and, in brackets, its surfaces with their values. */
+export const conditionText = (c: NamedCondition & Pick<ToothCondition, 'surfaces' | 'surface_details'>, t: TFunction): string => {
+  const surfaces = surfacesText(c, t);
+  return surfaces ? `${conditionName(c, t)} (${surfaces})` : conditionName(c, t);
+};
 
 export interface TooltipInput {
   tooth: Pick<Tooth, 'status' | 'conditions'>;
@@ -14,11 +50,9 @@ export interface TooltipInput {
   docCount: number;
 }
 
-/** The hover/title text of a tooth: name, status, open conditions, existing and planned work, documents. */
+/** The hover/title text of a tooth: name, status, open conditions (with their detail), existing and planned work, documents. */
 export const toothTooltip = ({ tooth, label, work, planned, docCount }: TooltipInput, t: TFunction): string => {
-  const openConditions = tooth.conditions
-    .filter((c) => c.status !== 'treated')
-    .map((c) => `${t(`dental.condition_type.${c.condition}`)}${c.surfaces.length ? ` (${c.surfaces.join(', ')})` : ''}`);
+  const openConditions = tooth.conditions.filter((c) => c.status !== 'treated').map((c) => conditionText(c, t));
   const workLabels = work.kinds.map((kind) => t(`dental.procedure_kind.${kind}`));
   const plannedLabels =
     planned.kinds.length > 0 ? [t('dental.planned.tooltip', { kinds: planned.kinds.map((kind) => t(`dental.procedure_kind.${kind}`)).join(', ') })] : [];

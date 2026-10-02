@@ -7,6 +7,7 @@ import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { TEETH, siteCounterpart, toothLabelOf, type LabelMode } from '../dental/teeth';
+import { conditionName, surfacesText } from '../dental/chartText';
 import { DocumentViewer } from '../documents/DocumentViewer';
 import { useDocumentsRefresh } from '../documents/documents-refresh';
 import { Alert, Badge, Button, Chip, EmptyState, Modal, Skeleton, type BadgeVariant } from '../ui';
@@ -132,14 +133,15 @@ function HistoryBody({ patientId, toothNumber, labelMode, onClose, onOpenDocumen
       }
       case 'conditions': {
         const d = entry.data;
-        const condition = t(`dental.condition_type.${d.condition}`);
+        // 021 US5 (FR-035): the condition with its detail, and each surface with its ICDAS / depth.
+        const condition = conditionName(d, t);
         const line =
           d.event === 'recorded'
             ? t('toothHistory.condition.recorded', { condition })
             : d.from
               ? t('toothHistory.condition.changed', { condition, change: arrow(t(`dental.condition_status.${d.from}`), t(`dental.condition_status.${d.to}`)) })
               : t('toothHistory.condition.became', { condition, status: t(`dental.condition_status.${d.to}`) });
-        const details = [d.surfaces.length ? d.surfaces.join(', ') : null, t(`dental.condition_severity.${d.severity}`), d.description].filter(Boolean).join(' · ');
+        const details = [surfacesText(d, t) || null, t(`dental.condition_severity.${d.severity}`), d.description].filter(Boolean).join(' · ');
         const badges = d.event === 'recorded' ? [<Badge key="status" variant="secondary">{t(`dental.condition_status.${d.status}`)}</Badge>] : [];
         return { line, details, badges };
       }
