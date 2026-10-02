@@ -69,11 +69,25 @@ describe('<TimelineTab>', () => {
 
   it('lists the items of every type, newest first, with their status', async () => {
     render();
-    expect(await screen.findByText('Appointment APT-1 at 09:00 (follow_up)')).toBeInTheDocument();
+    expect(await screen.findByText('Appointment APT-1 at 09:00 (Follow-up)')).toBeInTheDocument();
     expect(patientsApi.timeline).toHaveBeenCalledWith('p1', { limit: 50 });
     expect(screen.getByText('Document uploaded: X-ray scan')).toBeInTheDocument();
     expect(within(await itemOf('Document uploaded: X-ray scan')).getByText('X-ray')).toBeInTheDocument();
     expect(within(await itemOf('Record updated')).queryByRole('button', { name: 'Open' })).toBeNull();
+  });
+
+  // Smoke walk 1 (pre-existing since 008): "Appointment APT-00001 at 17:00 (new)" — the time in the user's time format
+  // and the type by its label.
+  it("words an appointment item with the user's time format and the type's label", async () => {
+    vi.mocked(patientsApi.timeline).mockResolvedValue(page([{ ...appointmentItem, title_params: { number: 'APT-00001', time: '17:00', type: 'new' } }]));
+    const twelveHours = { ...doctorUser, preferences: { time_format: '12h' } };
+    const first = render({ user: twelveHours });
+    expect(await screen.findByText('Appointment APT-00001 at 5:00 PM (New)')).toBeInTheDocument();
+    first.unmount();
+    await switchLanguage('ar');
+    render({ user: twelveHours });
+    expect(await screen.findByText(/APT-00001.*5:00 م.*\(جديد\)/)).toBeInTheDocument();
+    await switchLanguage('en');
   });
 
   it('names the diagnoses in a visit title, in Arabic in Arabic (017 R10)', async () => {
@@ -96,7 +110,7 @@ describe('<TimelineTab>', () => {
   it('filters by type with chips and goes back to every type', async () => {
     const user = userEvent.setup();
     render();
-    await screen.findByText('Appointment APT-1 at 09:00 (follow_up)');
+    await screen.findByText('Appointment APT-1 at 09:00 (Follow-up)');
     await user.click(screen.getByRole('button', { name: 'Appointments' }));
     await waitFor(() => expect(patientsApi.timeline).toHaveBeenLastCalledWith('p1', { types: ['appointment'], limit: 50 }));
     expect(screen.getByRole('button', { name: 'Appointments' })).toHaveAttribute('aria-pressed', 'true');
@@ -112,11 +126,11 @@ describe('<TimelineTab>', () => {
       .mockResolvedValueOnce(page([appointmentItem], 'cursor-1'))
       .mockResolvedValueOnce(page([{ ...auditItem, id: 'l2', ref: { entity_type: 'audit_log', id: 'l2' } }], null));
     render();
-    await screen.findByText('Appointment APT-1 at 09:00 (follow_up)');
+    await screen.findByText('Appointment APT-1 at 09:00 (Follow-up)');
     await user.click(screen.getByRole('button', { name: 'Load more' }));
     expect(await screen.findByText('Record updated')).toBeInTheDocument();
     expect(patientsApi.timeline).toHaveBeenLastCalledWith('p1', { limit: 50, before: 'cursor-1' });
-    expect(screen.getByText('Appointment APT-1 at 09:00 (follow_up)')).toBeInTheDocument();
+    expect(screen.getByText('Appointment APT-1 at 09:00 (Follow-up)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   });
 
@@ -125,7 +139,7 @@ describe('<TimelineTab>', () => {
     const onOpenAppointment = vi.fn();
     const onOpenDocument = vi.fn();
     render({ onOpenAppointment, onOpenDocument });
-    await user.click(within(await itemOf('Appointment APT-1 at 09:00 (follow_up)')).getByRole('button', { name: 'Open' }));
+    await user.click(within(await itemOf('Appointment APT-1 at 09:00 (Follow-up)')).getByRole('button', { name: 'Open' }));
     expect(onOpenAppointment).toHaveBeenCalledWith('a1');
     await user.click(within(await itemOf('Document uploaded: X-ray scan')).getByRole('button', { name: 'Open' }));
     expect(onOpenDocument).toHaveBeenCalledWith('d1');
@@ -138,8 +152,8 @@ describe('<TimelineTab>', () => {
     const foreign = { ...appointmentItem, actor: { id: 'u9', name: 'Omar Ortho' } };
     vi.mocked(patientsApi.timeline).mockResolvedValue(page([own, foreign]));
     render({ onOpenAppointment, user: doctorUser });
-    expect(within(await itemOf('Appointment APT-1 at 09:00 (follow_up)')).queryByRole('button', { name: 'Open' })).toBeNull();
-    await user.click(within(await itemOf('Appointment APT-2 at 10:00 (new)')).getByRole('button', { name: 'Open' }));
+    expect(within(await itemOf('Appointment APT-1 at 09:00 (Follow-up)')).queryByRole('button', { name: 'Open' })).toBeNull();
+    await user.click(within(await itemOf('Appointment APT-2 at 10:00 (New)')).getByRole('button', { name: 'Open' }));
     expect(onOpenAppointment).toHaveBeenCalledWith('a2');
   });
 

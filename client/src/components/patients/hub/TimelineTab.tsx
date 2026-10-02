@@ -7,6 +7,7 @@ import { isApiError } from '../../../api/client';
 import { useDocumentsRefresh } from '../../documents/documents-refresh';
 import { useAuth } from '../../../context/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useFormatTime } from '../../../utils/time';
 import { Alert, Badge, Button, Chip, EmptyState, Skeleton, Timeline, TimelineItem, type TimelineMarker } from '../../ui';
 
 const PAGE = 50;
@@ -56,6 +57,7 @@ export interface TimelineTabProps {
  */
 export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: TimelineTabProps) {
   const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
   const navigate = useNavigate();
   const { version: documentsVersion } = useDocumentsRefresh();
   const { user } = useAuth();
@@ -115,6 +117,14 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
     const params = item.title_params ?? {};
     if (item.title_key === 'timeline.encounter' && params.diagnoses) {
       return t('timeline.encounter_with_diagnoses', { ...params, diagnoses: arabic && params.diagnoses_ar ? params.diagnoses_ar : params.diagnoses });
+    }
+    // Smoke walk 1 (since 008): the appointment's time in the user's time format, its type by its label.
+    if (item.title_key === 'timeline.appointment') {
+      return t('timeline.appointment', {
+        ...params,
+        time: typeof params.time === 'string' ? fmt(params.time) : params.time,
+        type: typeof params.type === 'string' ? t(`appointments.types.${params.type}`, { defaultValue: params.type }) : params.type,
+      });
     }
     return t(item.title_key, params);
   };
