@@ -719,20 +719,20 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T174 [P] [US21] `server/tests/workspace/search.test.ts`: header and full search match first/middle/last names
+- [X] T174 [P] [US21] `server/tests/workspace/search.test.ts`: header and full search match first/middle/last names
   EN/AR, file number, national ID, email, phone / secondary / WhatsApp in local and international forms (canonical),
   exact birth date for a `YYYY-MM-DD` query; full-search filters nationality, gender, age range, tags, city, referral
   source, status, file type, insurance company (current coverage), last-visit range, AND-combined, `take` ≤ 100;
   results carry photo URL, national ID and age.
-- [ ] T175 [P] [US21] `client/src/test/components/patients/PatientSearchBox.filters.test.tsx` (*More filters*
+- [X] T175 [P] [US21] `client/src/test/components/patients/PatientSearchBox.filters.test.tsx` (*More filters*
   `Popover`, chips of active filters, paging, result cards open the pre-visit panel or the hub) and
   `HeaderPatientSearch.021.test.tsx` (new fields in results).
 
 ### Implementation
 
-- [ ] T176 [US21] `patient.repository.ts` header search (`:33-49`) and full search (`:67-89`), `patient.validator.ts`
+- [X] T176 [US21] `patient.repository.ts` header search (`:33-49`) and full search (`:67-89`), `patient.validator.ts`
   new filters, normalised secondary/WhatsApp phones maintained on create/update (013 pattern) [R36].
-- [ ] T177 [US21] Client: `PatientSearchBox` *More filters*, `HeaderPatientSearch` result fields; locale `search.*`.
+- [X] T177 [US21] Client: `PatientSearchBox` *More filters*, `HeaderPatientSearch` result fields; locale `search.*`.
 
 **Checkpoint**: P2 complete — quickstart walks 7–12 and 21.
 
