@@ -44,6 +44,8 @@ vi.mock('../../api/encounters', async (importOriginal) => {
     ...actual,
     get: vi.fn(), update: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(),
     addDiagnosis: vi.fn(), updateDiagnosis: vi.fn(), removeDiagnosis: vi.fn(), addProcedure: vi.fn(), updateProcedure: vi.fn(),
+    // 021 US8: the chart's suggestions are read on an open visit with the chart grant.
+    findingSuggestions: vi.fn(async () => []),
   };
 });
 vi.mock('../../api/services', async (importOriginal) => {

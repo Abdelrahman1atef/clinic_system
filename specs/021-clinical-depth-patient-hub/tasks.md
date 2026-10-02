@@ -577,7 +577,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 - [X] T089 [US8] `geometry.ts` status and group filters; hide wisdom teeth (`hide_wisdom_teeth` preference);
   `PresetsMenu.tsx`; `PlannedChanges.tsx`; `chartText.ts describeMouth` + `DentalSummary` grouping control; Advanced
   pulp/bone layers.
-- [ ] T090 [US8] *Suggested from the chart* group in `components/encounters/findings/EncounterFindingsCard.tsx`;
+- [X] T090 [US8] *Suggested from the chart* group in `components/encounters/findings/EncounterFindingsCard.tsx`;
   locale `suggestions.*`, `dental.presets.*`, `dental.summaryText.*`.
 
 ---

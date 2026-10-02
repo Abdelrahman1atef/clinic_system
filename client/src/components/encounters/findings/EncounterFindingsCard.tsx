@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as catalogApi from '../../../api/clinical-catalog';
 import * as encountersApi from '../../../api/encounters';
@@ -8,7 +8,7 @@ import { useToothLabelMode } from '../../../hooks/useToothLabelMode';
 import { foldSearchText } from '../../../utils/arabic';
 import { ToothPickerDialog } from '../../dental/picker/ToothPickerDialog';
 import { TEETH, toothLabel } from '../../dental/teeth';
-import { Badge, Card, Combobox, EmptyState, SegmentedControl, useToast } from '../../ui';
+import { Badge, Button, Card, Combobox, EmptyState, SegmentedControl, useToast } from '../../ui';
 import { FileText } from 'lucide-react';
 import { FindingDialog } from '../FindingDialog';
 import { TeethNotOnChartError, addToChart } from './addToChart';
@@ -27,17 +27,21 @@ export interface EncounterFindingsCardProps {
   onChronicSaved?: () => void;
   /** 018: *Add to chart* changed the dental chart — the visit page reloads it in place. */
   onChartChanged?: () => void;
+  /** 021 US8: changes whenever the visit's chart was reloaded (e.g. its teeth) — the chart's suggestions are read again. */
+  chartKey?: unknown;
 }
 
 const upsert = (rows: encountersApi.Diagnosis[], row: encountersApi.Diagnosis) =>
   rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
+
+const suggestionKey = (s: Pick<encountersApi.FindingSuggestion, 'rule_key' | 'tooth_number'>) => `${s.rule_key}|${s.tooth_number}`;
 
 /**
  * 017 (contracts/ui.md §2): the visit's findings — diagnoses, symptoms, signs and chronic conditions — with a bilingual
  * catalogue search (most used on focus), one-click role and certainty, teeth picked on the chart and *Add to chart*.
  * An assistant (record-findings without `encounters:update`) records symptoms and signs only.
  */
-export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronicSaved, onChartChanged }: EncounterFindingsCardProps) {
+export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey }: EncounterFindingsCardProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const toast = useToast();
@@ -61,6 +65,65 @@ export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronic
   const findings = encounter.diagnoses;
   const hasPrimary = findings.some((f) => f.kind === 'diagnosis' && f.type === 'primary');
   const fail = (err: unknown) => toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+
+  // ---- 021 US8 (FR-055, MVP v1.16 §9 rule 22): *Suggested from the chart* ------------------------------------------
+  // Read with Encounters Read + Dental Chart Read on an open visit; offered for the kinds the user may record. Nothing is
+  // added by itself: *Add* records an ordinary finding with the code and the tooth, *Dismiss* hides it for this visit.
+  const canSuggest = isOpen && writable.length > 0 && can('encounters', 'read') && can('dental_chart', 'read');
+  const [suggestions, setSuggestions] = useState<encountersApi.FindingSuggestion[]>([]);
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const [suggestionBusy, setSuggestionBusy] = useState<string | null>(null);
+  // The visit's findings by code and tooth — a suggestion the visit already has is not shown (the server leaves it out too).
+  const recorded = new Set(findings.flatMap((f) => (f.code ? f.tooth_numbers.map((n) => `${f.code!.toUpperCase()}|${n}`) : [])));
+  const recordedKey = [...recorded].sort().join(';');
+
+  useEffect(() => {
+    if (!canSuggest) return;
+    let live = true;
+    encountersApi
+      .findingSuggestions(encounter.id)
+      .then((rows) => live && setSuggestions(rows))
+      .catch(() => live && setSuggestions([]));
+    return () => {
+      live = false;
+    };
+  }, [canSuggest, encounter.id, recordedKey, chartKey]);
+
+  const shownSuggestions = canSuggest
+    ? suggestions.filter(
+        (s) => writable.includes(s.catalog_item.kind) && !dismissed.has(suggestionKey(s)) && !recorded.has(`${s.catalog_item.code.toUpperCase()}|${s.tooth_number}`),
+      )
+    : [];
+
+  const acceptSuggestion = async (s: encountersApi.FindingSuggestion) => {
+    setSuggestionBusy(suggestionKey(s));
+    try {
+      const saved = await encountersApi.addDiagnosis(encounter.id, {
+        kind: s.catalog_item.kind,
+        catalog_item_id: s.catalog_item.id,
+        tooth_numbers: [s.tooth_number],
+        ...(s.catalog_item.kind === 'diagnosis' && !hasPrimary ? { type: 'primary' as const } : {}),
+      });
+      onChange((rows) => upsert(rows, saved));
+      setSuggestions((list) => list.filter((x) => suggestionKey(x) !== suggestionKey(s)));
+    } catch (err) {
+      fail(err);
+    } finally {
+      setSuggestionBusy(null);
+    }
+  };
+
+  const dismissSuggestion = async (s: encountersApi.FindingSuggestion) => {
+    setSuggestionBusy(suggestionKey(s));
+    try {
+      await encountersApi.dismissFindingSuggestion(encounter.id, { rule_key: s.rule_key, tooth_number: s.tooth_number });
+      setDismissed((set) => new Set(set).add(suggestionKey(s)));
+    } catch (err) {
+      fail(err);
+    } finally {
+      setSuggestionBusy(null);
+    }
+  };
 
   const kindsToSearch = filter === 'all' ? writable : [filter];
   const loadOptions = async (query: string): Promise<catalogApi.CatalogItem[]> => {
@@ -146,6 +209,38 @@ export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronic
   return (
     <Card title={t('encounter.findings.title')} data-section="findings">
       <div className="space-y-ds-4 md:col-span-2">
+        {shownSuggestions.length > 0 && (
+          <section aria-labelledby="findings-suggested" className="rounded-sm border border-border bg-surface-subtle p-ds-3">
+            <h3 id="findings-suggested" className="text-md font-semibold text-text">{t('suggestions.title')}</h3>
+            <p className="mb-ds-2 text-sm text-text-secondary">{t('suggestions.hint')}</p>
+            <ul className="divide-y divide-border">
+              {shownSuggestions.map((s) => {
+                const { main, other } = namesOf(s.catalog_item, i18n.language);
+                const busy = suggestionBusy === suggestionKey(s);
+                return (
+                  <li key={suggestionKey(s)} className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 py-ds-2" data-suggestion={s.rule_key}>
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-ds-2">
+                      <span className="font-medium text-text">{t(`suggestions.rules.${s.rule_key}`)}</span>
+                      <span className="text-sm text-text-secondary">{t('dental.tooth_panel.title', { label: TEETH.get(s.tooth_number) ? toothLabel(TEETH.get(s.tooth_number)!, labelMode) : String(s.tooth_number) })}</span>
+                      <Badge variant="secondary"><span dir="ltr">{s.catalog_item.code}</span></Badge>
+                      <span className="text-sm text-text">{main}</span>
+                      {other && <span className="text-sm text-text-secondary">{other}</span>}
+                    </span>
+                    <span className="flex items-center gap-ds-1">
+                      <Button size="sm" isLoading={busy} disabled={suggestionBusy !== null && !busy} onClick={() => void acceptSuggestion(s)}>
+                        {t('suggestions.add')}
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={suggestionBusy !== null} onClick={() => void dismissSuggestion(s)}>
+                        {t('suggestions.dismiss')}
+                      </Button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
         {writable.length > 0 && (
           <div className="space-y-ds-3">
             <SegmentedControl

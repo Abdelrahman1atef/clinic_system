@@ -644,6 +644,7 @@ export default function Encounter() {
               onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
               onChronicSaved={refreshAlerts}
               onChartChanged={() => setChartVersion((v) => v + 1)}
+              chartKey={teeth}
             />
           </section>
 

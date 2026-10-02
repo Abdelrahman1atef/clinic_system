@@ -266,6 +266,31 @@ export const updateDiagnosis = async (id: string, input: Partial<DiagnosisInput>
 
 export const removeDiagnosis = async (id: string): Promise<{ id: string }> => (await api.delete<{ id: string }>(`/diagnoses/${id}`)).data;
 
+/** 021 US8 (MVP v1.16 §9 rule 22): a coded finding the chart suggests for a tooth the visit touched — rule key, tooth, and
+ * the organisation's active catalogue entry for the code. */
+export interface FindingSuggestion {
+  rule_key: string;
+  tooth_number: number;
+  catalog_item: { id: string; code: string; name: string; name_ar: string; kind: FindingKind };
+}
+
+export interface FindingSuggestionDismissal {
+  id: string;
+  encounter_id: string;
+  rule_key: string;
+  tooth_number: number;
+  dismissed_by: string;
+  created_at: string;
+}
+
+/** Empty for a visit that is not in progress. Needs Encounters Read and Dental Chart Read. */
+export const findingSuggestions = async (encounterId: string): Promise<FindingSuggestion[]> =>
+  (await api.get<FindingSuggestion[]>(`/encounters/${encounterId}/finding-suggestions`)).data;
+
+/** Not offered again on this visit (idempotent). Needs the grant that writes the suggested finding's kind. */
+export const dismissFindingSuggestion = async (encounterId: string, body: { rule_key: string; tooth_number: number }): Promise<FindingSuggestionDismissal> =>
+  (await api.post<FindingSuggestionDismissal>(`/encounters/${encounterId}/finding-suggestions/dismiss`, body)).data;
+
 export const addProcedure = async (encounterId: string, input: ProcedureInput): Promise<Procedure> =>
   (await api.post<Procedure>(`/encounters/${encounterId}/procedures`, input)).data;
 
