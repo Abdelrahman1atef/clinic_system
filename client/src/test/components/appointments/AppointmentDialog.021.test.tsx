@@ -8,6 +8,7 @@ import * as appointmentsApi from '../../../api/appointments';
 import * as providersApi from '../../../api/providers';
 import * as branchesApi from '../../../api/branches';
 import * as patientsApi from '../../../api/patients';
+import * as encountersApi from '../../../api/encounters';
 import { intakeApi } from '../../../api/intake';
 import { renderPage } from '../../render';
 import { adminUser, makeApiError, receptionistUser } from '../../mocks/api';
@@ -27,6 +28,10 @@ vi.mock('../../../api/providers', async (importOriginal) => {
 });
 vi.mock('../../../api/branches');
 vi.mock('../../../api/patients');
+vi.mock('../../../api/encounters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/encounters')>();
+  return { ...actual, create: vi.fn() };
+});
 vi.mock('../../../api/intake', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/intake')>();
   const fns = { getForAppointment: vi.fn(), saveForAppointment: vi.fn(), getForEncounter: vi.fn(), saveForEncounter: vi.fn() };
@@ -81,6 +86,45 @@ describe('<AppointmentDialog> (021)', () => {
     expect(await screen.findByText('Visit ENC-00007 · In progress')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Open visit' }));
     expect(await screen.findByText('target /encounters/e7')).toBeInTheDocument();
+  });
+
+  // Smoke walk 1 D3: an open visit is opened, never "started" again — and the way back is kept.
+  it('offers a provider only *Open visit* while the appointment\'s visit is open', async () => {
+    renderDialog(appt({ encounter: { id: 'e7', encounter_number: 'ENC-00007', status: 'in_progress', start_time: '2026-10-01T09:05:00.000Z' } }));
+    await screen.findByText('Visit ENC-00007 · In progress');
+    expect(screen.getAllByRole('button', { name: 'Open visit' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Start visit' })).toBeNull();
+  });
+
+  it('still offers *Start visit* on a checked-in appointment without a visit, carrying the caller\'s way back', async () => {
+    vi.mocked(encountersApi.create).mockReset().mockResolvedValue({ id: 'e9' } as encountersApi.EncounterDetail);
+    const onClose = vi.fn();
+    renderPage(<AppointmentDialog appointment={appt({ status: 'checked_in', encounter: null })} from="today" onClose={onClose} onChanged={vi.fn()} />, {
+      route: '/today',
+      path: '/today',
+      extraRoutes: <Route path="/encounters/:id" element={<Where />} />,
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Start visit' }));
+    expect(await screen.findByText('target /encounters/e9?from=today')).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('opened on the visit page, *Open visit* keeps the page\'s `from` and closes the dialog', async () => {
+    const onClose = vi.fn();
+    const VisitPage = () => (
+      <>
+        <AppointmentDialog
+          appointment={appt({ encounter: { id: 'e7', encounter_number: 'ENC-00007', status: 'in_progress', start_time: '2026-10-01T09:05:00.000Z' } })}
+          onClose={onClose}
+          onChanged={vi.fn()}
+        />
+        <Where />
+      </>
+    );
+    renderPage(<VisitPage />, { route: '/encounters/e7?from=today', path: '/encounters/:id' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Open visit' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.getByText('target /encounters/e7?from=today')).toBeInTheDocument();
   });
 
   it('shows no visit line when there is no visit or the caller may not read visits', async () => {

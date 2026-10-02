@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useFormatTime } from '../../utils/time';
 import { CalendarClock, CheckCircle2, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
@@ -13,6 +13,7 @@ import { localToday } from '../../utils/date';
 import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, Textarea } from '../ui';
 import { STATUS_VARIANT } from './CalendarGrid';
 import { AppointmentIntakeSection } from '../intake/AppointmentIntakeSection';
+import { withFrom } from '../patients/backLink';
 
 const PATIENT_ALERTS = [
   { key: 'patient_profile.alert_allergies', field: 'allergies' },
@@ -24,6 +25,11 @@ export interface AppointmentDialogProps {
   appointment: appointmentsApi.Appointment | null;
   onClose: () => void;
   onChanged: (appointment: appointmentsApi.Appointment) => void;
+  /**
+   * 021 FR-032: the `?from=` a visit opened from here carries (`today`, a hub tab, …) so its *Back* returns to the
+   * caller. Without it the current page's own `from` is kept (the visit page's appointment link).
+   */
+  from?: string;
 }
 
 type Mode = 'view' | 'cancel' | 'reschedule';
@@ -38,10 +44,12 @@ const isPast = (a: appointmentsApi.Appointment, now = new Date()) => {
 };
 
 /** Spec §8 state machine from the UI: each action is one endpoint; cancel needs a reason; reschedule links the new booking. */
-export function AppointmentDialog({ appointment, onClose, onChanged }: AppointmentDialogProps) {
+export function AppointmentDialog({ appointment, onClose, onChanged, from }: AppointmentDialogProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const backTo = from ?? searchParams.get('from');
   const { can, isProvider } = usePermissions();
   const form = useFieldErrors();
   const [mode, setMode] = useState<Mode>('view');
@@ -106,7 +114,13 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
     }
   };
 
-  const openVisit = (encounterId: string) => navigate(`/encounters/${encounterId}`);
+  // Smoke walk 1 D3: the visit opens with the caller's way back, and the dialog closes (on the visit page itself the
+  // page stays mounted — the dialog would otherwise stay open over the visit).
+  const openVisit = (encounterId: string) => {
+    const path = `/encounters/${encounterId}`;
+    navigate(backTo ? withFrom(path, backTo) : path);
+    onClose();
+  };
 
   // 021 R9 (MVP v1.16 §8 rule 17): a past no-show or cancelled appointment is rebooked through the booking dialog —
   // same patient, provider, service, length, type and notes, at the provider's next free time, linked to this one.
@@ -148,7 +162,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
     setStartingVisit(true);
     try {
       // 013 B009-4: an appointment that already has a visit opens it.
-      navigate(`/encounters/${await startVisitFromAppointment(a.id)}`);
+      openVisit(await startVisitFromAppointment(a.id));
     } catch (err) {
       form.setFromError(err);
       setStartingVisit(false);
@@ -162,8 +176,10 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
   // 013 B007-2: every transition button follows the v1.5 §8 table the server enforces.
   const allows = (to: appointmentsApi.AppointmentStatus) => appointmentsApi.canTransition(next, to);
   // 013 B009-6 / B009-8: only providers start visits (§9 rule 8); for them *Start visit* replaces the bare
-  // *Start* transition, which stays for front-desk users who cannot open a visit.
-  const showStartVisit = isProvider && can('encounters', 'create') && (next === 'checked_in' || next === 'in_progress');
+  // *Start* transition, which stays for front-desk users who cannot open a visit. Smoke walk 1 D3: while the visit is
+  // open it is opened (the visit line's *Open visit*), not started again.
+  const visitInProgress = visit?.status === 'in_progress';
+  const showStartVisit = isProvider && can('encounters', 'create') && (next === 'checked_in' || next === 'in_progress') && !visitInProgress;
   const actions = (
     <div className="flex flex-wrap gap-ds-2">
       {showStartVisit && (

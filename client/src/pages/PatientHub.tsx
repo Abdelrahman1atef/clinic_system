@@ -300,6 +300,7 @@ export default function PatientHub() {
 
         <AppointmentDialog
           appointment={appointment}
+          from={tab}
           onClose={() => setAppointment(null)}
           onChanged={(changed) => {
             setAppointment(changed);

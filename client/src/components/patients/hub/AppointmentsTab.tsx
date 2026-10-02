@@ -137,6 +137,7 @@ export function AppointmentsTab({ patientId, onChanged }: AppointmentsTabProps) 
 
       <AppointmentDialog
         appointment={open}
+        from="appointments"
         onClose={() => setOpen(null)}
         onChanged={(appointment) => {
           setOpen(appointment);

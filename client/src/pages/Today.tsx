@@ -117,6 +117,7 @@ export default function Today() {
 
       <AppointmentDialog
         appointment={selected}
+        from="today"
         onClose={() => setSelected(null)}
         onChanged={(appointment) => {
           setSelected(appointment);
