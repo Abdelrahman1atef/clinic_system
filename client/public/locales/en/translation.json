@@ -2089,9 +2089,70 @@
       "medium": "Medium",
       "thick": "Thick"
     },
-    "order": {},
-    "copy": {},
-    "dictation": {},
+    "order": {
+      "button": "Probing order",
+      "title": "Probing order",
+      "kind": "Order",
+      "standard": "Standard",
+      "bern": "University of Bern",
+      "right_to_left": "Right to left",
+      "custom": "Custom",
+      "custom_hint": "List each of the eight segments once, with the direction to probe it.",
+      "custom_duplicate": "Each segment can only be used once.",
+      "segment_at": "Segment {{position}}",
+      "direction": "Direction",
+      "md": "Mesial → distal",
+      "dm": "Distal → mesial",
+      "segment": {
+        "ur_b": "Upper right, buccal",
+        "ul_b": "Upper left, buccal",
+        "ul_o": "Upper left, palatal",
+        "ur_o": "Upper right, palatal",
+        "ll_o": "Lower left, lingual",
+        "lr_o": "Lower right, lingual",
+        "lr_b": "Lower right, buccal",
+        "ll_b": "Lower left, buccal"
+      },
+      "entry_mode": {
+        "label": "Entry mode",
+        "passes": "All depths, then margins",
+        "pairs": "Margin then depth"
+      }
+    },
+    "copy": {
+      "button": "Copy from last exam",
+      "title": "Copy from a previous exam",
+      "source": "Source exam",
+      "source_latest": "Latest completed exam",
+      "layers": "Layers to copy",
+      "layer": {
+        "skipped": "Skipped teeth and implants",
+        "mobility": "Mobility",
+        "furcation": "Furcation",
+        "pd": "Probing depths",
+        "gm": "Gingival margins",
+        "bleeding": "Bleeding",
+        "plaque": "Plaque"
+      },
+      "none_selected": "Choose at least one layer",
+      "apply": "Copy",
+      "undo": "Undo copy",
+      "applied": "Copied from the last exam",
+      "undone": "Copy undone",
+      "disabled_not_empty": "This layer already has values in this exam"
+    },
+    "dictation": {
+      "button": "Voice dictation",
+      "listening": "Listening…",
+      "unsupported": "Your browser does not support voice dictation.",
+      "disabled_by_org": "Voice dictation has not been enabled for this organisation.",
+      "notice_on_device": "Speech recognition runs on this device.",
+      "notice_vendor": "Some browsers send audio to the browser vendor to recognise speech.",
+      "arabic_limited": "English commands are recognised even with an Arabic interface; Arabic speech recognition is not available on this device.",
+      "help": "Say a number, \"minus\" for a negative margin, \"bleeding\", \"pus\", \"plaque\", \"skip\", \"next tooth\", \"tooth NN [site]\", \"undo\" or \"stop\".",
+      "not_understood": "Not understood: \"{{text}}\"",
+      "out_of_range": "That value is out of range"
+    },
     "assessment": {},
     "recall": {},
     "history": {},

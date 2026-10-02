@@ -8,7 +8,10 @@ import { Alert, Button, Checkbox, Chip, Input, Popover, Select, SegmentedControl
 import { PERMANENT_TEETH, toothLabel, type LabelMode } from '../dental/teeth';
 import { usePreference, setPreference, PERIO_INDEX_SETS, type PerioIndexSet } from '../../preferences/store';
 import { ARCH_TEETH, BUCCAL_SITES, LINGUAL_SITES, screenSites, type Arch } from './layout';
-import { PROBING_ORDER, cairoType, furcationEntrances, type FurcationEntrance, type PerioSide, type SiteCode } from './metrics';
+import { PerioOrderDialog } from './PerioOrderDialog';
+import {
+  PROBING_ORDER, cairoType, furcationEntrances, probingOrder, type CustomProbingStep, type FurcationEntrance, type PerioSide, type SiteCode,
+} from './metrics';
 
 /**
  * Spec §10 (v1.12) P4/P5 and 019 research R6: the keyboard-first entry grid. A `role="grid"` of divs (no raw inputs)
@@ -173,6 +176,16 @@ const isMinus = (e: KeyboardEvent<HTMLElement>) => e.code === 'Minus' || e.code 
 export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveTooth, onToothHistory }: PerioEntryGridProps) {
   const { t } = useTranslation();
   const shownIndices = usePreference('perio_indices');
+  const orderKind = usePreference('perio_probing_order');
+  const customOrder = usePreference('perio_probing_custom');
+  const entryMode = usePreference('perio_entry_mode');
+  const [orderDialogOpen, setOrderDialogOpen] = useState(false);
+
+  // R19 (FR-064): the user's chosen probing order, falling back to the 019 standard when a stored custom order is invalid.
+  const order = useMemo(
+    () => probingOrder(orderKind, (customOrder ?? undefined) as CustomProbingStep[] | undefined) ?? PROBING_ORDER,
+    [orderKind, customOrder]
+  );
 
   const initial = useMemo(() => Object.fromEntries(exam.teeth.map((tooth) => [tooth.tooth_number, cloneTooth(tooth)])) as Record<number, PerioTooth>, [exam.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [teeth, setTeeth] = useState<Record<number, PerioTooth>>(initial);
@@ -199,9 +212,10 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
   const [noteDraft, setNoteDraft] = useState('');
 
   const startKey = useMemo(() => {
-    const step = PROBING_ORDER.find((s) => !initial[s.tooth]?.skipped) ?? PROBING_ORDER[0];
-    return cellKey(step.tooth, 'pd', step.site);
-  }, [initial]);
+    const step = order.find((s) => !initial[s.tooth]?.skipped) ?? order[0];
+    // FR-065 (pairs): margin before depth at each site.
+    return cellKey(step.tooth, entryMode === 'pairs' ? 'gm' : 'pd', step.site);
+  }, [initial, order, entryMode]);
   const [cursor, setCursor] = useState(startKey);
   const cursorRef = useRef(cursor);
 
@@ -427,13 +441,26 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
     rootRef.current?.querySelector<HTMLElement>(`[data-cell="${cursorRef.current}"]`)?.focus();
   }, [focusTick]);
 
-  const nextStepKey = (tooth: number, site: string, kind: Pass): string | null => {
-    const index = PROBING_ORDER.findIndex((s) => s.tooth === tooth && s.site === site);
-    for (let i = index + 1; i < PROBING_ORDER.length; i += 1) {
-      const step = PROBING_ORDER[i];
+  /** Next unskipped step in the chosen order (R19), landing on `kind`'s row. */
+  const nextStepInOrder = (tooth: number, site: string, kind: Pass): string | null => {
+    const index = order.findIndex((s) => s.tooth === tooth && s.site === site);
+    for (let i = index + 1; i < order.length; i += 1) {
+      const step = order[i];
       if (!teethRef.current[step.tooth]?.skipped) return cellKey(step.tooth, kind, step.site);
     }
     return null;
+  };
+
+  /**
+   * FR-065 — `passes` (default) advances within the same kind along the whole order (all depths, then all
+   * margins). `pairs` stays on the same site to pair GM with PD, then moves to the next site starting with GM.
+   */
+  const nextStepKey = (tooth: number, site: string, kind: Pass): string | null => {
+    if (entryMode === 'pairs') {
+      if (kind === 'gm') return cellKey(tooth, 'pd', site);
+      return nextStepInOrder(tooth, site, 'gm');
+    }
+    return nextStepInOrder(tooth, site, kind);
   };
 
   const siteName = (site: string) => t(`perio.site.${site}`);
@@ -749,9 +776,12 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
               { value: 'gm', label: t('perio.grid.pass.margin') },
             ]}
             value={pass}
-            disabled={readOnly}
+            disabled={readOnly || entryMode === 'pairs'}
             onChange={(value) => value && switchPass(value)}
           />
+          <Button type="button" variant="secondary" size="sm" onClick={() => setOrderDialogOpen(true)}>
+            {t('perio.order.button')}
+          </Button>
           <span ref={indicesButtonRef} className="inline-flex">
             <Button type="button" variant="secondary" size="sm" onClick={() => setIndicesOpen((prev) => !prev)}>
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -981,6 +1011,8 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
           </div>
         )}
       </Popover>
+
+      <PerioOrderDialog open={orderDialogOpen} onClose={() => setOrderDialogOpen(false)} />
     </div>
   );
 }
