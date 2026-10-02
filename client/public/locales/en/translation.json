@@ -2692,7 +2692,27 @@
     "case_reopened": "Treatment marked as ongoing",
     "legend": "Visit types"
   },
-  "search": {},
+  "search": {
+    "more_filters": "More filters",
+    "filters_label": "Search filters",
+    "nationality": "Nationality",
+    "file_type": "File type",
+    "insurance_company": "Insurance company",
+    "any_company": "Any company",
+    "last_visit_from": "Last visit from",
+    "last_visit_to": "Last visit to",
+    "apply": "Apply",
+    "clear_all": "Clear all",
+    "active_filters": "Active filters",
+    "remove_filter": "Remove {{label}}",
+    "filter_nationality": "Nationality: {{value}}",
+    "filter_file_type": "File type: {{value}}",
+    "filter_insurance_company": "Insurer: {{value}}",
+    "filter_last_visit_from": "Since {{value}}",
+    "filter_last_visit_to": "Until {{value}}",
+    "age_years": "{{age}}y",
+    "page_info": "{{from}}–{{to}} of {{total}}"
+  },
   "countries": {
     "search": "Search for a country",
     "none": "No country matches",

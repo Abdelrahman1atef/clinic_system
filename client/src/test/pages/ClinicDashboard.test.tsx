@@ -214,7 +214,7 @@ describe('<ClinicDashboard>', () => {
       const search = await region('Find a patient');
       await userEvent.type(within(search).getByRole('searchbox', { name: 'Search patients' }), 'sar');
       const results = await within(search).findByRole('list', { name: 'Matching patients' });
-      expect(patientsApi.advancedSearch).toHaveBeenCalledWith({ q: 'sar', take: 8 });
+      expect(patientsApi.advancedSearch).toHaveBeenCalledWith({ q: 'sar', skip: 0, take: 8 });
       const sara = within(results).getByRole('listitem');
       expect(within(sara).getByText('P-00001')).toBeInTheDocument();
       expect(within(sara).getByRole('link', { name: 'Open file' })).toHaveAttribute('href', '/patients/p1');

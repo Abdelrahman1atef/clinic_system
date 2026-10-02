@@ -1,7 +1,7 @@
 import api from './client';
 import type { ToothCondition, ToothConditionType } from './dental';
 import type { Intake } from './intake';
-import type { Coverage } from './coverage';
+import type { Coverage, FileType } from './coverage';
 import type { PerioSummaryFigures } from './perio';
 
 export interface Appointment {
@@ -41,6 +41,8 @@ export interface Patient {
   nationality?: string | null;
   /** 021 US18 (§7 rule 12): where the photo is read (Patients Read), or `null` without one. */
   photo_url?: string | null;
+  /** 021 US21 (§7 rule 14): worked out from the date of birth, never stored. */
+  age?: number | null;
   blood_type?: BloodType | null;
   emergency_contact_name?: string | null;
   emergency_contact_phone?: string | null;
@@ -122,6 +124,13 @@ export interface AdvancedSearchInput {
   referral_source?: ReferralSource;
   min_age?: number;
   max_age?: number;
+  /** 021 US21 (§7 rule 14, R36): */
+  nationality?: string;
+  file_type?: FileType;
+  insurance_company_id?: string;
+  /** `YYYY-MM-DD`. */
+  last_visit_from?: string;
+  last_visit_to?: string;
   skip?: number;
   take?: number;
 }

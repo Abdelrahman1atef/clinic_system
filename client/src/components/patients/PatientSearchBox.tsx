@@ -1,103 +1,227 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { FolderOpen, Search } from 'lucide-react';
+import { FolderOpen, Search, SlidersHorizontal, X } from 'lucide-react';
 import * as patientsApi from '../../api/patients';
-import { Button, Card, Input, buttonClassName } from '../ui';
+import * as insuranceCompaniesApi from '../../api/insurance-companies';
+import { Button, Card, Chip, Input, Pagination, Popover, Select, buttonClassName } from '../ui';
 import { ImageAvatar } from '../ImageAvatar';
+import { CountryField } from './CountryField';
+import { companyName } from './coverage';
+import { countryName } from '../../utils/countries';
 
 const MIN_CHARS = 2;
 const DEBOUNCE_MS = 250;
-/** Compact cards: the first few matches; a sharper term finds the rest. */
+/** Compact cards: one page of matches; *More filters* and paging find the rest. */
 const RESULT_LIMIT = 8;
 
 const displayName = (p: patientsApi.Patient, language: string) =>
   language.startsWith('ar') && p.first_name_ar ? `${p.first_name_ar} ${p.last_name_ar ?? ''}`.trim() : `${p.first_name} ${p.last_name}`;
-
-/**
- * The full search's request for a term. 021 US21 adds the *More filters* values (nationality, file type, insurance
- * company, last visit) to the same request.
- */
-const searchRequest = (term: string): patientsApi.AdvancedSearchInput => ({ q: term, take: RESULT_LIMIT });
 
 export interface PatientSearchBoxProps {
   /** A result was chosen — the dashboard opens the pre-visit panel for it. */
   onSelect: (patient: patientsApi.Patient) => void;
 }
 
-type SearchState = { kind: 'idle' } | { kind: 'results'; items: patientsApi.Patient[] } | { kind: 'failed' };
+type SearchState = { kind: 'idle' } | { kind: 'results'; page: patientsApi.Page<patientsApi.Patient> } | { kind: 'failed' };
+
+/** 021 US21 (R36): the *More filters* values, on top of the free-text term. */
+interface Filters {
+  nationality: string;
+  file_type: patientsApi.AdvancedSearchInput['file_type'] | '';
+  insurance_company_id: string;
+  last_visit_from: string;
+  last_visit_to: string;
+}
+const EMPTY_FILTERS: Filters = { nationality: '', file_type: '', insurance_company_id: '', last_visit_from: '', last_visit_to: '' };
 
 /**
  * 021 US16 (FR-103; MVP v1.16 §8 rule 19, §7 rule 14; research R36–R37): the dashboard's patient search — one field
- * (name, file number or phone) through the full search (`POST /patients/search`), results as compact patient cards.
- * Choosing a card opens the pre-visit panel; *Open file* goes to the patient hub.
+ * (name, file number, national ID, email or phone) through the full search (`POST /patients/search`), results as
+ * compact patient cards. 021 US21 adds a *More filters* popover (nationality, file type, insurance company, last
+ * visit range), active-filter chips and paging. Choosing a card opens the pre-visit panel; *Open file* goes to the
+ * patient hub.
  */
 export function PatientSearchBox({ onSelect }: PatientSearchBoxProps) {
   const { t, i18n } = useTranslation();
+  const arabic = i18n.language.startsWith('ar');
   const [query, setQuery] = useState('');
   const [state, setState] = useState<SearchState>({ kind: 'idle' });
+  const [page, setPage] = useState(1);
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [companies, setCompanies] = useState<insuranceCompaniesApi.InsuranceCompany[]>([]);
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
   const sequence = useRef(0);
   const term = query.trim();
   const title = t('dashboard.search.title');
 
   useEffect(() => {
-    const seq = ++sequence.current; // a newer term owns the list
+    Promise.resolve(insuranceCompaniesApi.list())
+      .then((list) => setCompanies(list ?? []))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => setPage(1), [term, filters]);
+
+  useEffect(() => {
+    const seq = ++sequence.current; // a newer request owns the list
     if (term.length < MIN_CHARS) return;
     const timer = setTimeout(() => {
       patientsApi
-        .advancedSearch(searchRequest(term))
-        .then((page) => seq === sequence.current && setState({ kind: 'results', items: page.items }))
+        .advancedSearch({
+          q: term,
+          nationality: filters.nationality || undefined,
+          file_type: filters.file_type || undefined,
+          insurance_company_id: filters.insurance_company_id || undefined,
+          last_visit_from: filters.last_visit_from || undefined,
+          last_visit_to: filters.last_visit_to || undefined,
+          skip: (page - 1) * RESULT_LIMIT,
+          take: RESULT_LIMIT,
+        })
+        .then((result) => seq === sequence.current && setState({ kind: 'results', page: result }))
         .catch(() => seq === sequence.current && setState({ kind: 'failed' }));
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [term]);
+  }, [term, filters, page]);
 
   const shown: SearchState = term.length >= MIN_CHARS ? state : { kind: 'idle' };
+  const companyOf = (id: string) => companies.find((c) => c.id === id);
+
+  const applyFilters = () => {
+    setFilters(draft);
+    setFiltersOpen(false);
+  };
+  const clearFilters = () => {
+    setDraft(EMPTY_FILTERS);
+    setFilters(EMPTY_FILTERS);
+    setFiltersOpen(false);
+  };
+  const removeFilter = (key: keyof Filters) => {
+    const next = { ...filters, [key]: '' };
+    setFilters(next);
+    setDraft(next);
+  };
+
+  const chips: { key: keyof Filters; label: string }[] = [
+    filters.nationality && { key: 'nationality' as const, label: t('search.filter_nationality', { value: countryName(filters.nationality, arabic) }) },
+    filters.file_type && { key: 'file_type' as const, label: t('search.filter_file_type', { value: t(`coverage.file_type.${filters.file_type}`) }) },
+    filters.insurance_company_id && {
+      key: 'insurance_company_id' as const,
+      label: t('search.filter_insurance_company', { value: companyName(companyOf(filters.insurance_company_id), arabic) || companyOf(filters.insurance_company_id)?.name }),
+    },
+    filters.last_visit_from && { key: 'last_visit_from' as const, label: t('search.filter_last_visit_from', { value: filters.last_visit_from }) },
+    filters.last_visit_to && { key: 'last_visit_to' as const, label: t('search.filter_last_visit_to', { value: filters.last_visit_to }) },
+  ].filter((c): c is { key: keyof Filters; label: string } => !!c);
+
+  const resultPage = shown.kind === 'results' ? shown.page : null;
+  const pageCount = resultPage ? Math.max(1, Math.ceil(resultPage.total / RESULT_LIMIT)) : 1;
 
   return (
     <Card title={title} aria-label={title} className="min-w-0">
-      <div className="relative">
-        <Search className="pointer-events-none absolute start-ds-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-faint" aria-hidden="true" />
-        <Input
-          name="dashboard_patient_search"
-          type="search"
-          autoComplete="off"
-          aria-label={t('dashboard.search.label')}
-          placeholder={t('dashboard.search.placeholder')}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="ps-ds-8"
-        />
+      <div className="flex items-start gap-ds-2">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute start-ds-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-faint" aria-hidden="true" />
+          <Input
+            name="dashboard_patient_search"
+            type="search"
+            autoComplete="off"
+            aria-label={t('dashboard.search.label')}
+            placeholder={t('dashboard.search.placeholder')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="ps-ds-8"
+          />
+        </div>
+        <Button ref={filtersButtonRef} variant="secondary" size="sm" iconOnly aria-label={t('search.more_filters')} onClick={() => { setDraft(filters); setFiltersOpen((v) => !v); }}>
+          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+        </Button>
+        <Popover open={filtersOpen} onClose={() => setFiltersOpen(false)} anchor={filtersButtonRef} label={t('search.filters_label')} placement="bottom" trapFocus className="w-[320px]">
+          <div className="space-y-ds-3">
+            <CountryField name="search_nationality" label={t('search.nationality')} value={draft.nationality} onChange={(code) => setDraft({ ...draft, nationality: code })} />
+            <Select
+              name="search_file_type"
+              label={t('search.file_type')}
+              value={draft.file_type}
+              onChange={(e) => setDraft({ ...draft, file_type: e.target.value as Filters['file_type'] })}
+              options={[
+                { value: '', label: t('patients.all') },
+                { value: 'cash', label: t('coverage.file_type.cash') },
+                { value: 'discount', label: t('coverage.file_type.discount') },
+                { value: 'insurance', label: t('coverage.file_type.insurance') },
+              ]}
+            />
+            <Select
+              name="search_insurance_company"
+              label={t('search.insurance_company')}
+              value={draft.insurance_company_id}
+              onChange={(e) => setDraft({ ...draft, insurance_company_id: e.target.value })}
+              options={[{ value: '', label: t('search.any_company') }, ...companies.map((c) => ({ value: c.id, label: companyName(c, arabic) || c.name }))]}
+            />
+            <Input type="date" name="search_last_visit_from" label={t('search.last_visit_from')} value={draft.last_visit_from} onChange={(e) => setDraft({ ...draft, last_visit_from: e.target.value })} />
+            <Input type="date" name="search_last_visit_to" label={t('search.last_visit_to')} value={draft.last_visit_to} onChange={(e) => setDraft({ ...draft, last_visit_to: e.target.value })} />
+            <div className="flex justify-end gap-ds-2">
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                {t('search.clear_all')}
+              </Button>
+              <Button variant="primary" size="sm" onClick={applyFilters}>
+                {t('search.apply')}
+              </Button>
+            </div>
+          </div>
+        </Popover>
       </div>
+
+      {chips.length > 0 && (
+        <ul aria-label={t('search.active_filters')} className="mt-ds-3 flex flex-wrap gap-ds-2">
+          {chips.map((chip) => (
+            <li key={chip.key}>
+              <Chip onClick={() => removeFilter(chip.key)} aria-label={t('search.remove_filter', { label: chip.label })}>
+                {chip.label}
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </Chip>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div aria-live="polite" className="mt-ds-3">
         {term.length > 0 && term.length < MIN_CHARS && <p className="text-sm text-text-secondary">{t('dashboard.search.hint')}</p>}
         {shown.kind === 'failed' && <p className="text-sm text-danger-text">{t('dashboard.search.failed')}</p>}
-        {shown.kind === 'results' && shown.items.length === 0 && <p className="text-sm text-text-secondary">{t('dashboard.search.none')}</p>}
+        {shown.kind === 'results' && shown.page.items.length === 0 && <p className="text-sm text-text-secondary">{t('dashboard.search.none')}</p>}
       </div>
-      {shown.kind === 'results' && shown.items.length > 0 && (
-        <ul aria-label={t('dashboard.search.results')} className="max-h-[320px] space-y-ds-2 overflow-y-auto">
-          {shown.items.map((patient) => {
-            const name = displayName(patient, i18n.language);
-            return (
-              <li key={patient.id} className="flex items-center gap-ds-2 rounded-md border border-border bg-surface-subtle p-ds-2">
-                <Button variant="ghost" className="min-w-0 flex-1 justify-start gap-ds-3 px-ds-2 py-ds-1 text-start font-normal" onClick={() => onSelect(patient)}>
-                  <ImageAvatar size="md" name={name} src={patient.photo_url} />
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold text-text">{name}</span>
-                    <span className="flex flex-wrap gap-x-ds-2 text-sm text-text-secondary tabular-nums">
-                      <span dir="ltr">{patient.patient_number}</span>
-                      <span dir="ltr">{patient.phone}</span>
+      {resultPage && resultPage.items.length > 0 && (
+        <>
+          <ul aria-label={t('dashboard.search.results')} className="max-h-[320px] space-y-ds-2 overflow-y-auto">
+            {resultPage.items.map((patient) => {
+              const name = displayName(patient, i18n.language);
+              return (
+                <li key={patient.id} className="flex items-center gap-ds-2 rounded-md border border-border bg-surface-subtle p-ds-2">
+                  <Button variant="ghost" className="min-w-0 flex-1 justify-start gap-ds-3 px-ds-2 py-ds-1 text-start font-normal" onClick={() => onSelect(patient)}>
+                    <ImageAvatar size="md" name={name} src={patient.photo_url} />
+                    <span className="min-w-0">
+                      <span className="flex items-baseline gap-ds-2">
+                        <span className="block truncate font-semibold text-text">{name}</span>
+                        {typeof patient.age === 'number' && <span className="text-sm text-text-secondary">{t('search.age_years', { age: patient.age })}</span>}
+                      </span>
+                      <span className="flex flex-wrap gap-x-ds-2 text-sm text-text-secondary tabular-nums">
+                        <span dir="ltr">{patient.patient_number}</span>
+                        <span dir="ltr">{patient.phone}</span>
+                        {patient.national_id && <span dir="ltr">{t('hub.header.national_id', { value: patient.national_id })}</span>}
+                      </span>
                     </span>
-                  </span>
-                </Button>
-                <Link to={`/patients/${patient.id}`} className={buttonClassName({ variant: 'secondary', size: 'sm', className: 'shrink-0' })}>
-                  <FolderOpen className="h-4 w-4" aria-hidden="true" />
-                  {t('dashboard.search.open_file')}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                  </Button>
+                  <Link to={`/patients/${patient.id}`} className={buttonClassName({ variant: 'secondary', size: 'sm', className: 'shrink-0' })}>
+                    <FolderOpen className="h-4 w-4" aria-hidden="true" />
+                    {t('dashboard.search.open_file')}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          {pageCount > 1 && <Pagination page={page} pageCount={pageCount} onChange={setPage} className="mt-ds-3" />}
+        </>
       )}
     </Card>
   );

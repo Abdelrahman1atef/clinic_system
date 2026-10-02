@@ -2724,7 +2724,27 @@
     "case_reopened": "تم تسجيل أن العلاج مستمر",
     "legend": "أنواع الزيارات"
   },
-  "search": {},
+  "search": {
+    "more_filters": "فلاتر إضافية",
+    "filters_label": "فلاتر البحث",
+    "nationality": "الجنسية",
+    "file_type": "نوع الملف",
+    "insurance_company": "شركة التأمين",
+    "any_company": "أي شركة",
+    "last_visit_from": "آخر زيارة من",
+    "last_visit_to": "آخر زيارة إلى",
+    "apply": "تطبيق",
+    "clear_all": "مسح الكل",
+    "active_filters": "الفلاتر المفعّلة",
+    "remove_filter": "إزالة {{label}}",
+    "filter_nationality": "الجنسية: {{value}}",
+    "filter_file_type": "نوع الملف: {{value}}",
+    "filter_insurance_company": "المؤمِّن: {{value}}",
+    "filter_last_visit_from": "منذ {{value}}",
+    "filter_last_visit_to": "حتى {{value}}",
+    "age_years": "{{age}} سنة",
+    "page_info": "{{from}}–{{to}} من {{total}}"
+  },
   "countries": {
     "search": "ابحث عن دولة",
     "none": "لا توجد دولة مطابقة",
