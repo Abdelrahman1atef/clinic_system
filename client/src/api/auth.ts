@@ -27,6 +27,8 @@ export interface AuthUser {
   avatar_url?: string | null;
   employee_number?: string | null;
   default_room_id?: string | null;
+  /** 021 US16 (FR-104): the default room by name, for the dashboard's *My card* (absent on older sessions). */
+  default_room?: { id: string; name: string } | null;
 }
 
 /** Spec §6 Authentication Flow: short-lived access token + revocable refresh token. */

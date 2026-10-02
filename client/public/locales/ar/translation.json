@@ -78,7 +78,40 @@
     "checked_in": "تم تسجيل الوصول",
     "today_revenue": "إيرادات اليوم",
     "placeholder_hint": "يتوفر عند إطلاق الوحدة",
-    "new_patient": "مريض جديد"
+    "new_patient": "مريض جديد",
+    "greeting": "مرحباً بعودتك، {{name}}",
+    "my_card": "بطاقتي",
+    "employee_number": "الرقم الوظيفي",
+    "room": "الغرفة",
+    "specialty": "التخصص",
+    "stats": {
+      "title_own": "مرضاي اليوم",
+      "title_branch": "الفرع اليوم",
+      "booked": "محجوز",
+      "waiting": "في الانتظار",
+      "in_chair": "على الكرسي",
+      "done": "انتهى",
+      "no_show": "لم يحضر",
+      "new_consultations": "استشارات جديدة",
+      "follow_ups": "متابعات",
+      "load_failed": "تعذّر تحميل أرقام اليوم."
+    },
+    "search": {
+      "title": "البحث عن مريض",
+      "label": "ابحث في المرضى",
+      "placeholder": "الاسم أو رقم الملف أو الهاتف",
+      "hint": "اكتب حرفين على الأقل",
+      "results": "المرضى المطابقون",
+      "none": "لا يوجد مرضى مطابقون",
+      "failed": "تعذّر إكمال البحث.",
+      "open_file": "فتح الملف"
+    },
+    "waiting_list": {
+      "title": "قائمة الانتظار",
+      "refresh_hint": "اختر العنوان لتحديث القائمة",
+      "updated": "آخر تحديث {{time}}",
+      "refresh_failed": "تعذّر تحديث قائمة الانتظار. تُعرض القائمة كما كانت عند {{time}}."
+    }
   },
   "organization": {
     "title": "إعدادات المؤسسة",
@@ -2009,7 +2042,8 @@
   "visitCategory": {
     "category": {
       "new_consultation": "استشارة جديدة",
-      "follow_up": "متابعة"
+      "follow_up": "متابعة",
+      "emergency": "طارئة"
     },
     "nth_ordinal_one": "{{count}}",
     "nth_ordinal_two": "{{count}}",
@@ -2020,7 +2054,8 @@
     "treatment_finished": "انتهى العلاج",
     "treatment_finished_hint": "عند تفعيله تكون زيارة المريض التالية مع هذا الطبيب استشارة جديدة، حتى ضمن مدة المتابعة.",
     "case_closed": "تم تسجيل انتهاء العلاج",
-    "case_reopened": "تم تسجيل أن العلاج مستمر"
+    "case_reopened": "تم تسجيل أن العلاج مستمر",
+    "legend": "أنواع الزيارات"
   },
   "search": {},
   "countries": {

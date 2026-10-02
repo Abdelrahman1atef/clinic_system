@@ -242,6 +242,23 @@ export interface TodayData {
 export const today = async (q: { date?: string; branch_id?: string; provider_id?: string } = {}): Promise<TodayData> =>
   (await api.get<TodayData>('/appointments/today', { params: clean(q) })).data;
 
+/** 021 US16 (MVP v1.16 §8 rule 19): the dashboard's figures, counted over the same appointments as the board. */
+export interface TodayStats {
+  /** Every appointment of the day that still stands (all but the cancelled ones). */
+  booked: number;
+  waiting: number;
+  in_chair: number;
+  done: number;
+  no_show: number;
+  /** The booked ones by visit category. */
+  new_consultations: number;
+  follow_ups: number;
+}
+
+/** A doctor with own scope gets their own patients' figures; the others the branch's (or one provider on request). */
+export const todayStats = async (q: { date?: string; branch_id?: string; provider_id?: string } = {}): Promise<TodayStats> =>
+  (await api.get<TodayStats>('/appointments/today/stats', { params: clean(q) })).data;
+
 export const reschedule = async (id: string, input: { date?: string; start_time?: string; provider_id?: string; room_id?: string | null; reason?: string; override_conflicts?: boolean }): Promise<Appointment> =>
   (await api.post<Appointment>(`/appointments/${id}/reschedule`, input)).data;
 

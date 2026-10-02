@@ -1,11 +1,71 @@
-import { PlaceholderDashboard } from './PlaceholderDashboard';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { LayoutDashboard, UserPlus } from 'lucide-react';
+import type { TodayCard } from '../../api/appointments';
+import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../hooks/usePermissions';
+import { localToday } from '../../utils/date';
+import { Button, PageHeader } from '../ui';
+import { useTodayBoard } from '../appointments/useTodayBoard';
+import { PatientSearchBox } from '../patients/PatientSearchBox';
+import { PreVisitPanel } from '../patients/PreVisitPanel';
+import { MyCard } from './MyCard';
+import { TodayStats } from './TodayStats';
+import { WaitingList } from './WaitingList';
 
 /**
- * 021 research R37: the clinic dashboard for users who read appointments (user card, today's figures, patient
- * search, waiting list). A shell for now — it shows the existing page until US16 (T173) fills it.
+ * 021 US16 (FR-103–FR-107; MVP v1.16 §8 rules 18–19, §15 note; research R37; contracts/ui.md §11): the home page of
+ * every user who reads appointments. The top row holds *My card*, today's statistics and the patient search; the
+ * waiting list (the Today board of US3, in one column) is below. The figures reload with the list, so they always
+ * describe the same appointments: a doctor's own, the branch's for the front desk and the owner. Choosing a row or a
+ * search result opens the pre-visit panel, which starts nothing.
  */
-export const ClinicDashboard = () => (
-  <div data-testid="clinic-dashboard">
-    <PlaceholderDashboard />
-  </div>
-);
+export const ClinicDashboard = () => {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  // The clinic's day when the page opened: a dashboard left open across midnight keeps its day until reloaded.
+  const [date] = useState(localToday);
+  const board = useTodayBoard({ date });
+  const [preview, setPreview] = useState<{ patientId: string; card: TodayCard | null } | null>(null);
+
+  const name = [user?.first_name, user?.last_name].filter(Boolean).join(' ');
+  const subtitle = new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+  // After each good load of the list (its time), or once its first load has failed; nothing while it is on its way.
+  const statsKey = board.updatedAt ?? (board.loading ? null : 'unavailable');
+
+  return (
+    <div data-testid="clinic-dashboard">
+      <PageHeader
+        title={t('dashboard.greeting', { name })}
+        icon={<LayoutDashboard />}
+        subtitle={subtitle}
+        actions={
+          // 014 P1 (S002-3): register a walk-in straight from the dashboard.
+          can('patients', 'create') && (
+            <Button onClick={() => navigate('/patients/new')}>
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              {t('dashboard.new_patient')}
+            </Button>
+          )
+        }
+      />
+
+      <div className="mb-ds-6 grid items-start gap-ds-5 lg:grid-cols-2 xl:grid-cols-3">
+        <MyCard />
+        <TodayStats date={date} reloadKey={statsKey} />
+        {can('patients', 'read') && <PatientSearchBox onSelect={(patient) => setPreview({ patientId: patient.id, card: null })} />}
+      </div>
+
+      <WaitingList board={board} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />
+
+      {preview && <PreVisitPanel open patientId={preview.patientId} card={preview.card} date={date} onClose={() => setPreview(null)} />}
+    </div>
+  );
+};
+
+export default ClinicDashboard;

@@ -78,7 +78,40 @@
     "checked_in": "Checked-in",
     "today_revenue": "Today's Revenue",
     "placeholder_hint": "Available once the module ships",
-    "new_patient": "New patient"
+    "new_patient": "New patient",
+    "greeting": "Welcome back, {{name}}",
+    "my_card": "My card",
+    "employee_number": "Employee number",
+    "room": "Room",
+    "specialty": "Specialty",
+    "stats": {
+      "title_own": "My patients today",
+      "title_branch": "The branch today",
+      "booked": "Booked",
+      "waiting": "Waiting",
+      "in_chair": "In chair",
+      "done": "Done",
+      "no_show": "No-show",
+      "new_consultations": "New consultations",
+      "follow_ups": "Follow-ups",
+      "load_failed": "Today's figures could not be loaded."
+    },
+    "search": {
+      "title": "Find a patient",
+      "label": "Search patients",
+      "placeholder": "Name, file number or phone",
+      "hint": "Type at least 2 characters",
+      "results": "Matching patients",
+      "none": "No matching patients",
+      "failed": "The search could not be completed.",
+      "open_file": "Open file"
+    },
+    "waiting_list": {
+      "title": "Waiting list",
+      "refresh_hint": "Select the title to refresh the list",
+      "updated": "Updated {{time}}",
+      "refresh_failed": "The waiting list could not be refreshed. Showing the list from {{time}}."
+    }
   },
   "organization": {
     "title": "Organization Settings",
@@ -2009,7 +2042,8 @@
   "visitCategory": {
     "category": {
       "new_consultation": "New consultation",
-      "follow_up": "Follow-up"
+      "follow_up": "Follow-up",
+      "emergency": "Emergency"
     },
     "nth_ordinal_one": "{{count}}st",
     "nth_ordinal_two": "{{count}}nd",
@@ -2020,7 +2054,8 @@
     "treatment_finished": "Treatment finished",
     "treatment_finished_hint": "When set, the patient's next visit with this doctor will be a new consultation, even within the follow-up window.",
     "case_closed": "Treatment marked as finished",
-    "case_reopened": "Treatment marked as ongoing"
+    "case_reopened": "Treatment marked as ongoing",
+    "legend": "Visit types"
   },
   "search": {},
   "countries": {

@@ -430,7 +430,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 - [X] T170 [P] [US16] `server/tests/workspace/today-stats.test.ts`: the seven counts match `GET /appointments/today`
   for the same date/branch; own scope for doctors; 403 without appointments:read.
-- [ ] T171 [P] [US16] `client/src/test/pages/ClinicDashboard.test.tsx`: user card per role (provider fields, *My
+- [X] T171 [P] [US16] `client/src/test/pages/ClinicDashboard.test.tsx`: user card per role (provider fields, *My
   income* hidden until billing), stats own vs branch, search box opens results, waiting-list title refresh (success
   updates "Updated hh:mm", failure shows an alert and keeps the list), category colours with legend and labels, row →
   `PreVisitPanel`, accountant keeps the old dashboard (T015).
@@ -438,7 +438,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 ### Implementation
 
 - [X] T172 [US16] `GET /appointments/today/stats` route/controller/service (auth matrix/§20 replay).
-- [ ] T173 [US16] Client: `components/dashboard/{ClinicDashboard,MyCard,TodayStats}.tsx`, `PatientSearchBox.tsx`
+- [X] T173 [US16] Client: `components/dashboard/{ClinicDashboard,MyCard,TodayStats}.tsx`, `PatientSearchBox.tsx`
   (basic `q`; filters in US21), `TodayBoard` as the waiting list with a refresh-title `Button`, last-refresh time and
   error state, tokens `--color-visit-new` / `--color-visit-followup` / `--color-visit-emergency` (tokens test
   allow-list), rows open `PreVisitPanel`; `pages/Dashboard.tsx` switch (T015); locale `dashboard.*`.
