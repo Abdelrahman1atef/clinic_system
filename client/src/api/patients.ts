@@ -37,6 +37,10 @@ export interface Patient {
   date_of_birth?: string | null;
   gender?: Gender | null;
   national_id?: string | null;
+  /** 021 US18 (MVP v1.16 §7): ISO 3166-1 alpha-2 code — named through `utils/countries`. */
+  nationality?: string | null;
+  /** 021 US18 (§7 rule 12): where the photo is read (Patients Read), or `null` without one. */
+  photo_url?: string | null;
   blood_type?: BloodType | null;
   emergency_contact_name?: string | null;
   emergency_contact_phone?: string | null;
@@ -86,6 +90,8 @@ export interface CreatePatientInput {
   date_of_birth?: string;
   gender?: Gender;
   national_id?: string;
+  /** 021 US18: a code of the country list (422 otherwise). */
+  nationality?: string;
   blood_type?: BloodType;
   emergency_contact_name?: string;
   emergency_contact_phone?: string;
@@ -340,6 +346,13 @@ export const create = async (input: CreatePatientInput): Promise<Patient> =>
 
 export const update = async (id: string, input: UpdatePatientInput): Promise<Patient> =>
   (await api.put<Patient>(`/patients/${id}`, input)).data;
+
+/** 021 US18 (MVP v1.16 §7 rule 12, Patients Update): replaces the patient's photo — JPEG or PNG, at most 2 MB. */
+export const uploadPhoto = async (id: string, file: File): Promise<Patient> => {
+  const form = new FormData();
+  form.append('file', file);
+  return (await api.post<Patient>(`/patients/${id}/photo`, form, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+};
 
 export const remove = async (id: string): Promise<Patient> => (await api.delete<Patient>(`/patients/${id}`)).data;
 

@@ -4,6 +4,7 @@ import * as authApi from '../api/auth';
 import { REFRESH_TOKEN_KEY, SESSION_EXPIRED_EVENT, TOKEN_KEY, USER_KEY, clearSession, storeTokens } from '../api/client';
 import { hydratePreferences, migrateLegacyPreferences, refreshPreferences, resetPreferences } from '../preferences/store';
 import { forgetLastEmail, rememberLastEmail } from './sessionReturn';
+import { clearImageCache } from '../components/imageStore';
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -15,6 +16,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   /** True right after a silent refresh failed, so the login page can explain the redirect. */
   sessionExpired: boolean;
+  /** 021 US18: merges a change of the signed-in user (e.g. their new photo) into the session. */
+  updateUser: (patch: Partial<AuthUser>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -65,6 +68,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     migrateLegacyPreferences();
   }, []);
 
+  const updateUser = useCallback((patch: Partial<AuthUser>) => {
+    setUser((current) => {
+      if (!current) return current;
+      const next = { ...current, ...patch };
+      try {
+        localStorage.setItem(USER_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
+
   const logout = useCallback(async (everywhere = false) => {
     const refreshToken = readStored(REFRESH_TOKEN_KEY, (raw) => raw);
     try {
@@ -75,6 +91,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     clearSession();
     resetPreferences();
     forgetLastEmail();
+    // 021 US18: the photos fetched for this session go with it.
+    clearImageCache();
     setToken(null);
     setUser(null);
   }, []);
@@ -94,8 +112,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const value = useMemo(
-    () => ({ user, token, login, logout, isAuthenticated: !!token, sessionExpired }),
-    [user, token, login, logout, sessionExpired]
+    () => ({ user, token, login, logout, isAuthenticated: !!token, sessionExpired, updateUser }),
+    [user, token, login, logout, sessionExpired, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

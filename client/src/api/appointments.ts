@@ -204,8 +204,19 @@ export interface TodayCard {
     name_ar: string | null;
     patient_number: string;
     alert_flags: { allergies: boolean; chronic: boolean; medications: boolean; no_show: boolean };
+    /** 021 US18: the patient's photo address (`null` = initials) and nationality code, for the pre-visit panel. */
+    photo_url?: string | null;
+    nationality?: string | null;
   };
-  provider: { id: string; name: string; name_ar: string | null };
+  /** 021 US18 adds the treating doctor's photo, specialty and usual room (the pre-visit panel's doctor card). */
+  provider: {
+    id: string;
+    name: string;
+    name_ar: string | null;
+    photo_url?: string | null;
+    specialty?: string | null;
+    default_room?: { id: string; name: string } | null;
+  };
   room: { id: string; name: string } | null;
   /** The visit's status and start (the *In chair* timer) and whether it asked for a follow-up. */
   encounter: { id: string; status: 'in_progress' | 'completed'; start_time: string; follow_up_needed: boolean; follow_up_date: string | null } | null;
