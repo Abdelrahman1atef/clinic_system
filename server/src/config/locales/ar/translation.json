@@ -467,7 +467,9 @@
     "warn_implant_mobility": "تم الحفظ — تنبيه: حركة بدرجة 3 على زرعة",
     "warn_denture_over_present": "تم الحفظ — تنبيه: الطقم يغطي أسناناً مسجّلة كموجودة"
   },
-  "diagnosis": {},
+  "diagnosis": {
+    "laterality_with_teeth": "يُسجَّل الجانب فقط لموجودة لا تحدد أسناناً"
+  },
   "encounter": {
     "cancelled": "أُلغيت هذه الزيارة ولم يعد من الممكن تعديلها",
     "follow_up_updated": "تم حفظ المتابعة",

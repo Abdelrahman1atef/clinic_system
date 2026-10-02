@@ -467,7 +467,9 @@
     "warn_implant_mobility": "Saved — note: mobility 3 on an implant",
     "warn_denture_over_present": "Saved — note: the denture covers teeth recorded as present"
   },
-  "diagnosis": {},
+  "diagnosis": {
+    "laterality_with_teeth": "A side is recorded only for a finding without teeth"
+  },
   "encounter": {
     "cancelled": "This visit was cancelled and can no longer be changed",
     "follow_up_updated": "Follow-up saved",

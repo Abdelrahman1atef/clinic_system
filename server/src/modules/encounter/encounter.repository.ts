@@ -299,7 +299,8 @@ export const findOpenFindings = (patient_id: string, organization_id: string, pr
       certainty: { in: ['suspected', 'provisional'] },
       encounter: { status: { not: 'cancelled' }, branch: { organization_id }, ...(provider_id ? { provider_id } : {}) },
     },
-    select: { id: true, name: true, name_ar: true, code: true, certainty: true, tooth_numbers: true, encounter_id: true, created_at: true },
+    // 021 US7: with the side of a finding without teeth.
+    select: { id: true, name: true, name_ar: true, code: true, certainty: true, tooth_numbers: true, laterality: true, encounter_id: true, created_at: true },
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     take,
   });

@@ -226,7 +226,7 @@ describe('GET /patients/:id/summary', () => {
     const { open_findings } = (await summary(ownerToken)).body.data;
     expect(open_findings.map((f: { id: string }) => f.id).sort()).toEqual([ids.suspected, ids.provisional].sort());
     expect(open_findings.find((f: { id: string }) => f.id === ids.suspected)).toEqual({
-      id: ids.suspected, name: 'Suspected caries', name_ar: 'تسوس مشتبه', code: 'K02.9', certainty: 'suspected', tooth_numbers: [14], encounter_id: ids.e1,
+      id: ids.suspected, name: 'Suspected caries', name_ar: 'تسوس مشتبه', code: 'K02.9', certainty: 'suspected', tooth_numbers: [14], laterality: null, encounter_id: ids.e1,
       created_at: expect.any(String),
     });
   });

@@ -430,6 +430,16 @@ const dedupeTeeth = (value: unknown): number[] => {
   return teeth;
 };
 
+/**
+ * 021 US7 (MVP v1.16 §9 Diagnosis `laterality`, FR-048): a side goes with a finding without teeth only. Checked on the
+ * finding as it will be stored; the refusal names the field this write set (the side, or the teeth that meet a kept side).
+ */
+const assertLaterality = (laterality: unknown, teeth: readonly number[], field: 'laterality' | 'tooth_numbers') => {
+  if (laterality != null && teeth.length > 0) {
+    throw new AppError(422, 'diagnosis.laterality_with_teeth', [{ field, key: 'diagnosis.laterality_with_teeth' }]);
+  }
+};
+
 /** Spec §9 rule 13: the entry the patient's list gains — `name / name_ar`, or the single name. */
 const chronicEntry = (name: string, name_ar: string | null) => (name_ar ? `${name} / ${name_ar}` : name);
 
@@ -471,9 +481,11 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
     certainty: kind === 'diagnosis' ? ((data.certainty as never) ?? 'confirmed') : null,
     severity: (data.severity as never) ?? null,
     tooth_numbers: dedupeTeeth(data.tooth_numbers ?? []),
+    laterality: (data.laterality as never) ?? null,
     description: (data.description as string | undefined) ?? null,
     notes: (data.notes as string | undefined) ?? null,
   };
+  assertLaterality(row.laterality, row.tooth_numbers as number[], 'laterality');
 
   if (kind !== 'chronic_condition') {
     const created = await repo.createDiagnosis(row);
@@ -530,6 +542,9 @@ export const updateDiagnosis = async (diagnosisId: string, body: Record<string, 
     delete data.type; // a diagnosis always has a role; a null would only blank it
   }
   if ('tooth_numbers' in data) data.tooth_numbers = dedupeTeeth(data.tooth_numbers ?? []);
+  const laterality = 'laterality' in data ? (data.laterality ?? null) : diagnosis.laterality;
+  if ('laterality' in data) data.laterality = laterality;
+  assertLaterality(laterality, (data.tooth_numbers as number[] | undefined) ?? diagnosis.tooth_numbers, data.laterality != null ? 'laterality' : 'tooth_numbers');
 
   const updated = await repo.updateDiagnosis(diagnosisId, data as Prisma.DiagnosisUncheckedUpdateInput);
   await invalidatePatient(encounter.patient_id, encounter.branch_id);

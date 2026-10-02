@@ -1,7 +1,8 @@
 import { body, query } from 'express-validator';
 import { enumIn, msg, optionalBoolean, optionalString, pagination, uuidBody, uuidParam } from '../../shared/validation';
 import {
-  CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_STATUSES, FINDING_KINDS, MAX_FINDING_TEETH, PROCEDURE_STATUSES,
+  CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_STATUSES, FINDING_KINDS, FINDING_LATERALITIES, MAX_FINDING_TEETH,
+  PROCEDURE_STATUSES,
 } from './encounter.constants';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
 import { APPOINTMENT_TYPES } from '../appointment/appointment.constants';
@@ -109,6 +110,8 @@ const findingFields = [
   optionalString('code', 32),
   enumIn('severity', DIAGNOSIS_SEVERITIES),
   toothNumbers,
+  // 021 US7 (MVP v1.16 §9): the side of a finding without teeth — with teeth it is a rule the service refuses (422).
+  enumIn('laterality', FINDING_LATERALITIES),
   optionalString('description', 2000),
   optionalString('notes', 2000),
 ];
