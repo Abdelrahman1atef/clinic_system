@@ -55,6 +55,8 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/appointments/next-available' },
   // 021 US3 (MVP v1.16 §8 rule 18): the Today board
   { method: 'get', path: '/api/v1/appointments/today' },
+  // 021 US16 (MVP v1.16 §8 rule 19): the dashboard's statistics
+  { method: 'get', path: '/api/v1/appointments/today/stats' },
   // 021 US20 (MVP v1.16 §8 rule 20, §9 rule 23): the visit category for booking and the pre-visit box
   { method: 'get', path: '/api/v1/appointments/visit-category' },
   { method: 'get', path: '/api/v1/appointments/:id' },

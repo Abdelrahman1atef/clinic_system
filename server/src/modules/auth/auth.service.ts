@@ -58,14 +58,19 @@ export const openSession = async (user: SessionUser, ctx: SessionContext) => {
   const effective = (await permissionService.effectivePermissions(user.id)) ?? [];
   const permissions = permissionService.permissionKeys(effective);
   const scopes = permissionService.permissionScopes(effective);
-  const [pair, organization] = await Promise.all([issuePair(user, roles, ctx), authRepository.findOrganizationBrief(user.organization_id)]);
+  const [pair, organization, default_room] = await Promise.all([
+    issuePair(user, roles, ctx),
+    authRepository.findOrganizationBrief(user.organization_id),
+    user.default_room_id ? authRepository.findRoomBrief(user.default_room_id) : Promise.resolve(null),
+  ]);
 
   const { password_hash: _omitted, ...safeUser } = user;
   // MVP v1.6 §6 rule 9: the user's own interface preferences travel with the session (known keys only).
   // 021 US17: the organisation's name for the top bar (shown while there is no logo).
   // 021 US18: where the user menu reads the user's photo (null without one).
+  // 021 US16 (FR-104): the default room by name, for the dashboard's *My card*.
   const avatar_url = imageUrl(`/users/${user.id}/avatar`, user.avatar);
-  return { ...pair, user: { ...safeUser, avatar_url, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes } };
+  return { ...pair, user: { ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes } };
 };
 
 export const loginUser = async (email: string, password: string, ctx: SessionContext) => {

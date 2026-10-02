@@ -63,6 +63,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/appointments/next-available?provider_id=${c.userId}`, permission: 'appointments:read' },
   // 021 US3 (MVP v1.16 §8 rule 18): the Today board — own scope for doctors and assistants
   { method: 'get', path: () => '/api/v1/appointments/today', permission: 'appointments:read' },
+  // 021 US16 (MVP v1.16 §8 rule 19): the dashboard's statistics — the board's set, own scope for doctors
+  { method: 'get', path: () => '/api/v1/appointments/today/stats', permission: 'appointments:read' },
   // 021 US20 (MVP v1.16 §8 rule 20, §20 v1.16 note): the visit category — Appointments Read, own scope (a doctor asking
   // about another provider gets 404, never 403)
   { method: 'get', path: (c) => `/api/v1/appointments/visit-category?patient_id=${(c as MatrixCtx).patientId}&provider_id=${c.userId}`, permission: 'appointments:read' },

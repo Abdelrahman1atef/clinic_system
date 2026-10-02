@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as appointmentService from './appointment.service';
-import { todayBoard, type TodayQuery } from './appointment.today';
+import { todayBoard, todayStats, type TodayQuery } from './appointment.today';
 import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
@@ -88,3 +88,7 @@ export const nextAvailable = async (req: Request, res: Response) =>
 /** 021 research R10 — the Today board (MVP v1.16 §8 rule 18). */
 export const today = async (req: Request, res: Response) =>
   successResponse(res, await todayBoard(queryOf<TodayQuery>(req), actorOf(req), scopeOf(req)));
+
+/** 021 research R37 — the dashboard's statistics over the same appointments as the board (MVP v1.16 §8 rule 19). */
+export const todayStatistics = async (req: Request, res: Response) =>
+  successResponse(res, await todayStats(queryOf<TodayQuery>(req), actorOf(req), scopeOf(req)));

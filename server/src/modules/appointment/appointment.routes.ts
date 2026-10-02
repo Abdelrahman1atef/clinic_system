@@ -20,6 +20,8 @@ router.get('/slots', requirePermission('appointments', 'read'), validateSlots, v
 router.get('/next-available', requirePermission('appointments', 'read'), validateNextAvailable, validateRequest, c.nextAvailable);
 // 021 research R10 (MVP v1.16 §8 rule 18): the Today board — own scope for doctors.
 router.get('/today', requirePermission('appointments', 'read'), validateToday, validateRequest, c.today);
+// 021 research R37 (MVP v1.16 §8 rule 19): the dashboard's statistics — the same query and scope as the board.
+router.get('/today/stats', requirePermission('appointments', 'read'), validateToday, validateRequest, c.todayStatistics);
 router.get('/', requirePermission('appointments', 'read'), validateListAppointments, validateRequest, c.listAppointments);
 router.post('/', requirePermission('appointments', 'create'), validateCreateAppointment, validateRequest, c.createAppointment);
 router.get('/:id', requirePermission('appointments', 'read'), validateAppointmentId, validateRequest, c.getAppointment);

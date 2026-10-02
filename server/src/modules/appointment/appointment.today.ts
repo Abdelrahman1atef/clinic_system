@@ -3,8 +3,10 @@
  * patient (name, number, alert flags), the provider, the room, the check-in time and the visit's status and start.
  * The client groups them (Not arrived, Waiting, In chair, Done, No-show / Cancelled) and keeps the timers.
  *
- * Card fields owned by other modules (the intake flag of feature 020 now; the visit category, follow-up count and
- * coverage of Part F later) are registered here with one batch lookup per board, so this module imports none of them.
+ * Card fields owned by other modules (the intake flag of feature 020; the visit category, follow-up count and coverage
+ * of Part F) are registered here with one batch lookup per board, so this module imports none of them.
+ *
+ * 021 US16 (MVP v1.16 §8 rule 19): the dashboard's statistics are counted from the same rows and visit categories.
  */
 import { logger } from '../../config/logger';
 import { notFound } from '../../shared/errors';
@@ -49,9 +51,11 @@ export const registerTodayCardField = (field: TodayCardField) => {
   fields.set(field.key, field);
 };
 
-const loadFields = async (refs: TodayAppointmentRef[], actor: Actor) => {
+/** Every registered field, or only the named ones (the statistics need the visit category alone). */
+const loadFields = async (refs: TodayAppointmentRef[], actor: Actor, only?: readonly string[]) => {
+  const wanted = [...fields.values()].filter((field) => !only || only.includes(field.key));
   const loaded = await Promise.all(
-    [...fields.values()].map(async (field): Promise<[TodayCardField, Map<string, unknown>]> => {
+    wanted.map(async (field): Promise<[TodayCardField, Map<string, unknown>]> => {
       if (refs.length === 0) return [field, new Map()];
       try {
         return [field, await field.load(refs, actor)];
@@ -117,25 +121,33 @@ const toCard = (row: repo.BoardRow, extra: Record<string, unknown>) => {
 export type TodayCard = ReturnType<typeof toCard>;
 
 /**
- * `GET /appointments/today`. A caller with own scope (a doctor) sees their own appointments whatever provider they
- * ask for (§20 note a); the others see the branch, or one provider on request.
+ * Which appointments a board shows: the branch (the caller's by default) and day (the organisation's today by default),
+ * and whose — a caller with own scope (a doctor) sees their own whatever provider they ask for (§20 note a); the
+ * others see the branch, or one provider on request. The board and its statistics both start here.
  */
-export const todayBoard = async (q: TodayQuery, actor: Actor, scope: Scope) => {
+const boardSelection = async (q: TodayQuery, actor: Actor, scope: Scope) => {
   const branch_id = q.branch_id ?? actor.branch_id;
   const branch = await repo.findBranchWithOrganization(branch_id, actor.organization_id);
   if (!branch) throw notFound('errors.branch_not_found');
   const date = q.date ?? nowInZone(branch.organization.timezone).date;
-  const day = parseDate(date);
   const own = scope === 'own';
+  return { branch_id, date, day: parseDate(date), own, provider_id: own ? actor.id : q.provider_id };
+};
+
+const refsOf = (rows: repo.BoardRow[], date: string): TodayAppointmentRef[] =>
+  rows.map((r) => ({ id: r.id, patient_id: r.patient_id, provider_id: r.provider_id, date, encounter_id: r.encounters[0]?.id ?? null }));
+
+/** `GET /appointments/today` (MVP v1.16 §8 rule 18). */
+export const todayBoard = async (q: TodayQuery, actor: Actor, scope: Scope) => {
+  const { branch_id, date, day, own, provider_id } = await boardSelection(q, actor, scope);
 
   const [rows, holiday, listed] = await Promise.all([
-    repo.findForBoard(branch_id, actor.organization_id, day, own ? actor.id : q.provider_id),
+    repo.findForBoard(branch_id, actor.organization_id, day, provider_id),
     repo.findHolidayName(branch_id, day),
     repo.findBoardProviders(actor.organization_id, branch_id, own ? [actor.id] : undefined),
   ]);
 
-  const refs = rows.map((r) => ({ id: r.id, patient_id: r.patient_id, provider_id: r.provider_id, date, encounter_id: r.encounters[0]?.id ?? null }));
-  const extraOf = await loadFields(refs, actor);
+  const extraOf = await loadFields(refsOf(rows, date), actor);
 
   // The filter lists the branch's providers and anyone else with a card that day (e.g. a provider who since left).
   const providers = new Map<string, PersonRef>(listed.map((p) => [p.id, personRef(p)]));
@@ -148,4 +160,46 @@ export const todayBoard = async (q: TodayQuery, actor: Actor, scope: Scope) => {
     providers: [...providers.values()],
     cards: rows.map((row) => toCard(row, extraOf(row.id))),
   };
+};
+
+// ---- Statistics (MVP v1.16 §8 rule 19) -------------------------------------------------------------------------
+
+export interface TodayStats {
+  /** Every appointment of the day that still stands (all but the cancelled ones). */
+  booked: number;
+  /** The board's *Waiting* (checked in). */
+  waiting: number;
+  /** The board's *In chair* (in progress). */
+  in_chair: number;
+  /** The board's *Done* (completed). */
+  done: number;
+  no_show: number;
+  /** The booked ones by the card's visit category (§9 rule 23). */
+  new_consultations: number;
+  follow_ups: number;
+}
+
+/**
+ * `GET /appointments/today/stats` — the dashboard's figures (FR-105, research R37), counted over the very rows and visit
+ * categories the board shows for the same query, so the two never disagree. Nothing is cached: a check-in shows on
+ * both at the next read.
+ */
+export const todayStats = async (q: TodayQuery, actor: Actor, scope: Scope): Promise<TodayStats> => {
+  const { branch_id, date, day, provider_id } = await boardSelection(q, actor, scope);
+  const rows = await repo.findForBoard(branch_id, actor.organization_id, day, provider_id);
+  const extraOf = await loadFields(refsOf(rows, date), actor, ['visit_category']);
+
+  const stats: TodayStats = { booked: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 };
+  for (const row of rows) {
+    if (row.status === 'cancelled') continue;
+    stats.booked += 1;
+    if (row.status === 'checked_in') stats.waiting += 1;
+    else if (row.status === 'in_progress') stats.in_chair += 1;
+    else if (row.status === 'completed') stats.done += 1;
+    else if (row.status === 'no_show') stats.no_show += 1;
+    const category = extraOf(row.id).visit_category;
+    if (category === 'new_consultation') stats.new_consultations += 1;
+    else if (category === 'follow_up') stats.follow_ups += 1;
+  }
+  return stats;
 };
