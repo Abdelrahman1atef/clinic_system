@@ -376,22 +376,22 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T162 [P] [US20] `server/tests/workspace/visit-category.test.ts` with
+- [X] T162 [P] [US20] `server/tests/workspace/visit-category.test.ts` with
   `server/tests/fixtures/visit-category-reference.json`: same doctor within the window (inclusive, organisation time
   zone), other doctor, day N + 1, closed case, cleared case, cancelled consultation ignored, follow-ups count;
   `POST /encounters` stores `visit_category` once; setting changes never alter started visits;
   `PUT /encounters/:id/case` (own scope, cancelled → 409, audited); `GET /appointments/visit-category`; Today cards
   carry `visit_category` and `follow_ups_since_consultation`; `PUT /organizations/:id` `follow_up_window_days` 1–365.
-- [ ] T163 [P] [US20] Client tests: `BookAppointmentDialog.category.test.tsx` (type pre-filled from the rule with the
+- [X] T163 [P] [US20] Client tests: `BookAppointmentDialog.category.test.tsx` (type pre-filled from the rule with the
   hint, user choice wins — replaces the returning-patient guess), *Treatment finished* toggle on the visit, category
   badge in `PatientStrip`, organisation setting field.
 
 ### Implementation
 
-- [ ] T164 [US20] `server/src/shared/visit-category.ts` (pure, `shared/time.ts` time zone) + `createEncounter` stores
+- [X] T164 [US20] `server/src/shared/visit-category.ts` (pure, `shared/time.ts` time zone) + `createEncounter` stores
   the category (same transaction) + `PUT /encounters/:id/case` + `GET /appointments/visit-category` + Today card
   fields + organisation validator/constants for `follow_up_window_days` (auth matrix/§20 replay) [R35].
-- [ ] T165 [US20] Client: `BookAppointmentDialog.tsx` (`:101-114` guess replaced), visit actions card *Treatment
+- [X] T165 [US20] Client: `BookAppointmentDialog.tsx` (`:101-114` guess replaced), visit actions card *Treatment
   finished* `Toggle`, category badge, `AdminOrg.tsx` window field; locale `visitCategory.*`.
 
 ---
