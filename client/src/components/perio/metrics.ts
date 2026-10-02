@@ -1,6 +1,7 @@
 /**
- * Spec §10 (v1.12) Periodontal Charting rules P2, P3, P5, P6 and P9 as pure functions. Mirrors
- * server/src/shared/perio.ts line by line (research R3); both are checked against perio-reference.json.
+ * Spec §10 (v1.12) Periodontal Charting rules P2, P3, P5, P6 and P9 as pure functions; v1.16 (021 research R18) adds
+ * P10 (index sets), P11 (summary additions) and P12 (recession, Cairo type). Mirrors server/src/shared/perio.ts line
+ * by line (research R3); both are checked against perio-reference.json, and the server test compares the two files.
  */
 
 export type SiteCode = 'mb' | 'b' | 'db' | 'ml' | 'l' | 'dl';
@@ -76,13 +77,31 @@ export interface PerioSiteInput {
   gingival_margin?: number | null;
   bleeding?: boolean;
   suppuration?: boolean;
+  /** v1.16 P10: O'Leary plaque (null = not assessed), Silness–Löe PI, Löe–Silness GI, Mombelli mPI / mBI (0-3). */
+  plaque?: boolean | null;
+  plaque_index?: number | null;
+  gingival_index?: number | null;
+  mpi?: number | null;
+  mbi?: number | null;
 }
 
 export interface PerioToothInput {
   tooth_number: number;
   skipped?: boolean;
+  /** v1.16 P13: Mombelli's indices count on implant readings only. */
+  implant?: boolean;
   mobility?: number | null;
   furcation?: Partial<Record<FurcationEntrance, number | null>>;
+  /** v1.16 P12: the recession set — phenotype per tooth; keratinised width, Miller class, CEJ visible, step per side. */
+  phenotype?: string | null;
+  ktw_b?: number | null;
+  ktw_l?: number | null;
+  miller_b?: number | null;
+  miller_l?: number | null;
+  cej_visible_b?: boolean | null;
+  cej_visible_l?: boolean | null;
+  step_b?: boolean | null;
+  step_l?: boolean | null;
   sites?: Partial<Record<SiteCode, PerioSiteInput | null | undefined>>;
 }
 
@@ -96,14 +115,40 @@ export interface PerioSummary {
   furcation_teeth: number;
   measured_teeth: number;
   measured_sites: number;
+  /** v1.16 P11 — each null ("not recorded") when no site was assessed for it, never 0. */
+  plaque_pct: number | null;
+  mean_pi: number | null;
+  mean_gi: number | null;
+  mean_mpi: number | null;
+  mean_mbi: number | null;
+  recession_sites: number | null;
 }
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
+
+/** A running mean over the sites assessed for one index. */
+interface Tally {
+  sum: number;
+  count: number;
+}
+
+const tally = (): Tally => ({ sum: 0, count: 0 });
+
+const add = (into: Tally, value: number | null | undefined): void => {
+  if (value == null) return;
+  into.sum += value;
+  into.count += 1;
+};
+
+const meanOf = (from: Tally): number | null => (from.count > 0 ? round1(from.sum / from.count) : null);
 
 /**
  * P6 — figures over the measured sites: sites of teeth that are not skipped and that have a probing depth.
  * Percentages and means are rounded to one decimal and are null when nothing was measured (mean_cal: when no
  * measured site has a margin).
+ * P11 (v1.16) — plaque % (sites with plaque / sites assessed for plaque), mean PI, GI, mPI and mBI over the sites
+ * assessed for each (mPI / mBI on implants only) and recession sites (margin > 0) over the sites with a margin, all
+ * on teeth that are not skipped, whether or not the site was probed.
  */
 export const summarize = (teeth: readonly PerioToothInput[]): PerioSummary => {
   let measuredSites = 0;
@@ -116,6 +161,12 @@ export const summarize = (teeth: readonly PerioToothInput[]): PerioSummary => {
   let ge6 = 0;
   let mobile = 0;
   let furcation = 0;
+  const plaque = tally();
+  const pi = tally();
+  const gi = tally();
+  const mpi = tally();
+  const mbi = tally();
+  const recession = tally();
 
   for (const tooth of teeth) {
     if (tooth.skipped) continue;
@@ -125,7 +176,17 @@ export const summarize = (teeth: readonly PerioToothInput[]): PerioSummary => {
     let toothMeasured = false;
     for (const code of SITE_CODES) {
       const site = tooth.sites?.[code];
-      if (!site || site.probing_depth == null) continue;
+      if (!site) continue;
+      if (site.plaque != null) add(plaque, site.plaque ? 1 : 0);
+      add(pi, site.plaque_index);
+      add(gi, site.gingival_index);
+      if (tooth.implant) {
+        add(mpi, site.mpi);
+        add(mbi, site.mbi);
+      }
+      if (site.gingival_margin != null) add(recession, site.gingival_margin > 0 ? 1 : 0);
+
+      if (site.probing_depth == null) continue;
       toothMeasured = true;
       measuredSites += 1;
       depthSum += site.probing_depth;
@@ -151,7 +212,62 @@ export const summarize = (teeth: readonly PerioToothInput[]): PerioSummary => {
     furcation_teeth: furcation,
     measured_teeth: measuredTeeth,
     measured_sites: measuredSites,
+    plaque_pct: plaque.count > 0 ? round1((plaque.sum / plaque.count) * 100) : null,
+    mean_pi: meanOf(pi),
+    mean_gi: meanOf(gi),
+    mean_mpi: meanOf(mpi),
+    mean_mbi: meanOf(mbi),
+    recession_sites: recession.count > 0 ? recession.sum : null,
   };
+};
+
+// ---- P10 index sets, P12 recession and Cairo type (v1.16) --------------------------------------------
+
+export type IndexSet = 'plaque' | 'pi_gi' | 'implant_indices' | 'recession';
+export const INDEX_SETS: readonly IndexSet[] = ['plaque', 'pi_gi', 'implant_indices', 'recession'];
+
+/** The per-tooth fields of the recession set (P12). */
+export const RECESSION_FIELDS = ['phenotype', 'ktw_b', 'ktw_l', 'miller_b', 'miller_l', 'cej_visible_b', 'cej_visible_l', 'step_b', 'step_l'] as const;
+
+/** P10 — the index sets that hold at least one value anywhere in the exam (skipped teeth keep theirs), in list order. */
+export const indexSets = (teeth: readonly PerioToothInput[]): IndexSet[] => {
+  const held = new Set<IndexSet>();
+  for (const tooth of teeth) {
+    if (RECESSION_FIELDS.some((field) => tooth[field] != null)) held.add('recession');
+    for (const code of SITE_CODES) {
+      const site = tooth.sites?.[code];
+      if (!site) continue;
+      if (site.plaque != null) held.add('plaque');
+      if (site.plaque_index != null || site.gingival_index != null) held.add('pi_gi');
+      if (site.mpi != null || site.mbi != null) held.add('implant_indices');
+    }
+  }
+  return INDEX_SETS.filter((set) => held.has(set));
+};
+
+/** P12 — recession in mm is the gingival margin where it is apical to the CEJ (> 0), else 0; null without a margin. */
+export const recessionOf = (gingivalMargin: number | null | undefined): number | null =>
+  gingivalMargin == null ? null : Math.max(gingivalMargin, 0);
+
+export type CairoType = 'RT1' | 'RT2' | 'RT3';
+
+/**
+ * P12 — Cairo's recession type of one side (Cairo et al. 2011), computed and never stored. It needs an attachment
+ * level at the side's three sites and a recession at its middle site. The interproximal attachment level is the
+ * larger of the mesial and distal ones: RT1 when it is 0 or less (no interproximal attachment loss), RT2 when it is
+ * at most the middle site's, RT3 when it is greater.
+ */
+export const cairoType = (tooth: Pick<PerioToothInput, 'sites'>, side: PerioSide): CairoType | null => {
+  const [mesial, middle, distal] = (side === 'buccal' ? BUCCAL : LINGUAL).map((code) => tooth.sites?.[code]);
+  if (!mesial || !middle || !distal) return null;
+  if ((middle.gingival_margin ?? 0) <= 0) return null;
+  const mid = attachmentLevel(middle.probing_depth, middle.gingival_margin);
+  const m = attachmentLevel(mesial.probing_depth, mesial.gingival_margin);
+  const d = attachmentLevel(distal.probing_depth, distal.gingival_margin);
+  if (mid == null || m == null || d == null) return null;
+  const interproximal = Math.max(m, d);
+  if (interproximal <= 0) return 'RT1';
+  return interproximal <= mid ? 'RT2' : 'RT3';
 };
 
 // ---- P9 comparison ---------------------------------------------------------------------------------
@@ -229,6 +345,12 @@ export const compareExams = (a: readonly PerioToothInput[], b: readonly PerioToo
       furcation_teeth: sb.furcation_teeth - sa.furcation_teeth,
       measured_teeth: sb.measured_teeth - sa.measured_teeth,
       measured_sites: sb.measured_sites - sa.measured_sites,
+      plaque_pct: delta(sa.plaque_pct, sb.plaque_pct, true),
+      mean_pi: delta(sa.mean_pi, sb.mean_pi, true),
+      mean_gi: delta(sa.mean_gi, sb.mean_gi, true),
+      mean_mpi: delta(sa.mean_mpi, sb.mean_mpi, true),
+      mean_mbi: delta(sa.mean_mbi, sb.mean_mbi, true),
+      recession_sites: delta(sa.recession_sites, sb.recession_sites, false),
     },
   };
 };

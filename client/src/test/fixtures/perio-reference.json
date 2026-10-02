@@ -87,18 +87,107 @@
       }
     }
   ],
+  "exam_c": [
+    {
+      "tooth_number": 3, "skipped": false, "implant": false, "mobility": 0, "furcation": { "b": 1, "m": null, "d": 0 },
+      "phenotype": "thin", "ktw_b": 1, "ktw_l": null, "miller_b": 2, "miller_l": null,
+      "cej_visible_b": true, "cej_visible_l": null, "step_b": false, "step_l": null,
+      "sites": {
+        "mb": { "probing_depth": 3, "gingival_margin": 2, "bleeding": false, "suppuration": false, "plaque": true, "plaque_index": 2, "gingival_index": 1 },
+        "b": { "probing_depth": 2, "gingival_margin": 3, "bleeding": false, "suppuration": false, "plaque": false, "plaque_index": 1, "gingival_index": 2 },
+        "db": { "probing_depth": 4, "gingival_margin": 1, "bleeding": false, "suppuration": false, "plaque": true, "plaque_index": 3, "gingival_index": 2 },
+        "ml": { "probing_depth": 3, "gingival_margin": 0, "bleeding": false, "suppuration": false, "plaque": false },
+        "l": { "probing_depth": 2, "gingival_margin": -1, "bleeding": false, "suppuration": false, "plaque": false },
+        "dl": { "probing_depth": 3, "gingival_margin": 0, "bleeding": false, "suppuration": false, "plaque": false }
+      }
+    },
+    {
+      "tooth_number": 8, "skipped": false, "implant": false, "mobility": 1, "furcation": {},
+      "phenotype": "medium", "ktw_b": 0, "miller_b": 3,
+      "sites": {
+        "mb": { "probing_depth": 1, "gingival_margin": -1, "bleeding": false, "suppuration": false, "plaque": true },
+        "b": { "probing_depth": 1, "gingival_margin": 3, "bleeding": false, "suppuration": false, "plaque": true, "plaque_index": 0, "gingival_index": 2 },
+        "db": { "probing_depth": 2, "gingival_margin": -2, "bleeding": false, "suppuration": false, "plaque": false },
+        "ml": { "probing_depth": 2, "gingival_margin": 0, "bleeding": false, "suppuration": false, "plaque": null },
+        "l": { "probing_depth": 2, "gingival_margin": 1, "bleeding": false, "suppuration": false },
+        "dl": { "probing_depth": 6, "gingival_margin": 1, "bleeding": true, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 9, "skipped": true, "implant": false, "mobility": 2, "furcation": {},
+      "sites": {
+        "mb": { "probing_depth": 7, "gingival_margin": 4, "bleeding": true, "suppuration": false, "plaque": true, "plaque_index": 3 }
+      }
+    },
+    {
+      "tooth_number": 19, "skipped": false, "implant": false, "mobility": null, "furcation": {},
+      "sites": {
+        "mb": { "probing_depth": 3, "gingival_margin": 0, "bleeding": false, "suppuration": false, "mpi": 3, "mbi": 3 }
+      }
+    },
+    {
+      "tooth_number": 24, "skipped": false, "implant": false, "mobility": null, "furcation": {},
+      "sites": {
+        "mb": { "probing_depth": 1, "gingival_margin": -3, "bleeding": false, "suppuration": false },
+        "b": { "probing_depth": 1, "gingival_margin": 2, "bleeding": false, "suppuration": false },
+        "db": { "probing_depth": 2, "gingival_margin": -3, "bleeding": false, "suppuration": false }
+      }
+    },
+    {
+      "tooth_number": 30, "skipped": false, "implant": true, "mobility": null, "furcation": {},
+      "sites": {
+        "mb": { "probing_depth": 4, "gingival_margin": 0, "bleeding": true, "suppuration": false, "mpi": 1, "mbi": 2 },
+        "b": { "probing_depth": 3, "gingival_margin": 0, "bleeding": false, "suppuration": false, "mpi": 0, "mbi": 1 },
+        "db": { "probing_depth": 5, "gingival_margin": 1, "bleeding": false, "suppuration": false, "mpi": 2, "mbi": 3 }
+      }
+    }
+  ],
   "summary_a": {
     "bop_pct": 33.3, "mean_pd": 4.1, "mean_cal": 4.5, "sites_ge4": 6, "sites_ge6": 2,
-    "mobile_teeth": 1, "furcation_teeth": 2, "measured_teeth": 4, "measured_sites": 12
+    "mobile_teeth": 1, "furcation_teeth": 2, "measured_teeth": 4, "measured_sites": 12,
+    "plaque_pct": null, "mean_pi": null, "mean_gi": null, "mean_mpi": null, "mean_mbi": null, "recession_sites": 6
   },
   "summary_b": {
     "bop_pct": 26.7, "mean_pd": 3.9, "mean_cal": 4.1, "sites_ge4": 7, "sites_ge6": 2,
-    "mobile_teeth": 2, "furcation_teeth": 2, "measured_teeth": 6, "measured_sites": 15
+    "mobile_teeth": 2, "furcation_teeth": 2, "measured_teeth": 6, "measured_sites": 15,
+    "plaque_pct": null, "mean_pi": null, "mean_gi": null, "mean_mpi": null, "mean_mbi": null, "recession_sites": 6
+  },
+  "summary_c": {
+    "bop_pct": 10.5, "mean_pd": 2.6, "mean_cal": 2.8, "sites_ge4": 4, "sites_ge6": 1,
+    "mobile_teeth": 1, "furcation_teeth": 1, "measured_teeth": 5, "measured_sites": 19,
+    "plaque_pct": 44.4, "mean_pi": 1.5, "mean_gi": 1.8, "mean_mpi": 1, "mean_mbi": 2, "recession_sites": 8
   },
   "summary_empty": {
     "bop_pct": null, "mean_pd": null, "mean_cal": null, "sites_ge4": 0, "sites_ge6": 0,
-    "mobile_teeth": 0, "furcation_teeth": 0, "measured_teeth": 0, "measured_sites": 0
+    "mobile_teeth": 0, "furcation_teeth": 0, "measured_teeth": 0, "measured_sites": 0,
+    "plaque_pct": null, "mean_pi": null, "mean_gi": null, "mean_mpi": null, "mean_mbi": null, "recession_sites": null
   },
+  "index_sets_a": [],
+  "index_sets_c": ["plaque", "pi_gi", "implant_indices", "recession"],
+  "index_set_cases": [
+    { "teeth": [{ "tooth_number": 5, "phenotype": "thick" }], "sets": ["recession"] },
+    { "teeth": [{ "tooth_number": 5, "step_l": false }], "sets": ["recession"] },
+    { "teeth": [{ "tooth_number": 30, "implant": true, "sites": { "b": { "mbi": 0 } } }], "sets": ["implant_indices"] },
+    { "teeth": [{ "tooth_number": 3, "sites": { "mb": { "plaque": false } } }], "sets": ["plaque"] },
+    { "teeth": [{ "tooth_number": 3, "sites": { "mb": { "gingival_index": 0 } } }, { "tooth_number": 4, "skipped": true, "sites": { "b": { "plaque": true } } }], "sets": ["plaque", "pi_gi"] },
+    { "teeth": [{ "tooth_number": 3, "sites": { "mb": { "probing_depth": 4, "gingival_margin": 2, "plaque": null } } }], "sets": [] }
+  ],
+  "recession_cases": [
+    { "gingival_margin": null, "recession": null },
+    { "gingival_margin": -2, "recession": 0 },
+    { "gingival_margin": 0, "recession": 0 },
+    { "gingival_margin": 3, "recession": 3 }
+  ],
+  "cairo_cases": [
+    { "tooth_number": 3, "side": "buccal", "type": "RT2", "why": "interproximal 5 = mid 5" },
+    { "tooth_number": 3, "side": "lingual", "type": null, "why": "no recession at the mid site (margin -1)" },
+    { "tooth_number": 8, "side": "buccal", "type": "RT1", "why": "interproximal 0" },
+    { "tooth_number": 8, "side": "lingual", "type": "RT3", "why": "interproximal 7 > mid 3" },
+    { "tooth_number": 24, "side": "buccal", "type": "RT1", "why": "interproximal -1 (margins coronal to the CEJ)" },
+    { "tooth_number": 24, "side": "lingual", "type": null, "why": "no lingual sites" },
+    { "tooth_number": 30, "side": "buccal", "type": null, "why": "mid margin 0: no recession" },
+    { "tooth_number": 19, "side": "buccal", "type": null, "why": "only the mesial site" }
+  ],
   "compare": {
     "changes": [
       { "tooth_number": 3, "site": "mb", "pd_a": 4, "pd_b": 3, "delta_pd": -1, "cal_a": 5, "cal_b": 4, "delta_cal": -1, "flag": null },
@@ -116,7 +205,8 @@
     ],
     "summary_delta": {
       "bop_pct": -6.6, "mean_pd": -0.2, "mean_cal": -0.4, "sites_ge4": 1, "sites_ge6": 0,
-      "mobile_teeth": 1, "furcation_teeth": 0, "measured_teeth": 2, "measured_sites": 3
+      "mobile_teeth": 1, "furcation_teeth": 0, "measured_teeth": 2, "measured_sites": 3,
+      "plaque_pct": null, "mean_pi": null, "mean_gi": null, "mean_mpi": null, "mean_mbi": null, "recession_sites": 0
     }
   }
 }

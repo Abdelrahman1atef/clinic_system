@@ -596,7 +596,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   indices "0–3"); tables `perio_assessments` and `microbiology_samples` with their indexes; permission data step
   `perio_chart:analyze` (O/A/D), `microbiology:read`/`write` (O/A/D/As); grant test
   `server/tests/migrations/perio-depth-grants.test.ts`; rows in `config/permissions.ts`.
-- [ ] T092 [US9] `shared/perio.ts` + mirror `metrics.ts`: summary P11 (`plaque_pct`, `mean_pi`, `mean_gi`, `mean_mpi`,
+- [X] T092 [US9] `shared/perio.ts` + mirror `metrics.ts`: summary P11 (`plaque_pct`, `mean_pi`, `mean_gi`, `mean_mpi`,
   `mean_mbi`, `recession_sites`, null when unassessed), `recessionOf`, `cairoType`; fixture `exam_c` in both
   `perio-reference.json` copies [R18].
 
