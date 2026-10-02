@@ -299,3 +299,43 @@ export const updateAssessment = (tx: Tx | typeof prisma, id: string, data: Prism
 
 export const resetAssessmentToSuggested = (tx: Tx, examId: string) =>
   tx.perioAssessment.updateMany({ where: { perio_exam_id: examId }, data: { status: 'suggested' } });
+
+/**
+ * 021 US11 (FR-076, research R2) — confirmed assessments with a recall date, for the follow-up list and the
+ * `recall_due` alert. The caller filters out any whose exam is no longer the patient's latest completed one
+ * (a later exam superseded it) using {@link findLatestCompletedExamIds}.
+ */
+export const findRecallCandidates = (organization_id: string, filters: { provider_id?: string; notBefore?: Date }) =>
+  prisma.perioAssessment.findMany({
+    where: {
+      status: 'confirmed',
+      next_recall_date: { not: null, ...(filters.notBefore ? { gte: filters.notBefore } : {}) },
+      branch: { organization_id },
+      ...(filters.provider_id ? { exam: { examiner_id: filters.provider_id } } : {}),
+    },
+    select: {
+      id: true,
+      perio_exam_id: true,
+      next_recall_date: true,
+      exam: {
+        select: {
+          examiner: { select: NAME_SELECT },
+          patient: {
+            select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, phone: true },
+          },
+        },
+      },
+    },
+  });
+
+/** The id of the latest completed exam of every patient in this organisation (one query, used to drop superseded recalls). */
+export const findLatestCompletedExamIds = async (organization_id: string): Promise<Map<string, string>> => {
+  const rows = await prisma.perioExam.findMany({
+    where: { status: 'completed', ...scoped(organization_id) },
+    select: { id: true, patient_id: true, exam_date: true, completed_at: true },
+    orderBy: [{ exam_date: 'desc' }, { completed_at: 'desc' }],
+  });
+  const latest = new Map<string, string>();
+  for (const row of rows) if (!latest.has(row.patient_id)) latest.set(row.patient_id, row.id);
+  return latest;
+};

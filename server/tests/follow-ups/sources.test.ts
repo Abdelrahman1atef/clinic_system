@@ -33,8 +33,8 @@ describe('follow-up sources', () => {
     jest.restoreAllMocks();
   });
 
-  it('starts with the built-in follow_up source', () => {
-    expect(followUpSources().map((s) => s.kind)).toEqual(['follow_up']);
+  it('starts with the built-in follow_up source and 021 US11\'s recall source', () => {
+    expect(followUpSources().map((s) => s.kind)).toEqual(['follow_up', 'recall']);
   });
 
   it('merges a second source, sorts its rows with the built-in ones and paginates them together', async () => {
