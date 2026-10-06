@@ -176,9 +176,10 @@ client/src/
                                      # intake.ts / follow-ups.ts (020) also export the objects `intakeApi` / `followUpsApi`;
                                      # documents.ts: FormData upload with progress, fetchFile (blob, for preview/download);
                                      # exchange.ts / microbiology.ts / research.ts (021 US14/US15)
-  components/exchange/               # 021 US14: ExportMenu (permission-gated, anonymise toggle locked on for non-Owner/Admin), QrExportModal
-                                     #   (lazy `qrcode-generator`), ImportPreviewDialog (per-item selection, mismatch confirmation), buildXlsx
-                                     #   (lazy `write-excel-file`) — not yet mounted on a page, see docs/status-report.md M29
+  components/exchange/               # 021 US14: ExportMenu (permission-gated, anonymise toggle locked on for non-Owner/Admin, xlsx format
+                                     #   lazy-builds via buildXlsx), QrExportModal (lazy `qrcode-generator`), ImportMenu (FileTrigger — one click
+                                     #   opens the file picker, no intermediate dialog), ImportPreviewDialog (per-item selection, mismatch
+                                     #   confirmation), buildXlsx (lazy `write-excel-file`) — mounted on the hub's Chart tab and the perio exam page
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
                                      # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton, FilePicker
@@ -275,6 +276,10 @@ client/public/locales/{en,ar}/translation.json
 - JWT on every non-auth route; RBAC per spec §20; audit every write.
 - UUID PKs, `organization_id`/`branch_id` scoping, soft delete, timestamps, §19 indexes.
 - Conventional Commits; small commits; backend + frontend for one behaviour in one feature.
+- **Minimize steps (`docs/rules.md` §6a)**: a built feature needs a one-or-two-click way in from the screen
+  where a user would expect it — a component that exists and is tested but is never mounted on a page is not
+  done. Count the clicks on any multi-step flow before shipping it; shorten a flow with no reason for its
+  extra steps as part of the same pass, not as a follow-up.
 
 ## Known drift
 

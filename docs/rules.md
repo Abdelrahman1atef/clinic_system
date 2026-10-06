@@ -69,6 +69,44 @@
 
 ---
 
+## 6a. Minimize Steps — MANDATORY
+
+Every user story and every action in the product MUST be reachable in as few steps as the task honestly
+allows. A "step" is any click, keystroke, screen, dialog, or field the user must get through before the
+system does what they asked. This is not a style preference — it is a correctness requirement, same tier
+as RBAC or i18n: a feature that is built but takes an unreasonable number of steps, or that is built but
+has no reachable entry point at all (a component that exists and is tested but is never mounted on a
+page), is **not done**.
+
+1. **A built feature needs a one-or-two-click way in.** When a spec task produces a component, dialog, or
+   API, the very next thing to verify is: can a user in the target role actually reach it from the screen
+   where they'd expect it, in one or two clicks? If not, that is a bug to fix immediately, not a follow-up
+   to leave for later — a feature nobody can reach is equivalent to a feature that does not exist.
+2. **Count the clicks when you design or review a flow.** For any multi-step action (booking, registering,
+   recording a value, exporting, importing), write down the step count before building it. If a flow takes
+   more steps than the equivalent in a comparable screen of this app, or more than a front-desk/clinical
+   user would tolerate mid-visit, redesign it — don't ship it and note it as a "nice to have."
+3. **Prefer one dialog over a chain of dialogs.** Prefer a direct action (a button that does the thing) over
+   an action that opens a menu that opens a dialog that opens another dialog, unless the extra step is a
+   genuine confirmation for a destructive or hard-to-reverse action (per the project's own risk rules).
+4. **File pickers, not upload dialogs.** When the action is "give the system a file," the control MUST open
+   the OS file picker directly (the kit's `FileTrigger`/`FilePicker`) — never an intermediate "Upload"
+   dialog whose only job is to contain a file picker.
+5. **Carry context forward.** Don't make the user re-type or re-select something the system already knows
+   (the open patient, the current visit, the date they were just looking at, values from a dialog they came
+   from). Pre-fill, default, and link instead of asking again.
+6. **When you find a multi-step flow with no reason for the extra steps, shorten it — don't just flag it.**
+   If fixing it is small (wiring an existing component to a page, adding a button, pre-filling a field), do
+   it as part of the same pass, the same way a found bug gets fixed rather than filed for later. Only leave
+   it as a documented follow-up when the fix is itself a real feature (new design work, a new permission, a
+   schema change) that needs its own planning.
+7. Record the step count for a new or changed flow's happy path in the feature's `quickstart.md` where one
+   exists (the project already does this for several features, e.g. "SC-001: build and present within ~3
+   minutes" or "count the clicks (SC-003: 3)") — a number the owner can check against is worth more than a
+   vague "should be quick."
+
+---
+
 ## 7. Error Handling — MANDATORY
 
 1. Use centralized error handling middleware in the backend (`error.middleware.ts`).
