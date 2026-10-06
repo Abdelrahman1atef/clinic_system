@@ -778,7 +778,7 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Foundation
 
-- [ ] T128 [US14] Migration `clinical_exchange` [data-model Migration 4]: enums `ClinicalImportStatus`,
+- [X] T128 [US14] Migration `clinical_exchange` [data-model Migration 4]: enums `ClinicalImportStatus`,
   `ClinicalImportFormat`; `clinical_imports` with index `(patient_id, created_at)`; `clinical_import_id` on
   `tooth_conditions`, `tooth_procedures`, `perio_exams`; `tooth_procedures.procedure_id` nullable + CHECK
   "procedure_id IS NOT NULL OR clinical_import_id IS NOT NULL"; permission data step `clinical_data:export` (O/A),

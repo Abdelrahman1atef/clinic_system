@@ -459,6 +459,7 @@ model Branch {
   visit_intakes      VisitIntake[]
   perio_assessments  PerioAssessment[]
   microbiology       MicrobiologySample[]
+  clinical_imports   ClinicalImport[]
 
   @@unique([organization_id, code])
   @@map("branches")
@@ -515,6 +516,7 @@ model User {
   mobility_recorded           ToothRecord[]                @relation("ToothMobilityRecordedBy")
   perio_assessments_confirmed PerioAssessment[]            @relation("PerioAssessmentConfirmedBy")
   microbiology_recorded       MicrobiologySample[]         @relation("MicrobiologySampleRecordedBy")
+  clinical_imports_imported   ClinicalImport[]             @relation("ClinicalImportImportedBy")
 
   @@map("users")
 }
@@ -718,6 +720,7 @@ model Patient {
   coverages         PatientCoverage[]
   perio_assessments PerioAssessment[]
   microbiology      MicrobiologySample[]
+  clinical_imports  ClinicalImport[]
 
   @@index([branch_id, status])
   @@index([phone])
@@ -1101,11 +1104,14 @@ model ToothCondition {
   status          ToothConditionStatus   @default(active)
   diagnosed_at    DateTime               @default(now())
   resolved_at     DateTime?
+  /// 021 US14 (clinical_exchange): set when the row was created by applying a clinical import.
+  clinical_import_id String?            @db.Uuid
   created_at      DateTime               @default(now())
   updated_at      DateTime               @updatedAt
 
-  tooth_record ToothRecord @relation(fields: [tooth_record_id], references: [id])
-  encounter    Encounter?  @relation(fields: [encounter_id], references: [id])
+  tooth_record    ToothRecord      @relation(fields: [tooth_record_id], references: [id])
+  encounter       Encounter?       @relation(fields: [encounter_id], references: [id])
+  clinical_import ClinicalImport?  @relation(fields: [clinical_import_id], references: [id])
 
   @@index([tooth_record_id])
   @@index([encounter_id])
@@ -1116,7 +1122,11 @@ model ToothCondition {
 model ToothProcedure {
   id              String              @id @default(uuid()) @db.Uuid
   tooth_record_id String              @db.Uuid
-  procedure_id    String              @unique @db.Uuid
+  /// 021 US14 (clinical_exchange): nullable — an imported row may have no linked Procedure row (hand-written
+  /// CHECK: procedure_id IS NOT NULL OR clinical_import_id IS NOT NULL).
+  procedure_id    String?             @unique @db.Uuid
+  /// 021 US14 (clinical_exchange): set when the row was created by applying a clinical import.
+  clinical_import_id String?         @db.Uuid
   kind            DentalProcedureKind @default(other)
   surfaces        String[]            @default([])
   material        String?             @db.VarChar(100)
@@ -1135,8 +1145,9 @@ model ToothProcedure {
   created_at      DateTime            @default(now())
   updated_at      DateTime            @updatedAt
 
-  tooth_record ToothRecord @relation(fields: [tooth_record_id], references: [id])
-  procedure    Procedure   @relation(fields: [procedure_id], references: [id])
+  tooth_record    ToothRecord      @relation(fields: [tooth_record_id], references: [id])
+  procedure       Procedure?       @relation(fields: [procedure_id], references: [id])
+  clinical_import ClinicalImport?  @relation(fields: [clinical_import_id], references: [id])
 
   @@index([tooth_record_id])
   @@map("tooth_procedures")
@@ -1385,16 +1396,19 @@ model PerioExam {
   /// True once ever completed - such an exam can never be deleted.
   was_completed   Boolean         @default(false)
   deleted_at      DateTime?
+  /// 021 US14 (clinical_exchange): set when the row was created by applying a clinical import.
+  clinical_import_id String?     @db.Uuid
   created_at      DateTime        @default(now())
   updated_at      DateTime        @updatedAt
 
-  branch     Branch              @relation(fields: [branch_id], references: [id])
-  patient    Patient             @relation(fields: [patient_id], references: [id])
-  encounter  Encounter?          @relation(fields: [encounter_id], references: [id])
-  examiner   User                @relation("PerioExamExaminer", fields: [examiner_id], references: [id])
-  completer  User?               @relation("PerioExamCompletedBy", fields: [completed_by], references: [id])
-  teeth      PerioToothReading[]
-  assessment PerioAssessment?
+  branch          Branch              @relation(fields: [branch_id], references: [id])
+  patient         Patient             @relation(fields: [patient_id], references: [id])
+  encounter       Encounter?          @relation(fields: [encounter_id], references: [id])
+  examiner        User                @relation("PerioExamExaminer", fields: [examiner_id], references: [id])
+  completer       User?               @relation("PerioExamCompletedBy", fields: [completed_by], references: [id])
+  clinical_import ClinicalImport?     @relation(fields: [clinical_import_id], references: [id])
+  teeth           PerioToothReading[]
+  assessment      PerioAssessment?
 
   @@index([patient_id, exam_date])
   @@index([encounter_id])
@@ -1638,4 +1652,45 @@ model PatientCoverage {
   @@index([patient_id, is_current])
   @@index([insurance_company_id])
   @@map("patient_coverages")
+}
+
+/// MVP v1.16 §13 Module 14 (US14 clinical exchange): a FHIR R4 Bundle preview before it is applied.
+enum ClinicalImportStatus {
+  previewed
+  applied
+  discarded
+}
+
+/// MVP v1.16 §13 Module 14 (US14 clinical exchange): the import's source file format.
+enum ClinicalImportFormat {
+  fhir_r4
+}
+
+/// Spec §13 Module 14 (v1.16, US14): a clinical import preview — `items` holds one entry per resource found in the
+/// uploaded file ({ id, kind: condition|procedure|status|perio_exam, summary, mappable, reason?, accepted?,
+/// result_id? }). State machine: previewed -> applied (once) or previewed -> discarded (021 research; service-level,
+/// not a hand-written CHECK).
+model ClinicalImport {
+  id               String               @id @default(uuid()) @db.Uuid
+  patient_id       String               @db.Uuid
+  branch_id        String               @db.Uuid
+  imported_by      String               @db.Uuid
+  file_name        String               @db.VarChar(255)
+  format           ClinicalImportFormat
+  status           ClinicalImportStatus @default(previewed)
+  items            Json
+  patient_mismatch Boolean              @default(false)
+  applied_at       DateTime?
+  created_at       DateTime             @default(now())
+  updated_at       DateTime             @updatedAt
+
+  patient         Patient          @relation(fields: [patient_id], references: [id])
+  branch          Branch           @relation(fields: [branch_id], references: [id])
+  importer        User             @relation("ClinicalImportImportedBy", fields: [imported_by], references: [id])
+  tooth_conditions ToothCondition[]
+  tooth_procedures ToothProcedure[]
+  perio_exams      PerioExam[]
+
+  @@index([patient_id, created_at])
+  @@map("clinical_imports")
 }

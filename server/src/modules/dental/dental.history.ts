@@ -111,6 +111,8 @@ registerToothHistorySource({
     }
 
     for (const row of procedures) {
+      // 021 US14: an imported procedure (clinical_import_id set, procedure_id null) has no catalogue link yet.
+      if (!row.procedure) continue;
       const covered = !numbers.includes(row.tooth_record.tooth_number);
       entries.push({
         kind: 'procedures',

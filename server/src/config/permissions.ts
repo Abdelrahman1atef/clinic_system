@@ -106,6 +106,13 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('segmentation', 'write',                    true,  true,  false,      false,     false,     false),
   row('reports', 'read',                          true,  true,  'summary',  false,     false,     'financial'),
   row('audit_logs', 'read',                       true,  true,  false,      false,     false,     false),
+  // 021 US14 (MVP v1.16 §13 Module 14, §20): clinical exchange — export/import of clinical data between systems.
+  // `export_anonymised` for the doctor reads as "own patients only"; existing organisations get these grants from
+  // the clinical_exchange migration's data step.
+  row('clinical_data', 'export',                  true,  true,  false,      false,     false,     false),
+  row('clinical_data', 'export_anonymised',       true,  true,  'own',      false,     false,     false),
+  row('clinical_data', 'export_cohort',            true,  true,  false,      false,     false,     false),
+  row('clinical_data', 'import',                   true,  true,  false,      false,     false,     false),
 ];
 
 export interface CataloguePermission {
