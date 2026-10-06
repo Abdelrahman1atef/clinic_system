@@ -20,7 +20,8 @@ citizen exemption compares with the branch); `patients.nationality` (`CHAR(2)`, 
 | `LineKind` (NEW) | `consultation, procedure, medication, other` (services use `procedure, medication, other`) |
 | `InvoiceStatus` (NEW) | `draft, issued, partially_paid, paid, overdue, cancelled, refunded` |
 | `DiscountType` (NEW) | `fixed, percentage` |
-| `PaymentMethod` (NEW) | `cash, card, bank_transfer, other` |
+| `PaymentMethod` (NEW) | `cash, card, bank_transfer, insurance, other` — the §12 v1.0 values; the payment validator accepts only `cash, card, bank_transfer, other` (v1.17 rule 18: insurer money goes through insurer payments) |
+| `PaymentStatus` (NEW) | `completed, refunded` — the §12 v1.0 values; v1.17 writes `completed` only (refunds are their own rows, rule 18) |
 | `PaymentKind` (NEW) | `payment, refund` |
 | `VatExemptReason` (NEW) | `none, citizen` |
 | `InsurerPaymentMethod` (NEW) | `bank_transfer, cheque, other` |
@@ -64,8 +65,8 @@ Indexes: `(patient_id, status)`, `(branch_id, invoice_date)`, `(insurance_compan
 ### `payments`
 `invoice_id`, `patient_id`, `payment_number VARCHAR(20)` (UNIQUE per organisation), `kind PaymentKind`,
 `refund_of_payment_id NULL FK payments`, `amount DECIMAL CHECK > 0`, `payment_method PaymentMethod`, `payment_date`,
-`reference_number`, `notes`, `refund_reason` (refunds), `status` (`completed`), `received_by`. Index `(patient_id,
-payment_date)`, `(invoice_id)`.
+`reference_number`, `notes`, `refund_reason` (refunds), `status PaymentStatus DEFAULT completed`, `received_by`.
+Index `(patient_id, payment_date)`, `(invoice_id)`.
 
 ### `credit_notes`
 `invoice_id` (index), `credit_number` (UNIQUE per organisation), `reason TEXT`, `procedure_id NULL`,

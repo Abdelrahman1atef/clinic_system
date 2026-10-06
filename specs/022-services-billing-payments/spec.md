@@ -103,9 +103,9 @@ check the lines and totals with VAT, issue it, and try to invoice the visit agai
 
 1. **Given** a new-consultation visit with two procedures, **When** it is completed, **Then** a draft exists with the
    doctor's new-consultation fee and both procedures at their recorded prices, the subtotal, discount, VAT and total.
-2. **Given** a follow-up visit and no follow-up fee set, **When** the draft is prepared, **Then** there is no charge
-   for the consultation (a zero line or none) and procedures are still charged; **Given** the clinic set a follow-up
-   fee of 50, **Then** the line is 50.
+2. **Given** a follow-up visit and no follow-up fee set, **When** the draft is prepared, **Then** there is no
+   consultation line (FR-005: omitted when the fee is 0) and procedures are still charged; **Given** the clinic set a
+   follow-up fee of 50, **Then** the line is 50.
 3. **Given** a Saudi patient in a Saudi clinic with the citizen exemption on, **When** the draft is prepared,
    **Then** VAT is 0; for a non-Saudi patient VAT is 15 %.
 4. **Given** a draft, **When** a line is added, changed or removed, **Then** totals update; **When** it is issued,
@@ -298,7 +298,8 @@ view of both.
 - Rounding: every amount is rounded to 2 decimals per line; shares are rounded so patient + insurer = line total
   exactly (the remainder cent goes to the patient share).
 - VAT with coverage: VAT is computed per share on the taxable amount; the invoice shows VAT per share and in total.
-- Expired card at invoice time but valid at visit time: the coverage on the visit day applies, with a note.
+- Expired card at invoice time but valid at visit time: the coverage on the visit day applies; no warning is shown
+  (the coverage was valid for the care billed).
 - Discount coverage plus a manual discount on a line: the manual discount applies first, then the coverage discount.
 - A year boundary: invoice numbers restart at 00001 each year, per organisation, without gaps or duplicates under
   concurrent issues.

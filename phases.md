@@ -80,6 +80,11 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Clinical depth and patient hub — every clinically meaningful feature of React-Advanced-Odontogram and periodontalchart-online.com, the patient hub (pinned header, tabs, per-tooth history), the appointment ↔ visit cycle with the *Today* board, print / FHIR-CSV-QR exchange / research analytics (feature 021, MVP v1.16 — implemented 2026-10-06: US1–US13 across this branch's earlier sessions (hub, chart/perio depth, the cycle, print/PDF/image export); US14 clinical data exchange (`clinical_exchange` migration, anonymise/FHIR R4/CSV, export routes, import preview/apply/discard through the dental repository); US15 research analytics (`shared/perio-research.ts` — ICC(2,1), Bland-Altman, Pearson, chi-square; microbiology panel; lazy `Perio3DView`). ⚠ a 2026-10-06 browser walk of US14 found and fixed two real gaps: the export menu and the import dialog were built and unit-tested but had no page to open them from — both are now wired into the hub's Chart tab and the perio exam page, and a full export (JSON/CSV/FHIR/XLSX) and a full FHIR import round-trip (upload → preview → apply → audited) were verified live; `qrcode-generator`/`write-excel-file` now load as real lazy chunks. Owner's quickstart walk (T149, all 15 walks × 4 roles × 2 languages) still pending beyond this spot check; no perf seed exists so SC-002/008/012/016/017 are unverified at the spec's data volume; the official HL7 FHIR validator wasn't run (a manual check found and fixed a real `Condition.bodySite` array bug) — see `docs/status-report.md` M29)
 
 ## Phase 4 — Finance (Estimated: 2 weeks)
+
+> **Next: feature 022 `services-billing-payments`** (MVP v1.17), covering every item below. It is specified, clarified,
+> planned and has 46 tasks on branch `022-services-billing-payments`. The plan was re-checked on 2026-10-06 against
+> 021 as implemented, and `/speckit-analyze` is clean. It is ready for `/speckit-implement`; nothing is built yet.
+
 - [ ] Service catalog CRUD
 - [ ] Service categories
 - [ ] Invoice generation

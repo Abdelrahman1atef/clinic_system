@@ -23,12 +23,19 @@ decimals. 422 field errors, 403 permission, 409 state.
 | `POST /treatment-plans/:id/invoices` | invoices:create | `{ scope: 'plan'\|'phase'\|'items', phase_id?, planned_procedure_ids? }`; plan accepted / in_progress / completed (409 otherwise); already-invoiced items skipped and listed in `skipped[]` |
 | `GET /treatment-plans/:id/invoices` | invoices:read | `{ invoices[], billed, paid, remaining, currency }` for the plan page (doctors: summary figures only); billing router mounted before the treatment-plan router |
 | `POST /invoices` | invoices:create | manual draft `{ patient_id, items[] }` |
+
+Every new invoice (manual, visit or plan) for a patient whose status is not `active` is refused with 409
+`errors.patient_inactive` (the existing key encounters use); the automatic draft is skipped and logged. Payments,
+refunds and credit notes on existing invoices stay allowed.
+
+| Route | Permission | Notes |
+|---|---|---|
 | `GET /invoices?status&from&to&patient_id&provider_id&insurance_company_id&overdue&page` | invoices:read | doctors: own encounters, summary fields only |
 | `GET /invoices/:id` | invoices:read | lines, shares, coverage snapshot, warnings (`billing.card_expired`, `billing.no_nationality`), payments, credit notes |
 | `PUT /invoices/:id` | invoices:update (draft) | `due_date`, `notes`, invoice discount |
 | `POST /invoices/:id/items`, `PUT /invoice-items/:id`, `DELETE /invoice-items/:id` | invoices:update (draft) | recompute totals; discount ≤ line (422 `invoice.discount_too_high`) |
 | `POST /invoices/:id/refresh` | invoices:update (draft) | re-read coverage, fees and encounter lines |
-| `POST /invoices/:id/issue` | invoices:update | number `INV-YYYY-00001`, due date, freeze; total 0 → paid |
+| `POST /invoices/:id/issue` | invoices:update | number `INV-YYYY-00001` (year in the organisation time zone, restarting at 00001), due date, freeze; total 0 → paid; no confirmation step in the UI (the draft review is the check) |
 | `POST /invoices/:id/cancel` | invoices:update | `{ reason }`; 409 `invoice.has_payments` |
 | `POST /invoices/:id/credit-notes`, `GET` | invoices:update / read | `{ reason, procedure_id? \| patient_amount?, insurer_amount? }`; ≤ remaining per share |
 
@@ -36,7 +43,7 @@ decimals. 422 field errors, 403 permission, 409 state.
 
 | Route | Permission | Notes |
 |---|---|---|
-| `POST /invoices/:id/payments` | payments:create | `{ amount, payment_method, payment_date?, reference_number?, notes? }`; ≤ `patient_balance` (422 `payment.exceeds_balance`); invoice issued/partially_paid/overdue (409 otherwise) |
+| `POST /invoices/:id/payments` | payments:create | `{ amount, payment_method, payment_date?, reference_number?, notes? }`; `payment_method` one of `cash`, `card`, `bank_transfer`, `other` (`insurance` refused — insurer payments); ≤ `patient_balance` (422 `payment.exceeds_balance`); invoice issued/partially_paid/overdue (409 otherwise) |
 | `GET /payments?from&to&method&received_by&patient_id` | payments:read | |
 | `POST /payments/:id/refund` | payments:refund | `{ amount, reason }`; ≤ remaining refundable (422 `payment.refund_too_high`) |
 
@@ -46,7 +53,7 @@ decimals. 422 field errors, 403 permission, 409 state.
 |---|---|---|
 | `GET /insurance-companies/:id/receivables` | invoices:read | invoices with `insurer_balance > 0`, ageing buckets, total |
 | `POST /insurer-payments` | invoices:update | `{ insurance_company_id, amount, payment_date, method, reference_number?, allocations: [{ invoice_id, amount }] }`; Σ ≤ amount; each ≤ `insurer_balance` |
-| `GET /insurer-payments?company_id&from&to` | invoices:read | |
+| `GET /insurer-payments?insurance_company_id&from&to` | invoices:read | |
 
 ## Balance and summaries
 

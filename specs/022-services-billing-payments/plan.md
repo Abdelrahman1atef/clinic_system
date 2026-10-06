@@ -36,7 +36,7 @@ status; patient balance in 021's places and a *Billing* hub tab; cash summary an
 
 - **Stack**: as 021 (Express 5, Prisma 5, PostgreSQL 15, Redis/BullMQ; React 19, Vite 8, Tailwind 4 tokens).
 - **Dependencies**: none new (PDF via 021's lazy `@react-pdf/renderer`).
-- **Storage**: one migration `<ts>_billing` ([data-model.md](./data-model.md)): 6 new tables, 8 enums, `services`
+- **Storage**: one migration `<ts>_billing` ([data-model.md](./data-model.md)): 7 new tables, 9 enums, `services`
   rename + enum data step (retires the constitution's *Service status* drift), organisation and user fee columns.
 - **Money**: integer cents in `shared/billing-math.ts` (+ client mirror `components/billing/math.ts`), fixture
   `billing-reference.json`.
@@ -64,11 +64,12 @@ status; patient balance in 021's places and a *Billing* hub tab; cash summary an
 | III | i18n | ✅ | ≈ 250 client / 40 server keys with `ar` twins; bilingual PDFs. |
 | IV | Kit only | ✅ | Pages and dialogs use kit components; no new primitive needed. |
 | V | Envelope | ✅ | JSON via response helpers; PDFs are client-side. |
-| VI | Layering, validators, migration, enums | ✅ | Modules `service` (extended), `service-category`, `invoice`, `payment`, `insurer-payment`, `billing` (settings, summaries, hooks); validators on every write; one migration with data steps; 8 enums; money in cents. |
+| VI | Layering, validators, migration, enums | ✅ | Modules `service` (extended), `service-category`, `invoice`, `payment`, `insurer-payment`, `billing` (settings, summaries, hooks); validators on every write; one migration with data steps; 9 enums (§12 value lists kept whole: `PaymentMethod` keeps `insurance`, `PaymentStatus` keeps `refunded`); money in cents. |
 | VII | RBAC + audit | ✅ | Existing §20 rows (no new resource); doctor summary scope enforced in services; `GET /patients/:id/balance` re-granted `invoices:read` per MVP rule 24 (021 placeholder used `patients:read`); every route in the §20 replay and auth matrix; registry audits (`services` entry added) / service audits; prints as `print`. |
 | VIII | UUIDs, timestamps, scoping, §19 indexes | ✅ | All new tables; invoices never deleted (cancelled); payments and refunds append-only rows; indexes in the migration. |
 | IX | Tests | ✅ | Fixture parity, invoice state machine exhaustive, numbering concurrency, every §21 billing case, permission replay, UI tests per story. |
 | — | Dependencies | ✅ | None. |
+| — | Minimize steps (`docs/rules.md` §6a, added 2026-10-06) | ✅ | Every page, dialog and report has a named entry point in the role's expected screen ([contracts/ui.md](./contracts/ui.md) *021 places* and *Other entry points*), including *Provider income* in the sidebar for non-provider roles; step counts written before building (*Step counts* table): SC-001 = 4 clicks + amount (no confirmation on *Issue*, payment amount and method pre-filled), credit note 2 clicks with the procedure carried forward; walk verified in T044. |
 
 ## Project Structure
 
