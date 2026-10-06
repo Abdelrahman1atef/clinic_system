@@ -6,8 +6,8 @@ import { registerTimelineSource } from '../patient/patient.timeline';
 registerTimelineSource({
   type: 'treatment_plan',
   permission: 'treatment_plans:read',
-  load: async (patientId, organizationId) => {
-    const rows = await repo.findPlansForTimeline(patientId, organizationId);
+  load: async (patientId, organizationId, _viewer, page) => {
+    const rows = await repo.findPlansForTimeline(patientId, organizationId, page);
     return rows.map((p) => ({
       id: p.id,
       type: 'treatment_plan',

@@ -40,8 +40,8 @@ const requestMeta = (req: Request): dentalService.RequestMeta => {
 };
 
 export const addConditionsBulk = async (req: Request, res: Response) => {
-  const items = await dentalService.addConditionsBulk(req.params.id as string, req.body, actorOf(req), requestMeta(req));
-  return createdResponse(res, { items }, 'messages.conditions_added');
+  const result = await dentalService.addConditionsBulk(req.params.id as string, req.body, actorOf(req), requestMeta(req));
+  return createdResponse(res, result, 'messages.conditions_added');
 };
 
 export const setStatusBulk = async (req: Request, res: Response) => {

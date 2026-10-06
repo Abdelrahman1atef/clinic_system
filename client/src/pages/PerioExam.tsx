@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, CheckCircle2, GitCompare, RotateCcw, Stethoscope, Trash2 } from 'lucide-react';
 import * as perioApi from '../api/perio';
@@ -9,21 +9,88 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { PerioEntryGrid } from '../components/perio/PerioEntryGrid';
-import { PerioGraph } from '../components/perio/PerioGraph';
+import { PerioOcclusalOverview } from '../components/perio/PerioOcclusalOverview';
+import { PerioGraph, type GraphHighlight } from '../components/perio/PerioGraph';
+import { usePreference, setPreference } from '../preferences/store';
 import { summarize } from '../components/perio/metrics';
 import { PerioSummary } from '../components/perio/PerioSummary';
-import { Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select, Skeleton, Textarea, useToast } from '../components/ui';
+import { PerioAssessmentCard } from '../components/perio/PerioAssessmentCard';
+import { ToothHistoryDrawer } from '../components/patients/ToothHistoryDrawer';
+import { PatientStrip } from '../components/patients/PatientStrip';
+import { useStripPatient } from '../components/patients/stripPatient';
+import { backLink, withFrom } from '../components/patients/backLink';
+import { ImageMenu } from '../components/reports/ImageMenu';
+import { ReportMenu } from '../components/reports/ReportMenu';
+import { stagingLines, recallLines, targetLines, type PerioReportSource, type StabilityReportSource } from '../reports/builders';
+import type { StripPatient } from '../components/patients/stripPatient';
+import { downloadBlob } from '../utils/svgImage';
+import { recordReportEvent } from '../api/report-events';
+import {
+  Alert, Badge, Button, Card, Chip, EmptyState, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Textarea, Toggle, useToast,
+} from '../components/ui';
+
+const GRAPH_HIGHLIGHTS: GraphHighlight[] = ['plaque', 'bleeding', 'five', 'six'];
+
+type GridView = 'grid' | 'overview';
 
 type Confirm = 'complete' | 'reopen' | 'delete' | null;
+
+/** 021 US13 (T123): the figures PerioSummary already shows, as report lines. */
+const summaryLines = (summary: import('../api/perio').PerioSummaryFigures | null, t: (key: string) => string): import('../reports/builders').ReportLine[] => {
+  if (!summary) return [];
+  const lines: import('../reports/builders').ReportLine[] = [];
+  if (summary.bop_pct !== null) lines.push({ label: t('perio.summary.bop'), value: `${summary.bop_pct}%` });
+  if (summary.mean_pd !== null) lines.push({ label: t('perio.summary.mean_pd'), value: `${summary.mean_pd}` });
+  if (summary.mean_cal !== null) lines.push({ label: t('perio.summary.mean_cal'), value: `${summary.mean_cal}` });
+  lines.push({ label: t('perio.summary.sites_ge4'), value: `${summary.sites_ge4}` });
+  lines.push({ label: t('perio.summary.sites_ge6'), value: `${summary.sites_ge6}` });
+  return lines;
+};
+
+const perioReportSource = (
+  exam: import('../api/perio').PerioExamDetail,
+  patient: StripPatient,
+  assessment: perioApi.PerioAssessment | null,
+  t: (key: string) => string
+): PerioReportSource => ({
+  patient,
+  readings: exam.teeth.map((tooth) => ({ label: `#${tooth.tooth_number}`, value: `${Object.keys(tooth.sites ?? {}).length}` })),
+  summary: summaryLines(exam.summary, t),
+  staging: stagingLines(assessment, t),
+  recall: recallLines(assessment, t),
+});
+
+const stabilityReportSource = (
+  patient: StripPatient,
+  summary: import('../api/perio').PerioSummaryFigures | null,
+  assessment: perioApi.PerioAssessment | null,
+  t: (key: string) => string
+): StabilityReportSource => ({
+  patient,
+  staging: stagingLines(assessment, t),
+  targets: targetLines(summary, t),
+});
 
 /** Spec §10 (v1.12) / 019 contracts/ui.md §4: one periodontal exam — header, entry grid, graph and summary. */
 export default function PerioExam() {
   const { patientId = '', examId = '' } = useParams();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // 021 FR-031: the patient strip (name, age, gender, alerts) — the page works without it.
+  const stripPatient = useStripPatient(patientId || null);
   const { can } = usePermissions();
   const { show } = useToast();
   const [labelMode] = useToothLabelMode();
+  // 021 US10 (FR-068, R20): a quick recall view alongside the entry grid.
+  const [gridView, setGridView] = useState<GridView>('grid');
+  // 021 US12 (FR-079, FR-082): the graph's per-user mirror and the highlight Chips (Plaque, Bleeding, 5 mm, ≥ 6 mm).
+  const mirror = usePreference('perio_graph_mirror');
+  const [graphHighlights, setGraphHighlights] = useState<GraphHighlight[]>([]);
+  const toggleHighlight = (value: GraphHighlight) =>
+    setGraphHighlights((prev) => (prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value]));
+  // 021 US13 (T122): the graph's own `<svg>`, exported to PNG/SVG with no mirroring regardless of `mirror`.
+  const graphRef = useRef<HTMLDivElement>(null);
   const form = useFieldErrors();
 
   const [exam, setExam] = useState<perioApi.PerioExamDetail | null>(null);
@@ -34,8 +101,12 @@ export default function PerioExam() {
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
-  const [header, setHeader] = useState({ exam_date: '', examiner_id: '', notes: '' });
+  const [header, setHeader] = useState<{
+    exam_date: string; examiner_id: string; notes: string; exam_type: perioApi.PerioExamType; exam_type_label: string;
+  }>({ exam_date: '', examiner_id: '', notes: '', exam_type: 'initial', exam_type_label: '' });
   const [savingHeader, setSavingHeader] = useState(false);
+  // 021 US2: the tooth whose history is open (from a tooth header of the grid, or H on a cell).
+  const [historyTooth, setHistoryTooth] = useState<number | null>(null);
   const pending = useRef(new Set<Promise<unknown>>());
 
   const canWrite = can('perio_chart', 'write');
@@ -43,7 +114,10 @@ export default function PerioExam() {
   const nameOf = (person: { name: string; name_ar: string | null }) => (arabic && person.name_ar ? person.name_ar : person.name);
 
   const syncHeader = (detail: perioApi.PerioExamDetail) =>
-    setHeader({ exam_date: detail.exam_date, examiner_id: detail.examiner_id, notes: detail.notes ?? '' });
+    setHeader({
+      exam_date: detail.exam_date, examiner_id: detail.examiner_id, notes: detail.notes ?? '',
+      exam_type: detail.exam_type, exam_type_label: detail.exam_type_label ?? '',
+    });
 
   const load = useCallback(async () => {
     setError(null);
@@ -97,12 +171,34 @@ export default function PerioExam() {
     [examId]
   );
 
+  // 021 US10 (FR-067, R21): the grid asks for these only when there is a previous completed exam to copy from.
+  const copyLayers = useCallback(
+    async (layers: perioApi.CopyLayer[]) => {
+      const detail = await perioApi.copyLayers(examId, layers);
+      setExam(detail);
+      return detail;
+    },
+    [examId]
+  );
+
+  const undoCopy = useCallback(
+    async (layers: perioApi.CopyLayer[]) => {
+      const detail = await perioApi.undoCopy(examId, layers);
+      setExam(detail);
+      return detail;
+    },
+    [examId]
+  );
+
   const saveHeader = async (e: FormEvent) => {
     e.preventDefault();
     setSavingHeader(true);
     form.reset();
     try {
-      const detail = await perioApi.update(examId, { exam_date: header.exam_date, examiner_id: header.examiner_id, notes: header.notes || null });
+      const detail = await perioApi.update(examId, {
+        exam_date: header.exam_date, examiner_id: header.examiner_id, notes: header.notes || null,
+        exam_type: header.exam_type, exam_type_label: header.exam_type === 'custom' ? header.exam_type_label || null : null,
+      });
       setExam((current) => (current ? { ...current, ...detail, teeth: current.teeth } : detail));
       show({ variant: 'success', message: t('perio.exam.details_saved') });
     } catch (err) {
@@ -122,7 +218,7 @@ export default function PerioExam() {
       else if (confirm === 'reopen') await perioApi.reopen(exam.id);
       else {
         await perioApi.remove(exam.id);
-        navigate(`/patients/${patientId || exam.patient_id}#perio`);
+        navigate(`/patients/${patientId || exam.patient_id}?tab=perio`);
         return;
       }
       setConfirm(null);
@@ -149,22 +245,25 @@ export default function PerioExam() {
   if (!exam) return <EmptyState icon={<Stethoscope />} title={t('perio.exam.not_found')} />;
 
   const isDraft = exam.status === 'draft';
-  const backTo = `/patients/${exam.patient_id}#perio`;
+  // 021 FR-032: *Back to patient* returns to the hub tab the exam was opened from (Periodontal by default).
+  const back = backLink(searchParams.get('from'), exam.patient_id, { tab: 'perio' });
   const compareTo = `/patients/${exam.patient_id}/perio/compare${!isDraft && previousCompleted ? `?a=${previousCompleted.id}&b=${exam.id}` : ''}`;
   const dateText = new Date(`${exam.exam_date}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
   const confirmText = confirm ? t(`perio.exam.${confirm}_confirm`) : '';
+  const examTypeText = exam.exam_type === 'custom' && exam.exam_type_label ? exam.exam_type_label : t(`perio.exam_type.${exam.exam_type}`);
+  const EXAM_TYPE_OPTIONS: readonly perioApi.PerioExamType[] = ['initial', 're_evaluation', 'maintenance', 'custom'];
 
   return (
     <div className="space-y-ds-5">
       <PageHeader
         icon={<Stethoscope />}
         title={t('perio.exam.title', { date: dateText })}
-        subtitle={`${t('perio.exam.examiner')}: ${nameOf(exam.examiner)}`}
+        subtitle={`${t('perio.exam.examiner')}: ${nameOf(exam.examiner)} · ${examTypeText}`}
         actions={
           <>
             <Badge variant={isDraft ? 'warning' : 'success'} size="lg" data-status={exam.status}>{t(`perio.exam.status.${exam.status}`)}</Badge>
             {exam.encounter_id && (
-              <Button variant="ghost" onClick={() => navigate(`/encounters/${exam.encounter_id}`)}>{t('perio.exam.open_visit')}</Button>
+              <Button variant="ghost" onClick={() => navigate(withFrom(`/encounters/${exam.encounter_id}`, 'perio'))}>{t('perio.exam.open_visit')}</Button>
             )}
             {previousCompleted && (
               <Button variant="secondary" onClick={() => navigate(compareTo)}>
@@ -190,13 +289,15 @@ export default function PerioExam() {
                 {t('perio.exam.delete')}
               </Button>
             )}
-            <Button variant="ghost" onClick={() => navigate(backTo)}>
+            <Button variant="ghost" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-              {t('perio.exam.back')}
+              {back.kind === 'today' ? t('visit.back.today') : t('perio.exam.back')}
             </Button>
           </>
         }
       />
+
+      {stripPatient && <PatientStrip patient={stripPatient} hubTab="perio" className="rounded-md border border-border bg-surface px-ds-4" />}
 
       {!isDraft && <Alert variant="info">{t('perio.exam.read_only')}</Alert>}
 
@@ -224,6 +325,23 @@ export default function PerioExam() {
               }))}
               onChange={(e) => setHeader({ ...header, examiner_id: e.target.value })}
             />
+            <Select
+              name="exam_type"
+              label={t('perio.exam_type.label')}
+              value={header.exam_type}
+              error={form.fieldErrors.exam_type}
+              options={EXAM_TYPE_OPTIONS.map((value) => ({ value, label: t(`perio.exam_type.${value}`) }))}
+              onChange={(e) => setHeader({ ...header, exam_type: e.target.value as perioApi.PerioExamType })}
+            />
+            {header.exam_type === 'custom' && (
+              <Input
+                name="exam_type_label"
+                label={t('perio.exam_type.custom_label')}
+                value={header.exam_type_label}
+                error={form.fieldErrors.exam_type_label}
+                onChange={(e) => setHeader({ ...header, exam_type_label: e.target.value })}
+              />
+            )}
             <Textarea
               name="notes"
               label={t('perio.exam.notes')}
@@ -241,23 +359,99 @@ export default function PerioExam() {
         exam.notes && <Alert variant="info">{exam.notes}</Alert>
       )}
 
-      <Card title={t('perio.grid.label')}>
-        <PerioEntryGrid
-          key={`${exam.id}-${exam.status}`}
-          exam={exam}
-          previous={previous}
-          readOnly={!isDraft || !canWrite}
-          labelMode={labelMode}
-          onSaveTooth={saveTooth}
-        />
-        {previous && <p className="mt-ds-2 text-sm text-text-faint">{t('perio.exam.previous_note')}</p>}
+      <Card
+        title={t('perio.grid.label')}
+        actions={
+          <SegmentedControl<GridView>
+            name="perio-grid-view"
+            aria-label={t('perio.overview.title')}
+            options={[
+              { value: 'grid', label: t('perio.grid.label') },
+              { value: 'overview', label: t('perio.overview.title') },
+            ]}
+            value={gridView}
+            onChange={(value) => value && setGridView(value)}
+          />
+        }
+      >
+        {gridView === 'overview' ? (
+          <PerioOcclusalOverview exam={exam} labelMode={labelMode} />
+        ) : (
+          <PerioEntryGrid
+            key={`${exam.id}-${exam.status}`}
+            exam={exam}
+            previous={previous}
+            readOnly={!isDraft || !canWrite}
+            labelMode={labelMode}
+            onSaveTooth={saveTooth}
+            onToothHistory={can('dental_chart', 'read') ? setHistoryTooth : undefined}
+            onCopyLayers={isDraft && canWrite ? copyLayers : undefined}
+            onUndoCopy={isDraft && canWrite ? undoCopy : undefined}
+          />
+        )}
+        {gridView === 'grid' && previous && <p className="mt-ds-2 text-sm text-text-faint">{t('perio.exam.previous_note')}</p>}
       </Card>
 
-      <Card title={t('perio.exam.graph')}>
-        <PerioGraph exam={exam} labelMode={labelMode} />
+      <ToothHistoryDrawer open={historyTooth !== null} patientId={exam.patient_id} toothNumber={historyTooth} onClose={() => setHistoryTooth(null)} />
+
+      <Card
+        title={t('perio.exam.graph')}
+        actions={
+          <div className="flex flex-wrap items-center gap-ds-2">
+            {GRAPH_HIGHLIGHTS.map((value) => (
+              <Chip key={value} pressed={graphHighlights.includes(value)} onClick={() => toggleHighlight(value)}>
+                {t(`perio.graph.highlight.${value}`)}
+              </Chip>
+            ))}
+            <Toggle checked={mirror} onChange={(checked) => setPreference('perio_graph_mirror', checked)} label={t('perio.graph.mirror')} />
+            {/* 021 US13 (T122/T123): download the graph as an image, or print/save the full exam report. */}
+            <ImageMenu containerRef={graphRef} kind="perio_image" patientId={exam.patient_id} subjectId={exam.id} fileNamePrefix={`perio-graph-${exam.id}`} />
+            {stripPatient && (
+              <ReportMenu
+                kind="perio_exam"
+                patientId={exam.patient_id}
+                subjectId={exam.id}
+                encounterId={exam.encounter_id}
+                fileName={`perio-exam-${exam.id}.pdf`}
+                onPrint={() => window.print()}
+                buildPdfBlob={async () => {
+                  // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
+                  const [{ buildPerioReportBlob }, assessment] = await Promise.all([
+                    import('../reports/PerioReport'),
+                    perioApi.getAssessment(exam.id).catch(() => null),
+                  ]);
+                  return buildPerioReportBlob({ source: perioReportSource(exam, stripPatient, assessment, t), can, rtl: i18n.language === 'ar', t });
+                }}
+              />
+            )}
+          </div>
+        }
+      >
+        <div ref={graphRef}>
+          <PerioGraph exam={exam} labelMode={labelMode} mirror={mirror} highlights={graphHighlights} />
+        </div>
       </Card>
 
       <PerioSummary summary={exam.summary} />
+
+      {exam.status === 'completed' && stripPatient && (
+        <PerioAssessmentCard
+          examId={exam.id}
+          patientId={exam.patient_id}
+          onStabilityReport={() =>
+            // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
+            void Promise.all([import('../reports/StabilityReport'), perioApi.getAssessment(exam.id).catch(() => null)])
+              .then(([{ buildStabilityReportBlob }, assessment]) =>
+                buildStabilityReportBlob({ source: stabilityReportSource(stripPatient, exam.summary, assessment, t), can, rtl: i18n.language === 'ar', t })
+              )
+              .then((blob) => {
+                void recordReportEvent({ kind: 'stability', patient_id: exam.patient_id, subject_id: exam.id, format: 'pdf' }).catch(() => undefined);
+                downloadBlob(blob, `stability-${exam.id}.pdf`);
+              })
+              .catch(() => show({ variant: 'error', message: t('reports.menu.error') }))
+          }
+        />
+      )}
 
       <Modal
         open={confirm !== null}

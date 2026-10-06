@@ -1,6 +1,7 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, type $Enums } from '@prisma/client';
 import prisma from '../../config/db';
 import { nextSequence } from '../../shared/sequence';
+import { beforeDay, type TimelinePage } from '../../shared/timeline-page';
 import { ENCOUNTER_NUMBER_PREFIX, ENCOUNTER_NUMBER_WIDTH } from './encounter.constants';
 
 const PATIENT_SUMMARY_SELECT = {
@@ -36,7 +37,81 @@ export const DETAIL_INCLUDE = {
   },
 } as const;
 
-export const create = (data: Prisma.EncounterUncheckedCreateInput) => prisma.encounter.create({ data, include: DETAIL_INCLUDE });
+// ---- 021 research R35 (MVP v1.16 §9 rule 23): the visits the visit-category rule reads -----------------------------
+
+const VISIT_HISTORY_SELECT = {
+  id: true, patient_id: true, provider_id: true, start_time: true, status: true, visit_category: true, case_closed: true,
+  follow_up_needed: true, follow_up_date: true,
+} as const;
+
+export type VisitHistoryRow = Prisma.EncounterGetPayload<{ select: typeof VISIT_HISTORY_SELECT }>;
+
+export interface VisitHistoryQuery {
+  organization_id: string;
+  patient_ids: string[];
+  provider_ids: string[];
+  /** Visits that started at or after this instant (the board only needs the window before its day). */
+  from?: Date;
+  /** Visits that started before this instant. */
+  until?: Date;
+}
+
+/** The visits (not cancelled) of these patients with these providers, oldest first. */
+export const findVisitHistory = (q: VisitHistoryQuery, client: Prisma.TransactionClient = prisma) =>
+  client.encounter.findMany({
+    where: {
+      branch: { organization_id: q.organization_id },
+      patient_id: { in: q.patient_ids },
+      provider_id: { in: q.provider_ids },
+      status: { not: 'cancelled' },
+      ...(q.from || q.until ? { start_time: { ...(q.from ? { gte: q.from } : {}), ...(q.until ? { lt: q.until } : {}) } } : {}),
+    },
+    select: VISIT_HISTORY_SELECT,
+    orderBy: [{ start_time: 'asc' }, { id: 'asc' }],
+  });
+
+/** The category fixed on these visits. */
+export const findVisitCategories = (ids: string[]) => prisma.encounter.findMany({ where: { id: { in: ids } }, select: { id: true, visit_category: true } });
+
+/** The organisation's time zone and follow-up window (MVP v1.16 §5). */
+export const findCategorySettings = (organization_id: string) =>
+  prisma.organization.findUnique({ where: { id: organization_id }, select: { timezone: true, follow_up_window_days: true } });
+
+/** Works out the category of a visit about to be created from the patient's visits with its provider (same transaction). */
+export type CategoryOf = (history: VisitHistoryRow[]) => $Enums.VisitCategory;
+
+const createCategorised = async (tx: Prisma.TransactionClient, data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf) => {
+  const history = await findVisitHistory({ organization_id, patient_ids: [data.patient_id], provider_ids: [data.provider_id] }, tx);
+  return tx.encounter.create({ data: { ...data, visit_category: categoryOf(history) }, include: DETAIL_INCLUDE });
+};
+
+/** 021 research R35: the visit and its category are written in one transaction — the category is never recomputed. */
+export const create = (data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf) =>
+  prisma.$transaction((tx) => createCategorised(tx, data, organization_id, categoryOf));
+
+/**
+ * 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit and its appointment are written in one transaction —
+ * `withAppointment` runs first and gives the appointment the visit links to; when either write fails neither stays.
+ * The visit's category is worked out in the same transaction (research R35).
+ */
+export const createWithAppointment = async <T extends { appointment: { id: string } }>(
+  data: Omit<Prisma.EncounterUncheckedCreateInput, 'appointment_id'>,
+  organization_id: string,
+  categoryOf: CategoryOf,
+  withAppointment: (tx: Prisma.TransactionClient) => Promise<T>
+) =>
+  prisma.$transaction(async (tx) => {
+    const linked = await withAppointment(tx);
+    const encounter = await createCategorised(tx, { ...data, appointment_id: linked.appointment.id }, organization_id, categoryOf);
+    return { encounter, linked };
+  });
+
+/** 021 research R7 (MVP v1.16 §8 rule 15): the visit's update and the move it causes on its appointment commit together. */
+export const updateAlongside = async <T>(id: string, data: Prisma.EncounterUncheckedUpdateInput, alongside: (tx: Prisma.TransactionClient) => Promise<T>) =>
+  prisma.$transaction(async (tx) => {
+    const updated = await tx.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
+    return { updated, alongside: await alongside(tx) };
+  });
 
 export const findById = (id: string, organization_id: string) =>
   prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, include: DETAIL_INCLUDE });
@@ -132,6 +207,33 @@ export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdat
 
 export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
 
+// ---- 021 chart-derived suggestions dismissed for a visit (MVP v1.16 §9 rule 22) -----------------------------------
+
+export const findDismissals = (encounter_id: string) =>
+  prisma.findingSuggestionDismissal.findMany({ where: { encounter_id }, select: { rule_key: true, tooth_number: true } });
+
+export interface DismissalKey {
+  encounter_id: string;
+  rule_key: string;
+  tooth_number: number;
+}
+
+/** Idempotent: the row of (visit, rule, tooth), created when absent — a concurrent dismissal of the same one is absorbed
+ * by the unique key. Rows are never deleted. */
+export const dismissOnce = async (key: DismissalKey, dismissed_by: string) => {
+  const where = { encounter_id_rule_key_tooth_number: key };
+  const existing = await prisma.findingSuggestionDismissal.findUnique({ where });
+  if (existing) return { row: existing, created: false };
+  try {
+    return { row: await prisma.findingSuggestionDismissal.create({ data: { ...key, dismissed_by } }), created: true };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return { row: await prisma.findingSuggestionDismissal.findUniqueOrThrow({ where }), created: false };
+    }
+    throw error;
+  }
+};
+
 // ---- procedures -----------------------------------------------------------------------------------
 
 const PROCEDURE_INCLUDE = {
@@ -158,12 +260,100 @@ export const updateProcedure = (id: string, data: Prisma.ProcedureUncheckedUpdat
 
 export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id } });
 
-/** Spec §9 research R7: the rows the patient-timeline source needs, newest first. */
-export const findForTimeline = (patient_id: string) =>
+/**
+ * 021 hub summary: the patient's latest visits with their counts — live findings and procedures not cancelled.
+ * `provider_id` narrows them for an own-scope reader.
+ */
+export const findRecentForPatient = (patient_id: string, organization_id: string, provider_id: string | undefined, take: number) =>
   prisma.encounter.findMany({
-    where: { patient_id },
-    orderBy: { encounter_date: 'desc' },
-    take: 100,
+    where: { patient_id, branch: { organization_id }, ...(provider_id ? { provider_id } : {}) },
+    select: {
+      id: true, encounter_number: true, encounter_date: true, status: true, chief_complaint: true,
+      provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+      _count: { select: { diagnoses: { where: { deleted_at: null } }, procedures: { where: { status: { not: 'cancelled' } } } } },
+    },
+    orderBy: [{ encounter_date: 'desc' }, { start_time: 'desc' }],
+    take,
+  });
+
+/**
+ * 021 US17 (MVP v1.16 §6 rule 12): completed visits whose follow-up falls between two days (inclusive), of active
+ * patients — the bell's `follow_up_due` candidates. `provider_id` narrows them for an own-scope reader.
+ */
+export const findFollowUpsDue = (organization_id: string, from: Date, to: Date, provider_id: string | undefined) =>
+  prisma.encounter.findMany({
+    where: {
+      branch: { organization_id },
+      status: 'completed',
+      follow_up_needed: true,
+      follow_up_date: { gte: from, lte: to },
+      patient: { status: 'active' },
+      ...(provider_id ? { provider_id } : {}),
+    },
+    select: {
+      id: true, patient_id: true, provider_id: true, start_time: true, follow_up_date: true,
+      patient: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+    },
+    orderBy: [{ follow_up_date: 'asc' }, { start_time: 'asc' }],
+  });
+
+/** The completed visits of these patients with these providers — a later one means the follow-up took place. */
+export const findCompletedVisitStarts = (organization_id: string, patient_ids: string[], provider_ids: string[]) =>
+  prisma.encounter.findMany({
+    where: { branch: { organization_id }, status: 'completed', patient_id: { in: patient_ids }, provider_id: { in: provider_ids } },
+    select: { patient_id: true, provider_id: true, start_time: true },
+  });
+
+/** Appointments of these patients with these providers from a day on that are still to come or under way — booked. */
+export const findBookedPairs = (organization_id: string, patient_ids: string[], provider_ids: string[], from: Date) =>
+  prisma.appointment.findMany({
+    where: {
+      branch: { organization_id },
+      status: { in: ['scheduled', 'confirmed', 'checked_in', 'in_progress'] },
+      date: { gte: from },
+      patient_id: { in: patient_ids },
+      provider_id: { in: provider_ids },
+    },
+    select: { patient_id: true, provider_id: true },
+  });
+
+/** 021 hub summary: findings still suspected or provisional, outside cancelled visits, newest first. */
+export const findOpenFindings = (patient_id: string, organization_id: string, provider_id: string | undefined, take: number) =>
+  prisma.diagnosis.findMany({
+    where: {
+      patient_id,
+      deleted_at: null,
+      certainty: { in: ['suspected', 'provisional'] },
+      encounter: { status: { not: 'cancelled' }, branch: { organization_id }, ...(provider_id ? { provider_id } : {}) },
+    },
+    // 021 US7: with the side of a finding without teeth.
+    select: { id: true, name: true, name_ar: true, code: true, certainty: true, tooth_numbers: true, laterality: true, encounter_id: true, created_at: true },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    take,
+  });
+
+/** 021 tooth history: the findings that name any of these teeth, newest first (deleted ones left out). */
+export const findToothFindings = (patient_id: string, organization_id: string, teeth: readonly number[], provider_id: string | undefined) =>
+  prisma.diagnosis.findMany({
+    where: {
+      patient_id,
+      deleted_at: null,
+      tooth_numbers: { hasSome: [...teeth] },
+      encounter: { branch: { organization_id }, ...(provider_id ? { provider_id } : {}) },
+    },
+    select: {
+      id: true, kind: true, name: true, name_ar: true, code: true, certainty: true, tooth_numbers: true, created_at: true,
+      encounter: { select: { id: true, encounter_number: true, status: true } },
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  });
+
+/** Spec §9 research R7: the rows the patient-timeline source needs, newest first — one page (021 research R5). */
+export const findForTimeline = (patient_id: string, page: TimelinePage) =>
+  prisma.encounter.findMany({
+    where: { patient_id, ...beforeDay<Prisma.EncounterWhereInput>('encounter_date', 'encounter', page) },
+    orderBy: [{ encounter_date: 'desc' }, { id: 'desc' }],
+    take: page.limit,
     include: {
       diagnoses: { where: { deleted_at: null }, select: { name: true, name_ar: true, kind: true, type: true } },
       procedures: { select: { name: true } },

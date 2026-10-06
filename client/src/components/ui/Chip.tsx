@@ -1,10 +1,12 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 import { cn } from './cn';
 
 export interface ChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** A toggle filter when set (`aria-pressed`); a plain action chip (e.g. "+1 week") when omitted. */
   pressed?: boolean;
   size?: 'sm' | 'md';
+  /** The chip element, e.g. as the anchor of a `Popover` (021: the hub's alert chips). */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 const sizes = { sm: 'px-ds-3 py-[3px] text-sm', md: 'px-ds-4 py-[6px] text-md' } as const;

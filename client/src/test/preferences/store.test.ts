@@ -84,6 +84,82 @@ describe('preferences store', () => {
     expect(usersApi.updateMyPreferences).toHaveBeenCalledWith({ tooth_label_mode: 'palmer' });
   });
 
+  describe('021 typed preferences (data-model Preferences)', () => {
+    const CUSTOM = (['ur_b', 'ul_b', 'ul_o', 'ur_o', 'll_o', 'lr_o', 'lr_b', 'll_b'] as const).map((segment) => ({ segment, direction: 'md' as const }));
+
+    it('serves the documented defaults', () => {
+      expect(getPreference('perio_probing_order')).toBe('standard');
+      expect(getPreference('perio_entry_mode')).toBe('passes');
+      expect(getPreference('perio_indices')).toEqual([]);
+      expect(getPreference('perio_graph_mirror')).toBe(false);
+      expect(getPreference('hide_wisdom_teeth')).toBe(false);
+      expect(getPreference('chart_layers')).toEqual(['ortho']);
+      expect(getPreference('chart_summary_grouping')).toBe('quadrant');
+      expect(getPreference('voice_dictation')).toBe(false);
+      expect(getPreference('sidebar_collapsed')).toBe(false);
+      expect(getPreference('perio_probing_custom')).toBeNull();
+    });
+
+    it('keeps booleans, subsets and a complete custom order; drops anything else', () => {
+      expect(
+        cleanPreferences({
+          perio_probing_order: 'bern', perio_entry_mode: 'pairs', perio_indices: ['plaque', 'recession'], perio_graph_mirror: true,
+          hide_wisdom_teeth: false, chart_layers: [], chart_summary_grouping: 'sextant', voice_dictation: true, sidebar_collapsed: true,
+          perio_probing_custom: CUSTOM,
+        })
+      ).toEqual({
+        perio_probing_order: 'bern', perio_entry_mode: 'pairs', perio_indices: ['plaque', 'recession'], perio_graph_mirror: true,
+        hide_wisdom_teeth: false, chart_layers: [], chart_summary_grouping: 'sextant', voice_dictation: true, sidebar_collapsed: true,
+        perio_probing_custom: CUSTOM,
+      });
+      expect(
+        cleanPreferences({
+          perio_probing_order: 'zigzag', perio_indices: ['plaque', 'tartar'], perio_graph_mirror: 'yes', chart_layers: 'ortho',
+          chart_summary_grouping: 'arch', voice_dictation: 1, perio_probing_custom: CUSTOM.slice(0, 7),
+        })
+      ).toEqual({});
+      expect(cleanPreferences({ chart_layers: ['pulp', 'pulp'] })).toEqual({});
+      expect(cleanPreferences({ perio_probing_custom: [...CUSTOM.slice(0, 7), { segment: 'ur_b', direction: 'dm' }] })).toEqual({});
+      expect(cleanPreferences({ perio_probing_custom: CUSTOM.map((s) => ({ ...s, direction: 'up' })) })).toEqual({});
+    });
+
+    it('saves a boolean and a subset, and treats an equal list as no change', async () => {
+      hydratePreferences({ chart_layers: ['pulp', 'bone'] });
+      setPreference('chart_layers', ['pulp', 'bone']);
+      await flushPreferences();
+      expect(usersApi.updateMyPreferences).not.toHaveBeenCalled();
+
+      setPreference('hide_wisdom_teeth', true);
+      setPreference('chart_layers', ['bone']);
+      setPreference('perio_probing_custom', CUSTOM);
+      await flushPreferences();
+      expect(usersApi.updateMyPreferences).toHaveBeenCalledWith({ hide_wisdom_teeth: true, chart_layers: ['bone'], perio_probing_custom: CUSTOM });
+      expect(getPreference('chart_layers')).toEqual(['bone']);
+    });
+
+    it('refuses a value outside the rules without touching the stored one', () => {
+      hydratePreferences({ perio_indices: ['plaque'] });
+      setPreference('perio_indices', ['plaque', 'tartar'] as never);
+      setPreference('voice_dictation', 'on' as never);
+      expect(getPreference('perio_indices')).toEqual(['plaque']);
+      expect(getPreference('voice_dictation')).toBe(false);
+    });
+
+    it('hands subscribers the same list until it changes', () => {
+      hydratePreferences({ chart_layers: ['pulp'] });
+      const { result, rerender } = renderHook(() => usePreference('chart_layers'));
+      const first = result.current;
+      rerender();
+      expect(result.current).toBe(first);
+      const fallback = renderHook(() => usePreference('perio_indices'));
+      const empty = fallback.result.current;
+      fallback.rerender();
+      expect(fallback.result.current).toBe(empty);
+      act(() => setPreference('chart_layers', ['pulp', 'ortho']));
+      expect(result.current).toEqual(['pulp', 'ortho']);
+    });
+  });
+
   it("refreshes from the account after a restore and ignores a malformed answer", async () => {
     hydratePreferences({ tooth_label_mode: 'universal' });
     vi.mocked(usersApi.getMyPreferences).mockResolvedValueOnce({ tooth_label_mode: 'fdi' });

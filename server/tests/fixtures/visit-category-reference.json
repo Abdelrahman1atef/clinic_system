@@ -1,0 +1,262 @@
+{
+  "description": "021 research R35 (MVP v1.16 §9 rules 23-24, §8 rule 20; FR-123, FR-125, FR-127): reference cases of the visit-category rule. Input: the provider asked about, the day (YYYY-MM-DD in the organisation's time zone), the time zone, the follow-up window in days and the patient's visits (any provider; start_time is an instant). Optional exclude_encounter_id leaves one visit out (a Today card whose visit has started). Expected: the category, the anchoring consultation (null unless follow-up), the completed follow-ups since it and the follow-up date set on the provider's last visit.",
+  "cases": [
+    {
+      "name": "no visit with the doctor: a new consultation",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [],
+      "expected": { "category": "new_consultation", "anchor": null, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "same doctor, consultation completed 5 days before: the 1st follow-up",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-15T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-20" }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-15" }, "follow_ups_since": 0, "last_follow_up_date": "2026-10-20" }
+    },
+    {
+      "name": "another doctor's consultation does not count",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-b", "start_time": "2026-10-15T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-20" }
+      ],
+      "expected": { "category": "new_consultation", "anchor": null, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "day N, the last day of the window, is still a follow-up (inclusive)",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-06T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-06" }, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "day N + 1 is a new consultation",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-05T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "new_consultation", "anchor": null, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "the organisation's time zone decides the consultation's day (22:30 UTC is 01:30 the next day in Riyadh)",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-05T22:30:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-06" }, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "the time zone also closes the window (20:59 UTC is 23:59 in Riyadh, 15 days before)",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-05T20:59:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "new_consultation", "anchor": null, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "the doctor closed the case on the consultation (Treatment finished)",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-15T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": true, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "new_consultation", "anchor": null, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "the case was closed on a later follow-up",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-10T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-15" },
+        { "id": "f1", "provider_id": "dr-a", "start_time": "2026-10-15T07:00:00.000Z", "status": "completed", "visit_category": "follow_up", "case_closed": true, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "new_consultation", "anchor": null, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "a cleared case keeps the window open",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-10T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-15" },
+        { "id": "f1", "provider_id": "dr-a", "start_time": "2026-10-15T07:00:00.000Z", "status": "completed", "visit_category": "follow_up", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-22" }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-10" }, "follow_ups_since": 1, "last_follow_up_date": "2026-10-22" }
+    },
+    {
+      "name": "a cancelled consultation is ignored",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-15T07:00:00.000Z", "status": "cancelled", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-20" }
+      ],
+      "expected": { "category": "new_consultation", "anchor": null, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "a cancelled consultation after a completed one leaves the completed one as the anchor",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c0", "provider_id": "dr-a", "start_time": "2026-10-08T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null },
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-15T07:00:00.000Z", "status": "cancelled", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-20" }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c0", "date": "2026-10-08" }, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "a cancelled visit marked Treatment finished does not close the case",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-10T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null },
+        { "id": "x1", "provider_id": "dr-a", "start_time": "2026-10-12T07:00:00.000Z", "status": "cancelled", "visit_category": "follow_up", "case_closed": true, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-10" }, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "an in-progress consultation is no anchor",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-15T07:00:00.000Z", "status": "in_progress", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "new_consultation", "anchor": null, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "follow-ups since the consultation count the completed follow-ups only",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-08T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-10" },
+        { "id": "f1", "provider_id": "dr-a", "start_time": "2026-10-10T07:00:00.000Z", "status": "completed", "visit_category": "follow_up", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-13" },
+        { "id": "f2", "provider_id": "dr-a", "start_time": "2026-10-13T07:00:00.000Z", "status": "completed", "visit_category": "follow_up", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-19" },
+        { "id": "f3", "provider_id": "dr-a", "start_time": "2026-10-14T07:00:00.000Z", "status": "cancelled", "visit_category": "follow_up", "case_closed": false, "follow_up_needed": false, "follow_up_date": null },
+        { "id": "f4", "provider_id": "dr-a", "start_time": "2026-10-19T07:00:00.000Z", "status": "in_progress", "visit_category": "follow_up", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-27" }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-08" }, "follow_ups_since": 2, "last_follow_up_date": "2026-10-27" }
+    },
+    {
+      "name": "the latest consultation is the anchor; earlier follow-ups are not counted",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 30,
+      "encounters": [
+        { "id": "c0", "provider_id": "dr-a", "start_time": "2026-10-01T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null },
+        { "id": "f0", "provider_id": "dr-a", "start_time": "2026-10-03T07:00:00.000Z", "status": "completed", "visit_category": "follow_up", "case_closed": false, "follow_up_needed": false, "follow_up_date": null },
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-12T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null },
+        { "id": "f1", "provider_id": "dr-a", "start_time": "2026-10-14T07:00:00.000Z", "status": "completed", "visit_category": "follow_up", "case_closed": false, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-12" }, "follow_ups_since": 1, "last_follow_up_date": null }
+    },
+    {
+      "name": "another doctor's follow-up neither counts nor closes the case",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-10T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-24" },
+        { "id": "b1", "provider_id": "dr-b", "start_time": "2026-10-12T07:00:00.000Z", "status": "completed", "visit_category": "follow_up", "case_closed": true, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-10" }, "follow_ups_since": 0, "last_follow_up_date": "2026-10-24" }
+    },
+    {
+      "name": "the visit asked about is left out (a Today card whose visit has started)",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "exclude_encounter_id": "v1",
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-10T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-20" },
+        { "id": "v1", "provider_id": "dr-a", "start_time": "2026-10-20T07:00:00.000Z", "status": "completed", "visit_category": "follow_up", "case_closed": true, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-10" }, "follow_ups_since": 0, "last_follow_up_date": "2026-10-20" }
+    },
+    {
+      "name": "visits after the day are not looked at",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-15T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null },
+        { "id": "f1", "provider_id": "dr-a", "start_time": "2026-10-22T07:00:00.000Z", "status": "completed", "visit_category": "follow_up", "case_closed": true, "follow_up_needed": true, "follow_up_date": "2026-11-01" }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-15" }, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "a consultation earlier the same day is 0 days before: a follow-up",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-20T05:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-20" }, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "a one-day window",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 1,
+      "encounters": [
+        { "id": "c0", "provider_id": "dr-a", "start_time": "2026-10-18T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null },
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-19T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-19" }, "follow_ups_since": 0, "last_follow_up_date": null }
+    },
+    {
+      "name": "the last follow-up date is the one set on the last visit, none when it asked for none",
+      "provider_id": "dr-a",
+      "day": "2026-10-20",
+      "time_zone": "Asia/Riyadh",
+      "window_days": 14,
+      "encounters": [
+        { "id": "c1", "provider_id": "dr-a", "start_time": "2026-10-10T07:00:00.000Z", "status": "completed", "visit_category": "new_consultation", "case_closed": false, "follow_up_needed": true, "follow_up_date": "2026-10-24" },
+        { "id": "f1", "provider_id": "dr-a", "start_time": "2026-10-15T07:00:00.000Z", "status": "completed", "visit_category": "follow_up", "case_closed": false, "follow_up_needed": false, "follow_up_date": null }
+      ],
+      "expected": { "category": "follow_up", "anchor": { "encounter_id": "c1", "date": "2026-10-10" }, "follow_ups_since": 1, "last_follow_up_date": null }
+    }
+  ]
+}

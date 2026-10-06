@@ -15,10 +15,21 @@ import { nowInZone, parseDate } from '../../src/shared/time';
 interface GuardedRoute {
   method: 'get' | 'post' | 'put' | 'delete';
   path: (ctx: MatrixCtx) => string;
+  /** An empty list = self-service or "any signed-in member": every role passes (021 US17). */
   permission: `${string}:${string}` | `${string}:${string}`[];
   body?: (ctx: SeededContext) => Record<string, unknown>;
   /** 017: `permission` is an any-of list (`requireAnyPermission`) instead of all-of. */
   any?: boolean;
+  /** 021 US14: send a single multipart file field instead of a JSON body (clinical-import upload). */
+  attach?: (ctx: MatrixCtx) => { field: string; filename: string; content: Buffer };
+  /**
+   * 021 US14: overrides the default "the role holds one of `permission`" expectation for a route
+   * whose service applies a further own-scope check this fixture's shared patient/encounter can't
+   * satisfy for every grant holder (here: `clinical_data:export_anonymised` is scope `own` for
+   * doctor, who only passes when they are a treating provider of the patient — the fixture
+   * encounter's provider is the seeded owner, so doctor is correctly refused).
+   */
+  allowed?: (slug: SystemRoleSlug) => boolean;
 }
 
 type MatrixCtx = SeededContext & {
@@ -28,12 +39,26 @@ type MatrixCtx = SeededContext & {
   documentId: string; catalogItemId: string; perioExamId: string;
   /** 020: a checked-in appointment of today for the fixture patient. */
   appointmentId: string;
+  /** 021 US19: an active insurance company of the organisation. */
+  insuranceCompanyId: string;
+  /** 021 US15: one microbiology sample of the fixture patient. */
+  microbiologySampleId: string;
 };
 
 const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:read' },
   { method: 'put', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:write', body: () => ({ phone: '+966500000009' }) },
   { method: 'post', path: () => '/api/v1/organizations', permission: 'organization:write', body: () => ({ name: 'Probe Org' }) },
+  // 021 US17 (MVP v1.16 §5, §20 v1.16 note): the logo — Organization Write uploads (the probe sends no file: 400), every member reads (404 without one)
+  { method: 'post', path: (c) => `/api/v1/organizations/${c.organizationId}/logo`, permission: 'organization:write' },
+  { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}/logo`, permission: [] },
+  // 021 US17 (MVP v1.16 §6 rule 12): the bell's alerts are self-service — each source filters by the caller's grants
+  { method: 'get', path: () => '/api/v1/users/me/alerts', permission: [] },
+  // 021 US18 (MVP v1.16 §6 rule 13, §20 v1.16 note): staff photos — Users Write uploads anyone's, every user their own
+  // (the probes send no file: 400), every member reads (404 without one)
+  { method: 'post', path: () => '/api/v1/users/me/avatar', permission: [] },
+  { method: 'post', path: (c) => `/api/v1/users/${c.userId}/avatar`, permission: 'users:write' },
+  { method: 'get', path: (c) => `/api/v1/users/${c.userId}/avatar`, permission: [] },
   { method: 'get', path: () => '/api/v1/branches', permission: 'branches:read' },
   { method: 'get', path: (c) => `/api/v1/branches/${c.branchId}`, permission: 'branches:read' },
   { method: 'put', path: (c) => `/api/v1/branches/${c.branchId}`, permission: 'branches:write', body: () => ({ phone: '+966500000010' }) },
@@ -48,6 +73,13 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/appointments/calendar?view=day&date=2030-01-05`, permission: 'appointments:read' },
   { method: 'get', path: () => '/api/v1/waitlist', permission: 'appointments:read' },
   { method: 'get', path: (c) => `/api/v1/appointments/next-available?provider_id=${c.userId}`, permission: 'appointments:read' },
+  // 021 US3 (MVP v1.16 §8 rule 18): the Today board — own scope for doctors and assistants
+  { method: 'get', path: () => '/api/v1/appointments/today', permission: 'appointments:read' },
+  // 021 US16 (MVP v1.16 §8 rule 19): the dashboard's statistics — the board's set, own scope for doctors
+  { method: 'get', path: () => '/api/v1/appointments/today/stats', permission: 'appointments:read' },
+  // 021 US20 (MVP v1.16 §8 rule 20, §20 v1.16 note): the visit category — Appointments Read, own scope (a doctor asking
+  // about another provider gets 404, never 403)
+  { method: 'get', path: (c) => `/api/v1/appointments/visit-category?patient_id=${(c as MatrixCtx).patientId}&provider_id=${c.userId}`, permission: 'appointments:read' },
   { method: 'get', path: () => '/api/v1/providers', permission: 'appointments:read' },
   { method: 'get', path: () => '/api/v1/users', permission: 'users:read' },
   { method: 'get', path: (c) => `/api/v1/users/${c.userId}`, permission: 'users:read' },
@@ -60,6 +92,24 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => '/api/v1/patients', permission: 'patients:read' },
   { method: 'get', path: () => '/api/v1/patients/search?q=Pro', permission: 'patients:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:read' },
+  // 021 US1 (MVP v1.16 §7 rules 8 and 11): the hub's summary and the paged timeline
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/summary`, permission: 'patients:read' },
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/timeline?limit=5`, permission: 'patients:read' },
+  // 021 US2 (MVP v1.16 §7 rule 10): one tooth's history; its kinds follow the caller's other read grants
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/teeth/3/history`, permission: 'dental_chart:read' },
+  // 021 US19 (MVP v1.16 §7 rule 13, §20 v1.16 note): coverage is read with Patients Read and recorded with Patients Update
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/coverage`, permission: 'patients:read' },
+  { method: 'put', path: (c) => `/api/v1/patients/${c.patientId}/coverage`, permission: 'patients:update', body: () => ({ file_type: 'cash' }) },
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/coverages`, permission: 'patients:read' },
+  // 021 US18 (MVP v1.16 §7 rule 12, §20 v1.16 note): the patient's photo — Patients Update uploads (no file: 400), Patients Read reads (404 without one)
+  { method: 'post', path: (c) => `/api/v1/patients/${c.patientId}/photo`, permission: 'patients:update' },
+  { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/photo`, permission: 'patients:read' },
+  // … the insurance companies: every role reads, Owner, Admin and Accountant maintain them
+  { method: 'get', path: () => '/api/v1/insurance-companies', permission: 'insurance_companies:read' },
+  { method: 'post', path: () => '/api/v1/insurance-companies', permission: 'insurance_companies:write', body: () => ({ name: `Probe insurer ${Math.random().toString(36).slice(2, 8)}` }) },
+  { method: 'put', path: (c) => `/api/v1/insurance-companies/${c.insuranceCompanyId}`, permission: 'insurance_companies:write', body: () => ({ name_ar: 'شركة اختبار' }) },
+  // 021 US13: POST /report-events checks the subject's read grant per kind — probed here with kind 'visit' (encounters:read)
+  { method: 'post', path: () => '/api/v1/report-events', permission: 'encounters:read', body: (c) => ({ kind: 'visit', patient_id: (c as MatrixCtx).patientId, subject_id: (c as MatrixCtx).encounterId, format: 'pdf' }) },
   { method: 'post', path: () => '/api/v1/patients', permission: 'patients:create', body: (c) => ({ branch_id: c.branchId, first_name: 'Probe', last_name: 'P', phone: `+9665${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}` }) },
   { method: 'put', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:update', body: () => ({ city: 'Riyadh' }) },
   { method: 'delete', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:delete' },
@@ -73,6 +123,15 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}`, permission: 'encounters:read' },
   { method: 'post', path: () => '/api/v1/encounters', permission: 'encounters:create', body: (c) => ({ patient_id: (c as MatrixCtx).patientId }) },
   { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}`, permission: 'encounters:update', body: () => ({ clinical_notes: 'probe' }) },
+  // 021 US4 (MVP v1.16 §9 rule 20): the follow-up stays editable after completion — Encounters Update with its scope
+  { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/follow-up`, permission: 'encounters:update', body: () => ({ follow_up_notes: 'probe' }) },
+  // 021 US20 (MVP v1.16 §9 rule 24): Treatment finished — Encounters Update with its scope
+  { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/case`, permission: 'encounters:update', body: () => ({ closed: false }) },
+  // 021 US8 (MVP v1.16 §9 rule 22, §20 v1.16 note): listing needs Encounters Read + Dental Chart Read. Dismissing needs the grant that
+  // writes the finding kind: the gate is any-of (update | record_findings), but every rule of the table names a diagnosis, so the
+  // replay is Encounters Update — an assistant passes the gate and is refused 403 by the per-kind rule.
+  { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/finding-suggestions`, permission: ['encounters:read', 'dental_chart:read'] },
+  { method: 'post', path: (c) => `/api/v1/encounters/${c.encounterId}/finding-suggestions/dismiss`, permission: 'encounters:update', body: () => ({ rule_key: 'calculus', tooth_number: 14 }) },
   // 017: finding writes are any-of (encounters:update | encounters:record_findings); the probes are symptoms, which either grant may record.
   { method: 'post', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: ['encounters:update', 'encounters:record_findings'], any: true, body: () => ({ kind: 'symptom', name: 'Probe symptom' }) },
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/diagnoses`, permission: 'encounters:read' },
@@ -120,11 +179,22 @@ const ROUTES: GuardedRoute[] = [
   // 019 periodontal charting (MVP v1.12 §20): reopen is Owner/Admin only, the rest also doctor and assistant
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/perio-exams`, permission: 'perio_chart:read' },
   { method: 'post', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/perio-exams`, permission: 'perio_chart:write', body: () => ({}) },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/perio-history`, permission: 'perio_chart:read' },
   { method: 'get', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:read' },
   { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:write', body: () => ({ notes: 'probe' }) },
   { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/teeth/3`, permission: 'perio_chart:write', body: () => ({ mobility: 1 }) },
   { method: 'post', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/complete`, permission: 'perio_chart:write' },
+  // 021 US11 (FR-071-078): suggested/confirmed 2018 classification + recall interval, exam already completed above.
+  { method: 'get', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/assessment`, permission: 'perio_chart:read' },
+  { method: 'put', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/assessment`, permission: 'perio_chart:write', body: () => ({ teeth_lost_perio: 0 }) },
   { method: 'post', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/reopen`, permission: 'perio_chart:reopen' },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/copy`,
+    permission: 'perio_chart:write',
+    body: () => ({ layers: ['mobility'] }),
+  },
+  { method: 'delete', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/copy?layers=mobility`, permission: 'perio_chart:write' },
   { method: 'delete', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}`, permission: 'perio_chart:write' },
 
   // 020 front-desk intake (MVP v1.15 §20). Reading on the appointment also needs record_intake or encounters:read; every default
@@ -134,6 +204,55 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/intake`, permission: 'encounters:read' },
   { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/intake`, permission: ['encounters:read', 'encounters:record_intake'], body: () => ({ pulse: 72 }) },
   { method: 'get', path: () => '/api/v1/follow-ups', permission: 'follow_ups:read' },
+
+  // 021 US15 (MVP v1.16 §10 rule P23, §20 v1.16 note): research analytics — Owner/Admin/Doctor only.
+  { method: 'get', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/surface-areas`, permission: 'perio_chart:analyze' },
+  {
+    method: 'get',
+    path: (c) => `/api/v1/perio-analytics/calibration?exam_a=${(c as MatrixCtx).perioExamId}&exam_b=${(c as MatrixCtx).perioExamId}`,
+    permission: 'perio_chart:analyze',
+  },
+  {
+    method: 'get',
+    path: (c) => `/api/v1/perio-analytics/change?exam_a=${(c as MatrixCtx).perioExamId}&exam_b=${(c as MatrixCtx).perioExamId}`,
+    permission: 'perio_chart:analyze',
+  },
+  // 021 US15 (MVP v1.16 §10 rule P24): microbiology samples — Owner/Admin/Doctor/Assistant read+write.
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/microbiology-samples`, permission: 'microbiology:read' },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/microbiology-samples`,
+    permission: 'microbiology:write',
+    body: () => ({ sample_date: '2030-01-01' }),
+  },
+  { method: 'get', path: (c) => `/api/v1/microbiology-samples/${(c as MatrixCtx).microbiologySampleId}`, permission: 'microbiology:read' },
+  {
+    method: 'put',
+    path: (c) => `/api/v1/microbiology-samples/${(c as MatrixCtx).microbiologySampleId}`,
+    permission: 'microbiology:write',
+    body: () => ({ notes: 'probe' }),
+  },
+  // 021 US14 (MVP v1.16 §16, FR-088-092, §20 v1.16 note): clinical data exchange — export (Owner/Admin, or a
+  // doctor restricted to export_anonymised), export_cohort (Owner/Admin only) and import (Owner/Admin only).
+  {
+    method: 'get',
+    path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/clinical-export`,
+    permission: ['clinical_data:export', 'clinical_data:export_anonymised'],
+    any: true,
+    allowed: (slug) => slug === 'owner' || slug === 'admin',
+  },
+  {
+    method: 'post',
+    path: () => '/api/v1/clinical-exports/cohort',
+    permission: 'clinical_data:export_cohort',
+    body: () => ({ kind: 'chart', from: '2030-01-01', to: '2030-01-02', format: 'json' }),
+  },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/clinical-imports`,
+    permission: 'clinical_data:import',
+    attach: () => ({ field: 'file', filename: 'bundle.json', content: Buffer.from('{}') }),
+  },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -153,7 +272,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -234,6 +353,16 @@ describe('spec §20 permission matrix', () => {
     });
     ctx.appointmentId = appointment.id;
 
+    // 021 US15 — one microbiology sample for the fixture patient.
+    ctx.microbiologySampleId = (
+      await prisma.microbiologySample.create({
+        data: { patient_id: patient.id, branch_id: ctx.branchId, sample_date: new Date('2030-01-01T00:00:00.000Z'), counts: {}, recorded_by: ctx.userId },
+      })
+    ).id;
+
+    // 021 US19 — one insurance company for the edit probe.
+    ctx.insuranceCompanyId = (await prisma.insuranceCompany.create({ data: { organization_id: ctx.organizationId, name: 'Matrix Insurer' } })).id;
+
     // 012-documents (T063) — one shared public document, uploaded by the seeded owner, for the
     // read/detail/download probes (read-permission cells don't depend on who uploaded it).
     const documentId = randomUUID();
@@ -312,9 +441,20 @@ describe('spec §20 permission matrix', () => {
   describe.each(SYSTEM_ROLE_SLUGS)('as %s', (slug) => {
     it.each(ordered.map((r) => [r.method.toUpperCase(), r.permission, r] as const))('%s needing %s', async (_m, permission, route) => {
       const required = Array.isArray(permission) ? permission : [permission];
-      const allowed = route.any ? required.some((p) => grants(slug).has(p)) : required.every((p) => grants(slug).has(p));
+      const allowed = route.allowed
+        ? route.allowed(slug)
+        : route.any
+          ? required.some((p) => grants(slug).has(p))
+          : required.every((p) => grants(slug).has(p));
       const req = request(app)[route.method](route.path(ctx)).set(bearer(tokens[slug]));
-      const res = route.body ? await req.send(route.body(ctx)) : await req;
+      const res = route.attach
+        ? await (() => {
+            const a = route.attach!(ctx);
+            return req.attach(a.field, a.content, a.filename);
+          })()
+        : route.body
+          ? await req.send(route.body(ctx))
+          : await req;
       if (allowed) {
         expect(res.status).not.toBe(403);
         expect(res.status).toBeLessThan(500);

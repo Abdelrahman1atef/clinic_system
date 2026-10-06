@@ -7,7 +7,10 @@ import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { ownerNonProvider } from '../mocks/api';
 import { localToday } from '../../utils/date';
+import { useLocation } from 'react-router-dom';
+import * as patientsApi from '../../api/patients';
 
+vi.mock('../../api/patients');
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
   return { ...actual, list: vi.fn() };
@@ -78,5 +81,44 @@ describe('<Encounters>', () => {
     await screen.findByText('ENC-00001');
     await user.click(screen.getByRole('button', { name: 'Today' }));
     await waitFor(() => expect(encountersApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'in_progress', from: undefined, to: undefined })));
+  });
+
+  // ---- 021 US1 (FR-024) -----------------------------------------------------------------------------
+  describe('patient filter', () => {
+    const Where = () => {
+      const location = useLocation();
+      return <p data-testid="location">{`${location.pathname}${location.search}`}</p>;
+    };
+
+    beforeEach(() => {
+      vi.mocked(patientsApi.get).mockReset().mockResolvedValue({ id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active' });
+    });
+
+    it('lists only the visits of the patient in ?patient_id=, all of them, with a removable chip', async () => {
+      const user = userEvent.setup();
+      renderPage(
+        <>
+          <Encounters />
+          <Where />
+        </>,
+        { route: '/encounters?patient_id=p1', path: '/encounters' }
+      );
+      await screen.findByText('ENC-00001');
+      // A provider's today / in-progress defaults do not hide the patient's earlier visits.
+      expect(encountersApi.list).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', status: undefined, from: undefined, to: undefined }));
+      const chip = await screen.findByRole('button', { name: 'Remove the patient filter: Sara Ali' });
+      expect(chip).toHaveTextContent('Patient: Sara Ali');
+      await user.click(chip);
+      await waitFor(() => expect(encountersApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ patient_id: undefined })));
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/encounters$/);
+      expect(screen.queryByRole('button', { name: /Remove the patient filter/ })).toBeNull();
+    });
+
+    it('shows no chip without the filter', async () => {
+      renderPage(<Encounters />, { route: '/encounters', path: '/encounters' });
+      await screen.findByText('ENC-00001');
+      expect(screen.queryByRole('button', { name: /Remove the patient filter/ })).toBeNull();
+      expect(patientsApi.get).not.toHaveBeenCalled();
+    });
   });
 });

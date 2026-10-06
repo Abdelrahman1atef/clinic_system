@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
 import { usePermissions } from '../hooks/usePermissions';
 import { Badge, Button, Input, cn } from '../components/ui';
+import { ImageAvatar } from '../components/ImageAvatar';
 
 const MIN_CHARS = 2;
 const DEBOUNCE_MS = 250;
@@ -124,16 +125,21 @@ export default function HeaderPatientSearch() {
                 <Button
                   variant="ghost"
                   tabIndex={-1}
-                  className={cn('w-full flex-col items-start gap-0 rounded-none px-ds-4 py-ds-2 text-start font-normal', index === active && 'bg-table-header text-text')}
+                  className={cn('w-full items-start gap-ds-3 rounded-none px-ds-4 py-ds-2 text-start font-normal', index === active && 'bg-table-header text-text')}
                   onMouseEnter={() => setActive(index)}
                   onClick={() => openPatient(p)}
                 >
-                  <span className="flex w-full items-center gap-ds-2">
-                    <span className="font-medium text-text">{displayName(p, i18n.language)}</span>
-                    {(p as patientsApi.Patient & { no_show_flag?: boolean }).no_show_flag && <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>}
-                  </span>
-                  <span className="text-sm text-text-secondary tabular-nums" dir="ltr">
-                    {p.patient_number} · {p.phone}
+                  <ImageAvatar size="sm" name={displayName(p, i18n.language)} src={p.photo_url} />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="flex w-full items-center gap-ds-2">
+                      <span className="font-medium text-text">{displayName(p, i18n.language)}</span>
+                      {typeof p.age === 'number' && <span className="text-sm text-text-secondary">{t('search.age_years', { age: p.age })}</span>}
+                      {p.no_show_flag && <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>}
+                    </span>
+                    <span className="flex flex-wrap gap-x-ds-2 text-sm text-text-secondary tabular-nums" dir="ltr">
+                      <span>{p.patient_number} · {p.phone}</span>
+                      {p.national_id && <span>{t('hub.header.national_id', { value: p.national_id })}</span>}
+                    </span>
                   </span>
                 </Button>
               </li>

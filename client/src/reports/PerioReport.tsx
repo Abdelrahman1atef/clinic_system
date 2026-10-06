@@ -1,0 +1,29 @@
+import { ReportDocument, ReportSection, ReportImage } from './ReportDocument';
+import { buildPerioReportSections, type PerioReportSource } from './builders';
+import { renderPdfBlob } from './pdf';
+import type { PermissionCheck } from './sections';
+
+export interface PerioReportProps {
+  source: PerioReportSource;
+  can: PermissionCheck;
+  rtl: boolean;
+  t: (key: string) => string;
+}
+
+/** FR-084 — the perio exam report: graph, readings, summary, confirmed staging and recall, optional
+ * comparison. Only sections `can` grants are included (FR-085). */
+export const PerioReport = ({ source, can, rtl, t }: PerioReportProps) => {
+  const sections = buildPerioReportSections(source, can);
+  return (
+    <ReportDocument title={t('reports.perio.title')} patient={source.patient} rtl={rtl}>
+      <ReportImage src={source.graphImage} />
+      <ReportSection title={t('reports.perio.readings')} lines={sections.readings} rtl={rtl} />
+      <ReportSection title={t('reports.perio.summary')} lines={sections.summary} rtl={rtl} />
+      <ReportSection title={t('reports.perio.staging')} lines={sections.staging} rtl={rtl} />
+      <ReportSection title={t('reports.perio.recall')} lines={sections.recall} rtl={rtl} />
+      {sections.comparison && <ReportSection title={t('reports.perio.comparison')} lines={sections.comparison} rtl={rtl} />}
+    </ReportDocument>
+  );
+};
+
+export const buildPerioReportBlob = (props: PerioReportProps) => renderPdfBlob(<PerioReport {...props} />);

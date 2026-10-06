@@ -8,13 +8,18 @@ import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
-import { Alert, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
+import { Alert, Badge, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
 import SurfacePicker from '../dental/SurfacePicker';
 import ToothNumberInput from '../dental/ToothNumberInput';
 import PickOnChartButton from '../dental/picker/PickOnChartButton';
 import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
-import { isValidToothNumber, surfacesFor } from '../dental/teeth';
+import { TEETH, isValidToothNumber, surfacesFor, toothLabel } from '../dental/teeth';
+import { conditionName } from '../dental/chartText';
+import { COVERED_TEETH_KINDS, PARAPULPAL_PIN_KINDS, kindOfferedOn, materialsFor, normaliseCoveredTeeth, type DentalMaterial } from '../dental/rules';
 import { DENTAL_PROCEDURE_KINDS, type InitialTooth } from '../dental/work';
+
+const isSpanning = (kind: string) => (COVERED_TEETH_KINDS as readonly string[]).includes(kind);
+const takesPin = (kind: string) => (PARAPULPAL_PIN_KINDS as readonly string[]).includes(kind);
 
 export interface ProcedureDialogProps {
   open: boolean;
@@ -41,8 +46,11 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
   const [saving, setSaving] = useState(false);
   // 013 B010-1: typed text that is not a tooth in the chart's notation — never saved as some other tooth.
   const [toothInvalid, setToothInvalid] = useState(false);
-  // 016 US3: *Pick on chart* swaps the body for the tooth picker; every form value stays in `draft`.
-  const [picking, setPicking] = useState(false);
+  // 016 US3: *Pick on chart* swaps the body for the tooth picker; every form value stays in `draft`. 021 US6: the
+  // covered teeth of a denture or bar are picked the same way, several at once.
+  const [picking, setPicking] = useState<false | 'tooth' | 'covered'>(false);
+  // 021 US6 (MVP v1.16 §10 rule 19): a save that went through with contradictions shows them before handing back.
+  const [savedWithWarnings, setSavedWithWarnings] = useState<{ saved: encountersApi.Procedure; again: boolean } | null>(null);
   // 013 B009-5: cancelling a procedure recorded by mistake is confirmed inside this dialog (modals do not stack).
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   // 014 P6 (S009-4): bumped after *Save and add another* so the form starts over while the dialog stays open.
@@ -52,7 +60,11 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
   const [draft, setDraft] = useState({
     service_id: '', name: '', description: '', tooth_number: '', tooth_surface: [] as string[], quantity: 1, unit_price: '', discount: '0', notes: '',
     kind: 'other' as dentalApi.DentalProcedureKind, material: '', shade: '', resolves_condition_ids: [] as string[],
+    // 021 US6 (MVP v1.16 §10 rule 15): the listed material, the pin of a filling, the teeth spanning work covers.
+    material_code: '' as DentalMaterial | '', parapulpal_pin: false, covered_teeth: [] as number[],
   });
+  // FR-038: free-text material recorded before 021 on another kind — shown as recorded and kept.
+  const legacyMaterial = procedure?.dental && procedure.dental.kind !== 'other' ? (procedure.dental.material ?? '') : '';
 
   // ---- treatment-plan link (011 US3, T040) -----------------------------------------------------
   const canLinkPlan = can('treatment_plans', 'write');
@@ -86,12 +98,14 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
 
   useEffect(() => {
     setPicking(false);
+    setSavedWithWarnings(null);
   }, [open]);
 
   useEffect(() => {
     form.reset();
     setToothInvalid(false);
     setConfirmingCancel(false);
+    setSavedWithWarnings(null);
     setDraft(
       procedure
         ? {
@@ -99,6 +113,8 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
             tooth_number: procedure.tooth_number != null ? String(procedure.tooth_number) : '', tooth_surface: procedure.tooth_surface ?? [],
             quantity: procedure.quantity, unit_price: procedure.unit_price, discount: procedure.discount, notes: procedure.notes ?? '',
             kind: procedure.dental?.kind ?? 'other', material: procedure.dental?.material ?? '', shade: procedure.dental?.shade ?? '', resolves_condition_ids: [],
+            material_code: procedure.dental?.material_code ?? '', parapulpal_pin: procedure.dental?.parapulpal_pin ?? false,
+            covered_teeth: procedure.dental?.covered_teeth ?? [],
           }
         : {
             service_id: initialPlannedItem?.service_id ?? '', name: initialPlannedItem?.name ?? '', description: '',
@@ -107,6 +123,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
             discount: initialPlannedItem?.discount ?? '0', notes: '',
             kind: initialPlannedItem?.dental_kind ?? initialTooth?.kind ?? 'other', material: '', shade: '',
             resolves_condition_ids: initialTooth?.resolves_condition_ids ?? [],
+            material_code: '', parapulpal_pin: false, covered_teeth: [],
           }
     );
     setPlannedProcedureId(procedure?.planned_procedure_id ?? (initialPlannedItem?.id ?? ''));
@@ -129,28 +146,45 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     return opts;
   }, [linkablePlans, allPlans, initialPlannedProcedureId, procedure, t]);
 
+  /** 021 US6: a new kind keeps only the material, pin and covered teeth it takes; free text stays for `other` (and a
+   * legacy text is kept as recorded). */
+  const withKind = (d: typeof draft, kind: dentalApi.DentalProcedureKind): typeof draft => ({
+    ...d,
+    kind,
+    material_code: d.material_code && (materialsFor(kind) as readonly string[]).includes(d.material_code) ? d.material_code : '',
+    parapulpal_pin: takesPin(kind) ? d.parapulpal_pin : false,
+    material: kind === 'other' ? d.material : legacyMaterial,
+    covered_teeth: isSpanning(kind) ? d.covered_teeth : [],
+  });
+
   const pickPlannedItem = (id: string) => {
     setPlannedProcedureId(id);
     if (!id) return;
     const item = linkablePlans.flatMap((p) => p.open_items).find((i) => i.id === id);
     if (!item) return;
-    setDraft((d) => ({
-      ...d,
-      service_id: item.service_id ?? '',
-      name: item.name,
-      unit_price: item.estimated_price,
-      discount: item.discount,
-      quantity: 1,
-      tooth_number: item.tooth_number != null ? String(item.tooth_number) : '',
-      tooth_surface: item.tooth_surfaces,
-      kind: item.dental_kind ?? 'other',
-    }));
+    setDraft((d) =>
+      withKind(
+        {
+          ...d,
+          service_id: item.service_id ?? '',
+          name: item.name,
+          unit_price: item.estimated_price,
+          discount: item.discount,
+          quantity: 1,
+          tooth_number: item.tooth_number != null ? String(item.tooth_number) : '',
+          tooth_surface: item.tooth_surfaces,
+        },
+        item.dental_kind ?? 'other',
+      ),
+    );
   };
 
   const canResolveConditions = open && can('dental_chart', 'write') && draft.tooth_number !== '';
+  // 021 US6 (FR-039): the tooth's state decides which kinds are offered — read whenever the chart may be read.
+  const canReadChart = open && (can('dental_chart', 'read') || can('dental_chart', 'write')) && draft.tooth_number !== '';
 
   useEffect(() => {
-    if (!canResolveConditions) {
+    if (!canReadChart) {
       setTeeth([]);
       return;
     }
@@ -160,10 +194,16 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
       .then(setTeeth)
       .catch(() => setTeeth([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canResolveConditions, patientId]);
+  }, [canReadChart, patientId]);
 
   const selectedTooth = teeth.find((tooth) => String(tooth.tooth_number) === draft.tooth_number);
   const resolvableConditions = selectedTooth?.conditions.filter((c) => c.status !== 'treated') ?? [];
+  const toothState = selectedTooth
+    ? { status: selectedTooth.status, open_conditions: selectedTooth.conditions.filter((c) => c.status !== 'treated').map((c) => c.condition) }
+    : null;
+  // MVP v1.16 §10 rule 15: only the kinds the tooth takes now (the current kind stays, so an older entry edits as before).
+  const kindOptions = DENTAL_PROCEDURE_KINDS.filter((kind) => kind === draft.kind || !toothState || kindOfferedOn(kind, toothState));
+  const materials = materialsFor(draft.kind);
 
   const toggleResolveCondition = (id: string) =>
     setDraft((d) => ({ ...d, resolves_condition_ids: d.resolves_condition_ids.includes(id) ? d.resolves_condition_ids.filter((x) => x !== id) : [...d.resolves_condition_ids, id] }));
@@ -176,17 +216,25 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
 
   const pickService = (id: string) => {
     const service = services.find((s) => s.id === id);
-    setDraft((d) => ({
-      ...d,
-      service_id: id,
-      name: service ? service.name : d.name,
-      unit_price: service ? service.price : d.unit_price,
-      kind: service ? (service.dental_kind ?? 'other') : d.kind,
-    }));
+    setDraft((d) =>
+      withKind({ ...d, service_id: id, name: service ? service.name : d.name, unit_price: service ? service.price : d.unit_price }, service ? (service.dental_kind ?? 'other') : d.kind),
+    );
   };
 
   const toothNumber = Number(draft.tooth_number);
   const validTooth = draft.tooth_number !== '' && isValidToothNumber(toothNumber);
+  // 021 US6 (rule 15): spanning work covers the procedure's tooth and the teeth picked for it, in one arch.
+  const spanning = isSpanning(draft.kind);
+  const coveredTeeth = spanning && validTooth ? normaliseCoveredTeeth([toothNumber, ...draft.covered_teeth]) : [];
+  const labelOf = (n: number) => (TEETH.get(n) ? toothLabel(TEETH.get(n)!, labelMode) : String(n));
+
+  /** The picked covered teeth; when they leave out the procedure's tooth, the procedure moves to the lowest of them. */
+  const pickCovered = (picked: number[]) => {
+    const list = normaliseCoveredTeeth(picked);
+    if (list.length > 0 && validTooth && !list.includes(toothNumber)) changeTooth(String(list[0]));
+    setDraft((d) => ({ ...d, covered_teeth: list }));
+    setPicking(false);
+  };
 
   // Surfaces belong to a tooth: keep only those that exist on the new tooth (the API refuses others).
   const changeTooth = (value: string) => {
@@ -229,7 +277,11 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
           ? {
               dental: {
                 kind: draft.kind,
+                // Free text: kind `other`, or the text an older entry was recorded with (kept as it is).
                 material: draft.material || undefined,
+                ...(materials.length > 0 ? { material_code: draft.material_code || null } : {}),
+                ...(takesPin(draft.kind) ? { parapulpal_pin: draft.parapulpal_pin } : {}),
+                ...(spanning ? { covered_teeth: coveredTeeth } : {}),
                 shade: draft.shade || undefined,
                 resolves_condition_ids: draft.resolves_condition_ids.length ? draft.resolves_condition_ids : undefined,
               },
@@ -237,6 +289,10 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
           : {}),
       };
       const saved = procedure ? await encountersApi.updateProcedure(procedure.id, input) : await encountersApi.addProcedure(encounterId, input);
+      if (saved.warnings && saved.warnings.length > 0) {
+        setSavedWithWarnings({ saved, again });
+        return;
+      }
       onSaved(saved, { again });
       if (again) setResetKey((k) => k + 1);
     } catch (err) {
@@ -244,6 +300,15 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     } finally {
       setSaving(false);
     }
+  };
+
+  /** Hands a save that came back with warnings to the caller once they have been read. */
+  const finishWarnedSave = () => {
+    if (!savedWithWarnings) return;
+    const { saved, again } = savedWithWarnings;
+    setSavedWithWarnings(null);
+    onSaved(saved, { again });
+    if (again) setResetKey((k) => k + 1);
   };
 
   const cancelProcedure = async () => {
@@ -266,11 +331,13 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={savedWithWarnings ? finishWarnedSave : onClose}
       title={procedure ? t('common.edit') : t('encounter.add_procedure')}
       size="lg"
       footer={
-        picking ? undefined : confirmingCancel ? (
+        picking ? undefined : savedWithWarnings ? (
+          <Button onClick={finishWarnedSave}>{t('common.close')}</Button>
+        ) : confirmingCancel ? (
           <>
             <Button variant="secondary" onClick={() => setConfirmingCancel(false)}>{t('encounter.procedure.keep')}</Button>
             <Button variant="danger" isLoading={saving} onClick={cancelProcedure}>{t('encounter.procedure.cancel_action')}</Button>
@@ -291,7 +358,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
         )
       }
     >
-      {picking && (
+      {picking === 'tooth' && (
         <ToothPickerPanel
           mode="single"
           value={validTooth ? [toothNumber] : []}
@@ -306,7 +373,23 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
           onCancel={() => setPicking(false)}
         />
       )}
-      <form hidden={picking} id="procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
+      {picking === 'covered' && (
+        <ToothPickerPanel
+          mode="multiple"
+          value={coveredTeeth}
+          teeth={teeth.length > 0 ? teeth : undefined}
+          patientId={patientId}
+          patientDateOfBirth={patientDateOfBirth}
+          onConfirm={pickCovered}
+          onCancel={() => setPicking(false)}
+        />
+      )}
+      <form hidden={picking !== false} id="procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
+        {savedWithWarnings && (
+          <div data-testid="procedure-warnings">
+            <Alert variant="warning">{(savedWithWarnings.saved.warnings ?? []).map((key) => t(key)).join(' ')}</Alert>
+          </div>
+        )}
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
         {confirmingCancel && <Alert variant="warning">{t('encounter.procedure.cancel_confirm')}</Alert>}
         {canLinkPlan && (
@@ -343,7 +426,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
                 }}
               />
             </div>
-            <PickOnChartButton onClick={() => setPicking(true)} />
+            <PickOnChartButton onClick={() => setPicking('tooth')} />
           </div>
         </div>
         {validTooth && (
@@ -363,8 +446,8 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
               label={t('dental.procedure_fields.kind')}
               value={draft.kind}
               error={form.fieldErrors['dental.kind']}
-              onChange={(e) => setDraft({ ...draft, kind: e.target.value as dentalApi.DentalProcedureKind })}
-              options={DENTAL_PROCEDURE_KINDS.map((kind) => ({ value: kind, label: t(`dental.procedure_kind.${kind}`) }))}
+              onChange={(e) => setDraft((d) => withKind(d, e.target.value as dentalApi.DentalProcedureKind))}
+              options={kindOptions.map((kind) => ({ value: kind, label: t(`dental.procedure_kind.${kind}`) }))}
             />
             {(draft.kind === 'extraction' || draft.kind === 'implant') && (
               <p className="mt-ds-1 text-sm text-text-secondary" data-testid="procedure-kind-hint">
@@ -373,10 +456,57 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
             )}
           </div>
         )}
+        {/* 021 US6: a denture or bar records every tooth it covers, chosen on the chart. */}
+        {validTooth && spanning && (
+          <div data-testid="covered-teeth">
+            <p className="mb-ds-1 text-sm font-medium text-text">{t('dental.kind.covered_teeth')}</p>
+            <div className="flex flex-wrap items-center gap-ds-2">
+              {coveredTeeth.map((n) => (
+                <Badge key={n} variant="info">
+                  {labelOf(n)}
+                </Badge>
+              ))}
+              <Button size="sm" variant="secondary" onClick={() => setPicking('covered')}>
+                {t('dental.kind.covered_pick')}
+              </Button>
+            </div>
+            <p className="mt-ds-1 text-sm text-text-secondary">{t('dental.kind.covered_hint')}</p>
+            {form.fieldErrors['dental.covered_teeth'] && <p className="mt-ds-1 text-sm text-danger">{form.fieldErrors['dental.covered_teeth']}</p>}
+          </div>
+        )}
         {draft.tooth_number !== '' && (
           <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
-            <Input name="material" label={t('dental.procedure_fields.material')} value={draft.material} onChange={(e) => setDraft({ ...draft, material: e.target.value })} />
+            {/* MVP v1.16 *Dental Materials*: the list the kind takes; free text for `other` only. */}
+            {materials.length > 0 && (
+              <Select
+                name="material_code"
+                label={t('dental.procedure_fields.material')}
+                value={draft.material_code}
+                error={form.fieldErrors['dental.material_code']}
+                onChange={(e) => setDraft({ ...draft, material_code: e.target.value as DentalMaterial | '' })}
+                options={[{ value: '', label: t('dental.material.none') }, ...materials.map((m) => ({ value: m, label: t(`dental.material.${m}`) }))]}
+              />
+            )}
+            {draft.kind === 'other' && (
+              <Input name="material" label={t('dental.procedure_fields.material')} value={draft.material} onChange={(e) => setDraft({ ...draft, material: e.target.value })} />
+            )}
+            {draft.kind !== 'other' && legacyMaterial && (
+              <p className="text-sm text-text-secondary" data-testid="legacy-material">
+                {t('dental.material.legacy', { text: legacyMaterial })}
+              </p>
+            )}
             <Input name="shade" dir="ltr" label={t('dental.procedure_fields.shade')} value={draft.shade} onChange={(e) => setDraft({ ...draft, shade: e.target.value })} />
+            {takesPin(draft.kind) && (
+              <div className="md:col-span-2">
+                <Checkbox
+                  name="parapulpal_pin"
+                  label={t('dental.kind.parapulpal_pin')}
+                  checked={draft.parapulpal_pin}
+                  onChange={(e) => setDraft({ ...draft, parapulpal_pin: e.target.checked })}
+                />
+                {form.fieldErrors['dental.parapulpal_pin'] && <p className="mt-ds-1 text-sm text-danger">{form.fieldErrors['dental.parapulpal_pin']}</p>}
+              </div>
+            )}
           </div>
         )}
         {canResolveConditions && resolvableConditions.length > 0 && (
@@ -386,7 +516,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
               {resolvableConditions.map((c) => (
                 <Checkbox
                   key={c.id}
-                  label={`${t(`dental.condition_type.${c.condition}`)} (${t(`dental.condition_status.${c.status}`)})`}
+                  label={`${conditionName(c, t)} (${t(`dental.condition_status.${c.status}`)})`}
                   checked={draft.resolves_condition_ids.includes(c.id)}
                   onChange={() => toggleResolveCondition(c.id)}
                 />

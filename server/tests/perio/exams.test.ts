@@ -126,7 +126,10 @@ describe('perio exams: start, list, detail, header', () => {
       const res = await request(app).get(`/api/v1/perio-exams/${id}`).set(bearer(ctx.assistantToken));
       expect(res.status).toBe(200);
       const tooth = res.body.data.teeth.find((t: { tooth_number: number }) => t.tooth_number === 3);
-      expect(tooth.sites.mb).toEqual({ probing_depth: 4, gingival_margin: 1, bleeding: false, suppuration: false, attachment_level: 5 });
+      expect(tooth.sites.mb).toEqual({
+        probing_depth: 4, gingival_margin: 1, bleeding: false, suppuration: false, attachment_level: 5,
+        plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: 1,
+      });
       expect(tooth.sites.b.attachment_level).toBeNull();
       expect(res.body.data.summary).toMatchObject({ measured_sites: 2, mean_pd: 3.5, live: true });
     });

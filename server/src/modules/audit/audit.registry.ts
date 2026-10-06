@@ -11,7 +11,8 @@ export interface AuditedResource {
   model:
     | 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday' | 'appointment'
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
-    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam';
+    | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
+    | 'microbiologySample';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -47,7 +48,11 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     include: { role_permissions: { select: { scope: true, permission: { select: { resource: true, action: true } } } } },
     sensitiveRead: false,
   },
-  { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true, unaudited: ['search'] },
+  // 021 US19: PUT /:id/coverage is recorded by the coverage service — a `patient_coverage` create for the new row and
+  // an update of the one it replaced — not as an update of the patient.
+  // 021 US14 (clinical_exchange): clinical-export is a read recorded by the export service itself; clinical-imports
+  // (preview) is recorded by the import service as a `clinical_import` create.
+  { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true, unaudited: ['search'], selfAudited: ['coverage', 'clinical-export', 'clinical-imports'] },
   { route: 'rooms', entityType: 'room', model: 'room', sensitiveRead: false },
   { route: 'working-hours', entityType: 'working_hours', model: 'workingHours', sensitiveRead: false },
   { route: 'holidays', entityType: 'holiday', model: 'holiday', sensitiveRead: false },
@@ -88,11 +93,22 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   },
   // 019: start = create (nested under /patients/:id), complete / reopen = update with a before-snapshot (the old summary
   // stays in the trail), DELETE = soft delete; the 5-segment tooth PUT is recorded by the service.
-  { route: 'perio-exams', entityType: 'perio_exam', model: 'perioExam', sensitiveRead: true, softDelete: true },
+  // 021 US10 (R21): POST/DELETE /:id/copy touch nested readings only (an empty top-level diff), so the service
+  // records its own audit entry, same as the tooth PUT.
+  { route: 'perio-exams', entityType: 'perio_exam', model: 'perioExam', sensitiveRead: true, softDelete: true, selfAudited: ['copy', 'assessment'] },
+  // 021 US15 (FR-096): microbiology samples, nested under /patients/:id for create/list, standalone for read/update/
+  // delete; DELETE soft-deletes (service sets deleted_at).
+  { route: 'microbiology-samples', entityType: 'microbiology_sample', model: 'microbiologySample', sensitiveRead: true, softDelete: true },
   // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
   { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
+  // 021 US19 (FR-099): add = create, edit / (de)activate = update with a before-snapshot; never deleted.
+  { route: 'insurance-companies', entityType: 'insurance_company', model: 'insuranceCompany', sensitiveRead: false },
 ];
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);
 
-export const ENTITY_TYPES = [...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake'])];
+// 021 US8: `finding_suggestion_dismissal` is recorded by the encounter service (POST /encounters/:id/finding-suggestions/dismiss
+// lies deeper than the middleware's resource paths).
+export const ENTITY_TYPES = [
+  ...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort']),
+];

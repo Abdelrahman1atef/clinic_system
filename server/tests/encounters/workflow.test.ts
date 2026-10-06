@@ -92,7 +92,7 @@ describe('encounters: workflow', () => {
     expect(done.body.data.warnings).toEqual(['appointment_not_updated']);
   });
 
-  it('cancels an open encounter with a reason, leaving the appointment in_progress', async () => {
+  it('cancels an open encounter with a reason, sending the appointment back to checked_in (MVP v1.16 §8 rule 15)', async () => {
     const appt = await checkedIn('10:30');
     const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id });
     const id = created.body.data.id;
@@ -106,9 +106,9 @@ describe('encounters: workflow', () => {
     expect(cancelled.body.data.status).toBe('cancelled');
 
     const apptAfter = await request(app).get(`/api/v1/appointments/${appt.id}`).set(bearer(token));
-    expect(apptAfter.body.data.status).toBe('in_progress');
+    expect(apptAfter.body.data.status).toBe('checked_in');
 
-    // A fresh encounter can be opened from the still in_progress appointment.
+    // A fresh encounter can be opened from the checked-in appointment.
     const again = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id });
     expect(again.status).toBe(201);
   });

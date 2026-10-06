@@ -4,10 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import EditPatient from '../../pages/EditPatient';
 import * as patientsApi from '../../api/patients';
+import * as coverageApi from '../../api/coverage';
+import * as insuranceCompaniesApi from '../../api/insurance-companies';
 import { renderPage } from '../render';
 import { makeApiError } from '../mocks/api';
 
 vi.mock('../../api/patients');
+vi.mock('../../api/coverage');
+vi.mock('../../api/insurance-companies');
 
 const stored: patientsApi.Patient = {
   id: 'p1',
@@ -77,5 +81,15 @@ describe('<EditPatient> (013 B008-2)', () => {
     vi.mocked(patientsApi.get).mockRejectedValue(makeApiError(404, 'Patient not found'));
     renderEdit();
     expect(await screen.findByText('Patient not found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'File type and insurance' })).toBeNull();
+  });
+
+  it('opens the file type and insurance from the page (021 US19 — an entry point of the coverage dialog)', async () => {
+    vi.mocked(coverageApi.history).mockReset().mockResolvedValue([]);
+    vi.mocked(insuranceCompaniesApi.list).mockReset().mockResolvedValue([]);
+    renderEdit();
+    await userEvent.click(await screen.findByRole('button', { name: 'File type and insurance' }));
+    expect(await screen.findByRole('dialog', { name: 'File type and insurance' })).toBeInTheDocument();
+    await waitFor(() => expect(coverageApi.history).toHaveBeenCalledWith('p1'));
   });
 });

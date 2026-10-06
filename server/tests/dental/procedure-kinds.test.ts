@@ -103,7 +103,10 @@ describe('dental: procedure kinds', () => {
     await updateProcedure(cleared.body.data.id, { tooth_number: null });
 
     const tooth30 = (await teeth()).find((t) => t.tooth_number === 30)!;
-    expect(tooth30.procedures).toEqual([{ id: (await rowOf(kept.body.data.id)).id, kind: 'filling', surfaces: ['O'] }]);
+    // 021 US6: each entry also carries its material (free text and code), the pin and the teeth spanning work covers.
+    expect(tooth30.procedures).toEqual([
+      { id: (await rowOf(kept.body.data.id)).id, kind: 'filling', surfaces: ['O'], material: null, material_code: null, parapulpal_pin: false, covered_teeth: [] },
+    ]);
     expect(tooth30.procedure_count).toBe(tooth30.procedures.length);
     for (const tooth of await teeth()) expect(tooth.procedure_count).toBe(tooth.procedures.length);
   });

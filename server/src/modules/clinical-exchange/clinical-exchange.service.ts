@@ -1,0 +1,445 @@
+import { randomUUID } from 'crypto';
+import type { AuthUser } from '../../middleware/auth.middleware';
+import * as permissionService from '../permission/permission.service';
+import * as auditService from '../audit/audit.service';
+import * as repo from './clinical-exchange.repository';
+import { notFound, forbidden, conflict, AppError } from '../../shared/errors';
+import { REPORT_KIND_PERMISSION, type ReportKind, type ReportFormat, type ExportFormat, type ExportPart, type CohortKind, type CohortFormat } from './clinical-exchange.constants';
+import { anonymise } from './anonymise';
+import { toFhirBundle } from './fhir';
+import { toCsv } from './csv';
+import * as dentalService from '../dental/dental.service';
+import * as dentalRepo from '../dental/dental.repository';
+import { TEETH } from '../../shared/teeth';
+
+export interface ReportEventInput {
+  kind: ReportKind;
+  patient_id: string;
+  subject_id?: string | null;
+  format: ReportFormat;
+}
+
+/**
+ * contracts/endpoints.md `POST /report-events` — any signed-in user who may read the subject.
+ * Checks the read grant the kind needs (dental_chart/perio_chart/encounters:read), confirms the
+ * patient is in the caller's organisation, then records the audit `print` entry (no persisted row:
+ * printing/saving a report creates no entity of its own).
+ */
+export const recordReportEvent = async (user: AuthUser, input: ReportEventInput) => {
+  const required = REPORT_KIND_PERMISSION[input.kind];
+  const permissions = await permissionService.effectivePermissions(user.id);
+  if (!permissions) throw forbidden('errors.account_inactive');
+  const grant = permissions.find((p) => p.resource === required.resource && p.action === required.action);
+  if (!grant) throw forbidden('errors.forbidden');
+
+  const patient = await repo.findPatient(input.patient_id, user.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+
+  const entityId = input.subject_id ?? input.patient_id;
+  await auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: user.id,
+    action: 'print',
+    entity_type: 'report_event',
+    entity_id: entityId,
+    description: `print ${input.kind} report (${input.format}) for patient ${input.patient_id}`,
+  });
+};
+
+// ---- US14 export ------------------------------------------------------------------------------
+
+export interface ExportQuery {
+  format: ExportFormat;
+  parts: ExportPart[];
+  anonymise: boolean;
+}
+
+const toIso = (d: Date | string | null | undefined) => (d == null ? null : d instanceof Date ? d.toISOString() : d);
+
+/** Resolves whether this caller may run the export, and whether it must stay anonymised regardless
+ * of what was asked (research R29): Owner/Admin hold `clinical_data:export` (may ask for identified
+ * data); a doctor only holds `clinical_data:export_anonymised` scoped `own` (always anonymised, and
+ * only for their own patients). */
+const resolveExportAccess = async (user: AuthUser, patientId: string, wantsIdentified: boolean) => {
+  const permissions = await permissionService.effectivePermissions(user.id);
+  if (!permissions) throw forbidden('errors.account_inactive');
+  const fullGrant = permissions.find((p) => p.resource === 'clinical_data' && p.action === 'export');
+  const anonGrant = permissions.find((p) => p.resource === 'clinical_data' && p.action === 'export_anonymised');
+  if (!fullGrant && !anonGrant) throw forbidden('errors.forbidden');
+
+  if (wantsIdentified) {
+    if (!fullGrant) throw forbidden('errors.forbidden');
+    return { mustAnonymise: false };
+  }
+
+  if (fullGrant) return { mustAnonymise: false }; // owner/admin may ask for anonymise=true too, handled by the caller
+  // Only the anonymised grant: must be own-scoped.
+  if (anonGrant!.scope === 'own') {
+    const own = await repo.hasEncounterAsProvider(patientId, user.id);
+    if (!own) throw forbidden('errors.forbidden');
+  }
+  return { mustAnonymise: true };
+};
+
+const rowsFromConditions = (conditions: Awaited<ReturnType<typeof repo.findConditionsForPatient>>) =>
+  conditions.map((c) => ({
+    tooth: c.tooth_record.tooth_number,
+    condition: c.condition,
+    severity: c.severity,
+    surfaces: c.surfaces,
+    status: c.status,
+    diagnosed_at: toIso(c.diagnosed_at),
+  }));
+
+const rowsFromProcedures = (procedures: Awaited<ReturnType<typeof repo.findProceduresForPatient>>) =>
+  procedures.map((p) => ({
+    tooth: p.tooth_record.tooth_number,
+    kind: p.kind,
+    surfaces: p.surfaces,
+    performed_at: toIso(p.performed_at),
+  }));
+
+export const exportPatient = async (user: AuthUser, patientId: string, query: ExportQuery) => {
+  const wantsIdentified = query.anonymise === false;
+  const { mustAnonymise } = await resolveExportAccess(user, patientId, wantsIdentified);
+  const shouldAnonymise = mustAnonymise || query.anonymise !== false;
+
+  const patient = await repo.findPatientFull(patientId, user.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+
+  const conditions = query.parts.includes('chart') ? await repo.findConditionsForPatient(patientId) : [];
+  const procedures = query.parts.includes('chart') ? await repo.findProceduresForPatient(patientId) : [];
+  const perioExams = query.parts.includes('perio') ? await repo.findPerioExamsForPatient(patientId) : [];
+
+  let payload: unknown;
+  if (query.format === 'fhir') {
+    payload = toFhirBundle({
+      patient,
+      conditions: conditions.map((c) => ({
+        id: c.id,
+        tooth_number: c.tooth_record.tooth_number,
+        condition: c.condition,
+        severity: c.severity,
+        surfaces: c.surfaces,
+        diagnosed_at: toIso(c.diagnosed_at),
+        status: c.status,
+      })),
+      procedures: procedures.map((p) => ({
+        id: p.id,
+        tooth_number: p.tooth_record.tooth_number,
+        kind: p.kind,
+        surfaces: p.surfaces,
+        performed_at: toIso(p.performed_at),
+      })),
+      perioExams: perioExams.map((e) => ({
+        id: e.id,
+        exam_date: toIso(e.exam_date) as string,
+        teeth: e.teeth.map((t) => ({
+          tooth_number: t.tooth_number,
+          mobility: t.mobility,
+          sites: Object.fromEntries(
+            t.sites.map((s) => [s.site, { probing_depth: s.probing_depth, recession: s.gingival_margin, bleeding: s.bleeding }])
+          ),
+        })),
+      })),
+      anonymise: shouldAnonymise,
+    });
+  } else {
+    const rows = [...rowsFromConditions(conditions), ...rowsFromProcedures(procedures)];
+    payload = shouldAnonymise ? rows : rows; // rows carry no direct identifier either way
+    if (query.format === 'csv') payload = toCsv(rows);
+  }
+
+  await auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: user.id,
+    action: 'export',
+    entity_type: 'patient',
+    entity_id: patientId,
+    description: `export patient ${patientId} (${query.format})`,
+    changes: { format: query.format, parts: query.parts, anonymised: shouldAnonymise } as never,
+  });
+
+  return { format: query.format, payload };
+};
+
+export const exportPerioQr = async (user: AuthUser, perioExamId: string) => {
+  const permissions = await permissionService.effectivePermissions(user.id);
+  if (!permissions) throw forbidden('errors.account_inactive');
+  const hasGrant = permissions.some((p) => p.resource === 'clinical_data' && (p.action === 'export' || p.action === 'export_anonymised'));
+  if (!hasGrant) throw forbidden('errors.forbidden');
+
+  const exam = await repo.findPerioExamById(perioExamId, user.organization_id);
+  if (!exam) throw notFound('errors.perio_exam_not_found');
+
+  // Always anonymised (FR-090): digits-only payload derived from the readings, carrying no identifier.
+  const digits: number[] = [];
+  for (const tooth of exam.teeth) {
+    digits.push(tooth.tooth_number % 100, tooth.mobility ?? 0);
+    for (const site of tooth.sites) {
+      digits.push(site.probing_depth ?? 0, site.gingival_margin ?? 0, site.bleeding ? 1 : 0);
+    }
+  }
+  const payload = digits.map((d) => String(Math.abs(Math.trunc(d))).padStart(2, '0')).join('') || '00';
+
+  await auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: user.id,
+    action: 'export',
+    entity_type: 'perio_exam',
+    entity_id: perioExamId,
+    description: `export perio exam ${perioExamId} (qr)`,
+    changes: { format: 'qr', parts: ['perio'], anonymised: true } as never,
+  });
+
+  return { payload };
+};
+
+export interface CohortExportInput {
+  kind: CohortKind;
+  from: string;
+  to: string;
+  format: CohortFormat;
+}
+
+export const exportCohort = async (user: AuthUser, input: CohortExportInput) => {
+  const patients = await repo.findPatientsForCohort(user.organization_id, new Date(input.from), new Date(input.to));
+  const rows = patients.map((p) => {
+    const anon = anonymise(p as unknown as Record<string, unknown>);
+    return { patient_token: anon.patient_token, birth_year: anon.birth_year, gender: anon.gender };
+  });
+
+  await auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: user.id,
+    action: 'export',
+    entity_type: 'cohort',
+    entity_id: user.branch_id,
+    description: `export cohort ${input.kind} (${input.format})`,
+    changes: { kind: input.kind, format: input.format, anonymised: true, patient_count: rows.length } as never,
+  });
+
+  const payload = input.format === 'csv' ? toCsv(rows) : rows;
+  return { format: input.format, payload };
+};
+
+// ---- US14 import -------------------------------------------------------------------------------
+
+export type ImportItemKind = 'condition' | 'procedure';
+
+export interface ImportItem {
+  id: string;
+  kind: ImportItemKind;
+  summary: string;
+  mappable: boolean;
+  reason?: string;
+  resource?: Record<string, unknown>;
+  toothNumber?: number;
+  conditionType?: string;
+  accepted?: boolean;
+  result_id?: string | null;
+}
+
+const ICD_TO_CONDITION: Record<string, string> = {
+  'K02.9': 'caries',
+  'K02': 'caries',
+  'K03.6': 'calculus',
+  'K05.0': 'periodontitis',
+};
+
+const isoToothNumber = (resource: Record<string, unknown>): number | undefined => {
+  // Condition.bodySite is 0..* per FHIR R4; Procedure/Observation senders may still emit a single
+  // CodeableConcept. Accept both shapes.
+  const bodySiteValue = resource.bodySite as
+    | { coding?: Array<{ system: string; code: string }> }
+    | Array<{ coding?: Array<{ system: string; code: string }> }>
+    | undefined;
+  const bodySite = Array.isArray(bodySiteValue) ? bodySiteValue[0] : bodySiteValue;
+  const coding = bodySite?.coding ?? [];
+  const iso = coding.find((c) => c.system === 'urn:iso:std:iso:3950')?.code;
+  if (!iso) return undefined;
+  const n = Number(iso);
+  for (const info of TEETH.values()) {
+    if (info.fdi === n && info.dentition === 'permanent') return info.number;
+    if (info.dentition === 'deciduous' && info.number === n) return info.number;
+  }
+  return undefined;
+};
+
+const mapConditionResource = (resource: Record<string, unknown>): ImportItem => {
+  const id = (resource.id as string) ?? randomUUID();
+  const code = resource.code as { coding?: Array<{ system: string; code: string }> } | undefined;
+  const icd = code?.coding?.find((c) => c.system === 'http://hl7.org/fhir/sid/icd-10-cm')?.code;
+  const toothNumber = isoToothNumber(resource);
+  const conditionType = icd ? ICD_TO_CONDITION[icd] : undefined;
+
+  if (!conditionType || toothNumber == null) {
+    return {
+      id,
+      kind: 'condition',
+      summary: `Condition ${icd ?? 'unknown code'} on tooth ${toothNumber ?? '?'}`,
+      mappable: false,
+      reason: !conditionType ? 'Unrecognised code system' : 'Unrecognised tooth coding',
+      resource,
+    };
+  }
+
+  return {
+    id,
+    kind: 'condition',
+    summary: `${conditionType} on tooth ${toothNumber}`,
+    mappable: true,
+    resource,
+    toothNumber,
+    conditionType,
+  };
+};
+
+const patientMatches = (resource: Record<string, unknown> | undefined, target: { first_name: string; last_name: string }) => {
+  if (!resource) return true;
+  const name = (resource.name as Array<{ family?: string; given?: string[] }> | undefined)?.[0];
+  if (!name) return true;
+  const family = (name.family ?? '').trim().toLowerCase();
+  const given = (name.given?.[0] ?? '').trim().toLowerCase();
+  if (!family && !given) return true;
+  return family === target.last_name.trim().toLowerCase() && given === target.first_name.trim().toLowerCase();
+};
+
+export const previewImport = async (user: AuthUser, patientId: string, file: { buffer: Buffer; originalname: string }) => {
+  const patient = await repo.findPatient(patientId, user.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+
+  let bundle: Record<string, unknown>;
+  try {
+    bundle = JSON.parse(file.buffer.toString('utf8'));
+  } catch {
+    throw new AppError(422, 'exchange.invalid_fhir', { code: 'exchange.invalid_fhir' });
+  }
+  if (bundle.resourceType !== 'Bundle' || bundle.type !== 'collection' || !Array.isArray(bundle.entry)) {
+    throw new AppError(422, 'exchange.invalid_fhir', { code: 'exchange.invalid_fhir' });
+  }
+
+  const entries = bundle.entry as Array<{ resource?: Record<string, unknown> }>;
+  const patientResource = entries.find((e) => e.resource?.resourceType === 'Patient')?.resource;
+  const fullPatient = await repo.findPatientFull(patientId, user.organization_id);
+  const patientMismatch = fullPatient ? !patientMatches(patientResource, fullPatient) : false;
+
+  const items: ImportItem[] = [];
+  for (const entry of entries) {
+    const resource = entry.resource;
+    if (!resource) continue;
+    if (resource.resourceType === 'Condition') items.push(mapConditionResource(resource));
+    if (resource.resourceType === 'Procedure') {
+      const toothNumber = isoToothNumber(resource);
+      items.push({
+        id: (resource.id as string) ?? randomUUID(),
+        kind: 'procedure',
+        summary: `Procedure on tooth ${toothNumber ?? '?'}`,
+        mappable: false,
+        reason: 'Unsupported procedure mapping',
+        resource,
+      });
+    }
+  }
+
+  const row = await repo.createImport({
+    patient_id: patientId,
+    branch_id: user.branch_id,
+    imported_by: user.id,
+    file_name: file.originalname,
+    format: 'fhir_r4',
+    status: 'previewed',
+    items: items as unknown as object,
+    patient_mismatch: patientMismatch,
+  });
+
+  await auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: user.id,
+    action: 'create',
+    entity_type: 'clinical_import',
+    entity_id: row.id,
+    description: `preview clinical import for patient ${patientId}`,
+  });
+
+  return { id: row.id, status: row.status, items, patient_mismatch: patientMismatch };
+};
+
+export const applyImport = async (
+  user: AuthUser,
+  importId: string,
+  body: { item_ids: string[]; confirm_mismatch?: boolean }
+) => {
+  const row = await repo.findImportById(importId, user.organization_id);
+  if (!row) throw notFound('errors.clinical_import_not_found');
+  if (row.status !== 'previewed') throw conflict('errors.conflict');
+  if (row.patient_mismatch && body.confirm_mismatch !== true) {
+    throw new AppError(422, 'exchange.mismatch_confirmation_required', { code: 'exchange.mismatch_confirmation_required' });
+  }
+
+  const items = row.items as unknown as ImportItem[];
+  const selected = new Set(body.item_ids ?? []);
+  const actor = { id: user.id, organization_id: user.organization_id, branch_id: user.branch_id };
+
+  const { chart } = await dentalService.ensureChart(row.patient_id, actor, { source: 'hook', reason: 'clinical import apply' });
+
+  for (const item of items) {
+    if (!selected.has(item.id) || !item.mappable) continue;
+    if (item.kind === 'condition' && item.toothNumber && item.conditionType) {
+      const tooth = await dentalRepo.ensureToothRecord(chart.id, item.toothNumber);
+      const created = await dentalRepo.createCondition({
+        tooth_record_id: tooth.id,
+        condition: item.conditionType as never,
+        severity: 'mild' as never,
+        surfaces: [],
+        description: null,
+        detail: null,
+        lesion_type: null,
+        secondary: false,
+        under_crown: false,
+        clinical_import_id: row.id,
+      } as never);
+      item.result_id = created.id;
+      item.accepted = true;
+    }
+  }
+
+  const updated = await repo.updateImport(row.id, { status: 'applied', applied_at: new Date(), items: items as unknown as object });
+
+  await auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: user.id,
+    action: 'update',
+    entity_type: 'clinical_import',
+    entity_id: row.id,
+    description: `apply clinical import ${row.id}`,
+  });
+
+  return { id: updated.id, status: updated.status, items };
+};
+
+export const discardImport = async (user: AuthUser, importId: string) => {
+  const row = await repo.findImportById(importId, user.organization_id);
+  if (!row) throw notFound('errors.clinical_import_not_found');
+  if (row.status !== 'previewed') throw conflict('errors.conflict');
+
+  const updated = await repo.updateImport(row.id, { status: 'discarded' });
+
+  await auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: user.id,
+    action: 'update',
+    entity_type: 'clinical_import',
+    entity_id: row.id,
+    description: `discard clinical import ${row.id}`,
+  });
+
+  return { id: updated.id, status: updated.status, items: row.items as unknown as ImportItem[] };
+};

@@ -12,10 +12,12 @@ export interface FollowUpValue {
 export interface FollowUpCardProps {
   value: FollowUpValue;
   onChange: (next: FollowUpValue) => void;
-  /** The visit is closed or the user may not update it. */
+  /** The follow-up cannot be changed here (a cancelled visit, or the user may not update the visit). */
   disabled: boolean;
   onSave: () => void;
   onBook: () => void;
+  /** 021 FR-029: *Book follow-up* follows the right to book, apart from the right to edit (default: editable). */
+  canBook?: boolean;
   saving: boolean;
   dateError?: string;
 }
@@ -27,9 +29,13 @@ const FOLLOW_UP_SHORTCUTS = [
   { key: 'month6', date: (d: string) => addMonths(d, 6) },
 ] as const;
 
-/** 018 contracts/ui.md §6: the visit's follow-up, moved into *Summary*. State and saves stay with the page. */
-export function FollowUpCard({ value, onChange, disabled, onSave, onBook, saving, dateError }: FollowUpCardProps) {
+/**
+ * 018 contracts/ui.md §6: the visit's follow-up, moved into *Summary*. State and saves stay with the page.
+ * 021 (MVP v1.16 §9 rule 20): it stays editable and bookable after the visit is completed.
+ */
+export function FollowUpCard({ value, onChange, disabled, onSave, onBook, canBook = !disabled, saving, dateError }: FollowUpCardProps) {
   const { t } = useTranslation();
+  const bookable = canBook && value.follow_up_needed;
   return (
     <DetailCard title={t('encounter.follow_up')}>
       <div className="md:col-span-2 space-y-ds-3">
@@ -55,10 +61,10 @@ export function FollowUpCard({ value, onChange, disabled, onSave, onBook, saving
             <Textarea name="follow_up_notes" label={t('encounter.follow_up_notes')} value={value.follow_up_notes} disabled={disabled} onChange={(e) => onChange({ ...value, follow_up_notes: e.target.value })} rows={2} />
           </>
         )}
-        {!disabled && (
+        {(!disabled || bookable) && (
           <div className="flex flex-wrap gap-ds-2">
-            <Button size="sm" variant="secondary" isLoading={saving} onClick={onSave}>{t('common.save')}</Button>
-            {value.follow_up_needed && (
+            {!disabled && <Button size="sm" variant="secondary" isLoading={saving} onClick={onSave}>{t('common.save')}</Button>}
+            {bookable && (
               <Button size="sm" variant="secondary" isLoading={saving} onClick={onBook}>
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />
                 {t('encounter.book_follow_up')}

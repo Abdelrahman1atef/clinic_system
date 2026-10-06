@@ -1,0 +1,161 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Stethoscope } from 'lucide-react';
+import * as encountersApi from '../../../api/encounters';
+import * as providersApi from '../../../api/providers';
+import { isApiError } from '../../../api/client';
+import {
+  Alert, Badge, FilterBar, FilterBarItem, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
+  buttonClassName, type BadgeVariant,
+} from '../../ui';
+
+const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
+const TAKE = 20;
+
+/**
+ * 021 contracts/ui.md §2 (FR-006): every visit of the patient, newest first, filterable by status and provider and
+ * paged; a row opens the visit, which offers the way back to this tab (`?from=visits`). The list applies the
+ * caller's own scope, as the Visits page does.
+ */
+export function VisitsTab({ patientId }: { patientId: string }) {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const [items, setItems] = useState<encountersApi.EncounterListItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState<encountersApi.EncounterStatus | ''>('');
+  const [providerId, setProviderId] = useState('');
+  const [providers, setProviders] = useState<providersApi.Provider[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const arabic = i18n.language.startsWith('ar');
+
+  useEffect(() => {
+    providersApi
+      .list()
+      .then(setProviders)
+      .catch(() => setProviders([]));
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await encountersApi.list({
+        patient_id: patientId,
+        ...(status ? { status } : {}),
+        ...(providerId ? { provider_id: providerId } : {}),
+        skip: (page - 1) * TAKE,
+        take: TAKE,
+      });
+      setItems(res.items);
+      setTotal(res.total);
+      setError(null);
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setLoading(false);
+    }
+  }, [patientId, status, providerId, page, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const dateFmt = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+  const pageCount = Math.max(1, Math.ceil(total / TAKE));
+
+  return (
+    <div className="space-y-ds-4">
+      {error && (
+        <Alert variant="error" onDismiss={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-ds-3">
+        <FilterBar className="mb-0">
+          <FilterBarItem>
+            <Select
+              name="hub_visit_status"
+              aria-label={t('encounters.status')}
+              value={status}
+              onChange={(e) => {
+                setPage(1);
+                setStatus(e.target.value as encountersApi.EncounterStatus | '');
+              }}
+              options={[{ value: '', label: t('hub.visits.all_statuses') }, ...encountersApi.ENCOUNTER_STATUSES.map((s) => ({ value: s, label: t(`encounters.statuses.${s}`) }))]}
+            />
+          </FilterBarItem>
+          <FilterBarItem>
+            <Select
+              name="hub_visit_provider"
+              aria-label={t('encounters.provider')}
+              value={providerId}
+              onChange={(e) => {
+                setPage(1);
+                setProviderId(e.target.value);
+              }}
+              options={[{ value: '', label: t('hub.visits.all_providers') }, ...providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))]}
+            />
+          </FilterBarItem>
+        </FilterBar>
+        {/* FR-024: the visits list, filtered to this patient. */}
+        <Link to={`/encounters?patient_id=${patientId}`} className={buttonClassName({ variant: 'ghost', size: 'sm' })}>
+          {t('hub.visits.open_list')}
+        </Link>
+      </div>
+
+      <TableCard title={t('hub.tabs.visits')}>
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>{t('encounters.date')}</TableHeaderCell>
+              <TableHeaderCell>{t('encounters.number')}</TableHeaderCell>
+              <TableHeaderCell>{t('encounters.provider')}</TableHeaderCell>
+              <TableHeaderCell>{t('encounters.status')}</TableHeaderCell>
+              <TableHeaderCell>{t('hub.visits.complaint')}</TableHeaderCell>
+              <TableHeaderCell>{t('hub.visits.findings')}</TableHeaderCell>
+              <TableHeaderCell>{t('encounters.procedures')}</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {loading ? (
+              <TableRow>
+                <TableCell colSpan={7}>
+                  <span className="sr-only">{t('common.loading')}</span>
+                  <div className="flex flex-col gap-ds-2 py-ds-2" aria-hidden="true">
+                    <Skeleton />
+                    <Skeleton />
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : items.length === 0 ? (
+              <TableEmpty message={t('hub.visits.empty')} colSpan={7} icon={<Stethoscope />} />
+            ) : (
+              items.map((e) => (
+                <TableRow key={e.id} className="cursor-pointer" onClick={() => navigate(`/encounters/${e.id}?from=visits`)}>
+                  <TableCell>
+                    <span dir="ltr">{dateFmt(e.encounter_date)}</span>
+                  </TableCell>
+                  <TableCell>
+                    <span dir="ltr">{e.encounter_number}</span>
+                  </TableCell>
+                  <TableCell>{providersApi.providerName(e.provider, i18n.language)}</TableCell>
+                  <TableCell>
+                    <Badge variant={STATUS_VARIANT[e.status]}>{t(`encounters.statuses.${e.status}`)}</Badge>
+                  </TableCell>
+                  <TableCell className="max-w-[260px] truncate">{e.chief_complaint ?? <span className="text-text-faint">—</span>}</TableCell>
+                  <TableCell className="tabular-nums">{e.counts.diagnoses}</TableCell>
+                  <TableCell className="tabular-nums">{e.counts.procedures}</TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+        <Pagination page={page} pageCount={pageCount} onChange={setPage} />
+      </TableCard>
+    </div>
+  );
+}
+
+export default VisitsTab;

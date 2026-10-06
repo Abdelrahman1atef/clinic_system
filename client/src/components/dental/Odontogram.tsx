@@ -1,15 +1,21 @@
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Tooth } from '../../api/dental';
+import type { Tooth, ToothWorkItem } from '../../api/dental';
 import { cn } from '../ui';
 import { toothLabel, type LabelMode, type ToothSurface } from './teeth';
 import { ARCH_HEIGHT, ARCH_WIDTH, CROWNS, type CrownShape, type Point } from './toothShapes';
-import { CROWN_BY_SLOT, ZONES, placementOf, pointOn, round, severityForSurface, toothSeverity, type Severity } from './geometry';
-import { bridgeConnectors, plannedBridgeConnectors, plannedWorkOf, workOf } from './work';
-import type { ChartViewProps, ChartSelectExtra, WorkView } from './chartView';
+import {
+  CROWN_BY_SLOT, DEPTH_FILL, ZONES, arrowHead, depthForSurface, detailMarksOf, failedRestorationsOf, mobilityMarkOf, orthoMarksOf, orthoMarksOfTooth, placementOf,
+  pointOn, rotationArc, round, secondaryRings, severityForSurface, toothSeverity, underCrownSeverity, type FailedRestorations, type Severity,
+} from './geometry';
+import {
+  MATERIAL_STROKE, bridgeConnectors, coveringWorkOf, fillClassOf, plannedBridgeConnectors, plannedWorkOf, spanConnectors, workLegendOf, workOf,
+} from './work';
+import { DEFAULT_CHART_LAYERS, type ChartViewProps, type ChartSelectExtra, type WorkView } from './chartView';
 import { toothAria, toothTooltip } from './chartText';
 import { useToothActivation } from './useToothActivation';
 import { ChartLegend } from './ChartLegend';
+import { MobilityMark } from './MobilityMark';
 
 export type { LabelMode };
 
@@ -56,8 +62,14 @@ const crossFor = (crown: CrownShape) => {
 
 /** Existing-work shapes in the crown's own frame (research R32): a ring just outside the outline and a
  * veneer arc along the buccal (cheek) edge — both follow the quadrant mirror like the zones do. */
-const ringTransform = (crown: CrownShape) =>
-  `translate(${crown.center.x} ${crown.center.y}) scale(1.14) translate(${-crown.center.x} ${-crown.center.y})`;
+const scaledAbout = (crown: CrownShape, k: number) =>
+  `translate(${crown.center.x} ${crown.center.y}) scale(${k}) translate(${-crown.center.x} ${-crown.center.y})`;
+const ringTransform = (crown: CrownShape) => scaledAbout(crown, 1.14);
+/** 021 US5: caries under a crown — a band at the crown margin, between the outline and a crown's ring; a whole-tooth
+ * secondary caries rings the inside of the outline. */
+const marginTransform = (crown: CrownShape) => scaledAbout(crown, 1.06);
+const innerRingTransform = (crown: CrownShape) => scaledAbout(crown, 0.86);
+const severityStroke = (severity: Severity) => (severity === 'active' ? 'stroke-danger' : 'stroke-warning');
 const veneerArc = (crown: CrownShape) => {
   const r = crown.radius;
   const from = pointOn(crown, -0.7 * r, 0.95 * r);
@@ -65,6 +77,20 @@ const veneerArc = (crown: CrownShape) => {
   const to = pointOn(crown, 0.7 * r, 0.95 * r);
   return `M ${from.x} ${from.y} Q ${control.x} ${control.y} ${to.x} ${to.y}`;
 };
+
+/** 021 US6: the crown-level marks of the v1.16 work and states, drawn in the crown's own frame like the zones. */
+const prepTransform = (crown: CrownShape) => scaledAbout(crown, 0.7);
+const dentureTransform = (crown: CrownShape) => scaledAbout(crown, 1.24);
+const line = (from: Point, to: Point) => ({ x1: from.x, y1: from.y, x2: to.x, y2: to.y });
+/** A short chevron on the M-D axis pointing at the centre, from `side` (+1 mesial, -1 distal). */
+const chevron = (crown: CrownShape, side: 1 | -1) => {
+  const r = crown.radius;
+  return [pointOn(crown, side * 0.62 * r, -0.28 * r), pointOn(crown, side * 0.3 * r, 0), pointOn(crown, side * 0.62 * r, 0.28 * r)].map((p) => `${p.x},${p.y}`).join(' ');
+};
+/** An open contact: two short strokes just outside the mesial (+1) or distal (-1) edge. */
+const contactStrokes = (crown: CrownShape, side: 1 | -1) =>
+  [1.1, 1.24].map((k) => line(pointOn(crown, side * k * crown.radius, -0.3 * crown.radius), pointOn(crown, side * k * crown.radius, 0.3 * crown.radius)));
+const NO_FAILED: FailedRestorations = { leakage: null, defects: [], contacts: [] };
 
 /** 015 R17: a small page glyph at the crown's lower-left (-0.6r, 0.6r) — a tooth with X-rays or photos. */
 function DocsGlyph({ crown }: { crown: CrownShape }) {
@@ -88,19 +114,94 @@ interface CrownProps {
   showExisting: boolean;
   showPlanned: boolean;
   docCount: number;
+  /** 021 US6: spanning work placed on another tooth that covers this one. */
+  covering?: readonly ToothWorkItem[];
+  /** 021 US7: the `ortho` display layer is on — draw the orthodontic markers. */
+  showOrtho?: boolean;
+  /** 021 US8: Escape clears the selection. */
+  onClear?: () => void;
 }
 
 const NO_WORK = workOf({ status: 'present', procedures: [] });
 const NO_PLANNED = plannedWorkOf({ status: 'present', planned: [] });
 
+const ORTHO_STROKE = 'stroke-text-secondary';
+const ORTHO_FILL = 'fill-text-secondary';
+/** A band: a metal ring hugging the crown, inside a crown's ring. */
+const bandTransform = (crown: CrownShape) => scaledAbout(crown, 1.09);
+const pointsOf = (list: Point[]) => list.map((p) => `${p.x},${p.y}`).join(' ');
+
+/**
+ * 021 US7 (MVP v1.16 *drawing additions*, FR-047): the orthodontic markers on the occlusal crown, in its own frame — a
+ * bracket on the buccal face with its wire, a band around the crown, an arrow along the mesio-distal axis toward the
+ * drift, extrusion (out of the page: a dot) or intrusion (into it: a cross) in a ring at the centre, and a curved arrow
+ * around that ring for a rotation.
+ */
+function OrthoCrown({ tooth, crown }: { tooth: Tooth; crown: CrownShape }) {
+  const r = crown.radius;
+  const s = 0.15 * r;
+  const centre = crown.center;
+  const driftSign = tooth.ortho_drift === 'mesial' ? 1 : -1;
+  const driftFrom = pointOn(crown, -driftSign * 0.45 * r, -0.62 * r);
+  const driftTo = pointOn(crown, driftSign * 0.45 * r, -0.62 * r);
+  const driftDir = { x: driftTo.x - driftFrom.x, y: driftTo.y - driftFrom.y };
+  const ring = 0.2 * r;
+  const rotation = rotationArc(centre.x, centre.y, 0.38 * r, 4);
+  return (
+    <g data-layer="ortho" className="pointer-events-none">
+      {tooth.ortho_appliance === 'band' && <path data-ortho="band" d={crown.outline} transform={bandTransform(crown)} className={cn('fill-none', ORTHO_STROKE)} strokeWidth={2.5} />}
+      {tooth.ortho_appliance === 'bracket' && (
+        <g data-ortho="bracket">
+          <line {...line(pointOn(crown, -0.85 * r, 0.62 * r), pointOn(crown, 0.85 * r, 0.62 * r))} className={ORTHO_STROKE} strokeWidth={1.5} />
+          <polygon
+            points={pointsOf([pointOn(crown, -s, 0.62 * r - s), pointOn(crown, s, 0.62 * r - s), pointOn(crown, s, 0.62 * r + s), pointOn(crown, -s, 0.62 * r + s)])}
+            className={cn(ORTHO_FILL, 'stroke-surface')}
+            strokeWidth={1}
+          />
+        </g>
+      )}
+      {tooth.ortho_drift && (
+        <g data-ortho="drift" data-direction={tooth.ortho_drift} className={cn(ORTHO_STROKE, ORTHO_FILL)}>
+          <line {...line(driftFrom, driftTo)} strokeWidth={2} />
+          <polygon points={arrowHead(driftTo.x, driftTo.y, driftDir.x, driftDir.y, 5)} className="stroke-none" />
+        </g>
+      )}
+      {tooth.ortho_vertical && (
+        <g data-ortho="vertical" data-direction={tooth.ortho_vertical} className={ORTHO_STROKE}>
+          <circle cx={centre.x} cy={centre.y} r={round(ring)} className="fill-surface" strokeWidth={1.5} />
+          {tooth.ortho_vertical === 'extrusion' ? (
+            <circle cx={centre.x} cy={centre.y} r={round(ring * 0.3)} className={cn(ORTHO_FILL, 'stroke-none')} />
+          ) : (
+            [[-1, -1, 1, 1], [-1, 1, 1, -1]].map(([ax, ay, bx, by]) => (
+              <line key={`${ax}${ay}`} x1={round(centre.x + ax * ring * 0.6)} y1={round(centre.y + ay * ring * 0.6)} x2={round(centre.x + bx * ring * 0.6)} y2={round(centre.y + by * ring * 0.6)} strokeWidth={1.5} />
+            ))
+          )}
+        </g>
+      )}
+      {tooth.ortho_rotated && (
+        <g data-ortho="rotated" className={cn(ORTHO_STROKE, ORTHO_FILL)}>
+          <path d={rotation.d} className="fill-none" strokeWidth={1.75} />
+          <polygon points={rotation.head} className="stroke-none" />
+        </g>
+      )}
+    </g>
+  );
+}
+
 /** One tooth: react-odontogram's crown (fill, shading, outline, highlight lines) plus our status and surface layers. */
-function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned, docCount }: CrownProps) {
+function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned, docCount, covering, showOrtho = false, onClear }: CrownProps) {
   const { t } = useTranslation();
   const severity = toothSeverity(tooth.conditions);
-  const work = showExisting ? workOf(tooth) : NO_WORK;
+  const work = showExisting ? workOf(tooth, covering) : NO_WORK;
   const planned = showPlanned ? plannedWorkOf(tooth) : NO_PLANNED;
-  // A pontic stands in for the missing tooth: drawn solid, without the missing cross (contract odontogram-work.md).
-  const missing = tooth.status === 'missing' && !work.pontic;
+  // A pontic — or, 021 US6, a denture tooth over the gap — stands in for the missing tooth: drawn solid, without the
+  // missing cross (contract odontogram-work.md).
+  const dentureTooth = tooth.status === 'missing' && work.denture !== null && !work.pontic;
+  const missing = tooth.status === 'missing' && !work.pontic && !dentureTooth;
+  // 021 US6 (MVP v1.16): a closed gap draws no ghost; a fresh socket an open socket instead of the cross.
+  const closedGap = missing && tooth.missing_detail === 'closed_gap';
+  const socket = missing && tooth.missing_detail === 'fresh_socket';
+  const failed = tooth.status === 'missing' ? NO_FAILED : failedRestorationsOf(tooth.conditions);
   const dashed = missing || tooth.status === 'impacted' || tooth.status === 'unerupted';
   const implant = tooth.status === 'implant';
 
@@ -127,9 +228,12 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
     : (tooth.valid_surfaces as ToothSurface[])
         .map((surface) => [surface, severityForSurface(tooth.conditions, surface)] as const)
         .filter((entry): entry is readonly [ToothSurface, Severity] => entry[1] !== null);
+  // 021 US5 (MVP v1.16 drawing additions): caries depth as fill strength, secondary rings, the under-crown band.
+  const rings = tooth.status === 'missing' ? [] : secondaryRings(tooth.conditions);
+  const underCrown = tooth.status === 'missing' ? null : underCrownSeverity(tooth.conditions);
 
   const tooltip = toothTooltip({ tooth, label, work, planned, docCount }, t);
-  const activation = useToothActivation(onSelect);
+  const activation = useToothActivation(onSelect, { onClear });
 
   return (
     <g
@@ -146,44 +250,183 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
       onKeyDown={activation.onKeyDown}
     >
       <title>{tooltip}</title>
-      <path d={crown.outline} className={work.pontic ? 'fill-accent-soft' : 'fill-surface'} data-work={work.pontic ? 'pontic' : undefined} />
-      <path d={crown.shade} className={cn('transition-opacity duration-fast ease-ds', shadeClass)} />
-      {work.fill === 'whole' && <path d={crown.outline} data-work="fill" data-fill-surface="whole" opacity={0.55} className="fill-accent" />}
+      {/* 021 US6: a denture or overdenture over the tooth — a band around the crown in its material, with a dashed (removable) edge. */}
+      {work.denture && (
+        <path
+          d={crown.outline}
+          data-work="denture"
+          data-removable="true"
+          data-material={work.denture.material ?? undefined}
+          transform={dentureTransform(crown)}
+          fillOpacity={0.35}
+          className={cn(work.denture.material ? fillClassOf(work.denture.material) : 'fill-accent-soft', 'stroke-accent')}
+          strokeWidth={1.5}
+          strokeDasharray="5 3"
+        />
+      )}
+      <path
+        d={crown.outline}
+        className={work.pontic || dentureTooth ? 'fill-accent-soft' : 'fill-surface'}
+        data-work={work.pontic ? 'pontic' : dentureTooth ? 'denture-tooth' : undefined}
+        opacity={closedGap ? 0 : undefined}
+      />
+      {!closedGap && <path d={crown.shade} className={cn('transition-opacity duration-fast ease-ds', shadeClass)} />}
+      {work.fill === 'whole' && (
+        <path
+          d={crown.outline}
+          data-work="fill"
+          data-fill-surface="whole"
+          data-material={work.fillMaterial.get('whole')}
+          opacity={0.55}
+          className={fillClassOf(work.fillMaterial.get('whole'))}
+        />
+      )}
       {fillSurfaces.length > 0 && (
         <g clipPath={`url(#${clipId})`}>
           {fillSurfaces.map((surface) => (
-            <polygon key={surface} data-work="fill" data-fill-surface={surface} points={zones[surface]} opacity={0.55} className="fill-accent" />
+            <polygon
+              key={surface}
+              data-work="fill"
+              data-fill-surface={surface}
+              data-material={work.fillMaterial.get(surface)}
+              points={zones[surface]}
+              opacity={0.55}
+              className={fillClassOf(work.fillMaterial.get(surface))}
+            />
           ))}
         </g>
       )}
       {coloured.length > 0 && (
         <g clipPath={`url(#${clipId})`}>
-          {coloured.map(([surface, sev]) => (
-            <polygon key={surface} data-surface={surface} points={zones[surface]} opacity={0.7} className={sev === 'active' ? 'fill-danger' : 'fill-warning'} />
-          ))}
+          {coloured.map(([surface, sev]) => {
+            const depth = depthForSurface(tooth.conditions, surface);
+            return (
+              <polygon
+                key={surface}
+                data-surface={surface}
+                data-depth={depth || undefined}
+                points={zones[surface]}
+                opacity={depth ? undefined : 0.7}
+                className={cn(sev === 'active' ? 'fill-danger' : 'fill-warning', depth ? DEPTH_FILL[depth] : undefined)}
+              />
+            );
+          })}
         </g>
       )}
-      <path
-        d={crown.outline}
-        className={cn('fill-none transition-colors duration-fast ease-ds', lineClass)}
-        strokeWidth={selected ? 3 : 2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeDasharray={dashed ? '6 5' : undefined}
-      />
-      {crown.highlights.map((d) => (
-        <path key={d} d={d} className={cn('fill-none transition-colors duration-fast ease-ds', lineClass)} strokeWidth={selected ? 1.75 : 1.25} strokeLinecap="round" strokeLinejoin="round" />
+      {rings.length > 0 && (
+        <g clipPath={`url(#${clipId})`}>
+          {rings.map(({ surface, severity }) =>
+            surface === 'whole' ? (
+              <path key={surface} d={crown.outline} data-detail="secondary" data-ring-surface="whole" transform={innerRingTransform(crown)} className={cn('fill-none', severityStroke(severity))} strokeWidth={2.5} />
+            ) : zones[surface] ? (
+              <polygon key={surface} data-detail="secondary" data-ring-surface={surface} points={zones[surface]} className={cn('fill-none', severityStroke(severity))} strokeWidth={2.5} strokeLinejoin="round" />
+            ) : null,
+          )}
+        </g>
+      )}
+      {!closedGap && (
+        <>
+          <path
+            d={crown.outline}
+            className={cn('fill-none transition-colors duration-fast ease-ds', lineClass)}
+            strokeWidth={selected ? 3 : 2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeDasharray={dashed ? '6 5' : undefined}
+          />
+          {crown.highlights.map((d) => (
+            <path key={d} d={d} className={cn('fill-none transition-colors duration-fast ease-ds', lineClass)} strokeWidth={selected ? 1.75 : 1.25} strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+        </>
+      )}
+      {work.ring && (
+        <path
+          d={crown.outline}
+          data-work="ring"
+          data-material={work.ringMaterial ?? undefined}
+          transform={ringTransform(crown)}
+          className={cn('fill-none', work.ringMaterial ? MATERIAL_STROKE[work.ringMaterial] : 'stroke-accent')}
+          strokeWidth={2}
+        />
+      )}
+      {underCrown && (
+        <path d={crown.outline} data-detail="under_crown" transform={marginTransform(crown)} className={cn('fill-none', severityStroke(underCrown))} strokeWidth={3.5} strokeLinejoin="round" />
+      )}
+      {/* 021 US6 (MVP v1.16 drawing additions): failed restorations — a broken line at the crown margin, a broken edge on the
+          defective surfaces, a gap mark beside an open contact. */}
+      {failed.leakage && (
+        <path
+          d={crown.outline}
+          data-detail="leakage"
+          transform={marginTransform(crown)}
+          className={cn('fill-none', severityStroke(failed.leakage))}
+          strokeWidth={2.5}
+          strokeDasharray="5 4"
+          strokeLinejoin="round"
+        />
+      )}
+      {failed.defects.length > 0 && (
+        <g clipPath={`url(#${clipId})`}>
+          {failed.defects.map(({ surface, severity: sev }) =>
+            surface === 'whole' ? (
+              <path key={surface} d={crown.outline} data-detail="filling_defect" data-defect-surface="whole" transform={innerRingTransform(crown)} className={cn('fill-none', severityStroke(sev))} strokeWidth={2.5} strokeDasharray="4 3" />
+            ) : zones[surface] ? (
+              <polygon key={surface} data-detail="filling_defect" data-defect-surface={surface} points={zones[surface]} className={cn('fill-none', severityStroke(sev))} strokeWidth={2.5} strokeDasharray="4 3" strokeLinejoin="round" />
+            ) : null,
+          )}
+        </g>
+      )}
+      {failed.contacts.map(({ surface, severity: sev }) => (
+        <g key={surface} data-detail="open_contact" data-contact-surface={surface} className={severityStroke(sev)}>
+          {contactStrokes(crown, surface === 'M' ? 1 : -1).map((l) => (
+            <line key={`${l.x1}-${l.y1}`} {...l} strokeWidth={2.5} strokeLinecap="round" />
+          ))}
+        </g>
       ))}
-      {work.ring && <path d={crown.outline} data-work="ring" transform={ringTransform(crown)} className="fill-none stroke-accent" strokeWidth={2} />}
       {work.veneer && <path d={veneerArc(crown)} data-work="veneer" className="fill-none stroke-accent" strokeWidth={3} strokeLinecap="round" />}
+      {work.prep && <path d={crown.outline} data-work="prep" transform={prepTransform(crown)} className="fill-surface-subtle stroke-accent" strokeWidth={2} strokeLinejoin="round" />}
       {work.pulp && <circle data-work="pulp" cx={crown.center.x} cy={crown.center.y} r={5} className="fill-surface stroke-accent" strokeWidth={2} />}
+      {/* FR-044: a dressing is a root canal in progress (dashed, hatched); an incomplete root filling is half filled. */}
+      {(work.endo === 'incomplete' || work.endo === 'dressing') && (
+        <g data-work="pulp-partial" data-endo={work.endo}>
+          <circle cx={crown.center.x} cy={crown.center.y} r={5} className="fill-surface stroke-accent" strokeWidth={2} strokeDasharray={work.endo === 'dressing' ? '2 1.5' : undefined} />
+          {work.endo === 'incomplete' ? (
+            <path d={`M ${crown.center.x - 5} ${crown.center.y} A 5 5 0 0 0 ${crown.center.x + 5} ${crown.center.y} Z`} className="fill-accent" />
+          ) : (
+            <line x1={crown.center.x - 3} y1={crown.center.y + 3} x2={crown.center.x + 3} y2={crown.center.y - 3} className="stroke-accent" strokeWidth={1.5} />
+          )}
+        </g>
+      )}
+      {work.abutment && <circle data-work="abutment" cx={crown.center.x} cy={crown.center.y} r={6} className="fill-text-secondary stroke-surface" strokeWidth={1.5} />}
+      {work.locator && (
+        <g data-work="locator">
+          <circle cx={crown.center.x} cy={crown.center.y} r={6} className="fill-none stroke-text-secondary" strokeWidth={2} />
+          <circle cx={crown.center.x} cy={crown.center.y} r={2.5} className="fill-text-secondary" />
+        </g>
+      )}
+      {work.bar && (
+        <line data-work="bar" {...line(pointOn(crown, -0.85 * crown.radius, 0), pointOn(crown, 0.85 * crown.radius, 0))} className="stroke-text-secondary" strokeWidth={5} strokeLinecap="round" />
+      )}
       {missing &&
+        !closedGap &&
+        !socket &&
         crossFor(crown).map(([from, to]) => (
           <line key={`${from.x}-${from.y}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} className="stroke-text-secondary" strokeWidth={3} strokeLinecap="round" />
         ))}
+      {socket && (
+        <circle data-missing-detail="fresh_socket" cx={crown.center.x} cy={crown.center.y} r={round(crown.radius * 0.42)} className="fill-surface-subtle stroke-text-secondary" strokeWidth={2.5} />
+      )}
+      {closedGap && (
+        <g data-missing-detail="closed_gap" className="fill-none stroke-text-secondary">
+          {([1, -1] as const).map((side) => (
+            <polyline key={side} points={chevron(crown, side)} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+        </g>
+      )}
       {work.generic && (
         <circle data-marker="procedure" cx={crown.center.x} cy={crown.center.y} r={5.5} className="fill-primary stroke-surface" strokeWidth={2} />
       )}
+      {showOrtho && orthoMarksOfTooth(tooth).length > 0 && <OrthoCrown tooth={tooth} crown={crown} />}
 
       {/* 011 US5 (contract odontogram-planned.md) — the planned layer, dashed primary over existing work. */}
       {planned.fill === 'whole' && (
@@ -229,13 +472,19 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
  * quadrants of anatomical crowns, patient's right on the viewer's left, always `dir="ltr"` (spec R12).
  * Mixed dentition draws the deciduous teeth on an inner ring.
  */
-export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false }: OdontogramProps) {
+export function Odontogram({
+  teeth, selectedToothIds, onSelect, labelMode, view = 'existing', showPlanned = false, markedTeeth, compact = false, layers = DEFAULT_CHART_LAYERS, onClear,
+}: OdontogramProps) {
   const { t } = useTranslation();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const selectedIds = new Set(selectedToothIds);
   const clipIdFor = (slot: number) => `odontogram-${uid}-crown-${slot}`;
   const showExisting = view !== 'planned';
   const drawPlanned = showPlanned && view !== 'existing';
+  // 021 US7 (rule 22): the orthodontic markers are a display layer the user can hide.
+  const showOrtho = layers.includes('ortho');
+  // 021 US6: spanning work (dentures, bars) is drawn on every tooth it covers.
+  const covering = useMemo(() => coveringWorkOf(teeth), [teeth]);
 
   const hasPermanent = teeth.some((tooth) => tooth.dentition === 'permanent');
   const height = hasPermanent ? ARCH_HEIGHT : CHILD_ARCH_HEIGHT;
@@ -266,6 +515,9 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
               showExisting={showExisting}
               showPlanned={drawPlanned}
               docCount={markedTeeth?.get(tooth.tooth_number) ?? 0}
+              covering={covering.get(tooth.tooth_number)}
+              showOrtho={showOrtho}
+              onClear={onClear}
             />
           ))}
         </g>
@@ -301,11 +553,27 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
         return seg ? [{ ...seg, key: `planned-${seg.key}` }] : [];
       })
     : [];
+  // 021 US6: the denture band and the bar run on across neighbouring covered teeth.
+  const spans = showExisting ? spanConnectors(placed.map((p) => p.tooth), covering) : { denture: [], bar: [] };
+  const spanSegments = (pairs: [Tooth, Tooth][], prefix: string) =>
+    pairs.flatMap(([a, b]) => {
+      const seg = segmentOf(a, b);
+      return seg ? [{ ...seg, key: `${prefix}-${seg.key}` }] : [];
+    });
+  const dentureConnectors = spanSegments(spans.denture, 'denture');
+  const barConnectors = spanSegments(spans.bar, 'bar');
+  const legend = useMemo(() => workLegendOf(teeth), [teeth]);
+
+  // 021 US8 (FR-050): the arch switch hands one jaw only — the drawing crops to that half of the arch.
+  const upperShown = placed.some((p) => p.quadrant <= 2);
+  const lowerShown = placed.some((p) => p.quadrant >= 3);
+  const top = upperShown || !lowerShown ? -PAD_Y : height / 2 - PAD_Y;
+  const bottom = lowerShown || !upperShown ? height + PAD_Y : height / 2 + PAD_Y;
 
   return (
     <div dir="ltr" className="flex w-full flex-col items-center gap-ds-3" data-testid="odontogram">
       <svg
-        viewBox={`${-PAD_X} ${-PAD_Y} ${ARCH_WIDTH + PAD_X * 2} ${height + PAD_Y * 2}`}
+        viewBox={`${-PAD_X} ${top} ${ARCH_WIDTH + PAD_X * 2} ${bottom - top}`}
         className="h-auto w-full max-w-sm select-none"
         role="group"
         aria-label={t('dental.section_title')}
@@ -327,6 +595,33 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
 
         {renderRing(false)}
         {innerTeeth && <g transform={INNER_TRANSFORM}>{renderRing(true)}</g>}
+        {dentureConnectors.map(({ key, from, to }) => (
+          <line
+            key={key}
+            data-denture-connector={key}
+            x1={round(from.x)}
+            y1={round(from.y)}
+            x2={round(to.x)}
+            y2={round(to.y)}
+            className="pointer-events-none stroke-accent"
+            strokeOpacity={0.6}
+            strokeWidth={6}
+            strokeDasharray="5 3"
+          />
+        ))}
+        {barConnectors.map(({ key, from, to }) => (
+          <line
+            key={key}
+            data-bar-connector={key}
+            x1={round(from.x)}
+            y1={round(from.y)}
+            x2={round(to.x)}
+            y2={round(to.y)}
+            className="pointer-events-none stroke-text-secondary"
+            strokeWidth={5}
+            strokeLinecap="round"
+          />
+        ))}
         {connectors.map(({ key, from, to }) => (
           <line
             key={key}
@@ -358,23 +653,37 @@ export function Odontogram({ teeth, selectedToothIds, onSelect, labelMode, view 
         {placed.map(({ tooth, quadrant, crown, inner }) => {
           const anchor = inner ? toInner(mirror(crown.innerLabel, quadrant, height)) : mirror(crown.label, quadrant, height);
           const selected = selectedIds.has(tooth.id);
+          const mobility = mobilityMarkOf(tooth);
           return (
-            <text
-              key={`label-${tooth.id}`}
-              x={round(anchor.x)}
-              y={round(anchor.y)}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontSize={inner ? (labelMode === 'palmer' ? 10 : 12) : 15}
-              aria-hidden="true"
-              className={cn('pointer-events-none', selected ? 'fill-primary font-semibold' : 'fill-text-secondary')}
-            >
-              {toothLabel(tooth, labelMode)}
-            </text>
+            <g key={`label-${tooth.id}`}>
+              <text
+                x={round(anchor.x)}
+                y={round(anchor.y)}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={inner ? (labelMode === 'palmer' ? 10 : 12) : 15}
+                aria-hidden="true"
+                className={cn('pointer-events-none', selected ? 'fill-primary font-semibold' : 'fill-text-secondary')}
+              >
+                {toothLabel(tooth, labelMode)}
+              </text>
+              {/* 021 US7: the latest mobility, a small mark at the label's upper corner. */}
+              {mobility && <MobilityMark x={round(anchor.x + (inner ? 10 : 13))} y={round(anchor.y - (inner ? 7 : 9))} value={mobility} toothNumber={tooth.tooth_number} />}
+            </g>
           );
         })}
       </svg>
-      {!compact && <ChartLegend style="basic" showPlanned={showPlanned} showDocs={placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)} />}
+      {!compact && (
+        <ChartLegend
+          style="basic"
+          showPlanned={showPlanned}
+          showDocs={placed.some((p) => (markedTeeth?.get(p.tooth.tooth_number) ?? 0) > 0)}
+          details={detailMarksOf(placed.map((p) => p.tooth))}
+          work={legend.marks}
+          materials={legend.materials}
+          ortho={showOrtho ? orthoMarksOf(placed.map((p) => p.tooth)) : undefined}
+        />
+      )}
     </div>
   );
 }

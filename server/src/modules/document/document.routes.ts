@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import './document.timeline';
+import './document.summary';
+import './document.history';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';

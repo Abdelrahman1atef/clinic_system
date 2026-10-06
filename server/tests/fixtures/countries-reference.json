@@ -1,0 +1,1251 @@
+{
+  "source": "Unicode CLDR region names via Intl.DisplayNames (Node ICU)",
+  "count": 249,
+  "countries": [
+    {
+      "code": "AD",
+      "name": "Andorra",
+      "name_ar": "أندورا"
+    },
+    {
+      "code": "AE",
+      "name": "United Arab Emirates",
+      "name_ar": "الإمارات العربية المتحدة"
+    },
+    {
+      "code": "AF",
+      "name": "Afghanistan",
+      "name_ar": "أفغانستان"
+    },
+    {
+      "code": "AG",
+      "name": "Antigua & Barbuda",
+      "name_ar": "أنتيغوا وبربودا"
+    },
+    {
+      "code": "AI",
+      "name": "Anguilla",
+      "name_ar": "أنغويلا"
+    },
+    {
+      "code": "AL",
+      "name": "Albania",
+      "name_ar": "ألبانيا"
+    },
+    {
+      "code": "AM",
+      "name": "Armenia",
+      "name_ar": "أرمينيا"
+    },
+    {
+      "code": "AO",
+      "name": "Angola",
+      "name_ar": "أنغولا"
+    },
+    {
+      "code": "AQ",
+      "name": "Antarctica",
+      "name_ar": "أنتاركتيكا"
+    },
+    {
+      "code": "AR",
+      "name": "Argentina",
+      "name_ar": "الأرجنتين"
+    },
+    {
+      "code": "AS",
+      "name": "American Samoa",
+      "name_ar": "ساموا الأمريكية"
+    },
+    {
+      "code": "AT",
+      "name": "Austria",
+      "name_ar": "النمسا"
+    },
+    {
+      "code": "AU",
+      "name": "Australia",
+      "name_ar": "أستراليا"
+    },
+    {
+      "code": "AW",
+      "name": "Aruba",
+      "name_ar": "أروبا"
+    },
+    {
+      "code": "AX",
+      "name": "Åland Islands",
+      "name_ar": "جزر آلاند"
+    },
+    {
+      "code": "AZ",
+      "name": "Azerbaijan",
+      "name_ar": "أذربيجان"
+    },
+    {
+      "code": "BA",
+      "name": "Bosnia & Herzegovina",
+      "name_ar": "البوسنة والهرسك"
+    },
+    {
+      "code": "BB",
+      "name": "Barbados",
+      "name_ar": "بربادوس"
+    },
+    {
+      "code": "BD",
+      "name": "Bangladesh",
+      "name_ar": "بنغلاديش"
+    },
+    {
+      "code": "BE",
+      "name": "Belgium",
+      "name_ar": "بلجيكا"
+    },
+    {
+      "code": "BF",
+      "name": "Burkina Faso",
+      "name_ar": "بوركينا فاسو"
+    },
+    {
+      "code": "BG",
+      "name": "Bulgaria",
+      "name_ar": "بلغاريا"
+    },
+    {
+      "code": "BH",
+      "name": "Bahrain",
+      "name_ar": "البحرين"
+    },
+    {
+      "code": "BI",
+      "name": "Burundi",
+      "name_ar": "بوروندي"
+    },
+    {
+      "code": "BJ",
+      "name": "Benin",
+      "name_ar": "بنين"
+    },
+    {
+      "code": "BL",
+      "name": "St. Barthélemy",
+      "name_ar": "سان بارتليمي"
+    },
+    {
+      "code": "BM",
+      "name": "Bermuda",
+      "name_ar": "برمودا"
+    },
+    {
+      "code": "BN",
+      "name": "Brunei",
+      "name_ar": "بروناي"
+    },
+    {
+      "code": "BO",
+      "name": "Bolivia",
+      "name_ar": "بوليفيا"
+    },
+    {
+      "code": "BQ",
+      "name": "Caribbean Netherlands",
+      "name_ar": "هولندا الكاريبية"
+    },
+    {
+      "code": "BR",
+      "name": "Brazil",
+      "name_ar": "البرازيل"
+    },
+    {
+      "code": "BS",
+      "name": "Bahamas",
+      "name_ar": "جزر البهاما"
+    },
+    {
+      "code": "BT",
+      "name": "Bhutan",
+      "name_ar": "بوتان"
+    },
+    {
+      "code": "BV",
+      "name": "Bouvet Island",
+      "name_ar": "جزيرة بوفيه"
+    },
+    {
+      "code": "BW",
+      "name": "Botswana",
+      "name_ar": "بوتسوانا"
+    },
+    {
+      "code": "BY",
+      "name": "Belarus",
+      "name_ar": "بيلاروس"
+    },
+    {
+      "code": "BZ",
+      "name": "Belize",
+      "name_ar": "بليز"
+    },
+    {
+      "code": "CA",
+      "name": "Canada",
+      "name_ar": "كندا"
+    },
+    {
+      "code": "CC",
+      "name": "Cocos (Keeling) Islands",
+      "name_ar": "جزر كوكوس (كيلينغ)"
+    },
+    {
+      "code": "CD",
+      "name": "Congo - Kinshasa",
+      "name_ar": "الكونغو - كينشاسا"
+    },
+    {
+      "code": "CF",
+      "name": "Central African Republic",
+      "name_ar": "جمهورية أفريقيا الوسطى"
+    },
+    {
+      "code": "CG",
+      "name": "Congo - Brazzaville",
+      "name_ar": "الكونغو - برازافيل"
+    },
+    {
+      "code": "CH",
+      "name": "Switzerland",
+      "name_ar": "سويسرا"
+    },
+    {
+      "code": "CI",
+      "name": "Côte d’Ivoire",
+      "name_ar": "ساحل العاج"
+    },
+    {
+      "code": "CK",
+      "name": "Cook Islands",
+      "name_ar": "جزر كوك"
+    },
+    {
+      "code": "CL",
+      "name": "Chile",
+      "name_ar": "تشيلي"
+    },
+    {
+      "code": "CM",
+      "name": "Cameroon",
+      "name_ar": "الكاميرون"
+    },
+    {
+      "code": "CN",
+      "name": "China",
+      "name_ar": "الصين"
+    },
+    {
+      "code": "CO",
+      "name": "Colombia",
+      "name_ar": "كولومبيا"
+    },
+    {
+      "code": "CR",
+      "name": "Costa Rica",
+      "name_ar": "كوستاريكا"
+    },
+    {
+      "code": "CU",
+      "name": "Cuba",
+      "name_ar": "كوبا"
+    },
+    {
+      "code": "CV",
+      "name": "Cape Verde",
+      "name_ar": "الرأس الأخضر"
+    },
+    {
+      "code": "CW",
+      "name": "Curaçao",
+      "name_ar": "كوراساو"
+    },
+    {
+      "code": "CX",
+      "name": "Christmas Island",
+      "name_ar": "جزيرة كريسماس"
+    },
+    {
+      "code": "CY",
+      "name": "Cyprus",
+      "name_ar": "قبرص"
+    },
+    {
+      "code": "CZ",
+      "name": "Czechia",
+      "name_ar": "التشيك"
+    },
+    {
+      "code": "DE",
+      "name": "Germany",
+      "name_ar": "ألمانيا"
+    },
+    {
+      "code": "DJ",
+      "name": "Djibouti",
+      "name_ar": "جيبوتي"
+    },
+    {
+      "code": "DK",
+      "name": "Denmark",
+      "name_ar": "الدانمرك"
+    },
+    {
+      "code": "DM",
+      "name": "Dominica",
+      "name_ar": "دومينيكا"
+    },
+    {
+      "code": "DO",
+      "name": "Dominican Republic",
+      "name_ar": "جمهورية الدومينيكان"
+    },
+    {
+      "code": "DZ",
+      "name": "Algeria",
+      "name_ar": "الجزائر"
+    },
+    {
+      "code": "EC",
+      "name": "Ecuador",
+      "name_ar": "الإكوادور"
+    },
+    {
+      "code": "EE",
+      "name": "Estonia",
+      "name_ar": "إستونيا"
+    },
+    {
+      "code": "EG",
+      "name": "Egypt",
+      "name_ar": "مصر"
+    },
+    {
+      "code": "EH",
+      "name": "Western Sahara",
+      "name_ar": "الصحراء الغربية"
+    },
+    {
+      "code": "ER",
+      "name": "Eritrea",
+      "name_ar": "إريتريا"
+    },
+    {
+      "code": "ES",
+      "name": "Spain",
+      "name_ar": "إسبانيا"
+    },
+    {
+      "code": "ET",
+      "name": "Ethiopia",
+      "name_ar": "إثيوبيا"
+    },
+    {
+      "code": "FI",
+      "name": "Finland",
+      "name_ar": "فنلندا"
+    },
+    {
+      "code": "FJ",
+      "name": "Fiji",
+      "name_ar": "فيجي"
+    },
+    {
+      "code": "FK",
+      "name": "Falkland Islands",
+      "name_ar": "جزر فوكلاند"
+    },
+    {
+      "code": "FM",
+      "name": "Micronesia",
+      "name_ar": "ميكرونيزيا"
+    },
+    {
+      "code": "FO",
+      "name": "Faroe Islands",
+      "name_ar": "جزر فارو"
+    },
+    {
+      "code": "FR",
+      "name": "France",
+      "name_ar": "فرنسا"
+    },
+    {
+      "code": "GA",
+      "name": "Gabon",
+      "name_ar": "الغابون"
+    },
+    {
+      "code": "GB",
+      "name": "United Kingdom",
+      "name_ar": "المملكة المتحدة"
+    },
+    {
+      "code": "GD",
+      "name": "Grenada",
+      "name_ar": "غرينادا"
+    },
+    {
+      "code": "GE",
+      "name": "Georgia",
+      "name_ar": "جورجيا"
+    },
+    {
+      "code": "GF",
+      "name": "French Guiana",
+      "name_ar": "غويانا الفرنسية"
+    },
+    {
+      "code": "GG",
+      "name": "Guernsey",
+      "name_ar": "غيرنزي"
+    },
+    {
+      "code": "GH",
+      "name": "Ghana",
+      "name_ar": "غانا"
+    },
+    {
+      "code": "GI",
+      "name": "Gibraltar",
+      "name_ar": "جبل طارق"
+    },
+    {
+      "code": "GL",
+      "name": "Greenland",
+      "name_ar": "غرينلاند"
+    },
+    {
+      "code": "GM",
+      "name": "Gambia",
+      "name_ar": "غامبيا"
+    },
+    {
+      "code": "GN",
+      "name": "Guinea",
+      "name_ar": "غينيا"
+    },
+    {
+      "code": "GP",
+      "name": "Guadeloupe",
+      "name_ar": "غوادلوب"
+    },
+    {
+      "code": "GQ",
+      "name": "Equatorial Guinea",
+      "name_ar": "غينيا الاستوائية"
+    },
+    {
+      "code": "GR",
+      "name": "Greece",
+      "name_ar": "اليونان"
+    },
+    {
+      "code": "GS",
+      "name": "South Georgia & South Sandwich Islands",
+      "name_ar": "جورجيا الجنوبية وجزر ساندويتش الجنوبية"
+    },
+    {
+      "code": "GT",
+      "name": "Guatemala",
+      "name_ar": "غواتيمالا"
+    },
+    {
+      "code": "GU",
+      "name": "Guam",
+      "name_ar": "غوام"
+    },
+    {
+      "code": "GW",
+      "name": "Guinea-Bissau",
+      "name_ar": "غينيا بيساو"
+    },
+    {
+      "code": "GY",
+      "name": "Guyana",
+      "name_ar": "غيانا"
+    },
+    {
+      "code": "HK",
+      "name": "Hong Kong SAR China",
+      "name_ar": "هونغ كونغ الصينية (منطقة إدارية خاصة)"
+    },
+    {
+      "code": "HM",
+      "name": "Heard & McDonald Islands",
+      "name_ar": "جزيرة هيرد وجزر ماكدونالد"
+    },
+    {
+      "code": "HN",
+      "name": "Honduras",
+      "name_ar": "هندوراس"
+    },
+    {
+      "code": "HR",
+      "name": "Croatia",
+      "name_ar": "كرواتيا"
+    },
+    {
+      "code": "HT",
+      "name": "Haiti",
+      "name_ar": "هايتي"
+    },
+    {
+      "code": "HU",
+      "name": "Hungary",
+      "name_ar": "هنغاريا"
+    },
+    {
+      "code": "ID",
+      "name": "Indonesia",
+      "name_ar": "إندونيسيا"
+    },
+    {
+      "code": "IE",
+      "name": "Ireland",
+      "name_ar": "أيرلندا"
+    },
+    {
+      "code": "IL",
+      "name": "Israel",
+      "name_ar": "إسرائيل"
+    },
+    {
+      "code": "IM",
+      "name": "Isle of Man",
+      "name_ar": "جزيرة مان"
+    },
+    {
+      "code": "IN",
+      "name": "India",
+      "name_ar": "الهند"
+    },
+    {
+      "code": "IO",
+      "name": "British Indian Ocean Territory",
+      "name_ar": "الإقليم البريطاني في المحيط الهندي"
+    },
+    {
+      "code": "IQ",
+      "name": "Iraq",
+      "name_ar": "العراق"
+    },
+    {
+      "code": "IR",
+      "name": "Iran",
+      "name_ar": "إيران"
+    },
+    {
+      "code": "IS",
+      "name": "Iceland",
+      "name_ar": "آيسلندا"
+    },
+    {
+      "code": "IT",
+      "name": "Italy",
+      "name_ar": "إيطاليا"
+    },
+    {
+      "code": "JE",
+      "name": "Jersey",
+      "name_ar": "جيرسي"
+    },
+    {
+      "code": "JM",
+      "name": "Jamaica",
+      "name_ar": "جامايكا"
+    },
+    {
+      "code": "JO",
+      "name": "Jordan",
+      "name_ar": "الأردن"
+    },
+    {
+      "code": "JP",
+      "name": "Japan",
+      "name_ar": "اليابان"
+    },
+    {
+      "code": "KE",
+      "name": "Kenya",
+      "name_ar": "كينيا"
+    },
+    {
+      "code": "KG",
+      "name": "Kyrgyzstan",
+      "name_ar": "قيرغيزستان"
+    },
+    {
+      "code": "KH",
+      "name": "Cambodia",
+      "name_ar": "كمبوديا"
+    },
+    {
+      "code": "KI",
+      "name": "Kiribati",
+      "name_ar": "كيريباتي"
+    },
+    {
+      "code": "KM",
+      "name": "Comoros",
+      "name_ar": "جزر القمر"
+    },
+    {
+      "code": "KN",
+      "name": "St. Kitts & Nevis",
+      "name_ar": "سانت كيتس ونيفيس"
+    },
+    {
+      "code": "KP",
+      "name": "North Korea",
+      "name_ar": "كوريا الشمالية"
+    },
+    {
+      "code": "KR",
+      "name": "South Korea",
+      "name_ar": "كوريا الجنوبية"
+    },
+    {
+      "code": "KW",
+      "name": "Kuwait",
+      "name_ar": "الكويت"
+    },
+    {
+      "code": "KY",
+      "name": "Cayman Islands",
+      "name_ar": "جزر كايمان"
+    },
+    {
+      "code": "KZ",
+      "name": "Kazakhstan",
+      "name_ar": "كازاخستان"
+    },
+    {
+      "code": "LA",
+      "name": "Laos",
+      "name_ar": "لاوس"
+    },
+    {
+      "code": "LB",
+      "name": "Lebanon",
+      "name_ar": "لبنان"
+    },
+    {
+      "code": "LC",
+      "name": "St. Lucia",
+      "name_ar": "سانت لوسيا"
+    },
+    {
+      "code": "LI",
+      "name": "Liechtenstein",
+      "name_ar": "ليختنشتاين"
+    },
+    {
+      "code": "LK",
+      "name": "Sri Lanka",
+      "name_ar": "سريلانكا"
+    },
+    {
+      "code": "LR",
+      "name": "Liberia",
+      "name_ar": "ليبيريا"
+    },
+    {
+      "code": "LS",
+      "name": "Lesotho",
+      "name_ar": "ليسوتو"
+    },
+    {
+      "code": "LT",
+      "name": "Lithuania",
+      "name_ar": "ليتوانيا"
+    },
+    {
+      "code": "LU",
+      "name": "Luxembourg",
+      "name_ar": "لوكسمبورغ"
+    },
+    {
+      "code": "LV",
+      "name": "Latvia",
+      "name_ar": "لاتفيا"
+    },
+    {
+      "code": "LY",
+      "name": "Libya",
+      "name_ar": "ليبيا"
+    },
+    {
+      "code": "MA",
+      "name": "Morocco",
+      "name_ar": "المغرب"
+    },
+    {
+      "code": "MC",
+      "name": "Monaco",
+      "name_ar": "موناكو"
+    },
+    {
+      "code": "MD",
+      "name": "Moldova",
+      "name_ar": "مولدوفا"
+    },
+    {
+      "code": "ME",
+      "name": "Montenegro",
+      "name_ar": "الجبل الأسود"
+    },
+    {
+      "code": "MF",
+      "name": "St. Martin",
+      "name_ar": "سان مارتن"
+    },
+    {
+      "code": "MG",
+      "name": "Madagascar",
+      "name_ar": "مدغشقر"
+    },
+    {
+      "code": "MH",
+      "name": "Marshall Islands",
+      "name_ar": "جزر مارشال"
+    },
+    {
+      "code": "MK",
+      "name": "North Macedonia",
+      "name_ar": "مقدونيا الشمالية"
+    },
+    {
+      "code": "ML",
+      "name": "Mali",
+      "name_ar": "مالي"
+    },
+    {
+      "code": "MM",
+      "name": "Myanmar (Burma)",
+      "name_ar": "ميانمار (بورما)"
+    },
+    {
+      "code": "MN",
+      "name": "Mongolia",
+      "name_ar": "منغوليا"
+    },
+    {
+      "code": "MO",
+      "name": "Macao SAR China",
+      "name_ar": "منطقة ماكاو الإدارية الخاصة"
+    },
+    {
+      "code": "MP",
+      "name": "Northern Mariana Islands",
+      "name_ar": "جزر ماريانا الشمالية"
+    },
+    {
+      "code": "MQ",
+      "name": "Martinique",
+      "name_ar": "جزر المارتينيك"
+    },
+    {
+      "code": "MR",
+      "name": "Mauritania",
+      "name_ar": "موريتانيا"
+    },
+    {
+      "code": "MS",
+      "name": "Montserrat",
+      "name_ar": "مونتسرات"
+    },
+    {
+      "code": "MT",
+      "name": "Malta",
+      "name_ar": "مالطا"
+    },
+    {
+      "code": "MU",
+      "name": "Mauritius",
+      "name_ar": "موريشيوس"
+    },
+    {
+      "code": "MV",
+      "name": "Maldives",
+      "name_ar": "جزر المالديف"
+    },
+    {
+      "code": "MW",
+      "name": "Malawi",
+      "name_ar": "ملاوي"
+    },
+    {
+      "code": "MX",
+      "name": "Mexico",
+      "name_ar": "المكسيك"
+    },
+    {
+      "code": "MY",
+      "name": "Malaysia",
+      "name_ar": "ماليزيا"
+    },
+    {
+      "code": "MZ",
+      "name": "Mozambique",
+      "name_ar": "موزمبيق"
+    },
+    {
+      "code": "NA",
+      "name": "Namibia",
+      "name_ar": "ناميبيا"
+    },
+    {
+      "code": "NC",
+      "name": "New Caledonia",
+      "name_ar": "كاليدونيا الجديدة"
+    },
+    {
+      "code": "NE",
+      "name": "Niger",
+      "name_ar": "النيجر"
+    },
+    {
+      "code": "NF",
+      "name": "Norfolk Island",
+      "name_ar": "جزيرة نورفولك"
+    },
+    {
+      "code": "NG",
+      "name": "Nigeria",
+      "name_ar": "نيجيريا"
+    },
+    {
+      "code": "NI",
+      "name": "Nicaragua",
+      "name_ar": "نيكاراغوا"
+    },
+    {
+      "code": "NL",
+      "name": "Netherlands",
+      "name_ar": "هولندا"
+    },
+    {
+      "code": "NO",
+      "name": "Norway",
+      "name_ar": "النرويج"
+    },
+    {
+      "code": "NP",
+      "name": "Nepal",
+      "name_ar": "نيبال"
+    },
+    {
+      "code": "NR",
+      "name": "Nauru",
+      "name_ar": "ناورو"
+    },
+    {
+      "code": "NU",
+      "name": "Niue",
+      "name_ar": "نيوي"
+    },
+    {
+      "code": "NZ",
+      "name": "New Zealand",
+      "name_ar": "نيوزيلندا"
+    },
+    {
+      "code": "OM",
+      "name": "Oman",
+      "name_ar": "عُمان"
+    },
+    {
+      "code": "PA",
+      "name": "Panama",
+      "name_ar": "بنما"
+    },
+    {
+      "code": "PE",
+      "name": "Peru",
+      "name_ar": "بيرو"
+    },
+    {
+      "code": "PF",
+      "name": "French Polynesia",
+      "name_ar": "بولينيزيا الفرنسية"
+    },
+    {
+      "code": "PG",
+      "name": "Papua New Guinea",
+      "name_ar": "بابوا غينيا الجديدة"
+    },
+    {
+      "code": "PH",
+      "name": "Philippines",
+      "name_ar": "الفلبين"
+    },
+    {
+      "code": "PK",
+      "name": "Pakistan",
+      "name_ar": "باكستان"
+    },
+    {
+      "code": "PL",
+      "name": "Poland",
+      "name_ar": "بولندا"
+    },
+    {
+      "code": "PM",
+      "name": "St. Pierre & Miquelon",
+      "name_ar": "سان بيير ومكويلون"
+    },
+    {
+      "code": "PN",
+      "name": "Pitcairn Islands",
+      "name_ar": "جزر بيتكيرن"
+    },
+    {
+      "code": "PR",
+      "name": "Puerto Rico",
+      "name_ar": "بورتوريكو"
+    },
+    {
+      "code": "PS",
+      "name": "Palestinian Territories",
+      "name_ar": "الأراضي الفلسطينية"
+    },
+    {
+      "code": "PT",
+      "name": "Portugal",
+      "name_ar": "البرتغال"
+    },
+    {
+      "code": "PW",
+      "name": "Palau",
+      "name_ar": "بالاو"
+    },
+    {
+      "code": "PY",
+      "name": "Paraguay",
+      "name_ar": "باراغواي"
+    },
+    {
+      "code": "QA",
+      "name": "Qatar",
+      "name_ar": "قطر"
+    },
+    {
+      "code": "RE",
+      "name": "Réunion",
+      "name_ar": "روينيون"
+    },
+    {
+      "code": "RO",
+      "name": "Romania",
+      "name_ar": "رومانيا"
+    },
+    {
+      "code": "RS",
+      "name": "Serbia",
+      "name_ar": "صربيا"
+    },
+    {
+      "code": "RU",
+      "name": "Russia",
+      "name_ar": "روسيا"
+    },
+    {
+      "code": "RW",
+      "name": "Rwanda",
+      "name_ar": "رواندا"
+    },
+    {
+      "code": "SA",
+      "name": "Saudi Arabia",
+      "name_ar": "المملكة العربية السعودية"
+    },
+    {
+      "code": "SB",
+      "name": "Solomon Islands",
+      "name_ar": "جزر سليمان"
+    },
+    {
+      "code": "SC",
+      "name": "Seychelles",
+      "name_ar": "سيشل"
+    },
+    {
+      "code": "SD",
+      "name": "Sudan",
+      "name_ar": "السودان"
+    },
+    {
+      "code": "SE",
+      "name": "Sweden",
+      "name_ar": "السويد"
+    },
+    {
+      "code": "SG",
+      "name": "Singapore",
+      "name_ar": "سنغافورة"
+    },
+    {
+      "code": "SH",
+      "name": "St. Helena",
+      "name_ar": "سانت هيلينا"
+    },
+    {
+      "code": "SI",
+      "name": "Slovenia",
+      "name_ar": "سلوفينيا"
+    },
+    {
+      "code": "SJ",
+      "name": "Svalbard & Jan Mayen",
+      "name_ar": "سفالبارد وجان ماين"
+    },
+    {
+      "code": "SK",
+      "name": "Slovakia",
+      "name_ar": "سلوفاكيا"
+    },
+    {
+      "code": "SL",
+      "name": "Sierra Leone",
+      "name_ar": "سيراليون"
+    },
+    {
+      "code": "SM",
+      "name": "San Marino",
+      "name_ar": "سان مارينو"
+    },
+    {
+      "code": "SN",
+      "name": "Senegal",
+      "name_ar": "السنغال"
+    },
+    {
+      "code": "SO",
+      "name": "Somalia",
+      "name_ar": "الصومال"
+    },
+    {
+      "code": "SR",
+      "name": "Suriname",
+      "name_ar": "سورينام"
+    },
+    {
+      "code": "SS",
+      "name": "South Sudan",
+      "name_ar": "جنوب السودان"
+    },
+    {
+      "code": "ST",
+      "name": "São Tomé & Príncipe",
+      "name_ar": "ساو تومي وبرينسيبي"
+    },
+    {
+      "code": "SV",
+      "name": "El Salvador",
+      "name_ar": "السلفادور"
+    },
+    {
+      "code": "SX",
+      "name": "Sint Maarten",
+      "name_ar": "سانت مارتن"
+    },
+    {
+      "code": "SY",
+      "name": "Syria",
+      "name_ar": "سوريا"
+    },
+    {
+      "code": "SZ",
+      "name": "Eswatini",
+      "name_ar": "إسواتيني"
+    },
+    {
+      "code": "TC",
+      "name": "Turks & Caicos Islands",
+      "name_ar": "جزر توركس وكايكوس"
+    },
+    {
+      "code": "TD",
+      "name": "Chad",
+      "name_ar": "تشاد"
+    },
+    {
+      "code": "TF",
+      "name": "French Southern Territories",
+      "name_ar": "الأقاليم الجنوبية الفرنسية"
+    },
+    {
+      "code": "TG",
+      "name": "Togo",
+      "name_ar": "توغو"
+    },
+    {
+      "code": "TH",
+      "name": "Thailand",
+      "name_ar": "تايلاند"
+    },
+    {
+      "code": "TJ",
+      "name": "Tajikistan",
+      "name_ar": "طاجيكستان"
+    },
+    {
+      "code": "TK",
+      "name": "Tokelau",
+      "name_ar": "توكيلاو"
+    },
+    {
+      "code": "TL",
+      "name": "Timor-Leste",
+      "name_ar": "تيمور - ليشتي"
+    },
+    {
+      "code": "TM",
+      "name": "Turkmenistan",
+      "name_ar": "تركمانستان"
+    },
+    {
+      "code": "TN",
+      "name": "Tunisia",
+      "name_ar": "تونس"
+    },
+    {
+      "code": "TO",
+      "name": "Tonga",
+      "name_ar": "تونغا"
+    },
+    {
+      "code": "TR",
+      "name": "Türkiye",
+      "name_ar": "تركيا"
+    },
+    {
+      "code": "TT",
+      "name": "Trinidad & Tobago",
+      "name_ar": "ترينيداد وتوباغو"
+    },
+    {
+      "code": "TV",
+      "name": "Tuvalu",
+      "name_ar": "توفالو"
+    },
+    {
+      "code": "TW",
+      "name": "Taiwan",
+      "name_ar": "تايوان"
+    },
+    {
+      "code": "TZ",
+      "name": "Tanzania",
+      "name_ar": "تنزانيا"
+    },
+    {
+      "code": "UA",
+      "name": "Ukraine",
+      "name_ar": "أوكرانيا"
+    },
+    {
+      "code": "UG",
+      "name": "Uganda",
+      "name_ar": "أوغندا"
+    },
+    {
+      "code": "UM",
+      "name": "U.S. Outlying Islands",
+      "name_ar": "جزر الولايات المتحدة النائية"
+    },
+    {
+      "code": "US",
+      "name": "United States",
+      "name_ar": "الولايات المتحدة"
+    },
+    {
+      "code": "UY",
+      "name": "Uruguay",
+      "name_ar": "أورغواي"
+    },
+    {
+      "code": "UZ",
+      "name": "Uzbekistan",
+      "name_ar": "أوزبكستان"
+    },
+    {
+      "code": "VA",
+      "name": "Vatican City",
+      "name_ar": "الفاتيكان"
+    },
+    {
+      "code": "VC",
+      "name": "St. Vincent & Grenadines",
+      "name_ar": "سانت فنسنت وجزر غرينادين"
+    },
+    {
+      "code": "VE",
+      "name": "Venezuela",
+      "name_ar": "فنزويلا"
+    },
+    {
+      "code": "VG",
+      "name": "British Virgin Islands",
+      "name_ar": "جزر فيرجن البريطانية"
+    },
+    {
+      "code": "VI",
+      "name": "U.S. Virgin Islands",
+      "name_ar": "جزر فيرجن الأمريكية"
+    },
+    {
+      "code": "VN",
+      "name": "Vietnam",
+      "name_ar": "فيتنام"
+    },
+    {
+      "code": "VU",
+      "name": "Vanuatu",
+      "name_ar": "فانواتو"
+    },
+    {
+      "code": "WF",
+      "name": "Wallis & Futuna",
+      "name_ar": "جزر والس وفوتونا"
+    },
+    {
+      "code": "WS",
+      "name": "Samoa",
+      "name_ar": "ساموا"
+    },
+    {
+      "code": "YE",
+      "name": "Yemen",
+      "name_ar": "اليمن"
+    },
+    {
+      "code": "YT",
+      "name": "Mayotte",
+      "name_ar": "مايوت"
+    },
+    {
+      "code": "ZA",
+      "name": "South Africa",
+      "name_ar": "جنوب أفريقيا"
+    },
+    {
+      "code": "ZM",
+      "name": "Zambia",
+      "name_ar": "زامبيا"
+    },
+    {
+      "code": "ZW",
+      "name": "Zimbabwe",
+      "name_ar": "زيمبابوي"
+    }
+  ]
+}

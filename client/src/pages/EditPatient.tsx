@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { UserPen } from 'lucide-react';
+import { UserPen, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import { Alert, Button, Card, EmptyState, PageHeader, Skeleton, useToast } from '../components/ui';
-import PatientForm from '../components/patients/PatientForm';
+import PatientForm, { type PatientFormExtras } from '../components/patients/PatientForm';
+import { useSavePatientPhoto } from '../components/patients/useSavePatientPhoto';
+import { CoverageDialog } from '../components/patients/CoverageDialog';
 import { changedFields, toFormValues, type PatientFormValues } from '../components/patients/form-values';
+import { personNames } from '../utils/names';
 
 /**
  * Spec §7 patient update (013 B008-2): the registration form pre-filled with the stored values. Only the
@@ -15,11 +18,14 @@ import { changedFields, toFormValues, type PatientFormValues } from '../componen
 export default function EditPatient() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // 021 US19 (contracts/ui.md §11): the file type and insurance are kept apart from the form, with their history.
+  const [coverageOpen, setCoverageOpen] = useState(false);
+  const savePhoto = useSavePatientPhoto();
 
   useEffect(() => {
     let cancelled = false;
@@ -41,10 +47,12 @@ export default function EditPatient() {
 
   const initial = useMemo(() => (patient ? toFormValues(patient) : null), [patient]);
 
-  const submit = async (values: PatientFormValues) => {
+  const submit = async (values: PatientFormValues, extras: PatientFormExtras) => {
     if (!initial) return;
     const patch = changedFields(initial, values);
     if (Object.keys(patch).length > 0) await patientsApi.update(id, patch);
+    // 021 US18: a new photo is uploaded after the fields (a refused photo keeps the saved fields).
+    await savePhoto(id, extras.photo);
     toast.show({ variant: 'success', message: t('edit_patient.saved') });
     navigate(`/patients/${id}`);
   };
@@ -56,11 +64,26 @@ export default function EditPatient() {
         subtitle={patient ? `${patient.first_name} ${patient.last_name} · ${patient.patient_number}` : undefined}
         icon={<UserPen />}
         actions={
-          <Button variant="secondary" onClick={() => navigate(-1)}>
-            {t('common.cancel')}
-          </Button>
+          <>
+            {patient && (
+              <Button variant="secondary" onClick={() => setCoverageOpen(true)}>
+                <Wallet className="h-4 w-4" aria-hidden="true" />
+                {t('coverage.title')}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => navigate(-1)}>
+              {t('common.cancel')}
+            </Button>
+          </>
         }
       />
+      {patient && (
+        <CoverageDialog
+          open={coverageOpen}
+          patient={{ id: patient.id, name: personNames(patient, i18n.language).primary }}
+          onClose={() => setCoverageOpen(false)}
+        />
+      )}
       {error && <Alert variant="error" className="mb-ds-5">{error}</Alert>}
       <Card>
         {loading ? (
@@ -70,7 +93,7 @@ export default function EditPatient() {
             <Skeleton variant="block" />
           </div>
         ) : initial ? (
-          <PatientForm initialValues={initial} submitLabel={t('edit_patient.submit')} onSubmit={submit} />
+          <PatientForm initialValues={initial} submitLabel={t('edit_patient.submit')} onSubmit={submit} photo={{ currentUrl: patient?.photo_url ?? null }} />
         ) : (
           <EmptyState title={t('patient_profile.not_found')} />
         )}

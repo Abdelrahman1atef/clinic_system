@@ -9,6 +9,12 @@ import fixture from '../fixtures/perio-reference.json';
 import { examDetail, examRow } from '../components/perio/fixtures';
 import type { PerioTooth } from '../../api/perio';
 
+// 021 US4: the page reads the patient for its strip.
+vi.mock('../../api/patients', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/patients')>();
+  const { stripPatient } = await import('./strip.fixtures');
+  return { ...actual, get: vi.fn(async () => stripPatient()) };
+});
 vi.mock('../../api/perio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/perio')>();
   return { ...actual, get: vi.fn(), list: vi.fn() };
@@ -79,6 +85,17 @@ describe('<PerioCompare>', () => {
     expect(deltas).toHaveTextContent('-0.2');
     expect(deltas).toHaveTextContent('-0.4');
     expect(deltas).toHaveTextContent('+1');
+  });
+
+  it('shows closed pockets and sites needing treatment (P22)', async () => {
+    renderCompare();
+    const closed = await screen.findByTestId('perio-closed-pockets');
+    expect(closed).toHaveTextContent('Closed pockets');
+    const needs = screen.getByTestId('perio-needs-treatment');
+    expect(needs).toHaveTextContent('Sites needing treatment');
+    // 19/mb (10mm) ranks before 3/ml (6mm) and 8/b (4mm with bleeding).
+    const text = needs.textContent ?? '';
+    expect(text.indexOf('10')).toBeLessThan(text.indexOf('4'));
   });
 
   it('asks for two completed exams when there are fewer', async () => {

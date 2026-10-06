@@ -17,26 +17,68 @@ const walk = (dir: string): string[] =>
     return /\.tsx?$/.test(entry.name) ? [full] : [];
   });
 
+/**
+ * i18next plural keys (`key_one`, `key_other`; ordinals `key_ordinal_one`): a family is a base with its `_other` form.
+ * Each language needs the forms its plural rules use (Intl.PluralRules — English one/other, Arabic
+ * zero/one/two/few/many/other), so the two catalogues are compared by family, not key by key.
+ */
+const PLURAL = /^(.*)_(zero|one|two|few|many|other)$/;
+
+const catalogueOf = (keys: string[]) => {
+  const all = new Set(keys);
+  const families = new Map<string, Set<string>>();
+  const plain: string[] = [];
+  for (const key of keys) {
+    const m = PLURAL.exec(key);
+    if (m && all.has(`${m[1]}_other`)) {
+      if (!families.has(m[1])) families.set(m[1], new Set());
+      families.get(m[1])!.add(m[2]);
+    } else plain.push(key);
+  }
+  return { plain: new Set(plain), families };
+};
+
+const formsNeeded = (language: string, base: string) =>
+  new Intl.PluralRules(language, { type: base.endsWith('_ordinal') ? 'ordinal' : 'cardinal' }).resolvedOptions().pluralCategories;
+
 describe('client locale catalogues (FR-019, FR-021)', () => {
   const enKeys = new Set(flatten(en));
-  const arKeys = new Set(flatten(ar));
+  const enCatalogue = catalogueOf(flatten(en));
+  const arCatalogue = catalogueOf(flatten(ar));
 
   it('has every English key in Arabic', () => {
-    expect([...enKeys].filter((k) => !arKeys.has(k))).toEqual([]);
+    expect([...enCatalogue.plain].filter((k) => !arCatalogue.plain.has(k))).toEqual([]);
+    expect([...enCatalogue.families.keys()].filter((k) => !arCatalogue.families.has(k))).toEqual([]);
   });
 
   it('has every Arabic key in English', () => {
-    expect([...arKeys].filter((k) => !enKeys.has(k))).toEqual([]);
+    expect([...arCatalogue.plain].filter((k) => !enCatalogue.plain.has(k))).toEqual([]);
+    expect([...arCatalogue.families.keys()].filter((k) => !enCatalogue.families.has(k))).toEqual([]);
+  });
+
+  // Smoke walk 1 ("منذ 7 دقيقة"): a counted text has every plural form of its language.
+  it('gives every plural text all the forms of its language (Arabic: zero, one, two, few, many, other)', () => {
+    const missing = (language: string, families: Map<string, Set<string>>) =>
+      [...families].flatMap(([base, forms]) => formsNeeded(language, base).filter((form) => !forms.has(form)).map((form) => `${language}: ${base}_${form}`));
+    expect([...missing('en', enCatalogue.families), ...missing('ar', arCatalogue.families)]).toEqual([]);
+  });
+
+  it('words the counts added by 021 with plural forms', () => {
+    for (const base of ['today.waiting_for', 'today.in_chair_for', 'alerts.more', 'alerts.waiting', 'hub.overview.plan_progress', 'hub.overview.teeth_count', 'visitCategory.booking_hint_new']) {
+      expect(arCatalogue.families.get(base), base).toEqual(new Set(['zero', 'one', 'two', 'few', 'many', 'other']));
+      expect(enCatalogue.families.get(base), base).toEqual(new Set(['one', 'other']));
+    }
   });
 
   it('has no empty strings', () => {
     const valueAt = (obj: unknown, dotted: string) =>
       dotted.split('.').reduce<unknown>((acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined), obj);
-    const empty = [...flatten(en), ...flatten(ar)].filter((k) => {
-      const e = valueAt(en, k);
-      const a = valueAt(ar, k);
-      return typeof e !== 'string' || !e.trim() || typeof a !== 'string' || !a.trim();
-    });
+    // Each catalogue's own keys (the plural forms differ between the languages).
+    const blank = (catalogue: unknown) => (k: string) => {
+      const value = valueAt(catalogue, k);
+      return typeof value !== 'string' || !value.trim();
+    };
+    const empty = [...flatten(en).filter(blank(en)).map((k) => `en: ${k}`), ...flatten(ar).filter(blank(ar)).map((k) => `ar: ${k}`)];
     expect(empty).toEqual([]);
   });
 
@@ -45,7 +87,8 @@ describe('client locale catalogues (FR-019, FR-021)', () => {
     for (const file of walk(srcDir)) {
       const content = fs.readFileSync(file, 'utf8');
       for (const m of content.matchAll(/\bt\(\s*['"]([a-z_]+\.[a-z_]+)['"]/g)) {
-        if (!enKeys.has(m[1])) missing.push(`${path.relative(srcDir, file)} → ${m[1]}`);
+        // A counted text exists as its plural family (`key_other`).
+        if (!enKeys.has(m[1]) && !enKeys.has(`${m[1]}_other`)) missing.push(`${path.relative(srcDir, file)} → ${m[1]}`);
       }
     }
     expect(missing).toEqual([]);

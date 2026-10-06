@@ -6,15 +6,21 @@ import fixture from '../../fixtures/perio-reference.json';
 import { summarize, type PerioToothInput } from '../../../components/perio/metrics';
 import type { PerioExamDetail, PerioSite, PerioTooth } from '../../../api/perio';
 
-const site = (over: Partial<PerioSite>): PerioSite => ({ probing_depth: null, gingival_margin: null, bleeding: false, suppuration: false, attachment_level: null, ...over });
+const site = (over: Partial<PerioSite>): PerioSite => ({
+  probing_depth: null, gingival_margin: null, bleeding: false, suppuration: false, attachment_level: null,
+  plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: null, ...over,
+});
 
 const tooth = (n: number, over: Partial<PerioTooth> = {}): PerioTooth => ({
-  tooth_number: n, skipped: false, implant: false, mobility: null, furcation: { b: null, l: null, m: null, d: null },
+  tooth_number: n, skipped: false, implant: false, implant_status: null, mobility: null, furcation: { b: null, l: null, m: null, d: null },
+  phenotype: null, ktw_b: null, ktw_l: null, miller_b: null, miller_l: null,
+  cej_visible_b: null, cej_visible_l: null, step_b: null, step_l: null, cairo_b: null, cairo_l: null, copied_layers: [],
   notes: null, updated_at: '2026-09-30T08:00:00.000Z', sites: {}, ...over,
 });
 
 const examWith = (over: Record<number, Partial<PerioTooth>>): PerioExamDetail => ({
-  id: 'e1', exam_date: '2026-09-30', status: 'draft', examiner: { id: 'u', name: 'D', name_ar: null }, encounter_id: null, summary: null,
+  id: 'e1', exam_date: '2026-09-30', status: 'draft', exam_type: 'initial', exam_type_label: null,
+  examiner: { id: 'u', name: 'D', name_ar: null }, encounter_id: null, summary: null, indices: [],
   completed_at: null, branch_id: 'b', patient_id: 'p', examiner_id: 'u', notes: null, was_completed: false, completed_by: null,
   created_at: '', updated_at: '', teeth: Array.from({ length: 32 }, (_, i) => tooth(i + 1, over[i + 1])),
 });

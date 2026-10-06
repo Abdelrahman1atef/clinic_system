@@ -21,7 +21,7 @@ import { switchLanguage } from '../setup';
 // Keep the real constants/helpers, mock only the network functions.
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
-  return { ...actual, list: vi.fn(), calendar: vi.fn(), slots: vi.fn(), get: vi.fn(), book: vi.fn(), update: vi.fn(), cancel: vi.fn(), checkIn: vi.fn(), start: vi.fn(), complete: vi.fn(), noShow: vi.fn(), reschedule: vi.fn(), nextAvailable: vi.fn() };
+  return { ...actual, list: vi.fn(), calendar: vi.fn(), slots: vi.fn(), get: vi.fn(), book: vi.fn(), update: vi.fn(), cancel: vi.fn(), checkIn: vi.fn(), start: vi.fn(), complete: vi.fn(), noShow: vi.fn(), reschedule: vi.fn(), nextAvailable: vi.fn(), visitCategory: vi.fn() };
 });
 vi.mock('../../api/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/providers')>();
@@ -81,6 +81,9 @@ const shadedDay = (over: Partial<appointmentsApi.CalendarData> = {}): appointmen
   ...over,
 });
 
+const newConsultation: appointmentsApi.VisitCategoryInfo = { category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 };
+const followUpRule: appointmentsApi.VisitCategoryInfo = { category: 'follow_up', anchor: { encounter_id: 'e1', date: '2026-09-28' }, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 };
+
 const renderAppointments = (user?: typeof doctorUser) =>
   renderPage(<ToastProvider><Appointments /></ToastProvider>, { route: '/appointments', path: '/appointments', ...(user ? { user } : {}) });
 
@@ -99,6 +102,8 @@ describe('<Appointments>', () => {
     vi.mocked(patientsApi.search).mockReset();
     vi.mocked(patientsApi.appointments).mockReset();
     vi.mocked(intakeApi.getForAppointment).mockReset().mockResolvedValue(null);
+    // 021 US20: the booking's type comes from the visit-category rule (a new consultation unless a test says otherwise).
+    vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue(newConsultation);
   });
 
   it('renders the day grid with one column per provider, blocks by status and the no-show warning', async () => {
@@ -326,24 +331,23 @@ describe('<Appointments>', () => {
   const renderBooking = (state: unknown, user: typeof adminUser = adminUser) =>
     renderPage(<Appointments />, { route: '/appointments', path: '/appointments', state, user });
 
-  it('books a returning patient as a Follow-up', async () => {
-    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: '2026-09-01T00:00:00.000Z' } });
+  // 021 US20 (FR-126): the visit-category rule replaced the 014 "returning patient" guess.
+  it('books as a Follow-up when the visit-category rule says so', async () => {
+    vi.mocked(appointmentsApi.visitCategory).mockResolvedValue(followUpRule);
+    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: null } });
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dialog).getByLabelText(/^Type/)).toHaveValue('follow_up'));
+    expect(appointmentsApi.visitCategory).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1' }));
     expect(patientsApi.appointments).not.toHaveBeenCalled();
   });
 
-  it('looks for a completed appointment when there is no completed visit, and keeps New otherwise', async () => {
-    vi.mocked(patientsApi.appointments).mockResolvedValueOnce({ items: [{ id: 'x', date: '2026-01-01', start_time: '09:00', end_time: '09:30', type: 'new', status: 'no_show' }], total: 1, skip: 0, take: 50 } as never);
-    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: null } });
+  it('keeps New for a patient with past visits when the rule says new consultation', async () => {
+    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: '2026-09-01T00:00:00.000Z' } });
     const dialog = await screen.findByRole('dialog');
-    await waitFor(() => expect(patientsApi.appointments).toHaveBeenCalledWith('p1', { take: 50 }));
+    await waitFor(() => expect(appointmentsApi.visitCategory).toHaveBeenCalled());
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Type/)).toHaveAccessibleDescription(/^New consultation/));
     expect(within(dialog).getByLabelText(/^Type/)).toHaveValue('new');
-    cleanup();
-    vi.mocked(patientsApi.appointments).mockResolvedValueOnce({ items: [{ id: 'y', date: '2026-01-01', start_time: '09:00', end_time: '09:30', type: 'new', status: 'completed' }], total: 1, skip: 0, take: 50 } as never);
-    renderBooking({ bookPatient: { ...a1.patient, last_visit_date: null } });
-    const dialog2 = await screen.findByRole('dialog');
-    await waitFor(() => expect(within(dialog2).getByLabelText(/^Type/)).toHaveValue('follow_up'));
+    expect(patientsApi.appointments).not.toHaveBeenCalled();
   });
 
   it("keeps the caller's type (Book follow-up)", async () => {
@@ -355,6 +359,7 @@ describe('<Appointments>', () => {
 
   it("starts from the user's last booking source and remembers the one used", async () => {
     vi.mocked(appointmentsApi.book).mockResolvedValue(appt({ id: 'a9', appointment_number: 'APT-00009' }));
+    vi.mocked(appointmentsApi.visitCategory).mockResolvedValue(followUpRule);
     renderBooking({ bookPatient: { ...a1.patient, last_visit_date: '2026-09-01T00:00:00.000Z' } }, { ...adminUser, preferences: { last_booking_source: 'phone', time_format: '24h' } });
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByLabelText(/^Source/)).toHaveValue('phone');

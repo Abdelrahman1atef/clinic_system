@@ -26,6 +26,9 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/organizations' },
   { method: 'get', path: '/api/v1/organizations/:id' },
   { method: 'put', path: '/api/v1/organizations/:id' },
+  // 021 US17 (MVP v1.16 §5): the uploaded logo — Organization Write to upload, any signed-in member to read
+  { method: 'post', path: '/api/v1/organizations/:id/logo' },
+  { method: 'get', path: '/api/v1/organizations/:id/logo' },
   { method: 'post', path: '/api/v1/branches' },
   { method: 'get', path: '/api/v1/branches' },
   { method: 'get', path: '/api/v1/branches/:id' },
@@ -50,6 +53,12 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/appointments/calendar' },
   { method: 'get', path: '/api/v1/appointments/slots' },
   { method: 'get', path: '/api/v1/appointments/next-available' },
+  // 021 US3 (MVP v1.16 §8 rule 18): the Today board
+  { method: 'get', path: '/api/v1/appointments/today' },
+  // 021 US16 (MVP v1.16 §8 rule 19): the dashboard's statistics
+  { method: 'get', path: '/api/v1/appointments/today/stats' },
+  // 021 US20 (MVP v1.16 §8 rule 20, §9 rule 23): the visit category for booking and the pre-visit box
+  { method: 'get', path: '/api/v1/appointments/visit-category' },
   { method: 'get', path: '/api/v1/appointments/:id' },
   { method: 'put', path: '/api/v1/appointments/:id' },
   { method: 'delete', path: '/api/v1/appointments/:id' },
@@ -74,6 +83,12 @@ const CONTRACT: Route[] = [
   // 014 — MVP v1.6 §6 rule 9: self-service preferences (authentication only).
   { method: 'get', path: '/api/v1/users/me/preferences' },
   { method: 'patch', path: '/api/v1/users/me/preferences' },
+  // 021 US17 (MVP v1.16 §6 rule 12): the top bar's derived alerts (self-service)
+  { method: 'get', path: '/api/v1/users/me/alerts' },
+  // 021 US18 (MVP v1.16 §6 rule 13): staff photos — Users Write, or the user themself; any signed-in member reads
+  { method: 'post', path: '/api/v1/users/me/avatar' },
+  { method: 'post', path: '/api/v1/users/:id/avatar' },
+  { method: 'get', path: '/api/v1/users/:id/avatar' },
   { method: 'post', path: '/api/v1/roles' },
   { method: 'get', path: '/api/v1/roles' },
   { method: 'get', path: '/api/v1/roles/:id' },
@@ -88,8 +103,25 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/patients/search' },
   { method: 'get', path: '/api/v1/patients/duplicates' },
   { method: 'get', path: '/api/v1/patients/:id/timeline' },
+  // 021 US1 (MVP v1.16 §7 rule 8)
+  { method: 'get', path: '/api/v1/patients/:id/summary' },
+  // 021 US2 (MVP v1.16 §7 rule 10)
+  { method: 'get', path: '/api/v1/patients/:id/teeth/:toothNumber/history' },
   { method: 'get', path: '/api/v1/patients/:id/appointments' },
   { method: 'get', path: '/api/v1/patients/:id/balance' },
+  // 021 US19 (MVP v1.16 §7 rule 13): the patient's current coverage and its history
+  { method: 'get', path: '/api/v1/patients/:id/coverage' },
+  { method: 'put', path: '/api/v1/patients/:id/coverage' },
+  { method: 'get', path: '/api/v1/patients/:id/coverages' },
+  // 021 US18 (MVP v1.16 §7 rule 12): the patient's photo — Patients Update uploads, Patients Read reads
+  { method: 'post', path: '/api/v1/patients/:id/photo' },
+  { method: 'get', path: '/api/v1/patients/:id/photo' },
+  // … and the organisation's insurance companies (never deleted)
+  { method: 'get', path: '/api/v1/insurance-companies' },
+  { method: 'post', path: '/api/v1/insurance-companies' },
+  { method: 'put', path: '/api/v1/insurance-companies/:id' },
+  // 021 US13 (MVP §16 r15): print/save events — any signed-in user who may read the subject
+  { method: 'post', path: '/api/v1/report-events' },
   { method: 'post', path: '/api/v1/patients' },
   { method: 'get', path: '/api/v1/patients' },
   { method: 'get', path: '/api/v1/patients/:id' },
@@ -99,6 +131,13 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/encounters' },
   { method: 'get', path: '/api/v1/encounters/:id' },
   { method: 'put', path: '/api/v1/encounters/:id' },
+  // 021 US4 (MVP v1.16 §9 rule 20): the follow-up after completion
+  { method: 'put', path: '/api/v1/encounters/:id/follow-up' },
+  // 021 US20 (MVP v1.16 §9 rule 24): Treatment finished
+  { method: 'put', path: '/api/v1/encounters/:id/case' },
+  // 021 US8 (MVP v1.16 §9 rule 22): chart-derived finding suggestions — list, dismiss one for the visit
+  { method: 'get', path: '/api/v1/encounters/:id/finding-suggestions' },
+  { method: 'post', path: '/api/v1/encounters/:id/finding-suggestions/dismiss' },
   { method: 'post', path: '/api/v1/encounters/:id/complete' },
   { method: 'post', path: '/api/v1/encounters/:id/cancel' },
   { method: 'post', path: '/api/v1/encounters/:id/reopen' },
@@ -126,11 +165,16 @@ const CONTRACT: Route[] = [
   { method: 'delete', path: '/api/v1/documents/:id' },
   { method: 'get', path: '/api/v1/patients/:patientId/perio-exams' },
   { method: 'post', path: '/api/v1/patients/:patientId/perio-exams' },
+  { method: 'get', path: '/api/v1/patients/:patientId/perio-history' },
   { method: 'get', path: '/api/v1/perio-exams/:id' },
   { method: 'put', path: '/api/v1/perio-exams/:id' },
   { method: 'put', path: '/api/v1/perio-exams/:id/teeth/:toothNumber' },
   { method: 'post', path: '/api/v1/perio-exams/:id/complete' },
   { method: 'post', path: '/api/v1/perio-exams/:id/reopen' },
+  { method: 'post', path: '/api/v1/perio-exams/:id/copy' },
+  { method: 'delete', path: '/api/v1/perio-exams/:id/copy' },
+  { method: 'get', path: '/api/v1/perio-exams/:id/assessment' },
+  { method: 'put', path: '/api/v1/perio-exams/:id/assessment' },
   { method: 'delete', path: '/api/v1/perio-exams/:id' },
   // 020 — MVP v1.15 §9: the visit intake on the appointment.
   { method: 'get', path: '/api/v1/appointments/:appointmentId/intake' },

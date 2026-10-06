@@ -34,6 +34,8 @@ describe('perio exam lifecycle', () => {
       expect(res.body.data.summary).toEqual({
         bop_pct: 50, mean_pd: 5, mean_cal: 5.5, sites_ge4: 2, sites_ge6: 1, mobile_teeth: 1, furcation_teeth: 0,
         measured_teeth: 1, measured_sites: 2,
+        // 021 P11: no index assessed (null, never 0); one of the two margins shows recession.
+        plaque_pct: null, mean_pi: null, mean_gi: null, mean_mpi: null, mean_mbi: null, recession_sites: 1,
       });
       // The stored summary is what a later read returns, unmarked.
       const read = await request(app).get(`/api/v1/perio-exams/${id}`).set(bearer(ctx.doctorToken));

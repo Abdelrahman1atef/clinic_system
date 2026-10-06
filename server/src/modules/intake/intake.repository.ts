@@ -20,6 +20,13 @@ export const findByAppointment = (appointment_id: string) =>
 export const findByEncounter = (encounter_id: string) =>
   prisma.visitIntake.findUnique({ where: { encounter_id }, include: INTAKE_INCLUDE });
 
+/** 021 research R10: which of these appointments carry an intake — one query for the whole Today board. */
+export const findAppointmentIdsWithIntake = async (appointmentIds: readonly string[]): Promise<string[]> => {
+  if (appointmentIds.length === 0) return [];
+  const rows = await prisma.visitIntake.findMany({ where: { appointment_id: { in: [...appointmentIds] } }, select: { appointment_id: true } });
+  return rows.map((r) => r.appointment_id).filter((id): id is string => id !== null);
+};
+
 /** The patient's most recent intake, whichever parent carries it. */
 export const latestForPatient = (patient_id: string) =>
   prisma.visitIntake.findFirst({ where: { patient_id }, orderBy: { created_at: 'desc' }, include: INTAKE_INCLUDE });

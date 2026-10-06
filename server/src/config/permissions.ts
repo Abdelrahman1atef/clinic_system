@@ -77,8 +77,17 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('perio_chart', 'read',                      true,  true,  true,       true,      false,     false),
   row('perio_chart', 'write',                     true,  true,  true,       true,      false,     false),
   row('perio_chart', 'reopen',                    true,  true,  false,      false,     false,     false),
+  // 021 (MVP v1.16 §20, §10 rules P23/P24): research figures for Owner, Admin and Doctor; microbiology samples for the
+  // clinical roles; existing organisations get these grants from the perio_depth migration's data step
+  row('perio_chart', 'analyze',                   true,  true,  true,       false,     false,     false),
+  row('microbiology', 'read',                     true,  true,  true,       true,      false,     false),
+  row('microbiology', 'write',                    true,  true,  true,       true,      false,     false),
   row('clinical_catalog', 'read',                true,  true,  true,       true,      false,     false),
   row('clinical_catalog', 'write',                true,  true,  false,      false,     false,     false),
+  // 021 (MVP v1.16 §20, §7 rule 13): the companies named on patient coverage — read by every role, maintained by
+  // Owner, Admin and Accountant; existing organisations get these grants from the hub_cycle migration's data step
+  row('insurance_companies', 'read',              true,  true,  true,       true,      true,      true),
+  row('insurance_companies', 'write',             true,  true,  false,      false,     false,     true),
   row('treatment_plans', 'read',                  true,  true,  true,       true,      'summary', true),
   row('treatment_plans', 'write',                 true,  true,  true,       false,     false,     false),
   row('services', 'read',                         true,  true,  true,       true,      true,      true),
@@ -97,6 +106,13 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('segmentation', 'write',                    true,  true,  false,      false,     false,     false),
   row('reports', 'read',                          true,  true,  'summary',  false,     false,     'financial'),
   row('audit_logs', 'read',                       true,  true,  false,      false,     false,     false),
+  // 021 US14 (MVP v1.16 §13 Module 14, §20): clinical exchange — export/import of clinical data between systems.
+  // `export_anonymised` for the doctor reads as "own patients only"; existing organisations get these grants from
+  // the clinical_exchange migration's data step.
+  row('clinical_data', 'export',                  true,  true,  false,      false,     false,     false),
+  row('clinical_data', 'export_anonymised',       true,  true,  'own',      false,     false,     false),
+  row('clinical_data', 'export_cohort',            true,  true,  false,      false,     false,     false),
+  row('clinical_data', 'import',                   true,  true,  false,      false,     false,     false),
 ];
 
 export interface CataloguePermission {

@@ -116,6 +116,7 @@
     "document_empty": "The file is empty",
     "document_type_unsupported": "Unsupported file type — use JPEG, PNG, PDF, TIFF or DICOM",
     "document_teeth_not_allowed": "Teeth can only be tagged on X-rays and photos",
+    "document_report_pdf_only": "Reports can only be filed as PDF",
     "document_encounter_mismatch": "The visit does not belong to this patient",
     "document_encounter_cancelled": "Documents cannot be linked to a cancelled visit",
     "document_private_forbidden": "Only providers and administrators can change a document's privacy",
@@ -125,14 +126,26 @@
     "document_file_unavailable": "The file is unavailable — please contact an administrator",
     "room_code_inactive": "An inactive room already uses this code. Show inactive rooms and reactivate it.",
     "perio_exam_not_found": "Periodontal exam not found",
+    "clinical_import_not_found": "Clinical import not found",
     "perio_exam_not_editable": "This periodontal exam is completed and cannot be changed",
     "invalid_perio_transition": "Cannot move a periodontal exam from {{from}} to {{to}}.",
     "perio_exam_not_deletable": "Only a draft that was never completed can be deleted",
     "perio_examiner_invalid": "The examiner must be an active provider",
     "perio_furcation_entrance": "Tooth {{tooth}} has no {{entrance}} furcation entrance",
     "perio_tooth_not_found": "Tooth not found (use 1 to 32)",
+    "perio_implant_only": "Only an implant takes this value",
+    "perio_custom_label_required": "A custom exam type needs a label",
+    "perio_copy_source_not_found": "There is no completed periodontal exam to copy from",
     "intake_not_editable": "The intake can only be recorded for today's appointment or while the visit is in progress",
-    "intake_empty": "Enter at least one value or a note"
+    "intake_empty": "Enter at least one value or a note",
+    "perio_assessment_not_found": "Periodontal assessment not found.",
+    "perio_exam_not_completed": "Complete the exam before working with its assessment.",
+    "perio_recall_interval_invalid": "Choose one of the allowed recall intervals (3, 4, 6, 9 or 12 months).",
+    "perio_research_different_patients": "Both exams must belong to the same patient",
+    "microbiology_sample_not_found": "Microbiology sample not found",
+    "microbiology_sample_date_required": "The sample date is required",
+    "microbiology_sample_date_future": "The sample date cannot be in the future",
+    "microbiology_counts_invalid": "Counts must use the panel codes only, with integer values from 0 to 9"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -144,6 +157,7 @@
     "user_deleted": "User deactivated successfully",
     "organization_created": "Organization created successfully",
     "organization_updated": "Organization updated successfully",
+    "organization_logo_updated": "Logo saved",
     "branch_created": "Branch created successfully",
     "branch_updated": "Branch updated successfully",
     "branch_deleted": "Branch deactivated successfully",
@@ -159,6 +173,9 @@
     "room_created": "Room created successfully",
     "catalog_item_added": "Catalogue entry added",
     "catalog_item_updated": "Catalogue entry updated",
+    "microbiology_sample_recorded": "Microbiology sample recorded",
+    "microbiology_sample_updated": "Microbiology sample updated",
+    "microbiology_sample_deleted": "Microbiology sample deleted",
     "room_updated": "Room updated successfully",
     "room_deleted": "Room deactivated successfully",
     "working_hours_created": "Working hours saved",
@@ -220,8 +237,16 @@
     "perio_exam_completed": "Periodontal exam completed",
     "perio_exam_reopened": "Periodontal exam reopened",
     "perio_exam_deleted": "Periodontal exam deleted",
+    "perio_copy_applied": "Copied from the last exam",
+    "perio_copy_undone": "Copy undone",
     "perio_tooth_saved": "Tooth saved",
-    "intake_saved": "Intake saved"
+    "intake_saved": "Intake saved",
+    "insurance_company_added": "Insurance company added",
+    "insurance_company_updated": "Insurance company updated",
+    "coverage_saved": "Coverage saved",
+    "user_avatar_updated": "Photo saved",
+    "patient_photo_updated": "Photo saved",
+    "perio_assessment_updated": "Periodontal assessment updated."
   },
   "validation": {
     "required": "{{field}} is required",
@@ -237,7 +262,8 @@
     "invalid_time": "{{field}} must be a time in HH:mm format",
     "time_order": "{{field}} must be later than the start time",
     "out_of_range": "{{field}} must be between {{min}} and {{max}}",
-    "diastolic_below_systolic": "{{field}} must be lower than the systolic pressure"
+    "diastolic_below_systolic": "{{field}} must be lower than the systolic pressure",
+    "invalid_tooth_number": "{{field}} must be a tooth: 1–32 for a permanent tooth or 51–55, 61–65, 71–75, 81–85 for a primary one"
   },
   "fields": {
     "id": "Identifier",
@@ -310,6 +336,7 @@
     "branchId": "Branch",
     "capacity": "Capacity",
     "notes": "Notes",
+    "layers": "Layers",
     "include_inactive": "Include inactive",
     "day_of_week": "Day of week",
     "start_time": "Start time",
@@ -345,6 +372,10 @@
     "clinical_notes": "Clinical notes",
     "examination_notes": "Examination notes",
     "follow_up_date": "Follow-up date",
+    "follow_up_window_days": "Follow-up window (days)",
+    "voice_dictation_enabled": "Allow voice dictation",
+    "closed": "Treatment finished",
+    "rule_key": "Suggestion",
     "quantity": "Quantity",
     "unit_price": "Unit price",
     "discount": "Discount",
@@ -354,6 +385,11 @@
     "chart_type": "Chart type",
     "condition": "Condition",
     "surfaces": "Surfaces",
+    "detail": "Detail",
+    "lesion_type": "Lesion type",
+    "surface_details": "ICDAS and depth per surface",
+    "secondary": "Secondary",
+    "under_crown": "Under a crown",
     "encounter_id": "Encounter",
     "material": "Material",
     "shade": "Shade",
@@ -383,7 +419,25 @@
     "blood_glucose": "Blood sugar",
     "glucose_timing": "Blood sugar timing",
     "weight": "Weight",
-    "height": "Height"
+    "height": "Height",
+    "toothNumber": "Tooth number",
+    "kinds": "Kinds",
+    "rebooked_from": "Rebooked from",
+    "appointment_type": "Appointment type",
+    "is_active": "Active",
+    "file_type": "File type",
+    "discount_pct": "Discount (%)",
+    "insurance_company_id": "Insurance company",
+    "insurance_class": "Class",
+    "policy_number": "Policy number",
+    "policy_name": "Policy name",
+    "member_number": "Member number",
+    "card_expiry": "Card expiry",
+    "copay_pct": "Co-pay (%)",
+    "medication_copay_pct": "Medication co-pay (%)",
+    "employee_number": "Employee number",
+    "default_room_id": "Default room",
+    "nationality": "Nationality"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -393,5 +447,90 @@
     "reset_greeting": "Hello {{name}},",
     "reset_body": "A password reset was requested for your account. The link below is valid for {{minutes}} minutes:",
     "reset_ignore": "If you did not request this, you can safely ignore this email."
+  },
+  "appointment": {
+    "visit_open": "Visit {{number}} is still in progress — the appointment completes when the visit is completed",
+    "rebook_invalid": "Only a no-show or cancelled appointment of the same patient and branch can be rebooked",
+    "walk_in_overlap": "The walk-in appointment overlaps another appointment of the provider",
+    "encounter_cancelled": "Returned to checked-in because its visit was cancelled",
+    "walk_in": "Walk-in appointment created with its visit"
+  },
+  "coverage": {
+    "discount_required": "Enter the discount percentage",
+    "company_required": "Choose the insurance company",
+    "expiry_required": "Enter the card's expiry date",
+    "pct_range": "Percentages are between 0 and 100",
+    "company_inactive": "This insurance company is no longer offered — choose another one",
+    "company_unknown": "Choose an insurance company from the organization's list"
+  },
+  "dental": {
+    "detail_not_allowed": "This detail does not belong to this condition",
+    "lesion_type_not_allowed": "A lesion type is recorded for a periapical lesion only",
+    "caries_detail_only": "Only caries takes ICDAS and depth per surface, secondary or under a crown",
+    "surface_detail_invalid": "Give each surface an ICDAS code and/or a radiographic depth",
+    "surface_detail_not_on_tooth": "This tooth has no such surface",
+    "surface_detail_outside_surfaces": "This surface is not one of the condition's surfaces",
+    "icdas_invalid": "ICDAS is a whole number from 0 to 6",
+    "depth_invalid": "Radiographic depth is E1, E2, D1, D2 or D3",
+    "surfaces_required": "Choose the surfaces this condition is on",
+    "open_contact_surfaces": "An open contact is on the mesial or distal side",
+    "peri_implant_requires_implant": "Peri-implant conditions are recorded on an implant only",
+    "bulk_detail_only": "Several teeth at once take a detail only — record surfaces and their values one tooth at a time",
+    "material_not_allowed": "This material is not offered for this work. Allowed: {{allowed}}",
+    "parapulpal_pin_not_allowed": "A parapulpal pin goes with a filling only",
+    "covered_teeth_invalid": "Choose the teeth this work covers: at least one, all in one arch, including the procedure's tooth",
+    "kind_not_allowed_on_state": "This work cannot be recorded on the tooth as it is now",
+    "span_needs_implant": "An overdenture or a bar is held by implants: include at least one implant among the covered teeth",
+    "missing_detail_requires_missing": "Socket or closed gap is recorded on a missing tooth only",
+    "mobility_on_missing": "A missing tooth has no mobility",
+    "mobility_invalid": "Mobility is 0, 1, 2 or 3",
+    "warn_work_on_missing": "Saved — note: this tooth is recorded as missing",
+    "warn_leakage_without_crown": "Saved — note: no crown is recorded on this tooth",
+    "warn_implant_mobility": "Saved — note: mobility 3 on an implant",
+    "warn_denture_over_present": "Saved — note: the denture covers teeth recorded as present"
+  },
+  "diagnosis": {
+    "laterality_with_teeth": "A side is recorded only for a finding without teeth"
+  },
+  "encounter": {
+    "cancelled": "This visit was cancelled and can no longer be changed",
+    "follow_up_updated": "Follow-up saved",
+    "case_closed": "Treatment marked as finished — the next visit with this doctor will be a new consultation",
+    "case_reopened": "Treatment marked as ongoing — follow-ups within the window count again",
+    "suggestion_dismissed": "Suggestion dismissed for this visit"
+  },
+  "exchange": {
+    "invalid_fhir": "This file is not a valid FHIR bundle",
+    "mismatch_confirmation_required": "This file does not match the patient — confirm before applying it"
+  },
+  "image": {
+    "invalid_type": "The image must be a JPEG or PNG file",
+    "too_large": "The image is larger than 2 MB",
+    "file_required": "Choose an image file"
+  },
+  "organization": {
+    "logo_upload_only": "The logo is uploaded as an image file — it cannot be set as text",
+    "logo_missing": "The organization has no logo"
+  },
+  "perio": {
+    "copy_layer_not_empty": "This layer already has values in the draft — clear it before copying",
+    "assessment_incomplete": "This assessment is missing a value the diagnosis needs before it can be confirmed.",
+    "override_reason_required": "Give a reason for overriding the suggested value.",
+    "calibration_same_examiner": "Choose two exams by different examiners to check calibration",
+    "calibration_exams_far_apart": "These exams are more than 7 days apart"
+  },
+  "user": {
+    "employee_number_taken": "This employee number is already used in the organization",
+    "room_other_branch": "The default room must be a room of the user's branch",
+    "avatar_upload_only": "The photo is uploaded as an image file — it cannot be set as text",
+    "avatar_missing": "The user has no photo"
+  },
+  "insurance_company": {
+    "name_taken": "An insurance company with this name already exists",
+    "not_found": "Insurance company not found"
+  },
+  "patient": {
+    "nationality_unknown": "Choose the nationality from the country list",
+    "photo_missing": "The patient has no photo"
   }
 }

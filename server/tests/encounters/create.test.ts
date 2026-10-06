@@ -53,6 +53,19 @@ describe('encounters: create', () => {
     expect(reloaded.body.data.status).toBe('in_progress');
   });
 
+  // 021 smoke walk 1: the visit page's patient strip names the patient in Arabic in the Arabic interface.
+  it('names the visit\'s patient in both languages', async () => {
+    await prisma.patient.update({ where: { id: patientId }, data: { first_name_ar: 'سارة', last_name_ar: 'علي' } });
+    const appt = await book({ date: nextDate(1, 12), start_time: '09:00' });
+    await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id });
+    expect(created.status).toBe(201);
+    const res = await request(app).get(`/api/v1/encounters/${created.body.data.id}`).set(bearer(provider.token));
+    expect(res.status).toBe(200);
+    expect(res.body.data.patient).toMatchObject({ id: patientId, first_name_ar: 'سارة', last_name_ar: 'علي' });
+  });
+
   it('opens a visit from an already in_progress appointment', async () => {
     const appt = await book({ start_time: '10:30' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
@@ -128,10 +141,10 @@ describe('encounters: create', () => {
     expect(owner.status).toBe(201);
   });
 
-  it('creates a walk-in encounter for the provider actor with today\'s date and no appointment', async () => {
+  it('creates a walk-in encounter for the provider actor with today\'s date and its walk-in appointment (MVP v1.16 §9 rule 1)', async () => {
     const res = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ patient_id: patientId, chief_complaint: 'Walk-in' });
     expect(res.status).toBe(201);
-    expect(res.body.data.appointment).toBeNull();
+    expect(res.body.data.appointment).toMatchObject({ id: res.body.data.appointment_id, status: 'in_progress' });
     expect(res.body.data.provider.id).toBe(provider.id);
     expect(res.body.data.encounter_date.slice(0, 10)).toBe(new Date().toISOString().slice(0, 10));
   });

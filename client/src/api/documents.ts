@@ -1,6 +1,6 @@
 import api from './client';
 
-export type DocumentCategory = 'xray' | 'lab_report' | 'prescription' | 'consent_form' | 'photo' | 'scan' | 'other';
+export type DocumentCategory = 'xray' | 'lab_report' | 'prescription' | 'consent_form' | 'photo' | 'scan' | 'report' | 'other';
 
 export const DOCUMENT_CATEGORIES: DocumentCategory[] = [
   'xray',
@@ -10,6 +10,7 @@ export const DOCUMENT_CATEGORIES: DocumentCategory[] = [
   'photo',
   'scan',
   'other',
+  'report',
 ];
 
 export type ArchivedFilter = 'exclude' | 'include' | 'only';

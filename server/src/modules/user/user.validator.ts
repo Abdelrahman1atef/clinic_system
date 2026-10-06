@@ -3,9 +3,21 @@ import {
   enumIn, msg, optionalBoolean, optionalEmail, optionalString, requiredEmail, requiredString, strongPassword, uuidBody, uuidParam,
   uuidArray,
 } from '../../shared/validation';
-import { USER_STATUSES, isAllowedPreference, isPreferenceKey } from './user.constants';
+import { EMPLOYEE_NUMBER_MAX, USER_STATUSES, isAllowedPreference, isPreferenceKey } from './user.constants';
 
 export const validateUserId = [uuidParam('id')];
+
+/**
+ * 021 US18 (MVP v1.16 §6 rule 13): the staff details' shape. Uniqueness of the number and the room's branch are the
+ * service's (409 / 422); a free-text `avatar` is refused by the service too (the photo is uploaded).
+ */
+const STAFF_DETAILS = [optionalString('employee_number', EMPLOYEE_NUMBER_MAX), uuidBody('default_room_id', true)];
+
+/** The multipart `file` of a photo upload (read by `uploadImage` before this chain runs). */
+const photoFile = body('file').custom((_value, { req }) => !!req.file).withMessage(msg('image.file_required', 'file'));
+
+export const validateAvatarUpload = [uuidParam('id'), photoFile];
+export const validateMyAvatarUpload = [photoFile];
 
 export const validateCreateUser = [
   uuidBody('organization_id', true), // ignored: the actor's organisation is used (tenant isolation)
@@ -18,11 +30,11 @@ export const validateCreateUser = [
   optionalString('first_name_ar', 100),
   optionalString('last_name_ar', 100),
   optionalString('phone', 30),
-  optionalString('avatar', 2048),
   optionalBoolean('is_provider'),
   optionalString('specialty', 100),
   optionalString('license_number', 50),
   enumIn('status', USER_STATUSES),
+  ...STAFF_DETAILS,
 ];
 
 export const validateUpdateUser = [
@@ -35,11 +47,11 @@ export const validateUpdateUser = [
   optionalString('first_name_ar', 100),
   optionalString('last_name_ar', 100),
   optionalString('phone', 30),
-  optionalString('avatar', 2048),
   optionalBoolean('is_provider'),
   optionalString('specialty', 100),
   optionalString('license_number', 50),
   enumIn('status', USER_STATUSES),
+  ...STAFF_DETAILS,
 ];
 
 export const validateAssignRoles = [uuidParam('id'), uuidArray('role_ids', 1)];
@@ -48,8 +60,9 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
 /**
- * MVP v1.6 §6 rule 9: a partial preferences object — at least one key, every key known, every value allowed or
- * `null` (removes it). One field error per offending key.
+ * MVP v1.6 §6 rule 9: a partial preferences object — at least one key, every key known, every value allowed by the
+ * key's rule (021: enum, boolean, subset list or the custom probing order) or `null` (removes it). One field error
+ * per offending key: `*` matches the top-level keys only, so a list or an object is judged as one value.
  */
 export const validatePreferences = [
   body('preferences')

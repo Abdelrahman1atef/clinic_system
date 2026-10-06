@@ -28,10 +28,10 @@ const resolveMessage = (t: Translate | undefined, raw: unknown, fallbackField: s
 };
 
 /**
- * Terminates the request with a 400 validation envelope listing every failing
- * field with a localised message. Must run after the express-validator chains.
+ * Terminates the request with a validation envelope (status `status`) listing every failing field with a localised
+ * message. Must run after the express-validator chains.
  */
-export const validateRequest = (req: Request, res: Response, next: NextFunction) => {
+export const validateRequestWith = (status: number) => (req: Request, res: Response, next: NextFunction) => {
   const result = validationResult(req);
   if (result.isEmpty()) return next();
 
@@ -47,5 +47,8 @@ export const validateRequest = (req: Request, res: Response, next: NextFunction)
     fields.push({ field, message: resolveMessage(t, error.msg, field) });
   }
 
-  return errorResponse(res, 400, 'errors.validation_error', fields);
+  return errorResponse(res, status, 'errors.validation_error', fields);
 };
+
+/** The usual 400 validation envelope. 021 routes whose contract names 422 (e.g. the tooth history) use `validateRequestWith(422)`. */
+export const validateRequest = validateRequestWith(400);

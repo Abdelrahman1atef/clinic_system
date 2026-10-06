@@ -1,4 +1,6 @@
-import { PERMANENT_TEETH, DECIDUOUS_TEETH, TEETH, isValidToothNumber, surfacesFor, dedupeSurfaces } from '../../src/shared/teeth';
+import {
+  PERMANENT_TEETH, DECIDUOUS_TEETH, TEETH, isValidToothNumber, surfacesFor, dedupeSurfaces, siteCounterpart, toothSiteNumbers,
+} from '../../src/shared/teeth';
 import { defaultChartType } from '../../src/modules/dental/dental.service';
 
 describe('shared/teeth', () => {
@@ -52,6 +54,23 @@ describe('shared/teeth', () => {
   it('dedupes surfaces and returns them in canonical order', () => {
     expect(dedupeSurfaces(['M', 'M', 'O'])).toEqual(['M', 'O']);
     expect(dedupeSurfaces(['I', 'B'])).toEqual(['B', 'I']);
+  });
+
+  it('pairs each primary tooth with its permanent successor at the same site (021 tooth history, §21 hub case 4)', () => {
+    const pairs: [number, number][] = [[55, 4], [54, 5], [53, 6], [52, 7], [51, 8], [61, 9], [65, 13], [75, 20], [71, 24], [81, 25], [85, 29]];
+    for (const [primary, permanent] of pairs) {
+      expect(siteCounterpart(primary)).toBe(permanent);
+      expect(siteCounterpart(permanent)).toBe(primary);
+      expect(toothSiteNumbers(primary)).toEqual([primary, permanent]);
+      expect(toothSiteNumbers(permanent)).toEqual([permanent, primary]);
+    }
+    // Permanent molars have no predecessor; a number that is not a tooth has no site.
+    for (const molar of [1, 2, 3, 14, 15, 16, 17, 18, 19, 30, 31, 32]) {
+      expect(siteCounterpart(molar)).toBeNull();
+      expect(toothSiteNumbers(molar)).toEqual([molar]);
+    }
+    expect(siteCounterpart(56)).toBeNull();
+    expect(toothSiteNumbers(56)).toEqual([]);
   });
 
   it('defaultChartType: adult at exactly 12 years, child just under, adult with no DOB', () => {

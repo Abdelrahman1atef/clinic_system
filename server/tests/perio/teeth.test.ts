@@ -37,7 +37,10 @@ describe('PUT /perio-exams/:id/teeth/:toothNumber', () => {
     expect(first.body.data.overwritten).toBe(false);
     const tooth = first.body.data.tooth;
     expect(tooth).toMatchObject({ tooth_number: 3, mobility: 1, notes: 'sensitive', furcation: { b: 2, l: null, m: null, d: 1 } });
-    expect(tooth.sites.mb).toEqual({ probing_depth: 4, gingival_margin: 1, bleeding: true, suppuration: false, attachment_level: 5 });
+    expect(tooth.sites.mb).toEqual({
+      probing_depth: 4, gingival_margin: 1, bleeding: true, suppuration: false, attachment_level: 5,
+      plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: 1,
+    });
     expect(tooth.sites.b).toMatchObject({ probing_depth: 3, gingival_margin: null, bleeding: false, attachment_level: null });
     expect(tooth.sites.db).toBeUndefined();
 

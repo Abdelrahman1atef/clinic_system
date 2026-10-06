@@ -1,4 +1,5 @@
 import api from './client';
+import type { CoverageBrief } from './coverage';
 
 export type AppointmentStatus = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 export type AppointmentType = 'new' | 'follow_up' | 'emergency' | 'consultation';
@@ -23,6 +24,14 @@ export const APPOINTMENT_TRANSITIONS: Record<AppointmentStatus, readonly Appoint
 };
 
 export const canTransition = (from: AppointmentStatus, to: AppointmentStatus): boolean => APPOINTMENT_TRANSITIONS[from].includes(to);
+
+/** MVP v1.16 §8 rule 14: an appointment's visit — the encounter that is not cancelled. */
+export interface AppointmentVisit {
+  id: string;
+  encounter_number: string;
+  status: 'in_progress' | 'completed' | 'cancelled';
+  start_time: string;
+}
 export const APPOINTMENT_PRIORITIES: AppointmentPriority[] = ['normal', 'urgent'];
 export const APPOINTMENT_SOURCES: AppointmentSource[] = ['walk_in', 'phone', 'online', 'referral'];
 
@@ -48,6 +57,10 @@ export interface Appointment {
   cancellation_reason: string | null;
   source: AppointmentSource;
   rescheduled_from: string | null;
+  /** MVP v1.16 §8 rule 17: the past no-show or cancelled appointment this booking replaced. */
+  rebooked_from?: string | null;
+  /** MVP v1.16 §8 rule 14: the visit, or null — absent for a caller who may not read encounters. */
+  encounter?: AppointmentVisit | null;
   created_at: string;
   updated_at: string;
   patient: {
@@ -78,6 +91,8 @@ export interface BookInput {
   override_conflicts?: boolean;
   /** 015 R10: consume this waitlist entry in the same transaction (needs appointments update as well as create). */
   waitlist_id?: string;
+  /** MVP v1.16 §8 rule 17: the past no-show or cancelled appointment this booking replaces. */
+  rebooked_from?: string;
 }
 
 export interface CalendarGroup {
@@ -134,7 +149,8 @@ export interface ListResult {
 
 const clean = (q: Record<string, unknown>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '' && v !== null));
 
-export const list = async (q: { date?: string; from?: string; to?: string; provider_id?: string; room_id?: string; patient_id?: string; status?: AppointmentStatus; skip?: number; take?: number } = {}): Promise<ListResult> =>
+/** `order` (021, FR-007): `desc` lists the newest first — the hub's past appointments; the default is oldest first. */
+export const list = async (q: { date?: string; from?: string; to?: string; provider_id?: string; room_id?: string; patient_id?: string; status?: AppointmentStatus; order?: 'asc' | 'desc'; skip?: number; take?: number } = {}): Promise<ListResult> =>
   (await api.get<ListResult>('/appointments', { params: clean(q) })).data;
 
 export const calendar = async (q: { view: 'day' | 'week'; date: string; provider_id?: string; room_id?: string; group_by?: 'provider' | 'room' }): Promise<CalendarData> =>
@@ -170,5 +186,97 @@ export const start = action('start');
 export const complete = action('complete');
 export const noShow = action('no-show');
 
+// ---- 021 Today board (MVP v1.16 §8 rule 18) -------------------------------------------------------------------
+
+export interface TodayCard {
+  appointment: {
+    id: string;
+    appointment_number: string;
+    status: AppointmentStatus;
+    start_time: string;
+    end_time: string;
+    type: AppointmentType;
+    check_in_time: string | null;
+  };
+  patient: {
+    id: string;
+    name: string;
+    name_ar: string | null;
+    patient_number: string;
+    alert_flags: { allergies: boolean; chronic: boolean; medications: boolean; no_show: boolean };
+    /** 021 US18: the patient's photo address (`null` = initials) and nationality code, for the pre-visit panel. */
+    photo_url?: string | null;
+    nationality?: string | null;
+  };
+  /** 021 US18 adds the treating doctor's photo, specialty and usual room (the pre-visit panel's doctor card). */
+  provider: {
+    id: string;
+    name: string;
+    name_ar: string | null;
+    photo_url?: string | null;
+    specialty?: string | null;
+    default_room?: { id: string; name: string } | null;
+  };
+  room: { id: string; name: string } | null;
+  /** The visit's status and start (the *In chair* timer) and whether it asked for a follow-up. */
+  encounter: { id: string; status: 'in_progress' | 'completed'; start_time: string; follow_up_needed: boolean; follow_up_date: string | null } | null;
+  /** Feature 020: the appointment carries an intake. */
+  has_intake: boolean;
+  /** 021 US19: the patient's file type, company and card status on the board's day (`null` = cash). */
+  coverage?: CoverageBrief | null;
+  /** 021 US20: the category fixed on the visit once it started, else the rule's answer for the board's day. */
+  visit_category?: VisitCategory | null;
+  /** 021 US20: completed follow-ups with the provider since the anchoring consultation (0 for a new consultation). */
+  follow_ups_since_consultation?: number;
+}
+
+export interface TodayData {
+  date: string;
+  branch_id: string;
+  holiday: { name: string } | null;
+  providers: { id: string; name: string; name_ar: string | null }[];
+  cards: TodayCard[];
+}
+
+/** The day's appointments of a branch as board cards; a doctor with own scope gets their own whatever they ask. */
+export const today = async (q: { date?: string; branch_id?: string; provider_id?: string } = {}): Promise<TodayData> =>
+  (await api.get<TodayData>('/appointments/today', { params: clean(q) })).data;
+
+/** 021 US16 (MVP v1.16 §8 rule 19): the dashboard's figures, counted over the same appointments as the board. */
+export interface TodayStats {
+  /** Every appointment of the day that still stands (all but the cancelled ones). */
+  booked: number;
+  waiting: number;
+  in_chair: number;
+  done: number;
+  no_show: number;
+  /** The booked ones by visit category. */
+  new_consultations: number;
+  follow_ups: number;
+}
+
+/** A doctor with own scope gets their own patients' figures; the others the branch's (or one provider on request). */
+export const todayStats = async (q: { date?: string; branch_id?: string; provider_id?: string } = {}): Promise<TodayStats> =>
+  (await api.get<TodayStats>('/appointments/today/stats', { params: clean(q) })).data;
+
 export const reschedule = async (id: string, input: { date?: string; start_time?: string; provider_id?: string; room_id?: string | null; reason?: string; override_conflicts?: boolean }): Promise<Appointment> =>
   (await api.post<Appointment>(`/appointments/${id}/reschedule`, input)).data;
+
+// ---- 021 US20 visit category (MVP v1.16 §9 rule 23, §8 rule 20) ------------------------------------------------
+
+export type VisitCategory = 'new_consultation' | 'follow_up';
+
+export interface VisitCategoryInfo {
+  category: VisitCategory;
+  /** The consultation that makes the visit a follow-up (`null` for a new consultation). */
+  anchor: { encounter_id: string; date: string } | null;
+  /** Completed follow-ups with the provider since that consultation. */
+  follow_ups_since: number;
+  /** The follow-up date the provider set on their last visit, if any. */
+  last_follow_up_date: string | null;
+  window_days: number;
+}
+
+/** What the rule says for a patient, a provider and a day (the organisation's today when no date is given). */
+export const visitCategory = async (q: { patient_id: string; provider_id: string; date?: string }): Promise<VisitCategoryInfo> =>
+  (await api.get<VisitCategoryInfo>('/appointments/visit-category', { params: clean(q) })).data;

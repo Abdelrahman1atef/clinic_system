@@ -14,10 +14,12 @@ export interface PatientPlansSectionProps {
   patientId: string;
   /** Opens the shared `PlanFormDialog` instance held by the caller (one dialog state per page). */
   onNewPlan: () => void;
+  /** 021 FR-011: false for an inactive or deceased patient — the server refuses a new plan for them. */
+  allowNew?: boolean;
 }
 
 /** T048 — active plans first, completed/cancelled ones collapsed, each with progress and total. */
-export function PatientPlansSection({ patientId, onNewPlan }: PatientPlansSectionProps) {
+export function PatientPlansSection({ patientId, onNewPlan, allowNew = true }: PatientPlansSectionProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { can } = usePermissions();
@@ -51,7 +53,7 @@ export function PatientPlansSection({ patientId, onNewPlan }: PatientPlansSectio
               {t('patient_profile.treatment_plans.view_all')}
             </Button>
           )}
-          {can('treatment_plans', 'write') && (
+          {can('treatment_plans', 'write') && allowNew && (
             <Button variant="secondary" size="sm" onClick={onNewPlan}>
               <ClipboardList className="h-4 w-4" aria-hidden="true" />
               {t('patient_profile.treatment_plans.new_plan')}

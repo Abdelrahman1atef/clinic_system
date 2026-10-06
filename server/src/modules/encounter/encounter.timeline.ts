@@ -10,8 +10,10 @@ const diagnosesOf = (rows: Awaited<ReturnType<typeof repo.findForTimeline>>[numb
 
 registerTimelineSource({
   type: 'encounter',
-  load: async (patientId) => {
-    const rows = await repo.findForTimeline(patientId);
+  // 021 (MVP v1.16 §7 rules 8–9): visit content — complaint, diagnoses, procedures — is for Encounters readers only.
+  permission: 'encounters:read',
+  load: async (patientId, _organizationId, _viewer, page) => {
+    const rows = await repo.findForTimeline(patientId, page);
     return rows.map((e) => ({
       id: e.id,
       type: 'encounter',

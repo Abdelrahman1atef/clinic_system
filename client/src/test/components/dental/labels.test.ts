@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { LABEL_MODES, TEETH, blankTeeth, defaultChartType, surfacesFor, parseToothLabel, toothLabel, toothNameParts } from '../../../components/dental/teeth';
+import {
+  LABEL_MODES, TEETH, blankTeeth, defaultChartType, siteCounterpart, surfacesFor, parseToothLabel, toothLabel, toothNameParts, toothSiteNumbers,
+} from '../../../components/dental/teeth';
 import { inRegion, selectRegion } from '../../../components/dental/geometry';
 import { adultTeeth, toothFor } from './fixtures';
 
@@ -135,5 +137,26 @@ describe('blankTeeth (016 R12)', () => {
   it('labels the lower right deciduous teeth P (81) to T (85) as the ADA does', () => {
     expect(label(81, 'universal')).toBe('P');
     expect(label(85, 'universal')).toBe('T');
+  });
+});
+
+describe('siteCounterpart / toothSiteNumbers (021 tooth history, mirrors server shared/teeth.ts)', () => {
+  it('pairs each primary tooth with its permanent successor', () => {
+    const pairs: [number, number][] = [[55, 4], [54, 5], [53, 6], [52, 7], [51, 8], [61, 9], [65, 13], [75, 20], [71, 24], [81, 25], [85, 29]];
+    for (const [primary, permanent] of pairs) {
+      expect(siteCounterpart(primary)).toBe(permanent);
+      expect(siteCounterpart(permanent)).toBe(primary);
+      expect(toothSiteNumbers(primary)).toEqual([primary, permanent]);
+      expect(toothSiteNumbers(permanent)).toEqual([permanent, primary]);
+    }
+  });
+
+  it('gives a permanent molar no counterpart and a non-tooth no site', () => {
+    for (const molar of [1, 2, 3, 14, 15, 16, 17, 18, 19, 30, 31, 32]) {
+      expect(siteCounterpart(molar)).toBeNull();
+      expect(toothSiteNumbers(molar)).toEqual([molar]);
+    }
+    expect(siteCounterpart(56)).toBeNull();
+    expect(toothSiteNumbers(56)).toEqual([]);
   });
 });

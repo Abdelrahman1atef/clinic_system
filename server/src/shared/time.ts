@@ -53,8 +53,11 @@ export const addDays = (value: string, days: number): string => {
 /** The Sunday that starts the week containing `value`. */
 export const startOfWeek = (value: string): string => addDays(value, -weekdayOf(value));
 
-/** Current wall-clock date and minutes in an IANA time zone (organisation timezone, spec §5). */
-export const nowInZone = (timeZone: string): { date: string; minutes: number } => {
+/** Whole days from one "YYYY-MM-DD" to another (negative when `to` is earlier). */
+export const daysBetween = (from: string, to: string): number => Math.round((parseDate(to).getTime() - parseDate(from).getTime()) / 86_400_000);
+
+/** Wall-clock date and minutes of an instant in an IANA time zone (organisation timezone, spec §5). */
+export const zonedDateTime = (instant: Date, timeZone: string): { date: string; minutes: number } => {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',
@@ -63,7 +66,13 @@ export const nowInZone = (timeZone: string): { date: string; minutes: number } =
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-  }).formatToParts(new Date());
+  }).formatToParts(instant);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
   return { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')) };
 };
+
+/** The calendar day ("YYYY-MM-DD") an instant falls on in an IANA time zone. */
+export const dateInZone = (instant: Date, timeZone: string): string => zonedDateTime(instant, timeZone).date;
+
+/** Current wall-clock date and minutes in an IANA time zone (organisation timezone, spec §5). */
+export const nowInZone = (timeZone: string): { date: string; minutes: number } => zonedDateTime(new Date(), timeZone);

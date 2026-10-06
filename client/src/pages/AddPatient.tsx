@@ -6,8 +6,9 @@ import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import * as patientsApi from '../api/patients';
 import { Alert, Badge, Button, Card, PageHeader } from '../components/ui';
-import PatientForm from '../components/patients/PatientForm';
+import PatientForm, { type PatientFormExtras } from '../components/patients/PatientForm';
 import { EMPTY_PATIENT_FORM, toCreateInput, type PatientFormValues } from '../components/patients/form-values';
+import { useSavePatientPhoto } from '../components/patients/useSavePatientPhoto';
 
 const DUPLICATE_DEBOUNCE_MS = 500;
 const DUPLICATE_FIELDS = new Set(['phone', 'first_name', 'last_name']);
@@ -20,6 +21,7 @@ export default function AddPatient() {
   const canBook = can('appointments', 'create');
   const [duplicates, setDuplicates] = useState<patientsApi.DuplicateMatch[]>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savePhoto = useSavePatientPhoto();
 
   const checkDuplicates = useCallback((phone: string, first_name: string, last_name: string) => {
     if (!phone.trim() || !first_name.trim() || !last_name.trim()) {
@@ -42,8 +44,15 @@ export default function AddPatient() {
     debounceRef.current = setTimeout(() => checkDuplicates(next.phone, next.first_name, next.last_name), DUPLICATE_DEBOUNCE_MS);
   };
 
-  const submit = async (values: PatientFormValues) => {
+  // 021 US18: the chosen photo is uploaded once the patient exists.
+  const register = async (values: PatientFormValues, extras: PatientFormExtras) => {
     const patient = await patientsApi.create(toCreateInput(values, user?.branch_id ?? ''));
+    await savePhoto(patient.id, extras.photo);
+    return patient;
+  };
+
+  const submit = async (values: PatientFormValues, extras: PatientFormExtras) => {
+    const patient = await register(values, extras);
     navigate(`/patients/${patient.id}`);
   };
 
@@ -51,8 +60,8 @@ export default function AddPatient() {
   const book = (patient: Pick<patientsApi.Patient, 'id' | 'patient_number' | 'first_name' | 'last_name' | 'phone'>) =>
     navigate('/appointments', { state: { bookPatient: patient } });
 
-  const submitAndBook = async (values: PatientFormValues) => {
-    book(await patientsApi.create(toCreateInput(values, user?.branch_id ?? '')));
+  const submitAndBook = async (values: PatientFormValues, extras: PatientFormExtras) => {
+    book(await register(values, extras));
   };
 
   const duplicateWarning =
@@ -101,6 +110,7 @@ export default function AddPatient() {
           initialValues={EMPTY_PATIENT_FORM}
           submitLabel={t('add_patient.submit')}
           onSubmit={submit}
+          photo={{ currentUrl: null }}
           secondarySubmit={canBook ? { label: t('add_patient.register_and_book'), onSubmit: submitAndBook } : undefined}
           onValuesChange={onValuesChange}
           notice={duplicateWarning}

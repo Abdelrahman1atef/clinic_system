@@ -1,0 +1,88 @@
+import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { RefreshCw } from 'lucide-react';
+import type { TodayCard } from '../../api/appointments';
+import type { TodayBoardState } from '../appointments/useTodayBoard';
+import { TodayBoard } from '../appointments/TodayBoard';
+import { useFormatTime } from '../../utils/time';
+import { Alert, Button, Skeleton, cn } from '../ui';
+
+const hhmm = (at: Date) => `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+
+export interface WaitingListProps {
+  /** The dashboard's board (`useTodayBoard`) — shared with the statistics, which reload after each good load. */
+  board: TodayBoardState;
+  /** A row was chosen — the dashboard opens the pre-visit panel. */
+  onOpen: (card: TodayCard) => void;
+}
+
+/**
+ * 021 US16 (FR-103, FR-106, FR-107; MVP v1.16 §8 rules 18–19): the dashboard's waiting list — the Today board in one
+ * column. Its title is a button that reloads the list at once (useful after the connection dropped) next to the time of
+ * the last good load; a failed reload says so and keeps the last list. Rows are coloured by visit category, with the
+ * legend and a label on each row (the board's own).
+ */
+export function WaitingList({ board, onOpen }: WaitingListProps) {
+  const { t } = useTranslation();
+  const fmt = useFormatTime();
+  const titleId = useId();
+  const updatedId = useId();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const updated = board.updatedAt ? fmt(hhmm(board.updatedAt)) : null;
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await board.refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby={titleId} className="rounded-md border border-border bg-surface p-ds-5 shadow-xs">
+      <header className="mb-ds-4 flex flex-wrap items-center justify-between gap-ds-3">
+        <h2 id={titleId} className="text-h3 text-text">
+          <Button
+            variant="ghost"
+            className="-ms-ds-2 px-ds-2 py-ds-1 text-text"
+            aria-describedby={updatedId}
+            title={t('dashboard.waiting_list.refresh_hint')}
+            isLoading={refreshing}
+            onClick={() => void refresh()}
+          >
+            {!refreshing && <RefreshCw className="h-4 w-4" aria-hidden="true" />}
+            <span className="text-h3">{t('dashboard.waiting_list.title')}</span>
+          </Button>
+        </h2>
+        <p id={updatedId} className={cn('text-sm text-text-secondary', !updated && 'sr-only')}>
+          {updated ? t('dashboard.waiting_list.updated', { time: updated }) : t('dashboard.waiting_list.refresh_hint')}
+        </p>
+      </header>
+
+      {board.error && (
+        <Alert variant="error" className="mb-ds-4">
+          {board.data && updated ? t('dashboard.waiting_list.refresh_failed', { time: updated }) : board.error}
+        </Alert>
+      )}
+      {board.data?.holiday && (
+        <Alert variant="warning" className="mb-ds-4">
+          {t('today.closed', { name: board.data.holiday.name })}
+        </Alert>
+      )}
+
+      {board.loading && !board.data ? (
+        <div className="space-y-ds-3">
+          <span className="sr-only">{t('common.loading')}</span>
+          <Skeleton variant="block" />
+          <Skeleton variant="block" />
+        </div>
+      ) : board.data ? (
+        <TodayBoard compact data={board.data} onChanged={() => void board.refresh()} onOpen={onOpen} />
+      ) : null}
+    </section>
+  );
+}
+
+export default WaitingList;

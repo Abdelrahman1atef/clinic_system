@@ -51,6 +51,17 @@ export const findMany = (filters: AuditFilters, skip: number, take: number) =>
 
 export const count = (filters: AuditFilters) => prisma.auditLog.count({ where: whereOf(filters) });
 
+/** 021 US2: the update trail of several records of one type, oldest first, with who made each change. */
+export const findUpdatesOf = (organization_id: string, entity_type: string, entity_ids: readonly string[]) =>
+  prisma.auditLog.findMany({
+    where: { organization_id, entity_type, entity_id: { in: [...entity_ids] }, action: 'update' },
+    select: {
+      id: true, entity_id: true, description: true, changes: true, created_at: true,
+      user: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+    },
+    orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+  });
+
 /**
  * Current state of the record an update/delete is about to touch (research R3). The delegate is
  * chosen by the registry, so this is the one place that needs a dynamic Prisma call.

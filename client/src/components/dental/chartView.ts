@@ -1,5 +1,9 @@
 import type { Tooth } from '../../api/dental';
+import type { ChartLayer } from '../../preferences/store';
 import type { LabelMode, ToothSurface } from './teeth';
+
+/** 021 US7 (MVP v1.16 §10 rule 22): the display layers drawn when a renderer is given none — the `chart_layers` default. */
+export const DEFAULT_CHART_LAYERS: readonly ChartLayer[] = ['ortho'];
 
 /** 016 (MVP v1.9 §10 *Chart Styles*): the per-user drawing style of the dental chart. Display only. */
 export type ChartStyle = 'basic' | 'advanced';
@@ -30,4 +34,9 @@ export interface ChartViewProps {
   markedTeeth?: ReadonlyMap<number, number>;
   /** 016: no legend and no side labels — the tooth picker. */
   compact?: boolean;
+  /** 021 US7: the display layers to draw (`chart_layers` preference): `ortho` = the orthodontic markers. Display only.
+   * 021 US8: `pulp` (healthy pulp) and `bone` (bone and gum line) are drawn by the Advanced style only. */
+  layers?: readonly ChartLayer[];
+  /** 021 US8 (FR-049): Escape on a tooth clears the selection. */
+  onClear?: () => void;
 }
