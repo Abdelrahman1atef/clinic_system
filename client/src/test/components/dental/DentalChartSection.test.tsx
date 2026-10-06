@@ -16,6 +16,8 @@ import { makeApiError } from '../../mocks/api';
 import { DocumentsRefreshProvider } from '../../../components/documents/DocumentsRefresh';
 import { useDocumentsRefresh } from '../../../components/documents/documents-refresh';
 import { flushPreferences, getPreference } from '../../../preferences/store';
+import * as patientsApi from '../../../api/patients';
+import * as reportEventsApi from '../../../api/report-events';
 
 vi.mock('../../../api/dental');
 vi.mock('../../../api/documents', async (importOriginal) => {
@@ -30,6 +32,11 @@ vi.mock('../../../api/services', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/services')>();
   return { ...actual, list: vi.fn() };
 });
+vi.mock('../../../api/patients', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/patients')>();
+  return { ...actual, get: vi.fn() };
+});
+vi.mock('../../../api/report-events');
 
 const CHART: dentalApi.DentalChart = { id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' };
 const writer = { ...adminUser, roles: ['doctor'], permissions: [...adminUser.permissions, 'dental_chart:read', 'dental_chart:write'] };
@@ -564,5 +571,46 @@ describe('<DentalChartSection> — 016 chart style', () => {
     await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onPlanChange).toHaveBeenCalledTimes(1));
     expect(treatmentPlansApi.create).toHaveBeenCalledWith({ patient_id: 'p1', title: 'From the chart', encounter_id: 'e1' });
+  });
+});
+
+describe('<DentalChartSection> — 021 US13 (T122/T123 fix): chart Image / Print-Save-PDF menus', () => {
+  beforeEach(() => {
+    vi.mocked(dentalApi.getChart).mockReset();
+    vi.mocked(dentalApi.listTeeth).mockReset();
+    vi.mocked(reportEventsApi.recordReportEvent).mockReset().mockResolvedValue(undefined);
+  });
+
+  it('offers the Image and Print/Save menus next to the chart settings action', async () => {
+    await renderSection(adultTeeth());
+    expect(screen.getByRole('button', { name: 'Image' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /print \/ save/i })).toBeInTheDocument();
+  });
+
+  it('prints via the browser and records the report event, without touching the PDF chunk', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth());
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    await user.click(screen.getByRole('button', { name: /print \/ save/i }));
+    await user.click(await screen.findByText(/^print$/i));
+    expect(printSpy).toHaveBeenCalled();
+    await waitFor(() => expect(reportEventsApi.recordReportEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'chart', format: 'pdf' })));
+  });
+
+  it('opens the Image popover with PNG/SVG choices', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth());
+    await user.click(screen.getByRole('button', { name: 'Image' }));
+    expect(await screen.findByText('PNG')).toBeInTheDocument();
+    expect(screen.getByText('SVG')).toBeInTheDocument();
+  });
+
+  it('reads the patient for the chart report when Save PDF is chosen (the lazy `reports/ChartReport` chunk and the patient fetch run together)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(patientsApi.get).mockResolvedValue({ id: 'p1', patient_number: 'P-1', first_name: 'Sara', last_name: 'Ali' } as patientsApi.Patient);
+    await renderSection(adultTeeth());
+    await user.click(screen.getByRole('button', { name: /print \/ save/i }));
+    await user.click(await screen.findByText(/save pdf/i));
+    await waitFor(() => expect(patientsApi.get).toHaveBeenCalledWith('p1'));
   });
 });

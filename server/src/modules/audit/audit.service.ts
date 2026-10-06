@@ -131,3 +131,10 @@ export const listForEntity = (organization_id: string, entity_type: string, enti
   page({ organization_id, entity_type, entity_id }, q.skip, q.take);
 
 export const listForUser = (organization_id: string, user_id: string, q: ListQuery) => page({ organization_id, user_id }, q.skip, q.take);
+
+/**
+ * 021 US2 (MVP v1.16 §7 rule 10): the recorded updates of these records — their `changes` and who made them — oldest
+ * first. The tooth history reads a tooth record's status changes and a condition's status changes from here.
+ */
+export const updateHistory = async (organization_id: string, entity_type: string, entity_ids: readonly string[]) =>
+  entity_ids.length === 0 ? [] : auditRepository.findUpdatesOf(organization_id, entity_type, entity_ids);

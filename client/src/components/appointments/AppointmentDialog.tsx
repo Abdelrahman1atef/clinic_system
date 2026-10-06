@@ -1,16 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useFormatTime } from '../../utils/time';
 import { CalendarClock, CheckCircle2, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
+import { isApiError } from '../../api/client';
 import { startVisitFromAppointment } from '../encounters/startVisit';
 import { providerName } from '../../api/providers';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
+import { localToday } from '../../utils/date';
 import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, Textarea } from '../ui';
 import { STATUS_VARIANT } from './CalendarGrid';
 import { AppointmentIntakeSection } from '../intake/AppointmentIntakeSection';
+import { withFrom } from '../patients/backLink';
 
 const PATIENT_ALERTS = [
   { key: 'patient_profile.alert_allergies', field: 'allergies' },
@@ -22,20 +25,39 @@ export interface AppointmentDialogProps {
   appointment: appointmentsApi.Appointment | null;
   onClose: () => void;
   onChanged: (appointment: appointmentsApi.Appointment) => void;
+  /**
+   * 021 FR-032: the `?from=` a visit opened from here carries (`today`, a hub tab, …) so its *Back* returns to the
+   * caller. Without it the current page's own `from` is kept (the visit page's appointment link).
+   */
+  from?: string;
 }
 
 type Mode = 'view' | 'cancel' | 'reschedule';
 
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** 021 R9: a no-show or cancelled appointment whose time has passed is rebooked as a new booking, not in place. */
+const isPast = (a: appointmentsApi.Appointment, now = new Date()) => {
+  const day = a.date.slice(0, 10);
+  const today = localToday(now);
+  return day < today || (day === today && a.end_time <= `${pad(now.getHours())}:${pad(now.getMinutes())}`);
+};
+
 /** Spec §8 state machine from the UI: each action is one endpoint; cancel needs a reason; reschedule links the new booking. */
-export function AppointmentDialog({ appointment, onClose, onChanged }: AppointmentDialogProps) {
+export function AppointmentDialog({ appointment, onClose, onChanged, from }: AppointmentDialogProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const backTo = from ?? searchParams.get('from');
   const { can, isProvider } = usePermissions();
   const form = useFieldErrors();
   const [mode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState(false);
   const [startingVisit, setStartingVisit] = useState(false);
+  const [rebooking, setRebooking] = useState(false);
+  // 021 R7 (MVP v1.16 §8 rule 16): *Complete* refused while the visit is open — the reason and the visit to open.
+  const [visitOpen, setVisitOpen] = useState<{ message: string; encounterId: string } | null>(null);
   const [reason, setReason] = useState('');
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
@@ -44,6 +66,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
   useEffect(() => {
     setMode('view');
     setReason('');
+    setVisitOpen(null);
     form.reset();
     if (appointment) {
       setNewDate(appointment.date.slice(0, 10));
@@ -77,15 +100,53 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
   const run = async (fn: () => Promise<appointmentsApi.Appointment>) => {
     setBusy(true);
     form.reset();
+    setVisitOpen(null);
     try {
       const updated = await fn();
       onChanged(updated);
       setMode('view');
     } catch (err) {
-      form.setFromError(err);
+      const encounterId = isApiError(err) && err.status === 409 ? (err.details as { encounter_id?: unknown } | undefined)?.encounter_id : undefined;
+      if (isApiError(err) && typeof encounterId === 'string') setVisitOpen({ message: err.message, encounterId });
+      else form.setFromError(err);
     } finally {
       setBusy(false);
     }
+  };
+
+  // Smoke walk 1 D3: the visit opens with the caller's way back, and the dialog closes (on the visit page itself the
+  // page stays mounted — the dialog would otherwise stay open over the visit).
+  const openVisit = (encounterId: string) => {
+    const path = `/encounters/${encounterId}`;
+    navigate(backTo ? withFrom(path, backTo) : path);
+    onClose();
+  };
+
+  // 021 R9 (MVP v1.16 §8 rule 17): a past no-show or cancelled appointment is rebooked through the booking dialog —
+  // same patient, provider, service, length, type and notes, at the provider's next free time, linked to this one.
+  const rebookPast = async () => {
+    setRebooking(true);
+    let next: appointmentsApi.NextAvailable | null = null;
+    try {
+      next = await appointmentsApi.nextAvailable({ provider_id: a.provider_id, duration: a.duration, ...(a.service_id ? { service_id: a.service_id } : {}) });
+    } catch {
+      next = null; // e.g. the provider left: the booking opens without a time (§21 *Appointment cycle* case 4)
+    }
+    setRebooking(false);
+    onClose();
+    navigate('/appointments', {
+      state: {
+        bookPatient: a.patient,
+        providerId: a.provider_id,
+        serviceId: a.service_id ?? undefined,
+        duration: a.duration,
+        type: a.type,
+        notes: a.notes ?? undefined,
+        rebookedFrom: { id: a.id, number: a.appointment_number },
+        date: next?.date,
+        startTime: next?.start_time,
+      },
+    });
   };
 
   const submitCancel = (e: FormEvent) => {
@@ -101,7 +162,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
     setStartingVisit(true);
     try {
       // 013 B009-4: an appointment that already has a visit opens it.
-      navigate(`/encounters/${await startVisitFromAppointment(a.id)}`);
+      openVisit(await startVisitFromAppointment(a.id));
     } catch (err) {
       form.setFromError(err);
       setStartingVisit(false);
@@ -109,11 +170,16 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
   };
 
   const next = a.status;
+  const past = isPast(a);
+  const canReadVisits = can('encounters', 'read');
+  const visit = a.encounter;
   // 013 B007-2: every transition button follows the v1.5 §8 table the server enforces.
   const allows = (to: appointmentsApi.AppointmentStatus) => appointmentsApi.canTransition(next, to);
   // 013 B009-6 / B009-8: only providers start visits (§9 rule 8); for them *Start visit* replaces the bare
-  // *Start* transition, which stays for front-desk users who cannot open a visit.
-  const showStartVisit = isProvider && can('encounters', 'create') && (next === 'checked_in' || next === 'in_progress');
+  // *Start* transition, which stays for front-desk users who cannot open a visit. Smoke walk 1 D3: while the visit is
+  // open it is opened (the visit line's *Open visit*), not started again.
+  const visitInProgress = visit?.status === 'in_progress';
+  const showStartVisit = isProvider && can('encounters', 'create') && (next === 'checked_in' || next === 'in_progress') && !visitInProgress;
   const actions = (
     <div className="flex flex-wrap gap-ds-2">
       {showStartVisit && (
@@ -164,8 +230,13 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
           {t('appointments.actions.cancel')}
         </Button>
       )}
-      {canUpdate && allows('scheduled') && (
+      {canUpdate && allows('scheduled') && !past && (
         <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.update(a.id, { status: 'scheduled', updated_at: a.updated_at }))}>
+          {t('appointments.actions.rebook')}
+        </Button>
+      )}
+      {can('appointments', 'create') && allows('scheduled') && past && (
+        <Button size="sm" variant="secondary" isLoading={rebooking} onClick={() => void rebookPast()}>
           {t('appointments.actions.rebook')}
         </Button>
       )}
@@ -193,6 +264,18 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
     >
       <div className="space-y-ds-5">
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
+        {visitOpen && (
+          <Alert variant="error">
+            <span className="flex flex-wrap items-center gap-ds-2">
+              <span>{visitOpen.message}</span>
+              {canReadVisits && (
+                <Button size="sm" variant="secondary" onClick={() => openVisit(visitOpen.encounterId)}>
+                  {t('appointments.actions.open_visit')}
+                </Button>
+              )}
+            </span>
+          </Alert>
+        )}
         <div className="flex flex-wrap items-center gap-ds-2">
           <Badge variant={STATUS_VARIANT[a.status]} size="lg">{t(`appointments.statuses.${a.status}`)}</Badge>
           <Badge variant={a.priority === 'urgent' ? 'danger' : 'neutral'}>{t(`appointments.priorities.${a.priority}`)}</Badge>
@@ -231,6 +314,22 @@ export function AppointmentDialog({ appointment, onClose, onChanged }: Appointme
           />
           <DetailRow label={t('add_patient.phone')} value={<span dir="ltr">{a.patient.phone}</span>} />
           <DetailRow label={t('appointments.source')} value={t(`appointments.sources.${a.source}`)} />
+          {/* 021 R7 (MVP v1.16 §8 rule 14): the appointment's visit, for those who may read visits. */}
+          {visit && (
+            <DetailRow
+              label={t('appointments.visit')}
+              value={
+                <span className="flex flex-wrap items-center gap-ds-2">
+                  <span>{t('appointments.visit_line', { number: visit.encounter_number, status: t(`encounters.statuses.${visit.status}`) })}</span>
+                  {canReadVisits && (
+                    <Button size="sm" variant="ghost" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={() => openVisit(visit.id)}>
+                      {t('appointments.actions.open_visit')}
+                    </Button>
+                  )}
+                </span>
+              }
+            />
+          )}
           {a.chief_complaint && <DetailRow label={t('appointments.chief_complaint')} value={a.chief_complaint} full />}
           {a.cancellation_reason && <DetailRow label={t('appointments.cancellation_reason')} value={a.cancellation_reason} full />}
         </DetailCard>

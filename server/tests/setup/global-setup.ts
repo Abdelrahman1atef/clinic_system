@@ -2,18 +2,16 @@ import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { PrismaClient } from '@prisma/client';
-import { TEST_DATABASE_URL } from './env';
+import { TEST_DATABASE_URL, TEST_UPLOAD_DIR } from './env';
 
 /**
  * Jest globalSetup: make sure the test database exists and is migrated to the
  * current recorded history, then leave every table empty.
  */
 export default async function globalSetup() {
-  // 012-documents: start every run with an empty, throw-away upload root.
-  const uploadDir =
-    process.env.UPLOAD_DIR ?? path.join(require('os').tmpdir(), 'clinic-system-test-uploads');
-  fs.rmSync(uploadDir, { recursive: true, force: true });
-  fs.mkdirSync(uploadDir, { recursive: true });
+  // 012-documents: start every run with an empty, throw-away upload root (never the development UPLOAD_DIR).
+  fs.rmSync(TEST_UPLOAD_DIR, { recursive: true, force: true });
+  fs.mkdirSync(TEST_UPLOAD_DIR, { recursive: true });
 
   const url = new URL(TEST_DATABASE_URL);
   const dbName = url.pathname.replace(/^\//, '');

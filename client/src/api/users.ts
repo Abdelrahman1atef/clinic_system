@@ -12,11 +12,21 @@ export interface User {
   email: string;
   first_name: string;
   last_name: string;
+  first_name_ar?: string | null;
+  last_name_ar?: string | null;
+  branch_id?: string;
   is_provider: boolean;
   specialty?: string | null;
   status: 'active' | 'inactive' | 'suspended';
   created_at: string;
   roles: UserRole[];
+  /** 021 US18 (MVP v1.16 §6 rule 13): the staff number, unique in the organisation. */
+  employee_number?: string | null;
+  /** 021 US18: the user's usual room — a room of their branch. */
+  default_room_id?: string | null;
+  default_room?: { id: string; name: string } | null;
+  /** 021 US18: where the photo is read (any signed-in member), or `null` without one. */
+  avatar_url?: string | null;
 }
 
 export interface CreateUserInput {
@@ -28,6 +38,9 @@ export interface CreateUserInput {
   is_provider?: boolean;
   /** Spec §6 rule 3: at least one role. */
   role_ids: string[];
+  /** 021 US18: optional staff details (409 when the number is taken, 422 for a room of another branch). */
+  employee_number?: string | null;
+  default_room_id?: string | null;
 }
 
 export const list = async (): Promise<User[]> => (await api.get<User[]>('/users')).data;
@@ -38,6 +51,20 @@ export const create = async (input: CreateUserInput): Promise<User> => (await ap
 
 export const update = async (id: string, input: Partial<Omit<CreateUserInput, 'role_ids'>>): Promise<User> =>
   (await api.put<User>(`/users/${id}`, input)).data;
+
+/** 021 US18 (Users Write): replaces a user's photo — JPEG or PNG, at most 2 MB. */
+export const uploadAvatar = async (id: string, file: File): Promise<User> => {
+  const form = new FormData();
+  form.append('file', file);
+  return (await api.post<User>(`/users/${id}/avatar`, form, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+};
+
+/** 021 US18 (self-service): replaces the signed-in user's own photo. */
+export const uploadMyAvatar = async (file: File): Promise<User> => {
+  const form = new FormData();
+  form.append('file', file);
+  return (await api.post<User>('/users/me/avatar', form, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+};
 
 export const remove = async (id: string): Promise<User> => (await api.delete<User>(`/users/${id}`)).data;
 

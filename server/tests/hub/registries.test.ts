@@ -23,7 +23,7 @@ const barrier = (count: number) => {
 const withTimeout = <T>(work: Promise<T>, ms = 500): Promise<T> =>
   Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('sources did not run in parallel')), ms))]);
 
-const entry = (kind: string, occurred_at: string, id: string): ToothHistoryEntry => ({ kind, occurred_at, source: { type: kind, id }, data: {} });
+const entry = (kind: string, occurred_at: string, id: string): ToothHistoryEntry => ({ kind, occurred_at, source: { type: kind, id }, data: { tooth_number: 14 } });
 
 describe('patient summary registry', () => {
   let error: jest.SpyInstance;

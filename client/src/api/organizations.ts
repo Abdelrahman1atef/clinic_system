@@ -11,11 +11,38 @@ export interface Organization {
   locale: string;
   status: 'active' | 'suspended';
   patient_number_prefix?: string;
+  /** 021 (MVP v1.16 §5): the uploaded logo's storage key, or `null`. */
+  logo?: string | null;
+  /** Where the logo is read (relative to the API base), or `null` without one. */
+  logo_url?: string | null;
+  /** 021 US20 (MVP v1.16 §5, §9 rule 23): the follow-up window in days, 1–365 (default 14). */
+  follow_up_window_days?: number;
+  /** 021 US10 (FR-070, research R24): off by default; gates voice dictation for every user in the organisation. */
+  voice_dictation_enabled?: boolean;
 }
+
+/** FR-122: the follow-up window's limits (the server and the database check them too). */
+export const FOLLOW_UP_WINDOW_DAYS = { min: 1, max: 365 } as const;
+
+/** MVP v1.16 §5: JPEG or PNG, at most 2 MB — the server checks the file's own bytes again. */
+export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+export const LOGO_TYPES = ['image/jpeg', 'image/png'] as const;
 
 export const get = async (id: string): Promise<Organization> => (await api.get<Organization>(`/organizations/${id}`)).data;
 
 export const update = async (
   id: string,
-  input: Partial<Pick<Organization, 'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix'>>
+  input: Partial<
+    Pick<Organization, 'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days' | 'voice_dictation_enabled'>
+  >
 ): Promise<Organization> => (await api.put<Organization>(`/organizations/${id}`, input)).data;
+
+/** Organization Write (the Owner): replaces the logo. */
+export const uploadLogo = async (id: string, file: File): Promise<Organization> => {
+  const form = new FormData();
+  form.append('file', file);
+  return (await api.post<Organization>(`/organizations/${id}/logo`, form, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+};
+
+/** Any signed-in member: the logo image (404 while there is none). */
+export const fetchLogo = async (id: string): Promise<Blob> => (await api.get<Blob>(`/organizations/${id}/logo`, { responseType: 'blob' })).data;

@@ -68,7 +68,17 @@ export const findActiveForOrg = async (id: string, organization_id: string) => {
   return item;
 };
 
-const assertOneMapping = (mapping: { dental_condition?: unknown; tooth_status?: unknown }) => {
+/**
+ * 021 research R12 (MVP v1.16 §9 rule 22): the organisation's active ICD-10-CM entries for the codes of the chart-derived
+ * suggestion table, by code. A code the organisation deactivated (or never had) is absent.
+ */
+export const findActiveByCodes = async (organization_id: string, codes: readonly string[]) => {
+  if (codes.length === 0) return new Map<string, Awaited<ReturnType<typeof catalogRepository.findActiveByCodes>>[number]>();
+  const items = await catalogRepository.findActiveByCodes(organization_id, 'icd10_cm', codes);
+  return new Map(items.filter((item) => item.code).map((item) => [item.code as string, item]));
+};
+
+const assertOneMapping =(mapping: { dental_condition?: unknown; tooth_status?: unknown }) => {
   if (mapping.dental_condition && mapping.tooth_status) throw badRequest('errors.catalog_mapping_one');
 };
 

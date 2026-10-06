@@ -12,12 +12,14 @@ import AdminOrg from './pages/AdminOrg';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
 import EditPatient from './pages/EditPatient';
-import PatientProfile from './pages/PatientProfile';
+import PatientHub from './pages/PatientHub';
 import AdminRoles from './pages/AdminRoles';
 import AdminAuditLog from './pages/AdminAuditLog';
 import AdminClinicalCatalog from './pages/AdminClinicalCatalog';
+import AdminClinicalExport from './pages/AdminClinicalExport';
 import AdminBranchSettings from './pages/AdminBranchSettings';
 import Appointments from './pages/Appointments';
+import Today from './pages/Today';
 import Waitlist from './pages/Waitlist';
 import Encounters from './pages/Encounters';
 import Encounter from './pages/Encounter';
@@ -31,8 +33,12 @@ import { RouteCrashScreen } from './components/ErrorBoundary';
 // 019: the periodontal pages carry the tooth artwork, so they load on demand and stay out of the main chunk.
 const PerioExam = lazy(() => import('./pages/PerioExam'));
 const PerioCompare = lazy(() => import('./pages/PerioCompare'));
+const PerioHistory = lazy(() => import('./pages/PerioHistory'));
+const PerioResearch = lazy(() => import('./pages/PerioResearch'));
 // 020: the follow-up list is a front-desk page most roles never open.
 const FollowUps = lazy(() => import('./pages/FollowUps'));
+// 021 US19: an administration list, opened now and then.
+const AdminInsuranceCompanies = lazy(() => import('./pages/AdminInsuranceCompanies'));
 
 const LazyPage = ({ children }: { children: ReactNode }) => (
   <Suspense
@@ -73,11 +79,16 @@ export function AppRoutes() {
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="patients" element={<PatientsList />} />
         <Route path="patients/new" element={<AddPatient />} />
-        <Route path="patients/:id" element={<PatientProfile />} />
+        <Route path="patients/:id" element={<PatientHub />} />
         <Route path="patients/:id/edit" element={<RequirePermission permission="patients:update"><EditPatient /></RequirePermission>} />
         <Route path="patients/:patientId/perio/compare" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioCompare /></LazyPage></RequirePermission>} />
+        <Route path="patients/:patientId/perio/history" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioHistory /></LazyPage></RequirePermission>} />
         <Route path="patients/:patientId/perio/:examId" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioExam /></LazyPage></RequirePermission>} />
+        {/* 021 US15 (FR-093-095): research analytics — surface areas, calibration, change statistics. */}
+        <Route path="patients/:patientId/perio/research" element={<RequirePermission permission="perio_chart:analyze"><LazyPage><PerioResearch /></LazyPage></RequirePermission>} />
         <Route path="appointments" element={<RequirePermission permission="appointments:read"><Appointments /></RequirePermission>} />
+        {/* 021 US3 (MVP v1.16 §8 rule 18): the Today board — also the Appointments page's *Today* view. */}
+        <Route path="today" element={<RequirePermission permission="appointments:read"><Today /></RequirePermission>} />
         <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
         <Route path="follow-ups" element={<RequirePermission permission="follow_ups:read"><LazyPage><FollowUps /></LazyPage></RequirePermission>} />
         <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />
@@ -88,6 +99,9 @@ export function AppRoutes() {
         <Route path="admin/roles" element={<RequirePermission permission="roles:read"><AdminRoles /></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><AdminOrg /></RequirePermission>} />
         <Route path="admin/clinical-catalog" element={<RequirePermission permission="clinical_catalog:read"><AdminClinicalCatalog /></RequirePermission>} />
+        {/* 021 US14 (clinical_exchange): cohort export — Owner/Admin only. */}
+        <Route path="admin/clinical-export" element={<RequirePermission permission="clinical_data:export_cohort"><AdminClinicalExport /></RequirePermission>} />
+        <Route path="admin/insurance-companies" element={<RequirePermission permission="insurance_companies:write"><LazyPage><AdminInsuranceCompanies /></LazyPage></RequirePermission>} />
         <Route path="admin/audit-logs" element={<RequirePermission permission="audit_logs:read"><AdminAuditLog /></RequirePermission>} />
         <Route path="admin/branch" element={<RequirePermission permission="branches:read"><AdminBranchSettings /></RequirePermission>} />
         {/* Developer-only component gallery (not linked from navigation). */}

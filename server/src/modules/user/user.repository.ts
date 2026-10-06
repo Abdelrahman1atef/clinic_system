@@ -1,11 +1,18 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { imageUrl } from '../../shared/images';
 import { USER_PUBLIC_SELECT } from './user.constants';
 
 type UserRow = Prisma.UserGetPayload<{ select: typeof USER_PUBLIC_SELECT }>;
 
-/** Flattens the join rows into `roles: [{ id, name, slug }]` (contracts/endpoints.md). */
-export const toPublic = ({ user_roles, ...user }: UserRow) => ({ ...user, roles: user_roles.map((ur) => ur.role) });
+/** 021 US18: where a user's photo is read (any signed-in member), or `null` without one. */
+export const avatarUrl = (user: { id: string; avatar: string | null }) => imageUrl(`/users/${user.id}/avatar`, user.avatar);
+
+/**
+ * Flattens the join rows into `roles: [{ id, name, slug }]` (contracts/endpoints.md). 021: `avatar` stays the stored key
+ * (the audit diff of a replacement shows it); `avatar_url` is where the photo is read.
+ */
+export const toPublic = ({ user_roles, ...user }: UserRow) => ({ ...user, avatar_url: avatarUrl(user), roles: user_roles.map((ur) => ur.role) });
 
 export const create = async (data: Prisma.UserUncheckedCreateInput, role_ids: string[]) =>
   toPublic(
@@ -29,6 +36,10 @@ export const findByEmail = (email: string) => prisma.user.findUnique({ where: { 
 export const findPreferences = async (id: string) =>
   (await prisma.user.findUnique({ where: { id }, select: { preferences: true } }))?.preferences ?? null;
 
+/** 021 US17: what the alert sources need to know about the caller — a provider? the organisation's time zone. */
+export const findAlertProfile = (id: string) =>
+  prisma.user.findUnique({ where: { id }, select: { is_provider: true, organization: { select: { timezone: true } } } });
+
 export const setPreferences = async (id: string, preferences: Prisma.InputJsonObject) =>
   (await prisma.user.update({ where: { id }, data: { preferences }, select: { preferences: true } })).preferences;
 
@@ -47,6 +58,29 @@ export const setRoles = async (id: string, role_ids: string[]) =>
       select: USER_PUBLIC_SELECT,
     })
   );
+
+/**
+ * 021 US18: a write refused by the hand-written partial unique index `(organization_id, employee_number)` (two saves
+ * racing past the service's check) — Prisma reports it as P2002 naming the index or its columns.
+ */
+export const isEmployeeNumberClash = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && JSON.stringify(error.meta ?? {}).includes('employee_number');
+
+/** 021 US18 (MVP v1.16 §6 rule 13): another user of the organisation holding this employee number, if any. */
+export const findEmployeeNumberHolder = (organization_id: string, employee_number: string, excludeUserId?: string) =>
+  prisma.user.findFirst({
+    where: { organization_id, employee_number, ...(excludeUserId ? { id: { not: excludeUserId } } : {}) },
+    select: { id: true },
+  });
+
+/** 021 US18: the room, when it belongs to the branch (a default room must be a room of the user's branch). */
+export const findRoomOfBranch = (room_id: string, branch_id: string) => prisma.room.findFirst({ where: { id: room_id, branch_id }, select: { id: true } });
+
+/** 021 US18: the stored photo key of a user of the organisation (`undefined` when there is no such user). */
+export const findAvatar = async (id: string, organization_id: string) => {
+  const user = await prisma.user.findFirst({ where: { id, organization_id }, select: { avatar: true } });
+  return user ? user.avatar : undefined;
+};
 
 /** Roles of one organisation matching the given ids (to reject foreign ids). */
 export const findRolesInOrganization = (organization_id: string, role_ids: string[]) =>

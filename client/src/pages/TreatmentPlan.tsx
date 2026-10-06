@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowLeft, ArrowUp, ClipboardList, Plus, Trash2 } from 'lucide-react';
 import * as treatmentPlansApi from '../api/treatment-plans';
@@ -13,6 +13,9 @@ import { AcceptPlanDialog } from '../components/treatment-plans/AcceptPlanDialog
 import { DocumentViewer } from '../components/documents/DocumentViewer';
 import { CancelPlanDialog } from '../components/treatment-plans/CancelPlanDialog';
 import { CompleteItemDialog } from '../components/treatment-plans/CompleteItemDialog';
+import { PatientStrip } from '../components/patients/PatientStrip';
+import { useStripPatient } from '../components/patients/stripPatient';
+import { backLink, withFrom } from '../components/patients/backLink';
 import {
   Alert, Badge, Button, Card, DetailCard, DetailRow, EmptyState, Input, Modal, Skeleton, StatCard, StatsGrid, Table, TableActions,
   TableBody, TableCell, TableHead, TableHeaderCell, TableRow, PageHeader,
@@ -53,6 +56,9 @@ export default function TreatmentPlan() {
   const [cancelItemId, setCancelItemId] = useState<string | null>(null);
   // 013 B011-3: a phase move is in flight (renumbering takes one or two requests).
   const [reordering, setReordering] = useState(false);
+  const [searchParams] = useSearchParams();
+  // 021 FR-031: the patient strip (name, age, gender, alerts) — the page works without it.
+  const stripPatient = useStripPatient(plan?.patient.id ?? null);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -99,6 +105,9 @@ export default function TreatmentPlan() {
 
   const actions = planActions(plan.status, can, isApprover, 'update');
   const createActions = planActions(plan.status, can, isApprover, 'create');
+  // 021 FR-032: *Back* returns where the plan was opened from — a hub tab (Plans by default), Today or the plans list.
+  const back = backLink(searchParams.get('from'), plan.patient.id, { tab: 'plans', list: '/treatment-plans' });
+  const backLabel = back.kind === 'patient' ? t('visit.back.patient') : back.kind === 'today' ? t('visit.back.today') : t('visit.back.plans');
 
   const removePhase = async () => {
     if (!removePhaseId) return;
@@ -220,13 +229,15 @@ export default function TreatmentPlan() {
             {actions.canAmend && (
               <Button variant="secondary" size="sm" onClick={() => setAmendConfirmOpen(true)}>{t('treatment_plan.actions.amend')}</Button>
             )}
-            <Button variant="secondary" size="sm" onClick={() => navigate(-1)}>
+            <Button variant="secondary" size="sm" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              {t('encounter.back')}
+              {backLabel}
             </Button>
           </div>
         }
       />
+
+      {stripPatient && <PatientStrip patient={stripPatient} hubTab="plans" className="mb-ds-5 rounded-md border border-border bg-surface px-ds-4" />}
 
       {actions.isReadOnly && (
         <Alert variant="info" className="mb-ds-5">{t('treatment_plan.hints.read_only')}</Alert>
@@ -281,7 +292,7 @@ export default function TreatmentPlan() {
             />
             <DetailRow label={t('treatment_plan.provider')} value={`${plan.provider.first_name} ${plan.provider.last_name}`} full />
             {plan.encounter && (
-              <DetailRow label={t('treatment_plan.origin_visit')} value={<Link to={`/encounters/${plan.encounter.id}`}>{plan.encounter.encounter_number}</Link>} full />
+              <DetailRow label={t('treatment_plan.origin_visit')} value={<Link to={withFrom(`/encounters/${plan.encounter.id}`, 'plans')}>{plan.encounter.encounter_number}</Link>} full />
             )}
             {plan.description && <DetailRow label={t('treatment_plan.description')} value={plan.description} full />}
             {plan.notes && <DetailRow label={t('treatment_plan.notes')} value={plan.notes} full />}

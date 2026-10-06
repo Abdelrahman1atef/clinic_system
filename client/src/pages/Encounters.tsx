@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Stethoscope } from 'lucide-react';
+import { Stethoscope, X } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
+import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { localToday } from '../utils/date';
@@ -20,13 +21,19 @@ export default function Encounters() {
   const navigate = useNavigate();
   const { isProvider } = usePermissions();
   const today = localToday();
+  // 021 FR-024: `?patient_id=` (links from a patient) lists that patient's visits only, shown as a removable chip.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const patientId = searchParams.get('patient_id') ?? '';
+  const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
   const [items, setItems] = useState<encountersApi.EncounterListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  // 014 P2/P3 (S009-8): a provider lands on today's open visits; everyone else on the whole list.
-  const [status, setStatus] = useState<encountersApi.EncounterStatus | ''>(() => (isProvider ? 'in_progress' : ''));
-  const [from, setFrom] = useState(() => (isProvider ? today : ''));
-  const [to, setTo] = useState(() => (isProvider ? today : ''));
+  // 014 P2/P3 (S009-8): a provider lands on today's open visits; everyone else on the whole list — and so does
+  // anyone following a patient's link, who wants all of that patient's visits.
+  const providerDefaults = isProvider && !patientId;
+  const [status, setStatus] = useState<encountersApi.EncounterStatus | ''>(() => (providerDefaults ? 'in_progress' : ''));
+  const [from, setFrom] = useState(() => (providerDefaults ? today : ''));
+  const [to, setTo] = useState(() => (providerDefaults ? today : ''));
   const todayOn = from === today && to === today;
   const inProgressOn = status === 'in_progress';
   const [loading, setLoading] = useState(true);
@@ -35,7 +42,14 @@ export default function Encounters() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await encountersApi.list({ status: status || undefined, from: from || undefined, to: to || undefined, skip: (page - 1) * TAKE, take: TAKE });
+      const res = await encountersApi.list({
+        patient_id: patientId || undefined,
+        status: status || undefined,
+        from: from || undefined,
+        to: to || undefined,
+        skip: (page - 1) * TAKE,
+        take: TAKE,
+      });
       setItems(res.items);
       setTotal(res.total);
       setError(null);
@@ -44,11 +58,38 @@ export default function Encounters() {
     } finally {
       setLoading(false);
     }
-  }, [status, from, to, page, t]);
+  }, [patientId, status, from, to, page, t]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!patientId) return;
+    let cancelled = false;
+    patientsApi
+      .get(patientId)
+      .then((found) => {
+        if (!cancelled) setPatient(found);
+      })
+      .catch(() => {
+        if (!cancelled) setPatient(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId]);
+
+  const clearPatient = () => {
+    setPage(1);
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      params.delete('patient_id');
+      return params;
+    });
+  };
+  const filtered = patientId && patient?.id === patientId ? patient : null;
+  const patientLabel = filtered ? `${filtered.first_name} ${filtered.last_name}` : t('encounters.this_patient');
 
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
   const pageCount = Math.max(1, Math.ceil(total / TAKE));
@@ -59,6 +100,12 @@ export default function Encounters() {
       {error && <Alert variant="error" className="mb-ds-5" onDismiss={() => setError(null)}>{error}</Alert>}
 
       <div className="mb-ds-3 flex flex-wrap gap-ds-2">
+        {patientId && (
+          <Chip pressed aria-label={t('encounters.remove_patient_filter', { name: patientLabel })} onClick={clearPatient}>
+            {t('encounters.patient_filter', { name: patientLabel })}
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </Chip>
+        )}
         <Chip
           pressed={todayOn}
           onClick={() => {

@@ -116,6 +116,7 @@
     "document_empty": "الملف فارغ",
     "document_type_unsupported": "نوع الملف غير مدعوم — استخدم JPEG أو PNG أو PDF أو TIFF أو DICOM",
     "document_teeth_not_allowed": "يمكن ربط الأسنان بصور الأشعة والصور فقط",
+    "document_report_pdf_only": "لا يمكن حفظ التقارير إلا بصيغة PDF",
     "document_encounter_mismatch": "لا تخص هذه الزيارة هذا المريض",
     "document_encounter_cancelled": "لا يمكن ربط المستندات بزيارة ملغاة",
     "document_private_forbidden": "يمكن لمقدمي الخدمة والمسؤولين فقط تغيير خصوصية المستند",
@@ -125,14 +126,26 @@
     "document_file_unavailable": "الملف غير متاح — يرجى التواصل مع أحد المسؤولين",
     "room_code_inactive": "توجد غرفة غير نشطة بهذا الرمز. اعرض الغرف غير النشطة وأعد تفعيلها.",
     "perio_exam_not_found": "فحص اللثة غير موجود",
+    "clinical_import_not_found": "استيراد البيانات السريرية غير موجود",
     "perio_exam_not_editable": "فحص اللثة مكتمل ولا يمكن تعديله",
     "invalid_perio_transition": "لا يمكن نقل فحص اللثة من {{from}} إلى {{to}}.",
     "perio_exam_not_deletable": "لا يمكن حذف إلا المسودة التي لم تكتمل قط",
     "perio_examiner_invalid": "يجب أن يكون الفاحص مقدم رعاية نشطاً",
     "perio_furcation_entrance": "السن {{tooth}} ليس له مدخل تفرع {{entrance}}",
     "perio_tooth_not_found": "السن غير موجود (استخدم من 1 إلى 32)",
+    "perio_implant_only": "هذه القيمة تُسجَّل على الزرعة فقط",
+    "perio_custom_label_required": "النوع المخصص يحتاج إلى وصف",
+    "perio_copy_source_not_found": "لا يوجد فحص لثة مكتمل يمكن النسخ منه",
     "intake_not_editable": "يمكن تسجيل القياسات الأولية لموعد اليوم أو أثناء الزيارة الجارية فقط",
-    "intake_empty": "أدخل قيمة واحدة على الأقل أو ملاحظة"
+    "intake_empty": "أدخل قيمة واحدة على الأقل أو ملاحظة",
+    "perio_assessment_not_found": "التقييم اللثوي غير موجود.",
+    "perio_exam_not_completed": "أكمل الفحص قبل العمل على تقييمه.",
+    "perio_recall_interval_invalid": "اختر إحدى فترات المتابعة المسموحة (3 أو 4 أو 6 أو 9 أو 12 شهرًا).",
+    "perio_research_different_patients": "يجب أن يكون الفحصان لنفس المريض",
+    "microbiology_sample_not_found": "عينة الميكروبيولوجيا غير موجودة",
+    "microbiology_sample_date_required": "تاريخ العينة مطلوب",
+    "microbiology_sample_date_future": "لا يمكن أن يكون تاريخ العينة في المستقبل",
+    "microbiology_counts_invalid": "يجب أن تستخدم العدّات رموز اللوحة فقط، بقيم عددية صحيحة من 0 إلى 9"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -144,6 +157,7 @@
     "user_deleted": "تم تعطيل المستخدم بنجاح",
     "organization_created": "تم إنشاء المؤسسة بنجاح",
     "organization_updated": "تم تحديث المؤسسة بنجاح",
+    "organization_logo_updated": "تم حفظ الشعار",
     "branch_created": "تم إنشاء الفرع بنجاح",
     "branch_updated": "تم تحديث الفرع بنجاح",
     "branch_deleted": "تم تعطيل الفرع بنجاح",
@@ -159,6 +173,9 @@
     "room_created": "تم إنشاء الغرفة بنجاح",
     "catalog_item_added": "تمت إضافة بند إلى الفهرس",
     "catalog_item_updated": "تم تحديث بند الفهرس",
+    "microbiology_sample_recorded": "تم تسجيل عينة الميكروبيولوجيا",
+    "microbiology_sample_updated": "تم تحديث عينة الميكروبيولوجيا",
+    "microbiology_sample_deleted": "تم حذف عينة الميكروبيولوجيا",
     "room_updated": "تم تحديث الغرفة بنجاح",
     "room_deleted": "تم تعطيل الغرفة بنجاح",
     "working_hours_created": "تم حفظ ساعات العمل",
@@ -220,8 +237,16 @@
     "perio_exam_completed": "اكتمل فحص اللثة",
     "perio_exam_reopened": "أُعيد فتح فحص اللثة",
     "perio_exam_deleted": "تم حذف فحص اللثة",
+    "perio_copy_applied": "تم النسخ من الفحص الأخير",
+    "perio_copy_undone": "تم التراجع عن النسخ",
     "perio_tooth_saved": "تم حفظ السن",
-    "intake_saved": "تم حفظ القياسات الأولية"
+    "intake_saved": "تم حفظ القياسات الأولية",
+    "insurance_company_added": "تمت إضافة شركة التأمين",
+    "insurance_company_updated": "تم تحديث شركة التأمين",
+    "coverage_saved": "تم حفظ التغطية",
+    "user_avatar_updated": "تم حفظ الصورة",
+    "patient_photo_updated": "تم حفظ الصورة",
+    "perio_assessment_updated": "تم تحديث التقييم اللثوي."
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -237,7 +262,8 @@
     "invalid_time": "يجب أن يكون {{field}} وقتًا بصيغة HH:mm",
     "time_order": "يجب أن يكون {{field}} بعد وقت البداية",
     "out_of_range": "يجب أن تكون قيمة {{field}} بين {{min}} و{{max}}",
-    "diastolic_below_systolic": "يجب أن يكون {{field}} أقل من الضغط الانقباضي"
+    "diastolic_below_systolic": "يجب أن يكون {{field}} أقل من الضغط الانقباضي",
+    "invalid_tooth_number": "يجب أن يكون {{field}} سنًا: من 1 إلى 32 للسن الدائمة، أو 51–55 أو 61–65 أو 71–75 أو 81–85 للسن اللبنية"
   },
   "fields": {
     "id": "المعرّف",
@@ -310,6 +336,7 @@
     "branchId": "الفرع",
     "capacity": "السعة",
     "notes": "ملاحظات",
+    "layers": "الطبقات",
     "include_inactive": "تضمين غير النشط",
     "day_of_week": "يوم الأسبوع",
     "start_time": "وقت البداية",
@@ -345,6 +372,10 @@
     "clinical_notes": "الملاحظات السريرية",
     "examination_notes": "ملاحظات الفحص",
     "follow_up_date": "تاريخ المتابعة",
+    "follow_up_window_days": "مدة المتابعة (بالأيام)",
+    "voice_dictation_enabled": "السماح بالإدخال الصوتي",
+    "closed": "انتهاء العلاج",
+    "rule_key": "الاقتراح",
     "quantity": "الكمية",
     "unit_price": "سعر الوحدة",
     "discount": "الخصم",
@@ -354,6 +385,11 @@
     "chart_type": "نوع المخطط",
     "condition": "الحالة",
     "surfaces": "الأسطح",
+    "detail": "التفصيل",
+    "lesion_type": "نوع الآفة",
+    "surface_details": "رمز ICDAS والعمق لكل سطح",
+    "secondary": "ثانوي",
+    "under_crown": "تحت تاج",
     "encounter_id": "الزيارة",
     "material": "المادة",
     "shade": "درجة اللون",
@@ -383,7 +419,25 @@
     "blood_glucose": "سكر الدم",
     "glucose_timing": "توقيت قياس السكر",
     "weight": "الوزن",
-    "height": "الطول"
+    "height": "الطول",
+    "toothNumber": "رقم السن",
+    "kinds": "الأنواع",
+    "rebooked_from": "إعادة الحجز من",
+    "appointment_type": "نوع الموعد",
+    "is_active": "نشط",
+    "file_type": "نوع الملف",
+    "discount_pct": "نسبة الخصم (%)",
+    "insurance_company_id": "شركة التأمين",
+    "insurance_class": "الفئة",
+    "policy_number": "رقم الوثيقة",
+    "policy_name": "اسم الوثيقة",
+    "member_number": "رقم العضوية",
+    "card_expiry": "تاريخ انتهاء البطاقة",
+    "copay_pct": "نسبة التحمّل (%)",
+    "medication_copay_pct": "نسبة التحمّل للأدوية (%)",
+    "employee_number": "الرقم الوظيفي",
+    "default_room_id": "الغرفة الافتراضية",
+    "nationality": "الجنسية"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -394,14 +448,89 @@
     "reset_body": "تم طلب إعادة تعيين كلمة المرور لحسابك. الرابط أدناه صالح لمدة {{minutes}} دقيقة:",
     "reset_ignore": "إذا لم تطلب ذلك يمكنك تجاهل هذه الرسالة بأمان."
   },
-  "appointment": {},
-  "coverage": {},
-  "dental": {},
-  "diagnosis": {},
-  "encounter": {},
-  "exchange": {},
-  "image": {},
-  "organization": {},
-  "perio": {},
-  "user": {}
+  "appointment": {
+    "visit_open": "الزيارة {{number}} ما زالت قيد التنفيذ — يكتمل الموعد عند إكمال الزيارة",
+    "rebook_invalid": "لا يمكن إعادة الحجز إلا لموعد لم يحضر أو ملغى للمريض نفسه وفي الفرع نفسه",
+    "walk_in_overlap": "موعد الحضور المباشر يتداخل مع موعد آخر لمقدم الخدمة",
+    "encounter_cancelled": "أُعيد إلى تم تسجيل الوصول لأن زيارته أُلغيت",
+    "walk_in": "أُنشئ موعد حضور مباشر مع زيارته"
+  },
+  "coverage": {
+    "discount_required": "أدخل نسبة الخصم",
+    "company_required": "اختر شركة التأمين",
+    "expiry_required": "أدخل تاريخ انتهاء البطاقة",
+    "pct_range": "النسب بين 0 و100",
+    "company_inactive": "لم تعد شركة التأمين هذه متاحة — اختر شركة أخرى",
+    "company_unknown": "اختر شركة تأمين من قائمة المؤسسة"
+  },
+  "dental": {
+    "detail_not_allowed": "هذا التفصيل لا يخص هذه الحالة",
+    "lesion_type_not_allowed": "يُسجَّل نوع الآفة للآفة حول الذروة فقط",
+    "caries_detail_only": "رمز ICDAS والعمق لكل سطح وصفتا «ثانوي» و«تحت تاج» خاصة بالتسوس فقط",
+    "surface_detail_invalid": "أدخل لكل سطح رمز ICDAS و/أو العمق الشعاعي",
+    "surface_detail_not_on_tooth": "هذا السطح غير موجود في هذا السن",
+    "surface_detail_outside_surfaces": "هذا السطح ليس من أسطح هذه الحالة",
+    "icdas_invalid": "رمز ICDAS عدد صحيح من 0 إلى 6",
+    "depth_invalid": "العمق الشعاعي أحد القيم E1 أو E2 أو D1 أو D2 أو D3",
+    "surfaces_required": "اختر الأسطح التي تقع عليها هذه الحالة",
+    "open_contact_surfaces": "التماس المفتوح يكون في الجهة الإنسية أو الوحشية",
+    "peri_implant_requires_implant": "تُسجَّل حالات ما حول الزرعة على الزرعات فقط",
+    "bulk_detail_only": "عند الإضافة لعدة أسنان يُقبل التفصيل فقط — سجّل الأسطح وقيمها لكل سن على حدة",
+    "material_not_allowed": "هذه المادة غير متاحة لهذا العمل. المتاح: {{allowed}}",
+    "parapulpal_pin_not_allowed": "الوتد جانب اللبي يكون مع الحشوة فقط",
+    "covered_teeth_invalid": "اختر الأسنان التي يغطيها هذا العمل: سن واحد على الأقل، كلها في فك واحد، ومنها سن الإجراء",
+    "kind_not_allowed_on_state": "لا يمكن تسجيل هذا العمل على السن بحالته الحالية",
+    "span_needs_implant": "الطقم المثبّت أو القضيب يرتكز على زرعات: أضف زرعة واحدة على الأقل إلى الأسنان المغطاة",
+    "missing_detail_requires_missing": "يُسجَّل السنخ أو الفراغ المغلق للسن المفقود فقط",
+    "mobility_on_missing": "السن المفقود لا حركة له",
+    "mobility_invalid": "درجة الحركة 0 أو 1 أو 2 أو 3",
+    "warn_work_on_missing": "تم الحفظ — تنبيه: هذا السن مسجّل كمفقود",
+    "warn_leakage_without_crown": "تم الحفظ — تنبيه: لا يوجد تاج مسجّل على هذا السن",
+    "warn_implant_mobility": "تم الحفظ — تنبيه: حركة بدرجة 3 على زرعة",
+    "warn_denture_over_present": "تم الحفظ — تنبيه: الطقم يغطي أسناناً مسجّلة كموجودة"
+  },
+  "diagnosis": {
+    "laterality_with_teeth": "يُسجَّل الجانب فقط لموجودة لا تحدد أسناناً"
+  },
+  "encounter": {
+    "cancelled": "أُلغيت هذه الزيارة ولم يعد من الممكن تعديلها",
+    "follow_up_updated": "تم حفظ المتابعة",
+    "case_closed": "تم تسجيل انتهاء العلاج — ستكون الزيارة التالية مع هذا الطبيب استشارة جديدة",
+    "case_reopened": "تم تسجيل أن العلاج مستمر — تُحتسب زيارات المتابعة ضمن المدة مجددًا",
+    "suggestion_dismissed": "تم تجاهل الاقتراح لهذه الزيارة"
+  },
+  "exchange": {
+    "invalid_fhir": "هذا الملف ليس حزمة FHIR صالحة",
+    "mismatch_confirmation_required": "هذا الملف لا يطابق المريض — يلزم التأكيد قبل تطبيقه"
+  },
+  "image": {
+    "invalid_type": "يجب أن تكون الصورة ملف JPEG أو PNG",
+    "too_large": "حجم الصورة أكبر من 2 ميغابايت",
+    "file_required": "اختر ملف صورة"
+  },
+  "organization": {
+    "logo_upload_only": "يُرفع الشعار كملف صورة ولا يمكن إدخاله كنص",
+    "logo_missing": "لا يوجد شعار للمؤسسة"
+  },
+  "perio": {
+    "copy_layer_not_empty": "تحتوي هذه الطبقة على قيم في المسودة بالفعل — احذفها قبل النسخ",
+    "assessment_incomplete": "هذا التقييم يفتقد قيمة يحتاجها التشخيص قبل تأكيده.",
+    "override_reason_required": "اذكر سببًا لتجاوز القيمة المقترحة.",
+    "calibration_same_examiner": "اختر فحصين بفاحصين مختلفين للتحقق من المعايرة",
+    "calibration_exams_far_apart": "يفصل بين هذين الفحصين أكثر من 7 أيام"
+  },
+  "user": {
+    "employee_number_taken": "الرقم الوظيفي هذا مستخدم بالفعل في المؤسسة",
+    "room_other_branch": "يجب أن تكون الغرفة الافتراضية من غرف فرع المستخدم",
+    "avatar_upload_only": "تُرفع الصورة كملف صورة ولا يمكن إدخالها كنص",
+    "avatar_missing": "لا توجد صورة لهذا المستخدم"
+  },
+  "insurance_company": {
+    "name_taken": "توجد شركة تأمين بهذا الاسم",
+    "not_found": "شركة التأمين غير موجودة"
+  },
+  "patient": {
+    "nationality_unknown": "اختر الجنسية من قائمة الدول",
+    "photo_missing": "لا توجد صورة لهذا المريض"
+  }
 }

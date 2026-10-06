@@ -61,7 +61,9 @@
     "leave": "Leave",
     "logout_all": "Sign out of all devices",
     "logout_all_confirm": "This ends your session on every device, including this one.",
-    "save_and_add_another": "Save and add another"
+    "save_and_add_another": "Save and add another",
+    "done": "Done",
+    "not_recorded": "Not recorded"
   },
   "errors": {
     "something_went_wrong": "Something went wrong",
@@ -78,7 +80,40 @@
     "checked_in": "Checked-in",
     "today_revenue": "Today's Revenue",
     "placeholder_hint": "Available once the module ships",
-    "new_patient": "New patient"
+    "new_patient": "New patient",
+    "greeting": "Welcome back, {{name}}",
+    "my_card": "My card",
+    "employee_number": "Employee number",
+    "room": "Room",
+    "specialty": "Specialty",
+    "stats": {
+      "title_own": "My patients today",
+      "title_branch": "The branch today",
+      "booked": "Booked",
+      "waiting": "Waiting",
+      "in_chair": "In chair",
+      "done": "Done",
+      "no_show": "No-show",
+      "new_consultations": "New consultations",
+      "follow_ups": "Follow-ups",
+      "load_failed": "Today's figures could not be loaded."
+    },
+    "search": {
+      "title": "Find a patient",
+      "label": "Search patients",
+      "placeholder": "Name, file number or phone",
+      "hint": "Type at least 2 characters",
+      "results": "Matching patients",
+      "none": "No matching patients",
+      "failed": "The search could not be completed.",
+      "open_file": "Open file"
+    },
+    "waiting_list": {
+      "title": "Waiting list",
+      "refresh_hint": "Select the title to refresh the list",
+      "updated": "Updated {{time}}",
+      "refresh_failed": "The waiting list could not be refreshed. Showing the list from {{time}}."
+    }
   },
   "organization": {
     "title": "Organization Settings",
@@ -87,7 +122,20 @@
     "phone": "Phone",
     "saved": "Settings saved successfully",
     "patient_number_prefix": "Patient number prefix",
-    "patient_number_prefix_hint": "1-5 uppercase letters or digits, e.g. P-"
+    "patient_number_prefix_hint": "1-5 uppercase letters or digits, e.g. P-",
+    "logo": "Logo",
+    "logo_hint": "JPEG or PNG, at most 2 MB. Shown in the top bar for everyone; without a logo the organization's name is shown.",
+    "logo_none": "No logo yet — the top bar shows the organization's name.",
+    "logo_upload": "Upload logo",
+    "logo_replace": "Replace logo",
+    "logo_saved": "Logo saved",
+    "logo_invalid_type": "The logo must be a JPEG or PNG image",
+    "logo_too_large": "The logo is larger than 2 MB",
+    "follow_up_window_days": "Follow-up window (days)",
+    "follow_up_window_hint": "A visit is a follow-up when the patient saw the same doctor for a new consultation within this many days (1–365). Visits already started keep their category.",
+    "follow_up_window_invalid": "Enter a whole number of days from 1 to 365",
+    "voice_dictation_enabled": "Allow voice dictation",
+    "voice_dictation_hint": "Lets any user turn on voice dictation for the periodontal chart. Some browsers send audio to the browser vendor to recognise speech. Off by default; turning it off hides dictation for everyone."
   },
   "login": {
     "title": "Sign in to your clinic",
@@ -170,12 +218,6 @@
     "coming_soon": "Coming with {{module}}",
     "module_clinical": "clinical module",
     "module_billing": "billing module",
-    "filter_type": "Filter by type",
-    "all_types": "All types",
-    "type_appointment": "Appointments",
-    "type_audit": "Activity",
-    "type_encounter": "Visits",
-    "no_timeline": "No activity yet.",
     "treatment_plans": {
       "title": "Treatment plans",
       "new_plan": "New plan",
@@ -185,18 +227,10 @@
       "hide_closed": "Hide completed/cancelled ({{count}})",
       "view_all": "View all plans"
     },
-    "type_treatment_plan": "Treatment plan",
-    "type_document": "Document",
-    "open": "Open",
     "edit_patient": "Edit patient",
     "walk_in_visit": "Walk-in visit",
     "todays_appointment": "{{status}} {{time}} · {{provider}}",
     "sections": "Profile sections",
-    "section_overview": "Overview",
-    "section_plans": "Plans",
-    "section_chart": "Chart",
-    "section_documents": "Documents",
-    "section_timeline": "Timeline",
     "upload_document": "Upload document",
     "walk_in_checkin": {
       "button": "Walk-in check-in",
@@ -205,9 +239,7 @@
       "confirm": "Check in",
       "no_slot": "This provider has no free slot today.",
       "done": "Checked in for {{time}}. The provider can start the visit."
-    },
-    "section_perio": "Periodontal",
-    "type_perio_exam": "Periodontal exam"
+    }
   },
   "appointments": {
     "title": "Appointments",
@@ -285,7 +317,8 @@
     "views": {
       "day": "Day",
       "week": "Week",
-      "list": "List"
+      "list": "List",
+      "today": "Today"
     },
     "actions": {
       "confirm": "Confirm",
@@ -296,7 +329,8 @@
       "cancel": "Cancel appointment",
       "reschedule": "Reschedule",
       "rebook": "Re-book",
-      "start_visit": "Start visit"
+      "start_visit": "Start visit",
+      "open_visit": "Open visit"
     },
     "from": "From",
     "to": "To",
@@ -309,7 +343,14 @@
     "checked_in_patient": "{{name}} is checked in",
     "next_available": "Next available",
     "next_available_none": "No free slot in the next 60 days",
-    "holiday_column": "Holiday: {{name}}"
+    "holiday_column": "Holiday: {{name}}",
+    "visit": "Visit",
+    "visit_line": "Visit {{number}} · {{status}}",
+    "rebooking": "Rebooking {{number}}",
+    "pick_provider": "Choose a provider",
+    "warnings": {
+      "walk_in_overlap": "The walk-in visit overlaps another appointment of yours — it was added to the calendar anyway"
+    }
   },
   "users": {
     "title": "Users Management",
@@ -330,7 +371,15 @@
     "edit_roles_title": "Edit roles for {{name}}",
     "roles_required": "At least one role is required",
     "roles_saved": "Roles updated",
-    "no_roles": "No roles"
+    "no_roles": "No roles",
+    "employee_number": "Employee number",
+    "default_room": "Default room",
+    "no_room": "No default room",
+    "photo": "Photo",
+    "edit_details": "Edit details",
+    "details_title": "Details — {{name}}",
+    "details_saved": "Details saved",
+    "photo_failed": "The details were saved, but the photo was not: {{reason}}"
   },
   "roles": {
     "title": "Roles & permissions",
@@ -413,7 +462,9 @@
     "list_hint": "Pick from the list or type your own",
     "gender_unspecified": "Not specified",
     "register_and_book": "Register and book",
-    "book_for_patient": "Book for this patient"
+    "book_for_patient": "Book for this patient",
+    "nationality": "Nationality",
+    "photo": "Photo"
   },
   "nav": {
     "main": "Main",
@@ -421,7 +472,9 @@
     "visits": "Visits",
     "treatment_plans": "Treatment plans",
     "clinical_catalog": "Clinical catalogue",
-    "follow_ups": "Follow-ups"
+    "follow_ups": "Follow-ups",
+    "insurance_companies": "Insurance companies",
+    "clinical_export": "Clinical data export"
   },
   "gallery": {
     "title": "Component gallery",
@@ -452,7 +505,9 @@
     "audit_logs": "Audit logs",
     "clinical_catalog": "Clinical catalogue",
     "perio_chart": "Periodontal chart",
-    "follow_ups": "Follow-ups"
+    "follow_ups": "Follow-ups",
+    "insurance_companies": "Insurance companies",
+    "microbiology": "Microbiology"
   },
   "actions": {
     "read": "Read",
@@ -465,7 +520,8 @@
     "send": "Send",
     "record_findings": "Record findings",
     "reopen": "Reopen",
-    "record_intake": "Record intake"
+    "record_intake": "Record intake",
+    "analyze": "Analyze"
   },
   "audit": {
     "title": "Audit log",
@@ -501,7 +557,10 @@
       "user": "User",
       "role": "Role",
       "patient": "Patient",
-      "visit_intake": "Visit intake"
+      "visit_intake": "Visit intake",
+      "insurance_company": "Insurance company",
+      "patient_coverage": "Patient coverage",
+      "finding_suggestion_dismissal": "Dismissed chart suggestion"
     },
     "description": "Description",
     "entity_history": "History",
@@ -709,7 +768,10 @@
       "completed": "Completed",
       "cancelled": "Cancelled"
     },
-    "chip_today": "Today"
+    "chip_today": "Today",
+    "patient_filter": "Patient: {{name}}",
+    "remove_patient_filter": "Remove the patient filter: {{name}}",
+    "this_patient": "this patient"
   },
   "encounter": {
     "title": "Visit {{number}}",
@@ -861,7 +923,22 @@
       "dialog_edit": "Edit: {{kind}}",
       "no_findings": "No findings recorded on this visit yet",
       "remove_confirm": "Remove this finding from the visit?",
-      "saving_failed": "The change could not be saved"
+      "saving_failed": "The change could not be saved",
+      "side": {
+        "label": "Side",
+        "left": "Left",
+        "right": "Right",
+        "bilateral": "Both sides",
+        "unspecified": "Not specified",
+        "teeth_hint": "A side is recorded only for a finding without teeth."
+      },
+      "side_named": {
+        "left": "Left side",
+        "right": "Right side",
+        "bilateral": "Both sides",
+        "unspecified": "Side not specified"
+      },
+      "with_side": "{{name}} ({{side}})"
     },
     "steps": {
       "label": "Visit steps",
@@ -878,11 +955,12 @@
     "summary": {
       "title": "Visit summary",
       "go_to": "Go to step",
-      "not_recorded": "Not recorded",
       "conditions_added": "Conditions added",
       "visit_total": "Visit total",
       "plans": "Treatment plans",
       "documents": "Documents",
+      "perio_exams": "Periodontal exams",
+      "none": "None",
       "follow_up": "Follow-up",
       "follow_up_none": "No follow-up needed",
       "warning": {
@@ -936,8 +1014,17 @@
       "calculus": "Calculus",
       "discoloration": "Discoloration",
       "resorption": "Resorption",
-      "retained_root": "Retained root"
+      "retained_root": "Retained root",
+      "crown_margin_leakage": "Crown margin leakage",
+      "filling_defect": "Filling defect",
+      "open_contact": "Open contact",
+      "peri_implant_mucositis": "Peri-implant mucositis",
+      "peri_implantitis": "Peri-implantitis"
     },
+    "warn_work_on_missing": "Note: this tooth is recorded as missing.",
+    "warn_leakage_without_crown": "Note: no crown is recorded on this tooth.",
+    "warn_implant_mobility": "Note: mobility 3 is recorded on an implant.",
+    "warn_denture_over_present": "Note: the denture covers teeth recorded as present.",
     "condition_severity": {
       "mild": "Mild",
       "moderate": "Moderate",
@@ -1035,7 +1122,16 @@
       "chart_type": "Chart type",
       "notes": "Notes",
       "submit": "Save",
-      "saved": "Chart updated"
+      "saved": "Chart updated",
+      "display": "Display",
+      "display_hint": "Only how the chart looks for you — nothing on the chart changes.",
+      "layers": {
+        "ortho": "Orthodontic markers",
+        "pulp": "Healthy pulp (Advanced style)",
+        "bone": "Bone and gum line (Advanced style)"
+      },
+      "hide_wisdom": "Hide wisdom teeth",
+      "hide_wisdom_hint": "A wisdom tooth with any record, or one that is selected, stays shown."
     },
     "procedure_fields": {
       "material": "Material",
@@ -1058,7 +1154,18 @@
       "bridge_abutment": "Bridge abutment",
       "bridge_pontic": "Bridge pontic",
       "scaling": "Scaling",
-      "other": "Other"
+      "other": "Other",
+      "crown_preparation": "Crown preparation",
+      "endo_dressing": "Medicated root canal dressing",
+      "root_filling_incomplete": "Incomplete root filling",
+      "apicoectomy": "Apicoectomy",
+      "removable_partial_denture": "Removable partial denture",
+      "removable_full_denture": "Removable full denture",
+      "healing_abutment": "Healing abutment",
+      "locator_attachment": "Locator attachment",
+      "bar_attachment": "Bar attachment",
+      "locator_overdenture": "Locator-retained overdenture",
+      "bar_overdenture": "Bar-retained overdenture"
     },
     "summary": {
       "title": "Chart summary",
@@ -1083,7 +1190,17 @@
       "lr": "Lower right",
       "anterior": "Anterior",
       "posterior": "Posterior",
-      "clear": "Clear"
+      "clear": "Clear",
+      "implants": "Implants",
+      "missing": "Missing",
+      "primary": "Primary",
+      "permanent": "Permanent",
+      "upper_front": "Upper front 6",
+      "lower_front": "Lower front 6",
+      "upper_molars": "Upper molars",
+      "lower_molars": "Lower molars",
+      "status_label": "By status",
+      "groups_label": "Groups"
     },
     "selection": {
       "title": "Selected teeth",
@@ -1179,13 +1296,315 @@
         "mixed": "Mixed"
       }
     },
-    "detail": {},
-    "material": {},
-    "kind": {},
-    "missingDetail": {},
-    "ortho": {},
-    "presets": {},
-    "summaryText": {}
+    "detail": {
+      "none": "Not specified",
+      "label": {
+        "pulpitis": "Pulp state",
+        "periapical_lesion": "Apical state",
+        "abscess": "Abscess type",
+        "resorption": "Resorption type",
+        "discoloration": "Cause",
+        "root_caries": "Activity",
+        "filling_defect": "Defect"
+      },
+      "values": {
+        "reversible": "Reversible",
+        "irreversible": "Irreversible",
+        "symptomatic_apical_periodontitis": "Symptomatic apical periodontitis",
+        "asymptomatic_apical_periodontitis": "Asymptomatic apical periodontitis",
+        "condensing_osteitis": "Condensing osteitis",
+        "acute_apical": "Acute apical",
+        "chronic_apical": "Chronic apical",
+        "internal": "Internal",
+        "external_cervical": "External cervical",
+        "tetracycline": "Tetracycline",
+        "fluorosis": "Fluorosis",
+        "non_vital": "Non-vital tooth",
+        "extrinsic": "Extrinsic",
+        "other_cause": "Other cause",
+        "active": "Active",
+        "arrested": "Arrested",
+        "active_cavitated": "Active, cavitated",
+        "marginal": "Marginal",
+        "fracture": "Fracture",
+        "wear": "Wear"
+      },
+      "named": {
+        "pulpitis": {
+          "reversible": "Reversible pulpitis",
+          "irreversible": "Irreversible pulpitis"
+        },
+        "periapical_lesion": {
+          "symptomatic_apical_periodontitis": "Symptomatic apical periodontitis",
+          "asymptomatic_apical_periodontitis": "Asymptomatic apical periodontitis",
+          "condensing_osteitis": "Condensing osteitis"
+        },
+        "abscess": {
+          "acute_apical": "Acute apical abscess",
+          "chronic_apical": "Chronic apical abscess"
+        },
+        "resorption": {
+          "internal": "Internal resorption",
+          "external_cervical": "External cervical resorption"
+        },
+        "discoloration": {
+          "tetracycline": "Tetracycline discoloration",
+          "fluorosis": "Fluorosis discoloration",
+          "non_vital": "Discoloration of a non-vital tooth",
+          "extrinsic": "Extrinsic discoloration",
+          "other_cause": "Discoloration (other cause)"
+        },
+        "root_caries": {
+          "active": "Active root caries",
+          "arrested": "Arrested root caries",
+          "active_cavitated": "Active cavitated root caries"
+        },
+        "filling_defect": {
+          "marginal": "Marginal filling defect",
+          "fracture": "Fractured filling",
+          "wear": "Worn filling"
+        }
+      },
+      "lesion_type": "Lesion type",
+      "lesion": {
+        "granuloma": "Granuloma",
+        "cyst": "Cyst",
+        "abscess": "Abscess"
+      },
+      "lesion_in_name": {
+        "granuloma": "granuloma",
+        "cyst": "cyst",
+        "abscess": "abscess"
+      },
+      "with_lesion": "{{name}} ({{lesion}})",
+      "caries_named": {
+        "secondary": "Secondary caries",
+        "under_crown": "Caries under a crown",
+        "secondary_under_crown": "Secondary caries under a crown"
+      },
+      "surfaces_title": "ICDAS and radiographic depth per surface",
+      "whole_tooth_hint": "Choose surfaces on the drawing to record ICDAS and depth per surface.",
+      "surface_name": "{{name}} ({{surface}})",
+      "icdas_for": "ICDAS — {{surface}}",
+      "depth_for": "Radiographic depth — {{surface}}",
+      "icdas_not_recorded": "ICDAS not recorded",
+      "depth_not_recorded": "Depth not recorded",
+      "icdas_codes": {
+        "0": "0 — Sound",
+        "1": "1 — First visual change in enamel",
+        "2": "2 — Distinct visual change in enamel",
+        "3": "3 — Localised enamel breakdown",
+        "4": "4 — Dark shadow from dentine",
+        "5": "5 — Distinct cavity with visible dentine",
+        "6": "6 — Extensive cavity with visible dentine"
+      },
+      "depths": {
+        "E1": "E1 — Outer half of enamel",
+        "E2": "E2 — Inner half of enamel",
+        "D1": "D1 — Outer third of dentine",
+        "D2": "D2 — Middle third of dentine",
+        "D3": "D3 — Inner third of dentine"
+      },
+      "icdas_value": "ICDAS {{code}}",
+      "surface_values": "{{surface}} {{values}}",
+      "secondary": "Secondary (at a restoration)",
+      "under_crown": "Under a crown",
+      "legend": {
+        "caries_depth": "Caries depth (stronger = deeper)",
+        "secondary_caries": "Secondary caries",
+        "under_crown": "Caries under a crown",
+        "lesion_granuloma": "Granuloma",
+        "lesion_cyst": "Cyst",
+        "lesion_abscess": "Apical abscess",
+        "leakage": "Crown margin leakage",
+        "filling_defect": "Filling defect",
+        "open_contact": "Open contact",
+        "fresh_socket": "Fresh extraction socket",
+        "closed_gap": "Closed gap",
+        "mobility": "Mobility (1–3)",
+        "gum_tint": "Peri-implant mucositis",
+        "bone_loss": "Bone loss around an implant"
+      },
+      "surfaces_hint": {
+        "open_contact": "Choose the mesial (M) or distal (D) side.",
+        "filling_defect": "Choose the surfaces the defect is on."
+      }
+    },
+    "material": {
+      "amalgam": "Amalgam",
+      "composite": "Composite",
+      "glass_ionomer": "Glass ionomer",
+      "temporary": "Temporary",
+      "lithium_disilicate": "Lithium disilicate",
+      "gold": "Gold",
+      "zirconia": "Zirconia",
+      "metal": "Metal",
+      "metal_ceramic": "Metal-ceramic",
+      "telescopic": "Telescopic",
+      "fibre": "Fibre",
+      "acrylic": "Acrylic",
+      "metal_framework": "Metal framework",
+      "none": "Not recorded",
+      "legacy": "Material as recorded: {{text}}"
+    },
+    "kind": {
+      "covered_teeth": "Covered teeth",
+      "covered_pick": "Choose on chart",
+      "covered_hint": "Every tooth the denture or bar spans, in one arch. It is recorded once, on the lowest of them.",
+      "covers": "Covers {{teeth}}",
+      "parapulpal_pin": "Parapulpal pin",
+      "in_progress": "Root canal in progress",
+      "legend": {
+        "prep": "Prepared for a crown",
+        "endo_partial": "Root canal in progress / incomplete",
+        "apicoectomy": "Apicoectomy",
+        "abutment": "Healing abutment",
+        "locator": "Locator attachment",
+        "bar": "Bar",
+        "denture": "Removable denture"
+      }
+    },
+    "missingDetail": {
+      "label": "Missing tooth",
+      "none": "Not recorded",
+      "fresh_socket": "Fresh extraction socket",
+      "closed_gap": "Closed gap",
+      "with_status": "{{status}} — {{detail}}"
+    },
+    "ortho": {
+      "title": "Orthodontic markers",
+      "markers": "Orthodontic markers",
+      "open": "Orthodontics",
+      "none": "None",
+      "no_value": "None",
+      "appliance": "Appliance",
+      "drift": "Drift",
+      "vertical": "Extrusion / intrusion",
+      "rotated": "Rotated",
+      "appliances": {
+        "bracket": "Bracket",
+        "band": "Band"
+      },
+      "drifts": {
+        "mesial": "Mesial drift",
+        "distal": "Distal drift"
+      },
+      "verticals": {
+        "extrusion": "Extrusion",
+        "intrusion": "Intrusion"
+      },
+      "save": "Save markers",
+      "saved": "Orthodontic markers saved",
+      "legend": {
+        "ortho_bracket": "Bracket",
+        "ortho_band": "Band",
+        "ortho_drift": "Drift",
+        "ortho_vertical": "Extrusion / intrusion",
+        "ortho_rotated": "Rotation"
+      }
+    },
+    "presets": {
+      "title": "Presets",
+      "chart_group": "Chart",
+      "span_group": "Prosthetic spans (planned)",
+      "primary": "Primary dentition",
+      "mixed": "Mixed dentition",
+      "edentulous_upper": "Edentulous upper",
+      "edentulous_lower": "Edentulous lower",
+      "bridge": "Bridge {{span}}",
+      "full_arch_upper": "Full-arch restoration, upper",
+      "full_arch_lower": "Full-arch restoration, lower",
+      "explain": {
+        "primary": "The chart becomes a child's chart and gains the primary teeth it lacks.",
+        "mixed": "The chart holds both the primary and the permanent teeth (a child's chart); the teeth it lacks are added.",
+        "edentulous_upper": "Every upper tooth that is not an implant is set to missing, in one change.",
+        "edentulous_lower": "Every lower tooth that is not an implant is set to missing, in one change.",
+        "span": "Planned items are added to a draft plan: an abutment on each tooth that is there and a pontic over each gap."
+      },
+      "affected": "Teeth that change",
+      "review": "Check these first",
+      "nothing_deleted": "The teeth already on the chart stay — nothing is deleted.",
+      "abutments": "Abutments",
+      "pontics": "Pontics",
+      "plan": "Draft plan",
+      "plan_title_default": "Prosthetic plan",
+      "phase_name": "Prosthetics",
+      "abutment_service": "Abutment service",
+      "pontic_service": "Pontic service",
+      "apply": "Apply",
+      "done": {
+        "chart": "Chart updated",
+        "teeth": "Teeth updated",
+        "plan": "Planned items added"
+      }
+    },
+    "summaryText": {
+      "title": "Written summary",
+      "grouping": "Group by",
+      "groupings": {
+        "jaw": "Jaw",
+        "quadrant": "Quadrant",
+        "sextant": "Sextant"
+      },
+      "groups": {
+        "upper": "Upper jaw",
+        "lower": "Lower jaw",
+        "ur": "Upper right",
+        "ul": "Upper left",
+        "ll": "Lower left",
+        "lr": "Lower right",
+        "s1": "Upper right back",
+        "s2": "Upper front",
+        "s3": "Upper left back",
+        "s4": "Lower left back",
+        "s5": "Lower front",
+        "s6": "Lower right back"
+      },
+      "item": "{{name}}: {{teeth}}",
+      "tooth_separator": ", ",
+      "item_separator": "; ",
+      "nothing": "Nothing recorded"
+    },
+    "mobility": {
+      "value": "Mobility {{value}}",
+      "none": "Mobility: Not recorded",
+      "set": "Set mobility",
+      "hint": "Grade 0–3 on the chart; choose the same grade again to clear it.",
+      "from_chart": "Recorded on the chart on {{date}}",
+      "from_chart_by": "Recorded on the chart on {{date}} by {{name}}",
+      "from_perio": "From the periodontal exam of {{date}}",
+      "saved": "Mobility saved"
+    },
+    "arch": {
+      "title": "Arches",
+      "upper": "Upper",
+      "both": "Both",
+      "lower": "Lower"
+    },
+    "zoom": {
+      "reset": "Reset zoom ({{percent}}%)"
+    },
+    "quick": {
+      "label": "Tooth {{label}} actions",
+      "details": "Show details",
+      "more": "All actions",
+      "add_to_selection": "Add to selection",
+      "remove_from_selection": "Remove from selection"
+    },
+    "anatomy": {
+      "pulp": "Healthy pulp",
+      "bone": "Bone level",
+      "gum": "Gum line"
+    },
+    "plannedChanges": {
+      "title": "Planned changes",
+      "hint": "Each tooth with open planned work: as it is now, and once the open plans are done.",
+      "tooth": "Tooth",
+      "now": "Now",
+      "after": "After plans",
+      "plans": "Plans",
+      "list_separator": ", "
+    }
   },
   "timeline": {
     "encounter": "Visit {{number}}",
@@ -1366,7 +1785,8 @@
       "consent_form": "Consent form",
       "photo": "Photo",
       "scan": "Scan",
-      "other": "Other"
+      "other": "Other",
+      "report": "Report"
     },
     "columns": {
       "category": "Category",
@@ -1501,6 +1921,13 @@
       "bop": "BOP",
       "sites4": "Sites ≥ 4 mm"
     },
+    "visit": {
+      "title": "Periodontal exams",
+      "linked": "In this visit",
+      "last": "Last completed exam",
+      "none_linked": "No periodontal exam in this visit.",
+      "none_completed": "No completed exam yet."
+    },
     "exam": {
       "title": "Periodontal exam · {{date}}",
       "new": "New perio exam",
@@ -1549,8 +1976,18 @@
       "retry": "Retry",
       "overwritten": "Tooth {{tooth}} was changed elsewhere; your values replaced them.",
       "announce": "{{value}}, next: tooth {{tooth}}, {{site}}",
-      "help": "Type a depth to fill the site and move on. Press + then 0–5 for 10–15 mm, G to switch between depth and margin, - then a digit for a negative margin, B for bleeding, S for suppuration, X to skip a tooth, and the arrow keys to move. Letter keys work by position on any keyboard layout.",
-      "cell_tooth": "Tooth {{tooth}}, {{row}}: {{value}}"
+      "help": "Type a depth to fill the site and move on. Press + then 0–5 for 10–15 mm, G to switch between depth and margin, - then a digit for a negative margin, B for bleeding, S for suppuration, X to skip a tooth, and the arrow keys to move. Letter keys work by position on any keyboard layout. Click a row label to fill it, Shift-click to clear it, or drag across a row to paint.",
+      "cell_tooth": "Tooth {{tooth}}, {{row}}: {{value}}",
+      "row_header_label": "{{row}} — Space to fill, Shift+Space to clear",
+      "row_filled": "{{row}} filled",
+      "row_cleared": "{{row}} cleared",
+      "highlights": {
+        "label": "Highlight",
+        "plaque": "Plaque",
+        "bleeding": "Bleeding",
+        "five": "5 mm",
+        "six": "6 mm or more"
+      }
     },
     "side": {
       "buccal": "Buccal",
@@ -1572,7 +2009,15 @@
       "gm": "Margin (mm)",
       "marks": "Bleeding / pus",
       "mobility": "Mobility",
-      "furcation": "Furcation"
+      "furcation": "Furcation",
+      "plaque": "Plaque",
+      "pi": "Plaque index",
+      "gi": "Gingival index",
+      "mpi": "Modified plaque index",
+      "mbi": "Modified bleeding index",
+      "note": "Note",
+      "implant_status": "Implant status",
+      "recession": "Recession ({{side}})"
     },
     "summary": {
       "bop": "Bleeding on probing",
@@ -1583,6 +2028,12 @@
       "mobile": "Mobile teeth",
       "furcation": "Teeth with furcation",
       "measured": "Teeth measured",
+      "plaque_pct": "Plaque (O'Leary)",
+      "mean_pi": "Mean plaque index",
+      "mean_gi": "Mean gingival index",
+      "mean_mpi": "Mean mPI",
+      "mean_mbi": "Mean mBI",
+      "recession_sites": "Recession sites",
       "none": "—"
     },
     "legend": {
@@ -1593,7 +2044,9 @@
       "bop": "Bleeding",
       "sup": "Suppuration",
       "furcation": "Furcation (grade)",
-      "mobility": "Mobility"
+      "mobility": "Mobility",
+      "implant": "Implant",
+      "compare_pocket": "Comparison exam pocket"
     },
     "compare": {
       "title": "Compare periodontal exams",
@@ -1604,7 +2057,13 @@
       "delta": "Change",
       "need_two": "Complete at least two exams to compare them.",
       "no_sites": "The two exams have no site measured in both.",
-      "flagged": "Changes of 2 mm or more are highlighted."
+      "flagged": "Changes of 2 mm or more are highlighted.",
+      "closed_pockets": "Closed pockets",
+      "closed_pockets_empty": "No pockets closed.",
+      "needs_treatment": "Sites needing treatment",
+      "needs_treatment_empty": "No sites need treatment.",
+      "bop": "bleeding",
+      "overlay": "Depth overlay"
     },
     "entrance": {
       "b": "B",
@@ -1612,41 +2071,789 @@
       "m": "M",
       "d": "D"
     },
-    "indices": {},
-    "recession": {},
-    "order": {},
-    "copy": {},
-    "dictation": {},
-    "assessment": {},
-    "recall": {},
-    "history": {},
-    "micro": {},
-    "research": {}
+    "indices": {
+      "button": "Indices",
+      "plaque": "Plaque (O'Leary)",
+      "pi_gi": "Plaque / gingival index",
+      "implant_indices": "Implant indices (mPI / mBI)",
+      "recession": "Recession (Cairo type)"
+    },
+    "recession": {
+      "title": "Recession",
+      "phenotype": "Gingival phenotype",
+      "ktw": "Keratinised tissue width (mm)",
+      "miller": "Miller class",
+      "cej_visible": "CEJ visible",
+      "step": "Cervical step",
+      "cairo": "Cairo type"
+    },
+    "note": {
+      "title": "Tooth note"
+    },
+    "exam_type": {
+      "label": "Exam type",
+      "initial": "Initial",
+      "re_evaluation": "Re-evaluation",
+      "maintenance": "Maintenance",
+      "custom": "Custom",
+      "custom_label": "Custom type name"
+    },
+    "implant_status": {
+      "healthy": "Healthy",
+      "mucositis": "Mucositis",
+      "peri_implantitis": "Peri-implantitis",
+      "treated": "Treated"
+    },
+    "phenotype": {
+      "thin": "Thin",
+      "medium": "Medium",
+      "thick": "Thick"
+    },
+    "order": {
+      "button": "Probing order",
+      "title": "Probing order",
+      "kind": "Order",
+      "standard": "Standard",
+      "bern": "University of Bern",
+      "right_to_left": "Right to left",
+      "custom": "Custom",
+      "custom_hint": "List each of the eight segments once, with the direction to probe it.",
+      "custom_duplicate": "Each segment can only be used once.",
+      "segment_at": "Segment {{position}}",
+      "direction": "Direction",
+      "md": "Mesial → distal",
+      "dm": "Distal → mesial",
+      "segment": {
+        "ur_b": "Upper right, buccal",
+        "ul_b": "Upper left, buccal",
+        "ul_o": "Upper left, palatal",
+        "ur_o": "Upper right, palatal",
+        "ll_o": "Lower left, lingual",
+        "lr_o": "Lower right, lingual",
+        "lr_b": "Lower right, buccal",
+        "ll_b": "Lower left, buccal"
+      },
+      "entry_mode": {
+        "label": "Entry mode",
+        "passes": "All depths, then margins",
+        "pairs": "Margin then depth"
+      }
+    },
+    "copy": {
+      "button": "Copy from last exam",
+      "title": "Copy from a previous exam",
+      "source": "Source exam",
+      "source_latest": "Latest completed exam",
+      "layers": "Layers to copy",
+      "layer": {
+        "skipped": "Skipped teeth and implants",
+        "mobility": "Mobility",
+        "furcation": "Furcation",
+        "pd": "Probing depths",
+        "gm": "Gingival margins",
+        "bleeding": "Bleeding",
+        "plaque": "Plaque"
+      },
+      "none_selected": "Choose at least one layer",
+      "apply": "Copy",
+      "undo": "Undo copy",
+      "applied": "Copied from the last exam",
+      "undone": "Copy undone",
+      "disabled_not_empty": "This layer already has values in this exam"
+    },
+    "dictation": {
+      "button": "Voice dictation",
+      "listening": "Listening…",
+      "unsupported": "Your browser does not support voice dictation.",
+      "disabled_by_org": "Voice dictation has not been enabled for this organisation.",
+      "notice_on_device": "Speech recognition runs on this device.",
+      "notice_vendor": "Some browsers send audio to the browser vendor to recognise speech.",
+      "arabic_limited": "English commands are recognised even with an Arabic interface; Arabic speech recognition is not available on this device.",
+      "help": "Say a number, \"minus\" for a negative margin, \"bleeding\", \"pus\", \"plaque\", \"skip\", \"next tooth\", \"tooth NN [site]\", \"undo\" or \"stop\".",
+      "not_understood": "Not understood: \"{{text}}\"",
+      "out_of_range": "That value is out of range"
+    },
+    "assessment": {
+      "title": "Periodontal assessment",
+      "risk_factors": "Risk factors",
+      "smoking": "Smoking",
+      "smoking_none": "None",
+      "smoking_under_10": "Under 10 a day",
+      "smoking_ten_or_more": "10 or more a day",
+      "diabetes": "Diabetes",
+      "diabetes_none": "None",
+      "diabetes_hba1c_under_7": "HbA1c under 7.0%",
+      "diabetes_hba1c_7_or_more": "HbA1c 7.0% or more",
+      "hba1c": "HbA1c (%)",
+      "hba1c_date": "HbA1c date",
+      "teeth_lost_perio": "Teeth lost to periodontitis",
+      "bone_loss_pct": "Radiographic bone loss (%)",
+      "suggested": "Suggested",
+      "confirmed": "Confirmed",
+      "diagnosis": "Diagnosis",
+      "stage": "Stage",
+      "extent": "Extent",
+      "grade": "Grade",
+      "diagnosis_health": "Periodontal health",
+      "diagnosis_gingivitis": "Gingivitis",
+      "diagnosis_periodontitis": "Periodontitis",
+      "stage_stage_1": "Stage I",
+      "stage_stage_2": "Stage II",
+      "stage_stage_3": "Stage III",
+      "stage_stage_4": "Stage IV",
+      "extent_localized": "Localised",
+      "extent_generalized": "Generalised",
+      "extent_molar_incisor": "Molar-incisor pattern",
+      "grade_grade_a": "Grade A",
+      "grade_grade_b": "Grade B",
+      "grade_grade_c": "Grade C",
+      "why": "Why this suggestion",
+      "missing_measured_teeth": "Too few teeth were measured for a diagnosis.",
+      "missing_grade_bone_loss_or_age": "Enter the radiographic bone loss or the patient's age to grade this.",
+      "override_reason": "Reason for overriding the suggested value",
+      "override_reason_placeholder": "Why does the confirmed value differ from the suggestion?",
+      "confirm": "Confirm assessment",
+      "confirmed_on": "Confirmed on {{date}}",
+      "add_to_findings": "Add to findings",
+      "add_to_findings_pick_visit": "Pick the visit to add this finding to",
+      "add_to_findings_done": "Added to the visit's findings.",
+      "add_to_findings_none": "No open visit to add this finding to.",
+      "stability_report": "Stability report",
+      "not_confirmed": "This assessment has not been confirmed yet.",
+      "incomplete": "This exam does not have enough measurements for a full assessment."
+    },
+    "recall": {
+      "title": "Recall",
+      "suggested": "Suggested recall",
+      "choose": "Choose the recall interval",
+      "months_3": "3 months",
+      "months_4": "4 months",
+      "months_6": "6 months",
+      "months_9": "9 months",
+      "months_12": "12 months",
+      "next_date": "Next recall date",
+      "none": "No recall date set"
+    },
+    "history": {
+      "title": "Periodontal history",
+      "empty": "No completed exams yet.",
+      "columns": "Exam history",
+      "heatmap": "Heatmap",
+      "heatmap_cell": "Tooth {{tooth}}, {{date}}: {{band}}",
+      "play": "Play",
+      "pause": "Pause",
+      "loop": "Loop",
+      "row": {
+        "type": "Type",
+        "bop": "Bleeding (BOP)",
+        "sites4": "Sites at 4 mm",
+        "sites5": "Sites at 5 mm",
+        "sites6": "Sites ≥ 6 mm",
+        "plaque": "Plaque",
+        "mean_pd": "Mean depth (mm)",
+        "mean_cal": "Mean attachment level (mm)",
+        "stage": "Stage",
+        "grade": "Grade",
+        "recall": "Recall"
+      },
+      "timeliness": {
+        "early": "Early",
+        "on_time": "On time",
+        "late": "Late"
+      }
+    },
+    "micro": {
+      "title": "Microbiology",
+      "add": "Add sample",
+      "empty": "No microbiology samples recorded",
+      "sample": "Sample",
+      "compare_with": "Compare with",
+      "no_comparison": "No comparison",
+      "radar": "Microbiology panel radar chart",
+      "sample_date": "Sample date",
+      "sites": "Sites sampled",
+      "laboratory": "Laboratory",
+      "notes": "Notes",
+      "panel": {
+        "aa": "A. actinomycetemcomitans",
+        "pg": "P. gingivalis",
+        "tf": "T. forsythia",
+        "td": "T. denticola",
+        "pi": "P. intermedia",
+        "pm": "P. micra",
+        "fn": "F. nucleatum",
+        "cr": "C. rectus",
+        "en": "E. nodatum",
+        "ec": "E. corrodens",
+        "cs": "C. sputigena",
+        "total": "Total bacterial load"
+      }
+    },
+    "research": {
+      "title": "Research analytics",
+      "surface_areas": "Periodontal surface areas",
+      "total": "Total attachment surface",
+      "lost": "Surface lost",
+      "inflamed": "Inflamed surface (bleeding)",
+      "download_glb": "Download glTF model",
+      "model_3d": "3D model",
+      "webgl_unavailable": "3D view is unavailable in this browser",
+      "calibration": "Calibration",
+      "choose_exams": "Choose two completed exams of the same patient",
+      "warning_far_apart": "These exams are more than 7 days apart",
+      "measure": {
+        "probing_depth": "Probing depth",
+        "gingival_margin": "Gingival margin",
+        "attachment_level": "Attachment level"
+      },
+      "icc": "ICC",
+      "bias": "Bias",
+      "limits_of_agreement": "95% limits of agreement",
+      "largest_differences": "Ten largest differences",
+      "bland_altman_plot": "Bland-Altman plot",
+      "change": "Change between exams",
+      "depth_vs_bleeding": "Depth change vs. bleeding change",
+      "bleeding_association": "Bleeding association (chi-square)"
+    },
+    "overview": {
+      "title": "Quick recall view",
+      "tooth": "Tooth {{tooth}}: buccal {{b}}, lingual {{l}}, mesial {{m}}, distal {{d}}",
+      "tooth_skipped": "Tooth {{tooth}}: skipped",
+      "band": {
+        "none": "Healthy",
+        "shallow": "4 mm",
+        "moderate": "5 mm",
+        "deep": "6 mm or more"
+      }
+    },
+    "graph": {
+      "mirror": "Mirror layout",
+      "highlight": {
+        "plaque": "Plaque",
+        "bleeding": "Bleeding",
+        "five": "5 mm",
+        "six": "≥ 6 mm"
+      }
+    }
   },
-  "hub": {},
-  "today": {},
-  "toothHistory": {},
+  "hub": {
+    "tabs": {
+      "label": "Patient sections",
+      "overview": "Overview",
+      "visits": "Visits",
+      "appointments": "Appointments",
+      "chart": "Chart",
+      "perio": "Periodontal",
+      "plans": "Plans",
+      "documents": "Documents",
+      "timeline": "Timeline"
+    },
+    "header": {
+      "born": "born {{date}}",
+      "national_id": "ID {{value}}",
+      "no_show": "Repeated no-shows",
+      "next_appointment": "Next: {{date}} {{time}} · {{provider}}",
+      "perio": "Perio {{date}} · BOP {{bop}}",
+      "stage_grade": "Stage {{stage}} · Grade {{grade}}",
+      "recall_due": "Recall due {{date}}",
+      "show_details": "Show details",
+      "hide_details": "Hide details"
+    },
+    "actions": {
+      "label": "Patient actions",
+      "more": "More",
+      "open_visit": "Open visit",
+      "new_perio_exam": "New perio exam"
+    },
+    "overview": {
+      "alerts": "Clinical alerts",
+      "findings": "Open findings",
+      "conditions": "Conditions by type",
+      "intake": "Latest intake",
+      "plans": "Active plans",
+      "perio": "Periodontal",
+      "visits": "Recent visits",
+      "appointments": "Upcoming appointments",
+      "documents": "Recent documents",
+      "details": "Patient details",
+      "empty_alerts": "No clinical alerts",
+      "empty_findings": "No open findings",
+      "empty_conditions": "No active conditions on the chart",
+      "empty_intake": "No intake recorded",
+      "empty_plans": "No active plans",
+      "empty_perio": "No completed periodontal exam",
+      "empty_visits": "No visits yet",
+      "empty_appointments": "No upcoming appointments",
+      "empty_documents": "No documents",
+      "teeth": "Teeth {{teeth}}",
+      "teeth_count_one": "{{count}} tooth",
+      "teeth_count_other": "{{count}} teeth",
+      "intake_note_only": "A note only",
+      "intake_recorded": "Recorded {{date}} by {{name}}",
+      "plan_progress_one": "{{done}} of {{count}} item",
+      "plan_progress_other": "{{done}} of {{count}} items",
+      "perio_last": "Last exam {{date}}",
+      "perio_since": "Change since the exam of {{date}}",
+      "perio_bop": "Bleeding",
+      "perio_sites4": "Sites ≥ 4 mm",
+      "perio_mean_pd": "Mean depth",
+      "mm": "mm",
+      "trend": {
+        "improved": "Improved",
+        "stable": "No change",
+        "worse": "Worse"
+      }
+    },
+    "visits": {
+      "all_statuses": "All statuses",
+      "all_providers": "All providers",
+      "open_list": "Open in the visits list",
+      "complaint": "Complaint",
+      "findings": "Findings",
+      "empty": "No visits for this patient"
+    },
+    "appointments": {
+      "segment": "Which appointments",
+      "upcoming": "Upcoming",
+      "past": "Past",
+      "number": "Number",
+      "date": "Date and time",
+      "status": "Status",
+      "provider": "Provider",
+      "service": "Service",
+      "room": "Room",
+      "empty_upcoming": "No upcoming appointments",
+      "empty_past": "No past appointments"
+    },
+    "timeline": {
+      "filter": "Filter by type",
+      "all": "All types",
+      "open": "Open",
+      "load_more": "Load more",
+      "empty": "No timeline events",
+      "types": {
+        "appointment": "Appointments",
+        "audit": "Activity",
+        "encounter": "Visits",
+        "treatment_plan": "Plans",
+        "perio_exam": "Periodontal exams",
+        "document": "Documents"
+      }
+    }
+  },
+  "today": {
+    "title": "Today",
+    "calendar": "Calendar",
+    "groups": {
+      "not_arrived": "Not arrived",
+      "waiting": "Waiting",
+      "in_chair": "In chair",
+      "done": "Done",
+      "closed": "No-show / cancelled"
+    },
+    "closed_toggle": "No-show / cancelled ({{count}})",
+    "none": "None",
+    "empty": "No appointments on this day",
+    "waiting_for_one": "Waiting {{count}} min",
+    "waiting_for_other": "Waiting {{count}} min",
+    "in_chair_for_one": "In chair {{count}} min",
+    "in_chair_for_other": "In chair {{count}} min",
+    "closed": "Closed — {{name}}",
+    "moved": "{{name}} moved to {{group}}",
+    "intake_recorded": "Intake recorded",
+    "no_show_done": "{{name}} is marked as a no-show",
+    "alerts": {
+      "allergies": "Allergies",
+      "chronic": "Chronic conditions",
+      "medications": "Medications",
+      "no_show": "Repeated no-shows"
+    },
+    "actions": {
+      "book_follow_up": "Book follow-up",
+      "open_patient": "Open patient"
+    }
+  },
+  "toothHistory": {
+    "open": "History",
+    "open_for": "History of tooth {{label}}",
+    "grid_shortcut": "Press H for the history of the tooth under the cursor.",
+    "title": "Tooth {{label}} history",
+    "with_primary": "Includes primary tooth {{label}}",
+    "with_permanent": "Includes permanent tooth {{label}}",
+    "filter": "Filter by kind",
+    "all": "All",
+    "kinds": {
+      "status": "Status",
+      "conditions": "Conditions",
+      "procedures": "Procedures",
+      "findings": "Findings",
+      "plans": "Plans",
+      "perio": "Periodontal",
+      "documents": "Documents & images"
+    },
+    "empty": "Nothing recorded for this tooth yet",
+    "empty_filtered": "Nothing of the chosen kinds",
+    "tooth_badge": "Tooth {{label}}",
+    "change": "{{from}} → {{to}}",
+    "status_line": "Status: {{change}}",
+    "field_line": "{{field}}: {{change}}",
+    "by": "By {{name}}",
+    "condition": {
+      "recorded": "{{condition}} recorded",
+      "changed": "{{condition}}: {{change}}",
+      "became": "{{condition}}: {{status}}"
+    },
+    "covered": "Covers this tooth",
+    "teeth": "Teeth {{teeth}}",
+    "visit_cancelled": "Visit cancelled",
+    "plan_cancelled": "Plan cancelled",
+    "archived": "Archived",
+    "private": "Private",
+    "trend": {
+      "improved": "Improved",
+      "stable": "Stable",
+      "worse": "Worse"
+    },
+    "perio": {
+      "pd": "PD max {{value}} mm",
+      "bop": "BOP {{bleeding}}/{{sites}}",
+      "sup": "SUP {{value}}",
+      "mobility": "M{{value}}",
+      "furcation": "F{{value}}",
+      "recession": "Rec {{value}} mm",
+      "implant": "Implant",
+      "since": "Compared with the exam of {{date}}"
+    },
+    "link": {
+      "visit": "Visit {{number}}",
+      "plan": "Plan {{number}}",
+      "exam": "Exam of {{date}}",
+      "document": "Open document"
+    },
+    "fields": {
+      "missing_detail": "Missing tooth",
+      "mobility": "Mobility",
+      "ortho_appliance": "Appliance",
+      "ortho_drift": "Drift",
+      "ortho_vertical": "Extrusion / intrusion",
+      "ortho_rotated": "Rotated"
+    }
+  },
   "visit": {
-    "strip": {},
-    "nextSteps": {}
+    "strip": {
+      "label": "Patient",
+      "alerts": "Clinical alerts",
+      "intake": "Intake",
+      "no_intake": "No intake",
+      "open_appointment": "Open appointment {{number}}"
+    },
+    "nextSteps": {
+      "title": "Next steps",
+      "intro": "The visit is completed. What would you like to do next?",
+      "book_follow_up": "Book follow-up",
+      "back_to_today": "Back to Today",
+      "print": "Print visit summary",
+      "dismiss": "Dismiss next steps"
+    },
+    "back": {
+      "patient": "Back to patient",
+      "today": "Back to Today",
+      "plans": "Back to treatment plans"
+    }
   },
-  "suggestions": {},
-  "reports": {},
-  "exchange": {},
-  "topbar": {},
-  "alerts": {},
-  "previsit": {},
-  "coverage": {},
-  "insuranceCompanies": {},
-  "visitCategory": {},
-  "search": {},
-  "countries": {},
+  "suggestions": {
+    "title": "Suggested from the chart",
+    "hint": "Coded findings from what is charted in this visit — nothing is added until you add it.",
+    "add": "Add",
+    "dismiss": "Dismiss",
+    "rules": {
+      "caries_enamel_pit": "Enamel caries, pit and fissure",
+      "caries_enamel_smooth": "Enamel caries, smooth surface",
+      "caries_dentin_pit": "Dentine caries, pit and fissure",
+      "caries_dentin_smooth": "Dentine caries, smooth surface",
+      "root_caries": "Root caries",
+      "pulpitis_reversible": "Reversible pulpitis",
+      "pulpitis_irreversible": "Irreversible pulpitis",
+      "pulp_necrosis": "Pulp necrosis",
+      "apical_symptomatic": "Symptomatic apical periodontitis",
+      "apical_asymptomatic": "Asymptomatic apical periodontitis",
+      "radicular_cyst": "Radicular cyst",
+      "abscess_acute": "Acute apical abscess",
+      "abscess_chronic": "Chronic apical abscess",
+      "attrition": "Attrition",
+      "abrasion": "Abrasion",
+      "erosion": "Erosion",
+      "resorption": "Resorption",
+      "calculus": "Calculus",
+      "retained_root": "Retained root"
+    }
+  },
+  "reports": {
+    "menu": {
+      "label": "Print / Save",
+      "print": "Print",
+      "save_pdf": "Save PDF",
+      "save_to_documents": "Save to documents",
+      "saved_to_documents": "Report saved to documents",
+      "error": "Could not produce the report",
+      "image": "Image"
+    },
+    "chart": {
+      "title": "Dental chart report",
+      "conditions": "Conditions",
+      "existing_work": "Existing work",
+      "planned_work": "Planned work",
+      "findings": "Findings"
+    },
+    "perio": {
+      "title": "Periodontal exam report",
+      "readings": "Readings",
+      "summary": "Summary",
+      "staging": "Staging and grading",
+      "recall": "Recall",
+      "comparison": "Comparison"
+    },
+    "visit": {
+      "title": "Visit summary report",
+      "complaint": "Chief complaint",
+      "intake": "Intake",
+      "findings": "Findings",
+      "procedures": "Procedures",
+      "plan": "Treatment plan",
+      "follow_up": "Follow-up"
+    },
+    "stability": {
+      "title": "Stability report",
+      "staging": "Staging and grading",
+      "targets": "Targets",
+      "target_plaque": "Plaque < 20%",
+      "target_bleeding": "Bleeding on probing < 20%",
+      "target_deep_sites": "No site ≥ 6 mm",
+      "target_furcation": "No furcation involvement",
+      "met": "Met",
+      "not_met": "Not met"
+    }
+  },
+  "exchange": {
+    "export": {
+      "title": "Export",
+      "format": "Format",
+      "format_json": "JSON",
+      "format_csv": "CSV",
+      "format_fhir": "FHIR",
+      "format_xlsx": "Excel (.xlsx)",
+      "anonymise": "Anonymise",
+      "download": "Download"
+    },
+    "qr": {
+      "title": "QR code export"
+    },
+    "import": {
+      "trigger": "Import",
+      "title": "Import preview",
+      "apply": "Apply",
+      "discard": "Discard",
+      "mismatch": "This file's patient does not match this patient's record",
+      "confirm_mismatch": "Confirm and apply anyway"
+    },
+    "cohort": {
+      "title": "Export clinical data",
+      "subtitle": "Export anonymised clinical data for a cohort of patients",
+      "kind": "Data set",
+      "kind_chart": "Chart",
+      "kind_perio": "Perio",
+      "from": "From",
+      "to": "To",
+      "format": "Format",
+      "export": "Export"
+    }
+  },
+  "topbar": {
+    "menu": "Main menu",
+    "queue": "Waiting list",
+    "queue_title": "Today's waiting list",
+    "queue_open_board": "Open the Today board",
+    "user_menu": "Account: {{name}}",
+    "my_profile": "My profile",
+    "profile_email": "Email",
+    "profile_phone": "Phone",
+    "profile_specialty": "Specialty",
+    "profile_organization": "Organization",
+    "profile_photo": "Photo",
+    "profile_employee_number": "Employee number",
+    "change_photo": "Change photo"
+  },
+  "alerts": {
+    "title": "Alerts",
+    "bell": "Alerts: {{count}}",
+    "empty": "No alerts right now",
+    "more_one": "{{count}} more not shown",
+    "more_other": "{{count}} more not shown",
+    "waiting_one": "{{name}} is waiting — {{count}} min",
+    "waiting_other": "{{name}} is waiting — {{count}} min",
+    "follow_up_due": "Follow-up due for {{name}} on {{date}}",
+    "severity": {
+      "info": "Information",
+      "warning": "Warning",
+      "danger": "Urgent"
+    },
+    "coverage_expired": "{{name}}'s insurance card ({{company}}) expired on {{date}}",
+    "coverage_expiring": "{{name}}'s insurance card ({{company}}) expires on {{date}}",
+    "recall_due": "{{name}}'s periodontal recall is due on {{date}}"
+  },
+  "previsit": {
+    "title": "Before the visit",
+    "patient_card": "Patient",
+    "file_box": "Visit and file",
+    "doctor_card": "Treating doctor",
+    "file_number": "File number",
+    "nationality": "Nationality",
+    "national_id": "National ID",
+    "gender": "Gender",
+    "age": "Age",
+    "age_value": "{{age}} · born {{date}}",
+    "mobile": "Mobile",
+    "visit_type": "Visit type",
+    "visit_category": "Visit category",
+    "follow_ups_since": "Follow-ups since the consultation",
+    "last_follow_up": "Follow-up date",
+    "insurance_details": "Insurance details",
+    "specialty": "Specialty",
+    "room": "Room",
+    "no_appointment": "No appointment today — the visit type and the doctor show once the patient is booked.",
+    "load_failed": "The patient's details could not be loaded.",
+    "actions": {
+      "label": "Patient actions",
+      "open_file": "Open file",
+      "edit": "Edit"
+    },
+    "photo": {
+      "choose": "Choose photo",
+      "replace": "Replace photo",
+      "hint": "JPEG or PNG, at most 2 MB",
+      "invalid_type": "The photo must be a JPEG or PNG image",
+      "too_large": "The photo is larger than 2 MB",
+      "pending": "The new photo is saved with the form",
+      "saved": "Photo saved",
+      "failed": "The patient was saved, but the photo was not: {{reason}}"
+    }
+  },
+  "coverage": {
+    "title": "File type and insurance",
+    "current": "Current coverage",
+    "choose_company": "Choose a company",
+    "no_companies": "No insurance companies yet — an administrator adds them under Insurance companies.",
+    "company_inactive_hint": "{{name}} is no longer offered — choose another company.",
+    "company_deactivated": "Deactivated",
+    "saved": "Coverage saved",
+    "expired_alert": "The insurance card expired on {{date}}. Ask for the new card and update the coverage.",
+    "expiring_alert": "The insurance card expires on {{date}}.",
+    "file_type": {
+      "cash": "Cash",
+      "discount": "Discount",
+      "insurance": "Insurance"
+    },
+    "fields": {
+      "file_type": "File type",
+      "discount_pct": "Discount (%)",
+      "insurance_company_id": "Insurance company",
+      "insurance_class": "Class",
+      "policy_number": "Policy number",
+      "policy_name": "Policy name",
+      "member_number": "Member number",
+      "card_expiry": "Card expiry",
+      "copay_pct": "Co-pay (%)",
+      "medication_copay_pct": "Medication co-pay (%)"
+    },
+    "status": {
+      "valid": "Valid",
+      "expiring": "Expires soon",
+      "expired": "Expired"
+    },
+    "chip": {
+      "label": "File type: {{value}}",
+      "discount": "Discount {{pct}}%",
+      "insurance": "Insurance · {{company}}",
+      "expired": "card expired on {{date}}",
+      "expiring": "card expires on {{date}}"
+    },
+    "history": {
+      "title": "Coverage history",
+      "empty": "No coverage recorded — the file is cash.",
+      "company": "Company",
+      "period": "Period",
+      "recorded_by": "Recorded by",
+      "current": "Current",
+      "since": "Since {{date}}"
+    },
+    "errors": {
+      "number": "Enter a number between 0 and 100"
+    }
+  },
+  "insuranceCompanies": {
+    "title": "Insurance companies",
+    "total": "Companies: {{count}} · active: {{active}}",
+    "add": "Add company",
+    "edit": "Edit company",
+    "name_en": "Name (English)",
+    "name_ar": "Name (Arabic)",
+    "active": "Active",
+    "inactive": "Deactivated",
+    "active_for": "Active: {{name}}",
+    "empty": "No insurance companies yet",
+    "saved": "Insurance company saved",
+    "hint": "Companies are chosen on a patient's coverage. A deactivated company is no longer offered for new coverages; the patients who have it keep it."
+  },
+  "visitCategory": {
+    "category": {
+      "new_consultation": "New consultation",
+      "follow_up": "Follow-up",
+      "emergency": "Emergency"
+    },
+    "nth_ordinal_one": "{{count}}st",
+    "nth_ordinal_two": "{{count}}nd",
+    "nth_ordinal_few": "{{count}}rd",
+    "nth_ordinal_other": "{{count}}th",
+    "booking_hint_follow_up": "Follow-up — {{ordinal}} since {{date}}",
+    "booking_hint_new_one": "New consultation — no open consultation with this doctor in the last day",
+    "booking_hint_new_other": "New consultation — no open consultation with this doctor in the last {{count}} days",
+    "treatment_finished": "Treatment finished",
+    "treatment_finished_hint": "When set, the patient's next visit with this doctor will be a new consultation, even within the follow-up window.",
+    "case_closed": "Treatment marked as finished",
+    "case_reopened": "Treatment marked as ongoing",
+    "legend": "Visit types"
+  },
+  "search": {
+    "more_filters": "More filters",
+    "filters_label": "Search filters",
+    "nationality": "Nationality",
+    "file_type": "File type",
+    "insurance_company": "Insurance company",
+    "any_company": "Any company",
+    "last_visit_from": "Last visit from",
+    "last_visit_to": "Last visit to",
+    "apply": "Apply",
+    "clear_all": "Clear all",
+    "active_filters": "Active filters",
+    "remove_filter": "Remove {{label}}",
+    "filter_nationality": "Nationality: {{value}}",
+    "filter_file_type": "File type: {{value}}",
+    "filter_insurance_company": "Insurer: {{value}}",
+    "filter_last_visit_from": "Since {{value}}",
+    "filter_last_visit_to": "Until {{value}}",
+    "age_years": "{{age}}y",
+    "page_info": "{{from}}–{{to}} of {{total}}"
+  },
+  "countries": {
+    "search": "Search for a country",
+    "none": "No country matches",
+    "clear": "Remove {{name}}"
+  },
   "intake": {
     "title": "Intake",
     "record": "Record intake",
     "edit": "Edit intake",
     "none": "No intake recorded",
-    "not_recorded": "Not recorded",
     "empty": "Enter at least one value or a note",
     "saved": "Intake saved",
     "patient_file": "Patient file (allergies, chronic conditions, medications)",

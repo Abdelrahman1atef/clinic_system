@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import PatientPicker from '../../../components/patients/PatientPicker';
 import * as patientsApi from '../../../api/patients';
+import { switchLanguage } from '../../setup';
 
 vi.mock('../../../api/patients', async (orig) => ({ ...(await orig<typeof import('../../../api/patients')>()), search: vi.fn() }));
 
@@ -34,6 +35,19 @@ describe('<PatientPicker> (013 R10)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByText('selected:none')).toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toBeInTheDocument();
+  });
+
+  // Smoke walk 1: the booking dialog showed the English name first in the Arabic interface.
+  it('names the patient in Arabic in the Arabic interface (English without an Arabic name)', async () => {
+    await switchLanguage('ar');
+    vi.mocked(patientsApi.search).mockResolvedValue([{ ...nour, first_name_ar: 'نور', last_name_ar: 'سعيد' }, { ...nour, id: 'p8', first_name: 'Omar', last_name: 'Hasan' }]);
+    render(<Harness onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'Nour{enter}');
+    expect(await screen.findByRole('option', { name: /نور سعيد/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Omar Hasan/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', { name: /نور سعيد/ }));
+    expect(screen.getByText('نور سعيد')).toBeInTheDocument();
+    await switchLanguage('en');
   });
 
   it('offers New patient only when onCreateNew is given, with the typed query', async () => {

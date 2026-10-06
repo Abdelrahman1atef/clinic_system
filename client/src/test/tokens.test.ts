@@ -69,7 +69,7 @@ describe('tokens.css defines the full token set', () => {
     ...['success', 'warning', 'info', 'danger'].flatMap((s) => [s, `${s}-bg`, `${s}-text`]),
   ].map((c) => `color-${c}`);
   const expectedText = ['h1', 'h2', 'h3', 'lg', 'md', 'sm'].flatMap((t) => [`text-${t}`, `text-${t}--line-height`, `text-${t}--font-weight`]);
-  const expectedSpacing = Array.from({ length: 10 }, (_, i) => `spacing-ds-${i + 1}`).concat(['spacing-sidebar', 'spacing-header']);
+  const expectedSpacing = Array.from({ length: 10 }, (_, i) => `spacing-ds-${i + 1}`).concat(['spacing-sidebar', 'spacing-sidebar-rail', 'spacing-header']);
   const expectedRadii = ['sm', 'md', 'lg', 'xl', 'pill', 'full'].map((r) => `radius-${r}`);
   const expectedShadows = ['xs', 'sm', 'md', 'lg', 'xl', 'primary'].map((s) => `shadow-${s}`);
   const expectedMisc = ['font-sans', 'font-display', 'font-data', 'container-content', 'container-filter', 'ease-ds', 'duration-fast', 'duration-base'];
@@ -84,6 +84,10 @@ describe('tokens.css defines the full token set', () => {
     ...[1, 2, 3, 4, 5].map((step) => `heatmap-${step}`),
     ...['improved', 'stable', 'worse'].map((c) => `compare-${c}`),
     ...[1, 2, 3].map((series) => `research-${series}`),
+    // 021 US16 (FR-107): the waiting list's visit-category colours, each with its soft background.
+    ...['new', 'followup', 'emergency'].flatMap((kind) => [`visit-${kind}`, `visit-${kind}-bg`]),
+    // 021 US8 (FR-057): the Advanced chart's pulp and bone & gum layers.
+    'pulp', 'bone', 'gum',
   ].map((c) => `color-${c}`);
 
   it.each([
@@ -98,12 +102,24 @@ describe('tokens.css defines the full token set', () => {
     expect(names.filter((n) => !defined.has(n))).toEqual([]);
   });
 
-  it('keeps the heatmap scale one hue running light to dark', () => {
-    const value = (name: string) => css.match(new RegExp(`--${name}\\s*:\\s*(#[0-9a-fA-F]{6})`))?.[1] ?? '';
-    const luminance = (hex: string) => {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const value = (name: string) => css.match(new RegExp(`--${name}\\s*:\\s*(#[0-9a-fA-F]{6})`))?.[1] ?? '';
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+
+  it('keeps every visit-category label readable on its soft background and on the surface (≥ 4.5:1)', () => {
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [luminance(value(a)), luminance(value(b))].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
     };
+    for (const kind of ['new', 'followup', 'emergency']) {
+      expect(contrast(`color-visit-${kind}`, `color-visit-${kind}-bg`)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(`color-visit-${kind}`, 'color-surface')).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('keeps the heatmap scale one hue running light to dark', () => {
     const steps = [1, 2, 3, 4, 5].map((s) => luminance(value(`color-heatmap-${s}`)));
     expect(steps.every((l) => !Number.isNaN(l))).toBe(true);
     expect(steps).toEqual([...steps].sort((a, b) => b - a));

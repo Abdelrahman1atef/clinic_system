@@ -1,6 +1,5 @@
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
-import type { DentalProcedureKind } from '@prisma/client';
 
 dotenv.config();
 
@@ -8,6 +7,7 @@ dotenv.config();
 import prisma from '../src/config/db';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
 import { seedOrganization } from '../src/modules/clinical-catalog/clinical-catalog.service';
+import { seedBranchServices } from '../src/modules/service/service.service';
 
 /**
  * Bootstrap seed — safe to run repeatedly (every step is an upsert).
@@ -61,36 +61,15 @@ async function main() {
     create: { user_id: user.id, role_id: owner.id },
   });
 
-  // Spec §9 research R9: default dental catalogue so procedures have something to pick from before 016 (billing);
-  // 010 amendment B (R29): each dental service carries the kind that pre-fills procedures.
-  const DEFAULT_SERVICES: { name: string; duration: number; price: number; dental_kind?: DentalProcedureKind }[] = [
-    { name: 'Consultation', duration: 20, price: 100 },
-    { name: 'Dental cleaning (scaling)', duration: 30, price: 200, dental_kind: 'scaling' },
-    { name: 'Composite filling', duration: 45, price: 350, dental_kind: 'filling' },
-    { name: 'Root canal treatment (anterior)', duration: 60, price: 900, dental_kind: 'root_canal' },
-    { name: 'Root canal treatment (molar)', duration: 90, price: 1200, dental_kind: 'root_canal' },
-    { name: 'Tooth extraction (simple)', duration: 30, price: 250, dental_kind: 'extraction' },
-    { name: 'Surgical extraction', duration: 60, price: 600, dental_kind: 'extraction' },
-    { name: 'Periapical X-ray', duration: 10, price: 80 },
-    { name: 'Porcelain crown', duration: 90, price: 1500, dental_kind: 'crown' },
-    { name: 'Bridge unit', duration: 90, price: 1400, dental_kind: 'bridge_abutment' },
-    { name: 'Dental implant', duration: 120, price: 5000, dental_kind: 'implant' },
-    { name: 'Fissure sealant', duration: 15, price: 150, dental_kind: 'sealant' },
-  ];
-  for (const svc of DEFAULT_SERVICES) {
-    const existing = await prisma.service.findFirst({ where: { branch_id: branch.id, name: svc.name } });
-    if (!existing) {
-      await prisma.service.create({ data: { branch_id: branch.id, ...svc } });
-    } else if (svc.dental_kind && !existing.dental_kind) {
-      await prisma.service.update({ where: { id: existing.id }, data: { dental_kind: svc.dental_kind } });
-    }
-  }
+  // Spec §9 research R9: default dental catalogue so procedures have something to pick from before billing; each
+  // service carries the kind that pre-fills procedures (010 R29, 021 US6 R14). Insert-only by name (service.seed.ts).
+  const servicesAdded = await seedBranchServices(branch.id);
 
   const roles = await prisma.role.count({ where: { organization_id: org.id, is_system: true } });
   const permissions = await prisma.permission.count();
   console.log(
     `Seed complete: org=${org.name} (${existingOrg ? 'existing' : 'created'}), branch=${branch.code}, ` +
-      `permissions=${permissions}, system roles=${roles}, owner=${user.email}${existingOrg ? '' : ` (password: ${ADMIN_PASSWORD})`}`
+      `permissions=${permissions}, system roles=${roles}, services added=${servicesAdded}, owner=${user.email}${existingOrg ? '' : ` (password: ${ADMIN_PASSWORD})`}`
   );
 }
 

@@ -26,5 +26,12 @@ export const PATIENT_CREATE_FIELDS = [
   'emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relation', 'preferred_language',
   'occupation', 'referral_source', 'referred_by_patient_id', 'medical_notes', 'allergies', 'chronic_conditions',
   'current_medications', 'tags',
+  // 021 US18 (MVP v1.16 §7): ISO 3166-1 alpha-2, from server/src/shared/countries.ts (checked by the service). The photo
+  // (`photo_key`) is never set here — it is uploaded through POST /patients/:id/photo.
+  'nationality',
 ] as const;
 export const PATIENT_UPDATABLE_FIELDS = PATIENT_CREATE_FIELDS.filter((f) => f !== 'branch_id');
+
+/** 021 (MVP v1.16 §7 rule 10): the kinds of a tooth's history — the `kinds` filter values, in display order. */
+export const TOOTH_HISTORY_KINDS = ['status', 'conditions', 'procedures', 'findings', 'plans', 'perio', 'documents'] as const;
+export type ToothHistoryKind = (typeof TOOTH_HISTORY_KINDS)[number];

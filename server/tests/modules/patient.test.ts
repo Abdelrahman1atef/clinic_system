@@ -114,6 +114,9 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     expect(cleared.body.data.email).toBeNull();
     expect(cleared.body.data.allergies).toEqual([]);
     expect(cleared.body.data).not.toHaveProperty('phone_normalized');
+    // 021 hub_cycle: the secondary and WhatsApp canonical forms are matching-only too.
+    expect(cleared.body.data).not.toHaveProperty('phone_secondary_normalized');
+    expect(cleared.body.data).not.toHaveProperty('whatsapp_normalized');
 
     const spaced = await put({ phone: '+966 51 234 5679' });
     expect(spaced.status).toBe(200);

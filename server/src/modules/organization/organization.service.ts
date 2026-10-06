@@ -1,30 +1,76 @@
-import type { Prisma } from '@prisma/client';
-import { notFound } from '../../shared/errors';
+import type { Organization, Prisma } from '@prisma/client';
+import { AppError, notFound } from '../../shared/errors';
+import { isImageKey, readImage, removeImage, storeImage } from '../../shared/images';
 import { pick } from '../../shared/validation';
 import * as organizationRepository from './organization.repository';
 import { ORGANIZATION_CREATE_FIELDS, ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 
+/**
+ * 021 (MVP v1.16 §5): `logo` stays the stored key (the audit diff of a replacement shows it); `logo_url` is where any
+ * signed-in member reads the image (relative to the API base), or `null` when there is none.
+ */
+const serialize = (organization: Organization) => ({
+  ...organization,
+  logo_url: isImageKey(organization.logo) ? `/organizations/${organization.id}/logo` : null,
+});
+
+/** 021 research R33: the logo is uploaded as an image only — a free-text value (a URL) is refused, never stored. */
+const refuseFreeTextLogo = (body: Record<string, unknown>) => {
+  if (body.logo !== undefined) throw new AppError(422, 'organization.logo_upload_only', [{ field: 'logo', key: 'organization.logo_upload_only' }]);
+};
+
 /** Spec §6 rule 1: a new organisation is born with the six system roles and their §20 grants. */
 export const createOrganization = async (body: Record<string, unknown>) => {
+  refuseFreeTextLogo(body);
   const data = pick(body, ORGANIZATION_CREATE_FIELDS) as Prisma.OrganizationCreateInput;
   const organization = await organizationRepository.create(data);
   await permissionService.provisionDefaultRoles(organization.id);
   await clinicalCatalogService.seedOrganization(organization.id);
-  return organization;
+  return serialize(organization);
 };
 
 /** Tenant isolation: callers only ever see their own organisation (foreign ids look like 404s). */
-export const getOrganization = async (id: string, callerOrganizationId?: string) => {
+const findOwn = async (id: string, callerOrganizationId?: string) => {
   if (callerOrganizationId && id !== callerOrganizationId) throw notFound('errors.organization_not_found');
   const organization = await organizationRepository.findById(id);
   if (!organization) throw notFound('errors.organization_not_found');
   return organization;
 };
 
+export const getOrganization = async (id: string, callerOrganizationId?: string) => serialize(await findOwn(id, callerOrganizationId));
+
 export const updateOrganization = async (id: string, body: Record<string, unknown>, callerOrganizationId?: string) => {
-  await getOrganization(id, callerOrganizationId);
+  await findOwn(id, callerOrganizationId);
+  refuseFreeTextLogo(body);
   const data = pick(body, ORGANIZATION_UPDATABLE_FIELDS) as Prisma.OrganizationUpdateInput;
-  return organizationRepository.update(id, data);
+  return serialize(await organizationRepository.update(id, data));
+};
+
+/**
+ * 021 US17 (FR-112, MVP v1.16 §5): replaces the logo. The new file is written first and its key saved; only then is
+ * the previous file removed — a refused or failed upload leaves the previous logo in place (§21 edge case 8). The
+ * audit middleware records the replacement as an `update` of the organisation (the `logo` key before and after).
+ */
+export const uploadLogo = async (id: string, file: { buffer: Buffer }, callerOrganizationId?: string) => {
+  const organization = await findOwn(id, callerOrganizationId);
+  const key = await storeImage({ organizationId: organization.id, kind: 'logo', ownerId: organization.id, file });
+  let updated: Organization;
+  try {
+    updated = await organizationRepository.update(id, { logo: key });
+  } catch (error) {
+    await removeImage(key);
+    throw error;
+  }
+  if (organization.logo !== key) await removeImage(organization.logo);
+  return serialize(updated);
+};
+
+/** The logo for the top bar — any signed-in member of the organisation; 404 while there is none (the bar shows the name). */
+export const openLogo = async (id: string, callerOrganizationId?: string) => {
+  const organization = await findOwn(id, callerOrganizationId);
+  const image = await readImage(organization.logo);
+  if (!image) throw notFound('organization.logo_missing');
+  return image;
 };

@@ -10,8 +10,11 @@ const makeTooth = (n: number, over: Partial<PerioTooth> = {}): PerioTooth => ({
   tooth_number: n,
   skipped: false,
   implant: n === IMPLANT,
+  implant_status: null,
   mobility: null,
   furcation: { b: null, l: null, m: null, d: null },
+  phenotype: null, ktw_b: null, ktw_l: null, miller_b: null, miller_l: null,
+  cej_visible_b: null, cej_visible_l: null, step_b: null, step_l: null, cairo_b: null, cairo_l: null, copied_layers: [],
   notes: null,
   updated_at: '2026-09-30T08:00:00.000Z',
   sites: {},
@@ -22,9 +25,12 @@ const makeExam = (over: Partial<Record<number, Partial<PerioTooth>>> = {}, statu
   id: 'e1',
   exam_date: '2026-09-30',
   status,
+  exam_type: 'initial',
+  exam_type_label: null,
   examiner: { id: 'u1', name: 'Dina Doctor', name_ar: null },
   encounter_id: null,
   summary: null,
+  indices: [],
   completed_at: null,
   branch_id: 'b1',
   patient_id: 'p1',
@@ -242,7 +248,16 @@ describe('<PerioEntryGrid>', () => {
   });
 
   it('shows the previous exam depths as faint reference values', () => {
-    const previous = makeExam({ 1: { sites: { db: { probing_depth: 6, gingival_margin: null, bleeding: false, suppuration: false, attachment_level: null } } } });
+    const previous = makeExam({
+      1: {
+        sites: {
+          db: {
+            probing_depth: 6, gingival_margin: null, bleeding: false, suppuration: false, attachment_level: null,
+            plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: null,
+          },
+        },
+      },
+    });
     setup({ previous });
     const reference = cell('1:pd:db').querySelector('[data-previous]');
     expect(reference).toHaveTextContent('6');

@@ -22,7 +22,7 @@ import { intake as intakeFixture, partialIntake } from '../components/intake/fix
 vi.mock('../../api/dental');
 vi.mock('../../api/perio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/perio')>();
-  return { ...actual, create: vi.fn() };
+  return { ...actual, create: vi.fn(), list: vi.fn() };
 });
 vi.mock('../../api/clinical-catalog');
 vi.mock('../../api/documents', async (importOriginal) => {
@@ -44,6 +44,8 @@ vi.mock('../../api/encounters', async (importOriginal) => {
     ...actual,
     get: vi.fn(), update: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(),
     addDiagnosis: vi.fn(), updateDiagnosis: vi.fn(), removeDiagnosis: vi.fn(), addProcedure: vi.fn(), updateProcedure: vi.fn(),
+    // 021 US8: the chart's suggestions are read on an open visit with the chart grant.
+    findingSuggestions: vi.fn(async () => []),
   };
 });
 vi.mock('../../api/services', async (importOriginal) => {
@@ -109,6 +111,8 @@ describe('<Encounter>', () => {
     vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
     vi.mocked(intakeApi.getForEncounter).mockReset().mockResolvedValue(null);
     vi.mocked(intakeApi.saveForEncounter).mockReset();
+    // 021: the Chart step's periodontal card reads the patient's exams.
+    vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
   });
 
   it('renders the open encounter with actions visible', async () => {
@@ -239,7 +243,8 @@ describe('<Encounter>', () => {
     expect(kind()).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/^Tooth number/), { target: { value: '14' } });
     expect(kind()!.value).toBe('filling');
-    expect(within(kind()!).getAllByRole('option')).toHaveLength(13);
+    // 021 US6: the 24 kinds of MVP v1.16 (no chart here, so no tooth state narrows them).
+    expect(within(kind()!).getAllByRole('option')).toHaveLength(24);
 
     await user.selectOptions(serviceSelect, 's2');
     expect(kind()!.value).toBe('crown');
@@ -826,8 +831,8 @@ describe('<Encounter>', () => {
     await user.type(search, 'Hypertension');
     await user.click(await screen.findByRole('option', { name: 'Add "Hypertension" as free text' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save Changes' }));
-    // The alert banner (a paragraph) — the summary's own "Chronic conditions:" label is a span.
-    await waitFor(() => expect(screen.getAllByText(/Chronic conditions?:/i).some((el) => el.tagName === 'P')).toBe(true));
+    // 021 FR-026: the alerts live in the patient strip of the sticky header.
+    await waitFor(() => expect(within(screen.getByTestId('patient-strip')).getByText('Chronic conditions: Hypertension')).toBeInTheDocument());
     expect(box).toHaveValue('Draft note');
     expect(encountersApi.get).toHaveBeenCalledTimes(2);
   });
@@ -1171,7 +1176,7 @@ describe('<Encounter>', () => {
       renderEncounter();
       await screen.findByText('Visit ENC-00001');
       expect(await step('complaint').findByText('No intake recorded')).toBeInTheDocument();
-      expect(intakeRow()).toHaveTextContent('Not recorded');
+      expect(intakeRow()).toHaveTextContent('None');
       const ticksBefore = ticks();
       const warningsBefore = warnings();
       expect(warningsBefore.join('|')).not.toMatch(/intake/i);

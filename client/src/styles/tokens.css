@@ -62,6 +62,11 @@
   --color-material-acrylic: #d55181;
   --color-material-metal-framework: #283548;
 
+  /* === Colour — anatomy layers of the Advanced chart (021 US8, FR-057): display only, named in the legend === */
+  --color-pulp: #ec9aa8;
+  --color-bone: #cdbb8f;
+  --color-gum: #c65b70;
+
   /* === Colour — periodontal heatmap (021): one hue, light → dark = shallow → deep === */
   --color-heatmap-1: #cde2fb;
   --color-heatmap-2: #86b6ef;
@@ -78,6 +83,16 @@
   --color-research-1: #2a78d6;
   --color-research-2: #eb6834;
   --color-research-3: #1baf7a;
+
+  /* === Colour — visit category (021 US16, FR-107): waiting-list rows, legend and labels ===
+     A strong colour (row edge, legend dot, label text and border) and a soft background per category. Every label
+     also names its category, so colour is never the only signal; each strong colour reads at ≥ 4.5:1 on its soft one. */
+  --color-visit-new: #1d5fc4;
+  --color-visit-new-bg: #e7effc;
+  --color-visit-followup: #6d3fc0;
+  --color-visit-followup-bg: #efe9fa;
+  --color-visit-emergency: #b9461a;
+  --color-visit-emergency-bg: #fcebe3;
 
   /* === Typography === */
   --font-sans: 'Cairo', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
@@ -117,6 +132,8 @@
 
   /* === Layout === */
   --spacing-sidebar: 264px;
+  /* 021 US17: the side menu folded to icons */
+  --spacing-sidebar-rail: 72px;
   --spacing-header: 64px;
   --container-content: 1560px;
   --container-filter: 160px;

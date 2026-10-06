@@ -54,6 +54,10 @@ export function FindingRow({
         <span className="text-md font-semibold text-text">{main}</span>
         {other && <span className="text-sm text-text-secondary">{other}</span>}
         {finding.severity && <Badge variant="neutral">{t(`encounter.diagnosis.severity_${finding.severity}`)}</Badge>}
+        {/* 021 US7 (FR-048): the side of a finding without teeth. */}
+        {finding.laterality && (
+          <Badge variant="info" data-testid="finding-side">{t(`encounter.findings.side_named.${finding.laterality}`)}</Badge>
+        )}
         {editable && (
           <span className="ms-auto flex items-center gap-ds-1">
             <Button variant="ghost" size="sm" onClick={onEdit}>{t('common.edit')}</Button>

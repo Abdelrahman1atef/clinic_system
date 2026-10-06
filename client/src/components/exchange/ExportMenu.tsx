@@ -1,0 +1,102 @@
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Download } from 'lucide-react';
+import { Alert, Button, Checkbox, Popover, Select } from '../ui';
+import { usePermissions } from '../../hooks/usePermissions';
+import { exportPatientData, type ExchangeFormat } from '../../api/exchange';
+import { isApiError } from '../../api/client';
+
+export interface ExportMenuProps {
+  patientId: string;
+}
+
+const triggerDownload = (blob: Blob, fileName: string) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+/**
+ * 021 US14 (clinical_exchange) FR-088/FR-089: the entry point to exporting one patient's chart/perio data.
+ * Hidden unless the user holds `clinical_data:export` or `clinical_data:export_anonymised`; a user with only
+ * the anonymised grant cannot turn the *anonymise* toggle off.
+ */
+export const ExportMenu = ({ patientId }: ExportMenuProps) => {
+  const { t } = useTranslation();
+  const { can } = usePermissions();
+  const canExport = can('clinical_data', 'export');
+  const canExportAnonymised = can('clinical_data', 'export_anonymised');
+
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [anonymise, setAnonymise] = useState(true);
+  const [format, setFormat] = useState<ExchangeFormat | 'xlsx'>('json');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!canExport && !canExportAnonymised) return null;
+
+  const anonymiseLocked = !canExport;
+
+  const handleExport = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (format === 'xlsx') {
+        const rows = (await exportPatientData(patientId, { format: 'json', anonymise: anonymiseLocked ? true : anonymise })) as Record<string, unknown>[];
+        const { buildXlsx } = await import('./buildXlsx');
+        await buildXlsx(rows, 'clinical-export.xlsx');
+      } else {
+        const result = await exportPatientData(patientId, { format, anonymise: anonymiseLocked ? true : anonymise });
+        if (format === 'csv' && result instanceof Blob) {
+          triggerDownload(result, `clinical-export.${format}`);
+        }
+      }
+      setOpen(false);
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button ref={anchorRef} variant="secondary" onClick={() => setOpen((v) => !v)}>
+        <Download className="h-4 w-4" aria-hidden="true" />
+        {t('exchange.export.title')}
+      </Button>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchorRef} label={t('exchange.export.title')} trapFocus>
+        <div className="flex min-w-[220px] flex-col gap-ds-3">
+          {error && <Alert variant="error">{error}</Alert>}
+          <Select
+            name="exchange_format"
+            label={t('exchange.export.format')}
+            value={format}
+            onChange={(e) => setFormat(e.target.value as ExchangeFormat | 'xlsx')}
+            options={[
+              { value: 'json', label: t('exchange.export.format_json') },
+              { value: 'csv', label: t('exchange.export.format_csv') },
+              { value: 'fhir', label: t('exchange.export.format_fhir') },
+              { value: 'xlsx', label: t('exchange.export.format_xlsx') },
+            ]}
+          />
+          <Checkbox
+            label={t('exchange.export.anonymise')}
+            checked={anonymiseLocked ? true : anonymise}
+            disabled={anonymiseLocked}
+            onChange={(e) => setAnonymise(e.target.checked)}
+          />
+          <Button onClick={() => void handleExport()} isLoading={busy}>
+            {t('exchange.export.download')}
+          </Button>
+        </div>
+      </Popover>
+    </>
+  );
+};
+
+export default ExportMenu;

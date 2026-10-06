@@ -70,7 +70,9 @@ export function Tabs<V extends string = string>({ id, label, items, value, onCha
   };
 
   return (
-    <div role="tablist" aria-label={label} className={cn('flex gap-ds-1 overflow-x-auto border-b border-border', className)}>
+    // Sideways scrolling only: `overflow-x: auto` alone makes `overflow-y` auto too, and nothing may reach past the strip's
+    // box (a tab pulled over the border made it 1 px too tall — a stray vertical scrollbar).
+    <div role="tablist" aria-label={label} className={cn('flex gap-ds-1 overflow-x-auto overflow-y-hidden border-b border-border', className)}>
       {items.map((item, index) => {
         const selected = item.id === value;
         return (
@@ -91,7 +93,7 @@ export function Tabs<V extends string = string>({ id, label, items, value, onCha
             }}
             onKeyDown={(e) => onKeyDown(e, index)}
             className={cn(
-              '-mb-px inline-flex shrink-0 items-center gap-ds-2 whitespace-nowrap border-b-2 px-ds-4 py-ds-2 text-md font-semibold leading-[1.35]',
+              'inline-flex shrink-0 items-center gap-ds-2 whitespace-nowrap border-b-2 px-ds-4 py-ds-2 text-md font-semibold leading-[1.35]',
               'transition duration-base ease-ds focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
               'disabled:cursor-not-allowed disabled:opacity-50',
               selected ? 'border-primary text-primary-strong' : 'border-transparent text-text-secondary hover:border-border hover:text-text'

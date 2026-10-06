@@ -1,5 +1,6 @@
 import api from './client';
-import type { DentalProcedureKind, ToothConditionType, ToothStatus } from './dental';
+import type { DentalMaterial, DentalProcedureKind, ToothConditionType, ToothStatus } from './dental';
+import type { VisitCategory } from './appointments';
 
 export type EncounterStatus = 'in_progress' | 'completed' | 'cancelled';
 export type DiagnosisType = 'primary' | 'secondary';
@@ -7,9 +8,12 @@ export type DiagnosisType = 'primary' | 'secondary';
 export type FindingKind = 'diagnosis' | 'symptom' | 'sign' | 'chronic_condition';
 export type DiagnosisCertainty = 'suspected' | 'provisional' | 'confirmed';
 export type DiagnosisSeverity = 'mild' | 'moderate' | 'severe';
+/** 021 US7 (MVP v1.16 §9): the side of a finding without teeth. */
+export type FindingLaterality = 'left' | 'right' | 'bilateral' | 'unspecified';
 export type ProcedureStatus = 'completed' | 'cancelled';
 
 export const ENCOUNTER_STATUSES: EncounterStatus[] = ['in_progress', 'completed', 'cancelled'];
+export const FINDING_LATERALITIES: FindingLaterality[] = ['left', 'right', 'bilateral', 'unspecified'];
 export const FINDING_KINDS: FindingKind[] = ['diagnosis', 'symptom', 'sign', 'chronic_condition'];
 export const DIAGNOSIS_CERTAINTIES: DiagnosisCertainty[] = ['suspected', 'provisional', 'confirmed'];
 export const DIAGNOSIS_TYPES: DiagnosisType[] = ['primary', 'secondary'];
@@ -28,6 +32,9 @@ export interface EncounterPatient {
   patient_number: string;
   first_name: string;
   last_name: string;
+  /** 021 smoke walk 1: the patient strip names the patient in Arabic in the Arabic interface. */
+  first_name_ar?: string | null;
+  last_name_ar?: string | null;
   date_of_birth: string | null;
   gender: string | null;
   phone: string;
@@ -50,6 +57,8 @@ export interface Diagnosis {
   /** The catalogue entry's chart mapping (drives *Add to chart*); null for free text. */
   catalog_item: { dental_condition: ToothConditionType | null; tooth_status: ToothStatus | null } | null;
   tooth_numbers: number[];
+  /** 021 US7: only on a finding without teeth; absent on findings read before 021. */
+  laterality?: FindingLaterality | null;
   severity: DiagnosisSeverity | null;
   description: string | null;
   notes: string | null;
@@ -75,7 +84,20 @@ export interface Procedure {
   planned_procedure_id: string | null;
   notes: string | null;
   performed_at: string;
-  dental: { tooth_procedure_id: string; kind: DentalProcedureKind; material: string | null; shade: string | null; notes: string | null } | null;
+  dental: {
+    tooth_procedure_id: string;
+    kind: DentalProcedureKind;
+    /** Free text: rows recorded before 021, and kind `other`. */
+    material: string | null;
+    /** 021 US6 (MVP v1.16 §10 rule 15) — absent on answers from before 021. */
+    material_code?: DentalMaterial | null;
+    parapulpal_pin?: boolean;
+    covered_teeth?: number[];
+    shade: string | null;
+    notes: string | null;
+  } | null;
+  /** 021 US6 (§10 rule 19): translation keys of contradictions the save went through with. */
+  warnings?: string[];
 }
 
 export interface EncounterListItem {
@@ -108,11 +130,18 @@ export interface EncounterDetail {
   follow_up_date: string | null;
   follow_up_notes: string | null;
   cancel_reason: string | null;
+  /** 021 US20 (MVP v1.16 §9 rule 23): fixed when the visit started. */
+  visit_category?: VisitCategory;
+  /** 021 US20 (§9 rule 24): *Treatment finished* — who and when. */
+  case_closed?: boolean;
+  case_closed_at?: string | null;
+  case_closed_by?: string | null;
   patient: EncounterPatient;
   provider: { id: string; first_name: string; last_name: string; is_provider: boolean };
   appointment: { id: string; appointment_number: string; status: string; date: string; start_time: string } | null;
   diagnoses: Diagnosis[];
   procedures: Procedure[];
+  /** e.g. `appointment.walk_in_overlap` (021: a walk-in visit's appointment overlaps the provider's bookings). */
   warnings?: string[];
 }
 
@@ -136,6 +165,8 @@ export interface ListQuery {
 export interface CreateInput {
   appointment_id?: string;
   patient_id?: string;
+  /** 021 (MVP v1.16 §9 rule 1): the type of a walk-in visit's appointment — emergency when omitted. */
+  appointment_type?: 'new' | 'follow_up' | 'emergency' | 'consultation';
   chief_complaint?: string;
   clinical_notes?: string;
   examination_notes?: string;
@@ -163,6 +194,8 @@ export interface DiagnosisInput {
   type?: DiagnosisType;
   certainty?: DiagnosisCertainty;
   tooth_numbers?: number[];
+  /** 021 US7: refused (422) together with teeth; null clears it. */
+  laterality?: FindingLaterality | null;
   severity?: DiagnosisSeverity;
   description?: string;
   notes?: string;
@@ -182,7 +215,17 @@ export interface ProcedureInput {
   notes?: string;
   status?: ProcedureStatus;
   provider_id?: string;
-  dental?: { kind?: DentalProcedureKind; material?: string; shade?: string; notes?: string; resolves_condition_ids?: string[] };
+  dental?: {
+    kind?: DentalProcedureKind;
+    material?: string;
+    /** 021 US6: allowed per kind (components/dental/rules.ts `materialsFor`). */
+    material_code?: DentalMaterial | null;
+    parapulpal_pin?: boolean;
+    covered_teeth?: number[];
+    shade?: string;
+    notes?: string;
+    resolves_condition_ids?: string[];
+  };
 }
 
 const clean = (q: Record<string, unknown>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '' && v !== null));
@@ -195,6 +238,19 @@ export const get = async (id: string): Promise<EncounterDetail> => (await api.ge
 export const create = async (input: CreateInput): Promise<EncounterDetail> => (await api.post<EncounterDetail>('/encounters', input)).data;
 
 export const update = async (id: string, input: UpdateInput): Promise<EncounterDetail> => (await api.put<EncounterDetail>(`/encounters/${id}`, input)).data;
+
+/** 021 (MVP v1.16 §9 rule 20): only the follow-up — allowed on an in-progress and a completed visit. */
+export interface FollowUpInput {
+  follow_up_needed?: boolean;
+  follow_up_date?: string | null;
+  follow_up_notes?: string | null;
+}
+
+export const updateFollowUp = async (id: string, input: FollowUpInput): Promise<EncounterDetail> =>
+  (await api.put<EncounterDetail>(`/encounters/${id}/follow-up`, input)).data;
+
+/** 021 US20 (MVP v1.16 §9 rule 24): set or clear *Treatment finished* on an in-progress or completed visit. */
+export const setCase = async (id: string, closed: boolean): Promise<EncounterDetail> => (await api.put<EncounterDetail>(`/encounters/${id}/case`, { closed })).data;
 
 export const complete = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/complete`, {})).data;
 
@@ -209,6 +265,31 @@ export const updateDiagnosis = async (id: string, input: Partial<DiagnosisInput>
   (await api.put<Diagnosis>(`/diagnoses/${id}`, input)).data;
 
 export const removeDiagnosis = async (id: string): Promise<{ id: string }> => (await api.delete<{ id: string }>(`/diagnoses/${id}`)).data;
+
+/** 021 US8 (MVP v1.16 §9 rule 22): a coded finding the chart suggests for a tooth the visit touched — rule key, tooth, and
+ * the organisation's active catalogue entry for the code. */
+export interface FindingSuggestion {
+  rule_key: string;
+  tooth_number: number;
+  catalog_item: { id: string; code: string; name: string; name_ar: string; kind: FindingKind };
+}
+
+export interface FindingSuggestionDismissal {
+  id: string;
+  encounter_id: string;
+  rule_key: string;
+  tooth_number: number;
+  dismissed_by: string;
+  created_at: string;
+}
+
+/** Empty for a visit that is not in progress. Needs Encounters Read and Dental Chart Read. */
+export const findingSuggestions = async (encounterId: string): Promise<FindingSuggestion[]> =>
+  (await api.get<FindingSuggestion[]>(`/encounters/${encounterId}/finding-suggestions`)).data;
+
+/** Not offered again on this visit (idempotent). Needs the grant that writes the suggested finding's kind. */
+export const dismissFindingSuggestion = async (encounterId: string, body: { rule_key: string; tooth_number: number }): Promise<FindingSuggestionDismissal> =>
+  (await api.post<FindingSuggestionDismissal>(`/encounters/${encounterId}/finding-suggestions/dismiss`, body)).data;
 
 export const addProcedure = async (encounterId: string, input: ProcedureInput): Promise<Procedure> =>
   (await api.post<Procedure>(`/encounters/${encounterId}/procedures`, input)).data;

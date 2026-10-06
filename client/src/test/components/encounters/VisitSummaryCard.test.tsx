@@ -68,10 +68,13 @@ describe('<VisitSummaryCard> (018 US3)', () => {
     expect(screen.getByText('FOLLOW-UP-CARD')).toBeInTheDocument();
   });
 
-  it('says "Not recorded" for empty rows and Go to step calls onGoTo', async () => {
+  // Smoke walk 1: the rows mixed "Not recorded" and "None" — one wording, the ui contract's *None* (021 ui §5, MVP §9).
+  it('says "None" for every empty row (one wording) and Go to step calls onGoTo', async () => {
     const onGoTo = vi.fn();
-    render(<VisitSummaryCard {...baseProps({ encounter: encounter({ chief_complaint: null }), findings: [], onGoTo })} />);
-    expect(screen.getAllByText('Not recorded').length).toBeGreaterThan(3);
+    render(<VisitSummaryCard {...baseProps({ encounter: encounter({ chief_complaint: null }), findings: [], intake: null, perioExams: [], onGoTo })} />);
+    // Complaint, intake, findings, conditions, procedures, plans, periodontal exams, documents.
+    expect(screen.getAllByText('None')).toHaveLength(8);
+    expect(screen.queryByText('Not recorded')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Go to step: Procedures/ }));
     expect(onGoTo).toHaveBeenCalledWith('procedures');
     await userEvent.click(screen.getByRole('button', { name: /Go to step: Clinical findings|Go to step: Findings/ }));
@@ -129,16 +132,16 @@ describe('<VisitSummaryCard> intake row (020)', () => {
     expect(goTo.indexOf('Go to step: Intake')).toBe(1);
   });
 
-  it('says "Not recorded" without an intake and raises no warning for it', () => {
+  it('says "None" without an intake (like every empty row) and raises no warning for it', () => {
     render(<VisitSummaryCard {...baseProps({ encounter: encounter({ procedures: [procedure()] }), intake: null })} />);
-    expect(row()).toHaveTextContent('Not recorded');
+    expect(row()).toHaveTextContent('None');
     expect(warningsOf()).toEqual([]);
   });
 
   it('shows the note of an intake that has no values', () => {
     render(<VisitSummaryCard {...baseProps({ intake: partialIntake({ notes: 'Patient refused the readings' }) })} />);
     expect(row()).toHaveTextContent('Patient refused the readings');
-    expect(row()).not.toHaveTextContent('Not recorded');
+    expect(row()).not.toHaveTextContent('None');
   });
 
   it('Go to step on the intake row goes to Complaint', async () => {

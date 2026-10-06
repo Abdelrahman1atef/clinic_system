@@ -4,7 +4,8 @@ import * as repo from './document.repository';
 import * as permissionService from '../permission/permission.service';
 import { registerTimelineSource, type TimelineViewer } from '../patient/patient.timeline';
 
-const viewerFor = async (organizationId: string, viewer?: TimelineViewer) => {
+/** The document module's viewer (privacy, §16 rule 8) for a timeline or summary caller. */
+export const viewerFor = async (organizationId: string, viewer?: TimelineViewer) => {
   if (!viewer) return { id: '', organization_id: organizationId, branch_id: '', isApprover: false, canSeePrivate: false };
   const [dbUser, isApprover] = await Promise.all([
     repo.findViewerUser(viewer.id, organizationId),
@@ -22,9 +23,9 @@ const viewerFor = async (organizationId: string, viewer?: TimelineViewer) => {
 registerTimelineSource({
   type: 'document',
   permission: 'documents:read',
-  load: async (patientId, organizationId, viewer) => {
+  load: async (patientId, organizationId, viewer, page) => {
     const docViewer = await viewerFor(organizationId, viewer);
-    const rows = await repo.findForTimeline(patientId, organizationId, docViewer);
+    const rows = await repo.findForTimeline(patientId, organizationId, docViewer, page);
     return rows.map((d) => ({
       id: d.id,
       type: 'document',

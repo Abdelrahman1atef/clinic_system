@@ -96,6 +96,13 @@ export const findById = (id: string, organization_id: string) =>
 export const findByCode = (organization_id: string, code_system: 'icd10_cm' | 'local', code: string, excludeId?: string) =>
   prisma.clinicalCatalogItem.findFirst({ where: { organization_id, code_system, code, ...(excludeId ? { id: { not: excludeId } } : {}) } });
 
+/** 021 research R12: the organisation's active entries carrying these codes of a code system (inactive ones are left out). */
+export const findActiveByCodes = (organization_id: string, code_system: 'icd10_cm' | 'local', codes: readonly string[]) =>
+  prisma.clinicalCatalogItem.findMany({
+    where: { organization_id, code_system, code: { in: [...codes] }, is_active: true },
+    select: { id: true, code: true, name: true, name_ar: true, kind: true },
+  });
+
 export const create = (data: Prisma.ClinicalCatalogItemUncheckedCreateInput) =>
   prisma.clinicalCatalogItem.create({ data, select: PUBLIC_SELECT });
 

@@ -188,6 +188,10 @@ export const forAppointment = async (appointmentId: string): Promise<Intake | nu
   return row ? toIntake(row) : null;
 };
 
+/** 021 research R10: the appointments among these that carry an intake (the Today board's flag) — one query. */
+export const appointmentIdsWithIntake = async (appointmentIds: readonly string[]): Promise<Set<string>> =>
+  new Set(await repo.findAppointmentIdsWithIntake(appointmentIds));
+
 /** The patient's most recent intake, or `null`. */
 export const latestForPatient = async (patientId: string): Promise<Intake | null> => {
   const row = await repo.latestForPatient(patientId);

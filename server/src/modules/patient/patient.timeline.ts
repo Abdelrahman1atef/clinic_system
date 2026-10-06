@@ -1,3 +1,7 @@
+import { compareTimeline, encodeCursor, isAfterCursor, type TimelinePage } from '../../shared/timeline-page';
+
+export type { TimelineCursor, TimelinePage } from '../../shared/timeline-page';
+
 /**
  * Spec §7 "Unified Patient Timeline": every module that produces patient history registers a source
  * here (appointments and the audit trail now; encounters, treatment plans, documents, payments and
@@ -9,7 +13,7 @@ export interface TimelineItem {
   /** ISO timestamp used for ordering (newest first). */
   date: string;
   title_key: string;
-  title_params?: Record<string, string | number>;
+  title_params?: Record<string, string | number | null>;
   status?: string | null;
   description?: string | null;
   /** Who acted, when known. */
@@ -25,7 +29,11 @@ export interface TimelineViewer {
 
 export interface TimelineSource {
   type: string;
-  load: (patientId: string, organizationId: string, viewer?: TimelineViewer) => Promise<TimelineItem[]>;
+  /**
+   * 021 research R5 (MVP v1.16 §7 rule 11): one page — the items after `page.before`, newest first, at most
+   * `page.limit` of them (the `before*` builders of `shared/timeline-page.ts` turn the cursor into a bound).
+   */
+  load: (patientId: string, organizationId: string, viewer: TimelineViewer | undefined, page: TimelinePage) => Promise<TimelineItem[]>;
   /** 011 research R13 (FR-023): source is skipped for callers without this grant (`resource:action`). */
   permission?: string;
 }
@@ -40,14 +48,27 @@ const visible = (source: TimelineSource, permissions?: Set<string>) => !source.p
 
 export const timelineTypes = (permissions?: Set<string>) => [...sources.values()].filter((s) => visible(s, permissions)).map((s) => s.type);
 
+/**
+ * One page of the merged timeline. Each selected source returns its first `limit + 1` items after the cursor; the
+ * merge keeps the first `limit` and gives the next cursor only when more remain (MVP v1.16 §7 rule 11).
+ */
 export const loadTimeline = async (
   patientId: string,
   organizationId: string,
+  page: TimelinePage,
   types?: string[],
   permissions?: Set<string>,
   viewer?: TimelineViewer
-) => {
+): Promise<{ items: TimelineItem[]; next_cursor: string | null }> => {
   const selected = [...sources.values()].filter((s) => visible(s, permissions) && (!types || types.length === 0 || types.includes(s.type)));
-  const batches = await Promise.all(selected.map((s) => s.load(patientId, organizationId, viewer)));
-  return batches.flat().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const fetch: TimelinePage = { before: page.before, limit: page.limit + 1 };
+  const batches = await Promise.all(selected.map((s) => s.load(patientId, organizationId, viewer, fetch)));
+  const { before } = page;
+  const merged = batches
+    .flat()
+    .filter((item) => !before || isAfterCursor(item, before))
+    .sort(compareTimeline);
+  const items = merged.slice(0, page.limit);
+  const last = items[items.length - 1];
+  return { items, next_cursor: merged.length > page.limit && last ? encodeCursor(last) : null };
 };

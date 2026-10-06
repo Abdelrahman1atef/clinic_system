@@ -21,8 +21,8 @@ describe('workOf (FR-037, contract odontogram-work.md)', () => {
   };
   const none = { fill: false, ring: false, veneer: false, pulp: false, pontic: false, bridge: false, generic: false };
 
-  it('maps each of the 13 kinds to its drawing', () => {
-    expect(DENTAL_PROCEDURE_KINDS).toHaveLength(13);
+  it('maps each of the 13 v1.2 kinds to its drawing (the 11 v1.16 kinds: work.021.test.ts)', () => {
+    expect(DENTAL_PROCEDURE_KINDS).toHaveLength(24);
     expect(flags('filling')).toEqual({ ...none, fill: true });
     expect(flags('sealant')).toEqual({ ...none, fill: true });
     expect(flags('inlay_onlay')).toEqual({ ...none, fill: true });

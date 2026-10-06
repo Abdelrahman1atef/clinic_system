@@ -20,6 +20,8 @@ export const validateCreateAppointment = [
   uuidBody('room_id', true),
   uuidBody('service_id', true),
   uuidBody('waitlist_id', true),
+  // 021 research R9 (MVP v1.16 §8 rule 17): the past no-show or cancelled appointment this booking replaces.
+  uuidBody('rebooked_from', true),
   isoDate('date', false),
   timeString('start_time'),
   duration,
@@ -74,6 +76,8 @@ export const validateListAppointments = [
   optionalDateQuery('date'),
   optionalDateQuery('from'),
   optionalDateQuery('to'),
+  // 021 (FR-007): the hub's past appointments are listed newest first.
+  query('order').optional({ values: 'null' }).isIn(['asc', 'desc']).withMessage(msg('validation.invalid_value', 'order')),
   ...pagination(),
 ];
 
@@ -93,6 +97,9 @@ export const validateSlots = [
   optionalUuidQuery('service_id'),
   query('duration').optional({ values: 'null' }).isInt({ min: 5, max: 480 }).withMessage(msg('validation.invalid_value', 'duration')).toInt(),
 ];
+
+/** 021 research R10 — GET /appointments/today (the date defaults to the clinic's today, the branch to the caller's). */
+export const validateToday = [optionalDateQuery('date'), optionalUuidQuery('branch_id'), optionalUuidQuery('provider_id')];
 
 /** 015 R6 — GET /appointments/next-available. */
 export const validateNextAvailable = [

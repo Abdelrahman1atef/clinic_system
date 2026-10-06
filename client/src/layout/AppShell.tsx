@@ -1,24 +1,38 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Sidebar from './Sidebar';
 import TopHeader from './TopHeader';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { setPreference, usePreference } from '../preferences/store';
 
-/** Fixed sidebar + header; the content area scrolls on its own and is capped at the content width. */
+/**
+ * The control bar across the top (021 US17 — it stays visible on every page, visits included), the side menu under
+ * it, and the content area that scrolls on its own, capped at the content width. The main-menu button folds the side
+ * menu to a rail on wide screens (`sidebar_collapsed`, remembered on the account) and opens it as a drawer under `md`.
+ */
 export default function AppShell() {
   const { i18n } = useTranslation();
+  const wide = useMediaQuery('(min-width: 768px)');
+  const collapsed = usePreference('sidebar_collapsed');
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.dir = i18n.language === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = i18n.language;
   }, [i18n.language]);
 
+  const onMenu = () => {
+    if (wide) setPreference('sidebar_collapsed', !collapsed);
+    else setDrawerOpen(true);
+  };
+
   return (
-    <div className="flex h-dvh overflow-hidden bg-bg text-text">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopHeader />
-        <main className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain p-ds-7">
+    <div className="flex h-dvh flex-col overflow-hidden bg-bg text-text">
+      <TopHeader onMenu={onMenu} menuExpanded={wide ? !collapsed : drawerOpen} />
+      <div className="flex min-h-0 flex-1">
+        <Sidebar collapsed={collapsed} wide={wide} drawerOpen={drawerOpen && !wide} onDrawerClose={() => setDrawerOpen(false)} />
+        <main id="app-main" className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain p-ds-7">
           <div className="mx-auto max-w-content">
             <Outlet />
           </div>

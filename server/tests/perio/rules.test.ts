@@ -1,16 +1,23 @@
 import fs from 'fs';
 import path from 'path';
 import {
-  BUCCAL, LINGUAL, PROBING_ORDER, SITE_CODES, attachmentLevel, compareExams, furcationEntrances, summarize,
-  type PerioToothInput,
+  BUCCAL, INDEX_SETS, LINGUAL, PROBING_ORDER, SITE_CODES, attachmentLevel, cairoType, compareExams, furcationEntrances, indexSets,
+  recessionOf, summarize, type PerioComparison, type PerioSide, type PerioToothInput,
 } from '../../src/shared/perio';
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/perio-reference.json'), 'utf8')) as {
   exam_a: PerioToothInput[];
   exam_b: PerioToothInput[];
+  exam_c: PerioToothInput[];
   summary_a: unknown;
   summary_b: unknown;
+  summary_c: unknown;
   summary_empty: unknown;
+  index_sets_a: string[];
+  index_sets_c: string[];
+  index_set_cases: { teeth: PerioToothInput[]; sets: string[] }[];
+  recession_cases: { gingival_margin: number | null; recession: number | null }[];
+  cairo_cases: { tooth_number: number; side: PerioSide; type: string | null; why: string }[];
   compare: unknown;
 };
 
@@ -57,6 +64,51 @@ describe('shared/perio rules (spec §10 P2-P6, P9)', () => {
     const skipped = fixture.exam_a.filter((t) => t.tooth_number === 9);
     expect(summarize(skipped).measured_sites).toBe(0);
     expect(summarize(skipped).mobile_teeth).toBe(0);
+    const skippedC = fixture.exam_c.filter((t) => t.tooth_number === 9);
+    expect(summarize(skippedC)).toMatchObject({ plaque_pct: null, mean_pi: null, recession_sites: null });
+  });
+
+  it('is mirrored line by line in the client, which reads the same fixture', () => {
+    const client = path.join(__dirname, '../../../client/src');
+    const body = (file: string) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/^\/\*\*[\s\S]*?\*\/\n/, '');
+    expect(body(path.join(client, 'components/perio/metrics.ts'))).toBe(body(path.join(__dirname, '../../src/shared/perio.ts')));
+    expect(JSON.parse(fs.readFileSync(path.join(client, 'test/fixtures/perio-reference.json'), 'utf8'))).toEqual(fixture);
+  });
+
+  describe('v1.16 additions (P10-P12, 021 research R18)', () => {
+    it('summarizes indices and recession like the fixture (P11)', () => {
+      expect(summarize(fixture.exam_c)).toEqual(fixture.summary_c);
+    });
+
+    it('reads plaque on 30 of 120 assessed sites as 25 %', () => {
+      const teeth: PerioToothInput[] = Array.from({ length: 20 }, (_, i) => ({
+        tooth_number: i + 1,
+        sites: Object.fromEntries(SITE_CODES.map((code, s) => [code, { plaque: i * 6 + s < 30 }])),
+      }));
+      expect(summarize(teeth)).toMatchObject({ plaque_pct: 25, measured_sites: 0, mean_pi: null, recession_sites: null });
+    });
+
+    it('counts Mombelli indices on implants only (P13)', () => {
+      const natural = fixture.exam_c.filter((t) => t.tooth_number === 19);
+      expect(summarize(natural)).toMatchObject({ mean_mpi: null, mean_mbi: null });
+      expect(summarize(natural.map((t) => ({ ...t, implant: true })))).toMatchObject({ mean_mpi: 3, mean_mbi: 3 });
+    });
+
+    it('lists the index sets holding a value (P10)', () => {
+      expect(INDEX_SETS).toEqual(['plaque', 'pi_gi', 'implant_indices', 'recession']);
+      expect(indexSets(fixture.exam_a)).toEqual(fixture.index_sets_a);
+      expect(indexSets(fixture.exam_c)).toEqual(fixture.index_sets_c);
+      for (const c of fixture.index_set_cases) expect(indexSets(c.teeth)).toEqual(c.sets);
+    });
+
+    it('reads recession from the gingival margin (P12)', () => {
+      for (const c of fixture.recession_cases) expect(recessionOf(c.gingival_margin)).toBe(c.recession);
+    });
+
+    it.each(fixture.cairo_cases.map((c) => [`${c.tooth_number} ${c.side}: ${c.why}`, c] as const))('Cairo type of %s', (_name, c) => {
+      const tooth = fixture.exam_c.find((t) => t.tooth_number === c.tooth_number)!;
+      expect(cairoType(tooth, c.side)).toBe(c.type);
+    });
   });
 
   describe('PROBING_ORDER (P5)', () => {
@@ -91,6 +143,33 @@ describe('shared/perio rules (spec §10 P2-P6, P9)', () => {
       expect(PROBING_ORDER[48]).toEqual({ tooth: 16, side: 'lingual', site: 'dl' });
       expect(PROBING_ORDER[96]).toEqual({ tooth: 17, side: 'lingual', site: 'dl' });
       expect(PROBING_ORDER[191]).toEqual({ tooth: 17, side: 'buccal', site: 'db' });
+    });
+  });
+
+  describe('v1.16 graph/history additions (P22, 021 US12 T113)', () => {
+    const expectedCompare = fixture.compare as PerioComparison;
+
+    it('classes every site improved/stable/worse the same way as flag (±2 mm)', () => {
+      const result = compareExams(fixture.exam_a, fixture.exam_b);
+      for (const change of result.changes) {
+        expect(change.class).toBe(change.flag === 'worse' ? 'worse' : change.flag === 'better' ? 'improved' : 'stable');
+      }
+      expect(result).toEqual(expectedCompare);
+    });
+
+    it('counts closed pockets: >=4mm-with-bleeding or >=5mm earlier, now <=4mm without bleeding', () => {
+      const result = compareExams(fixture.exam_a, fixture.exam_b);
+      expect(result.closed_pockets).toEqual(expectedCompare.closed_pockets);
+      // 3/ml stayed 6mm with bleeding both times: not closed even though pd is unchanged.
+      expect(result.closed_pockets.some((s) => s.tooth_number === 3 && s.site === 'ml')).toBe(false);
+    });
+
+    it('ranks sites needing treatment (>=5mm, then 4mm-with-bleeding) deepest first', () => {
+      const result = compareExams(fixture.exam_a, fixture.exam_b);
+      expect(result.needs_treatment).toEqual(expectedCompare.needs_treatment);
+      expect(result.needs_treatment.map((s) => s.pd)).toEqual([10, 6, 5, 4]);
+      // A 4mm site without bleeding does not need treatment.
+      expect(result.needs_treatment.some((s) => s.tooth_number === 3 && s.site === 'dl')).toBe(false);
     });
   });
 });

@@ -6,10 +6,12 @@ import type { Diagnosis, EncounterDetail } from '../../api/encounters';
 import type { Tooth } from '../../api/dental';
 import type { DocumentDto } from '../../api/documents';
 import type { PlanSummary } from '../../api/treatment-plans';
+import type { PerioExamRow } from '../../api/perio';
 import type { Intake } from '../../api/intake';
 import { summaryLine } from '../intake/intake';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { toothLabel } from '../dental/teeth';
+import { conditionName } from '../dental/chartText';
 import { Alert, Button, Card } from '../ui';
 import { summaryWarnings } from './summaryWarnings';
 import type { StepId } from './visitSteps';
@@ -20,6 +22,8 @@ export interface VisitSummaryCardProps {
   teeth: Tooth[];
   plans: PlanSummary[];
   documents: DocumentDto[];
+  /** 021 FR-028: the periodontal exams linked to the visit; absent when the user may not read them (no row then). */
+  perioExams?: PerioExamRow[] | null;
   /** 020: the visit's intake (`null` or absent = none recorded, or not loaded yet). */
   intake?: Intake | null;
   notesDirty: boolean;
@@ -40,12 +44,15 @@ const KINDS = ['diagnosis', 'symptom', 'sign', 'chronic_condition'] as const;
  * warnings for what was not, the follow-up and *Complete visit*. Fed by the page's state, no requests of its own.
  */
 export function VisitSummaryCard({
-  encounter, findings, teeth, plans, documents, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete, onBookFollowUp, onGoTo,
+  encounter, findings, teeth, plans, documents, perioExams, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete, onBookFollowUp, onGoTo,
 }: VisitSummaryCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [labelMode] = useToothLabelMode();
   const warnings = summaryWarnings({ encounter, findings, notesDirty, followUp, upcomingAppointments });
-  const notRecorded = <span className="text-text-secondary">{t('encounter.summary.not_recorded')}</span>;
+  // 021 FR-028 (ui §5, MVP §9 rule 16): an empty row says *None* — every row alike since smoke walk 1 (the 018 rows said
+  // "Not recorded", the 020 intake row too). The warnings above say what is missing.
+  const none = <span className="text-text-secondary">{t('encounter.summary.none')}</span>;
+  const examDate = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB');
   // 020: the recorded values in one line; an intake with only a note shows the note.
   const intakeText = intake ? summaryLine(intake, t) || intake.notes : null;
 
@@ -53,7 +60,7 @@ export function VisitSummaryCard({
   const total = active.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
 
   const added = teeth.flatMap((tooth) =>
-    tooth.conditions.filter((c) => c.encounter_id === encounter.id).map((c) => ({ id: c.id, text: `${toothLabel(tooth, labelMode)} · ${t(`dental.condition_type.${c.condition}`)}` }))
+    tooth.conditions.filter((c) => c.encounter_id === encounter.id).map((c) => ({ id: c.id, text: `${toothLabel(tooth, labelMode)} · ${conditionName(c, t)}` }))
   );
 
   const planIds = new Set([...plans.filter((p) => p.encounter_id === encounter.id).map((p) => p.id), ...active.flatMap((p) => (p.treatment_plan_id ? [p.treatment_plan_id] : []))]);
@@ -98,27 +105,31 @@ export function VisitSummaryCard({
               {encounter.chief_complaint && <p>{encounter.chief_complaint}</p>}
               {encounter.clinical_notes && <p className="text-text-secondary">{encounter.clinical_notes}</p>}
             </>
-          ) : notRecorded)}
+          ) : none)}
 
           {/* 020 (FR-011): the intake is optional — a row, never a warning. */}
-          {row('complaint', t('intake.title'), intakeText || <span className="text-text-secondary">{t('intake.not_recorded')}</span>)}
+          {row('complaint', t('intake.title'), intakeText || none)}
 
-          {row('findings', t('encounter.steps.findings'), findings.length === 0 ? notRecorded : (
+          {row('findings', t('encounter.steps.findings'), findings.length === 0 ? none : (
             <ul className="space-y-ds-1">
               {KINDS.filter((k) => findings.some((f) => f.kind === k)).map((k) => (
                 <li key={k}>
                   <span className="font-medium">{t(`encounter.findings.groups.${k}`)}: </span>
-                  {findings.filter((f) => f.kind === k).map((f) => f.name).join(', ')}
+                  {findings
+                    .filter((f) => f.kind === k)
+                    // 021 US7 (FR-048): a finding's side goes with its name.
+                    .map((f) => (f.laterality ? t('encounter.findings.with_side', { name: f.name, side: t(`encounter.findings.side_named.${f.laterality}`) }) : f.name))
+                    .join(', ')}
                 </li>
               ))}
             </ul>
           ))}
 
-          {row('chart', t('encounter.summary.conditions_added'), added.length === 0 ? notRecorded : (
+          {row('chart', t('encounter.summary.conditions_added'), added.length === 0 ? none : (
             <ul className="space-y-ds-1">{added.map((c) => <li key={c.id}>{c.text}</li>)}</ul>
           ))}
 
-          {row('procedures', t('encounter.procedures'), active.length === 0 ? notRecorded : (
+          {row('procedures', t('encounter.procedures'), active.length === 0 ? none : (
             <>
               <ul className="space-y-ds-1">
                 {active.map((p) => (
@@ -133,11 +144,22 @@ export function VisitSummaryCard({
             </>
           ))}
 
-          {row('plan', t('encounter.summary.plans'), visitPlans.length === 0 ? notRecorded : (
+          {row('plan', t('encounter.summary.plans'), visitPlans.length === 0 ? none : (
             <ul className="space-y-ds-1">{visitPlans.map((p) => <li key={p.id}>{p.plan_number} · {p.title}</li>)}</ul>
           ))}
 
-          {row('chart', t('encounter.summary.documents'), documents.length === 0 ? notRecorded : (
+          {perioExams != null && row('chart', t('encounter.summary.perio_exams'), perioExams.length === 0 ? none : (
+            <ul className="space-y-ds-1">
+              {perioExams.map((exam) => (
+                <li key={exam.id}>
+                  {examDate(exam.exam_date)} · {t(`perio.exam.status.${exam.status}`)}
+                  {exam.summary?.bop_pct != null && <span className="text-text-secondary"> · {t('perio.section.bop')} <span dir="ltr">{`${exam.summary.bop_pct.toFixed(1)}%`}</span></span>}
+                </li>
+              ))}
+            </ul>
+          ))}
+
+          {row('chart', t('encounter.summary.documents'), documents.length === 0 ? none : (
             <ul className="space-y-ds-1">{documents.map((d) => <li key={d.id}>{d.title || d.file_name}</li>)}</ul>
           ))}
         </div>

@@ -31,10 +31,17 @@ export const ENCOUNTER_CREATE_FIELDS = ['appointment_id', 'patient_id', 'chief_c
 
 export const ENCOUNTER_UPDATE_FIELDS = ['chief_complaint', 'clinical_notes', 'examination_notes', 'follow_up_needed', 'follow_up_date', 'follow_up_notes', 'provider_id'] as const;
 
-/** 017: a finding is a diagnosis row of one of four kinds (spec §9 v1.10). `kind` and `catalog_item_id` are create-only. */
+/** 021 research R11 (MVP v1.16 §9 rule 20): the only fields `PUT /encounters/:id/follow-up` writes. */
+export const ENCOUNTER_FOLLOW_UP_FIELDS = ['follow_up_needed', 'follow_up_date', 'follow_up_notes'] as const;
+
+/** 017: a finding is a diagnosis row of one of four kinds (spec §9 v1.10). `kind` and `catalog_item_id` are create-only.
+ * 021 US7 (MVP v1.16 §9): + `laterality`, the side of a finding without teeth. */
 export const DIAGNOSIS_FIELDS = [
-  'kind', 'catalog_item_id', 'name', 'name_ar', 'code', 'type', 'certainty', 'severity', 'tooth_numbers', 'description', 'notes',
+  'kind', 'catalog_item_id', 'name', 'name_ar', 'code', 'type', 'certainty', 'severity', 'tooth_numbers', 'laterality', 'description', 'notes',
 ] as const;
+
+/** 021 US7 (FR-048): left, right, both or not specified. */
+export const FINDING_LATERALITIES = Object.values($Enums.FindingLaterality) as readonly $Enums.FindingLaterality[];
 
 /** Refused on update (400 `errors.finding_kind_immutable`) — remove the finding and add another. */
 export const DIAGNOSIS_UPDATE_IMMUTABLE = ['kind', 'catalog_item_id'] as const;

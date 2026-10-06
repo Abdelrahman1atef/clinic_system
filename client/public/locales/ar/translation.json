@@ -61,7 +61,9 @@
     "leave": "مغادرة",
     "logout_all": "تسجيل الخروج من جميع الأجهزة",
     "logout_all_confirm": "سيؤدي هذا إلى إنهاء جلستك على جميع الأجهزة، بما فيها هذا الجهاز.",
-    "save_and_add_another": "حفظ وإضافة آخر"
+    "save_and_add_another": "حفظ وإضافة آخر",
+    "done": "تم",
+    "not_recorded": "غير مسجَّل"
   },
   "errors": {
     "something_went_wrong": "حدث خطأ ما",
@@ -78,7 +80,40 @@
     "checked_in": "تم تسجيل الوصول",
     "today_revenue": "إيرادات اليوم",
     "placeholder_hint": "يتوفر عند إطلاق الوحدة",
-    "new_patient": "مريض جديد"
+    "new_patient": "مريض جديد",
+    "greeting": "مرحباً بعودتك، {{name}}",
+    "my_card": "بطاقتي",
+    "employee_number": "الرقم الوظيفي",
+    "room": "الغرفة",
+    "specialty": "التخصص",
+    "stats": {
+      "title_own": "مرضاي اليوم",
+      "title_branch": "الفرع اليوم",
+      "booked": "محجوز",
+      "waiting": "في الانتظار",
+      "in_chair": "على الكرسي",
+      "done": "انتهى",
+      "no_show": "لم يحضر",
+      "new_consultations": "استشارات جديدة",
+      "follow_ups": "متابعات",
+      "load_failed": "تعذّر تحميل أرقام اليوم."
+    },
+    "search": {
+      "title": "البحث عن مريض",
+      "label": "ابحث في المرضى",
+      "placeholder": "الاسم أو رقم الملف أو الهاتف",
+      "hint": "اكتب حرفين على الأقل",
+      "results": "المرضى المطابقون",
+      "none": "لا يوجد مرضى مطابقون",
+      "failed": "تعذّر إكمال البحث.",
+      "open_file": "فتح الملف"
+    },
+    "waiting_list": {
+      "title": "قائمة الانتظار",
+      "refresh_hint": "اختر العنوان لتحديث القائمة",
+      "updated": "آخر تحديث {{time}}",
+      "refresh_failed": "تعذّر تحديث قائمة الانتظار. تُعرض القائمة كما كانت عند {{time}}."
+    }
   },
   "organization": {
     "title": "إعدادات المؤسسة",
@@ -87,7 +122,20 @@
     "phone": "الهاتف",
     "saved": "تم حفظ الإعدادات بنجاح",
     "patient_number_prefix": "بادئة رقم المريض",
-    "patient_number_prefix_hint": "1-5 أحرف كبيرة أو أرقام، مثل P-"
+    "patient_number_prefix_hint": "1-5 أحرف كبيرة أو أرقام، مثل P-",
+    "logo": "الشعار",
+    "logo_hint": "JPEG أو PNG بحجم 2 ميغابايت كحد أقصى. يظهر في الشريط العلوي للجميع، ويظهر اسم المؤسسة عند عدم وجود شعار.",
+    "logo_none": "لا يوجد شعار بعد — يعرض الشريط العلوي اسم المؤسسة.",
+    "logo_upload": "رفع الشعار",
+    "logo_replace": "استبدال الشعار",
+    "logo_saved": "تم حفظ الشعار",
+    "logo_invalid_type": "يجب أن يكون الشعار صورة JPEG أو PNG",
+    "logo_too_large": "حجم الشعار أكبر من 2 ميغابايت",
+    "follow_up_window_days": "مدة المتابعة (بالأيام)",
+    "follow_up_window_hint": "تكون الزيارة متابعة إذا راجع المريض الطبيب نفسه في استشارة جديدة خلال هذا العدد من الأيام (1–365). تحتفظ الزيارات التي بدأت بتصنيفها.",
+    "follow_up_window_invalid": "أدخل عددًا صحيحًا من الأيام من 1 إلى 365",
+    "voice_dictation_enabled": "السماح بالإدخال الصوتي",
+    "voice_dictation_hint": "يتيح لأي مستخدم تفعيل الإدخال الصوتي في مخطط اللثة. قد يرسل بعض المتصفحات الصوت إلى الشركة المصنّعة للمتصفح للتعرّف على الكلام. معطّل افتراضيًا؛ إيقافه يخفي الإدخال الصوتي عن الجميع."
   },
   "login": {
     "title": "تسجيل الدخول إلى عيادتك",
@@ -170,12 +218,6 @@
     "coming_soon": "قريبًا مع {{module}}",
     "module_clinical": "الوحدة السريرية",
     "module_billing": "وحدة الفوترة",
-    "filter_type": "تصفية حسب النوع",
-    "all_types": "كل الأنواع",
-    "type_appointment": "المواعيد",
-    "type_audit": "النشاط",
-    "type_encounter": "الزيارات",
-    "no_timeline": "لا يوجد نشاط بعد.",
     "treatment_plans": {
       "title": "خطط العلاج",
       "new_plan": "خطة جديدة",
@@ -185,18 +227,10 @@
       "hide_closed": "إخفاء المكتملة/الملغاة ({{count}})",
       "view_all": "عرض كل الخطط"
     },
-    "type_treatment_plan": "خطة علاج",
-    "type_document": "مستند",
-    "open": "فتح",
     "edit_patient": "تعديل بيانات المريض",
     "walk_in_visit": "زيارة بدون موعد",
     "todays_appointment": "{{status}} {{time}} · {{provider}}",
     "sections": "أقسام الملف",
-    "section_overview": "نظرة عامة",
-    "section_plans": "الخطط",
-    "section_chart": "المخطط",
-    "section_documents": "المستندات",
-    "section_timeline": "السجل الزمني",
     "upload_document": "رفع مستند",
     "walk_in_checkin": {
       "button": "تسجيل حضور بدون موعد",
@@ -205,9 +239,7 @@
       "confirm": "تسجيل الحضور",
       "no_slot": "لا يوجد وقت متاح لدى مقدم الخدمة اليوم.",
       "done": "تم تسجيل الحضور للساعة {{time}}. يمكن لمقدم الخدمة بدء الزيارة."
-    },
-    "section_perio": "دواعم السن",
-    "type_perio_exam": "فحص دواعم السن"
+    }
   },
   "appointments": {
     "title": "المواعيد",
@@ -285,7 +317,8 @@
     "views": {
       "day": "يوم",
       "week": "أسبوع",
-      "list": "قائمة"
+      "list": "قائمة",
+      "today": "اليوم"
     },
     "actions": {
       "confirm": "تأكيد",
@@ -296,7 +329,8 @@
       "cancel": "إلغاء الموعد",
       "reschedule": "إعادة جدولة",
       "rebook": "إعادة الحجز",
-      "start_visit": "بدء الزيارة"
+      "start_visit": "بدء الزيارة",
+      "open_visit": "فتح الزيارة"
     },
     "from": "من",
     "to": "إلى",
@@ -309,7 +343,14 @@
     "checked_in_patient": "تم تسجيل حضور {{name}}",
     "next_available": "أقرب موعد متاح",
     "next_available_none": "لا يوجد موعد متاح خلال الـ 60 يومًا القادمة",
-    "holiday_column": "عطلة: {{name}}"
+    "holiday_column": "عطلة: {{name}}",
+    "visit": "الزيارة",
+    "visit_line": "الزيارة {{number}} · {{status}}",
+    "rebooking": "إعادة حجز {{number}}",
+    "pick_provider": "اختر مقدم الخدمة",
+    "warnings": {
+      "walk_in_overlap": "زيارة الحضور المباشر تتداخل مع موعد آخر لك — أُضيفت إلى التقويم مع ذلك"
+    }
   },
   "users": {
     "title": "إدارة المستخدمين",
@@ -330,7 +371,15 @@
     "edit_roles_title": "تعديل أدوار {{name}}",
     "roles_required": "يجب اختيار دور واحد على الأقل",
     "roles_saved": "تم تحديث الأدوار",
-    "no_roles": "بدون أدوار"
+    "no_roles": "بدون أدوار",
+    "employee_number": "الرقم الوظيفي",
+    "default_room": "الغرفة الافتراضية",
+    "no_room": "بدون غرفة افتراضية",
+    "photo": "الصورة",
+    "edit_details": "تعديل البيانات",
+    "details_title": "البيانات — {{name}}",
+    "details_saved": "تم حفظ البيانات",
+    "photo_failed": "تم حفظ البيانات، لكن لم تُحفظ الصورة: {{reason}}"
   },
   "roles": {
     "title": "الأدوار والصلاحيات",
@@ -413,7 +462,9 @@
     "list_hint": "اختر من القائمة أو اكتب بنفسك",
     "gender_unspecified": "غير محدد",
     "register_and_book": "تسجيل وحجز موعد",
-    "book_for_patient": "حجز موعد لهذا المريض"
+    "book_for_patient": "حجز موعد لهذا المريض",
+    "nationality": "الجنسية",
+    "photo": "الصورة"
   },
   "nav": {
     "main": "الرئيسية",
@@ -421,7 +472,9 @@
     "visits": "الزيارات",
     "treatment_plans": "خطط العلاج",
     "clinical_catalog": "الفهرس السريري",
-    "follow_ups": "المتابعات"
+    "follow_ups": "المتابعات",
+    "insurance_companies": "شركات التأمين",
+    "clinical_export": "تصدير البيانات السريرية"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -452,7 +505,9 @@
     "audit_logs": "سجل التدقيق",
     "clinical_catalog": "الفهرس السريري",
     "perio_chart": "مخطط دواعم السن",
-    "follow_ups": "المتابعات"
+    "follow_ups": "المتابعات",
+    "insurance_companies": "شركات التأمين",
+    "microbiology": "الأحياء الدقيقة"
   },
   "actions": {
     "read": "قراءة",
@@ -465,7 +520,8 @@
     "send": "إرسال",
     "record_findings": "تسجيل النتائج",
     "reopen": "إعادة الفتح",
-    "record_intake": "تسجيل القياسات الأولية"
+    "record_intake": "تسجيل القياسات الأولية",
+    "analyze": "التحليل"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -501,7 +557,10 @@
       "user": "المستخدم",
       "role": "الدور",
       "patient": "المريض",
-      "visit_intake": "القياسات الأولية للزيارة"
+      "visit_intake": "القياسات الأولية للزيارة",
+      "insurance_company": "شركة التأمين",
+      "patient_coverage": "تغطية المريض",
+      "finding_suggestion_dismissal": "اقتراح مخطط تم تجاهله"
     },
     "description": "الوصف",
     "entity_history": "السجل",
@@ -709,7 +768,10 @@
       "completed": "مكتملة",
       "cancelled": "ملغاة"
     },
-    "chip_today": "اليوم"
+    "chip_today": "اليوم",
+    "patient_filter": "المريض: {{name}}",
+    "remove_patient_filter": "إزالة تصفية المريض: {{name}}",
+    "this_patient": "هذا المريض"
   },
   "encounter": {
     "title": "زيارة {{number}}",
@@ -861,7 +923,22 @@
       "dialog_edit": "تعديل: {{kind}}",
       "no_findings": "لم تُسجَّل موجودات في هذه الزيارة بعد",
       "remove_confirm": "هل تريد حذف هذه الموجودة من الزيارة؟",
-      "saving_failed": "تعذّر حفظ التغيير"
+      "saving_failed": "تعذّر حفظ التغيير",
+      "side": {
+        "label": "الجانب",
+        "left": "أيسر",
+        "right": "أيمن",
+        "bilateral": "الجانبان",
+        "unspecified": "غير محدد",
+        "teeth_hint": "يُسجَّل الجانب فقط لموجودة لا تحدد أسناناً."
+      },
+      "side_named": {
+        "left": "الجانب الأيسر",
+        "right": "الجانب الأيمن",
+        "bilateral": "الجانبان",
+        "unspecified": "الجانب غير محدد"
+      },
+      "with_side": "{{name}} ({{side}})"
     },
     "steps": {
       "label": "خطوات الزيارة",
@@ -878,11 +955,12 @@
     "summary": {
       "title": "ملخص الزيارة",
       "go_to": "اذهب إلى الخطوة",
-      "not_recorded": "غير مسجل",
       "conditions_added": "الحالات المضافة",
       "visit_total": "إجمالي الزيارة",
       "plans": "خطط العلاج",
       "documents": "المستندات",
+      "perio_exams": "فحوصات دواعم السن",
+      "none": "لا يوجد",
       "follow_up": "المتابعة",
       "follow_up_none": "لا تلزم متابعة",
       "warning": {
@@ -936,8 +1014,17 @@
       "calculus": "جير الأسنان",
       "discoloration": "تلوّن السن",
       "resorption": "امتصاص",
-      "retained_root": "جذر متبقٍ"
+      "retained_root": "جذر متبقٍ",
+      "crown_margin_leakage": "تسرّب عند حافة التاج",
+      "filling_defect": "عيب في الحشوة",
+      "open_contact": "تماس مفتوح",
+      "peri_implant_mucositis": "التهاب الغشاء المخاطي حول الزرعة",
+      "peri_implantitis": "التهاب ما حول الزرعة"
     },
+    "warn_work_on_missing": "تنبيه: هذا السن مسجّل كمفقود.",
+    "warn_leakage_without_crown": "تنبيه: لا يوجد تاج مسجّل على هذا السن.",
+    "warn_implant_mobility": "تنبيه: سُجّلت حركة بدرجة 3 على زرعة.",
+    "warn_denture_over_present": "تنبيه: الطقم يغطي أسناناً مسجّلة كموجودة.",
     "condition_severity": {
       "mild": "خفيفة",
       "moderate": "متوسطة",
@@ -1035,7 +1122,16 @@
       "chart_type": "نوع المخطط",
       "notes": "ملاحظات",
       "submit": "حفظ",
-      "saved": "تم تحديث المخطط"
+      "saved": "تم تحديث المخطط",
+      "display": "العرض",
+      "display_hint": "طريقة ظهور المخطط لك فقط — لا يتغيّر شيء في المخطط.",
+      "layers": {
+        "ortho": "علامات التقويم",
+        "pulp": "اللب السليم (النمط المتقدم)",
+        "bone": "خط العظم واللثة (النمط المتقدم)"
+      },
+      "hide_wisdom": "إخفاء أضراس العقل",
+      "hide_wisdom_hint": "يبقى ضرس العقل ظاهرًا إذا كان عليه أي سجل أو كان محددًا."
     },
     "procedure_fields": {
       "material": "المادة",
@@ -1058,7 +1154,18 @@
       "bridge_abutment": "دعامة جسر",
       "bridge_pontic": "سن جسر معلّق",
       "scaling": "إزالة الجير",
-      "other": "أخرى"
+      "other": "أخرى",
+      "crown_preparation": "تحضير لتاج",
+      "endo_dressing": "ضماد دوائي لقناة الجذر",
+      "root_filling_incomplete": "حشو جذر غير مكتمل",
+      "apicoectomy": "قطع ذروة الجذر",
+      "removable_partial_denture": "طقم جزئي متحرك",
+      "removable_full_denture": "طقم كامل متحرك",
+      "healing_abutment": "دعامة التئام",
+      "locator_attachment": "وصلة لوكيتر",
+      "bar_attachment": "وصلة قضيب",
+      "locator_overdenture": "طقم فوق الزرعات مثبّت بلوكيتر",
+      "bar_overdenture": "طقم فوق الزرعات مثبّت بقضيب"
     },
     "summary": {
       "title": "ملخص المخطط",
@@ -1083,7 +1190,17 @@
       "lr": "السفلي الأيمن",
       "anterior": "الأمامية",
       "posterior": "الخلفية",
-      "clear": "مسح"
+      "clear": "مسح",
+      "implants": "الزرعات",
+      "missing": "المفقودة",
+      "primary": "اللبنية",
+      "permanent": "الدائمة",
+      "upper_front": "الأمامية العلوية الست",
+      "lower_front": "الأمامية السفلية الست",
+      "upper_molars": "الأرحاء العلوية",
+      "lower_molars": "الأرحاء السفلية",
+      "status_label": "حسب الحالة",
+      "groups_label": "المجموعات"
     },
     "selection": {
       "title": "الأسنان المحددة",
@@ -1179,13 +1296,315 @@
         "mixed": "مختلطة"
       }
     },
-    "detail": {},
-    "material": {},
-    "kind": {},
-    "missingDetail": {},
-    "ortho": {},
-    "presets": {},
-    "summaryText": {}
+    "detail": {
+      "none": "غير محدد",
+      "label": {
+        "pulpitis": "حالة اللب",
+        "periapical_lesion": "الحالة الذروية",
+        "abscess": "نوع الخراج",
+        "resorption": "نوع الامتصاص",
+        "discoloration": "السبب",
+        "root_caries": "النشاط",
+        "filling_defect": "نوع العيب"
+      },
+      "values": {
+        "reversible": "عكوس",
+        "irreversible": "غير عكوس",
+        "symptomatic_apical_periodontitis": "التهاب النسج حول الذروية العرضي",
+        "asymptomatic_apical_periodontitis": "التهاب النسج حول الذروية اللاعرضي",
+        "condensing_osteitis": "التهاب العظم المكثِّف",
+        "acute_apical": "ذروي حاد",
+        "chronic_apical": "ذروي مزمن",
+        "internal": "داخلي",
+        "external_cervical": "عنقي خارجي",
+        "tetracycline": "التتراسيكلين",
+        "fluorosis": "التفلّور",
+        "non_vital": "سن غير حي",
+        "extrinsic": "خارجي المنشأ",
+        "other_cause": "سبب آخر",
+        "active": "نشط",
+        "arrested": "متوقف",
+        "active_cavitated": "نشط متجوّف",
+        "marginal": "عند الحافة",
+        "fracture": "كسر",
+        "wear": "اهتراء"
+      },
+      "named": {
+        "pulpitis": {
+          "reversible": "التهاب اللب العكوس",
+          "irreversible": "التهاب اللب غير العكوس"
+        },
+        "periapical_lesion": {
+          "symptomatic_apical_periodontitis": "التهاب النسج حول الذروية العرضي",
+          "asymptomatic_apical_periodontitis": "التهاب النسج حول الذروية اللاعرضي",
+          "condensing_osteitis": "التهاب العظم المكثِّف"
+        },
+        "abscess": {
+          "acute_apical": "خراج ذروي حاد",
+          "chronic_apical": "خراج ذروي مزمن"
+        },
+        "resorption": {
+          "internal": "امتصاص داخلي",
+          "external_cervical": "امتصاص عنقي خارجي"
+        },
+        "discoloration": {
+          "tetracycline": "تلوّن بالتتراسيكلين",
+          "fluorosis": "تلوّن بالتفلّور",
+          "non_vital": "تلوّن سن غير حي",
+          "extrinsic": "تلوّن خارجي المنشأ",
+          "other_cause": "تلوّن السن (سبب آخر)"
+        },
+        "root_caries": {
+          "active": "تسوس جذر نشط",
+          "arrested": "تسوس جذر متوقف",
+          "active_cavitated": "تسوس جذر نشط متجوّف"
+        },
+        "filling_defect": {
+          "marginal": "عيب في حافة الحشوة",
+          "fracture": "حشوة مكسورة",
+          "wear": "حشوة مهترئة"
+        }
+      },
+      "lesion_type": "نوع الآفة",
+      "lesion": {
+        "granuloma": "ورم حبيبي",
+        "cyst": "كيس",
+        "abscess": "خراج"
+      },
+      "lesion_in_name": {
+        "granuloma": "ورم حبيبي",
+        "cyst": "كيس",
+        "abscess": "خراج"
+      },
+      "with_lesion": "{{name}} ({{lesion}})",
+      "caries_named": {
+        "secondary": "تسوس ثانوي",
+        "under_crown": "تسوس تحت التاج",
+        "secondary_under_crown": "تسوس ثانوي تحت التاج"
+      },
+      "surfaces_title": "رمز ICDAS والعمق الشعاعي لكل سطح",
+      "whole_tooth_hint": "اختر الأسطح من الرسم لتسجيل ICDAS والعمق لكل سطح.",
+      "surface_name": "{{name}} ({{surface}})",
+      "icdas_for": "ICDAS — {{surface}}",
+      "depth_for": "العمق الشعاعي — {{surface}}",
+      "icdas_not_recorded": "ICDAS غير مسجل",
+      "depth_not_recorded": "العمق غير مسجل",
+      "icdas_codes": {
+        "0": "0 — سليم",
+        "1": "1 — أول تغيّر مرئي في المينا",
+        "2": "2 — تغيّر واضح في المينا",
+        "3": "3 — تكسّر موضعي في المينا",
+        "4": "4 — ظل داكن من العاج",
+        "5": "5 — تجويف واضح يكشف العاج",
+        "6": "6 — تجويف واسع يكشف العاج"
+      },
+      "depths": {
+        "E1": "E1 — النصف الخارجي من المينا",
+        "E2": "E2 — النصف الداخلي من المينا",
+        "D1": "D1 — الثلث الخارجي من العاج",
+        "D2": "D2 — الثلث الأوسط من العاج",
+        "D3": "D3 — الثلث الداخلي من العاج"
+      },
+      "icdas_value": "ICDAS {{code}}",
+      "surface_values": "{{surface}} {{values}}",
+      "secondary": "ثانوي (عند حافة ترميم)",
+      "under_crown": "تحت تاج",
+      "legend": {
+        "caries_depth": "عمق التسوس (الأغمق أعمق)",
+        "secondary_caries": "تسوس ثانوي",
+        "under_crown": "تسوس تحت التاج",
+        "lesion_granuloma": "ورم حبيبي",
+        "lesion_cyst": "كيس",
+        "lesion_abscess": "خراج ذروي",
+        "leakage": "تسرّب عند حافة التاج",
+        "filling_defect": "عيب في الحشوة",
+        "open_contact": "تماس مفتوح",
+        "fresh_socket": "سنخ خلع حديث",
+        "closed_gap": "فراغ مغلق",
+        "mobility": "الحركة (1–3)",
+        "gum_tint": "التهاب الغشاء المخاطي حول الزرعة",
+        "bone_loss": "فقدان العظم حول الزرعة"
+      },
+      "surfaces_hint": {
+        "open_contact": "اختر الجهة الإنسية (M) أو الوحشية (D).",
+        "filling_defect": "اختر الأسطح التي يقع عليها العيب."
+      }
+    },
+    "material": {
+      "amalgam": "أملغم",
+      "composite": "كومبوزيت",
+      "glass_ionomer": "زجاج أيونومري",
+      "temporary": "مؤقت",
+      "lithium_disilicate": "ثنائي سيليكات الليثيوم",
+      "gold": "ذهب",
+      "zirconia": "زركونيا",
+      "metal": "معدن",
+      "metal_ceramic": "معدن-سيراميك",
+      "telescopic": "تلسكوبي",
+      "fibre": "ألياف",
+      "acrylic": "أكريليك",
+      "metal_framework": "هيكل معدني",
+      "none": "غير مسجّلة",
+      "legacy": "المادة كما سُجّلت: {{text}}"
+    },
+    "kind": {
+      "covered_teeth": "الأسنان المغطاة",
+      "covered_pick": "اختر من المخطط",
+      "covered_hint": "كل سن يمتد عليه الطقم أو القضيب في فك واحد. يُسجَّل العمل مرة واحدة على أدنى هذه الأسنان رقماً.",
+      "covers": "يغطي {{teeth}}",
+      "parapulpal_pin": "وتد جانب لبي",
+      "in_progress": "علاج عصب قيد التنفيذ",
+      "legend": {
+        "prep": "محضّر لتاج",
+        "endo_partial": "علاج عصب قيد التنفيذ / غير مكتمل",
+        "apicoectomy": "قطع ذروة الجذر",
+        "abutment": "دعامة التئام",
+        "locator": "وصلة لوكيتر",
+        "bar": "قضيب",
+        "denture": "طقم متحرك"
+      }
+    },
+    "missingDetail": {
+      "label": "السن المفقود",
+      "none": "غير مسجّل",
+      "fresh_socket": "سنخ خلع حديث",
+      "closed_gap": "فراغ مغلق",
+      "with_status": "{{status}} — {{detail}}"
+    },
+    "ortho": {
+      "title": "علامات التقويم",
+      "markers": "علامات التقويم",
+      "open": "تقويم الأسنان",
+      "none": "لا يوجد",
+      "no_value": "لا يوجد",
+      "appliance": "جهاز التقويم",
+      "drift": "الانجراف",
+      "vertical": "البثق / الغرز",
+      "rotated": "دوران",
+      "appliances": {
+        "bracket": "حاصرة (براكيت)",
+        "band": "طوق تقويمي"
+      },
+      "drifts": {
+        "mesial": "انجراف أنسي",
+        "distal": "انجراف وحشي"
+      },
+      "verticals": {
+        "extrusion": "بثق",
+        "intrusion": "غرز"
+      },
+      "save": "حفظ العلامات",
+      "saved": "حُفظت علامات التقويم",
+      "legend": {
+        "ortho_bracket": "حاصرة",
+        "ortho_band": "طوق تقويمي",
+        "ortho_drift": "انجراف",
+        "ortho_vertical": "بثق / غرز",
+        "ortho_rotated": "دوران"
+      }
+    },
+    "presets": {
+      "title": "إعدادات جاهزة",
+      "chart_group": "المخطط",
+      "span_group": "امتدادات تعويضية (مخططة)",
+      "primary": "إطباق لبني",
+      "mixed": "إطباق مختلط",
+      "edentulous_upper": "فك علوي أدرد",
+      "edentulous_lower": "فك سفلي أدرد",
+      "bridge": "جسر {{span}}",
+      "full_arch_upper": "تعويض كامل للقوس العلوي",
+      "full_arch_lower": "تعويض كامل للقوس السفلي",
+      "explain": {
+        "primary": "يصبح المخطط مخطط طفل وتُضاف إليه الأسنان اللبنية الناقصة.",
+        "mixed": "يضم المخطط الأسنان اللبنية والدائمة معًا (مخطط طفل)؛ وتُضاف الأسنان الناقصة.",
+        "edentulous_upper": "تُسجَّل كل الأسنان العلوية غير المزروعة مفقودةً في تغيير واحد.",
+        "edentulous_lower": "تُسجَّل كل الأسنان السفلية غير المزروعة مفقودةً في تغيير واحد.",
+        "span": "تُضاف بنود مخططة إلى خطة مسودة: دعامة على كل سن موجود وسن وسيط فوق كل فراغ."
+      },
+      "affected": "الأسنان التي تتغير",
+      "review": "راجع هذه أولًا",
+      "nothing_deleted": "تبقى الأسنان الموجودة في المخطط — لا يُحذف شيء.",
+      "abutments": "الدعامات",
+      "pontics": "الأسنان الوسيطة",
+      "plan": "خطة مسودة",
+      "plan_title_default": "خطة تعويضات",
+      "phase_name": "التعويضات",
+      "abutment_service": "خدمة الدعامة",
+      "pontic_service": "خدمة السن الوسيط",
+      "apply": "تطبيق",
+      "done": {
+        "chart": "تم تحديث المخطط",
+        "teeth": "تم تحديث الأسنان",
+        "plan": "تمت إضافة البنود المخططة"
+      }
+    },
+    "summaryText": {
+      "title": "الملخص المكتوب",
+      "grouping": "التجميع حسب",
+      "groupings": {
+        "jaw": "الفك",
+        "quadrant": "الربع",
+        "sextant": "السدس"
+      },
+      "groups": {
+        "upper": "الفك العلوي",
+        "lower": "الفك السفلي",
+        "ur": "العلوي الأيمن",
+        "ul": "العلوي الأيسر",
+        "ll": "السفلي الأيسر",
+        "lr": "السفلي الأيمن",
+        "s1": "الخلفية العلوية اليمنى",
+        "s2": "الأمامية العلوية",
+        "s3": "الخلفية العلوية اليسرى",
+        "s4": "الخلفية السفلية اليسرى",
+        "s5": "الأمامية السفلية",
+        "s6": "الخلفية السفلية اليمنى"
+      },
+      "item": "{{name}}: {{teeth}}",
+      "tooth_separator": "، ",
+      "item_separator": "؛ ",
+      "nothing": "لا شيء مسجّل"
+    },
+    "mobility": {
+      "value": "الحركة {{value}}",
+      "none": "الحركة: غير مسجّلة",
+      "set": "تسجيل الحركة",
+      "hint": "الدرجة من 0 إلى 3 على المخطط؛ اختر الدرجة نفسها مرة أخرى لمسحها.",
+      "from_chart": "سُجّلت على المخطط في {{date}}",
+      "from_chart_by": "سُجّلت على المخطط في {{date}} بواسطة {{name}}",
+      "from_perio": "من فحص دواعم السن بتاريخ {{date}}",
+      "saved": "حُفظت درجة الحركة"
+    },
+    "arch": {
+      "title": "الفكّان",
+      "upper": "العلوي",
+      "both": "كلاهما",
+      "lower": "السفلي"
+    },
+    "zoom": {
+      "reset": "إعادة التكبير ({{percent}}٪)"
+    },
+    "quick": {
+      "label": "إجراءات السن {{label}}",
+      "details": "عرض التفاصيل",
+      "more": "كل الإجراءات",
+      "add_to_selection": "إضافة إلى التحديد",
+      "remove_from_selection": "إزالة من التحديد"
+    },
+    "anatomy": {
+      "pulp": "لب سليم",
+      "bone": "مستوى العظم",
+      "gum": "خط اللثة"
+    },
+    "plannedChanges": {
+      "title": "التغييرات المخططة",
+      "hint": "كل سن عليه عمل مخطط مفتوح: حالته الآن، وبعد إتمام الخطط المفتوحة.",
+      "tooth": "السن",
+      "now": "الآن",
+      "after": "بعد الخطط",
+      "plans": "الخطط",
+      "list_separator": "، "
+    }
   },
   "timeline": {
     "encounter": "زيارة {{number}}",
@@ -1340,8 +1759,12 @@
     "file_picker": {
       "choose": "اختر الملفات",
       "drop_here": "أو أفلت الملفات هنا",
+      "selected_zero": "لم يتم اختيار أي ملف",
       "selected_one": "تم اختيار ملف واحد",
-      "selected_other": "تم اختيار {{count}} ملفات"
+      "selected_two": "تم اختيار ملفين",
+      "selected_few": "تم اختيار {{count}} ملفات",
+      "selected_many": "تم اختيار {{count}} ملفًا",
+      "selected_other": "تم اختيار {{count}} ملف"
     }
   },
   "documents": {
@@ -1366,7 +1789,8 @@
       "consent_form": "نموذج موافقة",
       "photo": "صورة",
       "scan": "مسح ضوئي",
-      "other": "أخرى"
+      "other": "أخرى",
+      "report": "تقرير"
     },
     "columns": {
       "category": "الفئة",
@@ -1501,6 +1925,13 @@
       "bop": "النزف عند الجسّ",
       "sites4": "مواضع ≥ 4 مم"
     },
+    "visit": {
+      "title": "فحوصات دواعم السن",
+      "linked": "في هذه الزيارة",
+      "last": "آخر فحص مكتمل",
+      "none_linked": "لا يوجد فحص لدواعم السن في هذه الزيارة.",
+      "none_completed": "لا يوجد فحص مكتمل بعد."
+    },
     "exam": {
       "title": "فحص دواعم السن · {{date}}",
       "new": "فحص دواعم جديد",
@@ -1549,8 +1980,18 @@
       "retry": "إعادة المحاولة",
       "overwritten": "تغيّر السن {{tooth}} من مكان آخر، وقد حلّت القيم التي أدخلتها محلّها.",
       "announce": "{{value}}، التالي: السن {{tooth}}، {{site}}",
-      "help": "اكتب العمق لتعبئة الموضع والانتقال إلى التالي. اضغط + ثم 0–5 لإدخال 10–15 مم، وG للتبديل بين العمق والحافة، و- ثم رقمًا لحافة سالبة، وB للنزف، وS للتقيّح، وX لتخطّي السن، ومفاتيح الأسهم للتنقّل. مفاتيح الحروف تعمل بحسب موضعها على أي تخطيط للوحة المفاتيح.",
-      "cell_tooth": "السن {{tooth}}، {{row}}: {{value}}"
+      "help": "اكتب العمق لتعبئة الموضع والانتقال إلى التالي. اضغط + ثم 0–5 لإدخال 10–15 مم، وG للتبديل بين العمق والحافة، و- ثم رقمًا لحافة سالبة، وB للنزف، وS للتقيّح، وX لتخطّي السن، ومفاتيح الأسهم للتنقّل. مفاتيح الحروف تعمل بحسب موضعها على أي تخطيط للوحة المفاتيح. اضغط على عنوان الصف لتعبئته، أو مع Shift لمسحه، أو اسحب عبر الصف للتلوين.",
+      "cell_tooth": "السن {{tooth}}، {{row}}: {{value}}",
+      "row_header_label": "{{row}} — Space للتعبئة، Shift+Space للمسح",
+      "row_filled": "تم تعبئة {{row}}",
+      "row_cleared": "تم مسح {{row}}",
+      "highlights": {
+        "label": "تمييز",
+        "plaque": "اللويحة",
+        "bleeding": "النزيف",
+        "five": "5 مم",
+        "six": "6 مم أو أكثر"
+      }
     },
     "side": {
       "buccal": "دهليزي",
@@ -1572,7 +2013,15 @@
       "gm": "الحافة (مم)",
       "marks": "نزف / صديد",
       "mobility": "حركة السن",
-      "furcation": "إصابة التشعّب"
+      "furcation": "إصابة التشعّب",
+      "plaque": "اللويحة",
+      "pi": "دليل اللويحة",
+      "gi": "دليل اللثة",
+      "mpi": "دليل اللويحة المعدَّل",
+      "mbi": "دليل النزف المعدَّل",
+      "note": "ملاحظة",
+      "implant_status": "حالة الزرعة",
+      "recession": "الانحسار ({{side}})"
     },
     "summary": {
       "bop": "النزف عند الجسّ",
@@ -1583,6 +2032,12 @@
       "mobile": "أسنان متحركة",
       "furcation": "أسنان مصابة بالتشعّب",
       "measured": "الأسنان المفحوصة",
+      "plaque_pct": "اللويحة (أوليري)",
+      "mean_pi": "متوسط دليل اللويحة",
+      "mean_gi": "متوسط دليل اللثة",
+      "mean_mpi": "متوسط mPI",
+      "mean_mbi": "متوسط mBI",
+      "recession_sites": "مواضع الانحسار",
       "none": "—"
     },
     "legend": {
@@ -1593,7 +2048,9 @@
       "bop": "نزف",
       "sup": "تقيّح",
       "furcation": "تشعّب (الدرجة)",
-      "mobility": "حركة"
+      "mobility": "حركة",
+      "implant": "زرعة",
+      "compare_pocket": "جيب فحص المقارنة"
     },
     "compare": {
       "title": "مقارنة فحوصات دواعم السن",
@@ -1604,7 +2061,13 @@
       "delta": "التغيّر",
       "need_two": "أنهِ فحصين على الأقل لإجراء المقارنة.",
       "no_sites": "لا يوجد موضع مقيس في الفحصين معًا.",
-      "flagged": "تُظلَّل التغيّرات التي تبلغ 2 مم أو أكثر."
+      "flagged": "تُظلَّل التغيّرات التي تبلغ 2 مم أو أكثر.",
+      "closed_pockets": "الجيوب المغلقة",
+      "closed_pockets_empty": "لا توجد جيوب مغلقة.",
+      "needs_treatment": "مواضع تحتاج علاجًا",
+      "needs_treatment_empty": "لا توجد مواضع تحتاج علاجًا.",
+      "bop": "نزيف",
+      "overlay": "تراكب العمق"
     },
     "entrance": {
       "b": "ده",
@@ -1612,41 +2075,817 @@
       "m": "أ",
       "d": "و"
     },
-    "indices": {},
-    "recession": {},
-    "order": {},
-    "copy": {},
-    "dictation": {},
-    "assessment": {},
-    "recall": {},
-    "history": {},
-    "micro": {},
-    "research": {}
+    "indices": {
+      "button": "المؤشرات",
+      "plaque": "اللويحة (أوليري)",
+      "pi_gi": "دليل اللويحة / اللثة",
+      "implant_indices": "مؤشرات الزرعة (mPI / mBI)",
+      "recession": "الانحسار (نوع القاهرة)"
+    },
+    "recession": {
+      "title": "الانحسار",
+      "phenotype": "النمط اللثوي",
+      "ktw": "عرض النسيج المتقرّن (مم)",
+      "miller": "درجة ميلر",
+      "cej_visible": "الملتقى المينائي الملاطي ظاهر",
+      "step": "درجة عنقية",
+      "cairo": "نوع القاهرة"
+    },
+    "note": {
+      "title": "ملاحظة السن"
+    },
+    "exam_type": {
+      "label": "نوع الفحص",
+      "initial": "أولي",
+      "re_evaluation": "إعادة تقييم",
+      "maintenance": "صيانة",
+      "custom": "مخصّص",
+      "custom_label": "اسم النوع المخصّص"
+    },
+    "implant_status": {
+      "healthy": "سليمة",
+      "mucositis": "التهاب الغشاء المخاطي",
+      "peri_implantitis": "التهاب ما حول الزرعة",
+      "treated": "معالَجة"
+    },
+    "phenotype": {
+      "thin": "رقيق",
+      "medium": "متوسط",
+      "thick": "سميك"
+    },
+    "order": {
+      "button": "ترتيب السبر",
+      "title": "ترتيب السبر",
+      "kind": "الترتيب",
+      "standard": "المعتاد",
+      "bern": "ترتيب جامعة برن",
+      "right_to_left": "من اليمين إلى اليسار",
+      "custom": "مخصص",
+      "custom_hint": "حدّد كل واحد من الثماني شرائح مرة واحدة، مع اتجاه السبر لكل منها.",
+      "custom_duplicate": "لا يمكن استخدام الشريحة نفسها أكثر من مرة.",
+      "segment_at": "الشريحة {{position}}",
+      "direction": "الاتجاه",
+      "md": "من الأنسي إلى البعيد",
+      "dm": "من البعيد إلى الأنسي",
+      "segment": {
+        "ur_b": "يمين علوي، دهليزي",
+        "ul_b": "يسار علوي، دهليزي",
+        "ul_o": "يسار علوي، حنكي",
+        "ur_o": "يمين علوي، حنكي",
+        "ll_o": "يسار سفلي، لساني",
+        "lr_o": "يمين سفلي، لساني",
+        "lr_b": "يمين سفلي، دهليزي",
+        "ll_b": "يسار سفلي، دهليزي"
+      },
+      "entry_mode": {
+        "label": "طريقة الإدخال",
+        "passes": "كل الأعماق ثم الحواف",
+        "pairs": "الحافة ثم العمق لكل موضع"
+      }
+    },
+    "copy": {
+      "button": "نسخ من الفحص الأخير",
+      "title": "نسخ من فحص سابق",
+      "source": "فحص المصدر",
+      "source_latest": "آخر فحص مكتمل",
+      "layers": "الطبقات المطلوب نسخها",
+      "layer": {
+        "skipped": "الأسنان المتخطاة والزرعات",
+        "mobility": "الحركة",
+        "furcation": "التشعب",
+        "pd": "أعماق السبر",
+        "gm": "الحواف اللثوية",
+        "bleeding": "النزيف",
+        "plaque": "اللويحة"
+      },
+      "none_selected": "اختر طبقة واحدة على الأقل",
+      "apply": "نسخ",
+      "undo": "تراجع عن النسخ",
+      "applied": "تم النسخ من الفحص الأخير",
+      "undone": "تم التراجع عن النسخ",
+      "disabled_not_empty": "تحتوي هذه الطبقة على قيم في هذا الفحص بالفعل"
+    },
+    "dictation": {
+      "button": "الإدخال الصوتي",
+      "listening": "يستمع…",
+      "unsupported": "متصفحك لا يدعم الإدخال الصوتي.",
+      "disabled_by_org": "لم يتم تفعيل الإدخال الصوتي لهذه المؤسسة.",
+      "notice_on_device": "يعمل التعرف على الكلام على هذا الجهاز.",
+      "notice_vendor": "قد يرسل بعض المتصفحات الصوت إلى الشركة المصنّعة للتعرف على الكلام.",
+      "arabic_limited": "يتم التعرف على الأوامر الإنجليزية حتى مع واجهة عربية؛ التعرف على الكلام العربي غير متوفر على هذا الجهاز.",
+      "help": "قل رقمًا، أو \"ناقص\" لحافة سالبة، أو \"نزيف\"، \"صديد\"، \"لويحة\"، \"تخطي\"، \"السن التالي\"، \"سن NN [الموضع]\"، \"تراجع\" أو \"توقف\".",
+      "not_understood": "لم يتم فهم: \"{{text}}\"",
+      "out_of_range": "هذه القيمة خارج النطاق المسموح"
+    },
+    "assessment": {
+      "title": "التقييم اللثوي",
+      "risk_factors": "عوامل الخطر",
+      "smoking": "التدخين",
+      "smoking_none": "لا يوجد",
+      "smoking_under_10": "أقل من 10 سجائر يوميًا",
+      "smoking_ten_or_more": "10 سجائر أو أكثر يوميًا",
+      "diabetes": "السكري",
+      "diabetes_none": "لا يوجد",
+      "diabetes_hba1c_under_7": "HbA1c أقل من 7.0%",
+      "diabetes_hba1c_7_or_more": "HbA1c 7.0% أو أكثر",
+      "hba1c": "HbA1c (%)",
+      "hba1c_date": "تاريخ قياس HbA1c",
+      "teeth_lost_perio": "الأسنان المفقودة بسبب التهاب دواعم السن",
+      "bone_loss_pct": "فقدان العظم الشعاعي (%)",
+      "suggested": "المقترح",
+      "confirmed": "المؤكد",
+      "diagnosis": "التشخيص",
+      "stage": "المرحلة",
+      "extent": "المدى",
+      "grade": "الدرجة",
+      "diagnosis_health": "لثة سليمة",
+      "diagnosis_gingivitis": "التهاب اللثة",
+      "diagnosis_periodontitis": "التهاب دواعم السن",
+      "stage_stage_1": "المرحلة الأولى",
+      "stage_stage_2": "المرحلة الثانية",
+      "stage_stage_3": "المرحلة الثالثة",
+      "stage_stage_4": "المرحلة الرابعة",
+      "extent_localized": "محدود",
+      "extent_generalized": "عام",
+      "extent_molar_incisor": "نمط الأضراس والقواطع",
+      "grade_grade_a": "الدرجة A",
+      "grade_grade_b": "الدرجة B",
+      "grade_grade_c": "الدرجة C",
+      "why": "سبب هذا الاقتراح",
+      "missing_measured_teeth": "تم قياس عدد قليل جدًا من الأسنان لإجراء تشخيص.",
+      "missing_grade_bone_loss_or_age": "أدخل فقدان العظم الشعاعي أو عمر المريض لتحديد الدرجة.",
+      "override_reason": "سبب تجاوز القيمة المقترحة",
+      "override_reason_placeholder": "لماذا تختلف القيمة المؤكدة عن المقترحة؟",
+      "confirm": "تأكيد التقييم",
+      "confirmed_on": "تم التأكيد في {{date}}",
+      "add_to_findings": "إضافة إلى النتائج السريرية",
+      "add_to_findings_pick_visit": "اختر الزيارة لإضافة هذه النتيجة إليها",
+      "add_to_findings_done": "تمت الإضافة إلى نتائج الزيارة.",
+      "add_to_findings_none": "لا توجد زيارة مفتوحة لإضافة هذه النتيجة إليها.",
+      "stability_report": "تقرير الاستقرار",
+      "not_confirmed": "لم يتم تأكيد هذا التقييم بعد.",
+      "incomplete": "لا توجد قياسات كافية في هذا الفحص لتقييم كامل."
+    },
+    "recall": {
+      "title": "المتابعة",
+      "suggested": "المتابعة المقترحة",
+      "choose": "اختر فترة المتابعة",
+      "months_3": "3 أشهر",
+      "months_4": "4 أشهر",
+      "months_6": "6 أشهر",
+      "months_9": "9 أشهر",
+      "months_12": "12 شهرًا",
+      "next_date": "تاريخ المتابعة القادمة",
+      "none": "لم يتم تحديد تاريخ متابعة"
+    },
+    "history": {
+      "title": "تاريخ دواعم السن",
+      "empty": "لا توجد فحوصات مكتملة حتى الآن.",
+      "columns": "تاريخ الفحوصات",
+      "heatmap": "خريطة حرارية",
+      "heatmap_cell": "السن {{tooth}}، {{date}}: {{band}}",
+      "play": "تشغيل",
+      "pause": "إيقاف مؤقت",
+      "loop": "تكرار",
+      "row": {
+        "type": "النوع",
+        "bop": "النزيف عند السبر",
+        "sites4": "مواضع بعمق 4 مم",
+        "sites5": "مواضع بعمق 5 مم",
+        "sites6": "مواضع 6 مم أو أكثر",
+        "plaque": "اللويحة",
+        "mean_pd": "متوسط العمق (مم)",
+        "mean_cal": "متوسط مستوى الالتصاق (مم)",
+        "stage": "المرحلة",
+        "grade": "الدرجة",
+        "recall": "الاستدعاء"
+      },
+      "timeliness": {
+        "early": "مبكر",
+        "on_time": "في الوقت المحدد",
+        "late": "متأخر"
+      }
+    },
+    "micro": {
+      "title": "الميكروبيولوجيا",
+      "add": "إضافة عينة",
+      "empty": "لا توجد عينات ميكروبيولوجيا مسجلة",
+      "sample": "العينة",
+      "compare_with": "مقارنة مع",
+      "no_comparison": "بدون مقارنة",
+      "radar": "مخطط العنكبوت لرموز الميكروبيولوجيا",
+      "sample_date": "تاريخ العينة",
+      "sites": "المواضع المأخوذة",
+      "laboratory": "المعمل",
+      "notes": "ملاحظات",
+      "panel": {
+        "aa": "A. actinomycetemcomitans",
+        "pg": "P. gingivalis",
+        "tf": "T. forsythia",
+        "td": "T. denticola",
+        "pi": "P. intermedia",
+        "pm": "P. micra",
+        "fn": "F. nucleatum",
+        "cr": "C. rectus",
+        "en": "E. nodatum",
+        "ec": "E. corrodens",
+        "cs": "C. sputigena",
+        "total": "إجمالي العبء البكتيري"
+      }
+    },
+    "research": {
+      "title": "تحليلات البحث",
+      "surface_areas": "مساحات سطح اللثة",
+      "total": "إجمالي سطح الالتصاق",
+      "lost": "السطح المفقود",
+      "inflamed": "السطح الملتهب (نزيف)",
+      "download_glb": "تنزيل نموذج glTF",
+      "model_3d": "نموذج ثلاثي الأبعاد",
+      "webgl_unavailable": "العرض ثلاثي الأبعاد غير متاح في هذا المتصفح",
+      "calibration": "المعايرة",
+      "choose_exams": "اختر فحصين مكتملين لنفس المريض",
+      "warning_far_apart": "يفصل بين هذين الفحصين أكثر من 7 أيام",
+      "measure": {
+        "probing_depth": "عمق السبر",
+        "gingival_margin": "الحافة اللثوية",
+        "attachment_level": "مستوى الالتصاق"
+      },
+      "icc": "معامل الارتباط داخل الفئة",
+      "bias": "الانحياز",
+      "limits_of_agreement": "حدود التوافق 95%",
+      "largest_differences": "أكبر 10 فروق",
+      "bland_altman_plot": "مخطط بلاند-ألتمان",
+      "change": "التغيّر بين الفحصين",
+      "depth_vs_bleeding": "تغيّر العمق مقابل تغيّر النزيف",
+      "bleeding_association": "ارتباط النزيف (مربع كاي)"
+    },
+    "overview": {
+      "title": "عرض الاستدعاء السريع",
+      "tooth": "السن {{tooth}}: دهليزي {{b}}، لساني {{l}}، أنسي {{m}}، بعيد {{d}}",
+      "tooth_skipped": "السن {{tooth}}: متخطّى",
+      "band": {
+        "none": "سليم",
+        "shallow": "4 مم",
+        "moderate": "5 مم",
+        "deep": "6 مم أو أكثر"
+      }
+    },
+    "graph": {
+      "mirror": "عكس التخطيط",
+      "highlight": {
+        "plaque": "اللويحة",
+        "bleeding": "النزيف",
+        "five": "5 مم",
+        "six": "6 مم أو أكثر"
+      }
+    }
   },
-  "hub": {},
-  "today": {},
-  "toothHistory": {},
+  "hub": {
+    "tabs": {
+      "label": "أقسام ملف المريض",
+      "overview": "نظرة عامة",
+      "visits": "الزيارات",
+      "appointments": "المواعيد",
+      "chart": "المخطط",
+      "perio": "دواعم السن",
+      "plans": "الخطط",
+      "documents": "المستندات",
+      "timeline": "السجل الزمني"
+    },
+    "header": {
+      "born": "تاريخ الميلاد {{date}}",
+      "national_id": "الهوية {{value}}",
+      "no_show": "تكرار عدم الحضور",
+      "next_appointment": "الموعد القادم: {{date}} {{time}} · {{provider}}",
+      "perio": "دواعم السن {{date}} · النزف {{bop}}",
+      "stage_grade": "المرحلة {{stage}} · الدرجة {{grade}}",
+      "recall_due": "موعد المتابعة الدورية {{date}}",
+      "show_details": "عرض التفاصيل",
+      "hide_details": "إخفاء التفاصيل"
+    },
+    "actions": {
+      "label": "إجراءات المريض",
+      "more": "المزيد",
+      "open_visit": "فتح الزيارة",
+      "new_perio_exam": "فحص دواعم سن جديد"
+    },
+    "overview": {
+      "alerts": "التنبيهات السريرية",
+      "findings": "الموجودات المفتوحة",
+      "conditions": "الحالات حسب النوع",
+      "intake": "آخر قياسات حيوية",
+      "plans": "الخطط النشطة",
+      "perio": "دواعم السن",
+      "visits": "آخر الزيارات",
+      "appointments": "المواعيد القادمة",
+      "documents": "أحدث المستندات",
+      "details": "بيانات المريض",
+      "empty_alerts": "لا توجد تنبيهات سريرية",
+      "empty_findings": "لا توجد موجودات مفتوحة",
+      "empty_conditions": "لا توجد حالات نشطة على المخطط",
+      "empty_intake": "لم تُسجَّل قياسات حيوية",
+      "empty_plans": "لا توجد خطط نشطة",
+      "empty_perio": "لا يوجد فحص مكتمل لدواعم السن",
+      "empty_visits": "لا توجد زيارات بعد",
+      "empty_appointments": "لا توجد مواعيد قادمة",
+      "empty_documents": "لا توجد مستندات",
+      "teeth": "الأسنان {{teeth}}",
+      "teeth_count_zero": "لا أسنان",
+      "teeth_count_one": "سن واحدة",
+      "teeth_count_two": "سنّان",
+      "teeth_count_few": "{{count}} أسنان",
+      "teeth_count_many": "{{count}} سنًّا",
+      "teeth_count_other": "{{count}} سن",
+      "intake_note_only": "ملاحظة فقط",
+      "intake_recorded": "سُجِّلت في {{date}} بواسطة {{name}}",
+      "plan_progress_zero": "{{done}} من {{count}} بند",
+      "plan_progress_one": "{{done}} من بند واحد",
+      "plan_progress_two": "{{done}} من بندين",
+      "plan_progress_few": "{{done}} من {{count}} بنود",
+      "plan_progress_many": "{{done}} من {{count}} بندًا",
+      "plan_progress_other": "{{done}} من {{count}} بند",
+      "perio_last": "آخر فحص {{date}}",
+      "perio_since": "التغير منذ فحص {{date}}",
+      "perio_bop": "النزف",
+      "perio_sites4": "مواضع ≥ 4 مم",
+      "perio_mean_pd": "متوسط العمق",
+      "mm": "مم",
+      "trend": {
+        "improved": "تحسّن",
+        "stable": "دون تغيير",
+        "worse": "تراجع"
+      }
+    },
+    "visits": {
+      "all_statuses": "كل الحالات",
+      "all_providers": "كل مقدمي الخدمة",
+      "open_list": "فتح في قائمة الزيارات",
+      "complaint": "الشكوى",
+      "findings": "الموجودات",
+      "empty": "لا توجد زيارات لهذا المريض"
+    },
+    "appointments": {
+      "segment": "أي المواعيد",
+      "upcoming": "القادمة",
+      "past": "السابقة",
+      "number": "الرقم",
+      "date": "التاريخ والوقت",
+      "status": "الحالة",
+      "provider": "مقدم الخدمة",
+      "service": "الخدمة",
+      "room": "الغرفة",
+      "empty_upcoming": "لا توجد مواعيد قادمة",
+      "empty_past": "لا توجد مواعيد سابقة"
+    },
+    "timeline": {
+      "filter": "التصفية حسب النوع",
+      "all": "كل الأنواع",
+      "open": "فتح",
+      "load_more": "عرض المزيد",
+      "empty": "لا توجد أحداث في السجل",
+      "types": {
+        "appointment": "المواعيد",
+        "audit": "النشاط",
+        "encounter": "الزيارات",
+        "treatment_plan": "الخطط",
+        "perio_exam": "فحوصات دواعم السن",
+        "document": "المستندات"
+      }
+    }
+  },
+  "today": {
+    "title": "اليوم",
+    "calendar": "التقويم",
+    "groups": {
+      "not_arrived": "لم يصل بعد",
+      "waiting": "في الانتظار",
+      "in_chair": "على الكرسي",
+      "done": "انتهى",
+      "closed": "لم يحضر / ملغى"
+    },
+    "closed_toggle": "لم يحضر / ملغى ({{count}})",
+    "none": "لا يوجد",
+    "empty": "لا توجد مواعيد في هذا اليوم",
+    "waiting_for_zero": "ينتظر منذ أقل من دقيقة",
+    "waiting_for_one": "ينتظر منذ دقيقة",
+    "waiting_for_two": "ينتظر منذ دقيقتين",
+    "waiting_for_few": "ينتظر منذ {{count}} دقائق",
+    "waiting_for_many": "ينتظر منذ {{count}} دقيقة",
+    "waiting_for_other": "ينتظر منذ {{count}} دقيقة",
+    "in_chair_for_zero": "على الكرسي منذ أقل من دقيقة",
+    "in_chair_for_one": "على الكرسي منذ دقيقة",
+    "in_chair_for_two": "على الكرسي منذ دقيقتين",
+    "in_chair_for_few": "على الكرسي منذ {{count}} دقائق",
+    "in_chair_for_many": "على الكرسي منذ {{count}} دقيقة",
+    "in_chair_for_other": "على الكرسي منذ {{count}} دقيقة",
+    "closed": "مغلق — {{name}}",
+    "moved": "انتقل {{name}} إلى {{group}}",
+    "intake_recorded": "سُجّلت القياسات الأولية",
+    "no_show_done": "سُجّل {{name}} كغائب عن الموعد",
+    "alerts": {
+      "allergies": "الحساسية",
+      "chronic": "الأمراض المزمنة",
+      "medications": "الأدوية",
+      "no_show": "تكرار عدم الحضور"
+    },
+    "actions": {
+      "book_follow_up": "حجز موعد متابعة",
+      "open_patient": "فتح ملف المريض"
+    }
+  },
+  "toothHistory": {
+    "open": "السجل",
+    "open_for": "سجل السن {{label}}",
+    "grid_shortcut": "اضغط H لعرض سجل السن الواقعة تحت المؤشر.",
+    "title": "سجل السن {{label}}",
+    "with_primary": "يشمل السن اللبنية {{label}}",
+    "with_permanent": "يشمل السن الدائمة {{label}}",
+    "filter": "التصفية حسب النوع",
+    "all": "الكل",
+    "kinds": {
+      "status": "الحالة",
+      "conditions": "الحالات",
+      "procedures": "الإجراءات",
+      "findings": "الموجودات السريرية",
+      "plans": "الخطط",
+      "perio": "دواعم السن",
+      "documents": "المستندات والصور"
+    },
+    "empty": "لم يُسجَّل شيء لهذه السن بعد",
+    "empty_filtered": "لا شيء من الأنواع المختارة",
+    "tooth_badge": "السن {{label}}",
+    "change": "{{from}} ← {{to}}",
+    "status_line": "الحالة: {{change}}",
+    "field_line": "{{field}}: {{change}}",
+    "by": "بواسطة {{name}}",
+    "condition": {
+      "recorded": "سُجِّلت حالة {{condition}}",
+      "changed": "{{condition}}: {{change}}",
+      "became": "{{condition}}: {{status}}"
+    },
+    "covered": "تغطي هذه السن",
+    "teeth": "الأسنان {{teeth}}",
+    "visit_cancelled": "الزيارة ملغاة",
+    "plan_cancelled": "الخطة ملغاة",
+    "archived": "مؤرشف",
+    "private": "خاص",
+    "trend": {
+      "improved": "تحسّن",
+      "stable": "دون تغيير",
+      "worse": "تراجع"
+    },
+    "perio": {
+      "pd": "أعمق جيب {{value}} مم",
+      "bop": "نزف {{bleeding}}/{{sites}}",
+      "sup": "تقيّح {{value}}",
+      "mobility": "حركة {{value}}",
+      "furcation": "تشعّب {{value}}",
+      "recession": "انحسار {{value}} مم",
+      "implant": "زراعة",
+      "since": "مقارنةً بفحص {{date}}"
+    },
+    "link": {
+      "visit": "الزيارة {{number}}",
+      "plan": "الخطة {{number}}",
+      "exam": "فحص {{date}}",
+      "document": "فتح المستند"
+    },
+    "fields": {
+      "missing_detail": "السن المفقود",
+      "mobility": "الحركة",
+      "ortho_appliance": "جهاز التقويم",
+      "ortho_drift": "الانجراف",
+      "ortho_vertical": "البثق / الغرز",
+      "ortho_rotated": "دوران"
+    }
+  },
   "visit": {
-    "strip": {},
-    "nextSteps": {}
+    "strip": {
+      "label": "المريض",
+      "alerts": "التنبيهات السريرية",
+      "intake": "القياسات الأولية",
+      "no_intake": "لا توجد قياسات أولية",
+      "open_appointment": "فتح الموعد {{number}}"
+    },
+    "nextSteps": {
+      "title": "الخطوات التالية",
+      "intro": "اكتملت الزيارة. ما الذي تريد فعله بعد ذلك؟",
+      "book_follow_up": "حجز موعد متابعة",
+      "back_to_today": "العودة إلى اليوم",
+      "print": "طباعة ملخص الزيارة",
+      "dismiss": "إخفاء الخطوات التالية"
+    },
+    "back": {
+      "patient": "العودة إلى المريض",
+      "today": "العودة إلى اليوم",
+      "plans": "العودة إلى خطط العلاج"
+    }
   },
-  "suggestions": {},
-  "reports": {},
-  "exchange": {},
-  "topbar": {},
-  "alerts": {},
-  "previsit": {},
-  "coverage": {},
-  "insuranceCompanies": {},
-  "visitCategory": {},
-  "search": {},
-  "countries": {},
+  "suggestions": {
+    "title": "مقترح من المخطط",
+    "hint": "نتائج مُرمّزة مستخلصة مما سُجّل في المخطط خلال هذه الزيارة — لا يُضاف شيء حتى تضيفه أنت.",
+    "add": "إضافة",
+    "dismiss": "تجاهل",
+    "rules": {
+      "caries_enamel_pit": "تسوس المينا، الحفر والشقوق",
+      "caries_enamel_smooth": "تسوس المينا، سطح أملس",
+      "caries_dentin_pit": "تسوس عاجي، الحفر والشقوق",
+      "caries_dentin_smooth": "تسوس عاجي، سطح أملس",
+      "root_caries": "تسوس الجذر",
+      "pulpitis_reversible": "التهاب اللب العكوس",
+      "pulpitis_irreversible": "التهاب اللب غير العكوس",
+      "pulp_necrosis": "نخر اللب",
+      "apical_symptomatic": "التهاب ما حول الذروة العَرَضي",
+      "apical_asymptomatic": "التهاب ما حول الذروة اللاعَرَضي",
+      "radicular_cyst": "كيس جذري",
+      "abscess_acute": "خراج ذروي حاد",
+      "abscess_chronic": "خراج ذروي مزمن",
+      "attrition": "انسحال",
+      "abrasion": "سحج",
+      "erosion": "تآكل",
+      "resorption": "امتصاص",
+      "calculus": "جير الأسنان",
+      "retained_root": "جذر متبقٍ"
+    }
+  },
+  "reports": {
+    "menu": {
+      "label": "طباعة / حفظ",
+      "print": "طباعة",
+      "save_pdf": "حفظ PDF",
+      "save_to_documents": "حفظ في المستندات",
+      "saved_to_documents": "تم حفظ التقرير في المستندات",
+      "error": "تعذّر إنشاء التقرير",
+      "image": "صورة"
+    },
+    "chart": {
+      "title": "تقرير مخطط الأسنان",
+      "conditions": "الحالات",
+      "existing_work": "الأعمال الحالية",
+      "planned_work": "الأعمال المخطط لها",
+      "findings": "النتائج السريرية"
+    },
+    "perio": {
+      "title": "تقرير فحص دواعم السن",
+      "readings": "القراءات",
+      "summary": "الملخص",
+      "staging": "المرحلة والدرجة",
+      "recall": "الموعد التالي",
+      "comparison": "المقارنة"
+    },
+    "visit": {
+      "title": "تقرير ملخص الزيارة",
+      "complaint": "الشكوى الرئيسية",
+      "intake": "بيانات الاستقبال",
+      "findings": "النتائج السريرية",
+      "procedures": "الإجراءات",
+      "plan": "خطة العلاج",
+      "follow_up": "المتابعة"
+    },
+    "stability": {
+      "title": "تقرير الاستقرار",
+      "staging": "المرحلة والدرجة",
+      "targets": "الأهداف",
+      "target_plaque": "اللويحة أقل من 20%",
+      "target_bleeding": "النزيف عند السبر أقل من 20%",
+      "target_deep_sites": "لا توجد مواقع بعمق 6 مم أو أكثر",
+      "target_furcation": "لا توجد إصابة في تفرعات الجذور",
+      "met": "تم تحقيقه",
+      "not_met": "لم يتحقق"
+    }
+  },
+  "exchange": {
+    "export": {
+      "title": "تصدير",
+      "format": "الصيغة",
+      "format_json": "JSON",
+      "format_csv": "CSV",
+      "format_fhir": "FHIR",
+      "format_xlsx": "إكسل (.xlsx)",
+      "anonymise": "إخفاء الهوية",
+      "download": "تنزيل"
+    },
+    "qr": {
+      "title": "تصدير رمز الاستجابة السريعة"
+    },
+    "import": {
+      "trigger": "استيراد",
+      "title": "معاينة الاستيراد",
+      "apply": "تطبيق",
+      "discard": "تجاهل",
+      "mismatch": "بيانات المريض في هذا الملف لا تطابق سجل هذا المريض",
+      "confirm_mismatch": "تأكيد والتطبيق رغم ذلك"
+    },
+    "cohort": {
+      "title": "تصدير البيانات السريرية",
+      "subtitle": "تصدير بيانات سريرية مجهولة الهوية لمجموعة من المرضى",
+      "kind": "مجموعة البيانات",
+      "kind_chart": "المخطط",
+      "kind_perio": "اللثة",
+      "from": "من",
+      "to": "إلى",
+      "format": "الصيغة",
+      "export": "تصدير"
+    }
+  },
+  "topbar": {
+    "menu": "القائمة الرئيسية",
+    "queue": "قائمة المنتظرين",
+    "queue_title": "المنتظرون اليوم",
+    "queue_open_board": "فتح لوحة اليوم",
+    "user_menu": "الحساب: {{name}}",
+    "my_profile": "ملفي الشخصي",
+    "profile_email": "البريد الإلكتروني",
+    "profile_phone": "الهاتف",
+    "profile_specialty": "التخصص",
+    "profile_organization": "المؤسسة",
+    "profile_photo": "الصورة",
+    "profile_employee_number": "الرقم الوظيفي",
+    "change_photo": "تغيير الصورة"
+  },
+  "alerts": {
+    "title": "التنبيهات",
+    "bell": "التنبيهات: {{count}}",
+    "empty": "لا توجد تنبيهات حالياً",
+    "more_zero": "لا تنبيهات أخرى",
+    "more_one": "تنبيه آخر غير معروض",
+    "more_two": "تنبيهان آخران غير معروضين",
+    "more_few": "{{count}} تنبيهات أخرى غير معروضة",
+    "more_many": "{{count}} تنبيهًا آخر غير معروض",
+    "more_other": "{{count}} تنبيه آخر غير معروض",
+    "waiting_zero": "{{name}} في الانتظار — أقل من دقيقة",
+    "waiting_one": "{{name}} في الانتظار — دقيقة واحدة",
+    "waiting_two": "{{name}} في الانتظار — دقيقتان",
+    "waiting_few": "{{name}} في الانتظار — {{count}} دقائق",
+    "waiting_many": "{{name}} في الانتظار — {{count}} دقيقة",
+    "waiting_other": "{{name}} في الانتظار — {{count}} دقيقة",
+    "follow_up_due": "متابعة مستحقة لـ {{name}} في {{date}}",
+    "severity": {
+      "info": "معلومة",
+      "warning": "تنبيه",
+      "danger": "عاجل"
+    },
+    "coverage_expired": "انتهت بطاقة تأمين {{name}} ({{company}}) في {{date}}",
+    "coverage_expiring": "تنتهي بطاقة تأمين {{name}} ({{company}}) في {{date}}",
+    "recall_due": "موعد المتابعة اللثوية لـ {{name}} في {{date}}"
+  },
+  "previsit": {
+    "title": "قبل الزيارة",
+    "patient_card": "المريض",
+    "file_box": "الزيارة والملف",
+    "doctor_card": "الطبيب المعالج",
+    "file_number": "رقم الملف",
+    "nationality": "الجنسية",
+    "national_id": "رقم الهوية",
+    "gender": "الجنس",
+    "age": "العمر",
+    "age_value": "{{age}} · مواليد {{date}}",
+    "mobile": "الجوال",
+    "visit_type": "نوع الزيارة",
+    "visit_category": "تصنيف الزيارة",
+    "follow_ups_since": "المراجعات منذ الاستشارة",
+    "last_follow_up": "تاريخ المراجعة",
+    "insurance_details": "تفاصيل التأمين",
+    "specialty": "التخصص",
+    "room": "الغرفة",
+    "no_appointment": "لا يوجد موعد اليوم — يظهر نوع الزيارة والطبيب بعد حجز موعد للمريض.",
+    "load_failed": "تعذّر تحميل بيانات المريض.",
+    "actions": {
+      "label": "إجراءات المريض",
+      "open_file": "فتح الملف",
+      "edit": "تعديل"
+    },
+    "photo": {
+      "choose": "اختيار صورة",
+      "replace": "تغيير الصورة",
+      "hint": "JPEG أو PNG، بحد أقصى 2 ميغابايت",
+      "invalid_type": "يجب أن تكون الصورة بصيغة JPEG أو PNG",
+      "too_large": "حجم الصورة أكبر من 2 ميغابايت",
+      "pending": "تُحفظ الصورة الجديدة مع النموذج",
+      "saved": "تم حفظ الصورة",
+      "failed": "تم حفظ المريض، لكن لم تُحفظ الصورة: {{reason}}"
+    }
+  },
+  "coverage": {
+    "title": "نوع الملف والتأمين",
+    "current": "التغطية الحالية",
+    "choose_company": "اختر شركة",
+    "no_companies": "لا توجد شركات تأمين بعد — يضيفها المسؤول من صفحة شركات التأمين.",
+    "company_inactive_hint": "لم تعد {{name}} متاحة — اختر شركة أخرى.",
+    "company_deactivated": "موقوفة",
+    "saved": "تم حفظ التغطية",
+    "expired_alert": "انتهت صلاحية بطاقة التأمين في {{date}}. اطلب البطاقة الجديدة وحدّث التغطية.",
+    "expiring_alert": "تنتهي صلاحية بطاقة التأمين في {{date}}.",
+    "file_type": {
+      "cash": "نقدي",
+      "discount": "خصم",
+      "insurance": "تأمين"
+    },
+    "fields": {
+      "file_type": "نوع الملف",
+      "discount_pct": "نسبة الخصم (%)",
+      "insurance_company_id": "شركة التأمين",
+      "insurance_class": "الفئة",
+      "policy_number": "رقم الوثيقة",
+      "policy_name": "اسم الوثيقة",
+      "member_number": "رقم العضوية",
+      "card_expiry": "تاريخ انتهاء البطاقة",
+      "copay_pct": "نسبة التحمّل (%)",
+      "medication_copay_pct": "نسبة التحمّل للأدوية (%)"
+    },
+    "status": {
+      "valid": "سارية",
+      "expiring": "تنتهي قريبًا",
+      "expired": "منتهية"
+    },
+    "chip": {
+      "label": "نوع الملف: {{value}}",
+      "discount": "خصم {{pct}}%",
+      "insurance": "تأمين · {{company}}",
+      "expired": "انتهت البطاقة في {{date}}",
+      "expiring": "تنتهي البطاقة في {{date}}"
+    },
+    "history": {
+      "title": "سجل التغطية",
+      "empty": "لا توجد تغطية مسجلة — الملف نقدي.",
+      "company": "الشركة",
+      "period": "الفترة",
+      "recorded_by": "سجّلها",
+      "current": "الحالية",
+      "since": "منذ {{date}}"
+    },
+    "errors": {
+      "number": "أدخل رقمًا بين 0 و100"
+    }
+  },
+  "insuranceCompanies": {
+    "title": "شركات التأمين",
+    "total": "الشركات: {{count}} · النشطة: {{active}}",
+    "add": "إضافة شركة",
+    "edit": "تعديل الشركة",
+    "name_en": "الاسم (بالإنجليزية)",
+    "name_ar": "الاسم (بالعربية)",
+    "active": "نشطة",
+    "inactive": "موقوفة",
+    "active_for": "نشطة: {{name}}",
+    "empty": "لا توجد شركات تأمين بعد",
+    "saved": "تم حفظ شركة التأمين",
+    "hint": "تُختار الشركات في تغطية المريض. الشركة الموقوفة لا تُعرض للتغطيات الجديدة، ويحتفظ بها المرضى المسجّلون عليها."
+  },
+  "visitCategory": {
+    "category": {
+      "new_consultation": "استشارة جديدة",
+      "follow_up": "متابعة",
+      "emergency": "طارئة"
+    },
+    "nth_ordinal_one": "{{count}}",
+    "nth_ordinal_two": "{{count}}",
+    "nth_ordinal_few": "{{count}}",
+    "nth_ordinal_other": "{{count}}",
+    "booking_hint_follow_up": "متابعة — المتابعة رقم {{ordinal}} منذ استشارة {{date}}",
+    "booking_hint_new_zero": "استشارة جديدة — لا توجد استشارة مفتوحة مع هذا الطبيب",
+    "booking_hint_new_one": "استشارة جديدة — لا توجد استشارة مفتوحة مع هذا الطبيب خلال آخر يوم",
+    "booking_hint_new_two": "استشارة جديدة — لا توجد استشارة مفتوحة مع هذا الطبيب خلال آخر يومين",
+    "booking_hint_new_few": "استشارة جديدة — لا توجد استشارة مفتوحة مع هذا الطبيب خلال آخر {{count}} أيام",
+    "booking_hint_new_many": "استشارة جديدة — لا توجد استشارة مفتوحة مع هذا الطبيب خلال آخر {{count}} يومًا",
+    "booking_hint_new_other": "استشارة جديدة — لا توجد استشارة مفتوحة مع هذا الطبيب خلال آخر {{count}} يوم",
+    "treatment_finished": "انتهى العلاج",
+    "treatment_finished_hint": "عند تفعيله تكون زيارة المريض التالية مع هذا الطبيب استشارة جديدة، حتى ضمن مدة المتابعة.",
+    "case_closed": "تم تسجيل انتهاء العلاج",
+    "case_reopened": "تم تسجيل أن العلاج مستمر",
+    "legend": "أنواع الزيارات"
+  },
+  "search": {
+    "more_filters": "فلاتر إضافية",
+    "filters_label": "فلاتر البحث",
+    "nationality": "الجنسية",
+    "file_type": "نوع الملف",
+    "insurance_company": "شركة التأمين",
+    "any_company": "أي شركة",
+    "last_visit_from": "آخر زيارة من",
+    "last_visit_to": "آخر زيارة إلى",
+    "apply": "تطبيق",
+    "clear_all": "مسح الكل",
+    "active_filters": "الفلاتر المفعّلة",
+    "remove_filter": "إزالة {{label}}",
+    "filter_nationality": "الجنسية: {{value}}",
+    "filter_file_type": "نوع الملف: {{value}}",
+    "filter_insurance_company": "المؤمِّن: {{value}}",
+    "filter_last_visit_from": "منذ {{value}}",
+    "filter_last_visit_to": "حتى {{value}}",
+    "age_years": "{{age}} سنة",
+    "page_info": "{{from}}–{{to}} من {{total}}"
+  },
+  "countries": {
+    "search": "ابحث عن دولة",
+    "none": "لا توجد دولة مطابقة",
+    "clear": "إزالة {{name}}"
+  },
   "intake": {
     "title": "القياسات الأولية",
     "record": "تسجيل القياسات الأولية",
     "edit": "تعديل القياسات الأولية",
     "none": "لم تُسجَّل قياسات أولية",
-    "not_recorded": "غير مسجلة",
     "empty": "أدخل قيمة واحدة على الأقل أو ملاحظة",
     "saved": "تم حفظ القياسات الأولية",
     "patient_file": "ملف المريض (الحساسية، الأمراض المزمنة، الأدوية)",

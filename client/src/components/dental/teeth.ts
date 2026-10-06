@@ -89,6 +89,30 @@ export type ToothSurface = (typeof TOOTH_SURFACES)[number];
 
 export const isValidToothNumber = (n: number): boolean => TEETH.has(n);
 
+const SITE_BY_FDI: ReadonlyMap<number, ToothInfo> = new Map([...TEETH.values()].map((tooth) => [tooth.fdi, tooth]));
+
+/**
+ * 021 mirror of server shared/teeth.ts (MVP v1.16 §7 rule 10, §21 hub edge case 4): the other tooth of a site — a
+ * primary tooth's permanent successor (55 → 4) or a permanent tooth's predecessor (4 → 55); null for a permanent molar
+ * or a number that is not a tooth. The tooth history shows both teeth of a site, each entry labelled.
+ */
+export const siteCounterpart = (n: number): number | null => {
+  const tooth = TEETH.get(n);
+  if (!tooth) return null;
+  const quadrant = Math.floor(tooth.fdi / 10);
+  const position = tooth.fdi % 10;
+  if (position > 5) return null;
+  const fdi = (tooth.dentition === 'deciduous' ? quadrant - 4 : quadrant + 4) * 10 + position;
+  return SITE_BY_FDI.get(fdi)?.number ?? null;
+};
+
+/** The stored numbers whose records make up one tooth's history: the tooth first, then its counterpart (if any). */
+export const toothSiteNumbers = (n: number): number[] => {
+  if (!TEETH.has(n)) return [];
+  const other = siteCounterpart(n);
+  return other == null ? [n] : [n, other];
+};
+
 export const surfacesFor = (n: number): ToothSurface[] => {
   const tooth = TEETH.get(n);
   if (!tooth) return [];
@@ -119,6 +143,18 @@ const palmerLabel = (fdi: number): string => {
 
 export const toothLabel = (tooth: { universal_label: string; fdi: number }, mode: LabelMode): string =>
   mode === 'fdi' ? String(tooth.fdi) : mode === 'palmer' ? palmerLabel(tooth.fdi) : tooth.universal_label;
+
+/** Unicode LEFT-TO-RIGHT ISOLATE and POP DIRECTIONAL ISOLATE. */
+const LRI = String.fromCharCode(0x2066);
+const PDI = String.fromCharCode(0x2069);
+
+/** A stored tooth number in the given notation, for running text: Palmer brackets are isolated left-to-right so they
+ * keep their shape inside Arabic (research R19). A number that is not a tooth is shown as it is. */
+export const toothLabelOf = (n: number, mode: LabelMode): string => {
+  const tooth = TEETH.get(n);
+  if (!tooth) return String(n);
+  return mode === 'palmer' ? `${LRI}${toothLabel(tooth, mode)}${PDI}` : toothLabel(tooth, mode);
+};
 
 // ---- typed input in the chart's notation (013 B010-1, research R8) --------------------------------
 
@@ -195,10 +231,12 @@ export const defaultChartType = (dateOfBirth: string | null | undefined, today: 
   return age >= ADULT_AGE_THRESHOLD ? 'adult' : 'child';
 };
 
-/** Condition types in clinical grouping — hard tissue, pulp and periapex, then support (research R23). */
+/** Condition types in clinical grouping — hard tissue, failed restorations (021 US6, FR-041), pulp and periapex, then
+ * support (research R23) with the peri-implant types (021 US7 — the condition form offers them on implants only). */
 export const CONDITION_TYPE_ORDER: readonly ToothConditionType[] = [
   'caries', 'root_caries', 'fracture', 'attrition', 'abrasion', 'abfraction', 'erosion', 'discoloration', 'calculus',
-  'pulpitis', 'pulp_necrosis', 'periapical_lesion', 'abscess', 'periodontitis', 'resorption', 'retained_root', 'other',
+  'filling_defect', 'crown_margin_leakage', 'open_contact',
+  'pulpitis', 'pulp_necrosis', 'periapical_lesion', 'abscess', 'periodontitis', 'peri_implant_mucositis', 'peri_implantitis', 'resorption', 'retained_root', 'other',
 ];
 
 // ---- 016: chart layout helpers that carry no artwork (shared by the Advanced chart and the picker) -----
@@ -225,6 +263,20 @@ export const bandOf = (tooth: { fdi: number; dentition: Dentition | null }): Cha
  * then by column from left to right. */
 export const readingOrderOf = <T extends { fdi: number; dentition: Dentition | null }>(teeth: readonly T[]): T[] =>
   [...teeth].sort((a, b) => CHART_BANDS.indexOf(bandOf(a)) - CHART_BANDS.indexOf(bandOf(b)) || columnOf(a.fdi) - columnOf(b.fdi));
+
+/**
+ * 021 US8 (FR-049): the stored number one step from `from` in reading order among `numbers` (the teeth a chart draws) —
+ * `1` the next, `-1` the previous, or the first / last. Null past either end, or when `from` is not among them.
+ */
+export const stepInReadingOrder = (numbers: readonly number[], from: number, step: 1 | -1 | 'first' | 'last'): number | null => {
+  const ordered = readingOrderOf(numbers.flatMap((n) => (TEETH.has(n) ? [TEETH.get(n)!] : []))).map((tooth) => tooth.number);
+  if (ordered.length === 0) return null;
+  if (step === 'first') return ordered[0];
+  if (step === 'last') return ordered[ordered.length - 1];
+  const at = ordered.indexOf(from);
+  if (at < 0) return null;
+  return ordered[at + step] ?? null;
+};
 
 /** 016 R12: present, condition-free teeth of a dentition for a chart that has not been read (never sent to the API). */
 export const blankTeeth = (dentition: 'permanent' | 'deciduous' | 'mixed'): Tooth[] =>

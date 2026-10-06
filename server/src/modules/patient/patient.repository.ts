@@ -1,5 +1,6 @@
 import { $Enums, Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { beforeDateAndTime, beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
 
 const APPOINTMENT_SELECT = {
   id: true, appointment_number: true, date: true, start_time: true, end_time: true, type: true, status: true, priority: true, chief_complaint: true,
@@ -19,15 +20,47 @@ export const findById = (id: string, organization_id?: string) =>
     include: { appointments: { take: 5, orderBy: [{ date: 'desc' }, { start_time: 'desc' }], select: APPOINTMENT_SELECT } },
   });
 
+/** The patient record alone (021 hub summary): no appointments — those are a part of their own. */
+export const findRecord = (id: string, organization_id: string) => prisma.patient.findFirst({ where: { id, branch: { organization_id } } });
+
 export const update = (id: string, data: Prisma.PatientUncheckedUpdateInput) => prisma.patient.update({ where: { id }, data });
 
 export const softDelete = (id: string) => prisma.patient.update({ where: { id }, data: { status: 'inactive' } });
 
-/** MVP v1.5 §7 rule 3 (013 B008-1): the canonical-phone arm; the raw arm stays for rows without one. */
-const phoneArms = (query: string, needle: string | null | undefined): Prisma.PatientWhereInput[] => [
-  { phone: { contains: query } },
-  ...(needle ? [{ phone_normalized: { contains: needle } }] : []),
-];
+const BIRTH_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 021 US21 (FR-128–FR-130, §7 rule 14, R36): every arm the header and full search share — names (incl. middle,
+ * EN/AR), file number, national ID, email, every phone canonically (`phone_normalized` covers `phone`;
+ * `phone_secondary_normalized` / `whatsapp_normalized` cover the other two — the raw `phone` arm stays for rows
+ * without a canonical form), and the exact date of birth when the query is a `YYYY-MM-DD` date.
+ */
+const matchArms = (query: string, phoneNeedle: string | null | undefined): Prisma.PatientWhereInput[] => {
+  const arms: Prisma.PatientWhereInput[] = [
+    { first_name: { contains: query, mode: 'insensitive' } },
+    { last_name: { contains: query, mode: 'insensitive' } },
+    { middle_name: { contains: query, mode: 'insensitive' } },
+    { first_name_ar: { contains: query } },
+    { last_name_ar: { contains: query } },
+    { middle_name_ar: { contains: query } },
+    { email: { contains: query, mode: 'insensitive' } },
+    { national_id: { contains: query } },
+    { patient_number: { contains: query, mode: 'insensitive' } },
+    { phone: { contains: query } },
+    ...(phoneNeedle
+      ? [
+          { phone_normalized: { contains: phoneNeedle } },
+          { phone_secondary_normalized: { contains: phoneNeedle } },
+          { whatsapp_normalized: { contains: phoneNeedle } },
+        ]
+      : []),
+  ];
+  if (BIRTH_DATE_RE.test(query)) {
+    const dob = new Date(`${query}T00:00:00.000Z`);
+    if (!Number.isNaN(dob.getTime())) arms.push({ date_of_birth: dob });
+  }
+  return arms;
+};
 
 /** Quick search: names use ILIKE (served by the §19 trigram index), identifiers use prefix/contains. */
 export const search = (branch_id: string, query: string, phoneNeedle?: string | null, take = 10) =>
@@ -35,15 +68,7 @@ export const search = (branch_id: string, query: string, phoneNeedle?: string | 
     where: {
       branch_id,
       status: 'active',
-      OR: [
-        { first_name: { contains: query, mode: 'insensitive' } },
-        { last_name: { contains: query, mode: 'insensitive' } },
-        { first_name_ar: { contains: query } },
-        { last_name_ar: { contains: query } },
-        ...phoneArms(query, phoneNeedle),
-        { national_id: { contains: query } },
-        { patient_number: { contains: query, mode: 'insensitive' } },
-      ],
+      OR: matchArms(query, phoneNeedle),
     },
     take,
   });
@@ -62,6 +87,14 @@ export interface AdvancedFilters {
   /** Date-of-birth bounds derived from an age range. */
   born_after?: Date;
   born_before?: Date;
+  /** 021 US21 (R36): ISO 3166-1 alpha-2. */
+  nationality?: string;
+  /** 021 US21: the *current* coverage's file type / insurance company (joined on `patient_coverages`). */
+  file_type?: $Enums.FileType;
+  insurance_company_id?: string;
+  /** 021 US21: `last_visit_date` bounds. */
+  last_visit_from?: Date;
+  last_visit_to?: Date;
 }
 
 const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
@@ -74,18 +107,22 @@ const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
   ...(f.born_after || f.born_before
     ? { date_of_birth: { ...(f.born_after ? { gte: f.born_after } : {}), ...(f.born_before ? { lte: f.born_before } : {}) } }
     : {}),
-  ...(f.q
+  ...(f.nationality ? { nationality: f.nationality } : {}),
+  ...(f.last_visit_from || f.last_visit_to
+    ? { last_visit_date: { ...(f.last_visit_from ? { gte: f.last_visit_from } : {}), ...(f.last_visit_to ? { lte: f.last_visit_to } : {}) } }
+    : {}),
+  ...(f.file_type || f.insurance_company_id
     ? {
-        OR: [
-          { first_name: { contains: f.q, mode: 'insensitive' } },
-          { last_name: { contains: f.q, mode: 'insensitive' } },
-          { first_name_ar: { contains: f.q } },
-          { last_name_ar: { contains: f.q } },
-          ...phoneArms(f.q, f.phone_needle),
-          { patient_number: { contains: f.q, mode: 'insensitive' } },
-        ],
+        coverages: {
+          some: {
+            is_current: true,
+            ...(f.file_type ? { file_type: f.file_type } : {}),
+            ...(f.insurance_company_id ? { insurance_company_id: f.insurance_company_id } : {}),
+          },
+        },
       }
     : {}),
+  ...(f.q ? { OR: matchArms(f.q, f.phone_needle) } : {}),
 });
 
 export const advancedSearch = async (f: AdvancedFilters, skip: number, take: number) => {
@@ -118,11 +155,21 @@ export const findAppointments = (patient_id: string, skip: number, take: number)
     prisma.appointment.count({ where: { patient_id } }),
   ]);
 
-export const findAuditTrail = (patient_id: string, take = 50) =>
+/** 021 research R5: one timeline page of the patient's appointments (no fixed cap). */
+export const findAppointmentsForTimeline = (patient_id: string, page: TimelinePage) =>
+  prisma.appointment.findMany({
+    where: { patient_id, ...beforeDateAndTime<Prisma.AppointmentWhereInput>('date', 'start_time', 'appointment', page) },
+    select: APPOINTMENT_SELECT,
+    orderBy: [{ date: 'desc' }, { start_time: 'desc' }, { id: 'desc' }],
+    take: page.limit,
+  });
+
+/** One timeline page of the patient record's audit trail. */
+export const findAuditTrail = (patient_id: string, page: TimelinePage) =>
   prisma.auditLog.findMany({
-    where: { entity_type: 'patient', entity_id: patient_id },
-    orderBy: { created_at: 'desc' },
-    take,
+    where: { entity_type: 'patient', entity_id: patient_id, ...beforeTimestamp<Prisma.AuditLogWhereInput>('created_at', 'audit', page) },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    take: page.limit,
     select: { id: true, action: true, created_at: true, changes: true, user: { select: { id: true, first_name: true, last_name: true } } },
   });
 

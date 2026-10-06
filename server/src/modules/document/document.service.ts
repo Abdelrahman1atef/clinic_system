@@ -112,6 +112,10 @@ export const upload = async (
   if (!detected) {
     throw badRequest('errors.document_type_unsupported');
   }
+  // 021 US13 (MVP §16 r15): a printed/saved report is filed as a PDF only.
+  if (input.category === 'report' && detected.mime !== 'application/pdf') {
+    throw validationError([{ field: 'file', key: 'errors.document_report_pdf_only' }]);
+  }
 
   const id = randomUUID();
   // multer/busboy decode multipart headers as latin1; re-decode as UTF-8 so non-ASCII names

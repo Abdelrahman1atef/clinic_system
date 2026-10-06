@@ -1,12 +1,12 @@
 import { body } from 'express-validator';
 import { enumIn, msg, optionalEmail, optionalString, requiredString, uuidParam } from '../../shared/validation';
-import { ORGANIZATION_STATUSES } from './organization.constants';
+import { FOLLOW_UP_WINDOW_DAYS, ORGANIZATION_STATUSES } from './organization.constants';
 
 export const validateOrganizationId = [uuidParam('id')];
 
+// 021 (MVP v1.16 §5): no `logo` here — a free-text logo is refused by the service (422 organization.logo_upload_only).
 const OPTIONAL_FIELDS = [
   optionalString('name_ar', 255),
-  optionalString('logo', 2048),
   optionalEmail('email'),
   optionalString('phone', 30),
   body('website').optional({ values: 'null' }).trim().isURL().withMessage(msg('validation.invalid_value', 'website')),
@@ -18,6 +18,17 @@ const OPTIONAL_FIELDS = [
   enumIn('status', ORGANIZATION_STATUSES),
   optionalString('subscription_plan', 50),
   body('patient_number_prefix').optional({ values: 'null' }).matches(/^[A-Z0-9]{1,5}-$/).withMessage(msg('validation.invalid_value', 'patient_number_prefix')),
+  // 021 (MVP v1.16 §5, FR-122): a whole number of days, 1–365 — null is refused too (the column is NOT NULL).
+  body('follow_up_window_days')
+    .optional()
+    .custom((value) => typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)))
+    .withMessage(msg('validation.out_of_range', 'follow_up_window_days', FOLLOW_UP_WINDOW_DAYS))
+    .bail()
+    .isInt(FOLLOW_UP_WINDOW_DAYS)
+    .withMessage(msg('validation.out_of_range', 'follow_up_window_days', FOLLOW_UP_WINDOW_DAYS))
+    .toInt(),
+  // 021 (MVP v1.16, FR-070): off by default; turning it off hides voice dictation for every user.
+  body('voice_dictation_enabled').optional().isBoolean().withMessage(msg('validation.invalid_value', 'voice_dictation_enabled')).toBoolean(),
 ];
 
 export const validateCreateOrganization = [requiredString('name', 255), ...OPTIONAL_FIELDS];
@@ -27,4 +38,7 @@ export const validateUpdateOrganization = [
   body('name').optional().trim().isLength({ min: 1, max: 255 }).withMessage(msg('validation.max_length', 'name', { max: 255 })),
   ...OPTIONAL_FIELDS,
 ];
+
+/** 021 US17: the multipart `file` (read by `uploadImage` before this chain runs); its format and size are the image helper's. */
+export const validateLogoUpload = [uuidParam('id'), body('file').custom((_value, { req }) => !!req.file).withMessage(msg('image.file_required', 'file'))];
 

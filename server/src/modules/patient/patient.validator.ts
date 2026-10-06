@@ -1,8 +1,13 @@
-import { body, query } from 'express-validator';
+import { body, param, query } from 'express-validator';
 import {
-  enumIn, msg, optionalEmail, optionalPastDate, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
+  enumIn, msg, optionalEmail, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
-import { BLOOD_TYPE_LITERALS, GENDERS, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES } from './patient.constants';
+import {
+  BLOOD_TYPE_LITERALS, GENDERS, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES, TOOTH_HISTORY_KINDS,
+} from './patient.constants';
+import { MAX_TIMELINE_LIMIT, decodeCursor } from '../../shared/timeline-page';
+import { isValidToothNumber } from '../../shared/teeth';
+import { FILE_TYPES } from '../../shared/coverage';
 
 /** Date of birth is required to register a patient (age drives the chart type and minor rules); an update may omit it but never blank it. */
 const requiredPastDate = (field: string) =>
@@ -24,6 +29,8 @@ const optionalFields = [
   optionalString('last_name_ar', 100),
   enumIn('gender', GENDERS),
   optionalString('national_id', 50),
+  // 021 US18 (MVP v1.16 §7): a country code; whether it is on the ISO list is the service's (422 patient.nationality_unknown).
+  body('nationality').optional({ values: 'null' }).isString().withMessage(msg('validation.invalid_value', 'nationality')).bail().trim().toUpperCase(),
   phone('phone_secondary', true),
   phone('whatsapp_number', true),
   optionalEmail('email'),
@@ -79,13 +86,45 @@ export const validateDuplicates = [
   query('last_name').trim().notEmpty().withMessage(msg('validation.required', 'last_name')),
 ];
 
+/** MVP v1.16 §7 rule 11 (021 research R5): `limit` 1–100 (`take` its alias), `before` a cursor this API gave. */
+const timelineLimit = (field: 'limit' | 'take') =>
+  query(field).optional().isInt({ min: 1, max: MAX_TIMELINE_LIMIT }).withMessage(msg('validation.invalid_value', field)).toInt();
+
 export const validateTimeline = [
   uuidParam('id'),
   query('types').optional({ values: 'null' }).isString().matches(/^[a-z_,]+$/).withMessage(msg('validation.invalid_value', 'types')),
-  query('take').optional().isInt({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
+  timelineLimit('limit'),
+  timelineLimit('take'),
+  query('before').optional().custom((value: unknown) => decodeCursor(value) !== null).withMessage(msg('validation.invalid_value', 'before')),
 ];
 
 export const validatePatientAppointments = [uuidParam('id'), ...pagination()];
+
+/**
+ * MVP v1.16 §7 rule 10 (021 contracts): the tooth is a stored number — Universal 1–32 or FDI 51–55, 61–65, 71–75,
+ * 81–85 — and `kinds` a comma list of known kinds. The route answers 422 for either.
+ */
+export const validateToothHistory = [
+  uuidParam('id'),
+  param('toothNumber')
+    .isInt({ min: 1, max: 85 })
+    .withMessage(msg('validation.invalid_tooth_number', 'toothNumber'))
+    .bail()
+    .toInt()
+    .custom((value: number) => isValidToothNumber(value))
+    .withMessage(msg('validation.invalid_tooth_number', 'toothNumber')),
+  query('kinds')
+    .optional({ values: 'null' })
+    .isString()
+    .custom((value: string) =>
+      value
+        .split(',')
+        .map((kind) => kind.trim())
+        .filter(Boolean)
+        .every((kind) => (TOOTH_HISTORY_KINDS as readonly string[]).includes(kind))
+    )
+    .withMessage(msg('validation.invalid_value', 'kinds', { values: TOOTH_HISTORY_KINDS.join(', ') })),
+];
 
 const age = (field: string) => body(field).optional({ values: 'null' }).isInt({ min: 0, max: 130 }).withMessage(msg('validation.invalid_value', field)).toInt();
 
@@ -99,6 +138,12 @@ export const validateAdvancedSearch = [
   enumIn('referral_source', REFERRAL_SOURCES),
   age('min_age'),
   age('max_age'),
+  // 021 US21 (§7 rule 14, R36):
+  body('nationality').optional({ values: 'null' }).isString().withMessage(msg('validation.invalid_value', 'nationality')).bail().trim().toUpperCase(),
+  enumIn('file_type', FILE_TYPES),
+  uuidBody('insurance_company_id', true),
+  body('last_visit_from').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_date', 'last_visit_from')),
+  body('last_visit_to').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_date', 'last_visit_to')),
   body('skip').optional({ values: 'null' }).isInt({ min: 0 }).withMessage(msg('validation.invalid_value', 'skip')).toInt(),
   body('take').optional({ values: 'null' }).isInt({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
 ];
@@ -107,3 +152,6 @@ export const validateSearchPatient = [
   query('q').trim().notEmpty().withMessage(msg('validation.required', 'q')).bail()
     .isLength({ max: 100 }).withMessage(msg('validation.max_length', 'q', { max: 100 })),
 ];
+
+/** 021 US18 (MVP v1.16 §7 rule 12): the multipart `file` of a photo upload (read by `uploadImage` before this chain runs). */
+export const validatePhotoUpload = [uuidParam('id'), body('file').custom((_value, { req }) => !!req.file).withMessage(msg('image.file_required', 'file'))];

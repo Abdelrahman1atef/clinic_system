@@ -171,7 +171,7 @@ export default function TreatmentPlans() {
               <TableEmpty message={t('treatment_plans.empty')} colSpan={6} icon={<ClipboardList />} />
             ) : (
               items.map((p) => (
-                <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/treatment-plans/${p.id}`)}>
+                <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/treatment-plans/${p.id}?from=list`)}>
                   <TableCell><span dir="ltr">{p.plan_number}</span></TableCell>
                   <TableCell><AvatarCell name={`${p.patient.first_name} ${p.patient.last_name}`} sub={p.patient.patient_number} /></TableCell>
                   <TableCell>{p.provider.first_name} {p.provider.last_name}</TableCell>

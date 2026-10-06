@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as encounterService from './encounter.service';
+import { visitCategoryOf, type VisitCategoryQuery } from './encounter.visit-category';
 import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
@@ -32,8 +33,14 @@ const findingAccessOf = async (req: Request): Promise<encounterService.FindingAc
 
 const queryOf = <T>(req: Request) => matchedData(req, { locations: ['query'] }) as T;
 
+/** 021: the encounter-driven appointment changes are audited by the services, with the request's origin. */
+const requestMeta = (req: Request): encounterService.RequestMeta => {
+  const forwarded = req.get('x-forwarded-for');
+  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+};
+
 export const createEncounter = async (req: Request, res: Response) => {
-  const encounter = await encounterService.createEncounter(req.body, actorOf(req));
+  const encounter = await encounterService.createEncounter(req.body, actorOf(req), requestMeta(req));
   return createdResponse(res, encounter, 'messages.encounter_created');
 };
 
@@ -52,13 +59,30 @@ export const updateEncounter = async (req: Request, res: Response) => {
   return successResponse(res, encounter, 'messages.encounter_updated');
 };
 
+/** 021 research R11: the follow-up of an in-progress or completed visit (Encounters Update with its scope). */
+export const updateFollowUp = async (req: Request, res: Response) => {
+  const encounter = await encounterService.updateFollowUp(req.params.id as string, req.body, actorOf(req), scopeOf(req));
+  return successResponse(res, encounter, 'encounter.follow_up_updated');
+};
+
+/** 021 research R35 (MVP v1.16 §9 rule 24): *Treatment finished* (Encounters Update with its scope). */
+export const setCase = async (req: Request, res: Response) => {
+  const closed = req.body.closed as boolean;
+  const encounter = await encounterService.setCaseClosed(req.params.id as string, closed, actorOf(req), scopeOf(req));
+  return successResponse(res, encounter, closed ? 'encounter.case_closed' : 'encounter.case_reopened');
+};
+
+/** 021 research R35 — GET /appointments/visit-category (Appointments Read with its scope, resolved by the gate). */
+export const visitCategory = async (req: Request, res: Response) =>
+  successResponse(res, await visitCategoryOf(queryOf<VisitCategoryQuery>(req), actorOf(req), scopeOf(req)));
+
 export const completeEncounter = async (req: Request, res: Response) => {
   const encounter = await encounterService.completeEncounter(req.params.id as string, actorOf(req), scopeOf(req));
   return successResponse(res, encounter, 'messages.encounter_completed');
 };
 
 export const cancelEncounter = async (req: Request, res: Response) => {
-  const encounter = await encounterService.cancelEncounter(req.params.id as string, req.body, actorOf(req), scopeOf(req));
+  const encounter = await encounterService.cancelEncounter(req.params.id as string, req.body, actorOf(req), scopeOf(req), requestMeta(req));
   return successResponse(res, encounter, 'messages.encounter_cancelled');
 };
 
@@ -85,6 +109,18 @@ export const updateDiagnosis = async (req: Request, res: Response) => {
 export const removeDiagnosis = async (req: Request, res: Response) => {
   const result = await encounterService.removeDiagnosis(req.params.id as string, actorOf(req), await findingAccessOf(req));
   return successResponse(res, result, 'messages.diagnosis_removed');
+};
+
+/** 021 research R12 (MVP v1.16 §9 rule 22): the chart's coded suggestions, located like the visit's findings. */
+export const listFindingSuggestions = async (req: Request, res: Response) => {
+  const access = await findingAccessOf(req);
+  return successResponse(res, await encounterService.listFindingSuggestions(req.params.id as string, actorOf(req), scopeOf(req), access.widen));
+};
+
+/** 021 research R12: 201 for a new dismissal, 200 when the suggestion was already dismissed for this visit. */
+export const dismissFindingSuggestion = async (req: Request, res: Response) => {
+  const { dismissal, created } = await encounterService.dismissFindingSuggestion(req.params.id as string, req.body, actorOf(req), await findingAccessOf(req), requestMeta(req));
+  return (created ? createdResponse : successResponse)(res, dismissal, 'encounter.suggestion_dismissed');
 };
 
 export const addProcedure = async (req: Request, res: Response) => {

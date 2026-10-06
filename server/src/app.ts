@@ -21,14 +21,20 @@ import holidayRoutes, { branchHolidayRoutes } from './modules/holiday/holiday.ro
 import appointmentRoutes from './modules/appointment/appointment.routes';
 import waitlistRoutes from './modules/waitlist/waitlist.routes';
 import providerRoutes from './modules/provider/provider.routes';
-import encounterRoutes, { diagnosisRoutes, procedureRoutes } from './modules/encounter/encounter.routes';
+import encounterRoutes, { appointmentVisitCategoryRoutes, diagnosisRoutes, procedureRoutes } from './modules/encounter/encounter.routes';
 import serviceRoutes from './modules/service/service.routes';
 import { patientDentalChartRoutes, dentalChartRoutes, teethRoutes, toothConditionRoutes } from './modules/dental/dental.routes';
 import { patientPlanRoutes, planRoutes, phaseRoutes, plannedProcedureRoutes } from './modules/treatment-plan/treatment-plan.routes';
 import { documentRoutes, patientDocumentRoutes } from './modules/document/document.routes';
-import { patientPerioRoutes, perioRoutes } from './modules/perio/perio.routes';
+import { patientPerioRoutes, patientPerioHistoryRoutes, perioRoutes } from './modules/perio/perio.routes';
 import { appointmentIntakeRoutes, encounterIntakeRoutes } from './modules/intake/intake.routes';
 import followUpRoutes from './modules/follow-up/follow-up.routes';
+import insuranceCompanyRoutes from './modules/insurance-company/insurance-company.routes';
+import clinicalExchangeRoutes, {
+  patientClinicalExportRoutes, perioExportRoutes, cohortExportRoutes, patientClinicalImportRoutes, clinicalImportActionRoutes,
+} from './modules/clinical-exchange/clinical-exchange.routes';
+import { perioExamSurfaceAreaRoutes, researchAnalyticsRoutes } from './modules/research/research.routes';
+import { patientMicrobiologyRoutes, microbiologyRoutes } from './modules/microbiology/microbiology.routes';
 
 const app = express();
 
@@ -55,6 +61,7 @@ app.use('/api/v1/rooms', roomRoutes);
 app.use('/api/v1/working-hours', workingHoursRoutes);
 app.use('/api/v1/holidays', holidayRoutes);
 app.use('/api/v1/appointments/:appointmentId/intake', appointmentIntakeRoutes);
+app.use('/api/v1/appointments/visit-category', appointmentVisitCategoryRoutes);
 app.use('/api/v1/appointments', appointmentRoutes);
 app.use('/api/v1/waitlist', waitlistRoutes);
 app.use('/api/v1/providers', providerRoutes);
@@ -65,7 +72,12 @@ app.use('/api/v1/audit-logs', auditRoutes);
 app.use('/api/v1/patients/:patientId/dental-chart', patientDentalChartRoutes);
 app.use('/api/v1/patients/:patientId/treatment-plans', patientPlanRoutes);
 app.use('/api/v1/patients/:patientId/documents', patientDocumentRoutes);
+app.use('/api/v1/patients/:id/clinical-export', patientClinicalExportRoutes);
+app.use('/api/v1/patients/:id/clinical-imports', patientClinicalImportRoutes);
 app.use('/api/v1/patients/:patientId/perio-exams', patientPerioRoutes);
+// 021 US12 (FR-083): before `/patients` and `/perio-exams` is `/:id/perio-history`, not `/perio-exams/:id`.
+app.use('/api/v1/patients/:patientId/perio-history', patientPerioHistoryRoutes);
+app.use('/api/v1/patients/:patientId/microbiology-samples', patientMicrobiologyRoutes);
 app.use('/api/v1/patients', patientRoutes);
 app.use('/api/v1/encounters/:encounterId/intake', encounterIntakeRoutes);
 app.use('/api/v1/encounters', encounterRoutes);
@@ -79,9 +91,17 @@ app.use('/api/v1/treatment-plans', planRoutes);
 app.use('/api/v1/treatment-phases', phaseRoutes);
 app.use('/api/v1/planned-procedures', plannedProcedureRoutes);
 app.use('/api/v1/documents', documentRoutes);
+app.use('/api/v1/perio-exams/:id/export', perioExportRoutes);
+app.use('/api/v1/perio-exams/:id/surface-areas', perioExamSurfaceAreaRoutes);
 app.use('/api/v1/perio-exams', perioRoutes);
+app.use('/api/v1/perio-analytics', researchAnalyticsRoutes);
+app.use('/api/v1/microbiology-samples', microbiologyRoutes);
+app.use('/api/v1/clinical-exports/cohort', cohortExportRoutes);
+app.use('/api/v1/clinical-imports/:id', clinicalImportActionRoutes);
 app.use('/api/v1/clinical-catalog', clinicalCatalogRoutes);
 app.use('/api/v1/follow-ups', followUpRoutes);
+app.use('/api/v1/insurance-companies', insuranceCompanyRoutes);
+app.use('/api/v1/report-events', clinicalExchangeRoutes);
 
 // Unknown routes and errors always answer with the standard envelope
 app.use(notFoundHandler);

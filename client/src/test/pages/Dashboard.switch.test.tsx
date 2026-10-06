@@ -1,8 +1,20 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import Dashboard from '../../pages/Dashboard';
+import * as appointmentsApi from '../../api/appointments';
 import { renderPage } from '../render';
 import { adminUser, receptionistUser } from '../mocks/api';
+import { localToday } from '../../utils/date';
+
+vi.mock('../../api/appointments', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/appointments')>();
+  return { ...actual, today: vi.fn(), todayStats: vi.fn() };
+});
+
+beforeEach(() => {
+  vi.mocked(appointmentsApi.today).mockReset().mockResolvedValue({ date: localToday(), branch_id: 'br1', holiday: null, providers: [], cards: [] });
+  vi.mocked(appointmentsApi.todayStats).mockReset().mockResolvedValue({ booked: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 });
+});
 
 const accountant = {
   ...adminUser,

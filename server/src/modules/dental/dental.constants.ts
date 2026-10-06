@@ -28,10 +28,22 @@ export const CONDITION_TRANSITIONS: Record<ToothConditionStatus, readonly ToothC
 export const ADULT_AGE_THRESHOLD = 12;
 
 export const CHART_UPDATE_FIELDS = ['notes', 'chart_type'] as const;
-export const TOOTH_UPDATE_FIELDS = ['status', 'notes'] as const;
-export const CONDITION_CREATE_FIELDS = ['condition', 'severity', 'surfaces', 'description', 'encounter_id'] as const;
-export const CONDITION_UPDATE_FIELDS = ['surfaces', 'severity', 'description', 'status'] as const;
-export const CONDITION_BULK_FIELDS = ['tooth_ids', 'condition', 'severity', 'description', 'encounter_id'] as const;
+/** 021 US7 (MVP v1.16 §10 rule 17): a missing tooth has no chart mobility — the value and when and by whom go together. */
+export const MOBILITY_CLEARED = { mobility: null, mobility_recorded_at: null, mobility_recorded_by: null } as const;
+/** 021 US7 (MVP v1.16 §10 rule 18): the orthodontic markers of a tooth record. */
+export const ORTHO_FIELDS = ['ortho_appliance', 'ortho_drift', 'ortho_vertical', 'ortho_rotated'] as const;
+/** 021 US6 (MVP v1.16 §10): + the missing-tooth detail, kept only while the tooth is missing; US7: + chart mobility
+ * (rule 17) and the orthodontic markers. */
+export const TOOTH_UPDATE_FIELDS = ['status', 'notes', 'missing_detail', 'mobility', ...ORTHO_FIELDS] as const;
+/** 021 US6: covered teeth — at most every position of one arch (16 permanent + 10 deciduous). */
+export const MAX_COVERED_TEETH = 26;
+/** 021 (MVP v1.16 §10 rule 14): a condition's detail — what each type allows is in shared/dental-rules.ts. */
+export const CONDITION_DETAIL_FIELDS = ['detail', 'lesion_type', 'surface_details', 'secondary', 'under_crown'] as const;
+export const CONDITION_CREATE_FIELDS = ['condition', 'severity', 'surfaces', 'description', 'encounter_id', ...CONDITION_DETAIL_FIELDS] as const;
+export const CONDITION_UPDATE_FIELDS = ['surfaces', 'severity', 'description', 'status', ...CONDITION_DETAIL_FIELDS] as const;
+export const CONDITION_BULK_FIELDS = ['tooth_ids', 'condition', 'severity', 'description', 'encounter_id', 'detail'] as const;
+/** A bulk add is whole-tooth: it takes a `detail` only — these need one tooth's surfaces and are refused there. */
+export const BULK_REFUSED_DETAIL_FIELDS = ['lesion_type', 'surface_details', 'secondary', 'under_crown'] as const;
 
 /** Spec §10 rule 9 (v1.2): a bulk add covers at most every tooth a chart can hold (32 + 20). */
 export const MAX_BULK_TEETH = 52;

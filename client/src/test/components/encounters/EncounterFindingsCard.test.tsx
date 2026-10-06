@@ -14,7 +14,7 @@ vi.mock('../../../api/clinical-catalog');
 vi.mock('../../../api/dental');
 vi.mock('../../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/encounters')>();
-  return { ...actual, addDiagnosis: vi.fn(), updateDiagnosis: vi.fn() };
+  return { ...actual, addDiagnosis: vi.fn(), updateDiagnosis: vi.fn(), findingSuggestions: vi.fn(async () => []) };
 });
 // The real picker draws the chart; here it only reports the teeth the test "picks".
 vi.mock('../../../components/dental/picker/ToothPickerDialog', () => ({

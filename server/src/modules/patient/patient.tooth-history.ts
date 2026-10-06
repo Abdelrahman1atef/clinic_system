@@ -13,7 +13,10 @@ export interface ToothHistoryEntry {
   occurred_at: string;
   /** Where the entry comes from, so the client can link to it (visit number, plan, exam, document). */
   source: { type: string; id: string; number?: string | null };
-  data: Record<string, unknown>;
+  /** Perio entries only: the change since the tooth's reading in the exam before (§7 rule 10); null for the first. */
+  trend?: 'improved' | 'stable' | 'worse' | null;
+  /** Always carries `tooth_number` — the tooth the record is about (a primary tooth's records show in its successor's history). */
+  data: Record<string, unknown> & { tooth_number: number };
 }
 
 export type ToothHistoryViewer = SummaryViewer;

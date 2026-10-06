@@ -47,6 +47,8 @@ export interface BeforeProcedureSaveContext {
   tooth_number: number | null;
   tooth_surface: string[];
   existingProcedure?: ProcedureContext | null;
+  /** 021 US6: the service after this write (unchanged -> the existing value) — the fallback of the work's kind. */
+  service_id?: string | null;
   /** Requested value after this write (unchanged -> the existing value) — 011 research R2/R3. */
   planned_procedure_id: string | null;
   /** Status after this write — 011 research R3 (a cancelled encounter never completes an item). */
@@ -59,6 +61,9 @@ export interface ProcedureDerivations {
   treatment_plan_id?: string | null;
   /** FR-018 fallback for the tooth-procedure kind. */
   planned_kind?: $Enums.DentalProcedureKind | null;
+  /** 021 US6 (MVP v1.16 §10 rule 19): translation keys of contradictions the save goes through with — every
+   * handler's are kept, in registration order. */
+  warnings?: string[];
 }
 
 export interface ProcedureSavedContext {
@@ -105,13 +110,16 @@ export const runEncounterOpened = async (ctx: EncounterOpenedContext): Promise<v
 };
 
 /** Before-hook: an AppError thrown here propagates and aborts the procedure write. Returns the merged
- * derivations of every handler (later keys win; none registered -> `{}`) — 011 research R2. */
+ * derivations of every handler (later keys win, `warnings` add up; none registered -> `{}`) — 011 research R2. */
 export const runBeforeProcedureSave = async (ctx: BeforeProcedureSaveContext): Promise<ProcedureDerivations> => {
   let derived: ProcedureDerivations = {};
   for (const hooks of registered) {
     if (hooks.beforeProcedureSave) {
       const result = await hooks.beforeProcedureSave(ctx);
-      if (result) derived = { ...derived, ...result };
+      if (result) {
+        const warnings = [...(derived.warnings ?? []), ...(result.warnings ?? [])];
+        derived = { ...derived, ...result, ...(warnings.length ? { warnings } : {}) };
+      }
     }
   }
   return derived;
@@ -207,6 +215,8 @@ export interface ToothReading {
   source: 'perio';
   /** The record it comes from (the exam), for linking. */
   source_id: string;
+  /** 021 US7: the calendar day it was measured on (YYYY-MM-DD) when the source is dated by day — shown instead of `at`. */
+  day?: string;
 }
 
 export type ToothReadingSource = (ctx: ToothReadingContext) => Promise<ToothReading[]>;

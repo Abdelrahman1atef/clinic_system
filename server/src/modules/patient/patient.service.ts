@@ -1,14 +1,18 @@
 import type { $Enums, Prisma } from '@prisma/client';
 import crypto from 'crypto';
-import { notFound, validationError } from '../../shared/errors';
+import { AppError, notFound, validationError } from '../../shared/errors';
+import { imageUrl, readImage, removeImage, storeImage } from '../../shared/images';
+import { isCountryCode } from '../../shared/countries';
 import { pick } from '../../shared/validation';
 import { invalidatePrefix, remember } from '../../shared/cache';
 import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../../shared/phone';
 import * as patientRepository from './patient.repository';
 import { nextSequence } from '../../shared/sequence';
-import { loadTimeline, registerTimelineSource, timelineTypes } from './patient.timeline';
+import { loadTimeline, registerTimelineSource, timelineTypes, type TimelinePage, type TimelineViewer } from './patient.timeline';
+import { buildSummary, type SummaryViewer } from './patient.summary';
+import { buildToothHistory, toothHistoryKinds, type ToothHistoryViewer } from './patient.tooth-history';
 import {
-  BLOOD_TYPE_TO_ENUM, BLOOD_TYPE_TO_LITERAL, BloodTypeLiteral, PATIENT_CREATE_FIELDS, PATIENT_UPDATABLE_FIELDS, type PatientStatusFilter,
+  BLOOD_TYPE_TO_ENUM, BLOOD_TYPE_TO_LITERAL, BloodTypeLiteral, PATIENT_CREATE_FIELDS, PATIENT_UPDATABLE_FIELDS, TOOTH_HISTORY_KINDS, type PatientStatusFilter,
 } from './patient.constants';
 
 type PatientRecord = { blood_type: $Enums.BloodType | null; no_show_count?: number } & Record<string, unknown>;
@@ -29,12 +33,36 @@ const toDb = (data: Record<string, unknown>) => {
 };
 
 /** API shape: spec blood-type literals, the no-show flag, and never the matching-only `phone_normalized`
- * (013 B008-1 — it must not reach responses or audit diffs). */
-export const serialize = <T extends PatientRecord>({ phone_normalized: _matchingOnly, ...patient }: T) => ({
+ * (013 B008-1 — it must not reach responses or audit diffs), nor its 021 siblings for the secondary and
+ * WhatsApp numbers (MVP v1.16 §7 rule 14). */
+export const serialize = <T extends PatientRecord>({
+  phone_normalized: _matchingOnly,
+  phone_secondary_normalized: _secondaryMatchingOnly,
+  whatsapp_normalized: _whatsappMatchingOnly,
+  ...patient
+}: T) => ({
   ...patient,
   blood_type: patient.blood_type ? BLOOD_TYPE_TO_LITERAL[patient.blood_type as $Enums.BloodType] : patient.blood_type,
   no_show_flag: typeof patient.no_show_count === 'number' && patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD,
+  // 021 US18 (MVP v1.16 §7 rule 12): `photo_key` stays (the audit diff of a replacement shows it); this is where it is read.
+  photo_url: patientPhotoUrl(patient as { id?: unknown; photo_key?: unknown }),
+  // 021 US21 (§7 rule 14): the search result's age, worked out from the date of birth, never stored.
+  age: patient.date_of_birth instanceof Date ? ageOn(patient.date_of_birth) : null,
 });
+
+/** 021 US18: where a patient's photo is read (Patients Read), or `null` without one. */
+export const patientPhotoUrl = (patient: { id?: unknown; photo_key?: unknown }) =>
+  typeof patient.id === 'string' && typeof patient.photo_key === 'string' ? imageUrl(`/patients/${patient.id}/photo`, patient.photo_key) : null;
+
+/**
+ * 021 US18 (FR-115; MVP v1.16 §7): the nationality is a code of the ISO 3166-1 list (the validator upper-cases it); an
+ * empty one is no nationality. Anything else is refused with 422 on its field.
+ */
+const checkNationality = (data: { nationality?: unknown }) => {
+  if (data.nationality === '') data.nationality = null;
+  if (data.nationality === undefined || data.nationality === null) return;
+  if (!isCountryCode(data.nationality)) throw new AppError(422, 'patient.nationality_unknown', [{ field: 'nationality', key: 'patient.nationality_unknown' }]);
+};
 
 const cacheKey = {
   profile: (id: string, organization_id?: string) => `patient:${id}:profile:${organization_id ?? 'any'}`,
@@ -105,12 +133,16 @@ const assertEmergencyContactForMinor = (data: Record<string, unknown>, existing?
 
 export const createPatient = async (body: Record<string, unknown>, created_by: string, organization_id: string) => {
   const data = toDb(pick(body, PATIENT_CREATE_FIELDS)) as Prisma.PatientUncheckedCreateInput;
+  checkNationality(data);
   const branch = await patientRepository.findOrganizationOfBranch(data.branch_id);
   if (!branch || branch.organization_id !== organization_id) throw validationError([{ field: 'branch_id', key: 'errors.branch_not_found' }]);
   assertEmergencyContactForMinor(data as Record<string, unknown>);
   const patient_number = await nextPatientNumber(data.branch_id);
   const phone_normalized = canonicalPhone(data.phone, branch.country);
-  const created = await patientRepository.create({ ...data, phone_normalized, patient_number, created_by });
+  // 021 US21 (§7 rule 14, R36): the secondary and WhatsApp numbers get their own canonical forms, like `phone`'s.
+  const phone_secondary_normalized = typeof data.phone_secondary === 'string' ? canonicalPhone(data.phone_secondary, branch.country) : null;
+  const whatsapp_normalized = typeof data.whatsapp_number === 'string' ? canonicalPhone(data.whatsapp_number, branch.country) : null;
+  const created = await patientRepository.create({ ...data, phone_normalized, phone_secondary_normalized, whatsapp_normalized, patient_number, created_by });
   // Spec §7 rule 3 / §21 case 1: warn about look-alikes, never block.
   const possible_duplicates = await findDuplicates(organization_id, { phone: created.phone, first_name: created.first_name, last_name: created.last_name, branch_id: created.branch_id }, created.id);
   await invalidatePatient(created.id, created.branch_id);
@@ -131,8 +163,17 @@ export const updatePatient = async (id: string, body: Record<string, unknown>, o
   const existing = await patientRepository.findById(id, organization_id);
   if (!existing) throw notFound('errors.patient_not_found');
   const data = toDb(pick(body, PATIENT_UPDATABLE_FIELDS)) as Prisma.PatientUncheckedUpdateInput;
+  checkNationality(data);
   assertEmergencyContactForMinor(data as Record<string, unknown>, existing);
-  if (typeof data.phone === 'string') data.phone_normalized = canonicalPhone(data.phone, await countryOfBranch(existing.branch_id));
+  if (typeof data.phone === 'string' || typeof data.phone_secondary === 'string' || typeof data.whatsapp_number === 'string') {
+    const country = await countryOfBranch(existing.branch_id);
+    if (typeof data.phone === 'string') data.phone_normalized = canonicalPhone(data.phone, country);
+    if (typeof data.phone_secondary === 'string') data.phone_secondary_normalized = canonicalPhone(data.phone_secondary, country);
+    if (typeof data.whatsapp_number === 'string') data.whatsapp_normalized = canonicalPhone(data.whatsapp_number, country);
+  }
+  // 013 B008-2: `null` clears the field and its canonical twin.
+  if (data.phone_secondary === null) data.phone_secondary_normalized = null;
+  if (data.whatsapp_number === null) data.whatsapp_normalized = null;
   const updated = await patientRepository.update(id, data);
   await invalidatePatient(id, existing.branch_id);
   return serialize(updated);
@@ -167,6 +208,13 @@ export interface AdvancedSearchInput {
   referral_source?: $Enums.ReferralSource;
   min_age?: number;
   max_age?: number;
+  // 021 US21 (§7 rule 14, R36):
+  nationality?: string;
+  file_type?: $Enums.FileType;
+  insurance_company_id?: string;
+  /** `YYYY-MM-DD`. */
+  last_visit_from?: string;
+  last_visit_to?: string;
   skip?: number;
   take?: number;
 }
@@ -183,7 +231,13 @@ const dobBounds = (min_age?: number, max_age?: number) => {
 export const advancedSearch = async (branch_id: string, input: AdvancedSearchInput) => {
   const skip = input.skip ?? 0;
   const take = input.take ?? 20;
-  const filters = { branch_id, q: input.q, tags: input.tags, gender: input.gender, status: input.status, city: input.city, referral_source: input.referral_source, ...dobBounds(input.min_age, input.max_age) };
+  const filters = {
+    branch_id, q: input.q, tags: input.tags, gender: input.gender, status: input.status, city: input.city, referral_source: input.referral_source,
+    nationality: input.nationality, file_type: input.file_type, insurance_company_id: input.insurance_company_id,
+    last_visit_from: input.last_visit_from ? new Date(`${input.last_visit_from}T00:00:00.000Z`) : undefined,
+    last_visit_to: input.last_visit_to ? new Date(`${input.last_visit_to}T00:00:00.000Z`) : undefined,
+    ...dobBounds(input.min_age, input.max_age),
+  };
   const digest = crypto.createHash('sha1').update(JSON.stringify({ ...filters, skip, take })).digest('hex').slice(0, 16);
   return remember(cacheKey.search(branch_id, digest), SEARCH_TTL, async () => {
     const { items, total } = await patientRepository.advancedSearch({ ...filters, phone_needle: await needleFor(branch_id, input.q) }, skip, take);
@@ -211,25 +265,61 @@ export const patientBalance = async (id: string, organization_id: string) => {
   return { total_billed: 0, total_paid: 0, outstanding: 0, currency: null as string | null, pending_module: 'billing' as string | null };
 };
 
+/**
+ * MVP v1.16 §7 rule 11 (021 research R5): one page of the unified timeline — `types` filter, `before` cursor,
+ * `limit` 1–100 — with `next_cursor` (null on the last page) and the types this caller may filter by.
+ */
 export const patientTimeline = async (
   id: string,
   organization_id: string,
+  page: TimelinePage,
   types?: string[],
-  take = 50,
   permissions?: Set<string>,
-  viewer?: import('./patient.timeline').TimelineViewer
+  viewer?: TimelineViewer
 ) => {
   await assertPatient(id, organization_id);
-  const items = await loadTimeline(id, organization_id, types, permissions, viewer);
-  return { items: items.slice(0, take), total: items.length, types: timelineTypes(permissions) };
+  const { items, next_cursor } = await loadTimeline(id, organization_id, page, types, permissions, viewer);
+  return { items, next_cursor, types: timelineTypes(permissions) };
+};
+
+/**
+ * MVP v1.16 §7 rule 8 (021 research R4): the hub's header and Overview in one read. The patient record is this
+ * module's own part; every other part comes from a source registered by the module that owns it, left out when
+ * the caller may not read it. Not cached — the parts depend on the caller's grants.
+ */
+export const patientSummary = async (id: string, organization_id: string, viewer: SummaryViewer) => {
+  const patient = await patientRepository.findRecord(id, organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  return { patient: serialize(patient), ...(await buildSummary(id, organization_id, viewer)) };
+};
+
+/**
+ * MVP v1.16 §7 rule 10 (021 research R6): everything recorded about one tooth — and its primary / permanent
+ * counterpart — newest first, from the sources the clinical modules register; kinds the caller may not read are left
+ * out, and `kinds` lists those they may filter by. An ordinary read (not audited).
+ */
+export const patientToothHistory = async (
+  id: string,
+  organization_id: string,
+  toothNumber: number,
+  viewer: ToothHistoryViewer,
+  kinds?: readonly string[]
+) => {
+  await assertPatient(id, organization_id);
+  const readable = toothHistoryKinds(viewer.permissions);
+  return {
+    tooth_number: toothNumber,
+    kinds: TOOTH_HISTORY_KINDS.filter((kind) => readable.includes(kind)),
+    entries: await buildToothHistory(id, organization_id, toothNumber, viewer, kinds),
+  };
 };
 
 // ---- timeline sources owned by this module ------------------------------------------------------
 
 registerTimelineSource({
   type: 'appointment',
-  load: async (patientId) => {
-    const [rows] = await patientRepository.findAppointments(patientId, 0, 100);
+  load: async (patientId, _organizationId, _viewer, page) => {
+    const rows = await patientRepository.findAppointmentsForTimeline(patientId, page);
     return rows.map((a) => ({
       id: a.id,
       type: 'appointment',
@@ -246,8 +336,8 @@ registerTimelineSource({
 
 registerTimelineSource({
   type: 'audit',
-  load: async (patientId) => {
-    const rows = await patientRepository.findAuditTrail(patientId);
+  load: async (patientId, _organizationId, _viewer, page) => {
+    const rows = await patientRepository.findAuditTrail(patientId, page);
     return rows.map((e) => ({
       id: e.id,
       type: 'audit',
@@ -260,3 +350,35 @@ registerTimelineSource({
     }));
   },
 });
+
+// ---- 021 US18 patient photo (MVP v1.16 §7 rule 12) --------------------------------------------------------------
+
+/**
+ * Replaces the patient's photo (Patients Update). The new file is written first and its key saved; only then is the
+ * previous file removed — a refused or failed upload leaves the previous photo in place (§21 edge case 8). The photo is
+ * not a document: it never appears in the documents list. The audit middleware records the update (`photo_key`).
+ */
+export const uploadPhoto = async (id: string, file: { buffer: Buffer }, organization_id: string) => {
+  const existing = await patientRepository.findRecord(id, organization_id);
+  if (!existing) throw notFound('errors.patient_not_found');
+  const key = await storeImage({ organizationId: organization_id, kind: 'photo', ownerId: id, file });
+  let updated: Awaited<ReturnType<typeof patientRepository.update>>;
+  try {
+    updated = await patientRepository.update(id, { photo_key: key });
+  } catch (error) {
+    await removeImage(key);
+    throw error;
+  }
+  if (existing.photo_key !== key) await removeImage(existing.photo_key);
+  await invalidatePatient(id, existing.branch_id);
+  return serialize(updated);
+};
+
+/** The patient's photo (Patients Read); 404 while there is none (cards show initials). */
+export const openPhoto = async (id: string, organization_id: string) => {
+  const patient = await patientRepository.findRecord(id, organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  const image = await readImage(patient.photo_key);
+  if (!image) throw notFound('patient.photo_missing');
+  return image;
+};
