@@ -870,11 +870,11 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
   smoke-checked (boots clean, `/health` ok, new US14/US15 routes return 401 unauthenticated rather than 404/500,
   confirming they're wired). The full 15-walk × 4 roles × 2 languages pass is the owner's manual check — see
   status report.
-- [ ] T150 Docs: tick `phases.md` 021 line honestly (⚠ for anything partial); `docs/status-report.md` (what was built,
+- [X] T150 Docs: tick `phases.md` 021 line honestly (⚠ for anything partial); `docs/status-report.md` (what was built,
   what was verified, owner manual checks); `CLAUDE.md` project-structure notes (new modules, registries, kit
   primitives, dependencies); `.specify/memory/constitution.md` Known drift pointer "Service status → 022 (billing)"
   (PATCH bump via `/speckit-constitution`); `specs/README.md` 021 row → implemented.
-- [ ] T151 Commit, merge `021-clinical-depth-patient-hub` into `master` with `--no-ff`, push both (CLAUDE.md finish
+- [X] T151 Commit, merge `021-clinical-depth-patient-hub` into `master` with `--no-ff`, push both (CLAUDE.md finish
   rule) — only when the owner runs `/speckit-implement`.
 
 ---
