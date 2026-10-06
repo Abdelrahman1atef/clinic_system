@@ -11,7 +11,7 @@ decimals. 422 field errors, 403 permission, 409 state.
 | `POST /services`, `PUT /services/:id` | services:write | code unique per organisation (409 `service.code_taken`); `default_price ≥ 0`; `status` active/inactive |
 | `DELETE /services/:id` | services:write | sets `inactive` (never deletes) |
 | `GET /service-categories`, `POST`, `PUT /service-categories/:id` | read / write | name unique per organisation |
-| `GET /billing-settings` | services:read | `{ vat_rate, vat_exempt_citizens, default_new_consultation_fee, default_follow_up_fee, payment_terms_days, currency, country }` |
+| `GET /billing-settings` | services:read | `{ vat_rate, vat_exempt_citizens, default_new_consultation_fee, default_follow_up_fee, payment_terms_days, currency, tax_id, country }` — `currency`, `tax_id` from the organisation (read-only here), `country` = the caller's branch |
 | `PUT /billing-settings` | services:write | validated ranges; audit `update` |
 | `PUT /users/:id/fees` | services:write | `{ new_consultation_fee?, follow_up_fee? }` (null = default); provider only (422 `user.not_provider`) |
 
@@ -21,6 +21,7 @@ decimals. 422 field errors, 403 permission, 409 state.
 |---|---|---|
 | `POST /encounters/:id/invoice` | invoices:create | completed encounter; returns the existing non-cancelled invoice (200) or a new draft (201); 409 `invoice.encounter_not_completed` |
 | `POST /treatment-plans/:id/invoices` | invoices:create | `{ scope: 'plan'\|'phase'\|'items', phase_id?, planned_procedure_ids? }`; plan accepted / in_progress / completed (409 otherwise); already-invoiced items skipped and listed in `skipped[]` |
+| `GET /treatment-plans/:id/invoices` | invoices:read | `{ invoices[], billed, paid, remaining, currency }` for the plan page (doctors: summary figures only); billing router mounted before the treatment-plan router |
 | `POST /invoices` | invoices:create | manual draft `{ patient_id, items[] }` |
 | `GET /invoices?status&from&to&patient_id&provider_id&insurance_company_id&overdue&page` | invoices:read | doctors: own encounters, summary fields only |
 | `GET /invoices/:id` | invoices:read | lines, shares, coverage snapshot, warnings (`billing.card_expired`, `billing.no_nationality`), payments, credit notes |
@@ -51,16 +52,21 @@ decimals. 422 field errors, 403 permission, 409 state.
 
 | Route | Permission | Notes |
 |---|---|---|
-| `GET /patients/:id/balance` | invoices:read | `{ billed, paid, credits, outstanding, insurer_pending, currency }` (replaces the placeholder) |
-| `GET /patients/:id/outstanding` | invoices:read | issued/partially_paid/overdue invoices with balance |
+| `GET /patients/:id/balance` | invoices:read | `{ billed, paid, credits, outstanding, insurer_pending, currency }`; **replaces** 021's placeholder route (`patients:read`, `{ total_billed, total_paid, outstanding, currency, pending_module }`) — the grant change is in the §20 replay and auth matrix |
+| `GET /patients/:id/outstanding` | invoices:read | issued/partially_paid/overdue invoices with balance (new — no route existed) |
 | `GET /billing/cash-summary?date&branch_id` | payments:read | totals by method and receiver; refunds listed separately |
 | `GET /billing/provider-income?provider_id&from&to` | invoices:read | doctors: own only (403 others); `{ billed, collected, by_day[], by_service[] }` |
-| `POST /report-events` (021) | read of subject | kinds `invoice`, `receipt`, `credit_note`, `statement` |
+| `POST /report-events` (021, clinical-exchange module) | read of subject | kinds `invoice`, `receipt`, `credit_note`, `statement` added to `REPORT_KINDS` / `REPORT_KIND_PERMISSION` (`invoices:read`; `receipt` → `payments:read`); `patient_id` stays required |
 
 ## Changed (021 surfaces)
 
-- `GET /patients/:id/summary` adds `balance` (invoices:read; doctors summary only).
-- `GET /appointments/today` *Done* cards add `invoice: { id, status, patient_balance } | null` (invoices:read).
-- `POST /encounters/:id/complete` response adds `invoice_id` (the automatic draft) when created.
-- Procedure save responses add `billing.credit_note_suggested` when the procedure is on an issued invoice and was
-  cancelled.
+- `GET /patients/:id/summary` adds `balance` — a summary source registered by billing (`registerSummarySource`,
+  permission `invoices:read`; doctors summary only).
+- `GET /appointments/today` cards add `invoice: { id, status, patient_balance } | null` — a card field registered by
+  billing (`registerTodayCardField`); the seam has no permission field, so `load` returns nothing without
+  `invoices:read` and the card keeps `null`.
+- `POST /encounters/:id/complete` response adds `invoice_id` (the automatic draft) when created — the merged result
+  of the `onEncounterCompleted` hooks.
+- Procedure save responses add `billing.credit_note_suggested` to their existing `warnings` array (a billing
+  `beforeProcedureSave` handler) when the save cancels a procedure that is on an issued invoice.
+- Login / session restore: `user.organization` adds `currency` (the client's money formatter).

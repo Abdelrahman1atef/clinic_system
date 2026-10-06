@@ -14,11 +14,11 @@ components and tokens only; every new route added to `CONTRACT` (auth matrix) an
 that creates it; money in integer cents through `billing-math.ts`; tests creating patients send `gender`,
 `date_of_birth` and (for VAT) `nationality`.
 
-**State on 2026-10-01**: 020 (front-desk intake, MVP v1.15) is merged into `master` and reaches this branch through
-021 (merge `d2cbf3a`). 021 is still being implemented on its branch; this branch must take the finished 021 again
-(`git merge 021-clinical-depth-patient-hub`, or `master` once 021 is merged there) before T001. MVP §9 rule numbers
-moved: the v1.16 visit category is **§9 rule 23** (was 20) and *close the case* is rule 24 (was 21). Migrations
-created here come after 020's `20261001113728_visit_intake` and after every 021 migration.
+**State on 2026-10-06**: 021 is implemented and merged into `master`, and `master` is merged into this branch (merge
+of 2026-10-06), so the "take the finished 021" part of T001 is done. Every task below was re-checked against 021 *as
+implemented*. research.md (header and R4, R5, R7–R14) records the code facts and the file:line seams. MVP §9 rule
+numbers: the visit category is **§9 rule 23** and *close the case* is rule 24. The billing migration comes after
+021's last migration, `20261006083320_clinical_exchange`.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -26,8 +26,9 @@ created here come after 020's `20261001113728_visit_intake` and after every 021 
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline: 021 merged into `022-services-billing-payments`; suites green; record `services.status` values in
-  the dev database (for the data step) in the scratchpad.
+- [ ] T001 Baseline: confirm `master` is still merged into `022-services-billing-payments` (merge it again if
+  `master` moved); server and client suites, lint and build green; record `services.status` values in the dev
+  database (for the data step) in the scratchpad.
 
 ## Phase 2: Foundational
 
@@ -47,11 +48,16 @@ created here come after 020's `20261001113728_visit_intake` and after every 021 
   `insurer_payment_allocations` with the data-model indexes; run `npm run prisma:migrate -- --name billing`.
 - [ ] T005 `server/src/shared/billing-math.ts` (cents: `lineShares`, `taxOf`, `invoiceTotals`, `statusOf`,
   `consultationFee`) and the line-by-line mirror `client/src/components/billing/math.ts` [R1].
-- [ ] T006 `nextSequenceTx(tx, org, name)` in `server/src/shared/sequence.ts` [R6]; `onEncounterCompleted` in
-  `server/src/shared/clinical-hooks.ts`, called from `completeEncounter` after commit [R4].
-- [ ] T007 [P] Locale scaffolding (namespaces of ui.md) in client and server `{en,ar}`; sidebar *Billing* group shell
-  in `client/src/layout/navigation.ts`; update existing service reads/tests for `default_price` and the status enum
-  (`server/src/modules/service/*`, `client/src/api/services.ts`, procedure and plan dialogs).
+- [ ] T006 `nextSequenceTx(tx, org, name)` in `server/src/shared/sequence.ts` [R6]; `onEncounterCompleted` +
+  `runEncounterCompleted` in `server/src/shared/clinical-hooks.ts` (errors logged and swallowed, handler results
+  merged), called from `completeEncounter` (`encounter.service.ts:354`, no transaction) after the status update and
+  the appointment transition, its result spread into the response [R4]; a test in
+  `server/tests/encounters/` that a throwing handler leaves the visit completed.
+- [ ] T007 [P] Locale scaffolding (namespaces of ui.md) in client and server `{en,ar}`; sidebar section `nav.billing`
+  in `client/src/layout/navigation.ts` `NAV_SECTIONS`; update existing service reads/tests for `default_price` and the
+  status enum (`server/src/modules/service/*` incl. `service.seed.ts`, `client/src/api/services.ts`,
+  `ProcedureDialog`, `PlannedProcedureDialog`); `client/src/utils/money.ts` `formatMoney` + test; `currency` in the
+  login / restore payload's `user.organization` (server auth module + `client/src/api/auth.ts`) [R14].
 
 ## Phase 3: US1 — The clinic keeps its price list (P1)
 
@@ -59,8 +65,10 @@ created here come after 020's `20261001113728_visit_intake` and after every 021 
   (409), inactive hidden from lists unless `include_inactive`, categories CRUD with unique name, billing settings and
   provider fees (Services Write = Owner/Admin; receptionist 403; non-provider fees 422), audits.
 - [ ] T009 [P] [US1] `client/src/test/pages/{AdminServices,AdminBillingSettings}.test.tsx`.
-- [ ] T010 [US1] `service` module write routes + `service-category` module + `GET/PUT /billing-settings` +
-  `PUT /users/:id/fees` (validators, services, repositories, registry audit, auth matrix/§20 replay) [R2, R3].
+- [ ] T010 [US1] `service` module write routes + `service-category` module + `GET/PUT /billing-settings` (returns
+  organisation `currency`, `tax_id` and the branch `country`) + `PUT /users/:id/fees` (`User.is_provider`)
+  (validators, services, repositories, auth matrix/§20 replay); `audit.registry.ts` entries for `services` (none
+  today), `service-categories`, `billing-settings`, `users/:id/fees`, with the `model` union widened [R2, R3, R13].
 - [ ] T011 [US1] `pages/AdminServices.tsx` (services + categories), `pages/AdminBillingSettings.tsx` (settings +
   provider fees), routes, admin navigation; locale `services.*`, `billingSettings.*`.
 
@@ -70,80 +78,106 @@ created here come after 020's `20261001113728_visit_intake` and after every 021 
   default fee, follow-up fee 0 → no line, completed procedures only, items already invoiced skipped), completion
   never blocked by a billing error, idempotent `POST /encounters/:id/invoice` (concurrent → one invoice), re-completion
   refreshes a draft only, manual draft, line edits only on drafts, issue numbering `INV-YYYY-00001` and due date,
-  zero total → paid, cancel with reason, cancel with payments → 409.
+  zero total → paid, cancel with reason, cancel with payments → 409, completion response `invoice_id`, Today card
+  field `invoice` present with `invoices:read` and `null` without (assistant).
 - [ ] T013 [P] [US4] `server/tests/billing/coverage-split.test.ts`: snapshot on the encounter day, insurance shares
   incl. medication co-pay, discount file type, expired card → cash + warning, citizen exemption and missing
   nationality warning, snapshot unchanged after issue when coverage changes, refresh while draft.
 - [ ] T014 [P] [US2] `server/tests/billing/invoice-state-machine.test.ts`: every transition of data-model §State
   machine and every refusal.
 - [ ] T015 [P] [US2] `client/src/test/pages/Invoice.test.tsx` (draft editor, shares, warnings, issue, cancel) and
-  `Invoices.test.tsx` (filters, list), *Next steps* / dashboard *Open invoice* tests.
-- [ ] T016 [US2] `invoice` module: prepare from encounter (R5) registered on `onEncounterCompleted`, manual draft,
-  items CRUD, refresh, issue (lock + `nextSequenceTx`), cancel; `POST /encounters/:id/invoice`; list/detail with
-  doctor summary scope (auth matrix/§20 replay; registry audits; service-recorded audit for the automatic draft).
-- [ ] T017 [US4] Coverage snapshot and shares through 021's coverage read helper, patient nationality and branch
-  country; warnings `billing.card_expired`, `billing.no_nationality`.
-- [ ] T018 [US2] Client: `api/invoices.ts`, `pages/Invoices.tsx`, `pages/Invoice.tsx`, visit *Next steps* *Open
-  invoice* / *Create invoice*, dashboard *Done* card invoice chip; locale `invoice.*`.
+  `Invoices.test.tsx` (filters, list); `NextStepsPanel` *Open invoice*, visit header *Open / Create invoice*,
+  `TodayCard` invoice chip and actions tests.
+- [ ] T016 [US2] `invoice` module: prepare from encounter (R5) registered on `onEncounterCompleted` (returns
+  `{ invoice_id }`), manual draft, items CRUD, refresh, issue (lock + `nextSequenceTx`), cancel;
+  `POST /encounters/:id/invoice`; list/detail with doctor summary scope (auth matrix/§20 replay; registry audits for
+  `invoices`, `invoice-items`; service-recorded audit for the automatic draft, added to the self-audited types);
+  `registerTodayCardField` `invoice` (grant checked inside `load`) [R11].
+- [ ] T017 [US4] `coverageOn(patientId, organizationId, day)` in `patient.coverage.service.ts` (+ repository `findOn`,
+  half-open `valid_from ≤ day < valid_to`, newest first) with its own test; coverage snapshot and shares through it,
+  `coverageStatus` for expiry, `Patient.nationality` and `Branch.country`; warnings `billing.card_expired`,
+  `billing.no_nationality`.
+- [ ] T018 [US2] Client: `api/invoices.ts`, `pages/Invoices.tsx`, `pages/Invoice.tsx` (lazy routes in `App.tsx`
+  behind `RequirePermission`), `NextStepsPanel.tsx` *Open invoice* (from the completion response's `invoice_id`),
+  visit `PageHeader` *Open invoice* / *Create invoice* (`pages/Encounter.tsx`), `TodayCard.tsx` invoice chip with
+  *Open / Create invoice* on completed cards (field `invoice` from T016); locale `invoice.*`.
 
 ## Phase 5: US3 — Payments (P1)
 
 - [ ] T019 [P] [US3] `server/tests/billing/payments.test.ts`: allowed statuses, ≤ patient balance (§21 #1), status
   updates, cancelled invoice refused (§12 rule 8), numbering `PAY-00001`, methods, audit, permissions.
 - [ ] T020 [P] [US3] `client/src/test/components/billing/PaymentDialog.test.tsx` (pre-filled balance, receipt print).
-- [ ] T021 [US3] `payment` module `POST /invoices/:id/payments`, `GET /payments` (lock, checks, auth matrix/§20 replay).
-- [ ] T022 [US3] `PaymentDialog` (opened from the invoice, the hub and the dashboard *Done* cards), `pages/Payments.tsx`, `reports/{InvoiceReport,ReceiptReport}.tsx` (021 pipeline,
-  report events `invoice`/`receipt`); locale `payment.*`.
+- [ ] T021 [US3] `payment` module `POST /invoices/:id/payments`, `GET /payments` (lock, checks, registry audit
+  `payments`, auth matrix/§20 replay); report kinds `invoice`, `receipt`, `credit_note`, `statement` added to
+  `REPORT_KINDS` / `REPORT_KIND_PERMISSION` (`clinical-exchange.constants.ts`) with a report-event test per kind [R12].
+- [ ] T022 [US3] `PaymentDialog` (opened from the invoice, the hub and the `TodayCard` completed cards),
+  `pages/Payments.tsx`; `ReportDocument` optional organisation header (name, logo data URL from
+  `organizationsApi.fetchLogo`, `tax_id`) with a builder test; `reports/{InvoiceReport,ReceiptReport}.tsx` opened
+  through `ReportMenu` (client `ReportKind` union extended); locale `payment.*`.
 
 ## Phase 6: US5 — Everyone sees what the patient owes (P1)
 
 - [ ] T023 [P] [US5] `server/tests/billing/balance.test.ts`: `GET /patients/:id/balance` and `/outstanding` figures,
-  doctor summary only, summary source `balance` in the hub summary.
-- [ ] T024 [P] [US5] Client tests: hub header chip, pre-visit card debt, Overview card, `BillingTab`, booking warning.
-- [ ] T025 [US5] Balance endpoints replacing the placeholder (`patient.service.ts:209`); summary source `balance`;
-  Today *Done* cards `invoice` field.
-- [ ] T026 [US5] `BalanceChip`, pre-visit debt, Overview card, `BillingTab` (+ `StatementReport`), booking dialog
-  `Alert`; locale `billing.*`.
+  `invoices:read` required (assistant 403 — was `patients:read`), doctor summary only, summary source `balance` in
+  the hub summary; replace the placeholder assertion in `server/tests/patients/timeline-duplicates.test.ts:116`.
+- [ ] T024 [P] [US5] Client tests: hub header chip (+ `Popover` insurer pending), pre-visit card debt, Overview card,
+  `BillingTab` and the `billing` hub tab gate, booking warning.
+- [ ] T025 [US5] `patientBillingRoutes` (`/patients/:id/balance`, `/outstanding`, `invoices:read`) mounted before the
+  patient router; remove the placeholder route and service (`patient.routes.ts:37`, `patient.service.ts:263-266`);
+  update the auth matrix and §20 replay entries; `registerSummarySource` `balance` [R11].
+- [ ] T026 [US5] `BalanceChip` in `PatientHubHeader.tsx` (`:325` slot), new Overview card in `OverviewTab.tsx`, hub tab
+  `billing` (`hubTabs.ts` + `PatientHub.tsx`) with `BillingTab` (+ `StatementReport`), `PreVisitPanel` balance read →
+  `PatientCard` `balance` prop, `BookAppointmentDialog` `Alert`; replace the client `Balance` type / `balance()` in
+  `api/patients.ts`; `PatientSummary.balance`; locale `billing.*`.
 
 **Checkpoint**: P1 complete — quickstart 1–7.
 
 ## Phase 7: US6 — Invoice a treatment plan (P2)
 
 - [ ] T027 [P] [US6] `server/tests/billing/plan-invoices.test.ts`: scopes plan/phase/items at accepted prices, plan
-  status gate, skipped already-invoiced items, visit invoice skips plan-invoiced items and vice versa, plan summary
-  billed/paid/remaining, several invoices per plan (§21 #6).
-- [ ] T028 [US6] `POST /treatment-plans/:id/invoices` + plan summary function registered by billing (auth matrix/§20).
-- [ ] T029 [US6] `PlanInvoiceDialog`, plan page `StatCard`s.
+  status gate, skipped already-invoiced items, visit invoice skips plan-invoiced items and vice versa,
+  `GET /treatment-plans/:id/invoices` billed/paid/remaining (assistant 403), several invoices per plan (§21 #6).
+- [ ] T028 [US6] `POST` and `GET /treatment-plans/:id/invoices` in billing, mounted before the treatment-plan router,
+  reading the plan through `treatmentPlanService.getPlan` (auth matrix/§20 replay) [R9].
+- [ ] T029 [US6] `PlanInvoiceDialog`, plan page `StatCard`s from `GET /treatment-plans/:id/invoices` (only with
+  `invoices:read`).
 
 ## Phase 8: US7 — Refunds, cancellations, credit notes (P2)
 
 - [ ] T030 [P] [US7] `server/tests/billing/refunds-credits.test.ts`: refund ≤ remaining (§21 #2), status after refunds,
-  `refunded` rule, credit note per share ≤ remaining, `CN-YYYY-00001`, procedure cancellation suggests a credit note
-  (§21 #5), discount > line refused (§21 #4).
-- [ ] T031 [US7] `POST /payments/:id/refund`; `POST/GET /invoices/:id/credit-notes`; procedure hook returning
-  `billing.credit_note_suggested` (auth matrix/§20 replay).
-- [ ] T032 [US7] `RefundDialog`, `CreditNoteDialog`, `CreditNoteReport`, procedure dialog prompt; locale `creditNote.*`.
+  `refunded` rule, credit note per share ≤ remaining, `CN-YYYY-00001`, cancelling a procedure of a reopened visit
+  whose invoice is issued returns `warnings` with `billing.credit_note_suggested` (§21 #5), discount > line refused
+  (§21 #4).
+- [ ] T031 [US7] `POST /payments/:id/refund`; `POST/GET /invoices/:id/credit-notes`; billing `beforeProcedureSave`
+  handler returning `{ warnings: ['billing.credit_note_suggested'] }` (auth matrix/§20 replay) [R8].
+- [ ] T032 [US7] `RefundDialog`, `CreditNoteDialog`, `CreditNoteReport`, `ProcedureDialog` prompt when the save
+  response's `warnings` carry the key; locale `creditNote.*`.
 
 ## Phase 9: US8 — Insurance receivables (P2)
 
 - [ ] T033 [P] [US8] `server/tests/billing/insurer.test.ts`: receivables and ageing, allocations Σ ≤ amount and each ≤
   insurer balance, statuses after insurer payment, `IP-00001`, permissions.
-- [ ] T034 [US8] `insurer-payment` module + receivables route (auth matrix/§20 replay).
+- [ ] T034 [US8] `insurer-payment` module + receivables route mounted before the insurance-companies router (registry
+  audit `insurer-payments`, auth matrix/§20 replay).
 - [ ] T035 [US8] `pages/InsurerReceivables.tsx`, `InsurerPaymentDialog`; locale `receivables.*`.
 
 ## Phase 10: US9 — Overdue and the daily cash summary (P2)
 
 - [ ] T036 [P] [US9] `server/tests/billing/overdue-cash.test.ts`: lazy and job overdue, overdue → paid, cash summary by
   method and receiver with refunds apart.
-- [ ] T037 [US9] Overdue marking on read/list + BullMQ repeatable `billing:overdue`; `GET /billing/cash-summary`.
-- [ ] T038 [US9] `pages/CashSummary.tsx` (+ print); overdue filter in `Invoices.tsx`; locale `cashSummary.*`.
+- [ ] T037 [US9] Overdue marking on read/list (per-organisation local date) + `modules/billing/billing.queue.ts`:
+  the first repeatable job (`upsertJobScheduler('billing:overdue', hourly)`, worker calling `markOverdue`), started and
+  closed in `server.ts` beside the audit worker, never under Jest; `GET /billing/cash-summary` [R7].
+- [ ] T038 [US9] `pages/CashSummary.tsx` (+ print through `renderPdfBlob`, no report event); overdue filter in
+  `Invoices.tsx`; locale `cashSummary.*`.
 
 ## Phase 11: US10 — A doctor sees their own income (P2)
 
 - [ ] T039 [P] [US10] `server/tests/billing/provider-income.test.ts`: billed by issue date, collected by payment date,
   by day and service, doctor own only (403 others), accountant any.
 - [ ] T040 [US10] `GET /billing/provider-income` (auth matrix/§20 replay).
-- [ ] T041 [US10] `pages/MyIncome.tsx`, doctor card *My income* button (021 `MyCard`); locale `income.*`.
+- [ ] T041 [US10] `pages/MyIncome.tsx`, *My income* button on `components/dashboard/MyCard.tsx` (providers with
+  `invoices:read`; not `patients/DoctorCard.tsx`); locale `income.*`.
 
 ## Phase 12: Polish
 
@@ -158,7 +192,7 @@ created here come after 020's `20261001113728_visit_intake` and after every 021 
 
 - Setup → Foundational (T002–T007) → US1 → US2+US4 (one code path) → US3 → US5 → P2 stories (US6–US10, any order
   after US3; US7 needs US3; US8 needs US4) → Polish.
-- 021 must be merged first (coverage, visit category, summary registry, report pipeline, dashboard cards).
+- 021 is merged (coverage, visit category, summary and Today-card seams, report pipeline, dashboard cards).
 
 ## Parallel Examples
 

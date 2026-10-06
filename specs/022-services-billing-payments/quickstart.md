@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- 021 implemented and merged (visit category, coverage, hub/dashboard places, report pipeline).
+- 021 implemented and merged (done 2026-10-06: visit category, coverage, hub/dashboard places, report pipeline).
 - `docker compose up -d`; `cd server && npm run prisma:deploy && npm run seed`; both dev servers running.
 - Users: owner, admin, doctor A and B (fees set for A only), receptionist, accountant. Insurance company "X".
 - Patients: P1 cash (Saudi), P2 insurance X (co-pay 20 %, medication co-pay 30 %, valid card), P3 insurance with an
@@ -32,10 +32,10 @@ numbering under concurrency (20 parallel issues), §20 replay for every new rout
 6. **Issue and pay** — issue P1's invoice (INV-2026-00001), pay part then the rest from the dashboard *Done* card;
    print receipts in both languages; overpayment refused.
 7. **Balance** — hub header, pre-visit card, Overview and *Billing* tab show the same figures; booking P1 while owing
-   warns.
+   warns; an assistant sees no balance anywhere (no Invoices Read); the visit page header offers *Open invoice*.
 8. **Plan** — invoice phase 1 of an accepted plan; perform a phase-1 item in a visit → not charged again.
-9. **Refund / cancel / credit** — refund part of a payment (over-refund refused), cancel an unpaid invoice, cancel a
-   procedure on an issued invoice → credit note.
+9. **Refund / cancel / credit** — refund part of a payment (over-refund refused), cancel an unpaid invoice; reopen a
+   visit whose invoice is issued, cancel one of its procedures → the *Create credit note* prompt → credit note.
 10. **Insurer** — receivables for X show P2's insurer share; record a payment allocated to two invoices.
 11. **Overdue and cash** — set payment terms 1 day, issue, move the date → overdue; cash summary totals match.
 12. **My income** — doctor A sees own billed/collected; cannot open B; accountant can choose either.

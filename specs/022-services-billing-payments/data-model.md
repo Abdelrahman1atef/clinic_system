@@ -1,7 +1,16 @@
 # Data Model: Billing and Payments (022)
 
-Source: MVP **v1.17** §12 *Billing Amendment*. One migration `<ts>_billing`. All money `DECIMAL(12,2)`; percentages
-`DECIMAL(5,2)` 0–100. Every table: UUID PK, `created_at`, `updated_at`, organisation/branch scoping.
+Source: MVP **v1.17** §12 *Billing Amendment*. One migration `<ts>_billing`, created after 021's last migration
+(`20261006083320_clinical_exchange`). All money `DECIMAL(12,2)`; percentages `DECIMAL(5,2)` 0–100. Every table:
+UUID PK, `created_at`, `updated_at`, organisation/branch scoping.
+
+**Existing columns used as they are (checked 2026-10-06 against 021 as implemented)**: `organizations.currency`
+(default `SAR`), `organizations.tax_id` (the tax number on PDFs), `organizations.timezone` (invoice year, overdue
+date), `organizations.logo` (storage key); `branches.country` (default `SA` — the organisation has no country, so the
+citizen exemption compares with the branch); `patients.nationality` (`CHAR(2)`, nullable); `encounters.visit_category`
+(`new_consultation | follow_up`); `users.is_provider`; 021's `patient_coverages` (`file_type` `FileType`,
+`discount_pct`, `insurance_company_id`, `card_expiry`, `copay_pct`, `medication_copay_pct`, `valid_from`, `valid_to`,
+`is_current`) and `insurance_companies`. No change to those tables; billing adds a coverage-on-a-date read only.
 
 ## Enums
 
@@ -20,7 +29,7 @@ Source: MVP **v1.17** §12 *Billing Amendment*. One migration `<ts>_billing`. Al
 
 | Table | Change |
 |---|---|
-| `services` | rename `price` → `default_price DECIMAL(12,2)`; `status` → `ServiceStatus`; + `organization_id` (denormalised from branch, for code uniqueness), `category_id NULL FK`, `code VARCHAR(30) NULL` (partial UNIQUE `(organization_id, code)`), `name_ar VARCHAR(255) NULL`, `description TEXT NULL`, `specialty VARCHAR(50) NULL`, `line_kind LineKind DEFAULT procedure`, `vat_exempt BOOLEAN DEFAULT false`, `updated_at` |
+| `services` | rename `price DECIMAL(10,2)` → `default_price DECIMAL(12,2)`; `status` → `ServiceStatus` (seeded rows from `service.seed.ts` included); + `organization_id` (denormalised from branch, for code uniqueness), `category_id NULL FK`, `code VARCHAR(30) NULL` (partial UNIQUE `(organization_id, code)`), `name_ar VARCHAR(255) NULL`, `description TEXT NULL`, `specialty VARCHAR(50) NULL`, `line_kind LineKind DEFAULT procedure`, `vat_exempt BOOLEAN DEFAULT false`, `updated_at` |
 | `organizations` | + `vat_rate DECIMAL(5,2) DEFAULT 15`, `vat_exempt_citizens BOOLEAN DEFAULT true`, `default_new_consultation_fee DECIMAL(12,2) DEFAULT 0`, `default_follow_up_fee DECIMAL(12,2) DEFAULT 0`, `payment_terms_days SMALLINT DEFAULT 0 CHECK 0–365` |
 | `users` | + `new_consultation_fee DECIMAL(12,2) NULL`, `follow_up_fee DECIMAL(12,2) NULL` (providers only — service check) |
 

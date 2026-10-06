@@ -340,8 +340,8 @@ view of both.
 - **FR-008**: Totals MUST follow §12 rules 1–4 per share: subtotal, discount, tax at the organisation's rate (default
   15 %), total, paid and balance, rounded to 2 decimals.
 - **FR-008a**: When the organisation's citizen exemption is on (default on), patients whose nationality equals the
-  organisation's country MUST be charged 0 % VAT; the invoice MUST state the exemption. A patient without a recorded
-  nationality is charged VAT, with a warning on the draft.
+  clinic's country (the branch's country; MVP §12 rule 15) MUST be charged 0 % VAT; the invoice MUST state the
+  exemption. A patient without a recorded nationality is charged VAT, with a warning on the draft.
 - **FR-009**: Invoice status MUST follow the state machine: draft → issued → partially paid → paid; draft or issued
   (without payments) → cancelled with a reason; issued or partially paid → overdue when the due date passes with a
   balance; overdue → partially paid / paid on payment; paid → partially paid, issued or overdue after a refund;
@@ -387,9 +387,10 @@ view of both.
 
 **Places from 021**
 
-- **FR-025**: *Create invoice* MUST appear in the visit's *Next steps*, on the dashboard's *Done* cards and in the
-  hub; *Record payment* in the hub and on *Done* cards; *My income* on the doctor's card — each only for users who
-  may perform it.
+- **FR-025**: *Open invoice* / *Create invoice* MUST appear in the visit's *Next steps* (shown right after
+  completion), in the visit page's header for any completed visit, on the dashboard's *Done* cards and in the hub;
+  *Record payment* in the hub and on *Done* cards; *My income* on the doctor's card — each only for users who may
+  perform it.
 
 **General**
 
@@ -439,7 +440,7 @@ view of both.
 ## Assumptions
 
 - Consultation charges are per doctor with clinic defaults; follow-ups are free unless a fee is set (clarified).
-- VAT: the organisation's rate, citizens of the organisation's country exempt when the exemption is on (clarified);
+- VAT: the organisation's rate, citizens of the clinic's (branch's) country exempt when the exemption is on (clarified);
   services are taxable unless marked exempt.
 - One currency per organisation; amounts in 2 decimals.
 - Completing a visit creates its draft automatically; manual and plan invoices are created on demand (clarified).

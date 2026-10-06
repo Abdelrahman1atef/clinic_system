@@ -1,11 +1,25 @@
 # Implementation Plan: Billing and Payments
 
-**Branch**: `022-services-billing-payments` | **Date**: 2026-10-01 | **Spec**: [spec.md](./spec.md)
+**Branch**: `022-services-billing-payments` | **Date**: 2026-10-01, revised 2026-10-06 | **Spec**: [spec.md](./spec.md)
 
 **Input**: `specs/022-services-billing-payments/spec.md`, clarified 2026-10-01: consultation fee per doctor with clinic
 defaults; follow-up free by default, fee settable by Owner/Admin; VAT at the organisation rate with a citizen
 exemption; automatic draft on visit completion, one invoice split into patient and insurer shares. Builds on 021
 (chain `master → 020 → 021 → 022`).
+
+**Revision 2026-10-06**: 021 is implemented and merged into `master`, and `master` is merged into this branch. The
+plan was re-checked against 021's code, not its plan. The research.md header lists the code facts. These
+decisions changed:
+
+- R4: the hook runs in a `completeEncounter` that has no transaction.
+- R5: a new coverage-on-a-date read.
+- R7: the first repeatable BullMQ job.
+- R8: the credit-note prompt goes through `beforeProcedureSave` warnings.
+- R9: `GET /treatment-plans/:id/invoices` replaces a plan registry.
+- R11: the balance route moves to `invoices:read`, plus the real 021 component names and seams.
+- R12: report kinds in clinical-exchange and an organisation header on `ReportDocument`.
+- R13: `services` joins the audit registry.
+- R14: a new client money formatter and the currency in the login payload.
 
 ## Summary
 
@@ -28,10 +42,16 @@ status; patient balance in 021's places and a *Billing* hub tab; cash summary an
   `billing-reference.json`.
 - **Concurrency**: `nextSequenceTx` inside issue/payment/credit/insurer transactions (no gaps); invoice rows locked
   `FOR UPDATE` for payments, refunds, credits, allocations; partial unique index for one invoice per encounter.
-- **Jobs**: BullMQ repeatable `billing:overdue` daily + lazy overdue on read.
-- **Seams**: new clinical hook `onEncounterCompleted` (billing registers); 021 summary source `balance`; plan summary
-  function registered by billing; coverage read through 021's coverage service.
-- **API surface**: ~32 routes new or changed ([contracts/endpoints.md](./contracts/endpoints.md)).
+- **Jobs**: BullMQ `billing:overdue` via `upsertJobScheduler` (hourly, per-organisation local date) — the codebase's
+  first repeatable job, started in `server.ts` beside the audit worker — + lazy overdue on read.
+- **Seams**:
+  - A new clinical hook `onEncounterCompleted`, whose results merge into the completion response.
+  - Billing's `beforeProcedureSave` warning for the credit-note prompt.
+  - 021's `registerSummarySource` (`balance`) and `registerTodayCardField` (`invoice`, with the grant checked in `load`).
+  - A new `coverageOn(patientId, org, day)` in 021's coverage service.
+  - `REPORT_KINDS` in clinical-exchange.
+- **API surface**: ~33 routes new or changed ([contracts/endpoints.md](./contracts/endpoints.md)). One existing grant
+  changes: `GET /patients/:id/balance` moves from `patients:read` to `invoices:read` (MVP rule 24).
 - **Targets**: SC-001 (≤ 4 clicks invoice + payment), SC-002 (reference cases to the cent), SC-003 (no gaps/dupes
   under 20 concurrent issues), SC-004 (balance consistent), SC-005 (PDF < 5 s).
 
@@ -45,7 +65,7 @@ status; patient balance in 021's places and a *Billing* hub tab; cash summary an
 | IV | Kit only | ✅ | Pages and dialogs use kit components; no new primitive needed. |
 | V | Envelope | ✅ | JSON via response helpers; PDFs are client-side. |
 | VI | Layering, validators, migration, enums | ✅ | Modules `service` (extended), `service-category`, `invoice`, `payment`, `insurer-payment`, `billing` (settings, summaries, hooks); validators on every write; one migration with data steps; 8 enums; money in cents. |
-| VII | RBAC + audit | ✅ | Existing §20 rows; doctor summary scope enforced in services; every route in the §20 replay and auth matrix; registry/service audits; prints as `print`. |
+| VII | RBAC + audit | ✅ | Existing §20 rows (no new resource); doctor summary scope enforced in services; `GET /patients/:id/balance` re-granted `invoices:read` per MVP rule 24 (021 placeholder used `patients:read`); every route in the §20 replay and auth matrix; registry audits (`services` entry added) / service audits; prints as `print`. |
 | VIII | UUIDs, timestamps, scoping, §19 indexes | ✅ | All new tables; invoices never deleted (cancelled); payments and refunds append-only rows; indexes in the migration. |
 | IX | Tests | ✅ | Fixture parity, invoice state machine exhaustive, numbering concurrency, every §21 billing case, permission replay, UI tests per story. |
 | — | Dependencies | ✅ | None. |
@@ -57,15 +77,27 @@ specs/022-services-billing-payments/{spec,plan,research,data-model,quickstart,ta
 server/
   prisma/schema.prisma; prisma/migrations/<ts>_billing/migration.sql
   src/shared/{billing-math.ts (NEW), sequence.ts (+ nextSequenceTx), clinical-hooks.ts (+ onEncounterCompleted)}
-  src/modules/service/*                 # write routes, enum status
-  src/modules/{service-category,invoice,payment,insurer-payment,billing}/*   # NEW
-  src/modules/{encounter,treatment-plan,patient,appointment,user,organization}/*   # hook call, plan summary, balance, today cards, fees, settings
+  src/modules/service/*                 # write routes, enum status, service.seed.ts default_price
+  src/modules/{service-category,invoice,payment,insurer-payment,billing}/*   # NEW (billing: settings, fees, balance,
+                                        #   summaries, hooks, summary source, today field, billing.queue.ts)
+  src/modules/encounter/encounter.service.ts        # runEncounterCompleted in completeEncounter (:354)
+  src/modules/patient/{patient.routes,patient.service,patient.coverage.service,patient.coverage.repository}.ts
+                                        # placeholder balance removed; coverageOn(patient, org, day)
+  src/modules/clinical-exchange/clinical-exchange.constants.ts   # billing report kinds
+  src/modules/audit/audit.registry.ts   # billing resources, model union widened
+  src/modules/auth/*                    # user.organization.currency in the login/restore payload
+  src/app.ts, src/server.ts             # route mounts (before patients / treatment-plans); billing worker start/close
   src/config/locales/{en,ar}/translation.json; tests/billing/*, tests/fixtures/billing-reference.json
 client/
   src/components/billing/{math.ts, PaymentDialog, RefundDialog, CreditNoteDialog, InsurerPaymentDialog, PlanInvoiceDialog, BillingTab, BalanceChip}.tsx
+  src/utils/money.ts                    # NEW formatMoney
   src/pages/{Invoices,Invoice,Payments,InsurerReceivables,CashSummary,MyIncome,AdminServices,AdminBillingSettings}.tsx
-  src/reports/{InvoiceReport,ReceiptReport,CreditNoteReport,StatementReport}.tsx
-  src/api/{services,invoices,payments,billing}.ts; layout/navigation.ts; public/locales/{en,ar}
+  src/reports/{InvoiceReport,ReceiptReport,CreditNoteReport,StatementReport}.tsx; reports/ReportDocument.tsx (org header)
+  src/components/{patients/hub/{PatientHubHeader,OverviewTab,hubTabs}, patients/{PatientCard,PreVisitPanel},
+    encounters/NextStepsPanel, appointments/{TodayCard,BookAppointmentDialog}, dashboard/MyCard,
+    encounters/ProcedureDialog}.tsx; pages/{PatientHub,Encounter,TreatmentPlan}.tsx   # 021 places
+  src/api/{services,invoices,payments,billing,patients,auth,report-events}.ts; layout/navigation.ts; App.tsx;
+  public/locales/{en,ar}
 ```
 
 ## Implementation order
