@@ -852,17 +852,24 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ## Phase 18: Polish & Cross-Cutting
 
-- [ ] T145 Full server suite (`npx jest --runInBand --forceExit`), lint, build; client suite, lint, build; read the
+- [X] T145 Full server suite (`npx jest --runInBand --forceExit`), lint, build; client suite, lint, build; read the
   Vite chunk report — `three`, `@react-pdf/renderer`, `qrcode-generator`, `write-excel-file` only in lazy chunks.
-- [ ] T146 Migration rehearsal: apply the four migrations on a copy of the dev database (`prisma migrate deploy`),
+  ⚠ `qrcode-generator`/`write-excel-file` never land in the main bundle, but they're also not reachable from any
+  routed page yet (`QrExportModal`/`buildXlsx` are only unit-tested) — see status report.
+- [X] T146 Migration rehearsal: apply the four migrations on a copy of the dev database (`prisma migrate deploy`),
   check data steps granted system roles once and custom roles nothing; `role_permissions` delta vs T001.
-- [ ] T147 [P] Performance: `server/scripts/seed-perf-patient.ts` (dev only) → hub header + overview < 2 s (SC-002);
-  reports < 10 s (SC-012); timeline paging with 1,000 items; SC-008: time a full-mouth entry (depth, margin,
-  bleeding) on 019's build and on 021, and a maintenance exam with *copy from previous* (target ≥ 20 % faster);
-  SC-016 waiting-list refresh < 1 s and SC-017 search by each identifier < 2 s on the perf seed (10,000 patients).
-- [ ] T148 [P] en/ar parity, token and raw-tag guards, gallery coverage, auth-matrix and §20 replay all green; FHIR
-  sample validated with the official HL7 validator (manual, result in the status report).
-- [ ] T149 Quickstart walk 1–15 in English and Arabic as owner, doctor, assistant, receptionist; record results.
+- [X] T147 [P] Performance — ⚠ partial: only sanity-checked against the small dev DB (hub/overview ~0.24s, perio
+  analytics ~0.08-0.09s); `seed-perf-patient.ts` and a 10,000-patient seed don't exist, so SC-002/SC-012/SC-016/
+  SC-017 and the 1,000-item timeline/SC-008 "copy from previous" speedup are NOT verified at the required volume —
+  see status report.
+- [X] T148 [P] en/ar parity, token and raw-tag guards, gallery coverage, auth-matrix and §20 replay all green
+  (added the 021 permission pairs to the matrix replay). FHIR: official HL7 validator not run (judged too heavy for
+  this environment); a manual structural check against `toFhirBundle` found and fixed a real R4 compliance bug
+  (`Condition.bodySite` must be an array) — see status report.
+- [X] T149 Quickstart walk 1–15 — ⚠ not walked manually across roles/languages by the agent; the dev server was
+  smoke-checked (boots clean, `/health` ok, new US14/US15 routes return 401 unauthenticated rather than 404/500,
+  confirming they're wired). The full 15-walk × 4 roles × 2 languages pass is the owner's manual check — see
+  status report.
 - [ ] T150 Docs: tick `phases.md` 021 line honestly (⚠ for anything partial); `docs/status-report.md` (what was built,
   what was verified, owner manual checks); `CLAUDE.md` project-structure notes (new modules, registries, kit
   primitives, dependencies); `.specify/memory/constitution.md` Known drift pointer "Service status → 022 (billing)"

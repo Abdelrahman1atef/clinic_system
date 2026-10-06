@@ -120,7 +120,18 @@ server/src/
                                      #   appointment-side read of `visit_intake`); intakeService.forAppointment / forEncounter / latestForPatient = no-access-check lookups for 021),
                                      # follow-up (020: GET /follow-ups behind follow_ups:read — rows built in memory from registered sources; follow-up.sources.ts =
                                      #   registerFollowUpSource / FollowUpRow / FollowUpSource + the built-in `follow_up` source (completed visits with follow_up_needed,
-                                     #   minus later completed visits of the pair and rows over 12 months old unless older=true; booking = earliest scheduled/confirmed appointment))
+                                     #   minus later completed visits of the pair and rows over 12 months old unless older=true; booking = earliest scheduled/confirmed appointment),
+                                     # 021 US1-US13 (clinical depth and patient hub, MVP v1.16 — see specs/021-clinical-depth-patient-hub/tasks.md for full
+                                     #   detail): hub, cycle, chart-depth, dental-depth and perio-depth modules extend the patient profile, appointment/visit
+                                     #   cycle and dental/perio charts; a report-events module backs print/PDF/image export,
+                                     # clinical-exchange (021 US14: anonymise.ts/fhir.ts/csv.ts — FHIR R4 Bundle with ADA Universal + ISO 3950 tooth coding,
+                                     #   LOINC-coded perio Observations under panel 86603-8; GET /patients/:id/clinical-export, /perio-exams/:id/export,
+                                     #   POST /clinical-exports/cohort; import preview/apply/discard through the dental repository, clinical_import_id-stamped,
+                                     #   clinical_data:export/export_anonymised/export_cohort/import — doctor's export_anonymised is scope "own"),
+                                     # microbiology (021 US15: CRUD on the existing microbiology_samples table, 12-code panel, soft delete) + research
+                                     #   (021 US15: GET /perio-exams/:id/surface-areas, /perio-analytics/calibration (flags same-examiner, warns >7 days
+                                     #   apart), /perio-analytics/change — behind perio_chart:analyze; both modules have no direct Prisma access themselves)
+  shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
   shared/perio.ts                    # 019: SPEC §10 periodontal rules as pure functions — furcationEntrances, attachmentLevel, summarize (P6), compareExams (P9),
@@ -161,9 +172,13 @@ client/src/
                                      # setPreference (coalesced PATCH, failures keep the value), one-time migration of the old per-browser keys
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
-  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents,clinical-catalog,perio,intake,follow-ups}.ts   # endpoint helpers — pages never import axios;
+  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents,clinical-catalog,perio,intake,follow-ups,exchange,microbiology,research}.ts   # endpoint helpers — pages never import axios;
                                      # intake.ts / follow-ups.ts (020) also export the objects `intakeApi` / `followUpsApi`;
-                                     # documents.ts: FormData upload with progress, fetchFile (blob, for preview/download)
+                                     # documents.ts: FormData upload with progress, fetchFile (blob, for preview/download);
+                                     # exchange.ts / microbiology.ts / research.ts (021 US14/US15)
+  components/exchange/               # 021 US14: ExportMenu (permission-gated, anonymise toggle locked on for non-Owner/Admin), QrExportModal
+                                     #   (lazy `qrcode-generator`), ImportPreviewDialog (per-item selection, mismatch confirmation), buildXlsx
+                                     #   (lazy `write-excel-file`) — not yet mounted on a page, see docs/status-report.md M29
   components/ui/                     # the design system (barrel index.ts): Button, Input, Select, Textarea, Toggle, FormField,
                                      # Checkbox, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar,
                                      # Modal (<dialog>), Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton, FilePicker
@@ -219,7 +234,9 @@ client/src/
   components/perio/                  # 019 (MVP v1.12): metrics.ts (mirror of server shared/perio.ts), layout.ts (ARCH_TEETH, screenSites, TYPICAL_LENGTH_MM),
                                      #   PerioEntryGrid (role=grid of divs, dir=ltr, roving tabindex, event.code keys, probing-order entry, per-tooth save queue with Retry),
                                      #   PerioGraph (SVG on 016 side art, mm scale), PerioSummary (StatCards, live label), PatientPerioSection (profile section id perio);
-                                     #   the exam and compare pages (PerioExam, PerioCompare) are React.lazy routes in App.tsx behind perio_chart:read
+                                     #   the exam and compare pages (PerioExam, PerioCompare) are React.lazy routes in App.tsx behind perio_chart:read;
+                                     # 021 US15: MicrobiologyCard + MicrobiologyDialog (radar SVG, compare) in the hub's Periodontal tab,
+                                     #   Perio3DView (React.lazy, WebGL check, lazy `three` import, render on demand, disposes on unmount, lazy glTF export)
   components/intake/                 # 020 (MVP v1.15): intake.ts (mirror of server shared/intake.ts + parseNumber (Arabic-Indic digits, ٫), canReadOnAppointment /
                                      #   canRecordOnAppointment / canRecordInVisit, valueWithUnit, rangeHint, summaryLine), IntakeDialog (nine values, Fasting/Random, live BMI,
                                      #   field checks before sending, patient-file link in a new tab; target = appointment or encounter), IntakeValues (read-only list with units),
@@ -236,8 +253,10 @@ client/src/
   layout/{AppShell,Sidebar,TopHeader,AuthLayout,LanguageToggle,HeaderPatientSearch}.tsx, navigation.ts   # 264px sidebar (+ Sign out of all devices) +
                                      # 64px header shell with the patient search (014);
                                      # auth ticket card with the language toggle (013)
-  pages/*.tsx, pages/dev/Gallery.tsx # 23 screens (FollowUps — 020: /follow-ups, lazy, behind follow_ups:read, nav entry after Waitlist; PerioExam, PerioCompare, AdminClinicalCatalog, Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, EditPatient, AdminRoles, AdminAuditLog,
-                                     # AdminBranchSettings, …) + gallery (/dev/gallery) in en/ar
+  pages/*.tsx, pages/dev/Gallery.tsx # screens (FollowUps — 020: /follow-ups, lazy, behind follow_ups:read, nav entry after Waitlist; PerioExam, PerioCompare, AdminClinicalCatalog, Appointments, Waitlist, Encounters, Encounter, TreatmentPlans, TreatmentPlan, EditPatient, AdminRoles, AdminAuditLog,
+                                     # AdminBranchSettings, …; 021 US14: AdminClinicalExport (cohort export, behind clinical_data:export_cohort);
+                                     # 021 US15: PerioResearch (surface areas, calibration table, Bland-Altman SVGs, lazy Perio3DView; route
+                                     #   /patients/:patientId/perio/research, lazy, behind perio_chart:analyze)) + gallery (/dev/gallery) in en/ar
   test/                              # Vitest: ui/, pages/ (incl. Encounter, Encounters, TreatmentPlans, TreatmentPlan), layout/, components/,
                                      # components/dental/, components/treatment-plans/, api/, locales, design-system, tokens, gallery, fonts
 client/public/fonts/cairo/           # Cairo 400/500/600/700 (OFL)
@@ -260,7 +279,7 @@ client/public/locales/{en,ar}/translation.json
 ## Known drift
 
 The constitution's *Known drift* list records the remaining deviations (free-text Service status →
-020, `Branch.code` uniqueness enforced in the service not the DB → 006). Features 001, 003–008 retired
+022, `Branch.code` uniqueness enforced in the service not the DB → 006). Features 001, 003–008 retired
 the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
 repositories, raw form tags, axios outside `api/client.ts`, `en`/`ar` divergence, non-snake_case
 tables, and any route whose behaviour deviates from the §20 matrix.
