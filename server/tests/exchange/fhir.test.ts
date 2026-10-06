@@ -96,7 +96,8 @@ describe('clinical-exchange toFhirBundle (FR-088, R29)', () => {
     const bundle = toFhirBundle(input());
     const resources = bundle.entry.map((e: { resource: any }) => e.resource);
     const conditionResource = resources.find((r: any) => r.resourceType === 'Condition' && r.id?.includes('cond-1'));
-    const codings = conditionResource.bodySite.coding as Array<{ system: string; code: string }>;
+    // Condition.bodySite is 0..* per FHIR R4.
+    const codings = conditionResource.bodySite[0].coding as Array<{ system: string; code: string }>;
     const systems = codings.map((c) => c.system);
     expect(systems).toContain(ADA_SYSTEM);
     expect(systems).toContain(ISO_3950_SYSTEM);
@@ -108,7 +109,7 @@ describe('clinical-exchange toFhirBundle (FR-088, R29)', () => {
     const bundle = toFhirBundle(input());
     const resources = bundle.entry.map((e: { resource: any }) => e.resource);
     const deciduous = resources.find((r: any) => r.resourceType === 'Condition' && r.id?.includes('cond-2'));
-    const codings = deciduous.bodySite.coding as Array<{ system: string; code: string }>;
+    const codings = deciduous.bodySite[0].coding as Array<{ system: string; code: string }>;
     const iso = codings.find((c) => c.system === ISO_3950_SYSTEM)!.code;
     // FDI deciduous codes run 51-55 / 61-65 / 71-75 / 81-85.
     expect(iso).toMatch(/^[5-8][1-5]$/);

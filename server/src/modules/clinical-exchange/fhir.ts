@@ -87,7 +87,8 @@ const conditionResource = (c: FhirConditionInput, patientRef: string | undefined
   id: `condition-${c.id}`,
   ...(patientRef ? { subject: { reference: patientRef } } : {}),
   code: { text: c.condition },
-  bodySite: toothCoding(c.tooth_number),
+  // FHIR R4: Condition.bodySite is 0..* (unlike Observation.bodySite, which is 0..1).
+  bodySite: [toothCoding(c.tooth_number)],
   severity: c.severity ? { text: c.severity } : undefined,
   clinicalStatus: c.status ? { text: c.status } : undefined,
   onsetDateTime: c.diagnosed_at ?? undefined,

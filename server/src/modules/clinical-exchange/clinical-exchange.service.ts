@@ -252,7 +252,13 @@ const ICD_TO_CONDITION: Record<string, string> = {
 };
 
 const isoToothNumber = (resource: Record<string, unknown>): number | undefined => {
-  const bodySite = resource.bodySite as { coding?: Array<{ system: string; code: string }> } | undefined;
+  // Condition.bodySite is 0..* per FHIR R4; Procedure/Observation senders may still emit a single
+  // CodeableConcept. Accept both shapes.
+  const bodySiteValue = resource.bodySite as
+    | { coding?: Array<{ system: string; code: string }> }
+    | Array<{ coding?: Array<{ system: string; code: string }> }>
+    | undefined;
+  const bodySite = Array.isArray(bodySiteValue) ? bodySiteValue[0] : bodySiteValue;
   const coding = bodySite?.coding ?? [];
   const iso = coding.find((c) => c.system === 'urn:iso:std:iso:3950')?.code;
   if (!iso) return undefined;

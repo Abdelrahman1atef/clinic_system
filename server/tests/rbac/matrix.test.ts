@@ -20,6 +20,16 @@ interface GuardedRoute {
   body?: (ctx: SeededContext) => Record<string, unknown>;
   /** 017: `permission` is an any-of list (`requireAnyPermission`) instead of all-of. */
   any?: boolean;
+  /** 021 US14: send a single multipart file field instead of a JSON body (clinical-import upload). */
+  attach?: (ctx: MatrixCtx) => { field: string; filename: string; content: Buffer };
+  /**
+   * 021 US14: overrides the default "the role holds one of `permission`" expectation for a route
+   * whose service applies a further own-scope check this fixture's shared patient/encounter can't
+   * satisfy for every grant holder (here: `clinical_data:export_anonymised` is scope `own` for
+   * doctor, who only passes when they are a treating provider of the patient — the fixture
+   * encounter's provider is the seeded owner, so doctor is correctly refused).
+   */
+  allowed?: (slug: SystemRoleSlug) => boolean;
 }
 
 type MatrixCtx = SeededContext & {
@@ -31,6 +41,8 @@ type MatrixCtx = SeededContext & {
   appointmentId: string;
   /** 021 US19: an active insurance company of the organisation. */
   insuranceCompanyId: string;
+  /** 021 US15: one microbiology sample of the fixture patient. */
+  microbiologySampleId: string;
 };
 
 const ROUTES: GuardedRoute[] = [
@@ -192,6 +204,55 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/intake`, permission: 'encounters:read' },
   { method: 'put', path: (c) => `/api/v1/encounters/${c.encounterId}/intake`, permission: ['encounters:read', 'encounters:record_intake'], body: () => ({ pulse: 72 }) },
   { method: 'get', path: () => '/api/v1/follow-ups', permission: 'follow_ups:read' },
+
+  // 021 US15 (MVP v1.16 §10 rule P23, §20 v1.16 note): research analytics — Owner/Admin/Doctor only.
+  { method: 'get', path: (c) => `/api/v1/perio-exams/${(c as MatrixCtx).perioExamId}/surface-areas`, permission: 'perio_chart:analyze' },
+  {
+    method: 'get',
+    path: (c) => `/api/v1/perio-analytics/calibration?exam_a=${(c as MatrixCtx).perioExamId}&exam_b=${(c as MatrixCtx).perioExamId}`,
+    permission: 'perio_chart:analyze',
+  },
+  {
+    method: 'get',
+    path: (c) => `/api/v1/perio-analytics/change?exam_a=${(c as MatrixCtx).perioExamId}&exam_b=${(c as MatrixCtx).perioExamId}`,
+    permission: 'perio_chart:analyze',
+  },
+  // 021 US15 (MVP v1.16 §10 rule P24): microbiology samples — Owner/Admin/Doctor/Assistant read+write.
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/microbiology-samples`, permission: 'microbiology:read' },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/microbiology-samples`,
+    permission: 'microbiology:write',
+    body: () => ({ sample_date: '2030-01-01' }),
+  },
+  { method: 'get', path: (c) => `/api/v1/microbiology-samples/${(c as MatrixCtx).microbiologySampleId}`, permission: 'microbiology:read' },
+  {
+    method: 'put',
+    path: (c) => `/api/v1/microbiology-samples/${(c as MatrixCtx).microbiologySampleId}`,
+    permission: 'microbiology:write',
+    body: () => ({ notes: 'probe' }),
+  },
+  // 021 US14 (MVP v1.16 §16, FR-088-092, §20 v1.16 note): clinical data exchange — export (Owner/Admin, or a
+  // doctor restricted to export_anonymised), export_cohort (Owner/Admin only) and import (Owner/Admin only).
+  {
+    method: 'get',
+    path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/clinical-export`,
+    permission: ['clinical_data:export', 'clinical_data:export_anonymised'],
+    any: true,
+    allowed: (slug) => slug === 'owner' || slug === 'admin',
+  },
+  {
+    method: 'post',
+    path: () => '/api/v1/clinical-exports/cohort',
+    permission: 'clinical_data:export_cohort',
+    body: () => ({ kind: 'chart', from: '2030-01-01', to: '2030-01-02', format: 'json' }),
+  },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/clinical-imports`,
+    permission: 'clinical_data:import',
+    attach: () => ({ field: 'file', filename: 'bundle.json', content: Buffer.from('{}') }),
+  },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -211,7 +272,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -291,6 +352,13 @@ describe('spec §20 permission matrix', () => {
       },
     });
     ctx.appointmentId = appointment.id;
+
+    // 021 US15 — one microbiology sample for the fixture patient.
+    ctx.microbiologySampleId = (
+      await prisma.microbiologySample.create({
+        data: { patient_id: patient.id, branch_id: ctx.branchId, sample_date: new Date('2030-01-01T00:00:00.000Z'), counts: {}, recorded_by: ctx.userId },
+      })
+    ).id;
 
     // 021 US19 — one insurance company for the edit probe.
     ctx.insuranceCompanyId = (await prisma.insuranceCompany.create({ data: { organization_id: ctx.organizationId, name: 'Matrix Insurer' } })).id;
@@ -373,9 +441,20 @@ describe('spec §20 permission matrix', () => {
   describe.each(SYSTEM_ROLE_SLUGS)('as %s', (slug) => {
     it.each(ordered.map((r) => [r.method.toUpperCase(), r.permission, r] as const))('%s needing %s', async (_m, permission, route) => {
       const required = Array.isArray(permission) ? permission : [permission];
-      const allowed = route.any ? required.some((p) => grants(slug).has(p)) : required.every((p) => grants(slug).has(p));
+      const allowed = route.allowed
+        ? route.allowed(slug)
+        : route.any
+          ? required.some((p) => grants(slug).has(p))
+          : required.every((p) => grants(slug).has(p));
       const req = request(app)[route.method](route.path(ctx)).set(bearer(tokens[slug]));
-      const res = route.body ? await req.send(route.body(ctx)) : await req;
+      const res = route.attach
+        ? await (() => {
+            const a = route.attach!(ctx);
+            return req.attach(a.field, a.content, a.filename);
+          })()
+        : route.body
+          ? await req.send(route.body(ctx))
+          : await req;
       if (allowed) {
         expect(res.status).not.toBe(403);
         expect(res.status).toBeLessThan(500);
