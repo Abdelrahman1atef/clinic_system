@@ -2266,8 +2266,59 @@
         "late": "متأخر"
       }
     },
-    "micro": {},
-    "research": {},
+    "micro": {
+      "title": "الميكروبيولوجيا",
+      "add": "إضافة عينة",
+      "empty": "لا توجد عينات ميكروبيولوجيا مسجلة",
+      "sample": "العينة",
+      "compare_with": "مقارنة مع",
+      "no_comparison": "بدون مقارنة",
+      "radar": "مخطط العنكبوت لرموز الميكروبيولوجيا",
+      "sample_date": "تاريخ العينة",
+      "sites": "المواضع المأخوذة",
+      "laboratory": "المعمل",
+      "notes": "ملاحظات",
+      "panel": {
+        "aa": "A. actinomycetemcomitans",
+        "pg": "P. gingivalis",
+        "tf": "T. forsythia",
+        "td": "T. denticola",
+        "pi": "P. intermedia",
+        "pm": "P. micra",
+        "fn": "F. nucleatum",
+        "cr": "C. rectus",
+        "en": "E. nodatum",
+        "ec": "E. corrodens",
+        "cs": "C. sputigena",
+        "total": "إجمالي العبء البكتيري"
+      }
+    },
+    "research": {
+      "title": "تحليلات البحث",
+      "surface_areas": "مساحات سطح اللثة",
+      "total": "إجمالي سطح الالتصاق",
+      "lost": "السطح المفقود",
+      "inflamed": "السطح الملتهب (نزيف)",
+      "download_glb": "تنزيل نموذج glTF",
+      "model_3d": "نموذج ثلاثي الأبعاد",
+      "webgl_unavailable": "العرض ثلاثي الأبعاد غير متاح في هذا المتصفح",
+      "calibration": "المعايرة",
+      "choose_exams": "اختر فحصين مكتملين لنفس المريض",
+      "warning_far_apart": "يفصل بين هذين الفحصين أكثر من 7 أيام",
+      "measure": {
+        "probing_depth": "عمق السبر",
+        "gingival_margin": "الحافة اللثوية",
+        "attachment_level": "مستوى الالتصاق"
+      },
+      "icc": "معامل الارتباط داخل الفئة",
+      "bias": "الانحياز",
+      "limits_of_agreement": "حدود التوافق 95%",
+      "largest_differences": "أكبر 10 فروق",
+      "bland_altman_plot": "مخطط بلاند-ألتمان",
+      "change": "التغيّر بين الفحصين",
+      "depth_vs_bleeding": "تغيّر العمق مقابل تغيّر النزيف",
+      "bleeding_association": "ارتباط النزيف (مربع كاي)"
+    },
     "overview": {
       "title": "عرض الاستدعاء السريع",
       "tooth": "السن {{tooth}}: دهليزي {{b}}، لساني {{l}}، أنسي {{m}}، بعيد {{d}}",

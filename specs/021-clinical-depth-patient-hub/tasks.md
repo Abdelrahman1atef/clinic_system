@@ -821,28 +821,28 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T137 [P] [US15] `server/tests/research/statistics.test.ts`: ICC(2,1) vs `psych::ICC` reference values,
+- [X] T137 [P] [US15] `server/tests/research/statistics.test.ts`: ICC(2,1) vs `psych::ICC` reference values,
   Bland–Altman bias/limits, Pearson r and p, chi-square 2×2 p (χ²=3.841, df=1 → 0.0500; 11.070, df=5 → 0.0500 for
   the gamma routine), surface areas vs worked example within 1 %.
-- [ ] T138 [P] [US15] `server/tests/research/api.test.ts`: surface areas (completed exams), calibration (same
+- [X] T138 [P] [US15] `server/tests/research/api.test.ts`: surface areas (completed exams), calibration (same
   examiner 422 `perio.calibration_same_examiner`; > 7 days warning; same patient), change statistics; all need
   perio_chart:analyze (assistant 403).
-- [ ] T139 [P] [US15] `server/tests/perio-depth/microbiology.test.ts`: CRUD, panel keys only, values 0–9, date ≤
+- [X] T139 [P] [US15] `server/tests/perio-depth/microbiology.test.ts`: CRUD, panel keys only, values 0–9, date ≤
   today, soft delete, microbiology:read/write per role, audit.
-- [ ] T140 [P] [US15] Client tests: `MicrobiologyCard.test.tsx` (radar points, compare), `PerioResearch.test.tsx`
+- [X] T140 [P] [US15] Client tests: `MicrobiologyCard.test.tsx` (radar points, compare), `PerioResearch.test.tsx`
   (calibration table, Bland–Altman SVG), `Perio3DView.test.tsx` (WebGL missing → fallback; `three` mocked; glTF export
   calls exporter lazily).
 
 ### Implementation
 
-- [ ] T141 [US15] `server/src/shared/perio-research.ts` (surface areas, ICC(2,1), Bland–Altman, Pearson + t CDF,
+- [X] T141 [US15] `server/src/shared/perio-research.ts` (surface areas, ICC(2,1), Bland–Altman, Pearson + t CDF,
   chi-square + incomplete gamma, Lanczos ln Γ) [R26].
-- [ ] T142 [US15] Routes `GET /perio-exams/:id/surface-areas`, `GET /perio-analytics/calibration`, `GET
+- [X] T142 [US15] Routes `GET /perio-exams/:id/surface-areas`, `GET /perio-analytics/calibration`, `GET
   /perio-analytics/change` (perio_chart:analyze; auth matrix/§20 replay).
-- [ ] T143 [US15] `microbiology` module (routes, controller, service, repository, validator, constants with the
+- [X] T143 [US15] `microbiology` module (routes, controller, service, repository, validator, constants with the
   12-code panel) + registry audit + auth matrix/§20 replay; `client/src/api/microbiology.ts`;
   `MicrobiologyCard.tsx`, `MicrobiologyDialog.tsx` (radar SVG) in the *Periodontal* tab [R25].
-- [ ] T144 [US15] Add `three` to `client/package.json`; `components/perio/Perio3DView.tsx` (lazy, WebGL check,
+- [X] T144 [US15] Add `three` to `client/package.json`; `components/perio/Perio3DView.tsx` (lazy, WebGL check,
   render on demand, dispose) + glTF download; `pages/PerioResearch.tsx` (lazy route behind perio_chart:analyze);
   locale `perio.micro.*`, `perio.research.*`.
 

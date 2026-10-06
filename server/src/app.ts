@@ -33,6 +33,8 @@ import insuranceCompanyRoutes from './modules/insurance-company/insurance-compan
 import clinicalExchangeRoutes, {
   patientClinicalExportRoutes, perioExportRoutes, cohortExportRoutes, patientClinicalImportRoutes, clinicalImportActionRoutes,
 } from './modules/clinical-exchange/clinical-exchange.routes';
+import { perioExamSurfaceAreaRoutes, researchAnalyticsRoutes } from './modules/research/research.routes';
+import { patientMicrobiologyRoutes, microbiologyRoutes } from './modules/microbiology/microbiology.routes';
 
 const app = express();
 
@@ -75,6 +77,7 @@ app.use('/api/v1/patients/:id/clinical-imports', patientClinicalImportRoutes);
 app.use('/api/v1/patients/:patientId/perio-exams', patientPerioRoutes);
 // 021 US12 (FR-083): before `/patients` and `/perio-exams` is `/:id/perio-history`, not `/perio-exams/:id`.
 app.use('/api/v1/patients/:patientId/perio-history', patientPerioHistoryRoutes);
+app.use('/api/v1/patients/:patientId/microbiology-samples', patientMicrobiologyRoutes);
 app.use('/api/v1/patients', patientRoutes);
 app.use('/api/v1/encounters/:encounterId/intake', encounterIntakeRoutes);
 app.use('/api/v1/encounters', encounterRoutes);
@@ -89,7 +92,10 @@ app.use('/api/v1/treatment-phases', phaseRoutes);
 app.use('/api/v1/planned-procedures', plannedProcedureRoutes);
 app.use('/api/v1/documents', documentRoutes);
 app.use('/api/v1/perio-exams/:id/export', perioExportRoutes);
+app.use('/api/v1/perio-exams/:id/surface-areas', perioExamSurfaceAreaRoutes);
 app.use('/api/v1/perio-exams', perioRoutes);
+app.use('/api/v1/perio-analytics', researchAnalyticsRoutes);
+app.use('/api/v1/microbiology-samples', microbiologyRoutes);
 app.use('/api/v1/clinical-exports/cohort', cohortExportRoutes);
 app.use('/api/v1/clinical-imports/:id', clinicalImportActionRoutes);
 app.use('/api/v1/clinical-catalog', clinicalCatalogRoutes);

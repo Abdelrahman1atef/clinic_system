@@ -140,7 +140,12 @@
     "intake_empty": "أدخل قيمة واحدة على الأقل أو ملاحظة",
     "perio_assessment_not_found": "التقييم اللثوي غير موجود.",
     "perio_exam_not_completed": "أكمل الفحص قبل العمل على تقييمه.",
-    "perio_recall_interval_invalid": "اختر إحدى فترات المتابعة المسموحة (3 أو 4 أو 6 أو 9 أو 12 شهرًا)."
+    "perio_recall_interval_invalid": "اختر إحدى فترات المتابعة المسموحة (3 أو 4 أو 6 أو 9 أو 12 شهرًا).",
+    "perio_research_different_patients": "يجب أن يكون الفحصان لنفس المريض",
+    "microbiology_sample_not_found": "عينة الميكروبيولوجيا غير موجودة",
+    "microbiology_sample_date_required": "تاريخ العينة مطلوب",
+    "microbiology_sample_date_future": "لا يمكن أن يكون تاريخ العينة في المستقبل",
+    "microbiology_counts_invalid": "يجب أن تستخدم العدّات رموز اللوحة فقط، بقيم عددية صحيحة من 0 إلى 9"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -168,6 +173,9 @@
     "room_created": "تم إنشاء الغرفة بنجاح",
     "catalog_item_added": "تمت إضافة بند إلى الفهرس",
     "catalog_item_updated": "تم تحديث بند الفهرس",
+    "microbiology_sample_recorded": "تم تسجيل عينة الميكروبيولوجيا",
+    "microbiology_sample_updated": "تم تحديث عينة الميكروبيولوجيا",
+    "microbiology_sample_deleted": "تم حذف عينة الميكروبيولوجيا",
     "room_updated": "تم تحديث الغرفة بنجاح",
     "room_deleted": "تم تعطيل الغرفة بنجاح",
     "working_hours_created": "تم حفظ ساعات العمل",
@@ -507,7 +515,9 @@
   "perio": {
     "copy_layer_not_empty": "تحتوي هذه الطبقة على قيم في المسودة بالفعل — احذفها قبل النسخ",
     "assessment_incomplete": "هذا التقييم يفتقد قيمة يحتاجها التشخيص قبل تأكيده.",
-    "override_reason_required": "اذكر سببًا لتجاوز القيمة المقترحة."
+    "override_reason_required": "اذكر سببًا لتجاوز القيمة المقترحة.",
+    "calibration_same_examiner": "اختر فحصين بفاحصين مختلفين للتحقق من المعايرة",
+    "calibration_exams_far_apart": "يفصل بين هذين الفحصين أكثر من 7 أيام"
   },
   "user": {
     "employee_number_taken": "الرقم الوظيفي هذا مستخدم بالفعل في المؤسسة",

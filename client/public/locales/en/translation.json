@@ -2262,8 +2262,59 @@
         "late": "Late"
       }
     },
-    "micro": {},
-    "research": {},
+    "micro": {
+      "title": "Microbiology",
+      "add": "Add sample",
+      "empty": "No microbiology samples recorded",
+      "sample": "Sample",
+      "compare_with": "Compare with",
+      "no_comparison": "No comparison",
+      "radar": "Microbiology panel radar chart",
+      "sample_date": "Sample date",
+      "sites": "Sites sampled",
+      "laboratory": "Laboratory",
+      "notes": "Notes",
+      "panel": {
+        "aa": "A. actinomycetemcomitans",
+        "pg": "P. gingivalis",
+        "tf": "T. forsythia",
+        "td": "T. denticola",
+        "pi": "P. intermedia",
+        "pm": "P. micra",
+        "fn": "F. nucleatum",
+        "cr": "C. rectus",
+        "en": "E. nodatum",
+        "ec": "E. corrodens",
+        "cs": "C. sputigena",
+        "total": "Total bacterial load"
+      }
+    },
+    "research": {
+      "title": "Research analytics",
+      "surface_areas": "Periodontal surface areas",
+      "total": "Total attachment surface",
+      "lost": "Surface lost",
+      "inflamed": "Inflamed surface (bleeding)",
+      "download_glb": "Download glTF model",
+      "model_3d": "3D model",
+      "webgl_unavailable": "3D view is unavailable in this browser",
+      "calibration": "Calibration",
+      "choose_exams": "Choose two completed exams of the same patient",
+      "warning_far_apart": "These exams are more than 7 days apart",
+      "measure": {
+        "probing_depth": "Probing depth",
+        "gingival_margin": "Gingival margin",
+        "attachment_level": "Attachment level"
+      },
+      "icc": "ICC",
+      "bias": "Bias",
+      "limits_of_agreement": "95% limits of agreement",
+      "largest_differences": "Ten largest differences",
+      "bland_altman_plot": "Bland-Altman plot",
+      "change": "Change between exams",
+      "depth_vs_bleeding": "Depth change vs. bleeding change",
+      "bleeding_association": "Bleeding association (chi-square)"
+    },
     "overview": {
       "title": "Quick recall view",
       "tooth": "Tooth {{tooth}}: buccal {{b}}, lingual {{l}}, mesial {{m}}, distal {{d}}",

@@ -34,6 +34,7 @@ import { RouteCrashScreen } from './components/ErrorBoundary';
 const PerioExam = lazy(() => import('./pages/PerioExam'));
 const PerioCompare = lazy(() => import('./pages/PerioCompare'));
 const PerioHistory = lazy(() => import('./pages/PerioHistory'));
+const PerioResearch = lazy(() => import('./pages/PerioResearch'));
 // 020: the follow-up list is a front-desk page most roles never open.
 const FollowUps = lazy(() => import('./pages/FollowUps'));
 // 021 US19: an administration list, opened now and then.
@@ -83,6 +84,8 @@ export function AppRoutes() {
         <Route path="patients/:patientId/perio/compare" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioCompare /></LazyPage></RequirePermission>} />
         <Route path="patients/:patientId/perio/history" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioHistory /></LazyPage></RequirePermission>} />
         <Route path="patients/:patientId/perio/:examId" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioExam /></LazyPage></RequirePermission>} />
+        {/* 021 US15 (FR-093-095): research analytics — surface areas, calibration, change statistics. */}
+        <Route path="patients/:patientId/perio/research" element={<RequirePermission permission="perio_chart:analyze"><LazyPage><PerioResearch /></LazyPage></RequirePermission>} />
         <Route path="appointments" element={<RequirePermission permission="appointments:read"><Appointments /></RequirePermission>} />
         {/* 021 US3 (MVP v1.16 §8 rule 18): the Today board — also the Appointments page's *Today* view. */}
         <Route path="today" element={<RequirePermission permission="appointments:read"><Today /></RequirePermission>} />

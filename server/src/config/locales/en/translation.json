@@ -140,7 +140,12 @@
     "intake_empty": "Enter at least one value or a note",
     "perio_assessment_not_found": "Periodontal assessment not found.",
     "perio_exam_not_completed": "Complete the exam before working with its assessment.",
-    "perio_recall_interval_invalid": "Choose one of the allowed recall intervals (3, 4, 6, 9 or 12 months)."
+    "perio_recall_interval_invalid": "Choose one of the allowed recall intervals (3, 4, 6, 9 or 12 months).",
+    "perio_research_different_patients": "Both exams must belong to the same patient",
+    "microbiology_sample_not_found": "Microbiology sample not found",
+    "microbiology_sample_date_required": "The sample date is required",
+    "microbiology_sample_date_future": "The sample date cannot be in the future",
+    "microbiology_counts_invalid": "Counts must use the panel codes only, with integer values from 0 to 9"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -168,6 +173,9 @@
     "room_created": "Room created successfully",
     "catalog_item_added": "Catalogue entry added",
     "catalog_item_updated": "Catalogue entry updated",
+    "microbiology_sample_recorded": "Microbiology sample recorded",
+    "microbiology_sample_updated": "Microbiology sample updated",
+    "microbiology_sample_deleted": "Microbiology sample deleted",
     "room_updated": "Room updated successfully",
     "room_deleted": "Room deactivated successfully",
     "working_hours_created": "Working hours saved",
@@ -507,7 +515,9 @@
   "perio": {
     "copy_layer_not_empty": "This layer already has values in the draft — clear it before copying",
     "assessment_incomplete": "This assessment is missing a value the diagnosis needs before it can be confirmed.",
-    "override_reason_required": "Give a reason for overriding the suggested value."
+    "override_reason_required": "Give a reason for overriding the suggested value.",
+    "calibration_same_examiner": "Choose two exams by different examiners to check calibration",
+    "calibration_exams_far_apart": "These exams are more than 7 days apart"
   },
   "user": {
     "employee_number_taken": "This employee number is already used in the organization",
