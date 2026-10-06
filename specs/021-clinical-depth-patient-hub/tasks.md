@@ -787,19 +787,19 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Tests (write first)
 
-- [ ] T129 [P] [US14] `server/tests/exchange/anonymise.test.ts`: no name, number, national ID, phones, email,
+- [X] T129 [P] [US14] `server/tests/exchange/anonymise.test.ts`: no name, number, national ID, phones, email,
   address, emergency contact, notes; birth year only; per-export random patient token (SC-010).
-- [ ] T130 [P] [US14] `server/tests/exchange/fhir.test.ts`: Bundle shape (collection), Condition/Procedure/
+- [X] T130 [P] [US14] `server/tests/exchange/fhir.test.ts`: Bundle shape (collection), Condition/Procedure/
   Observation per record, body site codings (ADA Universal system + ISO 3950), LOINC codes per measure, panel
   86603-8 grouping, deciduous teeth, anonymised Patient.
-- [ ] T131 [P] [US14] `server/tests/exchange/export-permissions.test.ts`: identified export O/A only; doctor
+- [X] T131 [P] [US14] `server/tests/exchange/export-permissions.test.ts`: identified export O/A only; doctor
   anonymised own patients only (403 others, 403 `anonymise=false`); cohort O/A and always anonymised; CSV BOM; QR
   payload digits; audit `export` with format/parts/anonymised.
-- [ ] T132 [P] [US14] `server/tests/exchange/import.test.ts`: preview from a FHIR file (invalid → 422
+- [X] T132 [P] [US14] `server/tests/exchange/import.test.ts`: preview from a FHIR file (invalid → 422
   `exchange.invalid_fhir`), patient mismatch flag needs `confirm_mismatch`, apply creates only accepted items marked
   with `clinical_import_id` through the dental/perio rules, unmappable listed with reasons, nothing existing changed,
   apply twice → 409, discard, audits.
-- [ ] T133 [P] [US14] Client tests: export menu permissions and locked anonymise toggle, XLSX built from JSON rows
+- [X] T133 [P] [US14] Client tests: export menu permissions and locked anonymise toggle, XLSX built from JSON rows
   (write-excel-file mocked), QR modal, import preview selection/mismatch confirmation, admin cohort page.
 
 ### Implementation
