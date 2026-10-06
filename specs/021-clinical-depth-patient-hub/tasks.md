@@ -804,12 +804,12 @@ US21, P3: US13–US15). FR, MVP rule (§7 r8 … P24, X1–X6) and research (R#)
 
 ### Implementation
 
-- [ ] T134 [US14] `clinical-exchange` service: `anonymise.ts`, `fhir.ts`, `csv.ts`; routes `GET
+- [X] T134 [US14] `clinical-exchange` service: `anonymise.ts`, `fhir.ts`, `csv.ts`; routes `GET
   /patients/:id/clinical-export`, `GET /perio-exams/:id/export`, `POST /clinical-exports/cohort` (file responses,
   audit `export`, auth matrix/§20 replay) [R29].
-- [ ] T135 [US14] Import: multer JSON upload (≤ 5 MB), parser/mapper, `clinical_imports` repository, `apply` through
+- [X] T135 [US14] Import: multer JSON upload (≤ 5 MB), parser/mapper, `clinical_imports` repository, `apply` through
   `dentalService` / `perioService` in one transaction, `discard` (auth matrix/§20 replay).
-- [ ] T136 [US14] Add `qrcode-generator` and `write-excel-file` to `client/package.json`; `client/src/api/exchange.ts`;
+- [X] T136 [US14] Add `qrcode-generator` and `write-excel-file` to `client/package.json`; `client/src/api/exchange.ts`;
   export menu (hub chart/perio tabs, perio exam), QR `Modal`, XLSX builder (lazy), import preview `Modal` (Owner/
   Admin), `pages/AdminClinicalExport.tsx` (route behind clinical_data:export_cohort); locale `exchange.*`.
 

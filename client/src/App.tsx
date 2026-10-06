@@ -16,6 +16,7 @@ import PatientHub from './pages/PatientHub';
 import AdminRoles from './pages/AdminRoles';
 import AdminAuditLog from './pages/AdminAuditLog';
 import AdminClinicalCatalog from './pages/AdminClinicalCatalog';
+import AdminClinicalExport from './pages/AdminClinicalExport';
 import AdminBranchSettings from './pages/AdminBranchSettings';
 import Appointments from './pages/Appointments';
 import Today from './pages/Today';
@@ -95,6 +96,8 @@ export function AppRoutes() {
         <Route path="admin/roles" element={<RequirePermission permission="roles:read"><AdminRoles /></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><AdminOrg /></RequirePermission>} />
         <Route path="admin/clinical-catalog" element={<RequirePermission permission="clinical_catalog:read"><AdminClinicalCatalog /></RequirePermission>} />
+        {/* 021 US14 (clinical_exchange): cohort export — Owner/Admin only. */}
+        <Route path="admin/clinical-export" element={<RequirePermission permission="clinical_data:export_cohort"><AdminClinicalExport /></RequirePermission>} />
         <Route path="admin/insurance-companies" element={<RequirePermission permission="insurance_companies:write"><LazyPage><AdminInsuranceCompanies /></LazyPage></RequirePermission>} />
         <Route path="admin/audit-logs" element={<RequirePermission permission="audit_logs:read"><AdminAuditLog /></RequirePermission>} />
         <Route path="admin/branch" element={<RequirePermission permission="branches:read"><AdminBranchSettings /></RequirePermission>} />

@@ -432,6 +432,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           </Button>
           {/* 021 US13 (T122/T123): download the chart as an image, or print/save the full chart report. */}
           <ImageMenu containerRef={chartRef} kind="chart_image" patientId={patientId} fileNamePrefix={`dental-chart-${patientId}`} />
+          {/* TODO(021 US14): wire <ExportMenu patientId={patientId} /> into the chart tab once the patient hub (US1-US4) lands. */}
           <ReportMenu
             kind="chart"
             patientId={patientId}

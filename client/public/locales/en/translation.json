@@ -473,7 +473,8 @@
     "treatment_plans": "Treatment plans",
     "clinical_catalog": "Clinical catalogue",
     "follow_ups": "Follow-ups",
-    "insurance_companies": "Insurance companies"
+    "insurance_companies": "Insurance companies",
+    "clinical_export": "Clinical data export"
   },
   "gallery": {
     "title": "Component gallery",
@@ -2582,7 +2583,38 @@
       "not_met": "Not met"
     }
   },
-  "exchange": {},
+  "exchange": {
+    "export": {
+      "title": "Export",
+      "format": "Format",
+      "format_json": "JSON",
+      "format_csv": "CSV",
+      "format_fhir": "FHIR",
+      "anonymise": "Anonymise",
+      "download": "Download"
+    },
+    "qr": {
+      "title": "QR code export"
+    },
+    "import": {
+      "title": "Import preview",
+      "apply": "Apply",
+      "discard": "Discard",
+      "mismatch": "This file's patient does not match this patient's record",
+      "confirm_mismatch": "Confirm and apply anyway"
+    },
+    "cohort": {
+      "title": "Export clinical data",
+      "subtitle": "Export anonymised clinical data for a cohort of patients",
+      "kind": "Data set",
+      "kind_chart": "Chart",
+      "kind_perio": "Perio",
+      "from": "From",
+      "to": "To",
+      "format": "Format",
+      "export": "Export"
+    }
+  },
   "topbar": {
     "menu": "Main menu",
     "queue": "Waiting list",

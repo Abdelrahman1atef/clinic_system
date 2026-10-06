@@ -30,7 +30,9 @@ import { patientPerioRoutes, patientPerioHistoryRoutes, perioRoutes } from './mo
 import { appointmentIntakeRoutes, encounterIntakeRoutes } from './modules/intake/intake.routes';
 import followUpRoutes from './modules/follow-up/follow-up.routes';
 import insuranceCompanyRoutes from './modules/insurance-company/insurance-company.routes';
-import clinicalExchangeRoutes from './modules/clinical-exchange/clinical-exchange.routes';
+import clinicalExchangeRoutes, {
+  patientClinicalExportRoutes, perioExportRoutes, cohortExportRoutes, patientClinicalImportRoutes, clinicalImportActionRoutes,
+} from './modules/clinical-exchange/clinical-exchange.routes';
 
 const app = express();
 
@@ -68,6 +70,8 @@ app.use('/api/v1/audit-logs', auditRoutes);
 app.use('/api/v1/patients/:patientId/dental-chart', patientDentalChartRoutes);
 app.use('/api/v1/patients/:patientId/treatment-plans', patientPlanRoutes);
 app.use('/api/v1/patients/:patientId/documents', patientDocumentRoutes);
+app.use('/api/v1/patients/:id/clinical-export', patientClinicalExportRoutes);
+app.use('/api/v1/patients/:id/clinical-imports', patientClinicalImportRoutes);
 app.use('/api/v1/patients/:patientId/perio-exams', patientPerioRoutes);
 // 021 US12 (FR-083): before `/patients` and `/perio-exams` is `/:id/perio-history`, not `/perio-exams/:id`.
 app.use('/api/v1/patients/:patientId/perio-history', patientPerioHistoryRoutes);
@@ -84,7 +88,10 @@ app.use('/api/v1/treatment-plans', planRoutes);
 app.use('/api/v1/treatment-phases', phaseRoutes);
 app.use('/api/v1/planned-procedures', plannedProcedureRoutes);
 app.use('/api/v1/documents', documentRoutes);
+app.use('/api/v1/perio-exams/:id/export', perioExportRoutes);
 app.use('/api/v1/perio-exams', perioRoutes);
+app.use('/api/v1/clinical-exports/cohort', cohortExportRoutes);
+app.use('/api/v1/clinical-imports/:id', clinicalImportActionRoutes);
 app.use('/api/v1/clinical-catalog', clinicalCatalogRoutes);
 app.use('/api/v1/follow-ups', followUpRoutes);
 app.use('/api/v1/insurance-companies', insuranceCompanyRoutes);

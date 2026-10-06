@@ -126,6 +126,7 @@
     "document_file_unavailable": "The file is unavailable — please contact an administrator",
     "room_code_inactive": "An inactive room already uses this code. Show inactive rooms and reactivate it.",
     "perio_exam_not_found": "Periodontal exam not found",
+    "clinical_import_not_found": "Clinical import not found",
     "perio_exam_not_editable": "This periodontal exam is completed and cannot be changed",
     "invalid_perio_transition": "Cannot move a periodontal exam from {{from}} to {{to}}.",
     "perio_exam_not_deletable": "Only a draft that was never completed can be deleted",
@@ -490,7 +491,10 @@
     "case_reopened": "Treatment marked as ongoing — follow-ups within the window count again",
     "suggestion_dismissed": "Suggestion dismissed for this visit"
   },
-  "exchange": {},
+  "exchange": {
+    "invalid_fhir": "This file is not a valid FHIR bundle",
+    "mismatch_confirmation_required": "This file does not match the patient — confirm before applying it"
+  },
   "image": {
     "invalid_type": "The image must be a JPEG or PNG file",
     "too_large": "The image is larger than 2 MB",

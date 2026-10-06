@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  BookMarked, Building2, CalendarCheck, CalendarDays, ClipboardList, History, LayoutDashboard, ListOrdered, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users,
+  BookMarked, Building2, CalendarCheck, CalendarDays, ClipboardList, Download, History, LayoutDashboard, ListOrdered, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -43,6 +43,8 @@ export const NAV_SECTIONS: NavSection[] = [
       // 021 US19 (MVP v1.16 §20): the list is maintained by Owner, Admin and Accountant; everyone else only picks from it.
       { to: '/admin/insurance-companies', labelKey: 'nav.insurance_companies', icon: Umbrella, permissions: ['insurance_companies:write'] },
       { to: '/admin/audit-logs', labelKey: 'common.audit_log', icon: History, permissions: ['audit_logs:read'] },
+      // 021 US14 (clinical_exchange): cohort export — Owner/Admin only.
+      { to: '/admin/clinical-export', labelKey: 'nav.clinical_export', icon: Download, permissions: ['clinical_data:export_cohort'] },
     ],
   },
 ];

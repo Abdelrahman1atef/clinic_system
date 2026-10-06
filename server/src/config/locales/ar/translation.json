@@ -126,6 +126,7 @@
     "document_file_unavailable": "الملف غير متاح — يرجى التواصل مع أحد المسؤولين",
     "room_code_inactive": "توجد غرفة غير نشطة بهذا الرمز. اعرض الغرف غير النشطة وأعد تفعيلها.",
     "perio_exam_not_found": "فحص اللثة غير موجود",
+    "clinical_import_not_found": "استيراد البيانات السريرية غير موجود",
     "perio_exam_not_editable": "فحص اللثة مكتمل ولا يمكن تعديله",
     "invalid_perio_transition": "لا يمكن نقل فحص اللثة من {{from}} إلى {{to}}.",
     "perio_exam_not_deletable": "لا يمكن حذف إلا المسودة التي لم تكتمل قط",
@@ -490,7 +491,10 @@
     "case_reopened": "تم تسجيل أن العلاج مستمر — تُحتسب زيارات المتابعة ضمن المدة مجددًا",
     "suggestion_dismissed": "تم تجاهل الاقتراح لهذه الزيارة"
   },
-  "exchange": {},
+  "exchange": {
+    "invalid_fhir": "هذا الملف ليس حزمة FHIR صالحة",
+    "mismatch_confirmation_required": "هذا الملف لا يطابق المريض — يلزم التأكيد قبل تطبيقه"
+  },
   "image": {
     "invalid_type": "يجب أن تكون الصورة ملف JPEG أو PNG",
     "too_large": "حجم الصورة أكبر من 2 ميغابايت",

@@ -1,4 +1,82 @@
 import prisma from '../../config/db';
+import { Prisma } from '@prisma/client';
 
 export const findPatient = (id: string, organization_id: string) =>
   prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true } });
+
+const PATIENT_FULL_SELECT = {
+  id: true,
+  patient_number: true,
+  first_name: true,
+  middle_name: true,
+  last_name: true,
+  first_name_ar: true,
+  last_name_ar: true,
+  national_id: true,
+  nationality: true,
+  phone: true,
+  phone_secondary: true,
+  whatsapp_number: true,
+  email: true,
+  address: true,
+  emergency_contact_name: true,
+  emergency_contact_phone: true,
+  medical_notes: true,
+  date_of_birth: true,
+  gender: true,
+} as const;
+
+export const findPatientFull = (id: string, organization_id: string) =>
+  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: PATIENT_FULL_SELECT });
+
+/** Doctor "own" scope (research R29): has an encounter of this patient as provider. */
+export const hasEncounterAsProvider = async (patient_id: string, provider_id: string): Promise<boolean> => {
+  const row = await prisma.encounter.findFirst({ where: { patient_id, provider_id }, select: { id: true } });
+  return !!row;
+};
+
+export const findConditionsForPatient = (patient_id: string) =>
+  prisma.toothCondition.findMany({
+    where: { tooth_record: { dental_chart: { patient_id } } },
+    include: { tooth_record: { select: { tooth_number: true } } },
+    orderBy: { diagnosed_at: 'asc' },
+  });
+
+export const findProceduresForPatient = (patient_id: string) =>
+  prisma.toothProcedure.findMany({
+    where: { tooth_record: { dental_chart: { patient_id } }, deleted_at: null },
+    include: { tooth_record: { select: { tooth_number: true } } },
+    orderBy: { performed_at: 'asc' },
+  });
+
+export const findPerioExamsForPatient = (patient_id: string) =>
+  prisma.perioExam.findMany({
+    where: { patient_id, deleted_at: null },
+    include: { teeth: { include: { sites: true } } },
+    orderBy: { exam_date: 'asc' },
+  });
+
+export const findPerioExamById = (id: string, organization_id: string) =>
+  prisma.perioExam.findFirst({
+    where: { id, branch: { organization_id } },
+    include: { teeth: { include: { sites: true } } },
+  });
+
+export const findPatientsForCohort = (organization_id: string, from: Date, to: Date) =>
+  prisma.patient.findMany({
+    where: { branch: { organization_id }, created_at: { gte: from, lte: to } },
+    select: PATIENT_FULL_SELECT,
+  });
+
+// ---- imports ---------------------------------------------------------------------------------
+
+export const createImport = (data: Prisma.ClinicalImportUncheckedCreateInput) => prisma.clinicalImport.create({ data });
+
+export const findImportById = (id: string, organization_id: string) =>
+  prisma.clinicalImport.findFirst({ where: { id, branch: { organization_id } } });
+
+export const updateImport = (id: string, data: Prisma.ClinicalImportUncheckedUpdateInput) =>
+  prisma.clinicalImport.update({ where: { id }, data });
+
+export const ensureChartIdForPatient = (patient_id: string) =>
+  prisma.dentalChart.findUnique({ where: { patient_id }, select: { id: true } });

@@ -49,7 +49,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   },
   // 021 US19: PUT /:id/coverage is recorded by the coverage service — a `patient_coverage` create for the new row and
   // an update of the one it replaced — not as an update of the patient.
-  { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true, unaudited: ['search'], selfAudited: ['coverage'] },
+  // 021 US14 (clinical_exchange): clinical-export is a read recorded by the export service itself; clinical-imports
+  // (preview) is recorded by the import service as a `clinical_import` create.
+  { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true, unaudited: ['search'], selfAudited: ['coverage', 'clinical-export', 'clinical-imports'] },
   { route: 'rooms', entityType: 'room', model: 'room', sensitiveRead: false },
   { route: 'working-hours', entityType: 'working_hours', model: 'workingHours', sensitiveRead: false },
   { route: 'holidays', entityType: 'holiday', model: 'holiday', sensitiveRead: false },
@@ -104,5 +106,5 @@ export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.r
 // 021 US8: `finding_suggestion_dismissal` is recorded by the encounter service (POST /encounters/:id/finding-suggestions/dismiss
 // lies deeper than the middleware's resource paths).
 export const ENTITY_TYPES = [
-  ...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal']),
+  ...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort']),
 ];

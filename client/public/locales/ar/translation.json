@@ -473,7 +473,8 @@
     "treatment_plans": "خطط العلاج",
     "clinical_catalog": "الفهرس السريري",
     "follow_ups": "المتابعات",
-    "insurance_companies": "شركات التأمين"
+    "insurance_companies": "شركات التأمين",
+    "clinical_export": "تصدير البيانات السريرية"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -2602,7 +2603,38 @@
       "not_met": "لم يتحقق"
     }
   },
-  "exchange": {},
+  "exchange": {
+    "export": {
+      "title": "تصدير",
+      "format": "الصيغة",
+      "format_json": "JSON",
+      "format_csv": "CSV",
+      "format_fhir": "FHIR",
+      "anonymise": "إخفاء الهوية",
+      "download": "تنزيل"
+    },
+    "qr": {
+      "title": "تصدير رمز الاستجابة السريعة"
+    },
+    "import": {
+      "title": "معاينة الاستيراد",
+      "apply": "تطبيق",
+      "discard": "تجاهل",
+      "mismatch": "بيانات المريض في هذا الملف لا تطابق سجل هذا المريض",
+      "confirm_mismatch": "تأكيد والتطبيق رغم ذلك"
+    },
+    "cohort": {
+      "title": "تصدير البيانات السريرية",
+      "subtitle": "تصدير بيانات سريرية مجهولة الهوية لمجموعة من المرضى",
+      "kind": "مجموعة البيانات",
+      "kind_chart": "المخطط",
+      "kind_perio": "اللثة",
+      "from": "من",
+      "to": "إلى",
+      "format": "الصيغة",
+      "export": "تصدير"
+    }
+  },
   "topbar": {
     "menu": "القائمة الرئيسية",
     "queue": "قائمة المنتظرين",
