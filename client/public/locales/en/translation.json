@@ -2649,6 +2649,7 @@
       "title": "QR code export"
     },
     "import": {
+      "trigger": "Import",
       "title": "Import preview",
       "apply": "Apply",
       "discard": "Discard",
