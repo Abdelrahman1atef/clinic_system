@@ -32,6 +32,7 @@ import { PlannedChanges } from './PlannedChanges';
 import { summarizeChart } from './summary';
 import { ImageMenu } from '../reports/ImageMenu';
 import { ReportMenu } from '../reports/ReportMenu';
+import { ExportMenu } from '../exchange/ExportMenu';
 import type { ChartReportSource } from '../../reports/builders';
 
 export interface DentalChartSectionProps {
@@ -432,7 +433,8 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           </Button>
           {/* 021 US13 (T122/T123): download the chart as an image, or print/save the full chart report. */}
           <ImageMenu containerRef={chartRef} kind="chart_image" patientId={patientId} fileNamePrefix={`dental-chart-${patientId}`} />
-          {/* TODO(021 US14): wire <ExportMenu patientId={patientId} /> into the chart tab once the patient hub (US1-US4) lands. */}
+          {/* 021 US14: FHIR/CSV/QR export of this patient's clinical data. */}
+          <ExportMenu patientId={patientId} />
           <ReportMenu
             kind="chart"
             patientId={patientId}

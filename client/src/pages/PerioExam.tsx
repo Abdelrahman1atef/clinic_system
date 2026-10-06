@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, CheckCircle2, GitCompare, RotateCcw, Stethoscope, Trash2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, GitCompare, QrCode, RotateCcw, Stethoscope, Trash2 } from 'lucide-react';
 import * as perioApi from '../api/perio';
 import * as providersApi from '../api/providers';
 import { isApiError } from '../api/client';
@@ -21,6 +21,8 @@ import { useStripPatient } from '../components/patients/stripPatient';
 import { backLink, withFrom } from '../components/patients/backLink';
 import { ImageMenu } from '../components/reports/ImageMenu';
 import { ReportMenu } from '../components/reports/ReportMenu';
+import { ExportMenu } from '../components/exchange/ExportMenu';
+import { QrExportModal } from '../components/exchange/QrExportModal';
 import { stagingLines, recallLines, targetLines, type PerioReportSource, type StabilityReportSource } from '../reports/builders';
 import type { StripPatient } from '../components/patients/stripPatient';
 import { downloadBlob } from '../utils/svgImage';
@@ -107,6 +109,7 @@ export default function PerioExam() {
   const [savingHeader, setSavingHeader] = useState(false);
   // 021 US2: the tooth whose history is open (from a tooth header of the grid, or H on a cell).
   const [historyTooth, setHistoryTooth] = useState<number | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
   const pending = useRef(new Set<Promise<unknown>>());
 
   const canWrite = can('perio_chart', 'write');
@@ -393,6 +396,7 @@ export default function PerioExam() {
       </Card>
 
       <ToothHistoryDrawer open={historyTooth !== null} patientId={exam.patient_id} toothNumber={historyTooth} onClose={() => setHistoryTooth(null)} />
+      {qrOpen && <QrExportModal perioExamId={exam.id} onClose={() => setQrOpen(false)} />}
 
       <Card
         title={t('perio.exam.graph')}
@@ -406,6 +410,14 @@ export default function PerioExam() {
             <Toggle checked={mirror} onChange={(checked) => setPreference('perio_graph_mirror', checked)} label={t('perio.graph.mirror')} />
             {/* 021 US13 (T122/T123): download the graph as an image, or print/save the full exam report. */}
             <ImageMenu containerRef={graphRef} kind="perio_image" patientId={exam.patient_id} subjectId={exam.id} fileNamePrefix={`perio-graph-${exam.id}`} />
+            {/* 021 US14: a QR code of this exam's anonymised readings, and the patient-level export menu. */}
+            {(can('clinical_data', 'export') || can('clinical_data', 'export_anonymised')) && (
+              <Button variant="secondary" size="sm" onClick={() => setQrOpen(true)}>
+                <QrCode className="h-4 w-4" aria-hidden="true" />
+                {t('exchange.qr.title')}
+              </Button>
+            )}
+            <ExportMenu patientId={exam.patient_id} />
             {stripPatient && (
               <ReportMenu
                 kind="perio_exam"

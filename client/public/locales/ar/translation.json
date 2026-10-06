@@ -2661,6 +2661,7 @@
       "format_json": "JSON",
       "format_csv": "CSV",
       "format_fhir": "FHIR",
+      "format_xlsx": "إكسل (.xlsx)",
       "anonymise": "إخفاء الهوية",
       "download": "تنزيل"
     },

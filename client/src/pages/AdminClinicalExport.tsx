@@ -30,7 +30,7 @@ export default function AdminClinicalExport() {
   const [kind, setKind] = useState<string>(KINDS[0]);
   const [from, setFrom] = useState(localToday());
   const [to, setTo] = useState(localToday());
-  const [format, setFormat] = useState<ExchangeFormat>('json');
+  const [format, setFormat] = useState<ExchangeFormat | 'xlsx'>('json');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,9 +41,15 @@ export default function AdminClinicalExport() {
     setBusy(true);
     setError(null);
     try {
-      const result = await exportCohort({ kind, from, to, format });
-      if (result instanceof Blob) {
-        triggerDownload(result, `cohort-export.${format}`);
+      if (format === 'xlsx') {
+        const rows = (await exportCohort({ kind, from, to, format: 'json' })) as Record<string, unknown>[];
+        const { buildXlsx } = await import('../components/exchange/buildXlsx');
+        await buildXlsx(rows, 'cohort-export.xlsx');
+      } else {
+        const result = await exportCohort({ kind, from, to, format });
+        if (result instanceof Blob) {
+          triggerDownload(result, `cohort-export.${format}`);
+        }
       }
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
@@ -70,11 +76,12 @@ export default function AdminClinicalExport() {
           name="cohort_format"
           label={t('exchange.cohort.format')}
           value={format}
-          onChange={(e) => setFormat(e.target.value as ExchangeFormat)}
+          onChange={(e) => setFormat(e.target.value as ExchangeFormat | 'xlsx')}
           options={[
             { value: 'json', label: t('exchange.export.format_json') },
             { value: 'csv', label: t('exchange.export.format_csv') },
             { value: 'fhir', label: t('exchange.export.format_fhir') },
+            { value: 'xlsx', label: t('exchange.export.format_xlsx') },
           ]}
         />
         <div>
