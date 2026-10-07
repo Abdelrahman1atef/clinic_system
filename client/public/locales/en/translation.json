@@ -3201,9 +3201,10 @@
     "by_receiver": "By receiver",
     "method": "Method",
     "receiver": "Received by",
-    "number": "Number",
+    "number": "Payment",
     "amount": "Amount",
-    "empty": "No payments on this day"
+    "empty": "No payments on this day",
+    "invoice": "Invoice"
   },
   "income": {
     "title": "Provider income",

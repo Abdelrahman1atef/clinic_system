@@ -26,7 +26,9 @@ numbering under concurrency (20 parallel issues), §20 replay for every new rout
    from the procedure dialog.
 3. **Automatic draft** — doctor A completes a new-consultation visit for P1 with two procedures → *Next steps* shows
    *Open invoice*; draft: consultation 200 + procedures, VAT 0 (Saudi, exemption on).
-4. **Follow-up** — doctor B (no fees) follow-up visit for P1: no consultation line (default 0); doctor A follow-up: 50.
+4. **Follow-up** — the visit category is per patient *and* provider (MVP §9 rule 23): doctor A's next visit for P1 is a
+   follow-up: 50. Doctor B's first visit for P1 is a new consultation (default 150); B's next visit for P1 is a
+   follow-up with no consultation line (no fee of B's own, default 0).
 5. **Coverage** — P2 visit: shares 20 % / 80 %, medication line 30 %; P3: billed as cash with the expired warning;
    P4: 10 % discount, VAT 15 %.
 6. **Issue and pay** — issue P1's invoice (INV-2026-00001), pay part then the rest from the dashboard *Done* card;

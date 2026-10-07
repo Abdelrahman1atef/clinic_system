@@ -145,7 +145,7 @@ export default function CashSummary() {
                 <TableHead>
                   <TableRow>
                     <TableHeaderCell>{t('cashSummary.number')}</TableHeaderCell>
-                    <TableHeaderCell>{t('invoice.number')}</TableHeaderCell>
+                    <TableHeaderCell>{t('cashSummary.invoice')}</TableHeaderCell>
                     <TableHeaderCell>{t('invoice.patient')}</TableHeaderCell>
                     <TableHeaderCell>{t('cashSummary.method')}</TableHeaderCell>
                     <TableHeaderCell>{t('cashSummary.receiver')}</TableHeaderCell>

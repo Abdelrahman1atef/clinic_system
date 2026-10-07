@@ -209,7 +209,7 @@ numbers: the visit category is **§9 rule 23** and *close the case* is rule 24. 
   (rules §6a) — a miss is fixed in this task, not deferred.
 - [X] T045 Docs: tick Phase 4 in `phases.md`, `docs/status-report.md`, `CLAUDE.md` structure, constitution Known
   drift "Service status" retired (PATCH via `/speckit-constitution`), `specs/README.md` 022 row.
-- [ ] T046 Commit, merge into `master` with `--no-ff`, push — only when the owner runs `/speckit-implement`.
+- [X] T046 Commit, merge into `master` with `--no-ff`, push — only when the owner runs `/speckit-implement`.
 
 ## Dependencies & Execution Order
 
