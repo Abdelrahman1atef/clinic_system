@@ -40,7 +40,12 @@ export const auditLog = (req: AuthRequest, res: Response, next: NextFunction) =>
         plan.action === 'login' || plan.action === 'logout'
           ? actor.id
           : plan.id ?? (typeof data?.id === 'string' ? data.id : actor.id);
-      const changes = plan.needsBefore ? auditService.diff(auditService.sanitize(snapshot), auditService.sanitize(data)) : null;
+      // 022: a hard delete keeps the removed record (every field before -> null); otherwise the fields the request changed.
+      const changes = !plan.needsBefore
+        ? null
+        : plan.action === 'delete' && plan.resource?.hardDelete
+          ? auditService.removal(auditService.sanitize(snapshot))
+          : auditService.diff(auditService.sanitize(snapshot), auditService.sanitize(data));
 
       void auditService.record({
         organization_id: actor.organization_id,

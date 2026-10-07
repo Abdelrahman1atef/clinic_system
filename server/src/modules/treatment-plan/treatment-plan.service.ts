@@ -715,7 +715,7 @@ export const addItem = async (phaseId: string, body: Record<string, unknown>, ac
     if (!service) throw validationError([{ field: 'service_id', key: 'errors.service_not_found' }]);
     service_id = service.id;
     name = name ?? service.name;
-    estimated = estimated ?? Number(service.price);
+    estimated = estimated ?? Number(service.default_price);
     dental_kind = dental_kind ?? service.dental_kind ?? null;
   }
 
@@ -961,7 +961,7 @@ export const addItemsForTeeth = async (phaseId: string, body: Record<string, unk
   }
 
   const discount = body.discount !== undefined ? Number(body.discount) : 0;
-  const estimated = Number(service.price);
+  const estimated = Number(service.default_price);
   const final_price = computeFinal(estimated, discount);
 
   const maxSort = await repo.maxItemSortOrder(phaseId);

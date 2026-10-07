@@ -29,7 +29,7 @@ describe('treatment-plans: items', () => {
     await prisma.user.update({ where: { id: ctx.userId }, data: { is_provider: true } });
     const patient = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-TPI-1', first_name: 'Sara', last_name: 'Ali', phone: '+966500001000' } });
     patientId = patient.id;
-    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Composite filling', duration: 45, price: 350, dental_kind: 'filling' } });
+    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Composite filling', duration: 45, default_price: 350, dental_kind: 'filling' } });
     serviceId = service.id;
   });
   afterAll(disconnectDb);

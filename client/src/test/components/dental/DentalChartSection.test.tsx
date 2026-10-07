@@ -558,7 +558,7 @@ describe('<DentalChartSection> — 016 chart style', () => {
     vi.mocked(treatmentPlansApi.create).mockReset().mockResolvedValue({ id: 'newplan' } as treatmentPlansApi.PlanDetail);
     vi.mocked(treatmentPlansApi.addPhase).mockReset().mockResolvedValue({ id: 'newphase' } as treatmentPlansApi.TreatmentPhase);
     vi.mocked(treatmentPlansApi.addItemsForTeeth).mockReset().mockResolvedValue({} as treatmentPlansApi.PlanDetail);
-    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [{ id: 's1', name: 'Fissure sealant', duration: 20, price: '60.00', status: 'active', dental_kind: 'sealant' }] });
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [{ id: 's1', name: 'Fissure sealant', duration: 20, default_price: '60.00', status: 'active', dental_kind: 'sealant' }] });
     const onPlanChange = vi.fn();
     const planningUser = { ...writer, permissions: [...writer.permissions, 'treatment_plans:write'] };
     renderPage(<ToastProvider><DentalChartSection patientId="p1" encounterId="e1" allowPlan onPlanChange={onPlanChange} /></ToastProvider>, { user: planningUser });

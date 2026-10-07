@@ -65,6 +65,16 @@ export const diff = (before: Record<string, unknown> | null, after: Record<strin
   return Object.keys(changes).length ? changes : null;
 };
 
+/** 022: the entry of a removed row — every field of the record before the request, each now `null`. */
+export const removal = (before: Record<string, unknown> | null) => {
+  if (!before) return null;
+  const changes: Record<string, { before: unknown; after: unknown }> = {};
+  for (const [key, value] of Object.entries(before)) {
+    if (!EXCLUDED_FIELDS.has(key)) changes[key] = { before: normalise(value), after: null };
+  }
+  return Object.keys(changes).length ? changes : null;
+};
+
 /** Removes anything a snapshot may carry that must never be persisted or compared (rule 5). */
 export const sanitize = (record: Record<string, unknown> | null) => {
   if (!record) return null;

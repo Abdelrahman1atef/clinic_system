@@ -8,10 +8,12 @@ export interface AuthLayoutProps {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  /** Rendered under the card, e.g. the development-only quick sign-in list on the login page. */
+  below?: ReactNode;
 }
 
 /** Centered "ticket" card on a tinted backdrop (reference: .auth-wrapper, .auth-card with perforation). */
-export default function AuthLayout({ title, children, footer }: AuthLayoutProps) {
+export default function AuthLayout({ title, children, footer, below }: AuthLayoutProps) {
   const { t, i18n } = useTranslation();
 
   useEffect(() => {
@@ -20,7 +22,7 @@ export default function AuthLayout({ title, children, footer }: AuthLayoutProps)
   }, [i18n.language]);
 
   return (
-    <div className="auth-backdrop flex min-h-dvh items-center justify-center p-ds-5">
+    <div className="auth-backdrop flex min-h-dvh flex-col items-center justify-center gap-ds-5 p-ds-5">
       <div className="perforated-top ticket-print relative w-full max-w-[420px] overflow-hidden rounded-lg border border-border bg-surface p-ds-8 shadow-lg">
         <LanguageToggle className="absolute end-ds-4 top-ds-4" />
         <div className="mb-ds-7 flex flex-col items-center gap-ds-3">
@@ -33,6 +35,7 @@ export default function AuthLayout({ title, children, footer }: AuthLayoutProps)
         {children}
         {footer && <div className="mt-ds-5 flex flex-col items-center gap-ds-2 text-center text-sm">{footer}</div>}
       </div>
+      {below}
     </div>
   );
 }

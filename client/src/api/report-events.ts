@@ -1,7 +1,7 @@
 import api from './client';
 
 /** contracts/endpoints.md `POST /report-events` (021 US13, MVP §16 r15). */
-export type ReportKind = 'chart' | 'perio_exam' | 'visit' | 'stability' | 'chart_image' | 'perio_image';
+export type ReportKind = 'chart' | 'perio_exam' | 'visit' | 'stability' | 'chart_image' | 'perio_image' | 'invoice' | 'receipt' | 'credit_note' | 'statement';
 export type ReportFormat = 'pdf' | 'png' | 'svg';
 
 export interface ReportEventInput {

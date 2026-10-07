@@ -186,7 +186,7 @@ export function PlanTeethDialog({ open, patientId, teeth, encounterId, onClose, 
           value={serviceId}
           error={form.fieldErrors.service_id}
           onChange={(e) => setServiceId(e.target.value)}
-          options={[{ value: '', label: '—' }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.price})` }))]}
+          options={[{ value: '', label: '—' }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.default_price})` }))]}
         />
         <Input
           type="number" name="discount" dir="ltr" min={0} step="0.01"

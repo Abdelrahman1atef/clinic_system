@@ -156,7 +156,7 @@ illustrative `.js` file names):
 Adding a runtime dependency MUST be justified in the feature plan's *Complexity Tracking* table.
 Runtime dependencies belong in `dependencies`, tooling in `devDependencies`.
 
-### Known drift (last reviewed 2026-09-23 — each is a backlog item, not a licence)
+### Known drift (last reviewed 2026-10-07 — each is a backlog item, not a licence)
 
 New features MUST comply fully and MUST NOT extend any of these deviations. Items retired by
 `001-foundation-hardening` on 2026-09-21: `db push`, missing repository layer, raw `res.json`,
@@ -166,6 +166,8 @@ Items retired by `003-rbac-permissions` on 2026-09-21: the `requirePermission` p
 is now enforced per request and replayed by `tests/rbac/matrix.test.ts`), the closed organisation
 endpoint, and PascalCase table names (all tables are snake_case plural, checked by
 `tests/architecture/naming.test.ts`).
+
+Item retired by `022-services-billing-payments` on 2026-10-07: the free-text `Service` status (now the `ServiceStatus` enum, with a data step in the `billing` migration).
 
 Items retired by `004-audit-log` on 2026-09-21: the console-only audit middleware (spec §17 is now an
 immutable, queued audit trail — `tests/audit/*`). Items retired by `005-auth-refresh-tokens` on
@@ -182,7 +184,6 @@ Items retired by `008-patient-timeline-duplicates` on 2026-09-22: the missing `p
 (incl. the GIN trigram name index) and row-count-derived `patient_number` (now a per-organisation
 `sequence_counters` table, atomic under concurrency).
 
-- `Service` status is still free text → 022 (billing; renumbered from 013 on 2026-09-27 when 013–015 went to the audit fixes, from 016 on 2026-09-29 when 016–019 went to the chart and clinical-findings roadmap, and from 020 on 2026-10-01 when 020-front-desk-intake and 021-clinical-depth-patient-hub went in before it).
 - `Branch.code` uniqueness per organisation is enforced in the service, not by a DB constraint → 006.
 
 ## Development Workflow
@@ -233,4 +234,4 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.0.10 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-06
+**Version**: 1.0.11 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-07

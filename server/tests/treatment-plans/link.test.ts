@@ -95,7 +95,7 @@ describe('treatment-plans: link', () => {
       data: { branch_id: ctx.branchId, patient_number: 'P-TPL-LINK', first_name: 'Sara', last_name: 'Ali', phone: '+966500003000' },
     });
     patientId = patient.id;
-    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Composite filling', duration: 45, price: 350, dental_kind: 'filling' } });
+    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Composite filling', duration: 45, default_price: 350, dental_kind: 'filling' } });
     serviceId = service.id;
     limited = await createLimitedUser('limited-tp-link@test.clinic');
   });

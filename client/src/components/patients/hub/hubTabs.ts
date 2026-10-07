@@ -2,7 +2,7 @@
  * 021 research R3 (MVP v1.16 §7 rule 9): the patient hub's tabs, one shown at a time. The address carries the tab
  * (`?tab=`); a tab whose data the user may not read is not offered, and a link to it opens *Overview*.
  */
-export const HUB_TABS = ['overview', 'visits', 'appointments', 'chart', 'perio', 'plans', 'documents', 'timeline'] as const;
+export const HUB_TABS = ['overview', 'visits', 'appointments', 'chart', 'perio', 'plans', 'documents', 'billing', 'timeline'] as const;
 export type HubTab = (typeof HUB_TABS)[number];
 
 export const DEFAULT_HUB_TAB: HubTab = 'overview';
@@ -19,6 +19,8 @@ const GRANTED: Record<HubTab, (can: Can) => boolean> = {
   plans: (can) => can('treatment_plans', 'read'),
   // An upload-only user (the Receptionist) still uploads from here; the list shows what they may see (014).
   documents: (can) => can('documents', 'read') || can('documents', 'upload'),
+  // 022 US5: money — Invoices Read (a doctor's is the summary: totals and invoices, no payment rows).
+  billing: (can) => can('invoices', 'read'),
   timeline: () => true,
 };
 

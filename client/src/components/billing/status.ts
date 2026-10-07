@@ -1,0 +1,42 @@
+import type { BadgeVariant } from '../ui';
+import type { InvoicePerson, InvoiceStatus } from '../../api/invoices';
+import { namePair } from '../../utils/names';
+
+/** 022 contracts/ui.md: the invoice status chip's tone. */
+export const INVOICE_STATUS_VARIANT: Record<InvoiceStatus, BadgeVariant> = {
+  draft: 'secondary',
+  issued: 'info',
+  partially_paid: 'warning',
+  paid: 'success',
+  overdue: 'danger',
+  cancelled: 'neutral',
+  refunded: 'neutral',
+};
+
+/** A patient or provider reference in the reader's language (the Arabic name in Arabic, English without one). */
+export const personName = (p: Pick<InvoicePerson, 'name' | 'name_ar'>, language: string): string => namePair(p.name, p.name_ar, language).primary;
+
+/** Invoice numbers are shown as issued; a draft has none yet. */
+export const invoiceLabel = (invoice: { invoice_number: string | null }, draftLabel: string): string => invoice.invoice_number ?? draftLabel;
+
+/** The warning keys the server sends (`billing.card_expired`) as the client's translation keys (`billing.warnings.card_expired`). */
+export const warningKey = (serverKey: string): string => `billing.warnings.${serverKey.replace(/^billing\./, '')}`;
+
+/** Where an invoice lives. */
+export const invoicePath = (id: string): string => `/billing/invoices/${id}`;
+
+/** A translate function that takes interpolation options (i18next's `t`, or a test double). */
+export type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+export type VisitCategory = 'new_consultation' | 'follow_up';
+
+/**
+ * 022 review: the consultation line billing writes itself (no price-list service) is named in the interface language from the
+ * visit category; any other line, or one without a category, shows its stored text (also the fallback of a missing key).
+ */
+export const lineDescription = (
+  item: { line_kind: string; service_id: string | null; description: string },
+  visitCategory: VisitCategory | null | undefined,
+  t: Translate
+): string =>
+  item.line_kind === 'consultation' && !item.service_id && visitCategory ? t(`invoice.consultation_line.${visitCategory}`, { defaultValue: item.description }) : item.description;

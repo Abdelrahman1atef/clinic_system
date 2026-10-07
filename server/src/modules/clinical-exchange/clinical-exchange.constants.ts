@@ -3,7 +3,7 @@
  * US14 extends this module with the FHIR/CSV/XLSX/QR export and JSON import routes (research R29).
  */
 
-export const REPORT_KINDS = ['chart', 'perio_exam', 'visit', 'stability', 'chart_image', 'perio_image'] as const;
+export const REPORT_KINDS = ['chart', 'perio_exam', 'visit', 'stability', 'chart_image', 'perio_image', 'invoice', 'receipt', 'credit_note', 'statement'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const REPORT_FORMATS = ['pdf', 'png', 'svg'] as const;
@@ -34,4 +34,9 @@ export const REPORT_KIND_PERMISSION: Record<ReportKind, { resource: string; acti
   perio_image: { resource: 'perio_chart', action: 'read' },
   visit: { resource: 'encounters', action: 'read' },
   stability: { resource: 'perio_chart', action: 'read' },
+  // 022 R12: billing documents — the invoice, its credit note and the statement need Invoices Read; a receipt needs Payments Read.
+  invoice: { resource: 'invoices', action: 'read' },
+  credit_note: { resource: 'invoices', action: 'read' },
+  statement: { resource: 'invoices', action: 'read' },
+  receipt: { resource: 'payments', action: 'read' },
 };

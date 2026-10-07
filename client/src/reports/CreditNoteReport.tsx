@@ -1,0 +1,41 @@
+import { ReportDocument, ReportSection } from './ReportDocument';
+import { renderPdfBlob } from './pdf';
+import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
+import type { InvoiceCreditNote } from '../api/invoices';
+import { formatMoney } from '../utils/money';
+import type { Translate } from '../components/billing/status';
+
+export interface CreditNoteReportProps {
+  note: Pick<InvoiceCreditNote, 'credit_number' | 'reason' | 'patient_amount' | 'insurer_amount' | 'patient_tax' | 'insurer_tax'> & { created_at?: string };
+  /** `vat_rate` names the VAT line ("VAT (15 %)"). */
+  invoice: { invoice_number: string | null; currency: string; vat_rate: string };
+  patient: ReportPatientHeader;
+  organization: ReportOrganizationHeader | null;
+  rtl: boolean;
+  language: string;
+  t: Translate;
+}
+
+export const creditNoteLines = ({ note, invoice, language, t }: Pick<CreditNoteReportProps, 'note' | 'invoice' | 'language' | 't'>): ReportLine[] => {
+  const money = (v: string) => formatMoney(v, invoice.currency, language);
+  const lines: ReportLine[] = [
+    { label: t('reports.credit_note.number'), value: note.credit_number },
+    { label: t('reports.receipt.invoice'), value: invoice.invoice_number ?? t('invoice.draft') },
+    { label: t('invoice.reason'), value: note.reason },
+  ];
+  if (Number(note.patient_amount) > 0) lines.push({ label: t('creditNote.patient_amount'), value: money(note.patient_amount) });
+  if (Number(note.insurer_amount) > 0) lines.push({ label: t('creditNote.insurer_amount'), value: money(note.insurer_amount) });
+  const tax = Number(note.patient_tax) + Number(note.insurer_tax);
+  if (tax > 0) lines.push({ label: t('invoice.tax', { rate: invoice.vat_rate }), value: money(tax.toFixed(2)) });
+  lines.push({ label: t('reports.credit_note.total'), value: money((Number(note.patient_amount) + Number(note.insurer_amount)).toFixed(2)) });
+  return lines;
+};
+
+/** 022 R12: one credit note — letterhead, number, the invoice it lowers, the reason and the amounts per share. */
+export const CreditNoteReport = (props: CreditNoteReportProps) => (
+  <ReportDocument title={props.t('reports.credit_note.title')} patient={props.patient} rtl={props.rtl} organization={props.organization}>
+    <ReportSection title={props.t('reports.credit_note.title')} lines={creditNoteLines(props)} rtl={props.rtl} />
+  </ReportDocument>
+);
+
+export const buildCreditNoteReportBlob = (props: CreditNoteReportProps) => renderPdfBlob(<CreditNoteReport {...props} />);

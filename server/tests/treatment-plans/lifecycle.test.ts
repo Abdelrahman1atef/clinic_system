@@ -55,7 +55,7 @@ describe('treatment-plans: lifecycle', () => {
       data: { branch_id: ctx.branchId, patient_number: 'P-TPL-1', first_name: 'Sara', last_name: 'Ali', phone: '+966500002000' },
     });
     patientId = patient.id;
-    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Composite filling', duration: 45, price: 350, dental_kind: 'filling' } });
+    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Composite filling', duration: 45, default_price: 350, dental_kind: 'filling' } });
     serviceId = service.id;
     doctor = await createUserWithRoles(app, ctx, ['doctor'], 'doctor-tp-lifecycle@test.clinic');
     await prisma.user.update({ where: { id: doctor.userId }, data: { is_provider: true } });
@@ -373,7 +373,7 @@ describe('treatment-plans: lifecycle', () => {
     const before = await request(app).get(`/api/v1/treatment-plans/${planId}`).set(bearer(token));
     const beforeFinal = before.body.data.phases.flatMap((p: { procedures: { id: string; final_price: string }[] }) => p.procedures).find((i: { id: string }) => i.id === item.id).final_price;
 
-    await prisma.service.update({ where: { id: serviceId }, data: { price: 999 } });
+    await prisma.service.update({ where: { id: serviceId }, data: { default_price: 999 } });
 
     const after = await request(app).get(`/api/v1/treatment-plans/${planId}`).set(bearer(token));
     const afterFinal = after.body.data.phases.flatMap((p: { procedures: { id: string; final_price: string }[] }) => p.procedures).find((i: { id: string }) => i.id === item.id).final_price;

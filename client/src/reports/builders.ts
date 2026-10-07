@@ -178,3 +178,23 @@ export const buildStabilityReportSections = (source: StabilityReportSource, can:
     },
     can
   );
+
+// ---- Organisation letterhead (022 R12) --------------------------------------------------------
+
+/** The header of a billing document: who issues it. `logo` is a data URL (react-pdf cannot read an object URL). */
+export interface ReportOrganizationHeader {
+  name: string;
+  name_ar?: string | null;
+  tax_id?: string | null;
+  /** The translated label in front of the tax number (e.g. "Tax number"). */
+  tax_id_label?: string;
+  logo?: string | null;
+}
+
+/** The letterhead of an organisation; `null` when there is not even a name to print. */
+export const buildOrganizationHeader = (
+  org: { name?: string | null; name_ar?: string | null; tax_id?: string | null } | null | undefined,
+  logo: string | null | undefined,
+  taxLabel: string
+): ReportOrganizationHeader | null =>
+  org?.name ? { name: org.name, name_ar: org.name_ar ?? null, tax_id: org.tax_id || null, tax_id_label: taxLabel, logo: logo || null } : null;

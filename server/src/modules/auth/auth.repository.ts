@@ -13,7 +13,7 @@ export const findUserById = (id: string) => prisma.user.findUnique({ where: { id
 
 /** 021 US17: what the top bar shows without a logo — the organisation's name (any member, no Organization Read). */
 export const findOrganizationBrief = (id: string) =>
-  prisma.organization.findUnique({ where: { id }, select: { id: true, name: true, name_ar: true, voice_dictation_enabled: true } });
+  prisma.organization.findUnique({ where: { id }, select: { id: true, name: true, name_ar: true, voice_dictation_enabled: true, currency: true, tax_id: true } });
 
 /** 021 US16: the user's default room as *My card* names it (any member reads their own). */
 export const findRoomBrief = (id: string) => prisma.room.findUnique({ where: { id }, select: { id: true, name: true } });

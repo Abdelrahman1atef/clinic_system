@@ -268,7 +268,7 @@ export function PresetsMenu({ chart, teeth, patientId, encounterId, labelMode, c
       );
     }
     const { abutments, pontics } = spanParts(p.span);
-    const serviceOptions = [{ value: '', label: '—' }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.price})` }))];
+    const serviceOptions = [{ value: '', label: '—' }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.default_price})` }))];
     return (
       <div className="space-y-ds-4">
         <p className="text-md text-text-secondary">{t('dental.presets.explain.span')}</p>

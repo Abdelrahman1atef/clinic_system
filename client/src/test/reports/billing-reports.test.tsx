@@ -1,0 +1,124 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@react-pdf/renderer', () => {
+  const passthrough = (name: string) => {
+    const Component = (props: Record<string, unknown>) => props;
+    Component.displayName = name;
+    return Component;
+  };
+  return {
+    Document: passthrough('Document'),
+    Page: passthrough('Page'),
+    View: passthrough('View'),
+    Text: passthrough('Text'),
+    Image: passthrough('Image'),
+    StyleSheet: { create: (sheet: Record<string, unknown>) => sheet },
+    Font: { register: vi.fn(), registerHyphenationCallback: vi.fn() },
+  };
+});
+
+import { ReportDocument } from '../../reports/ReportDocument';
+import { buildOrganizationHeader } from '../../reports/builders';
+import { receiptLines } from '../../reports/ReceiptReport';
+import { statementLines } from '../../reports/StatementReport';
+import { InvoiceReport, invoiceTotalLines } from '../../reports/InvoiceReport';
+import { creditNoteLines } from '../../reports/CreditNoteReport';
+import { switchLanguage, t as translate } from '../setup';
+import { patientHeaderOf } from '../../components/billing/reportHeaders';
+import type { Invoice } from '../../api/invoices';
+
+const t = (key: string) => key;
+const patient = { id: 'p1', patient_number: 'P-1', first_name: 'Sara', last_name: 'Ali' };
+
+/** 022 R12: the organisation header on billing documents, and the line builders of receipt, statement and invoice. */
+describe('billing reports', () => {
+  it('builds the organisation header with name, tax number, label and logo; nothing without a name', () => {
+    expect(buildOrganizationHeader({ name: 'Smile Clinic', name_ar: 'عيادة', tax_id: '3100' }, 'data:image/png;base64,abc', 'Tax number')).toEqual({
+      name: 'Smile Clinic', name_ar: 'عيادة', tax_id: '3100', tax_id_label: 'Tax number', logo: 'data:image/png;base64,abc',
+    });
+    expect(buildOrganizationHeader({ name: 'Smile Clinic' }, null, 'Tax number')).toMatchObject({ tax_id: null, logo: null, name_ar: null });
+    expect(buildOrganizationHeader(null, null, 'x')).toBeNull();
+    expect(buildOrganizationHeader({ name: '' }, null, 'x')).toBeNull();
+  });
+
+  it('ReportDocument prints the letterhead only when an organisation is given (Arabic name in an Arabic document)', () => {
+    const plain = ReportDocument({ title: 't', patient, rtl: false, children: null });
+    const page = plain.props.children as { props: { children: unknown[] } };
+    expect(page.props.children[0]).toBeFalsy();
+
+    const org = { name: 'Smile Clinic', name_ar: 'عيادة الابتسامة', tax_id: '3100', tax_id_label: 'Tax number', logo: 'data:image/png;base64,abc' };
+    const en = ReportDocument({ title: 't', patient, rtl: false, organization: org, children: null });
+    expect(JSON.stringify(en)).toContain('Smile Clinic');
+    expect(JSON.stringify(en)).toContain('3100');
+    expect(JSON.stringify(en)).toContain('data:image/png;base64,abc');
+    const ar = ReportDocument({ title: 't', patient, rtl: true, organization: org, children: null });
+    expect(JSON.stringify(ar)).toContain('عيادة الابتسامة');
+  });
+
+  it('the receipt lists number, date, invoice, method, reference, the amount and the balance left', () => {
+    const lines = receiptLines({
+      payment: { payment_number: 'PAY-00007', amount: '50.00', payment_method: 'card', payment_date: '2026-10-07', reference_number: 'AUTH-1' },
+      invoice: { invoice_number: 'INV-2026-00003', patient_balance: '65.00', currency: 'SAR' },
+      language: 'en',
+      t,
+    });
+    expect(lines.map((l) => l.label)).toEqual(['reports.receipt.number', 'invoice.date', 'reports.receipt.invoice', 'invoice.method', 'payment.reference', 'reports.receipt.amount', 'reports.receipt.balance_after']);
+    expect(lines[0].value).toBe('PAY-00007');
+    expect(lines[3].value).toBe('payment.method.card');
+    expect(lines[5].value).toMatch(/50\.00/);
+    expect(lines[6].value).toMatch(/65\.00/);
+  });
+
+  it('the receipt has no reference line without a reference', () => {
+    const lines = receiptLines({
+      payment: { payment_number: 'PAY-1', amount: '5.00', payment_method: 'cash', payment_date: '2026-10-07', reference_number: null },
+      invoice: { invoice_number: null, patient_balance: '0.00', currency: 'SAR' },
+      language: 'en',
+      t,
+    });
+    expect(lines.some((l) => l.label === 'payment.reference')).toBe(false);
+    expect(lines[2].value).toBe('invoice.draft');
+  });
+
+  it('the statement lists billed, paid, credits, outstanding, and the insurer share only when pending', () => {
+    const base = { billed: '345.00', paid: '15.00', credits: '0.00', outstanding: '330.00', insurer_pending: '0.00', currency: 'SAR' };
+    expect(statementLines(base, 'SAR', 'en', t).map((l) => l.label)).toEqual(['billing.billed', 'billing.paid', 'billing.credits', 'billing.outstanding']);
+    expect(statementLines({ ...base, insurer_pending: '40.00' }, 'SAR', 'en', t).at(-1)).toMatchObject({ label: 'billing.insurer_pending' });
+  });
+
+  it('the invoice totals add the insurer lines only for an insured invoice', () => {
+    const inv = { currency: 'SAR', subtotal: '100.00', tax_amount: '15.00', total: '115.00', patient_total: '115.00', patient_paid: '0.00', patient_balance: '115.00', insurer_total: '0.00', insurer_balance: '0.00' } as Invoice;
+    expect(invoiceTotalLines(inv, 'en', t)).toHaveLength(6);
+    expect(invoiceTotalLines({ ...inv, insurer_total: '92.00', insurer_balance: '92.00' }, 'en', t)).toHaveLength(8);
+  });
+
+  it('the credit note names its VAT line with the invoice rate', async () => {
+    await switchLanguage('en');
+    const lines = creditNoteLines({
+      note: { credit_number: 'CN-2026-00001', reason: 'Dropped', patient_amount: '115.00', insurer_amount: '0.00', patient_tax: '15.00', insurer_tax: '0.00' },
+      invoice: { invoice_number: 'INV-2026-00001', currency: 'SAR', vat_rate: '15.00' },
+      language: 'en',
+      t: translate,
+    });
+    expect(lines.map((l) => l.label)).toContain('VAT (15.00 %)');
+  });
+
+  it('the invoice PDF names a consultation line in the document language from the visit category', async () => {
+    await switchLanguage('ar');
+    const inv = {
+      id: 'inv1', invoice_number: 'INV-2026-00001', invoice_date: '2026-10-04', due_date: null, status: 'issued', currency: 'SAR', subtotal: '100.00', tax_amount: '15.00', total: '115.00',
+      patient_total: '115.00', patient_paid: '0.00', patient_balance: '115.00', insurer_total: '0.00', insurer_balance: '0.00',
+      encounter: { id: 'e1', encounter_number: 'ENC-1', encounter_date: '2026-10-04', visit_category: 'new_consultation' },
+      items: [{ id: 'l0', line_kind: 'consultation', service_id: null, description: 'New consultation', quantity: 1, unit_price: '100.00', total: '100.00', vat_exempt: false, patient_tax: '15.00', insurer_tax: '0.00' }],
+    } as unknown as Invoice;
+    const doc = JSON.stringify(InvoiceReport({ invoice: inv, patient, organization: null, rtl: true, language: 'ar', t: translate }));
+    expect(doc).toContain('استشارة جديدة');
+    expect(doc).not.toContain('New consultation');
+    await switchLanguage('en');
+  });
+
+  it('a reference with a display name only becomes a report patient header (Arabic name kept)', () => {
+    expect(patientHeaderOf({ id: 'p1', patient_number: 'P-1', name: 'Sara Ali', name_ar: 'سارة علي' })).toMatchObject({ first_name: 'Sara Ali', first_name_ar: 'سارة علي', patient_number: 'P-1' });
+    expect(patientHeaderOf({ id: 'p1', patient_number: 'P-1', name: 'Sara Ali', name_ar: null }).first_name_ar).toBeNull();
+  });
+});

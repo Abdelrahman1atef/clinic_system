@@ -1,0 +1,73 @@
+import { Request, Response } from 'express';
+import { matchedData } from 'express-validator';
+import * as invoiceService from './invoice.service';
+import * as creditService from './invoice.credit';
+import { createdResponse, successResponse } from '../../utils/response';
+import { currentUser } from '../../middleware/auth.middleware';
+import { resolvedPermission } from '../../middleware/role.middleware';
+
+const actorOf = (req: Request): invoiceService.Actor => {
+  const { id, organization_id, branch_id } = currentUser(req);
+  return { id, organization_id, branch_id };
+};
+
+/** A doctor's Invoices Read is `summary`. */
+const scopeOf = (req: Request): invoiceService.Scope => (resolvedPermission(req)?.scope === 'summary' ? 'summary' : 'all');
+
+const requestMeta = (req: Request): invoiceService.RequestMeta => {
+  const forwarded = req.get('x-forwarded-for');
+  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+};
+
+const queryOf = <T>(req: Request) => matchedData(req, { locations: ['query'] }) as T;
+
+export const listInvoices = async (req: Request, res: Response) => successResponse(res, await invoiceService.listInvoices(queryOf<invoiceService.ListQuery>(req), actorOf(req), scopeOf(req)));
+
+export const getInvoice = async (req: Request, res: Response) => successResponse(res, await invoiceService.getInvoice(req.params.id as string, actorOf(req), scopeOf(req)));
+
+export const createInvoice = async (req: Request, res: Response) => createdResponse(res, await invoiceService.createManual(req.body, actorOf(req)), 'messages.invoice_created');
+
+/** 200 with the existing invoice, 201 with a new draft. */
+export const invoiceForEncounter = async (req: Request, res: Response) => {
+  const { invoice, created } = await invoiceService.invoiceForEncounter(req.params.encounterId as string, actorOf(req), requestMeta(req));
+  return created ? createdResponse(res, invoice, 'messages.invoice_created') : successResponse(res, invoice);
+};
+
+export const updateInvoice = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.updateInvoice(req.params.id as string, req.body, actorOf(req)), 'messages.invoice_saved');
+
+export const refreshInvoice = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.refreshInvoice(req.params.id as string, actorOf(req), requestMeta(req)), 'messages.invoice_refreshed');
+
+export const issueInvoice = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.issueInvoice(req.params.id as string, actorOf(req)), 'messages.invoice_issued');
+
+export const cancelInvoice = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.cancelInvoice(req.params.id as string, req.body.reason as string, actorOf(req)), 'messages.invoice_cancelled');
+
+export const addItem = async (req: Request, res: Response) => createdResponse(res, await invoiceService.addItem(req.params.id as string, req.body, actorOf(req)), 'messages.invoice_item_saved');
+
+export const updateItem = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.updateItem(req.params.id as string, req.body, actorOf(req)), 'messages.invoice_item_saved');
+
+export const deleteItem = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.deleteItem(req.params.id as string, actorOf(req)), 'messages.invoice_item_deleted');
+
+export const getPatientBalance = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.patientBalance(req.params.id as string, currentUser(req).organization_id));
+
+export const getPatientOutstanding = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.patientOutstanding(req.params.id as string, actorOf(req), scopeOf(req)));
+
+export const getPatientCreditNotes = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.patientCreditNotes(req.params.id as string, actorOf(req), scopeOf(req)));
+
+export const createPlanInvoice = async (req: Request, res: Response) =>
+  createdResponse(res, await invoiceService.invoiceForPlan(req.params.id as string, req.body, actorOf(req), requestMeta(req)), 'messages.invoice_created');
+
+export const getPlanInvoices = async (req: Request, res: Response) => successResponse(res, await invoiceService.planInvoices(req.params.id as string, actorOf(req), scopeOf(req)));
+
+export const createCreditNote = async (req: Request, res: Response) =>
+  createdResponse(res, await creditService.createCreditNote(req.params.id as string, req.body, actorOf(req)), 'messages.credit_note_created');
+
+export const listCreditNotes = async (req: Request, res: Response) => successResponse(res, await creditService.listCreditNotes(req.params.id as string, actorOf(req), scopeOf(req)));

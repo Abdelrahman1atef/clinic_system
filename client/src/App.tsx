@@ -39,6 +39,19 @@ const PerioResearch = lazy(() => import('./pages/PerioResearch'));
 const FollowUps = lazy(() => import('./pages/FollowUps'));
 // 021 US19: an administration list, opened now and then.
 const AdminInsuranceCompanies = lazy(() => import('./pages/AdminInsuranceCompanies'));
+// 022 US1: the price list and the billing settings (Services Write — Owner, Admin).
+const AdminServices = lazy(() => import('./pages/AdminServices'));
+const AdminBillingSettings = lazy(() => import('./pages/AdminBillingSettings'));
+// 022 US2: invoices (Invoices Read) — the list and one invoice.
+const Invoices = lazy(() => import('./pages/Invoices'));
+const Invoice = lazy(() => import('./pages/Invoice'));
+// 022 US3: payments (Payments Read — Owner, Admin, Receptionist, Accountant).
+const Payments = lazy(() => import('./pages/Payments'));
+// 022 US8: insurer receivables (Invoices Read).
+const InsurerReceivables = lazy(() => import('./pages/InsurerReceivables'));
+// 022 US9-US10: the daily cash summary (Payments Read) and provider income (Invoices Read).
+const CashSummary = lazy(() => import('./pages/CashSummary'));
+const MyIncome = lazy(() => import('./pages/MyIncome'));
 
 const LazyPage = ({ children }: { children: ReactNode }) => (
   <Suspense
@@ -102,6 +115,14 @@ export function AppRoutes() {
         {/* 021 US14 (clinical_exchange): cohort export — Owner/Admin only. */}
         <Route path="admin/clinical-export" element={<RequirePermission permission="clinical_data:export_cohort"><AdminClinicalExport /></RequirePermission>} />
         <Route path="admin/insurance-companies" element={<RequirePermission permission="insurance_companies:write"><LazyPage><AdminInsuranceCompanies /></LazyPage></RequirePermission>} />
+        <Route path="admin/services" element={<RequirePermission permission="services:read"><LazyPage><AdminServices /></LazyPage></RequirePermission>} />
+        <Route path="admin/billing" element={<RequirePermission permission="services:write"><LazyPage><AdminBillingSettings /></LazyPage></RequirePermission>} />
+        <Route path="billing/invoices" element={<RequirePermission permission="invoices:read"><LazyPage><Invoices /></LazyPage></RequirePermission>} />
+        <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />
+        <Route path="billing/payments" element={<RequirePermission permission="payments:read"><LazyPage><Payments /></LazyPage></RequirePermission>} />
+        <Route path="billing/receivables" element={<RequirePermission permission="invoices:read"><LazyPage><InsurerReceivables /></LazyPage></RequirePermission>} />
+        <Route path="billing/cash-summary" element={<RequirePermission permission="payments:read"><LazyPage><CashSummary /></LazyPage></RequirePermission>} />
+        <Route path="billing/income" element={<RequirePermission permission="invoices:read"><LazyPage><MyIncome /></LazyPage></RequirePermission>} />
         <Route path="admin/audit-logs" element={<RequirePermission permission="audit_logs:read"><AdminAuditLog /></RequirePermission>} />
         <Route path="admin/branch" element={<RequirePermission permission="branches:read"><AdminBranchSettings /></RequirePermission>} />
         {/* Developer-only component gallery (not linked from navigation). */}

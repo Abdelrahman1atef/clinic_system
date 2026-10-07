@@ -9,6 +9,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { Alert, Badge, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
+import { warningKey } from '../billing/status';
 import SurfacePicker from '../dental/SurfacePicker';
 import ToothNumberInput from '../dental/ToothNumberInput';
 import PickOnChartButton from '../dental/picker/PickOnChartButton';
@@ -17,6 +18,9 @@ import { TEETH, isValidToothNumber, surfacesFor, toothLabel } from '../dental/te
 import { conditionName } from '../dental/chartText';
 import { COVERED_TEETH_KINDS, PARAPULPAL_PIN_KINDS, kindOfferedOn, materialsFor, normaliseCoveredTeeth, type DentalMaterial } from '../dental/rules';
 import { DENTAL_PROCEDURE_KINDS, type InitialTooth } from '../dental/work';
+
+/** The server's warning key when the cancelled procedure sits on an issued invoice (022 R8). */
+const CREDIT_NOTE_SUGGESTED = 'billing.credit_note_suggested';
 
 const isSpanning = (kind: string) => (COVERED_TEETH_KINDS as readonly string[]).includes(kind);
 const takesPin = (kind: string) => (PARAPULPAL_PIN_KINDS as readonly string[]).includes(kind);
@@ -35,10 +39,12 @@ export interface ProcedureDialogProps {
   initialPlannedItem?: treatmentPlansApi.PlannedProcedureView | null;
   /** 015 R13 (S010-3): a new procedure started with *Treat* on a condition — tooth, surfaces, kind and resolved conditions filled in. */
   initialTooth?: InitialTooth | null;
+  /** 022 US7 (§21 Billing 5): the cancelled procedure is on an issued invoice — the user chose *Create credit note*. */
+  onCreateCreditNote?: (procedureId: string) => void;
 }
 
 /** Spec §9 rule 6: pick a service to snapshot name/price (overridable) or go fully custom. */
-export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth }: ProcedureDialogProps) {
+export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth, onCreateCreditNote }: ProcedureDialogProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const [labelMode] = useToothLabelMode();
@@ -217,7 +223,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
   const pickService = (id: string) => {
     const service = services.find((s) => s.id === id);
     setDraft((d) =>
-      withKind({ ...d, service_id: id, name: service ? service.name : d.name, unit_price: service ? service.price : d.unit_price }, service ? (service.dental_kind ?? 'other') : d.kind),
+      withKind({ ...d, service_id: id, name: service ? service.name : d.name, unit_price: service ? service.default_price : d.unit_price }, service ? (service.dental_kind ?? 'other') : d.kind),
     );
   };
 
@@ -317,7 +323,13 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     form.reset();
     try {
       // Status only: the server keeps the stored dental fields and reverts linked plan/chart work (§10 rule 5, §11 rule 15).
-      onSaved(await encountersApi.updateProcedure(procedure.id, { status: 'cancelled' }));
+      const saved = await encountersApi.updateProcedure(procedure.id, { status: 'cancelled' });
+      if (saved.warnings && saved.warnings.length > 0) {
+        setConfirmingCancel(false);
+        setSavedWithWarnings({ saved, again: false });
+        return;
+      }
+      onSaved(saved);
     } catch (err) {
       form.setFromError(err);
       setConfirmingCancel(false);
@@ -327,6 +339,10 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
   };
 
   const canCancel = !!procedure && procedure.status !== 'cancelled';
+  const warnedKeys = savedWithWarnings?.saved.warnings ?? [];
+  // 022 US7: the cancelled procedure is billed on an issued invoice; only Invoices Update may credit it.
+  const creditSuggested = warnedKeys.includes(CREDIT_NOTE_SUGGESTED);
+  const mayCredit = can('invoices', 'update') && !!onCreateCreditNote;
 
   return (
     <Modal
@@ -336,7 +352,21 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
       size="lg"
       footer={
         picking ? undefined : savedWithWarnings ? (
-          <Button onClick={finishWarnedSave}>{t('common.close')}</Button>
+          <>
+            {creditSuggested && mayCredit && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const id = savedWithWarnings.saved.id;
+                  finishWarnedSave();
+                  onCreateCreditNote?.(id);
+                }}
+              >
+                {t('creditNote.create_prompt')}
+              </Button>
+            )}
+            <Button onClick={finishWarnedSave}>{t('common.close')}</Button>
+          </>
         ) : confirmingCancel ? (
           <>
             <Button variant="secondary" onClick={() => setConfirmingCancel(false)}>{t('encounter.procedure.keep')}</Button>
@@ -387,7 +417,8 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
       <form hidden={picking !== false} id="procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {savedWithWarnings && (
           <div data-testid="procedure-warnings">
-            <Alert variant="warning">{(savedWithWarnings.saved.warnings ?? []).map((key) => t(key)).join(' ')}</Alert>
+            <Alert variant="warning">{warnedKeys.map((key) => t(key.startsWith('billing.') ? warningKey(key) : key)).join(' ')}</Alert>
+            {creditSuggested && !mayCredit && <Alert variant="info" className="mt-ds-2">{t('creditNote.ask_accounts')}</Alert>}
           </div>
         )}
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
@@ -407,7 +438,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
           label={t('encounter.procedure.service')}
           value={draft.service_id}
           onChange={(e) => pickService(e.target.value)}
-          options={[{ value: '', label: t('encounter.procedure.custom') }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.price})` }))]}
+          options={[{ value: '', label: t('encounter.procedure.custom') }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.default_price})` }))]}
         />
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />

@@ -31,7 +31,7 @@ describe('treatment-plans: bulk tooth planning', () => {
       data: { branch_id: ctx.branchId, patient_number: 'P-TPB-1', first_name: 'Bilal', last_name: 'Zaid', phone: '+966500004000' },
     });
     patientId = patient.id;
-    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Fissure sealant', duration: 20, price: 60, dental_kind: 'sealant' } });
+    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Fissure sealant', duration: 20, default_price: 60, dental_kind: 'sealant' } });
     serviceId = service.id;
     assistant = await createUserWithRoles(app, ctx, ['assistant'], 'assistant-tp-bulk@test.clinic');
   });

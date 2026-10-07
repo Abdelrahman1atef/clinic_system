@@ -126,7 +126,7 @@ describe('appointments: slots and booking', () => {
     expect(starts).not.toContain('13:00'); // break
     expect(starts).not.toContain('13:30');
 
-    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Cleaning', duration: 45, price: 100 } });
+    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Cleaning', duration: 45, default_price: 100 } });
     const res = await book({ provider_id: free.id, start_time: '14:00', service_id: service.id });
     expect(res.status).toBe(201);
     expect(res.body.data).toMatchObject({ duration: 45, end_time: '14:45', service: { name: 'Cleaning' } });

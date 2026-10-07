@@ -11,6 +11,8 @@ import { SecondName } from '../../SecondName';
 import { personNames } from '../../../utils/names';
 import { countryName } from '../../../utils/countries';
 import { STATUS_CHIP, expiryNote, fileTypeLabel } from '../coverage';
+import { BalanceChip } from '../../billing/BalanceChip';
+import { useAuth } from '../../../context/AuthContext';
 
 /** One quick action of the header (FR-009) — a button, or a file picker for *Upload document*. */
 export interface HubAction {
@@ -41,6 +43,8 @@ export interface PatientHubHeaderProps {
   onOpenPerio: () => void;
   /** 021 US19: the file-type chip opens the coverage dialog. */
   onOpenCoverage?: () => void;
+  /** 022 US5: the balance chip opens the *Billing* tab. */
+  onOpenBilling?: () => void;
   /**
    * 021 smoke walk 1: the page has scrolled — one line (who the patient is and the alerts), the other FR-001 fields
    * behind *Show details*, the quick actions in the *More* menu.
@@ -138,9 +142,10 @@ function ActionList({ actions, layout, onDone }: { actions: HubAction[]; layout:
  * scrolled), it is one line with *Show details* for the rest.
  */
 export function PatientHubHeader({
-  summary, actions, todays, error, onDismissError, onOpenAppointment, onOpenPerio, onOpenCoverage, condensed = false,
+  summary, actions, todays, error, onDismissError, onOpenAppointment, onOpenPerio, onOpenCoverage, onOpenBilling, condensed = false,
 }: PatientHubHeaderProps) {
   const { t, i18n } = useTranslation();
+  const { user } = useAuth();
   const fmt = useFormatTime();
   const wide = useMediaQuery('(min-width: 768px)');
   const [moreOpen, setMoreOpen] = useState(false);
@@ -304,6 +309,10 @@ export function PatientHubHeader({
                 </span>
               </Chip>
             )}
+            {/* 022 US5 (FR-010): the balance — only where the summary carries it (Invoices Read). */}
+            {summary.balance && onOpenBilling && (
+              <BalanceChip balance={summary.balance} currency={user?.organization?.currency ?? 'SAR'} language={i18n.language} onOpen={onOpenBilling} />
+            )}
             {next && (
               <Chip aria-label={t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })} onClick={() => onOpenAppointment(next.id)}>
                 <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -322,7 +331,6 @@ export function PatientHubHeader({
             )}
           </div>
         </div>
-        {/* FR-010: the balance takes its place here once billing (022) exists. */}
         <div className={cn('flex flex-wrap items-center gap-ds-2', wide ? 'max-w-[55%] justify-end' : 'w-full')} role="group" aria-label={t('hub.actions.label')}>
           {detailsToggle}
           {todays && (

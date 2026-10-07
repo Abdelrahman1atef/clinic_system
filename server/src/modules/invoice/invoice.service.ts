@@ -1,0 +1,943 @@
+import { AppError, conflict, notFound } from '../../shared/errors';
+import { logger } from '../../config/logger';
+import { consultationFee, fromCents, statusOf, toCents, type LineKindValue } from '../../shared/billing-math';
+import { money } from '../../shared/money';
+import { personRef } from '../../shared/person';
+import { nextSequenceTx, padSequence } from '../../shared/sequence';
+import { addDays, dateInZone, isoDate, nowInZone, parseDate } from '../../shared/time';
+import * as auditService from '../audit/audit.service';
+import * as coverageService from '../patient/patient.coverage.service';
+import * as treatmentPlanService from '../treatment-plan/treatment-plan.service';
+import * as repo from './invoice.repository';
+import { markOverdue } from '../billing/billing.service';
+import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invoice.calc';
+import { BILLABLE_PLAN_STATUSES, CONSULTATION_DESCRIPTION, INVOICE_PREFIX, VISIT_CANCELLED_REASON, canTransition } from './invoice.constants';
+
+/**
+ * 022 (MVP v1.17 §12 rules 12-24, research R4-R7): invoices. A draft is built from a completed visit (consultation fee
+ * by visit category, completed procedures at their snapshots), by hand, or later from a treatment plan; its lines are
+ * priced against a coverage and tax snapshot taken on the visit day and re-priced on every change. Issuing freezes it
+ * and takes the next gap-free number of the year.
+ */
+
+export interface Actor {
+  id: string;
+  organization_id: string;
+  branch_id: string;
+}
+
+export interface RequestMeta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+export const NO_META: RequestMeta = { ip_address: null, user_agent: null };
+
+/** A doctor's Invoices Read is `summary`: their own visits' invoices, totals without payment detail. */
+export type Scope = 'all' | 'summary';
+
+const fieldError = (field: string, key: string) => new AppError(422, key, [{ field, key }]);
+const isUniqueViolation = (error: unknown) => !!error && typeof error === 'object' && (error as { code?: unknown }).code === 'P2002';
+
+// ---- line and snapshot building ------------------------------------------------------------------------------------
+
+export interface NewLine {
+  service_id: string | null;
+  procedure_id: string | null;
+  planned_procedure_id: string | null;
+  line_kind: LineKindValue;
+  description: string;
+  quantity: number;
+  unit_price: string;
+  discount: string;
+  tooth_number: number | null;
+  vat_exempt: boolean;
+}
+
+type Snapshot = Pick<PricingHeader, 'file_type' | 'coverage_expired' | 'vat_exempt_reason'> & {
+  insurance_company_id: string | null;
+  discount_pct: number | null;
+  copay_pct: number | null;
+  medication_copay_pct: number | null;
+  /** Percent as a decimal string. */
+  vat_rate: string;
+};
+
+type BillingSettings = NonNullable<Awaited<ReturnType<typeof repo.findOrganizationBilling>>>;
+
+const settingsOrThrow = async (organization_id: string): Promise<BillingSettings> => {
+  const settings = await repo.findOrganizationBilling(organization_id);
+  if (!settings) throw notFound('errors.not_found');
+  return settings;
+};
+
+/** Rule 15 and 16: the coverage in force on `day` and the tax terms — frozen on the invoice. */
+const snapshotOn = async (patient: { id: string; branch_id: string; nationality: string | null }, organization_id: string, day: string, settings: BillingSettings): Promise<Snapshot> => {
+  const [coverage, country] = await Promise.all([coverageService.coverageOn(patient.id, organization_id, day), repo.branchCountry(patient.branch_id)]);
+  const expired = coverage?.file_type === 'insurance' && coverage.status === 'expired';
+  const citizen = settings.vat_exempt_citizens && !!patient.nationality && !!country && patient.nationality === country;
+  return {
+    file_type: coverage?.file_type ?? 'cash',
+    insurance_company_id: coverage?.insurance_company?.id ?? null,
+    discount_pct: coverage?.discount_pct ?? null,
+    copay_pct: coverage?.copay_pct ?? null,
+    medication_copay_pct: coverage?.medication_copay_pct ?? null,
+    coverage_expired: expired,
+    vat_rate: settings.vat_rate.toString(),
+    vat_exempt_reason: citizen ? 'citizen' : 'none',
+  };
+};
+
+const ZERO = { patient_paid: 0, insurer_paid: 0, credit_patient: 0, credit_insurer: 0 };
+
+const headerOf = (s: Snapshot, discount: { type: 'fixed' | 'percentage' | null; amount: string | number } = { type: null, amount: 0 }): PricingHeader => ({
+  ...s,
+  discount_type: discount.type,
+  discount_amount: discount.amount,
+});
+
+/**
+ * Rule 14: the consultation line (none when the fee is 0) and the visit's completed procedures not yet on another invoice —
+ * directly, or through a plan invoice of their planned item or of any item it was amended from. Runs inside the caller's
+ * transaction (`tx`), after `repo.lockPatientBilling`, so what it reads as billed cannot change before the lines are written.
+ */
+const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSettings, exceptInvoiceId?: string, tx?: repo.Tx): Promise<NewLine[]> => {
+  const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
+  const fee = consultationFee({
+    provider: { new_consultation_fee: cents(enc.provider.new_consultation_fee), follow_up_fee: cents(enc.provider.follow_up_fee) },
+    category: enc.visit_category,
+    settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
+  });
+  const lines: NewLine[] = [];
+  if (fee > 0) {
+    lines.push({
+      service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'consultation', description: CONSULTATION_DESCRIPTION[enc.visit_category],
+      quantity: 1, unit_price: fromCents(fee), discount: '0.00', tooth_number: null, vat_exempt: false,
+    });
+  }
+  const chains = await repo.findPlannedChains(enc.procedures.map((p) => p.planned_procedure_id).filter((id): id is string => !!id), tx);
+  const [billedProcedures, billedPlanned] = await Promise.all([
+    repo.findBilledProcedureIds(enc.procedures.map((p) => p.id), exceptInvoiceId, tx),
+    repo.findBilledPlannedIds([...new Set([...chains.values()].flat())], exceptInvoiceId, tx),
+  ]);
+  for (const p of enc.procedures) {
+    const chain = p.planned_procedure_id ? (chains.get(p.planned_procedure_id) ?? [p.planned_procedure_id]) : [];
+    if (billedProcedures.has(p.id) || chain.some((id) => billedPlanned.has(id))) continue;
+    lines.push({
+      service_id: p.service_id, procedure_id: p.id, planned_procedure_id: null, line_kind: p.service?.line_kind ?? 'procedure', description: p.name,
+      quantity: p.quantity, unit_price: money(p.unit_price.toString()), discount: money(p.discount.toString()), tooth_number: p.tooth_number, vat_exempt: p.service?.vat_exempt ?? false,
+    });
+  }
+  return lines;
+};
+
+/** `position` staggers created_at by a millisecond so lines created together keep their order (lines are listed by creation). */
+const itemData = (invoice_id: string, line: NewLine, header: PricingHeader, position = 0) => ({
+  created_at: new Date(Date.now() + position),
+  invoice_id,
+  service_id: line.service_id,
+  procedure_id: line.procedure_id,
+  planned_procedure_id: line.planned_procedure_id,
+  line_kind: line.line_kind,
+  description: line.description,
+  quantity: line.quantity,
+  unit_price: line.unit_price,
+  discount: line.discount,
+  tooth_number: line.tooth_number,
+  vat_exempt: line.vat_exempt,
+  ...lineColumns(priceLine(line, header)),
+});
+
+const assertDiscount = (line: Pick<NewLine, 'quantity' | 'unit_price' | 'discount'>) => {
+  if (toCents(line.discount) > toCents(line.unit_price) * line.quantity) throw fieldError('discount', 'invoice.discount_too_high');
+};
+
+/** The pricing snapshot an invoice row carries. */
+const headerOfInvoice = (invoice: repo.InvoiceRow): PricingHeader => ({
+  file_type: invoice.file_type,
+  discount_pct: invoice.discount_pct,
+  copay_pct: invoice.copay_pct,
+  medication_copay_pct: invoice.medication_copay_pct,
+  coverage_expired: invoice.coverage_expired,
+  vat_rate: invoice.vat_rate,
+  vat_exempt_reason: invoice.vat_exempt_reason,
+  discount_type: invoice.discount_type,
+  discount_amount: invoice.discount_amount,
+});
+
+/** Re-prices every line and the totals of an invoice (inside its transaction). */
+const reprice = async (tx: repo.Tx, id: string) => {
+  const invoice = await repo.findPlain(tx, id);
+  const items = await repo.findItems(tx, id);
+  const header = headerOfInvoice(invoice);
+  const priced = items.map((item) => ({ item, shares: priceLine({ ...item, line_kind: item.line_kind }, header) }));
+  for (const { item, shares } of priced) await repo.updateItem(tx, item.id, lineColumns(shares));
+  const totals = totalColumns(priced.map((p) => p.shares), header, invoice);
+  await repo.updateInvoice(tx, id, totals);
+};
+
+type AuditChanges = Record<string, { before: unknown; after: unknown }> | null;
+
+/** An audit entry about an invoice that its own service records (the middleware cannot see it, or would record it wrongly). */
+const recordInvoice = (action: 'create' | 'update' | 'read', invoice: { id: string; branch_id: string }, changes: AuditChanges, actor: Actor, meta: RequestMeta) =>
+  auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: invoice.branch_id,
+    user_id: actor.id,
+    action,
+    entity_type: 'invoice',
+    entity_id: invoice.id,
+    description: auditService.describe(action, 'invoice', invoice.id),
+    changes,
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+
+/**
+ * The automatic draft, `POST /encounters/:id/invoice` and `POST /treatment-plans/:id/invoices` (both self-audited sub-paths).
+ * `POST /invoices` is recorded by the audit middleware, so the manual draft does not come through here.
+ */
+const recordCreate = (invoice: { id: string; branch_id: string; encounter_id: string | null; patient_id: string }, actor: Actor, meta: RequestMeta) =>
+  recordInvoice(
+    'create',
+    invoice,
+    { status: { before: null, after: 'draft' }, patient_id: { before: null, after: invoice.patient_id }, encounter_id: { before: null, after: invoice.encounter_id } },
+    actor,
+    meta
+  );
+
+// ---- creating drafts -----------------------------------------------------------------------------------------------
+
+interface Base {
+  organization_id: string;
+  branch_id: string;
+  patient_id: string;
+  encounter_id: string | null;
+  treatment_plan_id: string | null;
+  invoice_date: string;
+  created_by: string;
+  notes?: string | null;
+}
+
+/**
+ * Writes a draft in one transaction. Its lines come from `build`, which runs after the patient's billing lock (review fix 9), so
+ * the check for work already billed and the insert of the new lines cannot interleave with another draft of the same patient.
+ */
+const persistDraft = (base: Base, snapshot: Snapshot, build: (tx: repo.Tx) => Promise<NewLine[]>) =>
+  repo.transaction(async (tx) => {
+    await repo.lockPatientBilling(tx, base.patient_id);
+    const lines = await build(tx);
+    const header = headerOf(snapshot);
+    const totals = totalColumns(lines.map((l) => priceLine(l, header)), header, ZERO);
+    const invoice = await repo.createInvoice(tx, {
+      ...base,
+      invoice_date: parseDate(base.invoice_date),
+      file_type: snapshot.file_type,
+      insurance_company_id: snapshot.insurance_company_id,
+      discount_pct: snapshot.discount_pct,
+      copay_pct: snapshot.copay_pct,
+      medication_copay_pct: snapshot.medication_copay_pct,
+      coverage_expired: snapshot.coverage_expired,
+      vat_rate: snapshot.vat_rate.toString(),
+      vat_exempt_reason: snapshot.vat_exempt_reason,
+      ...totals,
+    });
+    if (lines.length > 0) await repo.createItems(tx, lines.map((l, i) => itemData(invoice.id, l, header, i)));
+    return invoice;
+  });
+
+const requireActivePatient = async (patient_id: string, organization_id: string) => {
+  const patient = await repo.findPatient(patient_id, organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  if (patient.status !== 'active') throw conflict('errors.patient_inactive');
+  return patient;
+};
+
+const createForEncounter = async (enc: repo.BillingEncounter, actor: Actor, meta: RequestMeta): Promise<{ id: string; created: boolean }> => {
+  const [patient, settings] = await Promise.all([requireActivePatient(enc.patient_id, actor.organization_id), settingsOrThrow(actor.organization_id)]);
+  const day = isoDate(enc.encounter_date);
+  const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
+  try {
+    const invoice = await persistDraft(
+      { organization_id: actor.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, encounter_id: enc.id, treatment_plan_id: null, invoice_date: day, created_by: actor.id },
+      snapshot,
+      (tx) => encounterLines(enc, settings, undefined, tx)
+    );
+    await recordCreate(invoice, actor, meta);
+    return { id: invoice.id, created: true };
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    // Two requests raced: the partial unique index let one through; the other answers with that invoice.
+    const existing = await repo.findLiveByEncounter(enc.id);
+    if (!existing) throw error;
+    return { id: existing.id, created: false };
+  }
+};
+
+/**
+ * `POST /encounters/:id/invoice` (R4): the visit's live invoice, created when it has none; 409 until the visit is completed. Answering
+ * with the existing invoice is a read of it (§17 — the sub-path is self-audited, so the service records it).
+ */
+export const invoiceForEncounter = async (encounterId: string, actor: Actor, meta: RequestMeta) => {
+  const enc = await repo.findEncounter(encounterId, actor.organization_id);
+  if (!enc) throw notFound('errors.encounter_not_found');
+  if (enc.status !== 'completed') throw conflict('invoice.encounter_not_completed');
+  const existing = await repo.findLiveByEncounter(enc.id);
+  const { id, created } = existing ? { id: existing.id, created: false } : await createForEncounter(enc, actor, meta);
+  const invoice = await detailOf(id, actor.organization_id, 'all');
+  if (!created) void recordInvoice('read', { id, branch_id: enc.branch_id }, null, actor, meta);
+  return { invoice, created };
+};
+
+/**
+ * The `onEncounterCompleted` handler (R4): the visit's draft — created, or refreshed while it is still a draft. A
+ * visit of an inactive or deceased patient is skipped. Returns the invoice id for the completion response.
+ */
+export const draftOnCompletion = async (encounterId: string, actor: Actor): Promise<string | null> => {
+  const enc = await repo.findEncounter(encounterId, actor.organization_id);
+  if (!enc) return null;
+  const existing = await repo.findLiveByEncounter(enc.id);
+  if (existing) {
+    if (existing.status === 'draft') await refreshInvoice(existing.id, actor, NO_META);
+    return existing.id;
+  }
+  const patient = await repo.findPatient(enc.patient_id, actor.organization_id);
+  if (!patient || patient.status !== 'active') {
+    logger.info('billing: automatic draft skipped, patient is not active', { encounter_id: enc.id });
+    return null;
+  }
+  return (await createForEncounter(enc, actor, NO_META)).id;
+};
+
+export interface ItemInput {
+  description?: string;
+  quantity?: number;
+  unit_price?: number | string;
+  discount?: number | string;
+  line_kind?: LineKindValue;
+  service_id?: string | null;
+  tooth_number?: number | null;
+  vat_exempt?: boolean;
+}
+
+/** A client's line as a stored one: a price-list service supplies the missing description, price, kind and VAT flag. */
+const lineFromInput = async (input: ItemInput, organization_id: string, base?: repo.InvoiceItemRow): Promise<NewLine> => {
+  const serviceId = input.service_id !== undefined ? input.service_id : (base?.service_id ?? null);
+  const service = serviceId ? (await repo.findServices([serviceId], organization_id))[0] : undefined;
+  if (serviceId && !service) throw fieldError('service_id', 'service.not_found');
+  const description = input.description?.trim() || base?.description || service?.name || '';
+  if (!description) throw fieldError('description', 'validation.required');
+  const unit_price = input.unit_price ?? base?.unit_price.toString() ?? service?.default_price.toString() ?? 0;
+  const line: NewLine = {
+    service_id: serviceId,
+    procedure_id: base?.procedure_id ?? null,
+    planned_procedure_id: base?.planned_procedure_id ?? null,
+    line_kind: input.line_kind ?? base?.line_kind ?? service?.line_kind ?? 'procedure',
+    description,
+    quantity: input.quantity ?? base?.quantity ?? 1,
+    unit_price: money(unit_price),
+    discount: money(input.discount ?? base?.discount.toString() ?? 0),
+    tooth_number: input.tooth_number !== undefined ? input.tooth_number : (base?.tooth_number ?? null),
+    vat_exempt: input.vat_exempt ?? base?.vat_exempt ?? service?.vat_exempt ?? false,
+  };
+  assertDiscount(line);
+  return line;
+};
+
+/** `POST /invoices`: a manual draft for a patient, priced on today's coverage. The audit middleware records the create. */
+export const createManual = async (body: { patient_id: string; items?: ItemInput[]; notes?: string | null }, actor: Actor) => {
+  const patient = await requireActivePatient(body.patient_id, actor.organization_id);
+  const settings = await settingsOrThrow(actor.organization_id);
+  const day = nowInZone(settings.timezone).date;
+  const lines = await Promise.all((body.items ?? []).map((item) => lineFromInput(item, actor.organization_id)));
+  const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
+  const invoice = await persistDraft(
+    { organization_id: actor.organization_id, branch_id: patient.branch_id, patient_id: patient.id, encounter_id: null, treatment_plan_id: null, invoice_date: day, created_by: actor.id, notes: body.notes ?? null },
+    snapshot,
+    async () => lines
+  );
+  return detailOf(invoice.id, actor.organization_id, 'all');
+};
+
+// ---- reading -------------------------------------------------------------------------------------------------------
+
+const isoOrNull = (d: Date | null) => (d ? isoDate(d) : null);
+const moneyOf = (d: { toString(): string }) => money(d.toString());
+
+/** A stored decimal as a 2-decimal money string. */
+export const moneyString = moneyOf;
+const numOrNull = (d: { toString(): string } | null) => (d === null ? null : Number(d.toString()));
+
+const patientRef = (p: repo.InvoiceListRow['patient']) => ({ ...personRef(p), patient_number: p.patient_number });
+
+const summaryOf = (r: repo.InvoiceListRow) => ({
+  id: r.id,
+  invoice_number: r.invoice_number,
+  invoice_date: isoDate(r.invoice_date),
+  due_date: isoOrNull(r.due_date),
+  status: r.status,
+  patient: patientRef(r.patient),
+  encounter_id: r.encounter_id,
+  treatment_plan_id: r.treatment_plan_id,
+  provider: r.encounter ? personRef(r.encounter.provider) : null,
+  insurance_company: r.insurance_company,
+  file_type: r.file_type,
+  total: moneyOf(r.total),
+  patient_total: moneyOf(r.patient_total),
+  insurer_total: moneyOf(r.insurer_total),
+  patient_balance: moneyOf(r.patient_balance),
+  insurer_balance: moneyOf(r.insurer_balance),
+});
+
+export const presentItem = (i: repo.InvoiceItemRow) => ({
+  id: i.id,
+  invoice_id: i.invoice_id,
+  service_id: i.service_id,
+  procedure_id: i.procedure_id,
+  planned_procedure_id: i.planned_procedure_id,
+  line_kind: i.line_kind,
+  description: i.description,
+  quantity: i.quantity,
+  unit_price: moneyOf(i.unit_price),
+  discount: moneyOf(i.discount),
+  total: moneyOf(i.total),
+  tooth_number: i.tooth_number,
+  vat_exempt: i.vat_exempt,
+  patient_share: moneyOf(i.patient_share),
+  insurer_share: moneyOf(i.insurer_share),
+  patient_tax: moneyOf(i.patient_tax),
+  insurer_tax: moneyOf(i.insurer_tax),
+  created_at: i.created_at,
+});
+
+export const presentCreditNote = (c: repo.CreditNoteRow) => ({
+  id: c.id,
+  invoice_id: c.invoice_id,
+  credit_number: c.credit_number,
+  reason: c.reason,
+  procedure_id: c.procedure_id,
+  patient_amount: moneyOf(c.patient_amount),
+  insurer_amount: moneyOf(c.insurer_amount),
+  patient_tax: moneyOf(c.patient_tax),
+  insurer_tax: moneyOf(c.insurer_tax),
+  created_by: c.created_by,
+  created_at: c.created_at,
+});
+
+/** What was refunded of a payment so far (its linked refund rows), as money — the refundable amount is its amount less this. */
+export const refundedOf = (refunds: { amount: { toString(): string } }[]) => fromCents(refunds.reduce((sum, r) => sum + toCents(r.amount.toString()), 0));
+
+/** Computed warnings (rule 16, rule 15): the expired card is billed as cash; a missing nationality means VAT is charged. */
+const warningsOf = (r: repo.InvoiceDetailRow): string[] => {
+  const warnings: string[] = [];
+  if (r.coverage_expired) warnings.push('billing.card_expired');
+  if (r.status === 'draft' && r.organization.vat_exempt_citizens && !r.patient.nationality && Number(r.vat_rate) > 0) warnings.push('billing.no_nationality');
+  return warnings;
+};
+
+const presentDetail = (r: repo.InvoiceDetailRow, scope: Scope) => ({
+  ...summaryOf(r),
+  // `visit_category` names the consultation line in the interface language (the stored description is English).
+  encounter: r.encounter
+    ? { id: r.encounter.id, encounter_number: r.encounter.encounter_number, encounter_date: isoDate(r.encounter.encounter_date), visit_category: r.encounter.visit_category, status: r.encounter.status }
+    : null,
+  currency: r.organization.currency,
+  discount_pct: numOrNull(r.discount_pct),
+  copay_pct: numOrNull(r.copay_pct),
+  medication_copay_pct: numOrNull(r.medication_copay_pct),
+  coverage_expired: r.coverage_expired,
+  vat_rate: moneyOf(r.vat_rate),
+  vat_exempt_reason: r.vat_exempt_reason,
+  discount_amount: moneyOf(r.discount_amount),
+  discount_type: r.discount_type,
+  subtotal: moneyOf(r.subtotal),
+  tax_amount: moneyOf(r.tax_amount),
+  patient_paid: moneyOf(r.patient_paid),
+  insurer_paid: moneyOf(r.insurer_paid),
+  credit_patient: moneyOf(r.credit_patient),
+  credit_insurer: moneyOf(r.credit_insurer),
+  paid_amount: moneyOf(r.paid_amount),
+  balance: moneyOf(r.balance),
+  issued_at: r.issued_at,
+  cancelled_at: r.cancelled_at,
+  cancellation_reason: r.cancellation_reason,
+  notes: r.notes,
+  created_at: r.created_at,
+  items: r.items.map(presentItem),
+  warnings: warningsOf(r),
+  // A doctor sees totals, never the money that moved.
+  payments:
+    scope === 'summary'
+      ? []
+      : r.payments.map((p) => ({
+          id: p.id, payment_number: p.payment_number, kind: p.kind, refund_of_payment_id: p.refund_of_payment_id, amount: moneyOf(p.amount), payment_method: p.payment_method,
+          payment_date: isoDate(p.payment_date), reference_number: p.reference_number, notes: p.notes, refund_reason: p.refund_reason, status: p.status, received_by: p.received_by, created_at: p.created_at,
+          refunded: refundedOf(p.refunds),
+        })),
+  credit_notes:
+    scope === 'summary'
+      ? []
+      : r.credit_notes.map(presentCreditNote),
+});
+
+export type InvoiceDetail = ReturnType<typeof presentDetail>;
+
+const detailOf = async (id: string, organization_id: string, scope: Scope, actor?: Actor) => {
+  await markOverdue(organization_id);
+  const row = await repo.findDetail(id, organization_id);
+  if (!row) throw notFound('billing.invoice_not_found');
+  // A doctor reaches only the invoices of their own visits; anyone else's is simply not found.
+  if (scope === 'summary' && (!actor || row.encounter?.provider_id !== actor.id)) throw notFound('billing.invoice_not_found');
+  return presentDetail(row, scope);
+};
+
+/** `GET /invoices/:id`. */
+export const getInvoice = (id: string, actor: Actor, scope: Scope) => detailOf(id, actor.organization_id, scope, actor);
+
+export interface ListQuery {
+  status?: string;
+  from?: string;
+  to?: string;
+  patient_id?: string;
+  provider_id?: string;
+  insurance_company_id?: string;
+  /** The invoices of one visit (the visit page asks for its own). */
+  encounter_id?: string;
+  overdue?: boolean;
+  skip?: number;
+  take?: number;
+}
+
+/** `GET /invoices`. */
+export const listInvoices = async (q: ListQuery, actor: Actor, scope: Scope) => {
+  await markOverdue(actor.organization_id);
+  const filters: repo.ListFilters = {
+    organization_id: actor.organization_id,
+    status: q.overdue ? 'overdue' : q.status,
+    from: q.from ? parseDate(q.from) : undefined,
+    to: q.to ? parseDate(q.to) : undefined,
+    patient_id: q.patient_id,
+    provider_id: q.provider_id,
+    insurance_company_id: q.insurance_company_id,
+    encounter_id: q.encounter_id,
+    own_provider_id: scope === 'summary' ? actor.id : undefined,
+  };
+  const skip = q.skip ?? 0;
+  const take = q.take ?? 20;
+  const [rows, total] = await Promise.all([repo.findMany(filters, skip, take), repo.count(filters)]);
+  return { items: rows.map(summaryOf), total, skip, take };
+};
+
+// ---- editing a draft -----------------------------------------------------------------------------------------------
+
+/** Runs `change` on a locked draft and re-prices it; any other status answers 409. */
+const onDraft = <T>(id: string, organization_id: string, change: (tx: repo.Tx) => Promise<T>) =>
+  repo.transaction(async (tx) => {
+    const locked = await repo.lock(tx, id, organization_id);
+    if (!locked) throw notFound('billing.invoice_not_found');
+    if (locked.status !== 'draft') throw conflict('billing.invoice_not_draft');
+    const result = await change(tx);
+    await reprice(tx, id);
+    return result;
+  });
+
+/**
+ * `PUT /invoices/:id` (draft): due date, notes and the invoice discount (patient share only). A percentage above 100 is refused
+ * against the discount as it will be stored — the body's type and amount, each falling back to the invoice's own.
+ */
+export const updateInvoice = async (id: string, body: Record<string, unknown>, actor: Actor) => {
+  await onDraft(id, actor.organization_id, async (tx) => {
+    const current = await repo.findPlain(tx, id);
+    const data: Record<string, unknown> = {};
+    if ('due_date' in body) data.due_date = body.due_date ? parseDate(body.due_date as string) : null;
+    if ('notes' in body) data.notes = body.notes ?? null;
+    if ('discount_type' in body) data.discount_type = body.discount_type ?? null;
+    if ('discount_amount' in body && body.discount_amount !== null) data.discount_amount = money(body.discount_amount as number);
+    if (data.discount_type === null) data.discount_amount = '0.00';
+    if (data.discount_amount !== undefined && Number(data.discount_amount) > 0 && data.discount_type === undefined && !current.discount_type) data.discount_type = 'fixed';
+    const type = data.discount_type !== undefined ? data.discount_type : current.discount_type;
+    const amount = Number(data.discount_amount !== undefined ? data.discount_amount : current.discount_amount.toString());
+    if (type === 'percentage' && amount > 100) throw fieldError('discount_amount', 'validation.invalid_value');
+    await repo.updateInvoice(tx, id, data);
+  });
+  return detailOf(id, actor.organization_id, 'all');
+};
+
+/** `POST /invoices/:id/items`: the new line (the client re-reads the invoice for the totals). */
+export const addItem = async (id: string, input: ItemInput, actor: Actor) => {
+  const line = await lineFromInput(input, actor.organization_id);
+  const created = await onDraft(id, actor.organization_id, async (tx) => {
+    const invoice = await repo.findPlain(tx, id);
+    const header = headerOfInvoice(invoice);
+    return repo.createItem(tx, itemData(id, line, header));
+  });
+  return presentItem(created);
+};
+
+const requireItem = async (itemId: string, organization_id: string) => {
+  const item = await repo.findItem(itemId, organization_id);
+  if (!item) throw notFound('billing.invoice_item_not_found');
+  return item;
+};
+
+/** `PUT /invoice-items/:id`. */
+export const updateItem = async (itemId: string, input: ItemInput, actor: Actor) => {
+  const item = await requireItem(itemId, actor.organization_id);
+  const line = await lineFromInput(input, actor.organization_id, item);
+  await onDraft(item.invoice_id, actor.organization_id, (tx) =>
+    repo.updateItem(tx, itemId, {
+      service_id: line.service_id, line_kind: line.line_kind, description: line.description, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount,
+      tooth_number: line.tooth_number, vat_exempt: line.vat_exempt,
+    })
+  );
+  const after = await repo.findItem(itemId, actor.organization_id);
+  return presentItem(after as repo.InvoiceItemRow);
+};
+
+/** `DELETE /invoice-items/:id`. */
+export const deleteItem = async (itemId: string, actor: Actor) => {
+  const item = await requireItem(itemId, actor.organization_id);
+  await onDraft(item.invoice_id, actor.organization_id, (tx) => repo.deleteItems(tx, [itemId]));
+  return { id: itemId };
+};
+
+/**
+ * `POST /invoices/:id/refresh` (draft): coverage, tax and — for a visit's invoice — the consultation fee and the
+ * completed procedures are read again; lines added by hand stay. Nothing changes without it (§21 Billing 13).
+ */
+export const refreshInvoice = async (id: string, actor: Actor, meta: RequestMeta) => {
+  const current = await repo.findDetail(id, actor.organization_id);
+  if (!current) throw notFound('billing.invoice_not_found');
+  if (current.status !== 'draft') throw conflict('billing.invoice_not_draft');
+  if (current.encounter?.status === 'cancelled') throw conflict('invoice.encounter_cancelled');
+  const [settings, patient] = await Promise.all([settingsOrThrow(actor.organization_id), repo.findPatient(current.patient_id, actor.organization_id)]);
+  if (!patient) throw notFound('errors.patient_not_found');
+  const enc = current.encounter_id ? await repo.findEncounter(current.encounter_id, actor.organization_id) : null;
+  const day = enc ? isoDate(enc.encounter_date) : isoDate(current.invoice_date);
+  const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
+
+  const before = await onDraft(id, actor.organization_id, async (tx) => {
+    const row = await repo.findPlain(tx, id);
+    const items = await repo.findItems(tx, id);
+    await repo.updateInvoice(tx, id, {
+      file_type: snapshot.file_type,
+      insurance_company_id: snapshot.insurance_company_id,
+      discount_pct: snapshot.discount_pct,
+      copay_pct: snapshot.copay_pct,
+      medication_copay_pct: snapshot.medication_copay_pct,
+      coverage_expired: snapshot.coverage_expired,
+      vat_rate: snapshot.vat_rate.toString(),
+      vat_exempt_reason: snapshot.vat_exempt_reason,
+    });
+    if (enc) {
+      // Under the patient's billing lock, as a new draft is: what counts as billed cannot change before the lines are written.
+      await repo.lockPatientBilling(tx, current.patient_id);
+      const lines = await encounterLines(enc, settings, id, tx);
+      const header = headerOf(snapshot);
+      // The visit's own lines are rebuilt; lines added by hand (no procedure, not the visit's consultation) are kept.
+      const rebuilt = items.filter((i) => i.procedure_id !== null || (i.line_kind === 'consultation' && i.service_id === null));
+      if (rebuilt.length > 0) await repo.deleteItems(tx, rebuilt.map((i) => i.id));
+      if (lines.length > 0) await repo.createItems(tx, lines.map((l, i) => itemData(id, l, header, i)));
+    }
+    return { row, items };
+  });
+  const detail = await detailOf(id, actor.organization_id, 'all');
+  // Self-audited (§17): the header that changed and, for a visit's invoice, the lines before and after the rebuild.
+  const pickHeader = (source: Record<string, unknown>) => Object.fromEntries(REFRESHED_FIELDS.map((k) => [k, source[k]]));
+  const after = { ...pickHeader(detail), insurance_company_id: detail.insurance_company?.id ?? null };
+  const changes: Record<string, { before: unknown; after: unknown }> = { ...(auditService.diff(pickHeader(before.row), after) ?? {}) };
+  if (enc) changes.items = { before: before.items.map(lineRef), after: detail.items.map(lineRef) };
+  void recordInvoice('update', { id, branch_id: before.row.branch_id }, Object.keys(changes).length ? changes : null, actor, meta);
+  return detail;
+};
+
+/** What a refresh may change on the invoice row (the coverage and tax snapshot, and the totals that follow). */
+const REFRESHED_FIELDS = [
+  'file_type', 'insurance_company_id', 'discount_pct', 'copay_pct', 'medication_copay_pct', 'coverage_expired', 'vat_rate', 'vat_exempt_reason',
+  'subtotal', 'tax_amount', 'total', 'patient_total', 'insurer_total', 'patient_balance', 'insurer_balance',
+] as const;
+
+/** A line as the audit trail keeps it. */
+const lineRef = (i: { id: string; line_kind: string; description: string; procedure_id: string | null; quantity: number; total: { toString(): string } }) => ({
+  id: i.id,
+  line_kind: i.line_kind,
+  description: i.description,
+  procedure_id: i.procedure_id,
+  quantity: i.quantity,
+  total: money(i.total.toString()),
+});
+
+/**
+ * The `onEncounterCancelled` handler (review fix 4): a reopened visit that is then cancelled leaves no live draft behind — its
+ * draft is cancelled with the reason `visit cancelled` and the change recorded for the person who cancelled the visit. An issued
+ * invoice is left alone (it needs a credit note).
+ */
+export const cancelDraftOfCancelledVisit = async (encounterId: string, actor: Actor) => {
+  const existing = await repo.findLiveByEncounter(encounterId);
+  if (!existing || existing.status !== 'draft') return;
+  const cancelled = await repo.transaction(async (tx) => {
+    const locked = await repo.lock(tx, existing.id, actor.organization_id);
+    if (!locked || locked.status !== 'draft') return false;
+    await repo.updateInvoice(tx, existing.id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: VISIT_CANCELLED_REASON });
+    return true;
+  });
+  if (!cancelled) return;
+  void recordInvoice(
+    'update',
+    existing,
+    { status: { before: 'draft', after: 'cancelled' }, cancellation_reason: { before: null, after: VISIT_CANCELLED_REASON } },
+    actor,
+    NO_META
+  );
+};
+
+// ---- issue and cancel ----------------------------------------------------------------------------------------------
+
+/** `POST /invoices/:id/issue`: freezes the draft under the next number of the year; a zero total is paid at once. */
+export const issueInvoice = async (id: string, actor: Actor) => {
+  const settings = await settingsOrThrow(actor.organization_id);
+  await repo.transaction(async (tx) => {
+    const locked = await repo.lock(tx, id, actor.organization_id);
+    if (!locked) throw notFound('billing.invoice_not_found');
+    if (!canTransition('issue', locked.status)) throw conflict('invoice.invalid_transition');
+    const invoice = await repo.findPlain(tx, id);
+    if (invoice.encounter_id && (await repo.encounterStatus(tx, invoice.encounter_id)) === 'cancelled') throw conflict('invoice.encounter_cancelled');
+    // One instant, one local day: the counter's year and the printed year can never differ around midnight of 31 December.
+    const now = new Date();
+    const today = dateInZone(now, settings.timezone);
+    const year = today.slice(0, 4);
+    const sequence = await nextSequenceTx(tx, actor.organization_id, `invoice:${year}`);
+    await repo.updateInvoice(tx, id, {
+      status: Number(invoice.total) === 0 ? 'paid' : 'issued',
+      invoice_number: `${INVOICE_PREFIX}-${year}-${padSequence(sequence)}`,
+      issued_at: now,
+      issued_by: actor.id,
+      due_date: invoice.due_date ?? parseDate(addDays(today, settings.payment_terms_days)),
+    });
+  });
+  return detailOf(id, actor.organization_id, 'all');
+};
+
+/**
+ * `POST /invoices/:id/cancel` (rule 19): before any money moved — no patient payment, no insurer allocation, no credit note; the
+ * invoice stays on file as cancelled.
+ */
+export const cancelInvoice = async (id: string, reason: string, actor: Actor) => {
+  await repo.transaction(async (tx) => {
+    const locked = await repo.lock(tx, id, actor.organization_id);
+    if (!locked) throw notFound('billing.invoice_not_found');
+    if (locked.status === 'cancelled') throw conflict('invoice.invalid_transition');
+    if (await repo.hasMoneyMoved(tx, id)) throw conflict('invoice.has_payments');
+    if (!canTransition('cancel', locked.status)) throw conflict('invoice.invalid_transition');
+    await repo.updateInvoice(tx, id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: reason });
+  });
+  return detailOf(id, actor.organization_id, 'all');
+};
+
+// ---- money movements -----------------------------------------------------------------------------------------------
+
+/**
+ * Brings an issued invoice's paid amounts, balances and status in line with what moved (R7, rule 18) — inside the
+ * caller's transaction, after it has locked the invoice and written its payment / refund / allocation row.
+ */
+export const settle = async (tx: repo.Tx, id: string) => {
+  const invoice = await repo.findPlain(tx, id);
+  const org = await settingsOrThrow(invoice.organization_id);
+  const moved = await repo.sumMoney(tx, id);
+  const received = toCents(moved.received);
+  const refunded = toCents(moved.refunded);
+  const insurerPaid = toCents(moved.insurer_paid);
+  const patientTotal = toCents(invoice.patient_total.toString());
+  const insurerTotal = toCents(invoice.insurer_total.toString());
+  const patientPaid = received - refunded;
+  const patientBalance = patientTotal - patientPaid - toCents(invoice.credit_patient.toString());
+  const insurerBalance = insurerTotal - insurerPaid - toCents(invoice.credit_insurer.toString());
+  const status = statusOf({
+    patient_total: patientTotal,
+    insurer_total: insurerTotal,
+    patient_received: received,
+    patient_refunded: refunded,
+    insurer_paid: insurerPaid,
+    credit_patient: toCents(invoice.credit_patient.toString()),
+    credit_insurer: toCents(invoice.credit_insurer.toString()),
+    due_date: invoice.due_date ? isoDate(invoice.due_date) : null,
+    today: nowInZone(org.timezone).date,
+  });
+  await repo.updateInvoice(tx, id, {
+    patient_paid: fromCents(patientPaid),
+    paid_amount: fromCents(patientPaid),
+    insurer_paid: fromCents(insurerPaid),
+    patient_balance: fromCents(patientBalance),
+    balance: fromCents(patientBalance),
+    insurer_balance: fromCents(insurerBalance),
+    status,
+  });
+  return { status, patient_balance: fromCents(patientBalance) };
+};
+
+/** The organisation's local calendar day (invoices, payments and the overdue rule all use it). */
+export const organizationToday = async (organization_id: string) => nowInZone((await settingsOrThrow(organization_id)).timezone).date;
+
+// ---- what a patient owes (US5) --------------------------------------------------------------------------------------
+
+/** `GET /patients/:id/balance` (rule 24): billed, paid, credits, outstanding and the insurers' pending share. */
+export const patientBalance = async (patient_id: string, organization_id: string) => {
+  const patient = await repo.findPatient(patient_id, organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  const [sums, currency] = await Promise.all([repo.sumPatientBalance(patient_id, organization_id), repo.organizationCurrency(organization_id)]);
+  return {
+    billed: money(sums.billed),
+    paid: money(sums.paid),
+    credits: money(sums.credits),
+    outstanding: money(sums.outstanding),
+    insurer_pending: money(sums.insurer_pending),
+    currency,
+  };
+};
+
+/** `GET /patients/:id/outstanding`: the invoices that still owe money (a doctor sees their own visits' invoices). */
+export const patientOutstanding = async (patient_id: string, actor: Actor, scope: Scope) => {
+  await markOverdue(actor.organization_id);
+  const patient = await repo.findPatient(patient_id, actor.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  const rows = await repo.findOutstanding(patient_id, actor.organization_id, scope === 'summary' ? actor.id : undefined);
+  return { items: rows.map(summaryOf), total: rows.length };
+};
+
+/** `GET /patients/:id/credit-notes`: the patient's credit notes with their invoice numbers; a doctor's summary scope sees none. */
+export const patientCreditNotes = async (patient_id: string, actor: Actor, scope: Scope) => {
+  const patient = await repo.findPatient(patient_id, actor.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  if (scope === 'summary') return { items: [], total: 0 };
+  const rows = await repo.findPatientCreditNotes(patient_id, actor.organization_id);
+  return { items: rows.map((c) => ({ ...presentCreditNote(c), invoice_number: c.invoice.invoice_number })), total: rows.length };
+};
+
+// ---- Today board ---------------------------------------------------------------------------------------------------
+
+/** The invoice chip of each visit on the Today board: `{ id, status, patient_balance }`. */
+export const todayInvoices = async (encounterIds: string[]) => {
+  const rows = await repo.findLiveByEncounters(encounterIds);
+  return new Map(rows.map((r) => [r.encounter_id as string, { id: r.id, status: r.status, patient_balance: moneyOf(r.patient_balance) }]));
+};
+
+// ---- invoicing a treatment plan (US6) ---------------------------------------------------------------------------------
+
+export interface PlanInvoiceInput {
+  scope: 'plan' | 'phase' | 'items';
+  phase_id?: string;
+  planned_procedure_ids?: string[];
+}
+
+type PlanDetail = Awaited<ReturnType<typeof treatmentPlanService.getPlan>>;
+type PlanItem = PlanDetail['phases'][number]['procedures'][number];
+
+export interface SkippedItem {
+  planned_procedure_id: string;
+  name: string;
+  reason: 'already_invoiced' | 'cancelled';
+}
+
+/**
+ * `POST /treatment-plans/:id/invoices` (R9, rule 13): a draft for the chosen part of an accepted plan at the items' final
+ * (accepted) prices, one line per item. Items already on a live invoice — directly, through the copy they were amended from, or
+ * through the visit procedure that completed them — are skipped and listed; with nothing left the answer is 409.
+ */
+export const invoiceForPlan = async (planId: string, input: PlanInvoiceInput, actor: Actor, meta: RequestMeta) => {
+  const plan = await treatmentPlanService.getPlan(planId, actor);
+  if (!BILLABLE_PLAN_STATUSES.includes(plan.status)) throw conflict('invoice.plan_not_billable');
+  const patient = await requireActivePatient(plan.patient.id, actor.organization_id);
+  const settings = await settingsOrThrow(actor.organization_id);
+
+  const all = plan.phases.flatMap((phase) => phase.procedures.map((item) => ({ phase_id: phase.id, item })));
+  let chosen = all;
+  if (input.scope === 'phase') {
+    if (!plan.phases.some((p) => p.id === input.phase_id)) throw fieldError('phase_id', 'validation.invalid_value');
+    chosen = all.filter((x) => x.phase_id === input.phase_id);
+  } else if (input.scope === 'items') {
+    const ids = new Set(input.planned_procedure_ids ?? []);
+    if (ids.size === 0 || [...ids].some((id) => !all.some((x) => x.item.id === id))) throw fieldError('planned_procedure_ids', 'validation.invalid_value');
+    chosen = all.filter((x) => ids.has(x.item.id));
+  }
+
+  const items: PlanItem[] = chosen.map((x) => x.item);
+  const services = await repo.findServices(items.map((i) => i.service?.id).filter((id): id is string => !!id), actor.organization_id);
+  const day = nowInZone(settings.timezone).date;
+  const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
+
+  const skipped: SkippedItem[] = [];
+  // What is already billed is read under the patient's billing lock, in the transaction that writes the lines (review fix 9).
+  const build = async (tx: repo.Tx) => {
+    const billed = await billedPlanItems(items, tx);
+    const lines: NewLine[] = [];
+    for (const item of items) {
+      if (item.status === 'cancelled') {
+        // A whole-plan or phase invoice quietly leaves cancelled work out; an item asked for by name is reported.
+        if (input.scope === 'items') skipped.push({ planned_procedure_id: item.id, name: item.name, reason: 'cancelled' });
+        continue;
+      }
+      if (billed.has(item.id)) {
+        skipped.push({ planned_procedure_id: item.id, name: item.name, reason: 'already_invoiced' });
+        continue;
+      }
+      const service = services.find((s) => s.id === item.service?.id);
+      lines.push({
+        service_id: item.service?.id ?? null, procedure_id: null, planned_procedure_id: item.id, line_kind: service?.line_kind ?? 'procedure', description: item.name,
+        quantity: 1, unit_price: money(item.final_price), discount: '0.00', tooth_number: item.tooth_number, vat_exempt: service?.vat_exempt ?? false,
+      });
+    }
+    if (lines.length === 0) throw conflict('invoice.nothing_to_invoice');
+    return lines;
+  };
+
+  const invoice = await persistDraft(
+    { organization_id: actor.organization_id, branch_id: patient.branch_id, patient_id: patient.id, encounter_id: null, treatment_plan_id: plan.id, invoice_date: day, created_by: actor.id },
+    snapshot,
+    build
+  );
+  await recordCreate(invoice, actor, meta);
+  return { ...(await detailOf(invoice.id, actor.organization_id, 'all')), skipped };
+};
+
+/**
+ * The plan items already on a live invoice (rule 21, review fix 2): directly, through any item they were amended from (the
+ * whole `source_planned_procedure_id` chain), or through the visit procedure that completed them.
+ */
+const billedPlanItems = async (items: Pick<PlanItem, 'id' | 'procedure'>[], tx?: repo.Tx): Promise<Set<string>> => {
+  const chains = await repo.findPlannedChains(items.map((i) => i.id), tx);
+  const [billedPlanned, billedProcedures] = await Promise.all([
+    repo.findBilledPlannedIds([...new Set([...chains.values()].flat())], undefined, tx),
+    repo.findBilledProcedureIds(items.map((i) => i.procedure?.id).filter((id): id is string => !!id), undefined, tx),
+  ]);
+  return new Set(
+    items.filter((i) => (chains.get(i.id) ?? [i.id]).some((id) => billedPlanned.has(id)) || (!!i.procedure && billedProcedures.has(i.procedure.id))).map((i) => i.id)
+  );
+};
+
+/**
+ * `GET /treatment-plans/:id/invoices`: the plan's invoices with billed / paid / remaining over the issued ones, and the ids of
+ * its items already on a live invoice (the *Invoice plan…* dialog disables them). A doctor (summary scope) gets the figures
+ * without the list.
+ */
+export const planInvoices = async (planId: string, actor: Actor, scope: Scope) => {
+  const plan = await treatmentPlanService.getPlan(planId, actor);
+  const items = plan.phases.flatMap((phase) => phase.procedures);
+  const [sums, currency, page, billed] = await Promise.all([
+    repo.sumPlanInvoices(plan.id, actor.organization_id),
+    repo.organizationCurrency(actor.organization_id),
+    scope === 'summary' ? Promise.resolve([]) : repo.findMany({ organization_id: actor.organization_id, treatment_plan_id: plan.id }, 0, 100),
+    billedPlanItems(items),
+  ]);
+  const cents = (v: string) => toCents(v);
+  return {
+    invoices: page.map(summaryOf),
+    billed: money(sums.billed),
+    paid: fromCents(cents(sums.patient_paid) + cents(sums.insurer_paid)),
+    remaining: fromCents(cents(sums.patient_balance) + cents(sums.insurer_balance)),
+    currency,
+    invoiced_item_ids: items.filter((i) => billed.has(i.id)).map((i) => i.id),
+  };
+};
+
+/** The issued invoice line that bills a procedure, if there is one (the credit-note suggestion of a cancelled procedure). */
+export const issuedLineOfProcedure = (procedureId: string) => repo.findIssuedLineOfProcedure(procedureId);

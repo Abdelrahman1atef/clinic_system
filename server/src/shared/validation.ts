@@ -40,6 +40,19 @@ export const requiredString = (field: string, max = 255): ValidationChain =>
     .isLength({ max })
     .withMessage(msg('validation.max_length', field, { max }));
 
+/** 022: a required reason (cancel, refund, credit note) — empty, too short and too long each answer with their own message. */
+export const reasonText = (field: string, min = 3, max = 500): ValidationChain =>
+  body(field)
+    .trim()
+    .notEmpty()
+    .withMessage(msg('validation.required', field))
+    .bail()
+    .isLength({ min })
+    .withMessage(msg('validation.min_length', field, { min }))
+    .bail()
+    .isLength({ max })
+    .withMessage(msg('validation.max_length', field, { max }));
+
 export const optionalString = (field: string, max = 255): ValidationChain =>
   body(field)
     .optional({ values: 'null' })
@@ -162,4 +175,13 @@ export const pick = <T extends Record<string, unknown>>(source: T, allowed: read
     }
   }
   return out;
+};
+
+/** 022: a money amount in a body — a number or numeric string with at most 2 decimals, `0 ≤ x ≤ max` (cents math later). */
+export const moneyBody = (field: string, optional = true, max = 9999999999.99): ValidationChain => {
+  const chain = body(field);
+  return (optional ? chain.optional({ values: 'null' }) : chain)
+    .custom((value) => /^\d{1,10}(\.\d{1,2})?$/.test(String(value).trim()) && Number(value) <= max)
+    .withMessage(msg('validation.invalid_value', field))
+    .customSanitizer((value) => Number(String(value).trim()));
 };

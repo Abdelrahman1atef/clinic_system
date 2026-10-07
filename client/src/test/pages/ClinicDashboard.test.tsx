@@ -97,6 +97,7 @@ const renderDashboard = (user: typeof adminUser = doctor) =>
       <>
         <Route path="/patients/:id" element={<Where />} />
         <Route path="/encounters/:id" element={<Where />} />
+        <Route path="/billing/income" element={<Where />} />
       </>
     ),
   });
@@ -129,7 +130,7 @@ describe('<ClinicDashboard>', () => {
   });
 
   describe('My card (FR-104)', () => {
-    it('shows a provider their photo, name, role, employee number, room and specialty — and no My income before billing', async () => {
+    it('shows a provider their photo, name, role, employee number, room and specialty — and no My income without Invoices Read', async () => {
       renderDashboard(doctor);
       const mine = await region('My card');
       expect(within(mine).getByText('Dina Doctor')).toBeInTheDocument();
@@ -142,6 +143,20 @@ describe('<ClinicDashboard>', () => {
       expect(valueOf('Specialty')).toHaveTextContent('Endodontics');
       expect(screen.queryByRole('button', { name: /My income/i })).toBeNull();
       expect(screen.queryByRole('link', { name: /My income/i })).toBeNull();
+    });
+
+    it('022 US10: a provider with Invoices Read gets My income, one click to /billing/income', async () => {
+      const u = userEvent.setup();
+      renderDashboard({ ...doctor, permissions: [...doctor.permissions, 'invoices:read'], scopes: { ...doctor.scopes, 'invoices:read': 'summary' } });
+      const mine = await region('My card');
+      await u.click(within(mine).getByRole('button', { name: 'My income' }));
+      expect(await screen.findByText('target /billing/income')).toBeInTheDocument();
+    });
+
+    it('022 US10: a user who is not a provider has no My income even with Invoices Read', async () => {
+      renderDashboard({ ...receptionistUser, permissions: [...receptionistUser.permissions, 'invoices:read'] });
+      await region('My card');
+      expect(screen.queryByRole('button', { name: 'My income' })).toBeNull();
     });
 
     it('shows other users their name and role only', async () => {

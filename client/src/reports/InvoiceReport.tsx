@@ -1,0 +1,77 @@
+import { View, Text } from '@react-pdf/renderer';
+import { ReportDocument, ReportSection, styles } from './ReportDocument';
+import { renderPdfBlob } from './pdf';
+import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
+import type { Invoice } from '../api/invoices';
+import { formatMoney } from '../utils/money';
+import { lineDescription, type Translate } from '../components/billing/status';
+
+export interface InvoiceReportProps {
+  invoice: Invoice;
+  patient: ReportPatientHeader;
+  organization: ReportOrganizationHeader | null;
+  rtl: boolean;
+  /** Interface language code (digits and currency format). */
+  language: string;
+  t: Translate;
+}
+
+/** The lines of the totals block: what was billed, the tax, and what the patient and the insurer owe. */
+export const invoiceTotalLines = (invoice: Invoice, language: string, t: (key: string) => string): ReportLine[] => {
+  const money = (v: string) => formatMoney(v, invoice.currency, language);
+  const lines: ReportLine[] = [
+    { label: t('invoice.subtotal'), value: money(invoice.subtotal) },
+    { label: t('reports.invoice.tax'), value: money(invoice.tax_amount) },
+    { label: t('invoice.total'), value: money(invoice.total) },
+    { label: t('invoice.patient_total'), value: money(invoice.patient_total) },
+    { label: t('reports.invoice.paid'), value: money(invoice.patient_paid) },
+    { label: t('invoice.patient_balance'), value: money(invoice.patient_balance) },
+  ];
+  if (Number(invoice.insurer_total) > 0) {
+    lines.push({ label: t('invoice.insurer_total'), value: money(invoice.insurer_total) }, { label: t('invoice.insurer_balance'), value: money(invoice.insurer_balance) });
+  }
+  return lines;
+};
+
+/** 022 R12: the invoice — letterhead, number and dates, the lines with their VAT, and the totals. Bilingual, RTL in Arabic. */
+export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t }: InvoiceReportProps) => {
+  const money = (v: string) => formatMoney(v, invoice.currency, language);
+  const row = rtl ? styles.tableRowRtl : styles.tableRow;
+  return (
+    <ReportDocument title={`${t('reports.invoice.title')} ${invoice.invoice_number ?? t('invoice.draft')}`} patient={patient} rtl={rtl} organization={organization}>
+      <ReportSection
+        title={t('invoice.details')}
+        rtl={rtl}
+        lines={[
+          { label: t('invoice.date'), value: invoice.invoice_date },
+          { label: t('invoice.due_date'), value: invoice.due_date ?? '—' },
+          { label: t('invoice.status_label'), value: t(`invoice.status.${invoice.status}`) },
+        ]}
+      />
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t('invoice.lines')}</Text>
+        <View style={styles.table}>
+          <View style={row}>
+            <Text style={styles.cellWideHead}>{t('invoice.description')}</Text>
+            <Text style={styles.cellHead}>{t('invoice.quantity')}</Text>
+            <Text style={styles.cellHead}>{t('invoice.unit_price')}</Text>
+            <Text style={styles.cellHead}>{t('invoice.net')}</Text>
+            <Text style={styles.cellHead}>{t('invoice.vat')}</Text>
+          </View>
+          {invoice.items.map((item) => (
+            <View key={item.id} style={row}>
+              <Text style={styles.cellWide}>{lineDescription(item, invoice.encounter?.visit_category, t)}</Text>
+              <Text style={styles.cell}>{item.quantity}</Text>
+              <Text style={styles.cell}>{money(item.unit_price)}</Text>
+              <Text style={styles.cell}>{money(item.total)}</Text>
+              <Text style={styles.cell}>{item.vat_exempt ? t('invoice.exempt') : money((Number(item.patient_tax) + Number(item.insurer_tax)).toFixed(2))}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      <ReportSection title={t('invoice.totals')} lines={invoiceTotalLines(invoice, language, t)} rtl={rtl} />
+    </ReportDocument>
+  );
+};
+
+export const buildInvoiceReportBlob = (props: InvoiceReportProps) => renderPdfBlob(<InvoiceReport {...props} />);

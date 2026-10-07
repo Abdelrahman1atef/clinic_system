@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +7,10 @@ import * as authApi from '../api/auth';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import AuthLayout from '../layout/AuthLayout';
 import { Alert, Button, Input } from '../components/ui';
+
+// DEVELOPMENT ONLY: one-click sign-in per user (server DEV_QUICK_LOGIN). `import.meta.env.DEV` is the literal `false`
+// in a production build, so the bundler drops this branch, the dynamic import and the component's chunk entirely.
+const DevQuickLogin = import.meta.env.DEV ? lazy(() => import('../components/auth/DevQuickLogin')) : null;
 
 export default function Login() {
   // 014 R6: after a session expiry the email is already there.
@@ -45,6 +49,13 @@ export default function Login() {
         <Link to="/forgot-password" state={{ email }} className="text-primary hover:underline">
           {t('login.forgot_password')}
         </Link>
+      }
+      below={
+        DevQuickLogin && (
+          <Suspense fallback={null}>
+            <DevQuickLogin />
+          </Suspense>
+        )
       }
     >
       <form className="space-y-ds-5" onSubmit={handleSubmit} noValidate>

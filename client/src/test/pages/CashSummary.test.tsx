@@ -1,0 +1,93 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import CashSummary from '../../pages/CashSummary';
+import * as billingApi from '../../api/billing';
+import * as branchesApi from '../../api/branches';
+import { renderPage } from '../render';
+import { switchLanguage } from '../setup';
+import { adminUser, receptionistUser } from '../mocks/api';
+import { NAV_SECTIONS } from '../../layout/navigation';
+import { localToday } from '../../utils/date';
+
+vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), cashSummary: vi.fn() }));
+vi.mock('../../api/branches');
+
+const person = { id: 'u1', name: 'Aya Accounts', name_ar: null };
+const row = (id: string, kind: 'payment' | 'refund', amount: string, method: string): billingApi.CashRow => ({
+  id, payment_number: `PAY-0000${id}`, kind, amount, payment_method: method, reference_number: null, refund_reason: null,
+  invoice: { id: 'i1', invoice_number: 'INV-2026-00001' }, patient: { id: 'p1', name: 'Sara Ali', name_ar: null, patient_number: 'P-1' }, receiver: person,
+});
+
+const data = (): billingApi.CashSummary => ({
+  date: localToday(),
+  branch_id: 'br1',
+  currency: 'SAR',
+  by_method: [
+    { method: 'card', received: '20.00', refunded: '0.00', net: '20.00' },
+    { method: 'cash', received: '40.00', refunded: '5.00', net: '35.00' },
+  ],
+  by_receiver: [{ receiver: person, received: '60.00', refunded: '5.00', net: '55.00' }],
+  payments: [row('1', 'payment', '40.00', 'cash'), row('2', 'payment', '20.00', 'card')],
+  refunds: [row('3', 'refund', '5.00', 'cash')],
+  total_received: '60.00',
+  total_refunded: '5.00',
+  net: '55.00',
+});
+
+const accounts = (extra: string[] = []) => ({
+  ...adminUser,
+  permissions: [...adminUser.permissions, 'payments:read', ...extra],
+  scopes: { ...adminUser.scopes, 'payments:read': 'all', ...Object.fromEntries(extra.map((p) => [p, 'all'])) },
+  organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
+});
+
+const render = (user = accounts()) => renderPage(<CashSummary />, { route: '/billing/cash-summary', path: '/billing/cash-summary', user: user as typeof adminUser });
+
+/** 022 US9 (contracts/ui.md *CashSummary*): the day's cash by method and receiver, refunds apart, with Print. */
+describe('<CashSummary>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(billingApi.cashSummary).mockReset().mockResolvedValue(data());
+    vi.mocked(branchesApi.list).mockReset().mockResolvedValue([
+      { id: 'br1', name: 'Main' } as branchesApi.Branch,
+      { id: 'br2', name: 'North' } as branchesApi.Branch,
+    ]);
+  });
+
+  it('opens on today for the signed-in branch: totals, by method, by receiver and the rows with the refund apart', async () => {
+    render();
+    expect(await screen.findByText('PAY-00001')).toBeInTheDocument();
+    expect(billingApi.cashSummary).toHaveBeenCalledWith({ date: localToday(), branch_id: 'br1' });
+    expect(screen.getAllByText('Received')[0].parentElement).toHaveTextContent(/60\.00/);
+    expect(screen.getAllByText('Cash').length).toBeGreaterThan(0);
+    const refundRow = screen.getByText('PAY-00003').closest('tr') as HTMLElement;
+    expect(within(refundRow).getByText(/^-/)).toHaveTextContent(/5\.00/);
+    expect(within(screen.getByText('PAY-00001').closest('tr') as HTMLElement).getByRole('link', { name: 'INV-2026-00001' })).toHaveAttribute('href', '/billing/invoices/i1');
+  });
+
+  it('changing the date or the branch reads again', async () => {
+    const u = userEvent.setup();
+    render();
+    await screen.findByText('PAY-00001');
+    await u.selectOptions(await screen.findByRole('combobox', { name: 'Branch' }), 'br2');
+    await waitFor(() => expect(billingApi.cashSummary).toHaveBeenLastCalledWith({ date: localToday(), branch_id: 'br2' }));
+    const date = screen.getByLabelText('Date');
+    await u.clear(date);
+    await u.type(date, '2026-01-02');
+    await waitFor(() => expect(billingApi.cashSummary).toHaveBeenLastCalledWith({ date: '2026-01-02', branch_id: 'br2' }));
+  });
+
+  it('an empty day shows the empty state, and Print is offered once a summary is loaded', async () => {
+    vi.mocked(billingApi.cashSummary).mockResolvedValue({ ...data(), by_method: [], by_receiver: [], payments: [], refunds: [], total_received: '0.00', total_refunded: '0.00', net: '0.00' });
+    render();
+    expect((await screen.findAllByText('No payments on this day')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled();
+  });
+
+  it('is reachable from the sidebar: a Cash summary item behind payments:read', () => {
+    const item = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/billing/cash-summary');
+    expect(item).toMatchObject({ labelKey: 'nav.cash_summary', permissions: ['payments:read'] });
+    expect(receptionistUser.permissions).not.toContain('payments:read');
+  });
+});

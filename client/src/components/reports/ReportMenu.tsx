@@ -5,6 +5,7 @@ import { Button, Popover, useToast } from '../ui';
 import { downloadBlob } from '../../utils/svgImage';
 import * as documentsApi from '../../api/documents';
 import * as reportEventsApi from '../../api/report-events';
+import { usePermissions } from '../../hooks/usePermissions';
 import type { ReportKind } from '../../api/report-events';
 
 export interface ReportMenuProps {
@@ -29,6 +30,9 @@ export interface ReportMenuProps {
 export const ReportMenu = ({ label, kind, patientId, subjectId, encounterId, fileName, buildPdfBlob, onPrint }: ReportMenuProps) => {
   const { t } = useTranslation();
   const toast = useToast();
+  const { can } = usePermissions();
+  // *Save to documents* uploads the PDF: only for a holder of Documents Upload (an accountant prints and saves the file only).
+  const canFile = can('documents', 'upload');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const anchorRef = useRef<HTMLButtonElement | null>(null);
@@ -92,9 +96,11 @@ export const ReportMenu = ({ label, kind, patientId, subjectId, encounterId, fil
           <Button type="button" variant="ghost" size="sm" onClick={() => void handleSavePdf()}>
             {t('reports.menu.save_pdf')}
           </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => void handleSaveToDocuments()}>
-            {t('reports.menu.save_to_documents')}
-          </Button>
+          {canFile && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => void handleSaveToDocuments()}>
+              {t('reports.menu.save_to_documents')}
+            </Button>
+          )}
         </div>
       </Popover>
     </>

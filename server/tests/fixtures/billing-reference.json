@@ -1,0 +1,195 @@
+{
+  "description": "022 billing reference cases. Money in integer cents; percentages as plain numbers. Shared by the server and the client math tests (client copy: client/src/test/fixtures/billing-reference.json).",
+  "lineNet": [
+    { "name": "plain", "unit_price": 10000, "quantity": 1, "discount": 0, "expected": 10000 },
+    { "name": "quantity", "unit_price": 2500, "quantity": 3, "discount": 0, "expected": 7500 },
+    { "name": "manual line discount", "unit_price": 10000, "quantity": 1, "discount": 2000, "expected": 8000 },
+    { "name": "discount equal to the line", "unit_price": 5000, "quantity": 2, "discount": 10000, "expected": 0 }
+  ],
+  "lineShares": [
+    {
+      "name": "cash",
+      "line": { "net": 10000, "line_kind": "procedure", "vat_exempt": false },
+      "coverage": { "file_type": "cash" },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 10000, "patient_share": 10000, "insurer_share": 0, "patient_tax": 1500, "insurer_tax": 0 }
+    },
+    {
+      "name": "discount file 10 percent",
+      "line": { "net": 10000, "line_kind": "procedure", "vat_exempt": false },
+      "coverage": { "file_type": "discount", "discount_pct": 10 },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 10000, "patient_share": 9000, "insurer_share": 0, "patient_tax": 1350, "insurer_tax": 0 }
+    },
+    {
+      "name": "discount file after a manual line discount",
+      "line": { "net": 8000, "line_kind": "procedure", "vat_exempt": false },
+      "coverage": { "file_type": "discount", "discount_pct": 10 },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 8000, "patient_share": 7200, "insurer_share": 0, "patient_tax": 1080, "insurer_tax": 0 }
+    },
+    {
+      "name": "insurance with 20 percent co-pay",
+      "line": { "net": 10000, "line_kind": "procedure", "vat_exempt": false },
+      "coverage": { "file_type": "insurance", "copay_pct": 20, "medication_copay_pct": 30 },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 10000, "patient_share": 2000, "insurer_share": 8000, "patient_tax": 300, "insurer_tax": 1200 }
+    },
+    {
+      "name": "insurance medication line uses the medication co-pay",
+      "line": { "net": 10000, "line_kind": "medication", "vat_exempt": false },
+      "coverage": { "file_type": "insurance", "copay_pct": 20, "medication_copay_pct": 30 },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 10000, "patient_share": 3000, "insurer_share": 7000, "patient_tax": 450, "insurer_tax": 1050 }
+    },
+    {
+      "name": "insurance medication line without a medication co-pay falls back to the co-pay",
+      "line": { "net": 10000, "line_kind": "medication", "vat_exempt": false },
+      "coverage": { "file_type": "insurance", "copay_pct": 20, "medication_copay_pct": null },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 10000, "patient_share": 2000, "insurer_share": 8000, "patient_tax": 300, "insurer_tax": 1200 }
+    },
+    {
+      "name": "expired insurance card is billed as cash",
+      "line": { "net": 10000, "line_kind": "procedure", "vat_exempt": false },
+      "coverage": { "file_type": "insurance", "copay_pct": 20, "expired": true },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 10000, "patient_share": 10000, "insurer_share": 0, "patient_tax": 1500, "insurer_tax": 0 }
+    },
+    {
+      "name": "citizen exemption on",
+      "line": { "net": 10000, "line_kind": "procedure", "vat_exempt": false },
+      "coverage": { "file_type": "cash" },
+      "tax": { "rate": 15, "citizen_exempt": true },
+      "expected": { "net": 10000, "patient_share": 10000, "insurer_share": 0, "patient_tax": 0, "insurer_tax": 0 }
+    },
+    {
+      "name": "citizen exemption off taxes the same line",
+      "line": { "net": 10000, "line_kind": "procedure", "vat_exempt": false },
+      "coverage": { "file_type": "cash" },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 10000, "patient_share": 10000, "insurer_share": 0, "patient_tax": 1500, "insurer_tax": 0 }
+    },
+    {
+      "name": "VAT-exempt line",
+      "line": { "net": 10000, "line_kind": "medication", "vat_exempt": true },
+      "coverage": { "file_type": "insurance", "copay_pct": 20, "medication_copay_pct": 30 },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 10000, "patient_share": 3000, "insurer_share": 7000, "patient_tax": 0, "insurer_tax": 0 }
+    },
+    {
+      "name": "rounding cent goes to the patient",
+      "line": { "net": 1001, "line_kind": "procedure", "vat_exempt": false },
+      "coverage": { "file_type": "insurance", "copay_pct": 50 },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 1001, "patient_share": 501, "insurer_share": 500, "patient_tax": 75, "insurer_tax": 75 }
+    },
+    {
+      "name": "discount file rounds half up",
+      "line": { "net": 999, "line_kind": "procedure", "vat_exempt": false },
+      "coverage": { "file_type": "discount", "discount_pct": 10 },
+      "tax": { "rate": 15, "citizen_exempt": false },
+      "expected": { "net": 999, "patient_share": 899, "insurer_share": 0, "patient_tax": 135, "insurer_tax": 0 }
+    },
+    {
+      "name": "zero VAT rate",
+      "line": { "net": 10000, "line_kind": "procedure", "vat_exempt": false },
+      "coverage": { "file_type": "cash" },
+      "tax": { "rate": 0, "citizen_exempt": false },
+      "expected": { "net": 10000, "patient_share": 10000, "insurer_share": 0, "patient_tax": 0, "insurer_tax": 0 }
+    }
+  ],
+  "invoiceTotals": [
+    {
+      "name": "two cash lines",
+      "lines": [
+        { "net": 10000, "patient_share": 10000, "insurer_share": 0, "patient_tax": 1500, "insurer_tax": 0 },
+        { "net": 5000, "patient_share": 5000, "insurer_share": 0, "patient_tax": 750, "insurer_tax": 0 }
+      ],
+      "discount": null,
+      "settled": { "patient_paid": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0 },
+      "expected": { "subtotal": 15000, "discount_applied": 0, "tax_amount": 2250, "total": 17250, "patient_total": 17250, "insurer_total": 0, "patient_balance": 17250, "insurer_balance": 0 }
+    },
+    {
+      "name": "insurance line with a part payment",
+      "lines": [{ "net": 10000, "patient_share": 2000, "insurer_share": 8000, "patient_tax": 300, "insurer_tax": 1200 }],
+      "discount": null,
+      "settled": { "patient_paid": 500, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0 },
+      "expected": { "subtotal": 10000, "discount_applied": 0, "tax_amount": 1500, "total": 11500, "patient_total": 2300, "insurer_total": 9200, "patient_balance": 1800, "insurer_balance": 9200 }
+    },
+    {
+      "name": "fixed invoice discount on the patient share",
+      "lines": [{ "net": 10000, "patient_share": 10000, "insurer_share": 0, "patient_tax": 1500, "insurer_tax": 0 }],
+      "discount": { "type": "fixed", "amount": 1000 },
+      "settled": { "patient_paid": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0 },
+      "expected": { "subtotal": 10000, "discount_applied": 1000, "tax_amount": 1350, "total": 10350, "patient_total": 10350, "insurer_total": 0, "patient_balance": 10350, "insurer_balance": 0 }
+    },
+    {
+      "name": "percentage invoice discount on the patient share only",
+      "lines": [{ "net": 10000, "patient_share": 2000, "insurer_share": 8000, "patient_tax": 300, "insurer_tax": 1200 }],
+      "discount": { "type": "percentage", "amount": 50 },
+      "settled": { "patient_paid": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0 },
+      "expected": { "subtotal": 10000, "discount_applied": 1000, "tax_amount": 1350, "total": 10350, "patient_total": 1150, "insurer_total": 9200, "patient_balance": 1150, "insurer_balance": 9200 }
+    },
+    {
+      "name": "fixed discount larger than the patient share is capped",
+      "lines": [{ "net": 5000, "patient_share": 5000, "insurer_share": 0, "patient_tax": 750, "insurer_tax": 0 }],
+      "discount": { "type": "fixed", "amount": 9000 },
+      "settled": { "patient_paid": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0 },
+      "expected": { "subtotal": 5000, "discount_applied": 5000, "tax_amount": 0, "total": 0, "patient_total": 0, "insurer_total": 0, "patient_balance": 0, "insurer_balance": 0 }
+    },
+    {
+      "name": "payment, insurer payment and credit notes reduce each balance",
+      "lines": [{ "net": 10000, "patient_share": 2000, "insurer_share": 8000, "patient_tax": 300, "insurer_tax": 1200 }],
+      "discount": null,
+      "settled": { "patient_paid": 1000, "insurer_paid": 4000, "credit_patient": 1300, "credit_insurer": 5200 },
+      "expected": { "subtotal": 10000, "discount_applied": 0, "tax_amount": 1500, "total": 11500, "patient_total": 2300, "insurer_total": 9200, "patient_balance": 0, "insurer_balance": 0 }
+    },
+    {
+      "name": "no lines",
+      "lines": [],
+      "discount": null,
+      "settled": { "patient_paid": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0 },
+      "expected": { "subtotal": 0, "discount_applied": 0, "tax_amount": 0, "total": 0, "patient_total": 0, "insurer_total": 0, "patient_balance": 0, "insurer_balance": 0 }
+    }
+  ],
+  "statusOf": [
+    { "name": "issued, not due", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 0, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "issued" },
+    { "name": "due today is not overdue", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 0, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-10-06", "today": "2026-10-06" }, "expected": "issued" },
+    { "name": "unpaid past due", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 0, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-10-05", "today": "2026-10-06" }, "expected": "overdue" },
+    { "name": "part payment", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 2000, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "partially_paid" },
+    { "name": "part payment past due is overdue (rule 23: a balance past the due date)", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 2000, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-10-05", "today": "2026-10-06" }, "expected": "overdue" },
+    { "name": "paid then part refund past due is overdue", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 5000, "patient_refunded": 1000, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-10-05", "today": "2026-10-06" }, "expected": "overdue" },
+    { "name": "insurer paid, patient owes, past due is overdue", "input": { "patient_total": 2300, "insurer_total": 9200, "patient_received": 0, "patient_refunded": 0, "insurer_paid": 9200, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-10-05", "today": "2026-10-06" }, "expected": "overdue" },
+    { "name": "patient paid, insurer still owes, past due stays partially paid (no patient balance)", "input": { "patient_total": 2300, "insurer_total": 9200, "patient_received": 2300, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-10-05", "today": "2026-10-06" }, "expected": "partially_paid" },
+    { "name": "fully paid", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 5000, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "paid" },
+    { "name": "patient paid, insurer still owes", "input": { "patient_total": 2300, "insurer_total": 9200, "patient_received": 2300, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "partially_paid" },
+    { "name": "insurer paid, patient owes", "input": { "patient_total": 2300, "insurer_total": 9200, "patient_received": 0, "patient_refunded": 0, "insurer_paid": 9200, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "issued" },
+    { "name": "both shares settled", "input": { "patient_total": 2300, "insurer_total": 9200, "patient_received": 2300, "patient_refunded": 0, "insurer_paid": 9200, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "paid" },
+    { "name": "zero total", "input": { "patient_total": 0, "insurer_total": 0, "patient_received": 0, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-10-06", "today": "2026-10-06" }, "expected": "paid" },
+    { "name": "paid then part refund", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 5000, "patient_refunded": 1000, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "partially_paid" },
+    { "name": "paid then every payment refunded", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 5000, "patient_refunded": 5000, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "issued" },
+    { "name": "every payment refunded after the due date", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 5000, "patient_refunded": 5000, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": "2026-10-05", "today": "2026-10-06" }, "expected": "overdue" },
+    { "name": "every payment refunded and the balance cleared by a credit note", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 5000, "patient_refunded": 5000, "insurer_paid": 0, "credit_patient": 5000, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "refunded" },
+    { "name": "credit note clears an unpaid invoice", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 0, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 5000, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "paid" },
+    { "name": "credit note covers the rest after a part payment", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 3000, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 2000, "credit_insurer": 0, "due_date": "2026-11-01", "today": "2026-10-06" }, "expected": "paid" },
+    { "name": "no due date", "input": { "patient_total": 5000, "insurer_total": 0, "patient_received": 0, "patient_refunded": 0, "insurer_paid": 0, "credit_patient": 0, "credit_insurer": 0, "due_date": null, "today": "2026-10-06" }, "expected": "issued" }
+  ],
+  "isPastDue": [
+    { "due_date": "2026-10-05", "today": "2026-10-06", "expected": true },
+    { "due_date": "2026-10-06", "today": "2026-10-06", "expected": false },
+    { "due_date": null, "today": "2026-10-06", "expected": false }
+  ],
+  "consultationFee": [
+    { "name": "new consultation, provider fee", "provider": { "new_consultation_fee": 20000, "follow_up_fee": 5000 }, "category": "new_consultation", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": 0 }, "expected": 20000 },
+    { "name": "new consultation, default fee", "provider": { "new_consultation_fee": null, "follow_up_fee": null }, "category": "new_consultation", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": 0 }, "expected": 15000 },
+    { "name": "follow-up, provider fee", "provider": { "new_consultation_fee": 20000, "follow_up_fee": 5000 }, "category": "follow_up", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": 0 }, "expected": 5000 },
+    { "name": "follow-up, default 0 means no line", "provider": { "new_consultation_fee": 20000, "follow_up_fee": null }, "category": "follow_up", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": 0 }, "expected": 0 },
+    { "name": "a provider fee of 0 wins over the default", "provider": { "new_consultation_fee": 0, "follow_up_fee": null }, "category": "new_consultation", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": 0 }, "expected": 0 }
+  ],
+  "toCents": [
+    { "value": "12.50", "expected": 1250 },
+    { "value": 0.1, "expected": 10 },
+    { "value": "1999.99", "expected": 199999 }
+  ]
+}

@@ -259,12 +259,6 @@ export const patientAppointments = async (id: string, organization_id: string, s
   return { items, total, skip, take };
 };
 
-/** Spec §7 "Financial Summary" — the structure ships now, billing (016) fills the numbers. */
-export const patientBalance = async (id: string, organization_id: string) => {
-  await assertPatient(id, organization_id);
-  return { total_billed: 0, total_paid: 0, outstanding: 0, currency: null as string | null, pending_module: 'billing' as string | null };
-};
-
 /**
  * MVP v1.16 §7 rule 11 (021 research R5): one page of the unified timeline — `types` filter, `before` cursor,
  * `limit` 1–100 — with `next_cursor` (null on the last page) and the types this caller may filter by.

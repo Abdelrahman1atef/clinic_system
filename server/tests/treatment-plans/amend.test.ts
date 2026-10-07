@@ -49,7 +49,7 @@ describe('treatment-plans: amend', () => {
       data: { branch_id: ctx.branchId, patient_number: 'P-TPA-1', first_name: 'Amal', last_name: 'Nasser', phone: '+966500003000' },
     });
     patientId = patient.id;
-    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Filling', duration: 45, price: 100, dental_kind: 'filling' } });
+    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Filling', duration: 45, default_price: 100, dental_kind: 'filling' } });
     serviceId = service.id;
     doctor = await createUserWithRoles(app, ctx, ['doctor'], 'doctor-tp-amend@test.clinic');
   });

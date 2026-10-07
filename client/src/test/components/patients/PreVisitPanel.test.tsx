@@ -26,7 +26,7 @@ vi.mock('../../../api/encounters', async (importOriginal) => {
 });
 vi.mock('../../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/patients')>();
-  return { ...actual, get: vi.fn() };
+  return { ...actual, get: vi.fn(), balance: vi.fn() };
 });
 vi.mock('../../../api/coverage');
 vi.mock('../../../api/insurance-companies');
@@ -100,6 +100,7 @@ describe('<PreVisitPanel>', () => {
   beforeEach(() => {
     clearImageCache();
     vi.mocked(patientsApi.get).mockReset().mockResolvedValue(PATIENT);
+    vi.mocked(patientsApi.balance).mockReset().mockResolvedValue({ billed: '345.00', paid: '15.00', credits: '0.00', outstanding: '330.00', insurer_pending: '0.00', currency: 'SAR' });
     vi.mocked(coverageApi.get).mockReset().mockResolvedValue(COVERAGE);
     vi.mocked(coverageApi.history).mockReset().mockResolvedValue([COVERAGE]);
     vi.mocked(insuranceCompaniesApi.list).mockReset().mockResolvedValue([]);
@@ -251,5 +252,22 @@ describe('waiting-list panel → pre-visit panel (FR-113)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Sara Ali' }));
     expect(await screen.findByRole('dialog', { name: 'Before the visit' })).toBeInTheDocument();
     expect(encountersApi.create).not.toHaveBeenCalled();
+  });
+
+  // 022 US5 (FR-114): the debt has its place on the patient card for a reader of invoices — read once, never for others.
+  it('shows the debt on the patient card for a reader of invoices (one balance read); nobody else reads it', async () => {
+    const reader = { ...receptionistUser, permissions: [...receptionistUser.permissions, 'invoices:read'], scopes: { ...receptionistUser.scopes, 'invoices:read': 'all' }, organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' } };
+    const first = renderPanel({}, reader as typeof doctorUser);
+    const patient = await waitFor(() => region('Patient'));
+    await waitFor(() => expect(valueOf(patient, 'Outstanding balance')).toHaveTextContent(/330\.00/));
+    expect(patientsApi.balance).toHaveBeenCalledTimes(1);
+    expect(patientsApi.balance).toHaveBeenCalledWith('p1');
+    first.unmount();
+
+    vi.mocked(patientsApi.balance).mockClear();
+    renderPanel();
+    await within(await waitFor(() => region('Patient'))).findByText('Sara Ali');
+    expect(patientsApi.balance).not.toHaveBeenCalled();
+    expect(screen.queryByText('Outstanding balance')).toBeNull();
   });
 });

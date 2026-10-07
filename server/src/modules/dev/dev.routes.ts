@@ -1,0 +1,46 @@
+import { Router, type Express, type NextFunction, type Request, type Response } from 'express';
+import { errorResponse } from '../../utils/response';
+import { env } from '../../config/env';
+import { logger } from '../../config/logger';
+import { validateRequest } from '../../middleware/validate.middleware';
+import { listQuickLoginUsers, quickLogin } from './dev.controller';
+import { validateQuickLogin } from './dev.validator';
+import { DEV_ROUTE_PREFIX, isQuickLoginEnabled, type DevRouteConfig } from './dev.constants';
+
+/** What app.ts passes by default: the explicit NODE_ENV (env.ts's 'development' fallback never counts) and the flag. */
+const runtimeConfig = (): DevRouteConfig => ({ NODE_ENV: process.env.NODE_ENV, DEV_QUICK_LOGIN: env.DEV_QUICK_LOGIN });
+
+/** The dev server listens on every interface; a password-less sign-in must still never answer another machine on the LAN. */
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+export const loopbackOnly = (req: Request, res: Response, next: NextFunction) => {
+  if (LOOPBACK.has(req.socket.remoteAddress ?? '')) return next();
+  return errorResponse(res, 404, 'errors.route_not_found');
+};
+
+const buildRouter = () => {
+  const router = Router();
+  router.use(loopbackOnly);
+  // No authentication by design — this is the sign-in itself. Never mounted outside development (see below).
+  router.get('/quick-login/users', listQuickLoginUsers);
+  router.post('/quick-login', validateQuickLogin, validateRequest, quickLogin);
+  return router;
+};
+
+/**
+ * Mounts the development-only routes on `app` when — and only when — `isQuickLoginEnabled(config)`: DEV_QUICK_LOGIN
+ * is true *and* NODE_ENV is explicitly `development`. Under test or production nothing is mounted, so the URLs fall
+ * through to the 404 handler. Returns whether it mounted.
+ */
+export const mountDevRoutes = (app: Express, config: DevRouteConfig = runtimeConfig()): boolean => {
+  if (!isQuickLoginEnabled(config)) {
+    if (config.DEV_QUICK_LOGIN && config.NODE_ENV !== 'test') {
+      logger.warn(`DEV_QUICK_LOGIN is set but ignored: NODE_ENV is "${config.NODE_ENV ?? 'unset'}", not "development"`);
+    }
+    return false;
+  }
+  logger.warn(
+    `DEV_QUICK_LOGIN is ON: ${DEV_ROUTE_PREFIX}/quick-login signs anyone in WITHOUT a password. Development only — never set it on a shared or production server.`
+  );
+  app.use(DEV_ROUTE_PREFIX, buildRouter());
+  return true;
+};

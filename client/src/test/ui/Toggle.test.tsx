@@ -9,6 +9,21 @@ describe('<Toggle>', () => {
     expect(screen.getByRole('checkbox', { name: 'Provider' })).toBeChecked();
   });
 
+  // The checkbox sits inside its <label>; some browsers then name it by its value ("on"). The visible text names it explicitly.
+  it('names the checkbox by its visible label through aria-labelledby', () => {
+    render(<Toggle checked label="Exempt citizens from VAT" onChange={() => {}} />);
+    const box = screen.getByRole('checkbox', { name: 'Exempt citizens from VAT' });
+    const labelId = box.getAttribute('aria-labelledby');
+    expect(labelId).toBeTruthy();
+    expect(document.getElementById(labelId as string)).toHaveTextContent('Exempt citizens from VAT');
+  });
+
+  it('keeps an explicit aria-label when there is no visible label', () => {
+    render(<Toggle checked aria-label="Hidden name" onChange={() => {}} />);
+    const box = screen.getByRole('checkbox', { name: 'Hidden name' });
+    expect(box).not.toHaveAttribute('aria-labelledby');
+  });
+
   it('toggles on click and on Space', async () => {
     const onChange = vi.fn();
     render(<Toggle checked={false} label="Provider" onChange={onChange} />);

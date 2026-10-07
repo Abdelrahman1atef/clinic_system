@@ -43,7 +43,7 @@ const ownerUser = { ...adminUser, permissions: [...adminUser.permissions, 'treat
 const doctorWriterUser = { ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read', 'treatment_plans:write'] };
 const readOnlyUser = { ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read'] };
 
-const service: servicesApi.Service = { id: 's1', name: 'Composite filling', duration: 45, price: '350.00', status: 'active', dental_kind: 'filling' };
+const service: servicesApi.Service = { id: 's1', name: 'Composite filling', duration: 45, default_price: '350.00', status: 'active', dental_kind: 'filling' };
 const provider: providersApi.Provider = { id: 'u1', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: 'd@test.clinic', specialty: null, branch_id: 'br1' };
 
 const item = (over: Partial<treatmentPlansApi.PlannedProcedureView> = {}): treatmentPlansApi.PlannedProcedureView => ({

@@ -16,7 +16,7 @@ vi.mock('../../../api/services', async (importOriginal) => {
   return { ...actual, list: vi.fn() };
 });
 
-const service: servicesApi.Service = { id: 's1', name: 'Fissure sealant', duration: 20, price: '60.00', status: 'active', dental_kind: 'sealant' };
+const service: servicesApi.Service = { id: 's1', name: 'Fissure sealant', duration: 20, default_price: '60.00', status: 'active', dental_kind: 'sealant' };
 
 const draftPlan = (over: Partial<treatmentPlansApi.PlanSummary> = {}): treatmentPlansApi.PlanSummary => ({
   id: 'p1', plan_number: 'TP-00001', title: 'Existing draft', status: 'draft',

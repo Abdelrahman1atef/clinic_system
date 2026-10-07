@@ -122,9 +122,6 @@ export const getPatientAppointments = async (req: Request, res: Response) => {
   return successResponse(res, await patientService.patientAppointments(req.params.id as string, currentUser(req).organization_id, skip, take));
 };
 
-export const getBalance = async (req: Request, res: Response) =>
-  successResponse(res, await patientService.patientBalance(req.params.id as string, currentUser(req).organization_id));
-
 // ---- 021 US18: the patient's photo (MVP v1.16 §7 rule 12) ---------------------------------------------------------
 
 export const uploadPhoto = async (req: Request, res: Response) => {

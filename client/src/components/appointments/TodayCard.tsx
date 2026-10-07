@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Activity, CalendarPlus, CheckCircle2, HeartPulse, LogIn, Pill, ShieldAlert, Stethoscope, User, UserX } from 'lucide-react';
+import { Activity, Banknote, CalendarPlus, CheckCircle2, HeartPulse, LogIn, Pill, Receipt, ShieldAlert, Stethoscope, User, UserX } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as patientsApi from '../../api/patients';
+import * as invoicesApi from '../../api/invoices';
 import { intakeApi, type Intake } from '../../api/intake';
 import { isApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -12,10 +13,12 @@ import { useFormatTime } from '../../utils/time';
 import { localToday } from '../../utils/date';
 import { Badge, Button, cn, useToast } from '../ui';
 import { IntakeDialog } from '../intake/IntakeDialog';
+import { PaymentDialog } from '../billing/PaymentDialog';
 import { canRecordOnAppointment } from '../intake/intake';
 import { startVisitFromAppointment } from '../encounters/startVisit';
 import { CATEGORY_TONE, rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
+import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
 import { cardPatientName, cardProviderName, timerOf } from './todayGroups';
 
 export interface TodayCardProps {
@@ -53,6 +56,7 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
   const { can, canFully, isProvider } = usePermissions();
   const [busy, setBusy] = useState<string | null>(null);
   const running = useRef(false); // a double click sends one request
+  const [paying, setPaying] = useState(false);
   const [intake, setIntake] = useState<{ open: boolean; initial: Intake | null }>({ open: false, initial: null });
 
   const { appointment, encounter } = card;
@@ -72,6 +76,13 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
     isProvider && can('encounters', 'create') && (own || canFully('appointments', 'read')) && (status === 'checked_in' || (status === 'in_progress' && !encounter));
   const showOpenVisit =
     encounter?.status === 'in_progress' && can('encounters', 'read') && (own || canFully('encounters', 'read') || canFully('encounters', 'record_findings'));
+  // 022 US2: a completed visit's invoice — the chip and *Open invoice*, or *Create invoice* when it has none (`null`; absent = unknown).
+  const canReadInvoices = can('invoices', 'read');
+  const showOpenInvoice = status === 'completed' && !!encounter && canReadInvoices && !!card.invoice;
+  const showCreateInvoice = status === 'completed' && !!encounter && canReadInvoices && can('invoices', 'create') && card.invoice === null;
+  // 022 US3: *Record payment* on a completed card whose invoice is issued and still has a balance — two clicks with *Save*.
+  const showPay =
+    showOpenInvoice && can('payments', 'create') && !!card.invoice && ['issued', 'partially_paid', 'overdue'].includes(card.invoice.status) && Number(card.invoice.patient_balance) > 0;
   const showFollowUp = status === 'completed' && !!encounter?.follow_up_needed && can('appointments', 'create');
 
   const act = async (key: string, fn: () => Promise<void>) => {
@@ -111,6 +122,12 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
   const startVisit = () =>
     act('start', async () => {
       navigate(`/encounters/${await startVisitFromAppointment(appointment.id)}?from=today`);
+    });
+
+  const createInvoice = () =>
+    act('invoice', async () => {
+      if (!encounter) return;
+      navigate(invoicePath((await invoicesApi.forEncounter(encounter.id)).id));
     });
 
   const bookFollowUp = () =>
@@ -154,6 +171,11 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
         {showProvider && <span>{cardProviderName(card.provider, i18n.language)}</span>}
         {category && <VisitCategoryBadge category={category} />}
         {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
+        {showOpenInvoice && card.invoice && (
+          <Badge variant={INVOICE_STATUS_VARIANT[card.invoice.status as invoicesApi.InvoiceStatus] ?? 'neutral'}>
+            {t('today.invoice_chip', { status: t(`invoice.status.${card.invoice.status}`) })}
+          </Badge>
+        )}
       </div>
 
       {timer && (
@@ -196,6 +218,24 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
             {t('appointments.actions.no_show')}
           </Button>
         )}
+        {showOpenInvoice && card.invoice && (
+          <Button size="sm" onClick={() => navigate(invoicePath(card.invoice!.id))}>
+            <Receipt className="h-4 w-4" aria-hidden="true" />
+            {t('today.actions.open_invoice')}
+          </Button>
+        )}
+        {showPay && (
+          <Button size="sm" onClick={() => setPaying(true)}>
+            <Banknote className="h-4 w-4" aria-hidden="true" />
+            {t('payment.record')}
+          </Button>
+        )}
+        {showCreateInvoice && (
+          <Button size="sm" isLoading={busy === 'invoice'} onClick={() => void createInvoice()}>
+            <Receipt className="h-4 w-4" aria-hidden="true" />
+            {t('today.actions.create_invoice')}
+          </Button>
+        )}
         {showFollowUp && (
           <Button size="sm" variant="secondary" isLoading={busy === 'follow_up'} onClick={() => void bookFollowUp()}>
             <CalendarPlus className="h-4 w-4" aria-hidden="true" />
@@ -209,6 +249,17 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
           </Button>
         )}
       </div>
+
+      {showPay && card.invoice && (
+        <PaymentDialog
+          open={paying}
+          invoiceId={card.invoice.id}
+          onClose={() => {
+            setPaying(false);
+            onChanged();
+          }}
+        />
+      )}
 
       {intake.open && (
         <IntakeDialog

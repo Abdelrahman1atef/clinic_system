@@ -149,6 +149,7 @@
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
+    "dev_quick_login_success": "تم تسجيل الدخول عبر الدخول السريع الخاص بالتطوير",
     "patient_created": "تم تسجيل المريض بنجاح",
     "patient_updated": "تم تحديث بيانات المريض بنجاح",
     "patient_deleted": "تم حذف المريض بنجاح",
@@ -243,10 +244,26 @@
     "intake_saved": "تم حفظ القياسات الأولية",
     "insurance_company_added": "تمت إضافة شركة التأمين",
     "insurance_company_updated": "تم تحديث شركة التأمين",
+    "service_saved": "تم حفظ الخدمة",
+    "service_deactivated": "تم إيقاف الخدمة",
+    "service_category_saved": "تم حفظ التصنيف",
+    "billing_settings_saved": "تم حفظ إعدادات الفوترة",
+    "provider_fees_saved": "تم حفظ رسوم الطبيب",
     "coverage_saved": "تم حفظ التغطية",
     "user_avatar_updated": "تم حفظ الصورة",
     "patient_photo_updated": "تم حفظ الصورة",
-    "perio_assessment_updated": "تم تحديث التقييم اللثوي."
+    "perio_assessment_updated": "تم تحديث التقييم اللثوي.",
+    "invoice_created": "تم إنشاء الفاتورة",
+    "invoice_saved": "تم حفظ الفاتورة",
+    "invoice_refreshed": "تم تحديث الفاتورة",
+    "invoice_issued": "تم إصدار الفاتورة",
+    "invoice_cancelled": "تم إلغاء الفاتورة",
+    "invoice_item_saved": "تم حفظ البند",
+    "refund_recorded": "تم تسجيل الاسترداد",
+    "credit_note_created": "تم إنشاء إشعار دائن",
+    "insurer_payment_recorded": "تم تسجيل دفعة شركة التأمين",
+    "payment_recorded": "تم تسجيل الدفعة",
+    "invoice_item_deleted": "تم حذف البند"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -523,7 +540,8 @@
     "employee_number_taken": "الرقم الوظيفي هذا مستخدم بالفعل في المؤسسة",
     "room_other_branch": "يجب أن تكون الغرفة الافتراضية من غرف فرع المستخدم",
     "avatar_upload_only": "تُرفع الصورة كملف صورة ولا يمكن إدخالها كنص",
-    "avatar_missing": "لا توجد صورة لهذا المستخدم"
+    "avatar_missing": "لا توجد صورة لهذا المستخدم",
+    "not_provider": "يمكن تحديد الرسوم لمقدمي الخدمة فقط"
   },
   "insurance_company": {
     "name_taken": "توجد شركة تأمين بهذا الاسم",
@@ -532,5 +550,39 @@
   "patient": {
     "nationality_unknown": "اختر الجنسية من قائمة الدول",
     "photo_missing": "لا توجد صورة لهذا المريض"
+  },
+  "service": {
+    "code_taken": "توجد خدمة بهذا الرمز في المنشأة",
+    "category_name_taken": "توجد فئة بهذا الاسم",
+    "category_not_found": "فئة الخدمة غير موجودة",
+    "not_found": "الخدمة غير موجودة"
+  },
+  "billing": {
+    "card_expired": "بطاقة التأمين منتهية؛ تُحتسب الزيارة نقدًا",
+    "no_nationality": "لا توجد جنسية مسجلة للمريض، لذلك تُحتسب ضريبة القيمة المضافة",
+    "credit_note_suggested": "هذا الإجراء ضمن فاتورة صادرة؛ يلزم إشعار دائن",
+    "invoice_not_found": "الفاتورة غير موجودة",
+    "invoice_not_draft": "لا يمكن تعديل إلا الفاتورة المسودة",
+    "invoice_cancelled": "هذه الفاتورة ملغاة",
+    "invoice_has_payments": "لا يمكن إلغاء فاتورة عليها مدفوعات؛ استرد المدفوعات أولًا",
+    "payment_exceeds_balance": "الدفعة أكبر من رصيد المريض",
+    "payment_not_allowed": "لا تقبل هذه الفاتورة دفعة في حالتها الحالية",
+    "refund_exceeds": "الاسترداد أكبر من المبلغ المتبقي القابل للاسترداد",
+    "credit_exceeds": "الإشعار الدائن أكبر من المتبقي من الفاتورة",
+    "allocation_exceeds": "التوزيعات أكبر من الدفعة أو من مستحق شركة التأمين",
+    "payment_not_found": "الدفعة غير موجودة",
+    "invoice_item_not_found": "بند الفاتورة غير موجود",
+    "credit_not_allowed": "لا يمكن إصدار إشعار دائن لهذه الفاتورة في حالتها الحالية",
+    "credit_already_issued": "تم إصدار إشعار دائن لهذا الإجراء مسبقاً",
+    "payment_not_refundable": "يمكن استرداد الدفعات فقط"
+  },
+  "invoice": {
+    "encounter_not_completed": "الزيارة لم تكتمل بعد",
+    "invalid_transition": "لا يمكن تغيير حالة الفاتورة إلى هذه الحالة من حالتها الحالية",
+    "has_payments": "لا يمكن إلغاء فاتورة عليها مدفوعات أو مدفوعات من شركة التأمين أو إشعارات دائنة؛ استرد المدفوعات أولًا",
+    "discount_too_high": "الخصم أكبر من مبلغ البند",
+    "plan_not_billable": "يمكن إصدار فاتورة لخطة علاج مقبولة فقط",
+    "nothing_to_invoice": "لا يوجد ما يمكن إصدار فاتورة به",
+    "encounter_cancelled": "أُلغيت زيارة هذه الفاتورة"
   }
 }

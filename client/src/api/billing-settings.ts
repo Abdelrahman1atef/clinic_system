@@ -1,0 +1,50 @@
+import api from './client';
+
+export interface ProviderFees {
+  id: string;
+  first_name: string;
+  last_name: string;
+  first_name_ar: string | null;
+  last_name_ar: string | null;
+  /** `null` = the organisation default applies. */
+  new_consultation_fee: string | null;
+  follow_up_fee: string | null;
+}
+
+/** 022 (MVP v1.17 §12 rule 12): money and the VAT rate arrive as 2-decimal strings. */
+export interface BillingSettings {
+  vat_rate: string;
+  vat_exempt_citizens: boolean;
+  default_new_consultation_fee: string;
+  default_follow_up_fee: string;
+  payment_terms_days: number;
+  currency: string;
+  tax_id: string | null;
+  /** The caller's branch country (the citizen exemption compares with it). */
+  country: string | null;
+  /** Only for a caller with Services Write; absent otherwise. */
+  providers?: ProviderFees[];
+}
+
+export interface BillingSettingsInput {
+  vat_rate?: number | string;
+  vat_exempt_citizens?: boolean;
+  default_new_consultation_fee?: number | string;
+  default_follow_up_fee?: number | string;
+  payment_terms_days?: number;
+}
+
+export interface ProviderFeesInput {
+  new_consultation_fee?: number | string | null;
+  follow_up_fee?: number | string | null;
+}
+
+export const get = async (): Promise<BillingSettings> => (await api.get<BillingSettings>('/billing-settings')).data;
+
+/** Services Write (Owner, Admin). */
+export const update = async (input: BillingSettingsInput): Promise<Omit<BillingSettings, 'providers'>> =>
+  (await api.put<Omit<BillingSettings, 'providers'>>('/billing-settings', input)).data;
+
+/** A provider's own fees; `null` returns a fee to the default (422 for a user who is not a provider). */
+export const updateFees = async (userId: string, input: ProviderFeesInput): Promise<{ id: string; new_consultation_fee: string | null; follow_up_fee: string | null }> =>
+  (await api.put(`/users/${userId}/fees`, input)).data;

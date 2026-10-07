@@ -143,6 +143,8 @@ export interface EncounterDetail {
   procedures: Procedure[];
   /** e.g. `appointment.walk_in_overlap` (021: a walk-in visit's appointment overlaps the provider's bookings). */
   warnings?: string[];
+  /** 022: the draft invoice the completion made (only in the completion response, when billing created or found one). */
+  invoice_id?: string;
 }
 
 export interface ListResult {

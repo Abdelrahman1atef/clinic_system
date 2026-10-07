@@ -138,6 +138,21 @@ describe('audit middleware', () => {
     expect(resolveRoute('GET', '/api/v1/follow-ups')).toBeNull();
   });
 
+  // 022 review fixes 10-12: billing's financial reads, its self-audited writes and the removed invoice line.
+  it('plans the billing entries: financial reads, self-audited plan invoices and refresh, the removed line kept', () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    expect(resolveRoute('GET', `/api/v1/patients/${id}/balance`)).toMatchObject({ action: 'read', entityType: 'patient', id });
+    expect(resolveRoute('GET', `/api/v1/patients/${id}/outstanding`)).toMatchObject({ action: 'read', entityType: 'patient', id });
+    expect(resolveRoute('GET', `/api/v1/treatment-plans/${id}/invoices`)).toMatchObject({ action: 'read', entityType: 'treatment_plan', id });
+    expect(resolveRoute('GET', `/api/v1/invoices/${id}/credit-notes`)).toMatchObject({ action: 'read', entityType: 'invoice', id });
+    expect(resolveRoute('GET', `/api/v1/insurance-companies/${id}/receivables`)).toMatchObject({ action: 'read', entityType: 'insurance_company', id });
+    expect(resolveRoute('GET', `/api/v1/insurance-companies/${id}`)).toBeNull();
+    expect(resolveRoute('POST', `/api/v1/treatment-plans/${id}/invoices`)).toBeNull();
+    expect(resolveRoute('POST', `/api/v1/invoices/${id}/refresh`)).toBeNull();
+    expect(resolveRoute('POST', '/api/v1/invoices')).toMatchObject({ action: 'create', entityType: 'invoice' });
+    expect(resolveRoute('DELETE', `/api/v1/invoice-items/${id}`)).toMatchObject({ action: 'delete', entityType: 'invoice_item', id, needsBefore: true });
+  });
+
   it('records logout', async () => {
     await request(app).post('/api/v1/auth/logout').set(bearer(token)).send({});
     const entry = await waitForAudit({ action: 'logout', user_id: ctx.userId });

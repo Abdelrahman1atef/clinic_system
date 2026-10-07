@@ -149,3 +149,13 @@ export const saveCoverage = async (patientId: string, body: Record<string, unkno
   }
   return toCoverage(created, today);
 };
+
+/**
+ * 022 research R5 (MVP v1.17 §12 rule 15): the coverage in force on `day` (`YYYY-MM-DD`), with its status that day, or
+ * `null` (the file was cash). Billing snapshots it on the encounter day, never the current one.
+ */
+export const coverageOn = async (patientId: string, organization_id: string, day: string): Promise<Coverage | null> => {
+  await assertPatient(patientId, organization_id);
+  const row = await repo.findOn(patientId, parseDate(day));
+  return row ? toCoverage(row, day) : null;
+};

@@ -108,7 +108,10 @@ const CONTRACT: Route[] = [
   // 021 US2 (MVP v1.16 §7 rule 10)
   { method: 'get', path: '/api/v1/patients/:id/teeth/:toothNumber/history' },
   { method: 'get', path: '/api/v1/patients/:id/appointments' },
+  // 022 US5: the balance moved to billing (Invoices Read) and `outstanding` is new
   { method: 'get', path: '/api/v1/patients/:id/balance' },
+  { method: 'get', path: '/api/v1/patients/:id/outstanding' },
+  { method: 'get', path: '/api/v1/patients/:id/credit-notes' },
   // 021 US19 (MVP v1.16 §7 rule 13): the patient's current coverage and its history
   { method: 'get', path: '/api/v1/patients/:id/coverage' },
   { method: 'put', path: '/api/v1/patients/:id/coverage' },
@@ -149,6 +152,44 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/encounters/:id/procedures' },
   { method: 'put', path: '/api/v1/procedures/:id' },
   { method: 'get', path: '/api/v1/services' },
+  // 022 US1: price list writes, categories, billing settings, provider fees
+  { method: 'post', path: '/api/v1/services' },
+  { method: 'put', path: '/api/v1/services/:id' },
+  { method: 'delete', path: '/api/v1/services/:id' },
+  { method: 'get', path: '/api/v1/service-categories' },
+  { method: 'post', path: '/api/v1/service-categories' },
+  { method: 'put', path: '/api/v1/service-categories/:id' },
+  { method: 'get', path: '/api/v1/billing-settings' },
+  { method: 'put', path: '/api/v1/billing-settings' },
+  { method: 'put', path: '/api/v1/users/:id/fees' },
+  // 022 US2/US4 (MVP v1.17 §12): invoices — the visit's draft, manual drafts, line edits, issue and cancel. Draft edits, refresh
+  // and issue sit behind Invoices Create, cancel behind Invoices Update (owner decision 2026-10-07; grants replayed in rbac/matrix).
+  { method: 'post', path: '/api/v1/encounters/:encounterId/invoice' },
+  { method: 'get', path: '/api/v1/invoices' },
+  { method: 'post', path: '/api/v1/invoices' },
+  { method: 'get', path: '/api/v1/invoices/:id' },
+  { method: 'put', path: '/api/v1/invoices/:id' },
+  { method: 'post', path: '/api/v1/invoices/:id/items' },
+  { method: 'post', path: '/api/v1/invoices/:id/refresh' },
+  { method: 'post', path: '/api/v1/invoices/:id/issue' },
+  { method: 'post', path: '/api/v1/invoices/:id/cancel' },
+  { method: 'put', path: '/api/v1/invoice-items/:id' },
+  { method: 'delete', path: '/api/v1/invoice-items/:id' },
+  // 022 US3 (MVP v1.17 §12 rules 18-19): patient payments
+  { method: 'post', path: '/api/v1/invoices/:id/payments' },
+  { method: 'get', path: '/api/v1/payments' },
+  // 022 US6-US8: plan invoices, refunds, credit notes, insurer receivables and insurer payments
+  { method: 'post', path: '/api/v1/treatment-plans/:id/invoices' },
+  { method: 'get', path: '/api/v1/treatment-plans/:id/invoices' },
+  { method: 'post', path: '/api/v1/payments/:id/refund' },
+  { method: 'post', path: '/api/v1/invoices/:id/credit-notes' },
+  { method: 'get', path: '/api/v1/invoices/:id/credit-notes' },
+  { method: 'get', path: '/api/v1/insurance-companies/:id/receivables' },
+  { method: 'get', path: '/api/v1/insurer-payments' },
+  { method: 'post', path: '/api/v1/insurer-payments' },
+  // 022 US9-US10: the daily cash summary and a provider's income
+  { method: 'get', path: '/api/v1/billing/cash-summary' },
+  { method: 'get', path: '/api/v1/billing/provider-income' },
   { method: 'get', path: '/api/v1/clinical-catalog' },
   { method: 'post', path: '/api/v1/clinical-catalog' },
   { method: 'put', path: '/api/v1/clinical-catalog/:id' },

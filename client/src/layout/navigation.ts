@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  BookMarked, Building2, CalendarCheck, CalendarDays, ClipboardList, Download, History, LayoutDashboard, ListOrdered, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ClipboardList, Coins, Download, History, Landmark, LayoutDashboard, ListOrdered, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -34,6 +34,22 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    // 022 (billing): the invoices, payments, receivables, cash summary and provider income items are added by their pages.
+    labelKey: 'nav.billing',
+    items: [
+      // 022 US2: the invoice list — Invoices Read (a doctor sees their own visits' invoices).
+      { to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt, permissions: ['invoices:read'] },
+      // 022 US3: the payments — Payments Read (Owner, Admin, Receptionist, Accountant).
+      { to: '/billing/payments', labelKey: 'nav.payments', icon: Banknote, permissions: ['payments:read'] },
+      // 022 US8: what the insurance companies owe - Invoices Read.
+      { to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark, permissions: ['invoices:read'] },
+      // 022 US9: the day's cash - Payments Read.
+      { to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins, permissions: ['payments:read'] },
+      // 022 US10: provider income - Invoices Read (a doctor reads their own, the accounts desk anyone's).
+      { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['invoices:read'] },
+    ],
+  },
+  {
     labelKey: 'nav.administration',
     items: [
       { to: '/admin/users', labelKey: 'common.users_management', icon: UserCog, permissions: ['users:read'] },
@@ -42,6 +58,10 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/branch', labelKey: 'common.branch_settings', icon: Building2, permissions: ['branches:write'] },
       // 021 US19 (MVP v1.16 §20): the list is maintained by Owner, Admin and Accountant; everyone else only picks from it.
       { to: '/admin/insurance-companies', labelKey: 'nav.insurance_companies', icon: Umbrella, permissions: ['insurance_companies:write'] },
+      // 022 US1 (contracts/ui.md *Sidebar*): the price list and the billing settings — Services Write (Owner, Admin) edits
+      // them; the front desk (Invoices Create) reads the price list (spec US1 scenario 4). Doctors use the procedure dialog.
+      { to: '/admin/services', labelKey: 'nav.services', icon: BriefcaseMedical, permissions: ['services:write', 'invoices:create'] },
+      { to: '/admin/billing', labelKey: 'nav.billing_settings', icon: Receipt, permissions: ['services:write'] },
       { to: '/admin/audit-logs', labelKey: 'common.audit_log', icon: History, permissions: ['audit_logs:read'] },
       // 021 US14 (clinical_exchange): cohort export — Owner/Admin only.
       { to: '/admin/clinical-export', labelKey: 'nav.clinical_export', icon: Download, permissions: ['clinical_data:export_cohort'] },

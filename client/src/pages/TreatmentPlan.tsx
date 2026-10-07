@@ -3,8 +3,12 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowLeft, ArrowUp, ClipboardList, Plus, Trash2 } from 'lucide-react';
 import * as treatmentPlansApi from '../api/treatment-plans';
+import * as invoicesApi from '../api/invoices';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
+import { formatMoney } from '../utils/money';
+import { invoicePath } from '../components/billing/status';
+import { PlanInvoiceDialog } from '../components/billing/PlanInvoiceDialog';
 import { PLAN_STATUS_VARIANT, ITEM_STATUS_VARIANT, planActions } from '../components/treatment-plans/status';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { PhaseDialog } from '../components/treatment-plans/PhaseDialog';
@@ -18,7 +22,7 @@ import { useStripPatient } from '../components/patients/stripPatient';
 import { backLink, withFrom } from '../components/patients/backLink';
 import {
   Alert, Badge, Button, Card, DetailCard, DetailRow, EmptyState, Input, Modal, Skeleton, StatCard, StatsGrid, Table, TableActions,
-  TableBody, TableCell, TableHead, TableHeaderCell, TableRow, PageHeader,
+  TableBody, TableCell, TableHead, TableHeaderCell, TableRow, PageHeader, useToast,
 } from '../components/ui';
 
 /** Server returns scheduled/completed dates as full ISO datetimes; both the date-picker's
@@ -29,8 +33,13 @@ const toDateOnly = (iso: string) => iso.slice(0, 10);
 export default function TreatmentPlan() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can, isApprover } = usePermissions();
+  const toast = useToast();
+  // 022 US6: the plan's billed / paid / remaining (Invoices Read) and the *Invoice plan…* dialog (Invoices Create).
+  const [figures, setFigures] = useState<invoicesApi.PlanInvoices | null>(null);
+  const [planInvoiceOpen, setPlanInvoiceOpen] = useState(false);
+  const canSeeBilling = can('invoices', 'read');
 
   const [plan, setPlan] = useState<treatmentPlansApi.PlanDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -90,6 +99,18 @@ export default function TreatmentPlan() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!id || !canSeeBilling) return;
+    let cancelled = false;
+    invoicesApi
+      .ofPlan(id)
+      .then((f) => !cancelled && setFigures(f))
+      .catch(() => !cancelled && setFigures(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [id, canSeeBilling]);
 
   if (loading) {
     return (
@@ -226,6 +247,9 @@ export default function TreatmentPlan() {
             {actions.canCancel && (
               <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>{t('treatment_plan.actions.cancel')}</Button>
             )}
+            {can('invoices', 'create') && ['accepted', 'in_progress', 'completed'].includes(plan.status) && (
+              <Button variant="secondary" size="sm" onClick={() => setPlanInvoiceOpen(true)}>{t('planInvoice.action')}</Button>
+            )}
             {actions.canAmend && (
               <Button variant="secondary" size="sm" onClick={() => setAmendConfirmOpen(true)}>{t('treatment_plan.actions.amend')}</Button>
             )}
@@ -276,6 +300,30 @@ export default function TreatmentPlan() {
         <StatCard label={t('treatment_plan.totals.discount')} value={plan.total_discount} />
         <StatCard label={t('treatment_plan.totals.final')} value={plan.total_final} />
       </StatsGrid>
+
+      {figures && (
+        <StatsGrid className="mb-ds-5">
+          <StatCard label={t('planInvoice.billed')} value={formatMoney(figures.billed, figures.currency, i18n.language)} />
+          <StatCard label={t('planInvoice.paid')} value={formatMoney(figures.paid, figures.currency, i18n.language)} />
+          <StatCard label={t('planInvoice.remaining')} value={formatMoney(figures.remaining, figures.currency, i18n.language)} />
+        </StatsGrid>
+      )}
+      <PlanInvoiceDialog
+        open={planInvoiceOpen}
+        plan={plan}
+        invoicedIds={figures?.invoiced_item_ids}
+        onClose={() => setPlanInvoiceOpen(false)}
+        onCreated={(invoice) => {
+          setPlanInvoiceOpen(false);
+          // What the server left out (already invoiced, or a cancelled item asked for by name) is said before the draft opens.
+          const skipped = (['already_invoiced', 'cancelled'] as const)
+            .map((reason) => ({ reason, names: (invoice.skipped ?? []).filter((s) => s.reason === reason).map((s) => s.name) }))
+            .filter((g) => g.names.length > 0)
+            .map((g) => t(`planInvoice.skipped.${g.reason}`, { names: g.names.join(', ') }));
+          if (skipped.length > 0) toast.show({ variant: 'warning', message: skipped.join(' ') });
+          navigate(invoicePath(invoice.id));
+        }}
+      />
 
       <div className="grid gap-ds-6 md:grid-cols-3">
         <div className="space-y-ds-5 md:col-span-1">

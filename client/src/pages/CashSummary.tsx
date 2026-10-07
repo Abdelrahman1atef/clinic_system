@@ -1,0 +1,215 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Coins, Inbox, Printer } from 'lucide-react';
+import * as billingApi from '../api/billing';
+import * as branchesApi from '../api/branches';
+import { isApiError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { usePermissions } from '../hooks/usePermissions';
+import { localToday } from '../utils/date';
+import { formatMoney } from '../utils/money';
+import { loadOrganizationHeader, printPdf } from '../components/billing/reportHeaders';
+import { invoicePath, personName } from '../components/billing/status';
+import {
+  Alert, Button, Card, FilterBar, FilterBarItem, Input, PageHeader, Select, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
+} from '../components/ui';
+
+/**
+ * 022 US9 (contracts/ui.md *CashSummary*; MVP v1.17 §12 rule 23): the day's cash - received, refunded and net - by method and
+ * by receiver, with the refunds listed apart. Payments Read. *Print* builds the PDF directly (no patient, so no report event).
+ */
+export default function CashSummary() {
+  const { t, i18n } = useTranslation();
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  const [date, setDate] = useState(localToday());
+  const [branchId, setBranchId] = useState(user?.branch_id ?? '');
+  const [branches, setBranches] = useState<branchesApi.Branch[]>([]);
+  const [data, setData] = useState<billingApi.CashSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
+
+  useEffect(() => {
+    if (can('branches', 'read')) branchesApi.list().then(setBranches).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setData(await billingApi.cashSummary({ date: date || undefined, branch_id: branchId || undefined }));
+      setError(null);
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setLoading(false);
+    }
+  }, [date, branchId, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const currency = data?.currency ?? user?.organization?.currency ?? 'SAR';
+  const money = (v: string) => formatMoney(v, currency, i18n.language);
+  const rtl = i18n.language === 'ar';
+
+  const print = async () => {
+    if (!data) return;
+    setPrinting(true);
+    try {
+      await printPdf(async () => {
+        const [{ buildCashSummaryReportBlob }, organization] = await Promise.all([
+          import('../reports/CashSummaryReport'),
+          loadOrganizationHeader(user?.organization, t('reports.tax_number')),
+        ]);
+        return buildCashSummaryReportBlob({ summary: data, organization, rtl, language: i18n.language, t });
+      });
+    } catch {
+      setError(t('reports.menu.error'));
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  const rows = data ? [...data.payments, ...data.refunds] : [];
+
+  return (
+    <div>
+      <PageHeader
+        title={t('cashSummary.title')}
+        icon={<Coins />}
+        subtitle={t('cashSummary.subtitle')}
+        actions={
+          <Button size="sm" variant="secondary" disabled={!data || printing} onClick={() => void print()}>
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            {t('cashSummary.print')}
+          </Button>
+        }
+      />
+      {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
+
+      <FilterBar>
+        <FilterBarItem>
+          <Input name="cash-date" type="date" dir="ltr" aria-label={t('cashSummary.date')} value={date} onChange={(e) => setDate(e.target.value)} />
+        </FilterBarItem>
+        {branches.length > 1 && (
+          <FilterBarItem>
+            <Select
+              name="cash-branch"
+              aria-label={t('cashSummary.branch')}
+              value={branchId}
+              onChange={(e) => setBranchId(e.target.value)}
+              options={branches.map((b) => ({ value: b.id, label: b.name }))}
+            />
+          </FilterBarItem>
+        )}
+      </FilterBar>
+
+      {loading && !data ? (
+        <Skeleton />
+      ) : (
+        data && (
+          <>
+            <StatsGrid>
+              <StatCard label={t('cashSummary.received')} value={money(data.total_received)} />
+              <StatCard label={t('cashSummary.refunded')} value={money(data.total_refunded)} />
+              <StatCard label={t('cashSummary.net')} value={money(data.net)} />
+            </StatsGrid>
+
+            <div className="mb-ds-4 grid gap-ds-4 md:grid-cols-2">
+              <Card title={t('cashSummary.by_method')}>
+                <FiguresTable
+                  empty={t('cashSummary.empty')}
+                  head={t('cashSummary.method')}
+                  rows={data.by_method.map((m) => ({ key: m.method, label: t(`payment.method.${m.method}`), ...m }))}
+                  money={money}
+                  t={t}
+                />
+              </Card>
+              <Card title={t('cashSummary.by_receiver')}>
+                <FiguresTable
+                  empty={t('cashSummary.empty')}
+                  head={t('cashSummary.receiver')}
+                  rows={data.by_receiver.map((r) => ({ key: r.receiver.id, label: personName(r.receiver, i18n.language), ...r }))}
+                  money={money}
+                  t={t}
+                />
+              </Card>
+            </div>
+
+            <TableCard>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>{t('cashSummary.number')}</TableHeaderCell>
+                    <TableHeaderCell>{t('cashSummary.invoice')}</TableHeaderCell>
+                    <TableHeaderCell>{t('invoice.patient')}</TableHeaderCell>
+                    <TableHeaderCell>{t('cashSummary.method')}</TableHeaderCell>
+                    <TableHeaderCell>{t('cashSummary.receiver')}</TableHeaderCell>
+                    <TableHeaderCell>{t('cashSummary.amount')}</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {rows.length === 0 ? (
+                    <TableEmpty message={t('cashSummary.empty')} colSpan={6} icon={<Inbox />} />
+                  ) : (
+                    rows.map((r) => (
+                      <TableRow key={r.id}>
+                        <TableCell><span dir="ltr">{r.payment_number}</span></TableCell>
+                        <TableCell>
+                          <Link className="text-primary underline-offset-2 hover:underline" to={invoicePath(r.invoice.id)}><span dir="ltr">{r.invoice.invoice_number ?? '—'}</span></Link>
+                        </TableCell>
+                        <TableCell>{personName(r.patient, i18n.language)}</TableCell>
+                        <TableCell>{t(`payment.method.${r.payment_method}`)}</TableCell>
+                        <TableCell>{personName(r.receiver, i18n.language)}</TableCell>
+                        <TableCell>{r.kind === 'refund' ? `-${money(r.amount)}` : money(r.amount)}</TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableCard>
+          </>
+        )
+      )}
+    </div>
+  );
+}
+
+interface FiguresRow {
+  key: string;
+  label: string;
+  received: string;
+  refunded: string;
+  net: string;
+}
+
+const FiguresTable = ({ rows, head, empty, money, t }: { rows: FiguresRow[]; head: string; empty: string; money: (v: string) => string; t: (key: string) => string }) => (
+  <Table>
+    <TableHead>
+      <TableRow>
+        <TableHeaderCell>{head}</TableHeaderCell>
+        <TableHeaderCell>{t('cashSummary.received')}</TableHeaderCell>
+        <TableHeaderCell>{t('cashSummary.refunded')}</TableHeaderCell>
+        <TableHeaderCell>{t('cashSummary.net')}</TableHeaderCell>
+      </TableRow>
+    </TableHead>
+    <TableBody>
+      {rows.length === 0 ? (
+        <TableEmpty message={empty} colSpan={4} icon={<Inbox />} />
+      ) : (
+        rows.map((r) => (
+          <TableRow key={r.key}>
+            <TableCell>{r.label}</TableCell>
+            <TableCell>{money(r.received)}</TableCell>
+            <TableCell>{money(r.refunded)}</TableCell>
+            <TableCell>{money(r.net)}</TableCell>
+          </TableRow>
+        ))
+      )}
+    </TableBody>
+  </Table>
+);

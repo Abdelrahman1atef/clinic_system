@@ -99,7 +99,7 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
       ...d,
       service_id: id,
       name: service ? service.name : d.name,
-      estimated_price: service ? service.price : d.estimated_price,
+      estimated_price: service ? service.default_price : d.estimated_price,
       dental_kind: service ? (service.dental_kind ?? '') : d.dental_kind,
     }));
   };
@@ -195,7 +195,7 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
           value={draft.service_id}
           disabled={contentLocked}
           onChange={(e) => pickService(e.target.value)}
-          options={[{ value: '', label: t('treatment_plan.dialog.custom') }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.price})` }))]}
+          options={[{ value: '', label: t('treatment_plan.dialog.custom') }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.default_price})` }))]}
         />
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="name" required disabled={contentLocked} label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
