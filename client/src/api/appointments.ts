@@ -228,6 +228,8 @@ export interface TodayCard {
   visit_category?: VisitCategory | null;
   /** 021 US20: completed follow-ups with the provider since the anchoring consultation (0 for a new consultation). */
   follow_ups_since_consultation?: number;
+  /** 022: the visit's live invoice (`null` = none yet or no Invoices Read; absent on answers from before 022). */
+  invoice?: { id: string; status: string; patient_balance: string } | null;
 }
 
 export interface TodayData {

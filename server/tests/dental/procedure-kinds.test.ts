@@ -30,8 +30,8 @@ describe('dental: procedure kinds', () => {
     const seeded = await seedBranchCalendar(ctx);
     patientId = seeded.patient.id;
     provider = await seedProvider(app, ctx, { schedule: false });
-    fillingServiceId = (await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Composite filling', duration: 45, price: 350, dental_kind: 'filling' } })).id;
-    plainServiceId = (await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Consultation', duration: 20, price: 100 } })).id;
+    fillingServiceId = (await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Composite filling', duration: 45, default_price: 350, dental_kind: 'filling' } })).id;
+    plainServiceId = (await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Consultation', duration: 20, default_price: 100 } })).id;
     encounterId = (await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ patient_id: patientId })).body.data.id;
     chartId = (await request(app).get(`/api/v1/patients/${patientId}/dental-chart`).set(bearer(token))).body.data.id;
   });

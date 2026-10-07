@@ -80,7 +80,7 @@ export const finding = (over: Partial<encountersApi.Diagnosis> = {}): encounters
   catalog_item_id: null, catalog_item: null, tooth_numbers: [], severity: null, description: null, notes: null, created_at: '', ...over,
 });
 
-const service: servicesApi.Service = { id: 's1', name: 'Composite filling', duration: 45, price: '350.00', status: 'active', dental_kind: 'filling' };
+const service: servicesApi.Service = { id: 's1', name: 'Composite filling', duration: 45, default_price: '350.00', status: 'active', dental_kind: 'filling' };
 
 /** 018: the visit repeats its content in *Summary* — look inside one step's section (call after the page has loaded). */
 const step = (id: string) => within(document.getElementById(`step-${id}`) as HTMLElement);
@@ -222,9 +222,9 @@ describe('<Encounter>', () => {
     vi.mocked(servicesApi.list).mockResolvedValue({
       items: [
         service,
-        { id: 's2', name: 'Porcelain crown', duration: 90, price: '1500.00', status: 'active', dental_kind: 'crown' },
-        { id: 's3', name: 'Consultation', duration: 20, price: '100.00', status: 'active', dental_kind: null },
-        { id: 's4', name: 'Tooth extraction (simple)', duration: 30, price: '250.00', status: 'active', dental_kind: 'extraction' },
+        { id: 's2', name: 'Porcelain crown', duration: 90, default_price: '1500.00', status: 'active', dental_kind: 'crown' },
+        { id: 's3', name: 'Consultation', duration: 20, default_price: '100.00', status: 'active', dental_kind: null },
+        { id: 's4', name: 'Tooth extraction (simple)', duration: 30, default_price: '250.00', status: 'active', dental_kind: 'extraction' },
       ],
     });
     vi.mocked(encountersApi.addProcedure).mockResolvedValue({

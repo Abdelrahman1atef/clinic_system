@@ -1,0 +1,116 @@
+import { AppError, conflict, notFound } from '../../shared/errors';
+import { fromCents, toCents } from '../../shared/billing-math';
+import { nextSequenceTx, padSequence } from '../../shared/sequence';
+import * as repo from './invoice.repository';
+import * as invoiceService from './invoice.service';
+import { CREDITABLE_STATUSES, CREDIT_PREFIX } from './invoice.constants';
+
+/**
+ * 022 US7 (MVP v1.17 §12 rules 19-21, §21 Billing 5): credit notes. A note lowers what the patient and / or the insurer owe
+ * on an issued invoice — either for one billed procedure (the line's amounts) or by explicit amounts per share, each capped at
+ * what remains of that share. The invoice is locked, and its balances and status re-settled in the same transaction.
+ */
+
+const fieldError = (field: string, key: string) => new AppError(422, key, [{ field, key }]);
+
+export interface CreditNoteInput {
+  reason: string;
+  procedure_id?: string | null;
+  patient_amount?: number | string | null;
+  insurer_amount?: number | string | null;
+}
+
+/** round-half-up of a x b / d in integer cents (non-negative); 0 when there is nothing to divide by. */
+const scale = (a: number, b: number, d: number): number => (d > 0 ? Math.floor((2 * a * b + d) / (2 * d)) : 0);
+
+const cents = (d: { toString(): string }) => toCents(d.toString());
+
+/**
+ * What an issued invoice charged per share, from its frozen totals and lines (review fixes 3, 6): the patient's tax after the
+ * invoice discount, the discounted patient share, the sum of the lines' patient shares, and the insurer's tax.
+ */
+const chargedOf = (invoice: repo.InvoiceRow, items: repo.InvoiceItemRow[]) => {
+  const insurerTax = items.reduce((sum, i) => sum + cents(i.insurer_tax), 0);
+  const patientTax = cents(invoice.tax_amount) - insurerTax;
+  return {
+    insurerTax,
+    patientTax,
+    /** The patient shares of the lines, before the invoice discount. */
+    patientShares: items.reduce((sum, i) => sum + cents(i.patient_share), 0),
+    /** The same after the invoice discount (`patient_total` less its tax). */
+    discountedShare: cents(invoice.patient_total) - patientTax,
+  };
+};
+
+/** `POST /invoices/:id/credit-notes`. */
+export const createCreditNote = async (invoiceId: string, input: CreditNoteInput, actor: invoiceService.Actor) => {
+  const today = await invoiceService.organizationToday(actor.organization_id);
+  const result = await repo.transaction(async (tx) => {
+    const locked = await repo.lock(tx, invoiceId, actor.organization_id);
+    if (!locked) throw notFound('billing.invoice_not_found');
+    if (!CREDITABLE_STATUSES.includes(locked.status)) throw conflict('billing.credit_not_allowed');
+    const invoice = await repo.findPlain(tx, invoiceId);
+    const remainingPatient = cents(invoice.patient_total) - cents(invoice.credit_patient);
+    const remainingInsurer = cents(invoice.insurer_total) - cents(invoice.credit_insurer);
+    const charged = chargedOf(invoice, await repo.findItems(tx, invoiceId));
+
+    let patient = 0;
+    let insurer = 0;
+    let patientTax = 0;
+    let insurerTax = 0;
+    let procedureId: string | null = null;
+    if (input.procedure_id) {
+      const item = await repo.findItemByProcedure(tx, invoiceId, input.procedure_id);
+      if (!item) throw fieldError('procedure_id', 'validation.invalid_value');
+      if ((await repo.findCreditNotes(invoiceId, tx)).some((c) => c.procedure_id === input.procedure_id)) throw conflict('billing.credit_already_issued');
+      procedureId = input.procedure_id;
+      // What the line added to patient_total: its share and tax scaled by the invoice discount, as the totals were (rule 15).
+      patientTax = scale(cents(item.patient_tax), charged.discountedShare, charged.patientShares);
+      const patientShare = scale(cents(item.patient_share), charged.discountedShare, charged.patientShares);
+      insurerTax = cents(item.insurer_tax);
+      // Never more than what remains of the share (earlier credit notes may have lowered it).
+      patient = Math.min(patientShare + patientTax, remainingPatient);
+      insurer = Math.min(cents(item.insurer_share) + insurerTax, remainingInsurer);
+    } else {
+      patient = input.patient_amount ? toCents(input.patient_amount) : 0;
+      insurer = input.insurer_amount ? toCents(input.insurer_amount) : 0;
+      if (patient <= 0 && insurer <= 0) throw fieldError('patient_amount', 'validation.required');
+      // The tax inside an amount is the share's own ratio of tax to total — 0 when the invoice charged none (exempt lines, citizens).
+      patientTax = scale(patient, charged.patientTax, cents(invoice.patient_total));
+      insurerTax = scale(insurer, charged.insurerTax, cents(invoice.insurer_total));
+    }
+    if (patient > remainingPatient) throw fieldError('patient_amount', 'billing.credit_exceeds');
+    if (insurer > remainingInsurer) throw fieldError('insurer_amount', 'billing.credit_exceeds');
+
+    const year = today.slice(0, 4);
+    const sequence = await nextSequenceTx(tx, actor.organization_id, `credit_note:${year}`);
+    const created = await repo.createCreditNote(tx, {
+      organization_id: actor.organization_id,
+      invoice_id: invoiceId,
+      credit_number: `${CREDIT_PREFIX}-${year}-${padSequence(sequence)}`,
+      reason: input.reason,
+      procedure_id: procedureId,
+      patient_amount: fromCents(patient),
+      insurer_amount: fromCents(insurer),
+      patient_tax: fromCents(Math.min(patientTax, patient)),
+      insurer_tax: fromCents(Math.min(insurerTax, insurer)),
+      created_by: actor.id,
+    });
+    await repo.updateInvoice(tx, invoiceId, {
+      credit_patient: fromCents(toCents(invoice.credit_patient.toString()) + patient),
+      credit_insurer: fromCents(toCents(invoice.credit_insurer.toString()) + insurer),
+    });
+    await invoiceService.settle(tx, invoiceId);
+    return { created, after: await repo.findPlain(tx, invoiceId) };
+  });
+  return {
+    ...invoiceService.presentCreditNote(result.created),
+    invoice: { id: invoiceId, status: result.after.status, patient_balance: invoiceService.moneyString(result.after.patient_balance), insurer_balance: invoiceService.moneyString(result.after.insurer_balance) },
+  };
+};
+
+/** `GET /invoices/:id/credit-notes` — a doctor's summary scope sees none (and only their own visits' invoices exist for them). */
+export const listCreditNotes = async (invoiceId: string, actor: invoiceService.Actor, scope: invoiceService.Scope) => {
+  const invoice = await invoiceService.getInvoice(invoiceId, actor, scope);
+  return { items: invoice.credit_notes, total: invoice.credit_notes.length };
+};

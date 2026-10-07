@@ -1,0 +1,64 @@
+import { Router } from 'express';
+import './invoice.hooks';
+import {
+  addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem,
+} from './invoice.controller';
+import {
+  validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
+} from './invoice.validator';
+import { authenticate } from '../../middleware/auth.middleware';
+import { requirePermission } from '../../middleware/role.middleware';
+import { validateRequestWith } from '../../middleware/validate.middleware';
+
+/** The contract names 422 for field errors. */
+const validate422 = validateRequestWith(422);
+
+/**
+ * Mounted at /api/v1/invoices (022, MVP v1.17 §12 rules 12-24, §20 *Invoices*). Preparing a draft — its lines, header, refresh —
+ * and issuing it need Invoices Create (owner decision 2026-10-07: the front desk issues the draft it reviewed, SC-001); cancel and
+ * credit notes, which undo billed money, keep Invoices Update.
+ */
+const router = Router();
+router.use(authenticate);
+router.get('/', requirePermission('invoices', 'read'), validateListInvoices, validate422, listInvoices);
+router.post('/', requirePermission('invoices', 'create'), validateCreateInvoice, validate422, createInvoice);
+router.get('/:id', requirePermission('invoices', 'read'), validateInvoiceId, validate422, getInvoice);
+router.put('/:id', requirePermission('invoices', 'create'), validateUpdateInvoice, validate422, updateInvoice);
+router.post('/:id/items', requirePermission('invoices', 'create'), validateAddItem, validate422, addItem);
+router.post('/:id/refresh', requirePermission('invoices', 'create'), validateInvoiceId, validate422, refreshInvoice);
+router.post('/:id/issue', requirePermission('invoices', 'create'), validateInvoiceId, validate422, issueInvoice);
+router.post('/:id/cancel', requirePermission('invoices', 'update'), validateCancelInvoice, validate422, cancelInvoice);
+router.get('/:id/credit-notes', requirePermission('invoices', 'read'), validateInvoiceId, validate422, listCreditNotes);
+router.post('/:id/credit-notes', requirePermission('invoices', 'update'), validateCreateCreditNote, validate422, createCreditNote);
+
+/** Mounted at /api/v1/invoice-items: a draft's lines (Invoices Create, as above). */
+export const invoiceItemRoutes = Router();
+invoiceItemRoutes.use(authenticate);
+invoiceItemRoutes.put('/:id', requirePermission('invoices', 'create'), validateUpdateItem, validate422, updateItem);
+invoiceItemRoutes.delete('/:id', requirePermission('invoices', 'create'), validateInvoiceId, validate422, deleteItem);
+
+/** Mounted at /api/v1/encounters/:encounterId/invoice, before the encounter router (as the intake routes are). */
+export const encounterInvoiceRoutes = Router({ mergeParams: true });
+encounterInvoiceRoutes.use(authenticate);
+encounterInvoiceRoutes.post('/', requirePermission('invoices', 'create'), validateEncounterInvoice, validate422, invoiceForEncounter);
+
+/**
+ * Mounted at /api/v1/patients/:id, before the patient router (as the intake routes are): what the patient owes. Invoices Read
+ * (a doctor's is `summary`) — it replaces 021's placeholder, which sat behind Patients Read (MVP v1.17 §12 rule 24).
+ */
+export const patientBillingRoutes = Router({ mergeParams: true });
+patientBillingRoutes.get('/balance', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientBalance);
+patientBillingRoutes.get('/outstanding', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientOutstanding);
+// 022 review (contracts/ui.md *Hub tab billing*): the credit notes of the patient's invoices.
+patientBillingRoutes.get('/credit-notes', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientCreditNotes);
+
+/**
+ * Mounted at /api/v1/treatment-plans/:id/invoices, before the treatment-plan router (as the intake routes are): invoicing a plan
+ * (Invoices Create) and the plan page's billed / paid / remaining (Invoices Read; a doctor's is `summary`).
+ */
+export const planInvoiceRoutes = Router({ mergeParams: true });
+planInvoiceRoutes.use(authenticate);
+planInvoiceRoutes.get('/', requirePermission('invoices', 'read'), validatePlanInvoices, validate422, getPlanInvoices);
+planInvoiceRoutes.post('/', requirePermission('invoices', 'create'), validatePlanInvoice, validate422, createPlanInvoice);
+
+export default router;

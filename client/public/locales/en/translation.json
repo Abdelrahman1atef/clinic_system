@@ -350,7 +350,8 @@
     "pick_provider": "Choose a provider",
     "warnings": {
       "walk_in_overlap": "The walk-in visit overlaps another appointment of yours — it was added to the calendar anyway"
-    }
+    },
+    "owes_warning": "This patient owes {{amount}}."
   },
   "users": {
     "title": "Users Management",
@@ -474,7 +475,15 @@
     "clinical_catalog": "Clinical catalogue",
     "follow_ups": "Follow-ups",
     "insurance_companies": "Insurance companies",
-    "clinical_export": "Clinical data export"
+    "clinical_export": "Clinical data export",
+    "billing": "Billing",
+    "invoices": "Invoices",
+    "payments": "Payments",
+    "receivables": "Receivables",
+    "cash_summary": "Cash summary",
+    "provider_income": "Provider income",
+    "services": "Services",
+    "billing_settings": "Billing settings"
   },
   "gallery": {
     "title": "Component gallery",
@@ -807,7 +816,9 @@
       "complete": "Complete visit",
       "cancel": "Cancel visit",
       "reopen": "Reopen visit",
-      "reassign": "Reassign provider"
+      "reassign": "Reassign provider",
+      "open_invoice": "Open invoice",
+      "create_invoice": "Create invoice"
     },
     "cancel_reason": "Cancellation reason",
     "cancel_confirm": "Cancel this visit?",
@@ -2346,7 +2357,8 @@
       "perio": "Periodontal",
       "plans": "Plans",
       "documents": "Documents",
-      "timeline": "Timeline"
+      "timeline": "Timeline",
+      "billing": "Billing"
     },
     "header": {
       "born": "born {{date}}",
@@ -2402,7 +2414,9 @@
         "improved": "Improved",
         "stable": "No change",
         "worse": "Worse"
-      }
+      },
+      "billing": "Billing",
+      "open_billing": "Open billing"
     },
     "visits": {
       "all_statuses": "All statuses",
@@ -2470,8 +2484,11 @@
     },
     "actions": {
       "book_follow_up": "Book follow-up",
-      "open_patient": "Open patient"
-    }
+      "open_patient": "Open patient",
+      "open_invoice": "Open invoice",
+      "create_invoice": "Create invoice"
+    },
+    "invoice_chip": "Invoice: {{status}}"
   },
   "toothHistory": {
     "open": "History",
@@ -2553,7 +2570,8 @@
       "book_follow_up": "Book follow-up",
       "back_to_today": "Back to Today",
       "print": "Print visit summary",
-      "dismiss": "Dismiss next steps"
+      "dismiss": "Dismiss next steps",
+      "open_invoice": "Open invoice"
     },
     "back": {
       "patient": "Back to patient",
@@ -2632,6 +2650,27 @@
       "target_furcation": "No furcation involvement",
       "met": "Met",
       "not_met": "Not met"
+    },
+    "tax_number": "Tax number",
+    "invoice": {
+      "title": "Invoice",
+      "tax": "VAT",
+      "paid": "Paid"
+    },
+    "receipt": {
+      "title": "Payment receipt",
+      "number": "Receipt number",
+      "invoice": "Invoice",
+      "amount": "Amount received",
+      "balance_after": "Balance on the invoice"
+    },
+    "statement": {
+      "title": "Account statement"
+    },
+    "credit_note": {
+      "title": "Credit note",
+      "number": "Credit note number",
+      "total": "Total credited"
     }
   },
   "exchange": {
@@ -2736,7 +2775,8 @@
       "pending": "The new photo is saved with the form",
       "saved": "Photo saved",
       "failed": "The patient was saved, but the photo was not: {{reason}}"
-    }
+    },
+    "debt": "Outstanding balance"
   },
   "coverage": {
     "title": "File type and insurance",
@@ -2929,6 +2969,342 @@
       "date": "Follow-up date",
       "note": "Note",
       "booking": "Booking"
+    }
+  },
+  "billing": {
+    "title": "Billing",
+    "balance": "Balance",
+    "outstanding": "Outstanding",
+    "billed": "Billed",
+    "paid": "Paid",
+    "credits": "Credits",
+    "insurer_pending": "Insurer pending",
+    "tab": "Billing",
+    "warnings": {
+      "card_expired": "The insurance card is expired; the visit is billed as cash.",
+      "no_nationality": "The patient has no nationality recorded, so VAT is charged.",
+      "credit_note_suggested": "This procedure is on an issued invoice; a credit note is needed."
+    },
+    "chip": "Owes {{amount}}",
+    "insurer_pending_info": "Insurer share still pending",
+    "insurer_pending_detail": "The insurers still owe {{amount}} on this patient's invoices.",
+    "create_invoice": "Create invoice",
+    "statement": "Statement",
+    "credits_hint": "Credit notes {{amount}}",
+    "no_invoices": "No invoices yet",
+    "open_invoices": "Open invoices"
+  },
+  "invoice": {
+    "title": "Invoices",
+    "draft": "Draft",
+    "status": {
+      "draft": "Draft",
+      "issued": "Issued",
+      "partially_paid": "Partially paid",
+      "paid": "Paid",
+      "overdue": "Overdue",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded"
+    },
+    "line_kind": {
+      "consultation": "Consultation",
+      "procedure": "Procedure",
+      "medication": "Medication",
+      "other": "Other"
+    },
+    "status_label": "Status",
+    "all_statuses": "All statuses",
+    "from": "From date",
+    "to": "To date",
+    "provider": "Doctor",
+    "all_providers": "All doctors",
+    "insurer": "Insurance company",
+    "all_insurers": "All insurers",
+    "overdue_only": "Overdue only",
+    "patient": "Patient",
+    "number": "Number",
+    "date": "Date",
+    "due_date": "Due date",
+    "total": "Total",
+    "patient_balance": "Patient balance",
+    "insurer_balance": "Insurer balance",
+    "empty": "No invoices match",
+    "open": "Open",
+    "open_named": "Open invoice {{number}}",
+    "heading": "Invoice {{number}}",
+    "back": "Back to invoices",
+    "actions": {
+      "issue": "Issue",
+      "refresh": "Refresh",
+      "edit_details": "Edit details",
+      "cancel": "Cancel invoice",
+      "print": "Print invoice"
+    },
+    "issued": "Invoice issued",
+    "refreshed": "Invoice refreshed from the visit and the current coverage",
+    "saved": "Invoice saved",
+    "cancelled": "Invoice cancelled",
+    "cancelled_note": "This invoice was cancelled. Reason: {{reason}}",
+    "coverage": {
+      "cash": "Cash file: the patient pays the full amount.",
+      "discount": "Discount file: {{pct}} % off the patient's share.",
+      "insurance": "Insurance: {{company}}. The patient pays {{pct}} %, the insurer the rest.",
+      "expired": "The insurance card was expired on the visit day: billed as cash.",
+      "citizen_exempt": "Citizen: no VAT is charged."
+    },
+    "details": "Invoice",
+    "totals": "Totals",
+    "subtotal": "Subtotal",
+    "invoice_discount": "Invoice discount",
+    "tax": "VAT ({{rate}} %)",
+    "patient_total": "Patient total",
+    "insurer_total": "Insurer total",
+    "visit": "Visit",
+    "notes": "Notes",
+    "lines": "Lines",
+    "add_line": "Add line",
+    "edit_line": "Edit line",
+    "no_lines": "No lines yet",
+    "consultation_line": {
+      "new_consultation": "New consultation",
+      "follow_up": "Follow-up consultation"
+    },
+    "plan": "Treatment plan",
+    "open_plan": "Open the plan",
+    "from_plan": "From a treatment plan",
+    "kind": "Kind",
+    "description": "Description",
+    "tooth": "Tooth",
+    "quantity": "Qty",
+    "unit_price": "Unit price",
+    "discount": "Discount",
+    "net": "Net",
+    "patient_share": "Patient share",
+    "insurer_share": "Insurer share",
+    "vat": "VAT",
+    "exempt": "Exempt",
+    "remove_line": "Remove line {{name}}",
+    "line_saved": "Line saved",
+    "line_removed": "Line removed",
+    "from_price_list": "From the price list",
+    "custom_line": "Custom line",
+    "vat_exempt_line": "VAT-exempt line",
+    "payments": "Payments",
+    "credit_notes": "Credit notes",
+    "method": "Method",
+    "amount": "Amount",
+    "reason": "Reason",
+    "discount_none": "None",
+    "discount_fixed": "Amount",
+    "discount_percentage": "Percent",
+    "discount_amount": "Discount",
+    "cancel_title": "Cancel invoice",
+    "cancel_reason": "Reason for cancelling",
+    "cancel_confirm": "Cancel invoice",
+    "subtitle": "{{count}} invoices match"
+  },
+  "payment": {
+    "title": "Payments",
+    "method": {
+      "cash": "Cash",
+      "card": "Card",
+      "bank_transfer": "Bank transfer",
+      "insurance": "Insurance",
+      "other": "Other"
+    },
+    "record_title": "Record payment",
+    "record": "Record payment",
+    "record_named": "Record payment on invoice {{number}}",
+    "save": "Save payment",
+    "reference": "Reference number",
+    "for_invoice": "Invoice {{number}} · {{patient}}",
+    "balance_due": "Balance due {{balance}}",
+    "recorded": "Payment {{number}} recorded: {{amount}}",
+    "balance_now": "Balance left on the invoice: {{balance}}",
+    "print_receipt": "Receipt",
+    "receipt": "Receipt",
+    "subtitle": "{{count}} payments match",
+    "all_methods": "All methods",
+    "invoice": "Invoice",
+    "received_by": "Received by",
+    "empty": "No payments",
+    "open_invoice": "Open invoice",
+    "open_invoice_named": "Open invoice {{number}}"
+  },
+  "creditNote": {
+    "title": "Credit notes",
+    "action": "Credit note",
+    "create_title": "Create credit note",
+    "save": "Save credit note",
+    "create_prompt": "Create credit note",
+    "ask_accounts": "This invoice is already issued; ask the accounts desk to create a credit note.",
+    "default_reason": "Procedure cancelled",
+    "created": "Credit note {{number}} created",
+    "print": "Credit note",
+    "procedure": "Procedure",
+    "mode": {
+      "label": "Credit",
+      "procedure": "A procedure",
+      "amount": "An amount"
+    },
+    "line_amount": "The procedure line is credited at {{amount}}.",
+    "patient_amount": "Patient share",
+    "insurer_amount": "Insurer share"
+  },
+  "receivables": {
+    "title": "Insurer receivables",
+    "subtitle": "What each insurance company still owes",
+    "company": "Insurance company",
+    "record": "Record insurer payment",
+    "record_title": "Insurer payment - {{company}}",
+    "save": "Save insurer payment",
+    "remaining": "Remaining",
+    "allocate": "Allocate",
+    "allocate_named": "Amount for invoice {{number}}",
+    "over_allocated": "The allocations are {{amount}} more than the payment",
+    "on_account": "Not allocated (on account): {{amount}}",
+    "ageing": {
+      "d0_30": "0-30 days",
+      "d31_60": "31-60 days",
+      "d61_90": "61-90 days",
+      "d90_plus": "Over 90 days"
+    },
+    "total": "Total owed: {{amount}}",
+    "age": "Age",
+    "days": "{{count}} days",
+    "empty": "This company owes nothing",
+    "recorded": "Insurer payment {{number}} recorded",
+    "method": {
+      "bank_transfer": "Bank transfer",
+      "cheque": "Cheque",
+      "other": "Other"
+    }
+  },
+  "cashSummary": {
+    "title": "Cash summary",
+    "subtitle": "What was received and refunded on the day",
+    "date": "Date",
+    "branch": "Branch",
+    "print": "Print",
+    "received": "Received",
+    "refunded": "Refunded",
+    "net": "Net",
+    "by_method": "By payment method",
+    "by_receiver": "By receiver",
+    "method": "Method",
+    "receiver": "Received by",
+    "number": "Number",
+    "amount": "Amount",
+    "empty": "No payments on this day"
+  },
+  "income": {
+    "title": "Provider income",
+    "subtitle": "Billed and collected for a period",
+    "my_income": "My income",
+    "provider": "Provider",
+    "choose_provider": "Choose a provider",
+    "choose_hint": "Choose a provider to see their income.",
+    "period": "Period",
+    "this_month": "This month",
+    "last_month": "Last month",
+    "custom": "Custom",
+    "billed": "Billed",
+    "collected": "Collected",
+    "day": "Day",
+    "service": "Service",
+    "quantity": "Quantity",
+    "amount": "Amount",
+    "empty": "Nothing in this period"
+  },
+  "services": {
+    "title": "Services",
+    "subtitle": "{{count}} services in the price list",
+    "add": "Add service",
+    "edit": "Edit service",
+    "tab_services": "Services",
+    "tab_categories": "Categories",
+    "search": "Search by name or code",
+    "all_categories": "All categories",
+    "code": "Code",
+    "name_en": "Name (English)",
+    "name_ar": "Name (Arabic)",
+    "category": "Category",
+    "no_category": "No category",
+    "price": "Price",
+    "duration": "Duration (min)",
+    "kind": "Kind",
+    "vat_exempt": "VAT-exempt",
+    "description": "Description",
+    "empty": "No services match",
+    "saved": "Service saved",
+    "hint": "Prices here are the defaults copied onto new invoice lines; changing one never changes an issued invoice.",
+    "active_for": "Active: {{name}}",
+    "exempt_yes": "Exempt",
+    "add_category": "Add category",
+    "edit_category": "Edit category",
+    "category_name_en": "Name (English)",
+    "category_name_ar": "Name (Arabic)",
+    "sort_order": "Sort order",
+    "categories_empty": "No categories yet",
+    "category_saved": "Category saved",
+    "services_count": "Services",
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    }
+  },
+  "billingSettings": {
+    "title": "Billing settings",
+    "subtitle": "Tax, default consultation fees and payment terms for the whole organisation",
+    "vat_rate": "VAT rate (%)",
+    "vat_exempt_citizens": "Exempt citizens from VAT",
+    "vat_exempt_citizens_hint": "Patients whose nationality matches the branch country ({{country}}) pay no VAT.",
+    "default_new_fee": "New consultation fee",
+    "default_follow_up_fee": "Follow-up fee",
+    "payment_terms_days": "Payment terms (days)",
+    "payment_terms_hint": "0 means an invoice is due the day it is issued.",
+    "currency": "Currency",
+    "tax_id": "Tax number",
+    "saved": "Billing settings saved",
+    "fees_title": "Provider fees",
+    "fees_hint": "A provider's own fee replaces the default. Leave a fee empty to use the default.",
+    "provider": "Provider",
+    "new_fee": "New consultation",
+    "follow_up_fee": "Follow-up",
+    "default_is": "Default {{amount}}",
+    "fees_saved": "Fees saved",
+    "no_providers": "No active providers",
+    "save_fees": "Save fees",
+    "fee_for": "{{fee}} for {{name}}"
+  },
+  "refund": {
+    "title": "Refund payment",
+    "save": "Refund",
+    "action": "Refund",
+    "action_named": "Refund payment {{number}}",
+    "of_payment": "Payment {{number}} - can still be refunded: {{refundable}}",
+    "recorded": "Refund recorded"
+  },
+  "planInvoice": {
+    "action": "Invoice plan…",
+    "title": "Invoice treatment plan",
+    "create": "Create invoice",
+    "hint": "Items are billed at their accepted prices; items already invoiced are skipped.",
+    "scope": {
+      "label": "What to invoice",
+      "plan": "Whole plan",
+      "phase": "One phase",
+      "items": "Chosen items"
+    },
+    "phase": "Phase",
+    "items": "Items",
+    "billed": "Billed",
+    "paid": "Paid",
+    "remaining": "Remaining",
+    "already_invoiced": "already invoiced",
+    "skipped": {
+      "already_invoiced": "Left out, already invoiced: {{names}}",
+      "cancelled": "Left out, cancelled: {{names}}"
     }
   }
 }

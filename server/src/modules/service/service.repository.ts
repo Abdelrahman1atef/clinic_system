@@ -1,22 +1,48 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, ServiceStatus } from '@prisma/client';
 import prisma from '../../config/db';
+import { SERVICE_INCLUDE } from './service.constants';
 
 export interface ListFilters {
   branch_id: string;
-  status?: string;
+  status?: ServiceStatus;
+  include_inactive?: boolean;
+  category_id?: string;
   q?: string;
 }
 
 const whereOf = (f: ListFilters): Prisma.ServiceWhereInput => ({
   branch_id: f.branch_id,
-  status: f.status ?? 'active',
-  ...(f.q ? { name: { contains: f.q, mode: 'insensitive' } } : {}),
+  ...(f.status ? { status: f.status } : f.include_inactive ? {} : { status: 'active' }),
+  ...(f.category_id ? { category_id: f.category_id } : {}),
+  ...(f.q
+    ? {
+        OR: [
+          { name: { contains: f.q, mode: 'insensitive' } },
+          { name_ar: { contains: f.q, mode: 'insensitive' } },
+          { code: { contains: f.q, mode: 'insensitive' } },
+        ],
+      }
+    : {}),
 });
 
-export const findMany = (filters: ListFilters) => prisma.service.findMany({ where: whereOf(filters), orderBy: { name: 'asc' } });
+export const findMany = (filters: ListFilters) =>
+  prisma.service.findMany({ where: whereOf(filters), include: SERVICE_INCLUDE, orderBy: [{ status: 'asc' }, { name: 'asc' }] });
+
+/** Scoped to the organisation, so another organisation's service id looks like a 404. */
+export const findById = (id: string, organization_id: string) => prisma.service.findFirst({ where: { id, organization_id }, include: SERVICE_INCLUDE });
+
+/** A service of the organisation with this code, whatever its case (the partial unique index is exact-case). */
+export const findByCode = (organization_id: string, code: string, excludeId?: string) =>
+  prisma.service.findFirst({ where: { organization_id, code: { equals: code, mode: 'insensitive' }, ...(excludeId ? { id: { not: excludeId } } : {}) }, select: { id: true } });
+
+export const create = (data: Prisma.ServiceUncheckedCreateInput) => prisma.service.create({ data, include: SERVICE_INCLUDE });
+
+export const update = (id: string, data: Prisma.ServiceUncheckedUpdateInput) => prisma.service.update({ where: { id }, data, include: SERVICE_INCLUDE });
 
 /** Names of every service of a branch, whatever its status — the seed never adds a second one of a name. */
 export const findNamesOfBranch = async (branch_id: string) =>
   new Set((await prisma.service.findMany({ where: { branch_id }, select: { name: true } })).map((s) => s.name));
 
 export const createMany = (data: Prisma.ServiceCreateManyInput[]) => prisma.service.createMany({ data });
+
+export const categoryInOrganization = (id: string, organization_id: string) => prisma.serviceCategory.findFirst({ where: { id, organization_id }, select: { id: true } });

@@ -34,7 +34,7 @@ router.get(
   patientController.getToothHistory,
 );
 router.get('/:id/appointments', requirePermission('patients', 'read'), validatePatientAppointments, validateRequest, patientController.getPatientAppointments);
-router.get('/:id/balance', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getBalance);
+// 022 US5: /:id/balance and /:id/outstanding moved to billing (Invoices Read), mounted before this router.
 // 021 US19 (MVP v1.16 §7 rule 13): the file type and coverage — read with Patients Read, recorded with Patients Update;
 // the save is audited by the coverage service (registry `selfAudited`).
 router.get('/:id/coverage', requirePermission('patients', 'read'), validatePatientId, validateRequest, patientController.getCoverage);

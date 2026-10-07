@@ -9,7 +9,7 @@ payload (`user.organization.currency`), digits per interface language. Actions s
 | Page | Route | Content |
 |---|---|---|
 | `Invoices.tsx` | `/billing/invoices` | `FilterBar` (status, dates, patient, provider, insurer, overdue), `Table` (number, date, patient, provider, total, patient balance, insurer balance, status `Badge`), `Pagination` |
-| `Invoice.tsx` | `/billing/invoices/:id` | header (number or *Draft*, status, patient link, visit/plan links), coverage banner (file type, company, %s, expired warning, citizen exemption note), lines `Table` (kind, description, tooth, qty, unit, discount, net, patient share, insurer share, VAT), totals card per share, actions *Add line*, *Refresh*, *Issue*, *Cancel*, *Record payment*, *Credit note*, *Print*; payments and credit notes lists |
+| `Invoice.tsx` | `/billing/invoices/:id` | header (number or *Draft*, status, patient link, visit/plan links), coverage banner (file type, company, %s, expired warning, citizen exemption note), lines `Table` (kind, description, tooth, qty, unit, discount, net, patient share, insurer share, VAT), totals card per share, actions *Add line*, *Refresh*, *Issue*, *Cancel*, *Record payment*, *Credit note*, *Print*; payments and credit notes lists. Draft actions (*Add line*, line edit / remove, *Edit details*, *Refresh*, *Issue*) need `invoices:create`; *Cancel* and *Credit note* `invoices:update`. A consultation line (no service) is named from the visit category in the interface language (`invoice.consultation_line.*`, the stored text as fallback), here, on the PDF and in *My income* |
 | `Payments.tsx` | `/billing/payments` | list + filters; refund action |
 | `InsurerReceivables.tsx` | `/billing/receivables` | company `Select`, ageing `StatsGrid`, invoices table, *Record insurer payment* |
 | `CashSummary.tsx` | `/billing/cash-summary` | date + branch, totals by method and receiver, *Print* (through `renderPdfBlob` directly — no patient, so no `ReportMenu` and no report event) |
@@ -22,7 +22,8 @@ payload (`user.organization.currency`), digits per interface language. Actions s
 `PaymentDialog` (amount pre-filled with balance, method `SegmentedControl`, reference, receipt print after save),
 `RefundDialog`, `CreditNoteDialog` (procedure `Select` or amounts per share), `InsurerPaymentDialog` (allocation table
 with per-invoice amounts and remaining), `PlanInvoiceDialog` (scope `SegmentedControl`, phase `Select`, item
-`Checkbox` list with already-invoiced items disabled).
+`Checkbox` list with already-invoiced items disabled — `invoiced_item_ids` of `GET /treatment-plans/:id/invoices`; after
+*Create* the plan page says in a warning toast which items the server skipped, then opens the draft).
 
 ## 021 places (components as implemented, checked 2026-10-06)
 
@@ -30,7 +31,7 @@ with per-invoice amounts and remaining), `PlanInvoiceDialog` (scope `SegmentedCo
   `Popover` — the kit has no tooltip) → *Billing* tab. Data: `PatientSummary.balance`.
 - Hub Overview (`patients/hub/OverviewTab.tsx`): a new *Billing* card (021 reserved no place there).
 - Hub tab `billing` (`hub/hubTabs.ts` `HUB_TABS` + `GRANTED` → `invoices:read`; `TabPanel` in `pages/PatientHub.tsx`):
-  `components/billing/BillingTab.tsx` — invoices, payments, credit notes, *Create invoice* (manual draft for this
+  `components/billing/BillingTab.tsx` — invoices, payments, credit notes (`GET /patients/:id/credit-notes`, each row opens its invoice), *Create invoice* (manual draft for this
   patient, `invoices:create`, opens the new draft), *Record payment* (on each open invoice, `payments:create`),
   *Statement* print. Doctors (Invoices Read `summary`) see the totals and the invoice list without payment rows or
   actions.
@@ -55,7 +56,8 @@ with per-invoice amounts and remaining), `PlanInvoiceDialog` (scope `SegmentedCo
 ## Other entry points
 
 - `RefundDialog`: the *Refund* row action on `pages/Payments.tsx` and on each payment in `Invoice.tsx`
-  (`payments:refund`), pre-filled with the payment's refundable amount.
+  (`payments:refund`), pre-filled with the payment's refundable amount — `amount − refunded`, both from the server (the
+  refund rows may be on another page of the list).
 - `CreditNoteDialog`: *Credit note* on `Invoice.tsx` (`invoices:update`) and the procedure prompt above;
   `CreditNoteReport`: `ReportMenu` on each row of the invoice's credit-note list.
 - `InsurerPaymentDialog`: *Record insurer payment* on `InsurerReceivables.tsx`, with the selected company and its open
@@ -80,6 +82,8 @@ with per-invoice amounts and remaining), `PlanInvoiceDialog` (scope `SegmentedCo
 `client/src/reports/{InvoiceReport,ReceiptReport,CreditNoteReport,StatementReport}.tsx` on `ReportDocument`, extended
 with an optional organisation header (name / name_ar, logo data URL from `organizationsApi.fetchLogo`, `tax_id`);
 opened through `components/reports/ReportMenu.tsx` with the new report kinds (client union `api/report-events.ts`).
+*Save to documents* is offered only with `documents:upload` (an accountant prints and saves the PDF). *Print* loads the PDF
+in a zero-size, hidden, off-screen frame (never `display: none`, which some browsers do not print).
 
 ## Sidebar
 

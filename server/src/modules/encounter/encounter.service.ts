@@ -14,7 +14,7 @@ import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import { invalidatePatient } from '../patient/patient.service';
-import { runBeforeProcedureSave, runEncounterCancelled, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved } from '../../shared/clinical-hooks';
+import { runBeforeProcedureSave, runEncounterCancelled, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved } from '../../shared/clinical-hooks';
 import {
   DIAGNOSER_KINDS, DIAGNOSIS_FIELDS, DIAGNOSIS_SNAPSHOT_FIELDS, DIAGNOSIS_UPDATE_IMMUTABLE, ENCOUNTER_CREATE_FIELDS,
   ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, MAX_FINDING_TEETH, OPENABLE_APPOINTMENT_STATUSES, PROCEDURE_CREATE_FIELDS,
@@ -366,8 +366,14 @@ export const completeEncounter = async (id: string, actor: Actor, scope: Scope) 
     if (!result.applied) warnings = ['appointment_not_updated'];
   }
 
+  // 022 research R4: billing (and any later module) reacts after the completion is saved; it never blocks it.
+  const extra = await runEncounterCompleted({
+    actor,
+    encounter: { id: updated.id, patient_id: updated.patient_id, branch_id: updated.branch_id, status: updated.status, encounter_date: updated.encounter_date },
+  });
+
   await invalidatePatient(existing.patient_id, existing.branch_id);
-  return { ...serializeDetail(updated), ...(warnings ? { warnings } : {}) };
+  return { ...serializeDetail(updated), ...extra, ...(warnings ? { warnings } : {}) };
 };
 
 export const cancelEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
@@ -673,7 +679,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     const service = await repo.findService(service_id, encounter.branch_id);
     if (!service) throw validationError([{ field: 'service_id', key: 'errors.service_not_found' }]);
     name = name ?? service.name;
-    unit_price = unit_price ?? Number(service.price);
+    unit_price = unit_price ?? Number(service.default_price);
   }
 
   if (!name) throw validationError([{ field: 'name', key: 'validation.required' }]);

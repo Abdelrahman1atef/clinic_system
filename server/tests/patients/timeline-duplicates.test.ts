@@ -113,7 +113,7 @@ describe('patients: numbering, duplicates, timeline, search', () => {
     expect(appts.body.data.items).toHaveLength(1);
 
     const balance = await request(app).get(`/api/v1/patients/${id}/balance`).set(bearer(token));
-    expect(balance.body.data).toMatchObject({ total_billed: 0, total_paid: 0, outstanding: 0, pending_module: 'billing' });
+    expect(balance.body.data).toMatchObject({ billed: '0.00', paid: '0.00', credits: '0.00', outstanding: '0.00', insurer_pending: '0.00' });
 
     // profile cache: the profile's recent appointments reflect a change made through the appointment module
     const before = await request(app).get(`/api/v1/patients/${id}`).set(bearer(token));

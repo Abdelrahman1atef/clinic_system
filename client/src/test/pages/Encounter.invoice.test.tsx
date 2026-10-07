@@ -1,0 +1,188 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, useLocation } from 'react-router-dom';
+import Encounter from '../../pages/Encounter';
+import * as encountersApi from '../../api/encounters';
+import * as appointmentsApi from '../../api/appointments';
+import * as patientsApi from '../../api/patients';
+import * as perioApi from '../../api/perio';
+import * as documentsApi from '../../api/documents';
+import * as dentalApi from '../../api/dental';
+import * as treatmentPlansApi from '../../api/treatment-plans';
+import * as catalogApi from '../../api/clinical-catalog';
+import * as servicesApi from '../../api/services';
+import * as providersApi from '../../api/providers';
+import * as invoicesApi from '../../api/invoices';
+import { intakeApi } from '../../api/intake';
+import { renderPage } from '../render';
+import { doctorUser } from '../mocks/api';
+import { switchLanguage } from '../setup';
+
+vi.mock('../../api/dental');
+vi.mock('../../api/clinical-catalog');
+vi.mock('../../api/invoices');
+vi.mock('../../api/perio', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/perio')>();
+  return { ...actual, create: vi.fn(), list: vi.fn() };
+});
+vi.mock('../../api/documents', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/documents')>();
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), toothCounts: vi.fn() };
+});
+vi.mock('../../api/treatment-plans', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
+  return { ...actual, create: vi.fn(), listForPatient: vi.fn(), addPhase: vi.fn() };
+});
+vi.mock('../../api/providers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/providers')>();
+  return { ...actual, list: vi.fn() };
+});
+vi.mock('../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/services')>();
+  return { ...actual, list: vi.fn() };
+});
+vi.mock('../../api/encounters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/encounters')>();
+  return { ...actual, get: vi.fn(), update: vi.fn(), updateFollowUp: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(), findingSuggestions: vi.fn(async () => []) };
+});
+vi.mock('../../api/appointments', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/appointments')>();
+  return { ...actual, get: vi.fn() };
+});
+vi.mock('../../api/patients', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/patients')>();
+  return { ...actual, appointments: vi.fn() };
+});
+vi.mock('../../api/intake', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/intake')>();
+  const fns = { getForAppointment: vi.fn(), saveForAppointment: vi.fn(), getForEncounter: vi.fn(), saveForEncounter: vi.fn() };
+  return { ...actual, ...fns, intakeApi: fns };
+});
+
+const detail = (over: Partial<encountersApi.EncounterDetail> = {}): encountersApi.EncounterDetail => ({
+  id: 'e1', encounter_number: 'ENC-00001', encounter_date: '2026-10-04', start_time: '2026-10-04T09:00:00.000Z', end_time: null,
+  status: 'in_progress', chief_complaint: 'Toothache', clinical_notes: null, examination_notes: null,
+  follow_up_needed: false, follow_up_date: null, follow_up_notes: null, cancel_reason: null,
+  patient: {
+    id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', date_of_birth: '1990-02-01', gender: 'female', phone: '+966500000001',
+    alerts: { allergies: null, chronic_conditions: null, current_medications: null, no_show_flag: false },
+  },
+  provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor', is_provider: true },
+  appointment: null,
+  diagnoses: [],
+  procedures: [],
+  ...over,
+});
+const completed = (over: Partial<encountersApi.EncounterDetail> = {}) => detail({ status: 'completed', end_time: '2026-10-04T09:40:00.000Z', ...over });
+
+const summary = (over: Partial<invoicesApi.InvoiceSummary> = {}): invoicesApi.InvoiceSummary => ({
+  id: 'inv1', invoice_number: null, invoice_date: '2026-10-04', due_date: null, status: 'draft', patient: { id: 'p1', name: 'Sara Ali', name_ar: null, patient_number: 'P-00001' },
+  encounter_id: 'e1', treatment_plan_id: null, provider: null, insurance_company: null, file_type: 'cash', total: '115.00', patient_total: '115.00', insurer_total: '0.00',
+  patient_balance: '115.00', insurer_balance: '0.00', ...over,
+});
+
+/** The doctor reads invoices (summary); the accountant-style user also creates them. */
+const reader = { ...doctorUser, permissions: [...doctorUser.permissions, 'invoices:read'], scopes: { ...doctorUser.scopes, 'invoices:read': 'summary' } };
+const creator = { ...doctorUser, permissions: [...doctorUser.permissions, 'invoices:read', 'invoices:create'], scopes: { ...doctorUser.scopes, 'invoices:read': 'all', 'invoices:create': 'all' } };
+
+const Where = () => {
+  const location = useLocation();
+  return <p>target {location.pathname}</p>;
+};
+
+const renderVisit = (user: typeof doctorUser) =>
+  renderPage(<Encounter />, {
+    route: '/encounters/e1',
+    path: '/encounters/:id',
+    user,
+    extraRoutes: (
+      <>
+        <Route path="/billing/invoices/:id" element={<Where />} />
+        <Route path="/today" element={<Where />} />
+      </>
+    ),
+  });
+
+/** 022 US2 (contracts/ui.md *021 places*): *Open invoice* in *Next steps* and *Open / Create invoice* in the visit header. */
+describe('<Encounter> — 022 US2: invoice entry points', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    sessionStorage.clear();
+    vi.mocked(encountersApi.get).mockReset().mockResolvedValue(detail());
+    vi.mocked(encountersApi.complete).mockReset();
+    vi.mocked(appointmentsApi.get).mockReset();
+    vi.mocked(patientsApi.appointments).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);
+    vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
+    vi.mocked(dentalApi.getChart).mockReset().mockResolvedValue(null);
+    vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [] } as never);
+    vi.mocked(catalogApi.mostUsed).mockReset().mockResolvedValue([]);
+    vi.mocked(catalogApi.search).mockReset().mockResolvedValue([]);
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [] });
+    vi.mocked(providersApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(intakeApi.getForEncounter).mockReset().mockResolvedValue(null);
+    vi.mocked(intakeApi.getForAppointment).mockReset().mockResolvedValue(null);
+    vi.mocked(invoicesApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 5 });
+    vi.mocked(invoicesApi.forEncounter).mockReset();
+  });
+  afterEach(() => sessionStorage.clear());
+
+  it('Next steps offers Open invoice from the completion response (1 click, no request first)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.complete).mockResolvedValue(completed({ invoice_id: 'inv1' }));
+    renderVisit(reader);
+    await screen.findByText('Visit ENC-00001');
+    await user.click(screen.getAllByRole('button', { name: 'Complete visit' })[0]);
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    const panel = within(await screen.findByRole('region', { name: 'Next steps' }));
+    await user.click(panel.getByRole('button', { name: 'Open invoice' }));
+    expect(await screen.findByText('target /billing/invoices/inv1')).toBeInTheDocument();
+    expect(invoicesApi.forEncounter).not.toHaveBeenCalled();
+  });
+
+  it('a completed visit asks for its own invoice and shows Open invoice in the header and in Next steps after a reload', async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem('visit.justCompleted', 'e1');
+    vi.mocked(encountersApi.get).mockResolvedValue(completed());
+    vi.mocked(invoicesApi.list).mockResolvedValue({ items: [summary({ id: 'old', status: 'cancelled' }), summary()], total: 2, skip: 0, take: 5 });
+    renderVisit(reader);
+    await screen.findByText('Visit ENC-00001');
+    await waitFor(() => expect(invoicesApi.list).toHaveBeenCalledWith({ encounter_id: 'e1', take: 5 }));
+    const panel = within(await screen.findByRole('region', { name: 'Next steps' }));
+    expect(await panel.findByRole('button', { name: 'Open invoice' })).toBeInTheDocument();
+    const header = screen.getAllByRole('button', { name: 'Open invoice' }).filter((b) => !screen.getByRole('region', { name: 'Next steps' }).contains(b));
+    expect(header).toHaveLength(1);
+    await user.click(header[0]);
+    expect(await screen.findByText('target /billing/invoices/inv1')).toBeInTheDocument();
+  });
+
+  it('offers Create invoice in the header when the visit has none and the user may create one; it opens the new draft', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(completed());
+    vi.mocked(invoicesApi.forEncounter).mockResolvedValue({ ...summary({ id: 'inv9' }) } as never);
+    renderVisit(creator);
+    await screen.findByText('Visit ENC-00001');
+    await user.click(await screen.findByRole('button', { name: 'Create invoice' }));
+    await waitFor(() => expect(invoicesApi.forEncounter).toHaveBeenCalledWith('e1'));
+    expect(await screen.findByText('target /billing/invoices/inv9')).toBeInTheDocument();
+  });
+
+  it('a reader who cannot create sees no Create invoice', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(completed());
+    renderVisit(reader);
+    await screen.findByText('Visit ENC-00001');
+    await waitFor(() => expect(invoicesApi.list).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /invoice/i })).toBeNull();
+  });
+
+  it('without Invoices Read the page makes no invoice request and shows no invoice button', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(completed());
+    renderVisit(doctorUser);
+    await screen.findByText('Visit ENC-00001');
+    expect(invoicesApi.list).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /invoice/i })).toBeNull();
+  });
+});

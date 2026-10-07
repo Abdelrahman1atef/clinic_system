@@ -13,7 +13,7 @@ import type { SystemRoleSlug } from '../../src/config/permissions';
 const CLINICAL_KEYS = ['recent_encounters', 'open_findings', 'conditions_by_type', 'condition_teeth', 'perio'];
 const ALL_KEYS = [
   'patient', 'next_appointment', 'upcoming_appointments', 'recent_encounters', 'open_findings', 'conditions_by_type', 'condition_teeth', 'perio', 'active_plans',
-  'recent_documents', 'intake', 'coverage',
+  'recent_documents', 'intake', 'coverage', 'balance',
 ];
 
 const FUTURE = ['2099-03-01', '2099-03-02', '2099-03-03'];
@@ -274,12 +274,14 @@ describe('GET /patients/:id/summary', () => {
     for (const key of [...CLINICAL_KEYS, 'recent_documents']) expect(keys).not.toContain(key);
     // MVP §11 rule 16: the receptionist's (b) read of Treatment Plans is a full read — the plans part is theirs.
     expect(keys).toContain('active_plans');
+    // 022 US5: Invoices Read is the receptionist's too, so the balance is theirs.
+    expect(keys).toContain('balance');
   });
 
   it('gives an accountant neither appointments nor the intake', async () => {
     const keys = Object.keys((await summary(users.accountant.token)).body.data);
     for (const key of ['next_appointment', 'upcoming_appointments', 'intake', ...CLINICAL_KEYS, 'recent_documents']) expect(keys).not.toContain(key);
-    expect(keys).toEqual(expect.arrayContaining(['patient', 'active_plans']));
+    expect(keys).toEqual(expect.arrayContaining(['patient', 'active_plans', 'balance']));
   });
 
   it('answers null for a part with nothing in it', async () => {

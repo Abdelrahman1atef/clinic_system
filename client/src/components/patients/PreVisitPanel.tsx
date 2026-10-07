@@ -50,6 +50,8 @@ function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitP
   const { user } = useAuth();
   const { can, canFully, isProvider } = usePermissions();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
+  // 022 US5 (FR-114): what the patient owes, read when the user may read invoices.
+  const [balance, setBalance] = useState<patientsApi.Balance | null>(null);
   const [coverage, setCoverage] = useState<coverageApi.Coverage | null | undefined>(undefined);
   const [lastFollowUp, setLastFollowUp] = useState<string | null | undefined>(undefined);
   // Smoke walk 1 D1 (FR-113): the appointment of the day found for a search result; `undefined` while it is looked for.
@@ -76,9 +78,16 @@ function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitP
       .get(patientId)
       .then((c) => !cancelled && setCoverage(c))
       .catch(() => !cancelled && setCoverage(null));
+    if (can('invoices', 'read')) {
+      patientsApi
+        .balance(patientId)
+        .then((b) => !cancelled && setBalance(b))
+        .catch(() => !cancelled && setBalance(null));
+    }
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patientId, t]);
 
   // A search result: the patient's appointment of the board's day, read fresh (it may have been booked since the
@@ -176,7 +185,7 @@ function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitP
           {error && <Alert variant="error">{error}</Alert>}
           <div className="grid items-start gap-ds-4 xl:grid-cols-3">
             {patient ? (
-              <PatientCard patient={patient} actions={actions} />
+              <PatientCard patient={patient} actions={actions} balance={balance} />
             ) : (
               !error && (
                 <div className="space-y-ds-3">

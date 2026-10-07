@@ -7,7 +7,9 @@ import * as patientsApi from '../../api/patients';
 import * as providersApi from '../../api/providers';
 import type { Room } from '../../api/branches';
 import { ApiError, isApiError } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { formatMoney } from '../../utils/money';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../ui';
 import PatientPicker from '../patients/PatientPicker';
@@ -63,6 +65,8 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const { isApprover, can } = usePermissions();
   const form = useFieldErrors();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(initial?.patient ?? null);
+  const { user } = useAuth();
+  const [owes, setOwes] = useState<patientsApi.Balance | null>(null);
   const [providerId, setProviderId] = useState(initial?.provider_id ?? providers[0]?.id ?? '');
   const [date, setDate] = useState(initial?.date ?? localToday());
   const [slots, setSlots] = useState<appointmentsApi.SlotsData | null>(null);
@@ -109,6 +113,21 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     setNotes(initial?.notes ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // 022 US5 (research R11): what the picked patient owes — a warning only, booking is never blocked. Read when the user may.
+  useEffect(() => {
+    setOwes(null);
+    if (!open || !patient || !can('invoices', 'read')) return;
+    let cancelled = false;
+    patientsApi
+      .balance(patient.id)
+      .then((b) => !cancelled && setOwes(Number(b.outstanding) > 0 ? b : null))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, patient?.id]);
 
   // 021 US20 (FR-126; MVP v1.16 §8 rule 20): the visit category of §9 rule 23 for the chosen patient, provider and
   // date — it replaces the 014 "returning patient" guess. A rule that cannot be read (e.g. a doctor booking for a
@@ -276,6 +295,11 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
           showNoShow
           onCreateNew={can('patients', 'create') ? (query) => setRegistering({ query }) : undefined}
         />
+        {owes && (
+          <Alert variant="warning">
+            {t('appointments.owes_warning', { amount: formatMoney(owes.outstanding, owes.currency ?? user?.organization?.currency ?? 'SAR', i18n.language) })}
+          </Alert>
+        )}
 
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Select

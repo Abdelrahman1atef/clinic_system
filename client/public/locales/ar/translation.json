@@ -350,7 +350,8 @@
     "pick_provider": "اختر مقدم الخدمة",
     "warnings": {
       "walk_in_overlap": "زيارة الحضور المباشر تتداخل مع موعد آخر لك — أُضيفت إلى التقويم مع ذلك"
-    }
+    },
+    "owes_warning": "على هذا المريض مبلغ مستحق {{amount}}."
   },
   "users": {
     "title": "إدارة المستخدمين",
@@ -474,7 +475,15 @@
     "clinical_catalog": "الفهرس السريري",
     "follow_ups": "المتابعات",
     "insurance_companies": "شركات التأمين",
-    "clinical_export": "تصدير البيانات السريرية"
+    "clinical_export": "تصدير البيانات السريرية",
+    "billing": "الفواتير والمدفوعات",
+    "invoices": "الفواتير",
+    "payments": "المدفوعات",
+    "receivables": "مستحقات التأمين",
+    "cash_summary": "ملخص الصندوق",
+    "provider_income": "دخل الأطباء",
+    "services": "الخدمات",
+    "billing_settings": "إعدادات الفوترة"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -807,7 +816,9 @@
       "complete": "إكمال الزيارة",
       "cancel": "إلغاء الزيارة",
       "reopen": "إعادة فتح الزيارة",
-      "reassign": "إعادة تعيين مقدم الخدمة"
+      "reassign": "إعادة تعيين مقدم الخدمة",
+      "open_invoice": "فتح الفاتورة",
+      "create_invoice": "إنشاء فاتورة"
     },
     "cancel_reason": "سبب الإلغاء",
     "cancel_confirm": "إلغاء هذه الزيارة؟",
@@ -2350,7 +2361,8 @@
       "perio": "دواعم السن",
       "plans": "الخطط",
       "documents": "المستندات",
-      "timeline": "السجل الزمني"
+      "timeline": "السجل الزمني",
+      "billing": "الفوترة"
     },
     "header": {
       "born": "تاريخ الميلاد {{date}}",
@@ -2414,7 +2426,9 @@
         "improved": "تحسّن",
         "stable": "دون تغيير",
         "worse": "تراجع"
-      }
+      },
+      "billing": "الفوترة",
+      "open_billing": "فتح الفوترة"
     },
     "visits": {
       "all_statuses": "كل الحالات",
@@ -2490,8 +2504,11 @@
     },
     "actions": {
       "book_follow_up": "حجز موعد متابعة",
-      "open_patient": "فتح ملف المريض"
-    }
+      "open_patient": "فتح ملف المريض",
+      "open_invoice": "فتح الفاتورة",
+      "create_invoice": "إنشاء فاتورة"
+    },
+    "invoice_chip": "الفاتورة: {{status}}"
   },
   "toothHistory": {
     "open": "السجل",
@@ -2573,7 +2590,8 @@
       "book_follow_up": "حجز موعد متابعة",
       "back_to_today": "العودة إلى اليوم",
       "print": "طباعة ملخص الزيارة",
-      "dismiss": "إخفاء الخطوات التالية"
+      "dismiss": "إخفاء الخطوات التالية",
+      "open_invoice": "فتح الفاتورة"
     },
     "back": {
       "patient": "العودة إلى المريض",
@@ -2652,6 +2670,27 @@
       "target_furcation": "لا توجد إصابة في تفرعات الجذور",
       "met": "تم تحقيقه",
       "not_met": "لم يتحقق"
+    },
+    "tax_number": "الرقم الضريبي",
+    "invoice": {
+      "title": "فاتورة",
+      "tax": "ضريبة القيمة المضافة",
+      "paid": "المدفوع"
+    },
+    "receipt": {
+      "title": "إيصال دفع",
+      "number": "رقم الإيصال",
+      "invoice": "الفاتورة",
+      "amount": "المبلغ المستلم",
+      "balance_after": "رصيد الفاتورة"
+    },
+    "statement": {
+      "title": "كشف حساب"
+    },
+    "credit_note": {
+      "title": "إشعار دائن",
+      "number": "رقم الإشعار الدائن",
+      "total": "إجمالي الائتمان"
     }
   },
   "exchange": {
@@ -2764,7 +2803,8 @@
       "pending": "تُحفظ الصورة الجديدة مع النموذج",
       "saved": "تم حفظ الصورة",
       "failed": "تم حفظ المريض، لكن لم تُحفظ الصورة: {{reason}}"
-    }
+    },
+    "debt": "الرصيد المستحق"
   },
   "coverage": {
     "title": "نوع الملف والتأمين",
@@ -2961,6 +3001,342 @@
       "date": "تاريخ المتابعة",
       "note": "ملاحظة",
       "booking": "الحجز"
+    }
+  },
+  "billing": {
+    "title": "الفوترة",
+    "balance": "الرصيد",
+    "outstanding": "المستحق",
+    "billed": "المفوتر",
+    "paid": "المدفوع",
+    "credits": "الإشعارات الدائنة",
+    "insurer_pending": "المستحق على شركة التأمين",
+    "tab": "الفواتير",
+    "warnings": {
+      "card_expired": "بطاقة التأمين منتهية؛ تُحتسب الزيارة نقدًا.",
+      "no_nationality": "لا توجد جنسية مسجلة للمريض، لذلك تُحتسب ضريبة القيمة المضافة.",
+      "credit_note_suggested": "هذا الإجراء ضمن فاتورة صادرة؛ يلزم إشعار دائن."
+    },
+    "chip": "عليه {{amount}}",
+    "insurer_pending_info": "حصة شركة التأمين المعلقة",
+    "insurer_pending_detail": "لا تزال شركات التأمين مدينة بمبلغ {{amount}} على فواتير هذا المريض.",
+    "create_invoice": "إنشاء فاتورة",
+    "statement": "كشف الحساب",
+    "credits_hint": "إشعارات دائنة {{amount}}",
+    "no_invoices": "لا توجد فواتير بعد",
+    "open_invoices": "الفواتير المفتوحة"
+  },
+  "invoice": {
+    "title": "الفواتير",
+    "draft": "مسودة",
+    "status": {
+      "draft": "مسودة",
+      "issued": "صادرة",
+      "partially_paid": "مدفوعة جزئيًا",
+      "paid": "مدفوعة",
+      "overdue": "متأخرة",
+      "cancelled": "ملغاة",
+      "refunded": "مستردة"
+    },
+    "line_kind": {
+      "consultation": "استشارة",
+      "procedure": "إجراء",
+      "medication": "دواء",
+      "other": "أخرى"
+    },
+    "status_label": "الحالة",
+    "all_statuses": "كل الحالات",
+    "from": "من تاريخ",
+    "to": "إلى تاريخ",
+    "provider": "الطبيب",
+    "all_providers": "كل الأطباء",
+    "insurer": "شركة التأمين",
+    "all_insurers": "كل الشركات",
+    "overdue_only": "المتأخرة فقط",
+    "patient": "المريض",
+    "number": "الرقم",
+    "date": "التاريخ",
+    "due_date": "تاريخ الاستحقاق",
+    "total": "الإجمالي",
+    "patient_balance": "رصيد المريض",
+    "insurer_balance": "رصيد شركة التأمين",
+    "empty": "لا توجد فواتير مطابقة",
+    "open": "فتح",
+    "open_named": "فتح الفاتورة {{number}}",
+    "heading": "فاتورة {{number}}",
+    "back": "العودة إلى الفواتير",
+    "actions": {
+      "issue": "إصدار",
+      "refresh": "تحديث",
+      "edit_details": "تعديل التفاصيل",
+      "cancel": "إلغاء الفاتورة",
+      "print": "طباعة الفاتورة"
+    },
+    "issued": "تم إصدار الفاتورة",
+    "refreshed": "تم تحديث الفاتورة من الزيارة ومن التغطية الحالية",
+    "saved": "تم حفظ الفاتورة",
+    "cancelled": "تم إلغاء الفاتورة",
+    "cancelled_note": "أُلغيت هذه الفاتورة. السبب: {{reason}}",
+    "coverage": {
+      "cash": "ملف نقدي: يدفع المريض المبلغ كاملًا.",
+      "discount": "ملف خصم: خصم {{pct}}٪ من حصة المريض.",
+      "insurance": "تأمين: {{company}}. يدفع المريض {{pct}}٪ وتتحمل الشركة الباقي.",
+      "expired": "كانت بطاقة التأمين منتهية يوم الزيارة: تُحتسب نقدًا.",
+      "citizen_exempt": "مواطن: لا تُحتسب ضريبة القيمة المضافة."
+    },
+    "details": "الفاتورة",
+    "totals": "الإجماليات",
+    "subtotal": "المجموع الفرعي",
+    "invoice_discount": "خصم الفاتورة",
+    "tax": "ضريبة القيمة المضافة ({{rate}}٪)",
+    "patient_total": "إجمالي المريض",
+    "insurer_total": "إجمالي شركة التأمين",
+    "visit": "الزيارة",
+    "notes": "ملاحظات",
+    "lines": "البنود",
+    "add_line": "إضافة بند",
+    "edit_line": "تعديل البند",
+    "no_lines": "لا توجد بنود بعد",
+    "consultation_line": {
+      "new_consultation": "استشارة جديدة",
+      "follow_up": "استشارة متابعة"
+    },
+    "plan": "خطة العلاج",
+    "open_plan": "فتح الخطة",
+    "from_plan": "من خطة علاج",
+    "kind": "النوع",
+    "description": "الوصف",
+    "tooth": "السن",
+    "quantity": "الكمية",
+    "unit_price": "سعر الوحدة",
+    "discount": "الخصم",
+    "net": "الصافي",
+    "patient_share": "حصة المريض",
+    "insurer_share": "حصة شركة التأمين",
+    "vat": "الضريبة",
+    "exempt": "معفى",
+    "remove_line": "حذف البند {{name}}",
+    "line_saved": "تم حفظ البند",
+    "line_removed": "تم حذف البند",
+    "from_price_list": "من قائمة الأسعار",
+    "custom_line": "بند مخصص",
+    "vat_exempt_line": "بند معفى من الضريبة",
+    "payments": "المدفوعات",
+    "credit_notes": "إشعارات الدائن",
+    "method": "الطريقة",
+    "amount": "المبلغ",
+    "reason": "السبب",
+    "discount_none": "بدون",
+    "discount_fixed": "مبلغ",
+    "discount_percentage": "نسبة",
+    "discount_amount": "الخصم",
+    "cancel_title": "إلغاء الفاتورة",
+    "cancel_reason": "سبب الإلغاء",
+    "cancel_confirm": "إلغاء الفاتورة",
+    "subtitle": "{{count}} فاتورة مطابقة"
+  },
+  "payment": {
+    "title": "المدفوعات",
+    "method": {
+      "cash": "نقدًا",
+      "card": "بطاقة",
+      "bank_transfer": "تحويل بنكي",
+      "insurance": "تأمين",
+      "other": "أخرى"
+    },
+    "record_title": "تسجيل دفعة",
+    "record": "تسجيل دفعة",
+    "record_named": "تسجيل دفعة على الفاتورة {{number}}",
+    "save": "حفظ الدفعة",
+    "reference": "رقم المرجع",
+    "for_invoice": "الفاتورة {{number}} · {{patient}}",
+    "balance_due": "المتبقي {{balance}}",
+    "recorded": "تم تسجيل الدفعة {{number}}: {{amount}}",
+    "balance_now": "المتبقي على الفاتورة: {{balance}}",
+    "print_receipt": "الإيصال",
+    "receipt": "الإيصال",
+    "subtitle": "{{count}} دفعة مطابقة",
+    "all_methods": "كل الطرق",
+    "invoice": "الفاتورة",
+    "received_by": "استلمها",
+    "empty": "لا توجد دفعات",
+    "open_invoice": "فتح الفاتورة",
+    "open_invoice_named": "فتح الفاتورة {{number}}"
+  },
+  "creditNote": {
+    "title": "الإشعارات الدائنة",
+    "action": "إشعار دائن",
+    "create_title": "إنشاء إشعار دائن",
+    "save": "حفظ الإشعار الدائن",
+    "create_prompt": "إنشاء إشعار دائن",
+    "ask_accounts": "هذه الفاتورة صادرة بالفعل؛ اطلب من قسم الحسابات إنشاء إشعار دائن.",
+    "default_reason": "تم إلغاء الإجراء",
+    "created": "تم إنشاء الإشعار الدائن {{number}}",
+    "print": "الإشعار الدائن",
+    "procedure": "الإجراء",
+    "mode": {
+      "label": "الائتمان",
+      "procedure": "إجراء",
+      "amount": "مبلغ"
+    },
+    "line_amount": "يتم احتساب بند الإجراء بمبلغ {{amount}}.",
+    "patient_amount": "حصة المريض",
+    "insurer_amount": "حصة شركة التأمين"
+  },
+  "receivables": {
+    "title": "مستحقات شركات التأمين",
+    "subtitle": "ما لا تزال كل شركة تأمين مدينة به",
+    "company": "شركة التأمين",
+    "record": "تسجيل دفعة شركة التأمين",
+    "record_title": "دفعة شركة التأمين - {{company}}",
+    "save": "حفظ دفعة شركة التأمين",
+    "remaining": "المتبقي",
+    "allocate": "التخصيص",
+    "allocate_named": "مبلغ الفاتورة {{number}}",
+    "over_allocated": "التخصيصات أكبر من الدفعة بمقدار {{amount}}",
+    "on_account": "غير مخصص (على الحساب): {{amount}}",
+    "ageing": {
+      "d0_30": "٠-٣٠ يوماً",
+      "d31_60": "٣١-٦٠ يوماً",
+      "d61_90": "٦١-٩٠ يوماً",
+      "d90_plus": "أكثر من ٩٠ يوماً"
+    },
+    "total": "إجمالي المستحق: {{amount}}",
+    "age": "العمر",
+    "days": "{{count}} يوم",
+    "empty": "لا توجد مستحقات على هذه الشركة",
+    "recorded": "تم تسجيل دفعة شركة التأمين {{number}}",
+    "method": {
+      "bank_transfer": "تحويل بنكي",
+      "cheque": "شيك",
+      "other": "أخرى"
+    }
+  },
+  "cashSummary": {
+    "title": "ملخص الصندوق",
+    "subtitle": "ما تم استلامه واسترداده خلال اليوم",
+    "date": "التاريخ",
+    "branch": "الفرع",
+    "print": "طباعة",
+    "received": "المستلم",
+    "refunded": "المسترد",
+    "net": "الصافي",
+    "by_method": "حسب طريقة الدفع",
+    "by_receiver": "حسب المستلم",
+    "method": "الطريقة",
+    "receiver": "استلمه",
+    "number": "الرقم",
+    "amount": "المبلغ",
+    "empty": "لا توجد مدفوعات في هذا اليوم"
+  },
+  "income": {
+    "title": "دخل الأطباء",
+    "subtitle": "المفوتر والمحصّل خلال فترة",
+    "my_income": "دخلي",
+    "provider": "الطبيب",
+    "choose_provider": "اختر طبيباً",
+    "choose_hint": "اختر طبيباً لعرض دخله.",
+    "period": "الفترة",
+    "this_month": "هذا الشهر",
+    "last_month": "الشهر الماضي",
+    "custom": "مخصصة",
+    "billed": "المفوتر",
+    "collected": "المحصّل",
+    "day": "اليوم",
+    "service": "الخدمة",
+    "quantity": "الكمية",
+    "amount": "المبلغ",
+    "empty": "لا شيء في هذه الفترة"
+  },
+  "services": {
+    "title": "الخدمات",
+    "subtitle": "{{count}} خدمة في قائمة الأسعار",
+    "add": "إضافة خدمة",
+    "edit": "تعديل الخدمة",
+    "tab_services": "الخدمات",
+    "tab_categories": "التصنيفات",
+    "search": "بحث بالاسم أو الرمز",
+    "all_categories": "كل التصنيفات",
+    "code": "الرمز",
+    "name_en": "الاسم (بالإنجليزية)",
+    "name_ar": "الاسم (بالعربية)",
+    "category": "التصنيف",
+    "no_category": "بدون تصنيف",
+    "price": "السعر",
+    "duration": "المدة (دقيقة)",
+    "kind": "النوع",
+    "vat_exempt": "معفاة من الضريبة",
+    "description": "الوصف",
+    "empty": "لا توجد خدمات مطابقة",
+    "saved": "تم حفظ الخدمة",
+    "hint": "الأسعار هنا هي القيم الافتراضية التي تُنسخ إلى بنود الفواتير الجديدة، وتغييرها لا يغيّر فاتورة صادرة.",
+    "active_for": "مفعّلة: {{name}}",
+    "exempt_yes": "معفاة",
+    "add_category": "إضافة تصنيف",
+    "edit_category": "تعديل التصنيف",
+    "category_name_en": "الاسم (بالإنجليزية)",
+    "category_name_ar": "الاسم (بالعربية)",
+    "sort_order": "ترتيب العرض",
+    "categories_empty": "لا توجد تصنيفات بعد",
+    "category_saved": "تم حفظ التصنيف",
+    "services_count": "الخدمات",
+    "status": {
+      "active": "مفعّلة",
+      "inactive": "موقوفة"
+    }
+  },
+  "billingSettings": {
+    "title": "إعدادات الفوترة",
+    "subtitle": "الضريبة ورسوم الاستشارة الافتراضية وشروط الدفع للمنظمة كلها",
+    "vat_rate": "نسبة ضريبة القيمة المضافة (%)",
+    "vat_exempt_citizens": "إعفاء المواطنين من الضريبة",
+    "vat_exempt_citizens_hint": "المرضى الذين تطابق جنسيتهم بلد الفرع ({{country}}) لا يدفعون الضريبة.",
+    "default_new_fee": "رسوم الاستشارة الجديدة",
+    "default_follow_up_fee": "رسوم المتابعة",
+    "payment_terms_days": "مهلة السداد (أيام)",
+    "payment_terms_hint": "صفر يعني أن الفاتورة مستحقة يوم إصدارها.",
+    "currency": "العملة",
+    "tax_id": "الرقم الضريبي",
+    "saved": "تم حفظ إعدادات الفوترة",
+    "fees_title": "رسوم الأطباء",
+    "fees_hint": "رسوم الطبيب الخاصة تحل محل الافتراضية. اترك الرسوم فارغة لاستخدام الافتراضية.",
+    "provider": "الطبيب",
+    "new_fee": "استشارة جديدة",
+    "follow_up_fee": "متابعة",
+    "default_is": "الافتراضي {{amount}}",
+    "fees_saved": "تم حفظ الرسوم",
+    "no_providers": "لا يوجد أطباء فعّالون",
+    "save_fees": "حفظ الرسوم",
+    "fee_for": "{{fee}} للطبيب {{name}}"
+  },
+  "refund": {
+    "title": "استرداد دفعة",
+    "save": "استرداد",
+    "action": "استرداد",
+    "action_named": "استرداد الدفعة {{number}}",
+    "of_payment": "الدفعة {{number}} - المتاح للاسترداد: {{refundable}}",
+    "recorded": "تم تسجيل الاسترداد"
+  },
+  "planInvoice": {
+    "action": "فوترة الخطة…",
+    "title": "فوترة خطة العلاج",
+    "create": "إنشاء فاتورة",
+    "hint": "تُحتسب البنود بأسعارها المعتمدة؛ البنود المفوترة سابقاً يتم تخطيها.",
+    "scope": {
+      "label": "ما الذي سيُفوتر",
+      "plan": "الخطة كاملة",
+      "phase": "مرحلة واحدة",
+      "items": "بنود محددة"
+    },
+    "phase": "المرحلة",
+    "items": "البنود",
+    "billed": "المفوتر",
+    "paid": "المدفوع",
+    "remaining": "المتبقي",
+    "already_invoiced": "صدرت لها فاتورة",
+    "skipped": {
+      "already_invoiced": "لم تُدرج لأنها مفوترة مسبقًا: {{names}}",
+      "cancelled": "لم تُدرج لأنها ملغاة: {{names}}"
     }
   }
 }

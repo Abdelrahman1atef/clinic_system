@@ -243,10 +243,26 @@
     "intake_saved": "Intake saved",
     "insurance_company_added": "Insurance company added",
     "insurance_company_updated": "Insurance company updated",
+    "service_saved": "Service saved",
+    "service_deactivated": "Service deactivated",
+    "service_category_saved": "Category saved",
+    "billing_settings_saved": "Billing settings saved",
+    "provider_fees_saved": "Provider fees saved",
     "coverage_saved": "Coverage saved",
     "user_avatar_updated": "Photo saved",
     "patient_photo_updated": "Photo saved",
-    "perio_assessment_updated": "Periodontal assessment updated."
+    "perio_assessment_updated": "Periodontal assessment updated.",
+    "invoice_created": "Invoice created",
+    "invoice_saved": "Invoice saved",
+    "invoice_refreshed": "Invoice refreshed",
+    "invoice_issued": "Invoice issued",
+    "invoice_cancelled": "Invoice cancelled",
+    "invoice_item_saved": "Line saved",
+    "refund_recorded": "Refund recorded",
+    "credit_note_created": "Credit note created",
+    "insurer_payment_recorded": "Insurer payment recorded",
+    "payment_recorded": "Payment recorded",
+    "invoice_item_deleted": "Line removed"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -523,7 +539,8 @@
     "employee_number_taken": "This employee number is already used in the organization",
     "room_other_branch": "The default room must be a room of the user's branch",
     "avatar_upload_only": "The photo is uploaded as an image file — it cannot be set as text",
-    "avatar_missing": "The user has no photo"
+    "avatar_missing": "The user has no photo",
+    "not_provider": "Fees can only be set for providers"
   },
   "insurance_company": {
     "name_taken": "An insurance company with this name already exists",
@@ -532,5 +549,39 @@
   "patient": {
     "nationality_unknown": "Choose the nationality from the country list",
     "photo_missing": "The patient has no photo"
+  },
+  "service": {
+    "code_taken": "A service with this code already exists in the organization",
+    "category_name_taken": "A category with this name already exists",
+    "category_not_found": "Service category not found",
+    "not_found": "Service not found"
+  },
+  "billing": {
+    "card_expired": "The insurance card is expired; the visit is billed as cash",
+    "no_nationality": "The patient has no nationality recorded, so VAT is charged",
+    "credit_note_suggested": "This procedure is on an issued invoice; a credit note is needed",
+    "invoice_not_found": "Invoice not found",
+    "invoice_not_draft": "Only a draft invoice can be changed",
+    "invoice_cancelled": "This invoice is cancelled",
+    "invoice_has_payments": "An invoice with payments cannot be cancelled; refund the payments first",
+    "payment_exceeds_balance": "The payment is more than the patient balance",
+    "payment_not_allowed": "This invoice cannot take a payment in its current status",
+    "refund_exceeds": "The refund is more than the remaining refundable amount",
+    "credit_exceeds": "The credit note is more than what remains of the invoice",
+    "allocation_exceeds": "The allocations are more than the payment or the insurer balance",
+    "payment_not_found": "The payment was not found",
+    "invoice_item_not_found": "Invoice line not found",
+    "credit_not_allowed": "This invoice cannot take a credit note in its current status",
+    "credit_already_issued": "A credit note was already issued for this procedure",
+    "payment_not_refundable": "Only a payment can be refunded"
+  },
+  "invoice": {
+    "encounter_not_completed": "The visit is not completed yet",
+    "invalid_transition": "The invoice cannot change to that status from its current one",
+    "has_payments": "An invoice with payments, insurer payments or credit notes cannot be cancelled; refund the payments first",
+    "discount_too_high": "The discount is more than the line amount",
+    "plan_not_billable": "Only an accepted treatment plan can be invoiced",
+    "nothing_to_invoice": "There is nothing left to invoice",
+    "encounter_cancelled": "The visit of this invoice was cancelled"
   }
 }

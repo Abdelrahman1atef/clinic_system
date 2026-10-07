@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderPage } from '../../render';
+import { adminUser } from '../../mocks/api';
 import { ReportMenu } from '../../../components/reports/ReportMenu';
 import * as documentsApi from '../../../api/documents';
 import * as reportEventsApi from '../../../api/report-events';
@@ -31,6 +32,16 @@ describe('ReportMenu (021 US13) — Print / Save PDF / Save to documents', () =>
     expect(form.get('category')).toBe('report');
     expect(form.get('encounter_id')).toBe('e1');
     expect(form.get('patient_id')).toBe('p1');
+  });
+
+  // 022 review: *Save to documents* uploads, so it needs Documents Upload (an accountant prints and saves PDFs only).
+  it('offers Save to documents only with Documents Upload', async () => {
+    const noUpload = { ...adminUser, permissions: adminUser.permissions.filter((p) => p !== 'documents:upload') };
+    noUpload.scopes = Object.fromEntries(noUpload.permissions.map((p) => [p, 'all']));
+    renderPage(<ReportMenu kind="invoice" patientId="p1" fileName="invoice.pdf" buildPdfBlob={buildPdfBlob} onPrint={() => undefined} />, { user: noUpload });
+    fireEvent.click(screen.getByRole('button', { name: /print|save/i }));
+    expect(await screen.findByText(/save pdf/i)).toBeInTheDocument();
+    expect(screen.queryByText(/save to documents/i)).toBeNull();
   });
 
   it('calls window.print for the Print item and still records the report event', async () => {

@@ -21,7 +21,7 @@ decimals. 422 field errors, 403 permission, 409 state.
 |---|---|---|
 | `POST /encounters/:id/invoice` | invoices:create | completed encounter; returns the existing non-cancelled invoice (200) or a new draft (201); 409 `invoice.encounter_not_completed` |
 | `POST /treatment-plans/:id/invoices` | invoices:create | `{ scope: 'plan'\|'phase'\|'items', phase_id?, planned_procedure_ids? }`; plan accepted / in_progress / completed (409 otherwise); already-invoiced items skipped and listed in `skipped[]` |
-| `GET /treatment-plans/:id/invoices` | invoices:read | `{ invoices[], billed, paid, remaining, currency }` for the plan page (doctors: summary figures only); billing router mounted before the treatment-plan router |
+| `GET /treatment-plans/:id/invoices` | invoices:read | `{ invoices[], billed, paid, remaining, currency, invoiced_item_ids[] }` for the plan page (doctors: summary figures only); `invoiced_item_ids` = the plan's items already on a live invoice (directly, through the items they were amended from, or through their visit procedure) — the *Invoice plan…* dialog disables them; billing router mounted before the treatment-plan router |
 | `POST /invoices` | invoices:create | manual draft `{ patient_id, items[] }` |
 
 Every new invoice (manual, visit or plan) for a patient whose status is not `active` is refused with 409
@@ -31,27 +31,35 @@ refunds and credit notes on existing invoices stay allowed.
 | Route | Permission | Notes |
 |---|---|---|
 | `GET /invoices?status&from&to&patient_id&provider_id&insurance_company_id&overdue&page` | invoices:read | doctors: own encounters, summary fields only |
-| `GET /invoices/:id` | invoices:read | lines, shares, coverage snapshot, warnings (`billing.card_expired`, `billing.no_nationality`), payments, credit notes |
-| `PUT /invoices/:id` | invoices:update (draft) | `due_date`, `notes`, invoice discount |
-| `POST /invoices/:id/items`, `PUT /invoice-items/:id`, `DELETE /invoice-items/:id` | invoices:update (draft) | recompute totals; discount ≤ line (422 `invoice.discount_too_high`) |
-| `POST /invoices/:id/refresh` | invoices:update (draft) | re-read coverage, fees and encounter lines |
-| `POST /invoices/:id/issue` | invoices:update | number `INV-YYYY-00001` (year in the organisation time zone, restarting at 00001), due date, freeze; total 0 → paid; no confirmation step in the UI (the draft review is the check) |
-| `POST /invoices/:id/cancel` | invoices:update | `{ reason }`; 409 `invoice.has_payments` |
-| `POST /invoices/:id/credit-notes`, `GET` | invoices:update / read | `{ reason, procedure_id? \| patient_amount?, insurer_amount? }`; ≤ remaining per share |
+| `GET /invoices/:id` | invoices:read | lines, shares, coverage snapshot, warnings (`billing.card_expired`, `billing.no_nationality`), payments (each with `refunded`, the sum of its refund rows), credit notes; `encounter` carries `visit_category` and `status` |
+| `PUT /invoices/:id` | invoices:create (draft) | `due_date`, `notes`, invoice discount; a percentage above 100 is refused against the stored type / amount when the body leaves one out (422) |
+| `POST /invoices/:id/items`, `PUT /invoice-items/:id`, `DELETE /invoice-items/:id` | invoices:create (draft) | recompute totals; discount ≤ line (422 `invoice.discount_too_high`) |
+| `POST /invoices/:id/refresh` | invoices:create (draft) | re-read coverage, fees and encounter lines; 409 `invoice.encounter_cancelled` when the visit was cancelled; audited by the service (the lines rebuilt) |
+| `POST /invoices/:id/issue` | invoices:create | number `INV-YYYY-00001` (year in the organisation time zone, restarting at 00001 — counter and printed year from one instant), due date, freeze; total 0 → paid; 409 `invoice.encounter_cancelled`; no confirmation step in the UI (the draft review is the check) |
+| `POST /invoices/:id/cancel` | invoices:update | `{ reason }`; 409 `invoice.has_payments` when a payment, an insurer allocation or a credit note exists |
+
+Owner decision 2026-10-07: preparing a draft (its lines, header, refresh) and issuing it need **Invoices Create** — the front
+desk issues the draft it reviewed and takes the payment (SC-001); cancel, credit notes and insurer payments, which undo or
+settle billed money, keep **Invoices Update**. The §20 matrix rows are unchanged. A reopened visit that is cancelled
+cancels its draft (`cancellation_reason` `visit cancelled`, audited as an update by the person who cancelled the visit).
+
+| Route | Permission | Notes |
+|---|---|---|
+| `POST /invoices/:id/credit-notes`, `GET` | invoices:update / read | `{ reason, procedure_id? \| patient_amount?, insurer_amount? }`; ≤ remaining per share; a procedure credit takes what its line added to `patient_total` (share and tax scaled by the invoice discount) and to `insurer_total`; the tax inside an amount credit is the share's own tax-to-total ratio (0 when the invoice charged no VAT) |
 
 ## Payments
 
 | Route | Permission | Notes |
 |---|---|---|
 | `POST /invoices/:id/payments` | payments:create | `{ amount, payment_method, payment_date?, reference_number?, notes? }`; `payment_method` one of `cash`, `card`, `bank_transfer`, `other` (`insurance` refused — insurer payments); ≤ `patient_balance` (422 `payment.exceeds_balance`); invoice issued/partially_paid/overdue (409 otherwise) |
-| `GET /payments?from&to&method&received_by&patient_id` | payments:read | |
+| `GET /payments?from&to&method&received_by&patient_id` | payments:read | each row adds `refunded` (sum of the refund rows linked to it; `0.00` on a refund row) — the refundable amount is `amount − refunded` |
 | `POST /payments/:id/refund` | payments:refund | `{ amount, reason }`; ≤ remaining refundable (422 `payment.refund_too_high`) |
 
 ## Insurer receivables
 
 | Route | Permission | Notes |
 |---|---|---|
-| `GET /insurance-companies/:id/receivables` | invoices:read | invoices with `insurer_balance > 0`, ageing buckets, total |
+| `GET /insurance-companies/:id/receivables` | invoices:read | invoices with `insurer_balance > 0`, ageing buckets, total; recorded as a sensitive read of the company (§17); the client's company picker lists inactive companies too |
 | `POST /insurer-payments` | invoices:update | `{ insurance_company_id, amount, payment_date, method, reference_number?, allocations: [{ invoice_id, amount }] }`; Σ ≤ amount; each ≤ `insurer_balance` |
 | `GET /insurer-payments?insurance_company_id&from&to` | invoices:read | |
 
@@ -61,8 +69,9 @@ refunds and credit notes on existing invoices stay allowed.
 |---|---|---|
 | `GET /patients/:id/balance` | invoices:read | `{ billed, paid, credits, outstanding, insurer_pending, currency }`; **replaces** 021's placeholder route (`patients:read`, `{ total_billed, total_paid, outstanding, currency, pending_module }`) — the grant change is in the §20 replay and auth matrix |
 | `GET /patients/:id/outstanding` | invoices:read | issued/partially_paid/overdue invoices with balance (new — no route existed) |
+| `GET /patients/:id/credit-notes` | invoices:read | `{ items[], total }` — the credit notes of the patient's invoices, newest first, each with `invoice_id` and `invoice_number` (the hub's *Billing* tab); doctors (summary) get none. Balance, outstanding and credit notes are recorded as sensitive reads of the patient (§17) |
 | `GET /billing/cash-summary?date&branch_id` | payments:read | totals by method and receiver; refunds listed separately |
-| `GET /billing/provider-income?provider_id&from&to` | invoices:read | doctors: own only (403 others); `{ billed, collected, by_day[], by_service[] }` |
+| `GET /billing/provider-income?provider_id&from&to` | invoices:read | doctors: own only (403 others); `{ provider, providers[], from, to, currency, billed, collected, by_day[], by_service[] }`; no `provider_id` = the caller when a provider, else `provider: null` with the picker's `providers[]` and zero figures; a `by_service` row of consultation lines carries `visit_category` (the client names it in its language); `providers[]` also feeds the invoice list's doctor filter (the accounts desk has no Appointments Read) |
 | `POST /report-events` (021, clinical-exchange module) | read of subject | kinds `invoice`, `receipt`, `credit_note`, `statement` added to `REPORT_KINDS` / `REPORT_KIND_PERMISSION` (`invoices:read`; `receipt` → `payments:read`); `patient_id` stays required |
 
 ## Changed (021 surfaces)

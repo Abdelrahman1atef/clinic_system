@@ -271,6 +271,8 @@ export interface PatientSummary {
   intake?: Intake | null;
   /** 021 US19: the current coverage (the header's file-type chip); `null` = cash. */
   coverage?: Coverage | null;
+  /** 022 US5: the balance (the header's chip and the Overview card); absent without Invoices Read. */
+  balance?: Balance | null;
 }
 
 // ---- 021 tooth history (MVP v1.16 §7 rule 10) ------------------------------------------------------------
@@ -332,12 +334,17 @@ export interface ToothHistory {
   entries: ToothHistoryEntry[];
 }
 
+/**
+ * 022 US5 (MVP v1.17 §12 rule 24): what a patient owes, as 2-decimal strings — billed, paid, credits, still outstanding
+ * and what the insurers still owe. `GET /patients/:id/balance` and the hub summary's `balance` (Invoices Read).
+ */
 export interface Balance {
-  total_billed: number;
-  total_paid: number;
-  outstanding: number;
+  billed: string;
+  paid: string;
+  credits: string;
+  outstanding: string;
+  insurer_pending: string;
   currency: string | null;
-  pending_module: string | null;
 }
 
 export const list = async (params: { branch_id?: string; skip?: number; take?: number } = {}): Promise<Patient[]> =>

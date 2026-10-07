@@ -1,10 +1,21 @@
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as serviceService from './service.service';
-import { successResponse } from '../../utils/response';
+import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 
 export const listServices = async (req: Request, res: Response) => {
-  const q = matchedData(req, { locations: ['query'] }) as { status?: string; q?: string };
+  const q = matchedData(req, { locations: ['query'] }) as { status?: 'active' | 'inactive'; include_inactive?: boolean; category_id?: string; q?: string };
   return successResponse(res, await serviceService.listServices(q, { branch_id: currentUser(req).branch_id }));
 };
+
+export const createService = async (req: Request, res: Response) => {
+  const user = currentUser(req);
+  return createdResponse(res, await serviceService.createService(req.body, { branch_id: user.branch_id, organization_id: user.organization_id }), 'messages.service_saved');
+};
+
+export const updateService = async (req: Request, res: Response) =>
+  successResponse(res, await serviceService.updateService(req.params.id as string, req.body, currentUser(req).organization_id), 'messages.service_saved');
+
+export const deleteService = async (req: Request, res: Response) =>
+  successResponse(res, await serviceService.deactivateService(req.params.id as string, currentUser(req).organization_id), 'messages.service_deactivated');

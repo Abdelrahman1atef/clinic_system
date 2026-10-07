@@ -12,7 +12,7 @@ export interface AuditedResource {
     | 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday' | 'appointment'
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
-    | 'microbiologySample';
+    | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -20,10 +20,13 @@ export interface AuditedResource {
   /** 011 research R11: parent-scoped sub-route -> route, consulted before the global lookup
    * (e.g. `treatment-plans/:id/phases` creates a `treatment_phase`, not a `treatment_plan` update). */
   nested?: Record<string, string>;
-  /** 012-documents research R9: sub-paths under GET /:id that also count as a sensitive read (e.g. `download`). */
+  /** 012-documents research R9: sub-paths under GET /:id that count as a sensitive read (e.g. `download`) — recorded as a read of
+   * the record even when single-record reads of the resource are not (022: an insurer's receivables). */
   readSubs?: string[];
   /** 012-documents research R9: DELETE on this resource archives (soft-deletes); take a before-snapshot and diff. */
   softDelete?: boolean;
+  /** 022: DELETE removes the row; take a before-snapshot and keep every field of it in the entry (`before` → `null`). */
+  hardDelete?: boolean;
   /** 013 K1: collection sub-paths that are reads sent as POST (e.g. `POST /patients/search`) — never recorded. */
   unaudited?: string[];
   /** 020 research R6: sub-paths under /:id whose writes are recorded by their own service (it knows the before and
@@ -52,7 +55,16 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // an update of the one it replaced — not as an update of the patient.
   // 021 US14 (clinical_exchange): clinical-export is a read recorded by the export service itself; clinical-imports
   // (preview) is recorded by the import service as a `clinical_import` create.
-  { route: 'patients', entityType: 'patient', model: 'patient', sensitiveRead: true, unaudited: ['search'], selfAudited: ['coverage', 'clinical-export', 'clinical-imports'] },
+  // 022 (§17 financial data): what the patient owes (`/balance`, `/outstanding`) and their credit notes are a read of the patient.
+  {
+    route: 'patients',
+    entityType: 'patient',
+    model: 'patient',
+    sensitiveRead: true,
+    unaudited: ['search'],
+    selfAudited: ['coverage', 'clinical-export', 'clinical-imports'],
+    readSubs: ['balance', 'outstanding', 'credit-notes'],
+  },
   { route: 'rooms', entityType: 'room', model: 'room', sensitiveRead: false },
   { route: 'working-hours', entityType: 'working_hours', model: 'workingHours', sensitiveRead: false },
   { route: 'holidays', entityType: 'holiday', model: 'holiday', sensitiveRead: false },
@@ -60,7 +72,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // appointment-side read as a `visit_intake` read); reading the intake in a visit is a sensitive read of that visit.
   { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false, selfAudited: ['intake'] },
   { route: 'waitlist', entityType: 'waitlist_entry', model: 'waitlistEntry', sensitiveRead: false },
-  { route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true, readSubs: ['intake'], selfAudited: ['intake'] },
+  { route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true, readSubs: ['intake'], selfAudited: ['intake', 'invoice'] },
   { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', include: { catalog_item: { select: { dental_condition: true, tooth_status: true } } }, sensitiveRead: false },
   { route: 'procedures', entityType: 'procedure', model: 'procedure', sensitiveRead: false },
   { route: 'dental-chart', entityType: 'dental_chart', model: 'dentalChart', sensitiveRead: false },
@@ -74,6 +86,10 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     model: 'treatmentPlan',
     sensitiveRead: true, // spec §17 / constitution VII — patient record carrying financial data
     nested: { phases: 'treatment-phases', amend: 'treatment-plans' },
+    // 022: GET /:id/invoices (billed / paid / remaining) is a read of the plan; POST /:id/invoices is recorded by the invoice
+    // service as the `invoice` create (the middleware would record it a second time).
+    readSubs: ['invoices'],
+    selfAudited: ['invoices'],
   },
   {
     route: 'treatment-phases',
@@ -102,7 +118,34 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
   { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
   // 021 US19 (FR-099): add = create, edit / (de)activate = update with a before-snapshot; never deleted.
-  { route: 'insurance-companies', entityType: 'insurance_company', model: 'insuranceCompany', sensitiveRead: false },
+  // 022 US8: GET /:id/receivables (what the company owes, per invoice) is a financial read of the company.
+  { route: 'insurance-companies', entityType: 'insurance_company', model: 'insuranceCompany', sensitiveRead: false, readSubs: ['receivables'] },
+  // 022 (R13): the price list — add = create, edit = update with a before-snapshot, DELETE = deactivate (an update, never a row removal).
+  { route: 'services', entityType: 'service', model: 'service', sensitiveRead: false, softDelete: true },
+  { route: 'service-categories', entityType: 'service_category', model: 'serviceCategory', sensitiveRead: false },
+  // 022 (R13): an invoice is never deleted (cancelled instead). POST /invoices = create, PUT / issue / cancel = update with a
+  // before-snapshot, POST /:id/items = an invoice_item create; the automatic draft and POST /encounters/:id/invoice are recorded by the
+  // invoice service (the encounter's selfAudited `invoice`), and so is a refresh (it knows which lines it rebuilt). Reading one, or
+  // its credit notes, is a sensitive read (financial data, §17).
+  {
+    route: 'invoices',
+    entityType: 'invoice',
+    model: 'invoice',
+    sensitiveRead: true,
+    nested: { items: 'invoice-items', payments: 'payments' },
+    readSubs: ['credit-notes'],
+    selfAudited: ['refresh'],
+  },
+  // A draft's line is removed for good: the entry keeps the removed line.
+  { route: 'invoice-items', entityType: 'invoice_item', model: 'invoiceItem', sensitiveRead: false, hardDelete: true },
+  // 022 US3: POST /invoices/:id/payments = a `payment` create (nested above); a refund is `POST /payments/:id/refund` — an update of the payment.
+  // POST /payments/:id/refund creates the refund row — a `payment` create, like the payment itself.
+  { route: 'payments', entityType: 'payment', model: 'payment', sensitiveRead: false, nested: { refund: 'payments' } },
+  // 022 US7: POST /invoices/:id/credit-notes = a `credit_note` create. US8: POST /insurer-payments = an `insurer_payment` create.
+  { route: 'credit-notes', entityType: 'credit_note', model: 'creditNote', sensitiveRead: false },
+  { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false },
+  // 022: PUT /billing-settings has no id in its path — the billing-settings service records it as a `billing_settings` update;
+  // PUT /users/:id/fees is the generic `user` update (the fee fields before and after).
 ];
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);
@@ -110,5 +153,5 @@ export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.r
 // 021 US8: `finding_suggestion_dismissal` is recorded by the encounter service (POST /encounters/:id/finding-suggestions/dismiss
 // lies deeper than the middleware's resource paths).
 export const ENTITY_TYPES = [
-  ...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort']),
+  ...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort', 'billing_settings']),
 ];

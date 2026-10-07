@@ -63,9 +63,9 @@ describe('<PresetsMenu>', () => {
     vi.mocked(treatmentPlansApi.create).mockReset();
     vi.mocked(servicesApi.list).mockReset().mockResolvedValue({
       items: [
-        { id: 's-crown', name: 'Porcelain crown', duration: 90, price: '1500', status: 'active', dental_kind: 'crown' },
-        { id: 's-unit', name: 'Bridge unit', duration: 90, price: '1400', status: 'active', dental_kind: 'bridge_abutment' },
-        { id: 's-pontic', name: 'Pontic', duration: 60, price: '900', status: 'active', dental_kind: 'bridge_pontic' },
+        { id: 's-crown', name: 'Porcelain crown', duration: 90, default_price: '1500', status: 'active', dental_kind: 'crown' },
+        { id: 's-unit', name: 'Bridge unit', duration: 90, default_price: '1400', status: 'active', dental_kind: 'bridge_abutment' },
+        { id: 's-pontic', name: 'Pontic', duration: 60, default_price: '900', status: 'active', dental_kind: 'bridge_pontic' },
       ],
     });
   });

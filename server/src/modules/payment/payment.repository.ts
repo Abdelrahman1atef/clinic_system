@@ -1,0 +1,55 @@
+import type { Prisma } from '@prisma/client';
+import prisma from '../../config/db';
+import { PERSON_SELECT } from '../../shared/person';
+
+/** 022 (MVP v1.17 §12 rules 18-19): payment rows. The invoice is locked and re-settled by the service, through the invoice module. */
+
+export type Tx = Prisma.TransactionClient;
+
+const LIST_INCLUDE = {
+  invoice: { select: { id: true, invoice_number: true, status: true } },
+  patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+  receiver: { select: PERSON_SELECT },
+  // What was refunded of each payment — a page of the list may not hold the refund rows themselves.
+  refunds: { select: { amount: true } },
+} satisfies Prisma.PaymentInclude;
+
+export type PaymentListRow = Prisma.PaymentGetPayload<{ include: typeof LIST_INCLUDE }>;
+export type PaymentRow = Prisma.PaymentGetPayload<object>;
+
+export const createPayment = (tx: Tx, data: Prisma.PaymentUncheckedCreateInput) => tx.payment.create({ data });
+
+export interface ListFilters {
+  organization_id: string;
+  from?: Date;
+  to?: Date;
+  method?: string;
+  kind?: string;
+  received_by?: string;
+  patient_id?: string;
+  invoice_id?: string;
+}
+
+const whereOf = (f: ListFilters): Prisma.PaymentWhereInput => ({
+  organization_id: f.organization_id,
+  ...(f.from || f.to ? { payment_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
+  ...(f.method ? { payment_method: f.method as Prisma.PaymentWhereInput['payment_method'] } : {}),
+  ...(f.kind ? { kind: f.kind as Prisma.PaymentWhereInput['kind'] } : {}),
+  ...(f.received_by ? { received_by: f.received_by } : {}),
+  ...(f.patient_id ? { patient_id: f.patient_id } : {}),
+  ...(f.invoice_id ? { invoice_id: f.invoice_id } : {}),
+});
+
+export const findMany = (f: ListFilters, skip: number, take: number) =>
+  prisma.payment.findMany({ where: whereOf(f), include: LIST_INCLUDE, orderBy: [{ payment_date: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], skip, take });
+
+export const count = (f: ListFilters) => prisma.payment.count({ where: whereOf(f) });
+
+/** A payment row of the organisation (a refund row is one too — the service tells them apart by `kind`). */
+export const findPayment = (id: string, organization_id: string) => prisma.payment.findFirst({ where: { id, organization_id } });
+
+/** What has been refunded of a payment so far, in decimals (inside the refund's transaction). */
+export const sumRefunded = async (tx: Tx, payment_id: string) => {
+  const result = await tx.payment.aggregate({ where: { refund_of_payment_id: payment_id, kind: 'refund' }, _sum: { amount: true } });
+  return result._sum.amount?.toString() ?? '0';
+};

@@ -54,8 +54,8 @@ describe('encounters: listing, scoping, services, timeline', () => {
   });
 
   it('GET /services is branch-scoped and filters by status', async () => {
-    await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Scaling', duration: 30, price: 150 } });
-    await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Old service', duration: 30, price: 50, status: 'inactive' } });
+    await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Scaling', duration: 30, default_price: 150 } });
+    await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Old service', duration: 30, default_price: 50, status: 'inactive' } });
     const res = await request(app).get('/api/v1/services').set(bearer(doctorA.token));
     expect(res.body.data.items.some((s: { name: string }) => s.name === 'Scaling')).toBe(true);
     expect(res.body.data.items.every((s: { status: string }) => s.status === 'active')).toBe(true);

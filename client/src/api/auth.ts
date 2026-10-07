@@ -26,7 +26,7 @@ export interface AuthUser {
    * US10 (FR-070): `voice_dictation_enabled` gates the perio dictation control; `undefined` on an older session
    * reads as `false`.
    */
-  organization?: { id: string; name: string; name_ar: string | null; voice_dictation_enabled?: boolean } | null;
+  organization?: { id: string; name: string; name_ar: string | null; voice_dictation_enabled?: boolean; /** 022: ISO currency code of the organisation (absent on older sessions - billing views fall back to SAR). */ currency?: string; /** 022 R12: the tax number printed on invoices and receipts. */ tax_id?: string | null } | null;
   /** 021 US18 (MVP v1.16 §6 rule 13): where the user's photo is read, or `null` without one. */
   avatar_url?: string | null;
   employee_number?: string | null;
@@ -63,3 +63,4 @@ export const forgotPassword = async (email: string): Promise<void> => {
 /** 015 R4: an active account comes back signed in (the login payload); an inactive one gets `null`. */
 export const resetPassword = async (token: string, newPassword: string): Promise<LoginResult | null> =>
   (await api.post<LoginResult | null>('/auth/reset-password', { token, newPassword })).data;
+

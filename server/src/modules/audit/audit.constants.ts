@@ -63,13 +63,13 @@ export const resolveRoute = (method: string, path: string): AuditPlan | null => 
       return id ? { action: 'update', resource, entityType: resource.entityType, id, needsBefore: true } : null;
     case 'DELETE':
       return id
-        ? { action: 'delete', resource, entityType: resource.entityType, id, needsBefore: !!resource.softDelete }
+        ? { action: 'delete', resource, entityType: resource.entityType, id, needsBefore: !!resource.softDelete || !!resource.hardDelete }
         : null;
     case 'GET':
       if (id && !sub && resource.sensitiveRead) {
         return { action: 'read', resource, entityType: resource.entityType, id, needsBefore: false };
       }
-      if (id && sub && resource.sensitiveRead && resource.readSubs?.includes(sub)) {
+      if (id && sub && resource.readSubs?.includes(sub)) {
         return { action: 'read', resource, entityType: resource.entityType, id, needsBefore: false };
       }
       return null;

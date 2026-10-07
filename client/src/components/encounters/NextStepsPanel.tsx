@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarPlus, CheckCircle2, LayoutList, X } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, LayoutList, Receipt, X } from 'lucide-react';
 import { Button } from '../ui';
 
 export interface NextStepsPanelProps {
@@ -8,6 +8,8 @@ export interface NextStepsPanelProps {
   onBookFollowUp?: () => void;
   /** *Back to Today* — given when the user may open the Today board. */
   onBackToToday?: () => void;
+  /** 022 US2: *Open invoice* — given when the visit's draft invoice exists (or can be made) and the user may read invoices. */
+  onOpenInvoice?: () => void;
   /** 021 US13 (T123): the visit report's `<ReportMenu>` (Print / Save PDF / Save to documents). */
   reportMenu: ReactNode;
   onDismiss: () => void;
@@ -16,9 +18,9 @@ export interface NextStepsPanelProps {
 
 /**
  * 021 contracts/ui.md §5 (FR-030; MVP v1.16 §9 rule 21): what to do once the visit is completed — *Book follow-up*,
- * *Back to Today*, *Print visit summary*. *Create invoice* joins them once billing (022) exists.
+ * *Back to Today*, *Open invoice* (022: the draft the completion made), *Print visit summary*.
  */
-export function NextStepsPanel({ onBookFollowUp, onBackToToday, reportMenu, onDismiss, busy = false }: NextStepsPanelProps) {
+export function NextStepsPanel({ onBookFollowUp, onBackToToday, onOpenInvoice, reportMenu, onDismiss, busy = false }: NextStepsPanelProps) {
   const { t } = useTranslation();
   return (
     <section
@@ -52,8 +54,13 @@ export function NextStepsPanel({ onBookFollowUp, onBackToToday, reportMenu, onDi
             {t('visit.nextSteps.back_to_today')}
           </Button>
         )}
+        {onOpenInvoice && (
+          <Button size="sm" variant="secondary" onClick={onOpenInvoice}>
+            <Receipt className="h-4 w-4" aria-hidden="true" />
+            {t('visit.nextSteps.open_invoice')}
+          </Button>
+        )}
         {reportMenu}
-        {/* 022: *Create invoice* is offered here once billing (MVP §12) is implemented. */}
       </div>
     </section>
   );

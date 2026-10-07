@@ -43,6 +43,13 @@ type MatrixCtx = SeededContext & {
   insuranceCompanyId: string;
   /** 021 US15: one microbiology sample of the fixture patient. */
   microbiologySampleId: string;
+  /** 022 US1: a service category of the organisation. */
+  serviceCategoryId: string;
+  /** 022 US2: a draft invoice with one line, for the invoice probes. */
+  invoiceId: string;
+  invoiceItemId: string;
+  /** 022 US7: a payment on that invoice, for the refund probe. */
+  paymentId: string;
 };
 
 const ROUTES: GuardedRoute[] = [
@@ -141,6 +148,49 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/procedures`, permission: 'encounters:read' },
   { method: 'put', path: (c) => `/api/v1/procedures/${c.procedureId}`, permission: 'encounters:update', body: () => ({ notes: 'probe' }) },
   { method: 'get', path: () => '/api/v1/services', permission: 'services:read' },
+  // 022 US1 (MVP v1.17 §20 *Services*): the price list, its categories, the billing settings and provider fees.
+  { method: 'post', path: () => '/api/v1/services', permission: 'services:write', body: () => ({ name: `Probe service ${Math.random().toString(36).slice(2, 8)}`, default_price: 10 }) },
+  { method: 'put', path: (c) => `/api/v1/services/${(c as MatrixCtx).serviceId}`, permission: 'services:write', body: () => ({ description: 'probe' }) },
+  { method: 'delete', path: (c) => `/api/v1/services/${(c as MatrixCtx).serviceId}`, permission: 'services:write' },
+  { method: 'get', path: () => '/api/v1/service-categories', permission: 'services:read' },
+  { method: 'post', path: () => '/api/v1/service-categories', permission: 'services:write', body: () => ({ name: `Probe category ${Math.random().toString(36).slice(2, 8)}` }) },
+  { method: 'put', path: (c) => `/api/v1/service-categories/${(c as MatrixCtx).serviceCategoryId}`, permission: 'services:write', body: () => ({ name_ar: 'اختبار' }) },
+  { method: 'get', path: () => '/api/v1/billing-settings', permission: 'services:read' },
+  { method: 'put', path: () => '/api/v1/billing-settings', permission: 'services:write', body: () => ({ payment_terms_days: 0 }) },
+  { method: 'put', path: (c) => `/api/v1/users/${c.userId}/fees`, permission: 'services:write', body: () => ({ follow_up_fee: 50 }) },
+  // 022 US2 (§20 *Invoices*): read / create / update — editing a draft's lines and header, refresh and issue need Invoices Create (owner
+  // decision 2026-10-07: the front desk issues); cancel and credit notes Invoices Update. The issue, cancel and line probes may answer 409
+  // once an earlier one ran, never 403
+  { method: 'get', path: () => '/api/v1/invoices', permission: 'invoices:read' },
+  { method: 'get', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}`, permission: 'invoices:read' },
+  { method: 'post', path: () => '/api/v1/invoices', permission: 'invoices:create', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, items: [{ description: 'Probe line', unit_price: 10 }] }) },
+  { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/invoice`, permission: 'invoices:create' },
+  { method: 'put', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}`, permission: 'invoices:create', body: () => ({ notes: 'probe' }) },
+  { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/items`, permission: 'invoices:create', body: () => ({ description: 'Probe', unit_price: 5 }) },
+  { method: 'put', path: (c) => `/api/v1/invoice-items/${(c as MatrixCtx).invoiceItemId}`, permission: 'invoices:create', body: () => ({ description: 'Probe edit' }) },
+  { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/refresh`, permission: 'invoices:create' },
+  { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/issue`, permission: 'invoices:create' },
+  { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/cancel`, permission: 'invoices:update', body: () => ({ reason: 'matrix probe' }) },
+  { method: 'delete', path: (c) => `/api/v1/invoice-items/${(c as MatrixCtx).invoiceItemId}`, permission: 'invoices:create' },
+  // 022 US5: what a patient owes — Invoices Read (it was Patients Read)
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/balance`, permission: 'invoices:read' },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/outstanding`, permission: 'invoices:read' },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/credit-notes`, permission: 'invoices:read' },
+  // 022 US3: payments — the probe invoice is a draft, so an allowed role is refused by state (409), never by grant (403)
+  { method: 'get', path: () => '/api/v1/payments', permission: 'payments:read' },
+  { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/payments`, permission: 'payments:create', body: () => ({ amount: '1.00', payment_method: 'cash' }) },
+  // 022 US6-US8: plan invoices (a draft plan answers 409 to an allowed role), refunds, credit notes (draft invoice: 409), insurer receivables and payments
+  { method: 'get', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/invoices`, permission: 'invoices:read' },
+  { method: 'post', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/invoices`, permission: 'invoices:create', body: () => ({ scope: 'plan' }) },
+  { method: 'post', path: (c) => `/api/v1/payments/${(c as MatrixCtx).paymentId}/refund`, permission: 'payments:refund', body: () => ({ amount: '1.00', reason: 'matrix probe' }) },
+  { method: 'get', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:read' },
+  { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:update', body: () => ({ reason: 'matrix probe', patient_amount: '1.00' }) },
+  { method: 'get', path: (c) => `/api/v1/insurance-companies/${(c as MatrixCtx).insuranceCompanyId}/receivables`, permission: 'invoices:read' },
+  { method: 'get', path: () => '/api/v1/insurer-payments', permission: 'invoices:read' },
+  // no provider_id: a doctor reads themselves, the others are refused by the missing field (422), never by grant
+  { method: 'get', path: () => '/api/v1/billing/cash-summary', permission: 'payments:read' },
+  { method: 'get', path: () => '/api/v1/billing/provider-income', permission: 'invoices:read' },
+  { method: 'post', path: () => '/api/v1/insurer-payments', permission: 'invoices:update', body: (c) => ({ insurance_company_id: (c as MatrixCtx).insuranceCompanyId, amount: '1.00', method: 'bank_transfer', allocations: [] }) },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/dental-chart`, permission: 'dental_chart:read' },
   { method: 'post', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/dental-chart`, permission: 'dental_chart:write', body: () => ({}) },
   { method: 'put', path: (c) => `/api/v1/dental-charts/${(c as MatrixCtx).dentalChartId}`, permission: 'dental_chart:write', body: () => ({ notes: 'probe' }) },
@@ -272,7 +322,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -310,8 +360,19 @@ describe('spec §20 permission matrix', () => {
     ctx.conditionId = condition.id;
 
     // 011 §11 (T065) — one draft plan with a phase and an item, plus a presented plan for amend/accept.
-    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Matrix service', duration: 30, price: 80 } });
+    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Matrix service', duration: 30, default_price: 80 } });
     ctx.serviceId = service.id;
+    ctx.serviceCategoryId = (await prisma.serviceCategory.create({ data: { organization_id: ctx.organizationId, name: 'Matrix category' } })).id;
+    const invoice = await prisma.invoice.create({
+      data: { organization_id: ctx.organizationId, branch_id: ctx.branchId, patient_id: patient.id, invoice_date: new Date(), created_by: ctx.userId, vat_rate: 0 },
+    });
+    ctx.invoiceId = invoice.id;
+    ctx.invoiceItemId = (await prisma.invoiceItem.create({ data: { invoice_id: invoice.id, description: 'Matrix line', unit_price: 10, total: 10, patient_share: 10 } })).id;
+    ctx.paymentId = (
+      await prisma.payment.create({
+        data: { organization_id: ctx.organizationId, invoice_id: invoice.id, patient_id: patient.id, payment_number: 'PAY-MATRIX-1', amount: 5, payment_method: 'cash', payment_date: new Date(), received_by: ctx.userId },
+      })
+    ).id;
     const plan = await prisma.treatmentPlan.create({
       data: { branch_id: ctx.branchId, patient_id: patient.id, provider_id: ctx.userId, plan_number: 'TP-MATRIX-1', title: 'Matrix plan' },
     });

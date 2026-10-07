@@ -30,6 +30,7 @@ import { AppointmentsTab } from '../components/patients/hub/AppointmentsTab';
 import { ChartTab } from '../components/patients/hub/ChartTab';
 import { PerioTab } from '../components/patients/hub/PerioTab';
 import { PlansTab } from '../components/patients/hub/PlansTab';
+import { BillingTab } from '../components/billing/BillingTab';
 import { DocumentsTab } from '../components/patients/hub/DocumentsTab';
 import { TimelineTab } from '../components/patients/hub/TimelineTab';
 import { DEFAULT_HUB_TAB, hubTabFromHash, hubTabsFor, resolveHubTab, type HubTab } from '../components/patients/hub/hubTabs';
@@ -271,6 +272,7 @@ export default function PatientHub() {
             onOpenAppointment={openAppointment}
             onOpenPerio={() => selectTab('perio')}
             onOpenCoverage={() => setCoverageOpen(true)}
+            onOpenBilling={allowed.includes('billing') ? () => selectTab('billing') : undefined}
           />
           <Tabs id={TABS_ID} label={t('hub.tabs.label')} items={allowed.map((key) => ({ id: key, label: t(`hub.tabs.${key}`) }))} value={tab} onChange={selectTab} />
         </div>
@@ -306,6 +308,11 @@ export default function PatientHub() {
         {allowed.includes('documents') && (
           <TabPanel tabsId={TABS_ID} id="documents" active={tab === 'documents'}>
             <DocumentsTab patientId={patient.id} />
+          </TabPanel>
+        )}
+        {allowed.includes('billing') && (
+          <TabPanel tabsId={TABS_ID} id="billing" active={tab === 'billing'}>
+            <BillingTab patient={patient} onChanged={() => void loadSummary()} />
           </TabPanel>
         )}
         <TabPanel tabsId={TABS_ID} id="timeline" active={tab === 'timeline'}>

@@ -1,13 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Activity, AlertTriangle, Calendar, ClipboardList, FileText, HeartPulse, Search, Stethoscope, User } from 'lucide-react';
+import { Activity, AlertTriangle, Calendar, ClipboardList, FileText, Wallet, HeartPulse, Search, Stethoscope, User } from 'lucide-react';
 import type * as patientsApi from '../../../api/patients';
 import type { PerioSummaryFigures } from '../../../api/perio';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useToothLabelMode } from '../../../hooks/useToothLabelMode';
 import { useFormatTime } from '../../../utils/time';
 import { summaryLine } from '../../intake/intake';
+import { useAuth } from '../../../context/AuthContext';
+import { formatMoney } from '../../../utils/money';
 import { ToothHistoryDrawer } from '../ToothHistoryDrawer';
 import { toothLabelOf } from '../../dental/teeth';
 import { Badge, Button, Card, Chip, DetailCard, DetailRow, EmptyState, cn, type BadgeVariant } from '../../ui';
@@ -53,6 +55,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const { can } = usePermissions();
+  const { user } = useAuth();
   const [labelMode] = useToothLabelMode();
   // 021 US2: the tooth whose history is open (from a tooth of the *Conditions by type* card).
   const [historyTooth, setHistoryTooth] = useState<number | null>(null);
@@ -334,6 +337,28 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
               ))}
             </ul>
           )}
+        </Card>
+      )}
+
+      {/* 022 US5 (FR-010): what the patient owes — the card exists only where the summary carries the balance (Invoices Read). */}
+      {summary.balance && (
+        <Card title={t('hub.overview.billing')}>
+          <dl className="grid gap-ds-3 sm:grid-cols-2">
+            {([
+              ['outstanding', summary.balance.outstanding],
+              ['billed', summary.balance.billed],
+              ['paid', summary.balance.paid],
+              ['insurer_pending', summary.balance.insurer_pending],
+            ] as const).map(([key, value]) => (
+              <DetailRow key={key} label={t(`billing.${key}`)} value={<span className={cn(key === 'outstanding' && Number(value) > 0 && 'font-semibold text-danger-text')}>{formatMoney(value, summary.balance?.currency ?? user?.organization?.currency ?? 'SAR', i18n.language)}</span>} />
+            ))}
+          </dl>
+          <div className="mt-ds-3">
+            <Button size="sm" variant="secondary" onClick={() => onOpenTab('billing')}>
+              <Wallet className="h-4 w-4" aria-hidden="true" />
+              {t('hub.overview.open_billing')}
+            </Button>
+          </div>
         </Card>
       )}
 

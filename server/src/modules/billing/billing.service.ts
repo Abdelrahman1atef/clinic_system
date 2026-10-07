@@ -1,0 +1,182 @@
+import { AppError, forbidden, notFound } from '../../shared/errors';
+import { fromCents, toCents } from '../../shared/billing-math';
+import { personRef } from '../../shared/person';
+import { addDays, dateInZone, isoDate, nowInZone, parseDate } from '../../shared/time';
+import * as invoiceRepo from '../invoice/invoice.repository';
+import * as repo from './billing.repository';
+
+/**
+ * 022 US9-US10 (MVP v1.17 §12 rule 23): overdue marking (lazily on reads and by the hourly job), the daily cash summary and a
+ * provider's income. This module reads invoices and payments through its own repository and is imported by the invoice
+ * service for the lazy sweep, so it imports nothing from the invoice service.
+ */
+
+export interface Actor {
+  id: string;
+  organization_id: string;
+  branch_id: string;
+}
+export type Scope = 'all' | 'summary';
+
+const fieldError = (field: string, key: string) => new AppError(422, key, [{ field, key }]);
+
+/**
+ * Marks every issued or partially paid invoice past its due date with a patient balance overdue, comparing with each organisation's local date; one organisation when
+ * `organization_id` is given (a read), all of them otherwise (the job). Returns the number of invoices changed.
+ */
+export const markOverdue = async (organization_id?: string): Promise<number> => {
+  const orgs = await repo.organizations(organization_id);
+  let changed = 0;
+  for (const org of orgs) changed += await repo.markOverdueIn(org.id, nowInZone(org.timezone).date);
+  return changed;
+};
+
+// ---- the daily cash summary (US9) -----------------------------------------------------------------------------------
+
+interface Bucket {
+  received: number;
+  refunded: number;
+}
+const net = (b: Bucket) => b.received - b.refunded;
+const figures = (b: Bucket) => ({ received: fromCents(b.received), refunded: fromCents(b.refunded), net: fromCents(net(b)) });
+
+/** `GET /billing/cash-summary`: the day's payments by method and by receiver, refunds counted apart (and listed). */
+export const cashSummary = async (query: { date?: string; branch_id?: string }, actor: Actor) => {
+  const branch_id = query.branch_id ?? actor.branch_id;
+  if (query.branch_id && !(await repo.branchOf(branch_id, actor.organization_id))) throw notFound('errors.branch_not_found');
+  const date = query.date ?? nowInZone((await repo.organizations(actor.organization_id))[0]?.timezone ?? 'Asia/Riyadh').date;
+  const [rows, currency] = await Promise.all([repo.findDayPayments(actor.organization_id, branch_id, date), invoiceRepo.organizationCurrency(actor.organization_id)]);
+
+  const byMethod = new Map<string, Bucket>();
+  const byReceiver = new Map<string, Bucket & { receiver: ReturnType<typeof personRef> }>();
+  const total: Bucket = { received: 0, refunded: 0 };
+  const present = (r: (typeof rows)[number]) => ({
+    id: r.id,
+    payment_number: r.payment_number,
+    kind: r.kind,
+    amount: r.amount.toFixed(2),
+    payment_method: r.payment_method,
+    reference_number: r.reference_number,
+    refund_reason: r.refund_reason,
+    invoice: r.invoice,
+    patient: { ...personRef(r.patient), patient_number: r.patient.patient_number },
+    receiver: personRef(r.receiver),
+  });
+
+  for (const r of rows) {
+    const cents = toCents(r.amount.toString());
+    const key = r.kind === 'refund' ? 'refunded' : 'received';
+    const m = byMethod.get(r.payment_method) ?? { received: 0, refunded: 0 };
+    m[key] += cents;
+    byMethod.set(r.payment_method, m);
+    const u = byReceiver.get(r.received_by) ?? { received: 0, refunded: 0, receiver: personRef(r.receiver) };
+    u[key] += cents;
+    byReceiver.set(r.received_by, u);
+    total[key] += cents;
+  }
+
+  return {
+    date,
+    branch_id,
+    currency,
+    by_method: [...byMethod].sort(([a], [b]) => a.localeCompare(b)).map(([method, b]) => ({ method, ...figures(b) })),
+    by_receiver: [...byReceiver.values()].map((b) => ({ receiver: b.receiver, ...figures(b) })),
+    payments: rows.filter((r) => r.kind !== 'refund').map(present),
+    refunds: rows.filter((r) => r.kind === 'refund').map(present),
+    total_received: fromCents(total.received),
+    total_refunded: fromCents(total.refunded),
+    net: fromCents(net(total)),
+  };
+};
+
+// ---- a provider's income (US10) -------------------------------------------------------------------------------------
+
+export interface IncomeQuery {
+  provider_id?: string;
+  from?: string;
+  to?: string;
+}
+
+const emptyIncome = (providers: Parameters<typeof personRef>[0][], from: string, to: string, currency: string | null) => ({
+  provider: null,
+  providers: providers.map(personRef),
+  from,
+  to,
+  currency,
+  billed: '0.00',
+  collected: '0.00',
+  by_day: [],
+  by_service: [],
+});
+
+const monthStart = (day: string) => `${day.slice(0, 8)}01`;
+
+/** `GET /billing/provider-income`: billed (invoices by issue date) and collected (payments less refunds by payment date). A doctor reads only their own. */
+export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope) => {
+  if (scope === 'summary' && q.provider_id && q.provider_id !== actor.id) throw forbidden();
+  const org = (await repo.organizations(actor.organization_id))[0];
+  const timezone = org?.timezone ?? 'Asia/Riyadh';
+  const today = nowInZone(timezone).date;
+  const from = q.from ?? monthStart(today);
+  const to = q.to ?? today;
+  if (from > to) throw fieldError('to', 'validation.invalid_value');
+
+  // A reader of anyone's income who names nobody gets themselves when they are a provider, otherwise the picker's list and zero figures.
+  const providers = scope === 'all' ? await repo.findProviders(actor.organization_id) : [];
+  const provider_id = scope === 'summary' ? actor.id : (q.provider_id ?? providers.find((p) => p.id === actor.id)?.id);
+  const provider = provider_id ? await repo.findProvider(provider_id, actor.organization_id) : null;
+  if (provider_id && !provider) throw notFound('errors.not_found');
+  if (!provider_id || !provider) return emptyIncome(providers, from, to, await invoiceRepo.organizationCurrency(actor.organization_id));
+
+  // The issue instant is narrowed to the organisation's local days after a one-day margin either side.
+  const [billedRows, paymentRows, currency] = await Promise.all([
+    repo.findBilled(actor.organization_id, provider_id, parseDate(addDays(from, -1)), new Date(parseDate(addDays(to, 2)).getTime())),
+    repo.findCollected(actor.organization_id, provider_id, from, to),
+    invoiceRepo.organizationCurrency(actor.organization_id),
+  ]);
+
+  const days = new Map<string, { billed: number; collected: number }>();
+  const day = (d: string) => {
+    const e = days.get(d) ?? { billed: 0, collected: 0 };
+    days.set(d, e);
+    return e;
+  };
+  // A consultation line (no service) is grouped by visit category and carries it, so the client names it in its language.
+  const services = new Map<string, { description: string; quantity: number; amount: number; visit_category: string | null }>();
+  let billed = 0;
+  let collected = 0;
+
+  for (const inv of billedRows) {
+    const d = dateInZone(inv.issued_at as Date, timezone);
+    if (d < from || d > to) continue;
+    const cents = toCents(inv.total.toString());
+    billed += cents;
+    day(d).billed += cents;
+    for (const item of inv.items) {
+      const category = item.line_kind === 'consultation' && !item.service_id ? (inv.encounter?.visit_category ?? null) : null;
+      const key = category ? `c:${category}` : (item.service_id ?? `d:${item.description}`);
+      const s = services.get(key) ?? { description: item.description, quantity: 0, amount: 0, visit_category: category };
+      s.quantity += item.quantity;
+      s.amount += toCents(item.total.toString());
+      services.set(key, s);
+    }
+  }
+  for (const p of paymentRows) {
+    const cents = toCents(p.amount.toString()) * (p.kind === 'refund' ? -1 : 1);
+    collected += cents;
+    day(isoDate(p.payment_date)).collected += cents;
+  }
+
+  return {
+    provider: personRef(provider),
+    /** Who can be chosen: everyone's income is readable with a full grant, a doctor's own only. */
+    providers: providers.map(personRef),
+    from,
+    to,
+    currency,
+    billed: fromCents(billed),
+    collected: fromCents(collected),
+    by_day: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, billed: fromCents(v.billed), collected: fromCents(v.collected) })),
+    by_service: [...services.values()].sort((a, b) => b.amount - a.amount || a.description.localeCompare(b.description)).map((s) => ({ ...s, amount: fromCents(s.amount) })),
+  };
+};

@@ -390,29 +390,41 @@ enum AuditAction {
 
 // Module 1: Organization & Branch
 model Organization {
-  id                      String             @id @default(uuid()) @db.Uuid
-  name                    String             @db.VarChar(255)
-  name_ar                 String?            @db.VarChar(255)
-  logo                    String?
-  email                   String?
-  phone                   String?
-  website                 String?
-  tax_id                  String?
-  license_number          String?
-  currency                String             @default("SAR")
-  timezone                String             @default("Asia/Riyadh")
-  locale                  String             @default("ar")
-  status                  OrganizationStatus @default(active)
-  subscription_plan       String?
+  id                           String             @id @default(uuid()) @db.Uuid
+  name                         String             @db.VarChar(255)
+  name_ar                      String?            @db.VarChar(255)
+  logo                         String?
+  email                        String?
+  phone                        String?
+  website                      String?
+  tax_id                       String?
+  license_number               String?
+  currency                     String             @default("SAR")
+  timezone                     String             @default("Asia/Riyadh")
+  locale                       String             @default("ar")
+  status                       OrganizationStatus @default(active)
+  subscription_plan            String?
   /// Spec §7 rule 1: prefix of generated patient numbers (per organisation).
-  patient_number_prefix   String             @default("P-") @db.VarChar(6)
+  patient_number_prefix        String             @default("P-") @db.VarChar(6)
   /// Spec §5 (v1.16): browser voice dictation in periodontal exams (§10 rule P17) — Owner only.
-  voice_dictation_enabled Boolean            @default(false)
+  voice_dictation_enabled      Boolean            @default(false)
   /// Spec §5 (v1.16): the follow-up window of §9 rule 23, 1–365 days (hand-written CHECK in the hub_cycle migration).
-  follow_up_window_days   Int                @default(14) @db.SmallInt
-  created_at              DateTime           @default(now())
-  updated_at              DateTime           @updatedAt
+  follow_up_window_days        Int                @default(14) @db.SmallInt
+  /// 022 (MVP v1.17 §12 rule 12): billing settings. `payment_terms_days` 0-365 is a hand-written CHECK.
+  vat_rate                     Decimal            @default(15) @db.Decimal(5, 2)
+  vat_exempt_citizens          Boolean            @default(true)
+  default_new_consultation_fee Decimal            @default(0) @db.Decimal(12, 2)
+  default_follow_up_fee        Decimal            @default(0) @db.Decimal(12, 2)
+  payment_terms_days           Int                @default(0) @db.SmallInt
+  created_at                   DateTime           @default(now())
+  updated_at                   DateTime           @updatedAt
 
+  services               Service[]
+  service_categories     ServiceCategory[]
+  invoices               Invoice[]
+  payments               Payment[]
+  credit_notes           CreditNote[]
+  insurer_payments       InsurerPayment[]
   branches               Branch[]
   users                  User[]
   roles                  Role[]
@@ -460,36 +472,41 @@ model Branch {
   perio_assessments  PerioAssessment[]
   microbiology       MicrobiologySample[]
   clinical_imports   ClinicalImport[]
+  invoices           Invoice[]
+  insurer_payments   InsurerPayment[]
 
   @@unique([organization_id, code])
   @@map("branches")
 }
 
 model User {
-  id              String     @id @default(uuid()) @db.Uuid
-  organization_id String     @db.Uuid
-  branch_id       String     @db.Uuid
-  email           String     @unique
-  password_hash   String
-  first_name      String
-  last_name       String
-  first_name_ar   String?
-  last_name_ar    String?
-  phone           String?
-  avatar          String?
+  id                   String     @id @default(uuid()) @db.Uuid
+  organization_id      String     @db.Uuid
+  branch_id            String     @db.Uuid
+  email                String     @unique
+  password_hash        String
+  first_name           String
+  last_name            String
+  first_name_ar        String?
+  last_name_ar         String?
+  phone                String?
+  avatar               String?
   /// Spec §6 (v1.16): staff number, unique within the organisation when set (hand-written partial unique index).
-  employee_number String?    @db.VarChar(30)
+  employee_number      String?    @db.VarChar(30)
   /// Spec §6 (v1.16): the provider's usual room (same branch — checked by the service).
-  default_room_id String?    @db.Uuid
-  is_provider     Boolean    @default(false)
-  specialty       String?
-  license_number  String?
-  status          UserStatus @default(active)
-  last_login_at   DateTime?
+  default_room_id      String?    @db.Uuid
+  is_provider          Boolean    @default(false)
+  /// 022 (MVP v1.17 §12 rule 12): per-provider consultation fees (providers only, checked by the service).
+  new_consultation_fee Decimal?   @db.Decimal(12, 2)
+  follow_up_fee        Decimal?   @db.Decimal(12, 2)
+  specialty            String?
+  license_number       String?
+  status               UserStatus @default(active)
+  last_login_at        DateTime?
   /// MVP v1.6 §6 rule 9 — per-user interface preferences (known keys only, see user.constants.ts)
-  preferences     Json       @default("{}")
-  created_at      DateTime   @default(now())
-  updated_at      DateTime   @updatedAt
+  preferences          Json       @default("{}")
+  created_at           DateTime   @default(now())
+  updated_at           DateTime   @updatedAt
 
   organization                Organization                 @relation(fields: [organization_id], references: [id])
   branch                      Branch                       @relation(fields: [branch_id], references: [id])
@@ -517,6 +534,13 @@ model User {
   perio_assessments_confirmed PerioAssessment[]            @relation("PerioAssessmentConfirmedBy")
   microbiology_recorded       MicrobiologySample[]         @relation("MicrobiologySampleRecordedBy")
   clinical_imports_imported   ClinicalImport[]             @relation("ClinicalImportImportedBy")
+
+  invoices_created          Invoice[]        @relation("InvoiceCreatedBy")
+  invoices_issued           Invoice[]        @relation("InvoiceIssuedBy")
+  invoices_cancelled        Invoice[]        @relation("InvoiceCancelledBy")
+  payments_received         Payment[]        @relation("PaymentReceivedBy")
+  credit_notes_created      CreditNote[]     @relation("CreditNoteCreatedBy")
+  insurer_payments_received InsurerPayment[] @relation("InsurerPaymentReceivedBy")
 
   @@map("users")
 }
@@ -635,17 +659,31 @@ model Holiday {
   @@map("holidays")
 }
 
+/// 022 (MVP v1.17 §12): `code` is unique per organisation when set (hand-written partial unique index
+/// `services_organization_code_key`); `organization_id` is denormalised from the branch for that index.
 model Service {
-  id          String               @id @default(uuid()) @db.Uuid
-  branch_id   String               @db.Uuid
-  name        String
-  duration    Int                  @default(30) // minutes
-  price       Decimal              @default(0.00) @db.Decimal(10, 2)
-  status      String               @default("active")
-  dental_kind DentalProcedureKind?
-  created_at  DateTime             @default(now())
+  id              String               @id @default(uuid()) @db.Uuid
+  branch_id       String               @db.Uuid
+  organization_id String               @db.Uuid
+  category_id     String?              @db.Uuid
+  code            String?              @db.VarChar(30)
+  name            String
+  name_ar         String?              @db.VarChar(255)
+  description     String?              @db.Text
+  specialty       String?              @db.VarChar(50)
+  duration        Int                  @default(30) // minutes
+  default_price   Decimal              @default(0.00) @db.Decimal(12, 2)
+  status          ServiceStatus        @default(active)
+  line_kind       LineKind             @default(procedure)
+  vat_exempt      Boolean              @default(false)
+  dental_kind     DentalProcedureKind?
+  created_at      DateTime             @default(now())
+  updated_at      DateTime             @default(now()) @updatedAt
 
   branch             Branch             @relation(fields: [branch_id], references: [id])
+  organization       Organization       @relation(fields: [organization_id], references: [id])
+  category           ServiceCategory?   @relation(fields: [category_id], references: [id])
+  invoice_items      InvoiceItem[]
   appointments       Appointment[]
   waitlist_entries   WaitlistEntry[]
   procedures         Procedure[]
@@ -721,6 +759,8 @@ model Patient {
   perio_assessments PerioAssessment[]
   microbiology      MicrobiologySample[]
   clinical_imports  ClinicalImport[]
+  invoices          Invoice[]
+  payments          Payment[]
 
   @@index([branch_id, status])
   @@index([phone])
@@ -881,6 +921,7 @@ model Encounter {
   perio_exams           PerioExam[]
   /// Spec §9 (v1.15): set when the intake was saved from this visit (0..1).
   intake                VisitIntake?
+  invoices              Invoice[]
 
   @@index([patient_id, encounter_date])
   @@index([branch_id, encounter_date])
@@ -989,6 +1030,8 @@ model Procedure {
   treatment_plan    TreatmentPlan?    @relation(fields: [treatment_plan_id], references: [id], onDelete: SetNull)
   planned_procedure PlannedProcedure? @relation("ProcedurePlannedRequest", fields: [planned_procedure_id], references: [id], onDelete: SetNull)
   completes_planned PlannedProcedure? @relation("PlannedProcedureCompletedBy")
+  invoice_items     InvoiceItem[]
+  credit_notes      CreditNote[]
 
   @@index([encounter_id])
   @@index([patient_id])
@@ -1085,33 +1128,33 @@ model ToothRecord {
 
 /// Spec §10 Tooth condition (e.g., caries, fracture). Linked to encounter if diagnosed during that visit.
 model ToothCondition {
-  id              String                 @id @default(uuid()) @db.Uuid
-  tooth_record_id String                 @db.Uuid
-  encounter_id    String?                @db.Uuid
-  condition       ToothConditionType
-  surfaces        String[]               @default([])
-  severity        ToothConditionSeverity
+  id                 String                 @id @default(uuid()) @db.Uuid
+  tooth_record_id    String                 @db.Uuid
+  encounter_id       String?                @db.Uuid
+  condition          ToothConditionType
+  surfaces           String[]               @default([])
+  severity           ToothConditionSeverity
   /// Spec §10 rule 14 (v1.16): allowed values per type (shared/dental-rules.ts; hand-written CHECK).
-  detail          ToothConditionDetail?
+  detail             ToothConditionDetail?
   /// Spec §10 (v1.16): `periapical_lesion` only (hand-written CHECK).
-  lesion_type     PeriapicalLesionType?
+  lesion_type        PeriapicalLesionType?
   /// Spec §10 (v1.16): `caries` only — `{ "<surface>": { icdas 0–6, radiographic_depth E1/E2/D1/D2/D3 } }`.
-  surface_details Json?
+  surface_details    Json?
   /// Spec §10 (v1.16): `caries` only — at or under an existing restoration / under a crown.
-  secondary       Boolean                @default(false)
-  under_crown     Boolean                @default(false)
-  description     String?                @db.Text
-  status          ToothConditionStatus   @default(active)
-  diagnosed_at    DateTime               @default(now())
-  resolved_at     DateTime?
+  secondary          Boolean                @default(false)
+  under_crown        Boolean                @default(false)
+  description        String?                @db.Text
+  status             ToothConditionStatus   @default(active)
+  diagnosed_at       DateTime               @default(now())
+  resolved_at        DateTime?
   /// 021 US14 (clinical_exchange): set when the row was created by applying a clinical import.
-  clinical_import_id String?            @db.Uuid
-  created_at      DateTime               @default(now())
-  updated_at      DateTime               @updatedAt
+  clinical_import_id String?                @db.Uuid
+  created_at         DateTime               @default(now())
+  updated_at         DateTime               @updatedAt
 
-  tooth_record    ToothRecord      @relation(fields: [tooth_record_id], references: [id])
-  encounter       Encounter?       @relation(fields: [encounter_id], references: [id])
-  clinical_import ClinicalImport?  @relation(fields: [clinical_import_id], references: [id])
+  tooth_record    ToothRecord     @relation(fields: [tooth_record_id], references: [id])
+  encounter       Encounter?      @relation(fields: [encounter_id], references: [id])
+  clinical_import ClinicalImport? @relation(fields: [clinical_import_id], references: [id])
 
   @@index([tooth_record_id])
   @@index([encounter_id])
@@ -1120,34 +1163,34 @@ model ToothCondition {
 
 /// Spec §10 Tooth procedure history entry. One per tooth-linked procedure. Soft-deleted with deleted_at.
 model ToothProcedure {
-  id              String              @id @default(uuid()) @db.Uuid
-  tooth_record_id String              @db.Uuid
+  id                 String              @id @default(uuid()) @db.Uuid
+  tooth_record_id    String              @db.Uuid
   /// 021 US14 (clinical_exchange): nullable — an imported row may have no linked Procedure row (hand-written
   /// CHECK: procedure_id IS NOT NULL OR clinical_import_id IS NOT NULL).
-  procedure_id    String?             @unique @db.Uuid
+  procedure_id       String?             @unique @db.Uuid
   /// 021 US14 (clinical_exchange): set when the row was created by applying a clinical import.
-  clinical_import_id String?         @db.Uuid
-  kind            DentalProcedureKind @default(other)
-  surfaces        String[]            @default([])
-  material        String?             @db.VarChar(100)
+  clinical_import_id String?             @db.Uuid
+  kind               DentalProcedureKind @default(other)
+  surfaces           String[]            @default([])
+  material           String?             @db.VarChar(100)
   /// Spec §10 rule 15 (v1.16): the structured material, allowed per kind (shared/dental-rules.ts). `material` stays
   /// free text for rows recorded before v1.16 and for kind `other`.
-  material_code   DentalMaterial?
+  material_code      DentalMaterial?
   /// Spec §10 (v1.16): `filling` only.
-  parapulpal_pin  Boolean             @default(false)
+  parapulpal_pin     Boolean             @default(false)
   /// Spec §10 rule 15 (v1.16): removable and bar kinds only — every tooth the work spans (one arch, stored numbers);
   /// the row sits on the lowest of them.
-  covered_teeth   Int[]               @default([]) @db.SmallInt
-  shade           String?             @db.VarChar(20)
-  notes           String?             @db.Text
-  performed_at    DateTime
-  deleted_at      DateTime?
-  created_at      DateTime            @default(now())
-  updated_at      DateTime            @updatedAt
+  covered_teeth      Int[]               @default([]) @db.SmallInt
+  shade              String?             @db.VarChar(20)
+  notes              String?             @db.Text
+  performed_at       DateTime
+  deleted_at         DateTime?
+  created_at         DateTime            @default(now())
+  updated_at         DateTime            @updatedAt
 
-  tooth_record    ToothRecord      @relation(fields: [tooth_record_id], references: [id])
-  procedure       Procedure?       @relation(fields: [procedure_id], references: [id])
-  clinical_import ClinicalImport?  @relation(fields: [clinical_import_id], references: [id])
+  tooth_record    ToothRecord     @relation(fields: [tooth_record_id], references: [id])
+  procedure       Procedure?      @relation(fields: [procedure_id], references: [id])
+  clinical_import ClinicalImport? @relation(fields: [clinical_import_id], references: [id])
 
   @@index([tooth_record_id])
   @@map("tooth_procedures")
@@ -1191,6 +1234,7 @@ model TreatmentPlan {
   phases                  TreatmentPhase[]
   procedures              Procedure[]
   acknowledgment_document Document?        @relation("PlanAcknowledgmentDocument", fields: [acknowledgment_document_id], references: [id], onDelete: SetNull)
+  invoices                Invoice[]
 
   @@index([patient_id, status])
   @@index([branch_id, status, created_at])
@@ -1251,6 +1295,7 @@ model PlannedProcedure {
   requested_by    Procedure[]        @relation("ProcedurePlannedRequest")
   source          PlannedProcedure?  @relation("PlannedProcedureSource", fields: [source_planned_procedure_id], references: [id])
   copies          PlannedProcedure[] @relation("PlannedProcedureSource")
+  invoice_items   InvoiceItem[]
 
   @@index([treatment_phase_id, sort_order])
   @@map("planned_procedures")
@@ -1375,31 +1420,31 @@ enum DiabetesStatus {
 
 /// Spec §10 (v1.12) Periodontal Charting — one exam of one patient on one date.
 model PerioExam {
-  id              String          @id @default(uuid()) @db.Uuid
-  branch_id       String          @db.Uuid
-  patient_id      String          @db.Uuid
-  encounter_id    String?         @db.Uuid
-  examiner_id     String          @db.Uuid
-  exam_date       DateTime        @db.Date
-  status          PerioExamStatus @default(draft)
+  id                 String          @id @default(uuid()) @db.Uuid
+  branch_id          String          @db.Uuid
+  patient_id         String          @db.Uuid
+  encounter_id       String?         @db.Uuid
+  examiner_id        String          @db.Uuid
+  exam_date          DateTime        @db.Date
+  status             PerioExamStatus @default(draft)
   /// MVP v1.16 rule P14 — hand-written CHECK: a custom exam has a label, no other type has one.
-  exam_type       PerioExamType   @default(initial)
-  exam_type_label String?         @db.VarChar(60)
+  exam_type          PerioExamType   @default(initial)
+  exam_type_label    String?         @db.VarChar(60)
   /// MVP v1.16 rule P10 — the index sets holding at least one value (plaque, pi_gi, implant_indices, recession);
   /// maintained by the server after every tooth save.
-  indices         String[]        @default([])
-  notes           String?         @db.Text
+  indices            String[]        @default([])
+  notes              String?         @db.Text
   /// Set on completion: the P6 figures at that moment (v1.16: + rule P11's).
-  summary         Json?
-  completed_at    DateTime?
-  completed_by    String?         @db.Uuid
+  summary            Json?
+  completed_at       DateTime?
+  completed_by       String?         @db.Uuid
   /// True once ever completed - such an exam can never be deleted.
-  was_completed   Boolean         @default(false)
-  deleted_at      DateTime?
+  was_completed      Boolean         @default(false)
+  deleted_at         DateTime?
   /// 021 US14 (clinical_exchange): set when the row was created by applying a clinical import.
-  clinical_import_id String?     @db.Uuid
-  created_at      DateTime        @default(now())
-  updated_at      DateTime        @updatedAt
+  clinical_import_id String?         @db.Uuid
+  created_at         DateTime        @default(now())
+  updated_at         DateTime        @updatedAt
 
   branch          Branch              @relation(fields: [branch_id], references: [id])
   patient         Patient             @relation(fields: [patient_id], references: [id])
@@ -1615,8 +1660,10 @@ model InsuranceCompany {
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
-  organization Organization      @relation(fields: [organization_id], references: [id], onDelete: Restrict)
-  coverages    PatientCoverage[]
+  organization     Organization      @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  coverages        PatientCoverage[]
+  invoices         Invoice[]
+  insurer_payments InsurerPayment[]
 
   @@unique([organization_id, name])
   @@map("insurance_companies")
@@ -1684,13 +1731,290 @@ model ClinicalImport {
   created_at       DateTime             @default(now())
   updated_at       DateTime             @updatedAt
 
-  patient         Patient          @relation(fields: [patient_id], references: [id])
-  branch          Branch           @relation(fields: [branch_id], references: [id])
-  importer        User             @relation("ClinicalImportImportedBy", fields: [imported_by], references: [id])
+  patient          Patient          @relation(fields: [patient_id], references: [id])
+  branch           Branch           @relation(fields: [branch_id], references: [id])
+  importer         User             @relation("ClinicalImportImportedBy", fields: [imported_by], references: [id])
   tooth_conditions ToothCondition[]
   tooth_procedures ToothProcedure[]
   perio_exams      PerioExam[]
 
   @@index([patient_id, created_at])
   @@map("clinical_imports")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 022 billing and payments (MVP v1.17 section 12). Money is DECIMAL(12,2). Hand-written in the migration: partial
+// UNIQUEs (services code, one live invoice per encounter), CHECKs (amounts, quantities, percentages, payment terms).
+// ---------------------------------------------------------------------------------------------------------------
+
+enum ServiceStatus {
+  active
+  inactive
+}
+
+enum LineKind {
+  consultation
+  procedure
+  medication
+  other
+}
+
+enum InvoiceStatus {
+  draft
+  issued
+  partially_paid
+  paid
+  overdue
+  cancelled
+  refunded
+}
+
+enum DiscountType {
+  fixed
+  percentage
+}
+
+enum PaymentMethod {
+  cash
+  card
+  bank_transfer
+  insurance
+  other
+}
+
+enum PaymentStatus {
+  completed
+  refunded
+}
+
+enum PaymentKind {
+  payment
+  refund
+}
+
+enum VatExemptReason {
+  none
+  citizen
+}
+
+enum InsurerPaymentMethod {
+  bank_transfer
+  cheque
+  other
+}
+
+model ServiceCategory {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  name            String   @db.VarChar(100)
+  name_ar         String?  @db.VarChar(100)
+  sort_order      Int      @default(0)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  services     Service[]
+
+  @@unique([organization_id, name])
+  @@map("service_categories")
+}
+
+/// `invoice_number` is NULL until issued; unique per organisation. Hand-written: partial UNIQUE
+/// `invoices_encounter_live_key (encounter_id) WHERE status <> 'cancelled'`.
+model Invoice {
+  id                   String          @id @default(uuid()) @db.Uuid
+  organization_id      String          @db.Uuid
+  branch_id            String          @db.Uuid
+  patient_id           String          @db.Uuid
+  encounter_id         String?         @db.Uuid
+  treatment_plan_id    String?         @db.Uuid
+  invoice_number       String?         @db.VarChar(20)
+  invoice_date         DateTime        @db.Date
+  due_date             DateTime?       @db.Date
+  status               InvoiceStatus   @default(draft)
+  file_type            FileType        @default(cash)
+  insurance_company_id String?         @db.Uuid
+  discount_pct         Decimal?        @db.Decimal(5, 2)
+  copay_pct            Decimal?        @db.Decimal(5, 2)
+  medication_copay_pct Decimal?        @db.Decimal(5, 2)
+  coverage_expired     Boolean         @default(false)
+  vat_rate             Decimal         @default(0) @db.Decimal(5, 2)
+  vat_exempt_reason    VatExemptReason @default(none)
+  discount_amount      Decimal         @default(0) @db.Decimal(12, 2)
+  discount_type        DiscountType?
+  subtotal             Decimal         @default(0) @db.Decimal(12, 2)
+  tax_amount           Decimal         @default(0) @db.Decimal(12, 2)
+  total                Decimal         @default(0) @db.Decimal(12, 2)
+  patient_total        Decimal         @default(0) @db.Decimal(12, 2)
+  insurer_total        Decimal         @default(0) @db.Decimal(12, 2)
+  patient_paid         Decimal         @default(0) @db.Decimal(12, 2)
+  insurer_paid         Decimal         @default(0) @db.Decimal(12, 2)
+  credit_patient       Decimal         @default(0) @db.Decimal(12, 2)
+  credit_insurer       Decimal         @default(0) @db.Decimal(12, 2)
+  patient_balance      Decimal         @default(0) @db.Decimal(12, 2)
+  insurer_balance      Decimal         @default(0) @db.Decimal(12, 2)
+  /// v1.0 names kept: paid_amount = patient_paid, balance = patient_balance.
+  paid_amount          Decimal         @default(0) @db.Decimal(12, 2)
+  balance              Decimal         @default(0) @db.Decimal(12, 2)
+  issued_at            DateTime?
+  issued_by            String?         @db.Uuid
+  cancelled_at         DateTime?
+  cancelled_by         String?         @db.Uuid
+  cancellation_reason  String?         @db.Text
+  notes                String?         @db.Text
+  created_by           String          @db.Uuid
+  created_at           DateTime        @default(now())
+  updated_at           DateTime        @default(now()) @updatedAt
+
+  organization      Organization               @relation(fields: [organization_id], references: [id])
+  branch            Branch                     @relation(fields: [branch_id], references: [id])
+  patient           Patient                    @relation(fields: [patient_id], references: [id])
+  encounter         Encounter?                 @relation(fields: [encounter_id], references: [id])
+  treatment_plan    TreatmentPlan?             @relation(fields: [treatment_plan_id], references: [id])
+  insurance_company InsuranceCompany?          @relation(fields: [insurance_company_id], references: [id])
+  issuer            User?                      @relation("InvoiceIssuedBy", fields: [issued_by], references: [id])
+  canceller         User?                      @relation("InvoiceCancelledBy", fields: [cancelled_by], references: [id])
+  creator           User                       @relation("InvoiceCreatedBy", fields: [created_by], references: [id])
+  items             InvoiceItem[]
+  payments          Payment[]
+  credit_notes      CreditNote[]
+  allocations       InsurerPaymentAllocation[]
+
+  @@unique([organization_id, invoice_number])
+  @@index([patient_id, status])
+  @@index([branch_id, invoice_date])
+  @@index([insurance_company_id, status])
+  @@index([treatment_plan_id])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id                   String   @id @default(uuid()) @db.Uuid
+  invoice_id           String   @db.Uuid
+  service_id           String?  @db.Uuid
+  procedure_id         String?  @db.Uuid
+  planned_procedure_id String?  @db.Uuid
+  line_kind            LineKind @default(procedure)
+  description          String   @db.VarChar(255)
+  quantity             Int      @default(1)
+  unit_price           Decimal  @db.Decimal(12, 2)
+  discount             Decimal  @default(0) @db.Decimal(12, 2)
+  total                Decimal  @db.Decimal(12, 2)
+  tooth_number         Int?     @db.SmallInt
+  vat_exempt           Boolean  @default(false)
+  patient_share        Decimal  @default(0) @db.Decimal(12, 2)
+  insurer_share        Decimal  @default(0) @db.Decimal(12, 2)
+  patient_tax          Decimal  @default(0) @db.Decimal(12, 2)
+  insurer_tax          Decimal  @default(0) @db.Decimal(12, 2)
+  created_at           DateTime @default(now())
+  updated_at           DateTime @default(now()) @updatedAt
+
+  invoice           Invoice           @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+  service           Service?          @relation(fields: [service_id], references: [id])
+  procedure         Procedure?        @relation(fields: [procedure_id], references: [id])
+  planned_procedure PlannedProcedure? @relation(fields: [planned_procedure_id], references: [id])
+
+  @@index([invoice_id])
+  @@index([procedure_id])
+  @@index([planned_procedure_id])
+  @@map("invoice_items")
+}
+
+model Payment {
+  id                   String        @id @default(uuid()) @db.Uuid
+  organization_id      String        @db.Uuid
+  invoice_id           String        @db.Uuid
+  patient_id           String        @db.Uuid
+  payment_number       String        @db.VarChar(20)
+  kind                 PaymentKind   @default(payment)
+  refund_of_payment_id String?       @db.Uuid
+  amount               Decimal       @db.Decimal(12, 2)
+  payment_method       PaymentMethod
+  payment_date         DateTime      @db.Date
+  reference_number     String?       @db.VarChar(100)
+  notes                String?       @db.Text
+  refund_reason        String?       @db.Text
+  status               PaymentStatus @default(completed)
+  received_by          String        @db.Uuid
+  created_at           DateTime      @default(now())
+  updated_at           DateTime      @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  invoice      Invoice      @relation(fields: [invoice_id], references: [id])
+  patient      Patient      @relation(fields: [patient_id], references: [id])
+  refund_of    Payment?     @relation("PaymentRefund", fields: [refund_of_payment_id], references: [id])
+  refunds      Payment[]    @relation("PaymentRefund")
+  receiver     User         @relation("PaymentReceivedBy", fields: [received_by], references: [id])
+
+  @@unique([organization_id, payment_number])
+  @@index([patient_id, payment_date])
+  @@index([invoice_id])
+  @@map("payments")
+}
+
+model CreditNote {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  invoice_id      String   @db.Uuid
+  credit_number   String   @db.VarChar(20)
+  reason          String   @db.Text
+  procedure_id    String?  @db.Uuid
+  patient_amount  Decimal  @default(0) @db.Decimal(12, 2)
+  insurer_amount  Decimal  @default(0) @db.Decimal(12, 2)
+  patient_tax     Decimal  @default(0) @db.Decimal(12, 2)
+  insurer_tax     Decimal  @default(0) @db.Decimal(12, 2)
+  created_by      String   @db.Uuid
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  invoice      Invoice      @relation(fields: [invoice_id], references: [id])
+  procedure    Procedure?   @relation(fields: [procedure_id], references: [id])
+  creator      User         @relation("CreditNoteCreatedBy", fields: [created_by], references: [id])
+
+  @@unique([organization_id, credit_number])
+  @@index([invoice_id])
+  @@map("credit_notes")
+}
+
+model InsurerPayment {
+  id                   String               @id @default(uuid()) @db.Uuid
+  organization_id      String               @db.Uuid
+  branch_id            String               @db.Uuid
+  insurance_company_id String               @db.Uuid
+  payment_number       String               @db.VarChar(20)
+  amount               Decimal              @db.Decimal(12, 2)
+  payment_date         DateTime             @db.Date
+  method               InsurerPaymentMethod
+  reference_number     String?              @db.VarChar(100)
+  notes                String?              @db.Text
+  received_by          String               @db.Uuid
+  created_at           DateTime             @default(now())
+  updated_at           DateTime             @default(now()) @updatedAt
+
+  organization      Organization               @relation(fields: [organization_id], references: [id])
+  branch            Branch                     @relation(fields: [branch_id], references: [id])
+  insurance_company InsuranceCompany           @relation(fields: [insurance_company_id], references: [id])
+  receiver          User                       @relation("InsurerPaymentReceivedBy", fields: [received_by], references: [id])
+  allocations       InsurerPaymentAllocation[]
+
+  @@unique([organization_id, payment_number])
+  @@index([insurance_company_id, payment_date])
+  @@map("insurer_payments")
+}
+
+model InsurerPaymentAllocation {
+  id                 String   @id @default(uuid()) @db.Uuid
+  insurer_payment_id String   @db.Uuid
+  invoice_id         String   @db.Uuid
+  amount             Decimal  @db.Decimal(12, 2)
+  created_at         DateTime @default(now())
+  updated_at         DateTime @default(now()) @updatedAt
+
+  insurer_payment InsurerPayment @relation(fields: [insurer_payment_id], references: [id], onDelete: Cascade)
+  invoice         Invoice        @relation(fields: [invoice_id], references: [id])
+
+  @@index([invoice_id])
+  @@index([insurer_payment_id])
+  @@map("insurer_payment_allocations")
 }

@@ -1,0 +1,113 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import AdminBillingSettings from '../../pages/AdminBillingSettings';
+import * as settingsApi from '../../api/billing-settings';
+import { renderPage } from '../render';
+import { switchLanguage } from '../setup';
+import { adminUser, makeApiError } from '../mocks/api';
+import { NAV_SECTIONS } from '../../layout/navigation';
+
+vi.mock('../../api/billing-settings');
+
+const settings = (over: Partial<settingsApi.BillingSettings> = {}): settingsApi.BillingSettings => ({
+  vat_rate: '15.00', vat_exempt_citizens: true, default_new_consultation_fee: '150.00', default_follow_up_fee: '75.00', payment_terms_days: 0,
+  currency: 'SAR', tax_id: '300123456700003', country: 'SA',
+  providers: [
+    { id: 'p1', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', new_consultation_fee: '300.00', follow_up_fee: null },
+    { id: 'p2', first_name: 'Omar', last_name: 'Smith', first_name_ar: null, last_name_ar: null, new_consultation_fee: null, follow_up_fee: null },
+  ],
+  ...over,
+});
+
+const billingAdmin = { ...adminUser, permissions: [...adminUser.permissions, 'services:write'], organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' } };
+const renderAdmin = () => renderPage(<AdminBillingSettings />, { route: '/admin/billing', path: '/admin/billing', user: billingAdmin as typeof adminUser });
+
+/** 022 US1 (contracts/ui.md *AdminBillingSettings*): VAT, citizen exemption, default fees, payment terms and provider fees. */
+describe('<AdminBillingSettings>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(settingsApi.get).mockReset().mockResolvedValue(settings());
+    vi.mocked(settingsApi.update).mockReset();
+    vi.mocked(settingsApi.updateFees).mockReset();
+  });
+
+  it('shows the current settings, the read-only currency and tax number, and the branch country', async () => {
+    renderAdmin();
+    expect(await screen.findByLabelText(/^VAT rate/)).toHaveValue(15);
+    expect(screen.getByLabelText(/^New consultation fee/)).toHaveValue(150);
+    expect(screen.getByLabelText(/^Payment terms/)).toHaveValue(0);
+    expect(screen.getByRole('checkbox', { name: 'Exempt citizens from VAT' })).toBeChecked();
+    // Named by its visible label, never by its value ("on").
+    const exemptId = screen.getByRole('checkbox', { name: 'Exempt citizens from VAT' }).getAttribute('aria-labelledby') as string;
+    expect(document.getElementById(exemptId)).toHaveTextContent('Exempt citizens from VAT');
+    expect(screen.getByText(/branch country \(SA\)/)).toBeInTheDocument();
+    expect(screen.getByText('300123456700003')).toBeInTheDocument();
+  });
+
+  it('copes with an answer that has no providers (the API sends them to Services Write only): empty fee table, no crash', async () => {
+    const { providers: _providers, ...withoutProviders } = settings();
+    vi.mocked(settingsApi.get).mockResolvedValue(withoutProviders as settingsApi.BillingSettings);
+    renderAdmin();
+    expect(await screen.findByLabelText(/^VAT rate/)).toHaveValue(15);
+    expect(screen.queryByLabelText('New consultation for Dina Doctor')).toBeNull();
+    expect(screen.getByText('No active providers')).toBeInTheDocument();
+  });
+
+  it('saves the changed settings', async () => {
+    vi.mocked(settingsApi.update).mockResolvedValue({ ...settings(), vat_rate: '5.00', payment_terms_days: 30, vat_exempt_citizens: false });
+    renderAdmin();
+    const vat = await screen.findByLabelText(/^VAT rate/);
+    await userEvent.clear(vat);
+    await userEvent.type(vat, '5');
+    const terms = screen.getByLabelText(/^Payment terms/);
+    await userEvent.clear(terms);
+    await userEvent.type(terms, '30');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Exempt citizens from VAT' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() =>
+      expect(settingsApi.update).toHaveBeenCalledWith({
+        vat_rate: '5', vat_exempt_citizens: false, default_new_consultation_fee: '150.00', default_follow_up_fee: '75.00', payment_terms_days: 30,
+      })
+    );
+    expect(await screen.findByText('Billing settings saved')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^VAT rate/)).toHaveValue(5);
+  });
+
+  it('shows a rejected range on its field', async () => {
+    vi.mocked(settingsApi.update).mockRejectedValue(makeApiError(400, 'Validation failed', { vat_rate: 'VAT rate is invalid' }));
+    renderAdmin();
+    await userEvent.click(await screen.findByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(screen.getByLabelText(/^VAT rate/)).toHaveAttribute('aria-invalid', 'true'));
+  });
+
+  it('lists the providers with their own fees; an empty box sends null (the default)', async () => {
+    vi.mocked(settingsApi.updateFees).mockResolvedValue({ id: 'p1', new_consultation_fee: '350.00', follow_up_fee: null });
+    renderAdmin();
+    const fee = await screen.findByLabelText('New consultation for Dina Doctor');
+    expect(fee).toHaveValue(300);
+    expect(screen.getByLabelText('Follow-up for Dina Doctor')).toHaveValue(null);
+    expect(screen.getByLabelText('Follow-up for Dina Doctor')).toHaveAttribute('placeholder', expect.stringContaining('75.00'));
+    await userEvent.clear(fee);
+    await userEvent.type(fee, '350');
+    const row = screen.getAllByRole('row')[1];
+    await userEvent.click(within(row).getByRole('button', { name: 'Save fees' }));
+    await waitFor(() => expect(settingsApi.updateFees).toHaveBeenCalledWith('p1', { new_consultation_fee: '350', follow_up_fee: null }));
+    expect(await screen.findByText('Fees saved')).toBeInTheDocument();
+  });
+
+  it('shows the Arabic page', async () => {
+    await switchLanguage('ar');
+    renderAdmin();
+    expect(await screen.findByRole('heading', { name: 'إعدادات الفوترة' })).toBeInTheDocument();
+    expect(screen.getByText('دينا الطبيبة')).toBeInTheDocument();
+  });
+
+  // contracts/ui.md *Sidebar*: `nav.administration` gains Services and Billing settings (not the billing section).
+  it('puts the page in the administration menu for services:write', () => {
+    const billing = NAV_SECTIONS.find((s) => s.labelKey === 'nav.billing');
+    expect(billing?.items.find((i) => i.labelKey === 'nav.billing_settings')).toBeUndefined();
+    const administration = NAV_SECTIONS.find((s) => s.labelKey === 'nav.administration');
+    expect(administration?.items.find((i) => i.labelKey === 'nav.billing_settings')).toMatchObject({ to: '/admin/billing', permissions: ['services:write'] });
+  });
+});

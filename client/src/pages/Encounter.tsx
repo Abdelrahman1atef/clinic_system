@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, CheckCircle2, ClipboardList, FileText, Paperclip, Plus, RotateCcw, Stethoscope, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ClipboardList, FileText, Paperclip, Plus, Receipt, RotateCcw, Stethoscope, XCircle } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import * as patientsApi from '../api/patients';
 import * as perioApi from '../api/perio';
 import * as appointmentsApi from '../api/appointments';
+import * as invoicesApi from '../api/invoices';
 import type { Tooth } from '../api/dental';
 import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
@@ -16,6 +17,7 @@ import { useScrollSpy } from '../hooks/useScrollSpy';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { EncounterFindingsCard } from '../components/encounters/findings/EncounterFindingsCard';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
+import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import { FollowUpCard } from '../components/encounters/FollowUpCard';
 import { VisitSummaryCard } from '../components/encounters/VisitSummaryCard';
 import { NextStepsPanel } from '../components/encounters/NextStepsPanel';
@@ -26,6 +28,7 @@ import { EncounterIntakeCard } from '../components/intake/EncounterIntakeCard';
 import { canRecordInVisit, summaryLine as intakeSummaryLine } from '../components/intake/intake';
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { backLink } from '../components/patients/backLink';
+import { invoicePath } from '../components/billing/status';
 import { EncounterPerioCard } from '../components/perio/EncounterPerioCard';
 import { AppointmentDialog } from '../components/appointments/AppointmentDialog';
 import { visitSteps, type StepId } from '../components/encounters/visitSteps';
@@ -77,6 +80,8 @@ export default function Encounter() {
   // 021 US20: *Treatment finished* is saved on its own (no other draft is touched).
   const [caseBusy, setCaseBusy] = useState(false);
 
+  // 022 US7: *Create credit note* after a procedure of an issued invoice was cancelled — the invoice and the procedure are pre-chosen.
+  const [creditFor, setCreditFor] = useState<{ invoice: invoicesApi.Invoice; procedureId: string } | null>(null);
   const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null; planned?: treatmentPlansApi.PlannedProcedureView }>({ open: false, item: null });
   // 018 R4: the chart is inline — `chartVersion` reloads its teeth in place after a save that changes it.
   const [chartVersion, setChartVersion] = useState(0);
@@ -98,6 +103,10 @@ export default function Encounter() {
     const stored = readJustCompleted();
     return stored && stored === id ? stored : null;
   });
+  // 022 US2: the visit's live invoice on a completed visit (`null` = none, `undefined` = not known / not readable) and the id the completion just returned.
+  const [visitInvoice, setVisitInvoice] = useState<invoicesApi.InvoiceSummary | null | undefined>(undefined);
+  const [completionInvoiceId, setCompletionInvoiceId] = useState<string | null>(null);
+  const [invoiceBusy, setInvoiceBusy] = useState(false);
   const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   // 015 R13: *Treat* on a chart condition hands its tooth, surfaces and kind to the procedure dialog.
@@ -173,6 +182,7 @@ export default function Encounter() {
     setIntake(null);
     setIntakeLoaded(false);
     setLinkedExams([]);
+    setCompletionInvoiceId(null);
   }, [id]);
 
   // 021 FR-030: the mark lives while this visit is on screen; leaving it (or opening another visit) clears it.
@@ -207,6 +217,23 @@ export default function Encounter() {
       live = false;
     };
   }, [patientId, liveVisit, followUpWanted, canReadAppointments]);
+
+  const canReadInvoices = can('invoices', 'read');
+  const visitCompleted = encounter?.status === 'completed';
+  useEffect(() => {
+    if (!id || !visitCompleted || !canReadInvoices) {
+      setVisitInvoice(undefined);
+      return;
+    }
+    let live = true;
+    invoicesApi
+      .list({ encounter_id: id, take: 5 })
+      .then((page) => live && setVisitInvoice(page.items.find((i) => i.status !== 'cancelled') ?? null))
+      .catch(() => live && setVisitInvoice(undefined));
+    return () => {
+      live = false;
+    };
+  }, [id, visitCompleted, canReadInvoices]);
 
   const canChart = can('dental_chart', 'read');
   const stepIds = STEP_IDS.filter((s) => (s === 'chart' ? canChart : s === 'plan' ? canReadPlans : true));
@@ -331,6 +358,7 @@ export default function Encounter() {
       // 021 FR-030: *Next steps* until the user leaves this visit.
       markJustCompleted(updated.id);
       setCompletedId(updated.id);
+      setCompletionInvoiceId(updated.invoice_id ?? null);
       if (updated.warnings?.length) toast.show({ variant: 'warning', message: t(`encounter.warning_${updated.warnings[0]}`) });
       else toast.show({ variant: 'success', message: t('encounter.completed') });
     } catch (err) {
@@ -433,6 +461,22 @@ export default function Encounter() {
 
   // 021 FR-030 (MVP v1.16 §9 rule 21): *Next steps* of a visit completed a moment ago.
   const showNextSteps = isCompleted && completedId === encounter.id;
+  // 022 US2: *Open invoice* when the visit's invoice is known, *Create invoice* when it has none (Invoices Create).
+  const invoiceTarget = completionInvoiceId ?? visitInvoice?.id ?? null;
+  const canCreateInvoice = can('invoices', 'create') && canReadInvoices;
+  const openInvoice = () => {
+    if (invoiceTarget) navigate(invoicePath(invoiceTarget));
+  };
+  const createInvoice = async () => {
+    setInvoiceBusy(true);
+    try {
+      navigate(invoicePath((await invoicesApi.forEncounter(encounter.id)).id));
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      setInvoiceBusy(false);
+    }
+  };
   const followUpOpen = followUp.follow_up_needed && !(upcoming && isFollowUpBooked(upcoming));
 
   const activeProcedures = encounter.procedures.filter((p) => p.status !== 'cancelled');
@@ -527,6 +571,18 @@ export default function Encounter() {
                 {t('encounter.actions.complete')}
               </Button>
             )}
+            {isCompleted && canReadInvoices && invoiceTarget && (
+              <Button variant="secondary" size="sm" onClick={openInvoice}>
+                <Receipt className="h-4 w-4" aria-hidden="true" />
+                {t('encounter.actions.open_invoice')}
+              </Button>
+            )}
+            {isCompleted && canCreateInvoice && !invoiceTarget && visitInvoice === null && (
+              <Button variant="secondary" size="sm" isLoading={invoiceBusy} onClick={() => void createInvoice()}>
+                <Receipt className="h-4 w-4" aria-hidden="true" />
+                {t('encounter.actions.create_invoice')}
+              </Button>
+            )}
             {can('documents', 'upload') && encounter.status !== 'cancelled' && (
               <FileTrigger name="visit-attach-document" size="sm" accept={ACCEPT} multiple onFiles={setAttachFiles}>
                 <Paperclip className="h-4 w-4" aria-hidden="true" />
@@ -570,6 +626,7 @@ export default function Encounter() {
         <NextStepsPanel
           onBookFollowUp={followUpOpen && canBookFollowUp ? () => void bookFollowUp() : undefined}
           onBackToToday={canReadAppointments ? () => navigate('/today') : undefined}
+          onOpenInvoice={canReadInvoices && invoiceTarget ? openInvoice : canCreateInvoice && visitInvoice === null ? () => void createInvoice() : undefined}
           reportMenu={visitReportMenu}
           onDismiss={() => setCompletedId(null)}
           busy={busy}
@@ -835,6 +892,17 @@ export default function Encounter() {
         </div>
       </div>
 
+      <CreditNoteDialog
+        open={!!creditFor}
+        invoice={creditFor?.invoice ?? null}
+        procedureId={creditFor?.procedureId}
+        onClose={() => setCreditFor(null)}
+        onSaved={(note) => {
+          setCreditFor(null);
+          toast.show({ variant: 'success', message: t('creditNote.created', { number: note.credit_number }) });
+        }}
+      />
+
       <ProcedureDialog
         open={procedureDialog.open}
         encounterId={encounter.id}
@@ -843,6 +911,15 @@ export default function Encounter() {
         procedure={procedureDialog.item}
         initialPlannedItem={procedureDialog.planned}
         initialTooth={procedureDialog.item ? null : treatTooth}
+        onCreateCreditNote={(procedureId) => {
+          void invoicesApi
+            .list({ encounter_id: encounter.id })
+            .then(async (page) => {
+              const live = page.items.find((i) => i.status !== 'cancelled' && i.status !== 'draft');
+              if (live) setCreditFor({ invoice: await invoicesApi.get(live.id), procedureId });
+            })
+            .catch(() => undefined);
+        }}
         onClose={() => {
           setProcedureDialog({ open: false, item: null });
           setTreatTooth(null);

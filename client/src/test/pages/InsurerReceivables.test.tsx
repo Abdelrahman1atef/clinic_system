@@ -1,0 +1,113 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import InsurerReceivables from '../../pages/InsurerReceivables';
+import * as insurerApi from '../../api/insurer-payments';
+import * as insuranceApi from '../../api/insurance-companies';
+import { renderPage } from '../render';
+import { switchLanguage } from '../setup';
+import { adminUser, makeApiError, receptionistUser } from '../mocks/api';
+import { NAV_SECTIONS } from '../../layout/navigation';
+
+vi.mock('../../api/insurer-payments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/insurer-payments')>()), receivables: vi.fn(), create: vi.fn() }));
+vi.mock('../../api/insurance-companies');
+
+const inv = (id: string, number: string, balance: string, age: number): insurerApi.ReceivableInvoice => ({
+  id, invoice_number: number, invoice_date: '2026-09-01', due_date: null, status: 'issued', patient: { id: 'p1', name: `Patient ${number}`, name_ar: null, patient_number: 'P-1' },
+  total: '115.00', insurer_total: balance, insurer_paid: '0.00', insurer_balance: balance, age_days: age,
+});
+
+const data = (): insurerApi.Receivables => ({
+  company: { id: 'c1', name: 'Bupa', name_ar: 'بوبا' },
+  invoices: [inv('i1', 'INV-2026-00001', '92.00', 70), inv('i2', 'INV-2026-00002', '60.00', 5)],
+  ageing: { d0_30: '60.00', d31_60: '0.00', d61_90: '92.00', d90_plus: '0.00' },
+  total: '152.00',
+  currency: 'SAR',
+});
+
+const accounts = (update = true) => ({
+  ...adminUser,
+  permissions: [...adminUser.permissions, 'invoices:read', ...(update ? ['invoices:update'] : [])],
+  scopes: { ...adminUser.scopes, 'invoices:read': 'all', ...(update ? { 'invoices:update': 'all' } : {}) },
+  organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
+});
+
+const render = (user = accounts()) => renderPage(<InsurerReceivables />, { route: '/billing/receivables', path: '/billing/receivables', user: user as typeof adminUser });
+
+/** 022 US8 (contracts/ui.md *InsurerReceivables*, *InsurerPaymentDialog*): ageing, open invoices, and recording an insurer payment. */
+describe('<InsurerReceivables>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(insuranceApi.list).mockReset().mockResolvedValue([{ id: 'c1', name: 'Bupa', name_ar: 'بوبا', is_active: true } as insuranceApi.InsuranceCompany, { id: 'c2', name: 'Tawuniya', name_ar: null, is_active: true } as insuranceApi.InsuranceCompany]);
+    vi.mocked(insurerApi.receivables).mockReset().mockResolvedValue(data());
+    vi.mocked(insurerApi.create).mockReset().mockResolvedValue({ id: 'ip1', payment_number: 'IP-00001' } as insurerApi.InsurerPayment);
+  });
+
+  it('loads the first company: ageing buckets, the total and its open invoices', async () => {
+    render();
+    expect(await screen.findByText('INV-2026-00001')).toBeInTheDocument();
+    // An inactive company can still owe money: the picker lists every company.
+    expect(insuranceApi.list).toHaveBeenCalledWith(true);
+    expect(insurerApi.receivables).toHaveBeenCalledWith('c1');
+    expect(screen.getByText('61-90 days')).toBeInTheDocument();
+    expect(screen.getByText(/Total owed/)).toHaveTextContent(/152\.00/);
+    expect(screen.getByText('70 days')).toBeInTheDocument();
+  });
+
+  it('switching company reads that company', async () => {
+    const u = userEvent.setup();
+    render();
+    await screen.findByText('INV-2026-00001');
+    await u.selectOptions(screen.getByRole('combobox', { name: 'Insurance company' }), 'c2');
+    await waitFor(() => expect(insurerApi.receivables).toHaveBeenLastCalledWith('c2'));
+  });
+
+  it('Record insurer payment lists the open invoices with the amount spread oldest first; Save sends the allocations', async () => {
+    const u = userEvent.setup();
+    render();
+    await u.click(await screen.findByRole('button', { name: 'Record insurer payment' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByLabelText(/^Amount/)[0]).toHaveValue(152);
+    expect(within(dialog).getByLabelText('Amount for invoice INV-2026-00001')).toHaveValue(92);
+    expect(within(dialog).getByLabelText('Amount for invoice INV-2026-00002')).toHaveValue(60);
+
+    await u.clear(within(dialog).getAllByLabelText(/^Amount/)[0]);
+    await u.type(within(dialog).getAllByLabelText(/^Amount/)[0], '100');
+    expect(within(dialog).getByLabelText('Amount for invoice INV-2026-00001')).toHaveValue(92);
+    expect(within(dialog).getByLabelText('Amount for invoice INV-2026-00002')).toHaveValue(8);
+
+    await u.click(within(dialog).getByRole('button', { name: 'Save insurer payment' }));
+    await waitFor(() =>
+      expect(insurerApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ insurance_company_id: 'c1', amount: '100', method: 'bank_transfer', allocations: [{ invoice_id: 'i1', amount: '92.00' }, { invoice_id: 'i2', amount: '8.00' }] })
+      )
+    );
+    await waitFor(() => expect(insurerApi.receivables).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows the server refusal inside the dialog and keeps it open', async () => {
+    const u = userEvent.setup();
+    vi.mocked(insurerApi.create).mockRejectedValue(makeApiError(422, 'The allocations are more than the payment or the insurer balance', { allocations: 'The allocations are more than the payment or the insurer balance' }));
+    render();
+    await u.click(await screen.findByRole('button', { name: 'Record insurer payment' }));
+    await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save insurer payment' }));
+    expect((await screen.findAllByText(/more than the payment or the insurer balance/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('a reader without Invoices Update has no Record button; an empty company shows the empty state', async () => {
+    const first = render(accounts(false));
+    await screen.findByText('INV-2026-00001');
+    expect(screen.queryByRole('button', { name: 'Record insurer payment' })).toBeNull();
+    first.unmount();
+    vi.mocked(insurerApi.receivables).mockResolvedValue({ ...data(), invoices: [], total: '0.00' });
+    render();
+    expect(await screen.findByText('This company owes nothing')).toBeInTheDocument();
+  });
+
+  it('is reachable from the sidebar: a Receivables item behind invoices:read', () => {
+    const item = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/billing/receivables');
+    expect(item).toMatchObject({ labelKey: 'nav.receivables', permissions: ['invoices:read'] });
+    expect(receptionistUser.permissions).not.toContain('invoices:update');
+  });
+});

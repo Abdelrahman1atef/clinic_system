@@ -63,7 +63,7 @@ async function main() {
 
   // Spec §9 research R9: default dental catalogue so procedures have something to pick from before billing; each
   // service carries the kind that pre-fills procedures (010 R29, 021 US6 R14). Insert-only by name (service.seed.ts).
-  const servicesAdded = await seedBranchServices(branch.id);
+  const servicesAdded = await seedBranchServices(branch.id, org.id);
 
   const roles = await prisma.role.count({ where: { organization_id: org.id, is_system: true } });
   const permissions = await prisma.permission.count();

@@ -21,7 +21,7 @@ describe('encounters: procedures', () => {
     patientId = seeded.patient.id;
     provider = await seedProvider(app, ctx, { schedule: false });
     await prisma.user.update({ where: { id: ctx.userId }, data: { is_provider: true } });
-    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Composite filling', duration: 45, price: 350 } });
+    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Composite filling', duration: 45, default_price: 350 } });
     serviceId = service.id;
     const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ patient_id: patientId, chief_complaint: 'Filling day' });
     encounterId = created.body.data.id;
@@ -35,7 +35,7 @@ describe('encounters: procedures', () => {
     expect(res.body.data.unit_price).toBe('350.00');
     expect(res.body.data.total_price).toBe('650.00');
 
-    await prisma.service.update({ where: { id: serviceId }, data: { price: 999 } });
+    await prisma.service.update({ where: { id: serviceId }, data: { default_price: 999 } });
     const list = await request(app).get(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token));
     const row = list.body.data.find((p: { id: string }) => p.id === res.body.data.id);
     expect(row.unit_price).toBe('350.00');

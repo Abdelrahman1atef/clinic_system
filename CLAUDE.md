@@ -131,6 +131,14 @@ server/src/
                                      # microbiology (021 US15: CRUD on the existing microbiology_samples table, 12-code panel, soft delete) + research
                                      #   (021 US15: GET /perio-exams/:id/surface-areas, /perio-analytics/calibration (flags same-examiner, warns >7 days
                                      #   apart), /perio-analytics/change — behind perio_chart:analyze; both modules have no direct Prisma access themselves)
+  # 022 (billing, MVP v1.17 — see specs/022-services-billing-payments/tasks.md): server modules service + service-category (catalogue, ServiceStatus enum,
+                                     #   default_price + provider fees), billing-settings (VAT, citizen exemption, default fees, terms), insurance-company, invoice (draft from a visit
+                                     #   or plan, lines, issue / cancel / credit note, yearly INV-YYYY-NNNNN numbering), payment (+ refund), insurer-payment (allocations), billing
+                                     #   (balance, receivables, cash summary, provider income); shared/billing-math.ts + coverage.ts + visit-category.ts + money.ts = pure rules
+                                     #   (parity-tested against tests/fixtures/billing-reference.json, mirrored on the client);
+                                     #   client: pages Invoices / Invoice / Payments / InsurerReceivables / CashSummary / MyIncome / AdminServices / AdminBillingSettings
+                                     #   (nav.billing section), components/billing/ (BalanceChip, BillingTab = hub tab, Payment / Refund / CreditNote / InsurerPayment / PlanInvoice /
+                                     #   InvoiceLine dialogs), reports/{Invoice,Receipt,CreditNote,Statement,CashSummary}Report on ReportDocument, utils/money.ts formatMoney
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -148,7 +156,7 @@ server/src/
   shared/phone.ts                    # 013: canonicalPhone(raw, country) → E.164 with the branch country's dialling code (SA/AE/KW/QA/BH/OM/EG/JO),
                                      # phoneSearchNeedle (≥ 6 digits); the SQL twin canonical_phone() lives in the phone_normalized migration (parity-tested)
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
-server/prisma/schema.prisma          # 33 models (snake_case plural via @@map) + 38 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
+server/prisma/schema.prisma          # 46 models (snake_case plural via @@map) + 69 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
                                      # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, perio_charting — 019: exam/tooth/site tables + perio_chart permission data step, visit_intake — 020: visit_intakes + GlucoseTiming, three hand-written CHECKs, the encounters follow-up index, encounters:record_intake / follow_ups:read permission data step, etc.)
 server/scripts/{seed.ts,copy-locales.cjs}
@@ -283,8 +291,7 @@ client/public/locales/{en,ar}/translation.json
 
 ## Known drift
 
-The constitution's *Known drift* list records the remaining deviations (free-text Service status →
-022, `Branch.code` uniqueness enforced in the service not the DB → 006). Features 001, 003–008 retired
+The constitution's *Known drift* list records the remaining deviations (`Branch.code` uniqueness enforced in the service not the DB → 006; the free-text Service status was retired by 022). Features 001, 003–008 retired
 the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
 repositories, raw form tags, axios outside `api/client.ts`, `en`/`ar` divergence, non-snake_case
 tables, and any route whose behaviour deviates from the §20 matrix.

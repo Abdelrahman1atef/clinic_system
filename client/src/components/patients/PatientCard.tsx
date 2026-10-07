@@ -4,6 +4,8 @@ import type * as patientsApi from '../../api/patients';
 import { ageParts, localToday } from '../../utils/date';
 import { countryName } from '../../utils/countries';
 import { Card, DetailRow } from '../ui';
+import { useAuth } from '../../context/AuthContext';
+import { formatMoney } from '../../utils/money';
 import { ImageAvatar } from '../ImageAvatar';
 import { SecondName } from '../SecondName';
 import { personNames } from '../../utils/names';
@@ -12,15 +14,18 @@ export interface PatientCardProps {
   patient: patientsApi.Patient;
   /** The actions the user may take (open file, start or open the visit, edit). */
   actions?: ReactNode;
+  /** 022 US5: what the patient owes — given only to a reader of invoices; the debt row is absent without it. */
+  balance?: patientsApi.Balance | null;
 }
 
 /**
  * 021 US18 (FR-114; MVP v1.16 §8 rule 19): who the patient is — photo (initials when none), name in English and Arabic,
- * file number, nationality, national ID, gender, age with the date of birth, and mobile. The debt takes its place here
- * once billing (022) exists; nothing of billing is shown before.
+ * file number, nationality, national ID, gender, age with the date of birth, and mobile — and, for a reader of invoices
+ * (022 US5, FR-114), the debt.
  */
-export function PatientCard({ patient, actions }: PatientCardProps) {
+export function PatientCard({ patient, actions, balance }: PatientCardProps) {
   const { t, i18n } = useTranslation();
+  const { user } = useAuth();
   const arabic = i18n.language.startsWith('ar');
   // Smoke walk 1: the reader's language first (the Arabic name in Arabic), the other one under it.
   const names = personNames(patient, i18n.language);
@@ -49,7 +54,16 @@ export function PatientCard({ patient, actions }: PatientCardProps) {
           value={age && born ? t('previsit.age_value', { age: t('patient_profile.age_years', { count: age.years }), date: born }) : none}
         />
         <DetailRow label={t('previsit.mobile')} value={<span dir="ltr" className="tabular-nums">{patient.phone}</span>} />
-        {/* FR-114: the debt takes its place here once billing (022) exists. */}
+        {balance && (
+          <DetailRow
+            label={t('previsit.debt')}
+            value={
+              <span data-testid="previsit-debt" className={Number(balance.outstanding) > 0 ? 'font-semibold text-danger-text' : undefined}>
+                {formatMoney(balance.outstanding, balance.currency ?? user?.organization?.currency ?? 'SAR', i18n.language)}
+              </span>
+            }
+          />
+        )}
       </dl>
       {actions && (
         <div className="mt-ds-4 flex flex-wrap gap-ds-2" role="group" aria-label={t('previsit.actions.label')}>

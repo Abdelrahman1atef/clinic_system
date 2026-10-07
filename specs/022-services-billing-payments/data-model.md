@@ -85,7 +85,7 @@ amount and each ≤ the invoice's `insurer_balance`.
 | draft | issued (issue) · paid (issue with total 0) · cancelled (cancel) |
 | issued | partially_paid / paid (payment, credit) · overdue (due date passed) · cancelled (cancel, no payments) |
 | partially_paid | paid (payment, credit) · overdue (due date) · issued (refund of all money, balance > 0) |
-| overdue | partially_paid / paid (payment, credit) |
+| overdue | paid (payment, credit) · partially_paid (the patient share cleared, the insurer still owes) — a part payment past the due date keeps it overdue (rule 23, review 2026-10-07) |
 | paid | partially_paid / issued / overdue (refund) · refunded (all money refunded and balance cleared by credit) |
 | cancelled, refunded | — |
 

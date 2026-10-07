@@ -1,0 +1,98 @@
+import { AppError, notFound } from '../../shared/errors';
+import { money } from '../../shared/money';
+import * as auditService from '../audit/audit.service';
+import * as repo from './billing-settings.repository';
+
+/** 022 (MVP v1.17 §12 rule 12): the organisation's tax and fee settings and the providers' own fees. */
+
+export interface Actor {
+  id: string;
+  organization_id: string;
+  branch_id: string;
+}
+
+export interface RequestMeta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+type Settings = NonNullable<Awaited<ReturnType<typeof repo.findSettings>>>;
+type FeeUser = NonNullable<Awaited<ReturnType<typeof repo.findUser>>>;
+
+const settingsOf = (o: Settings) => ({
+  vat_rate: money(o.vat_rate.toString()),
+  vat_exempt_citizens: o.vat_exempt_citizens,
+  default_new_consultation_fee: money(o.default_new_consultation_fee.toString()),
+  default_follow_up_fee: money(o.default_follow_up_fee.toString()),
+  payment_terms_days: o.payment_terms_days,
+  currency: o.currency,
+  tax_id: o.tax_id,
+});
+
+const feeOrNull = (v: { toString(): string } | null) => (v === null ? null : money(v.toString()));
+
+const feesOf = (u: FeeUser) => ({
+  id: u.id,
+  new_consultation_fee: feeOrNull(u.new_consultation_fee),
+  follow_up_fee: feeOrNull(u.follow_up_fee),
+});
+
+/** `GET /billing-settings`: the settings and the branch country; the active providers with their own fees only for a caller who may write them (Services Write). */
+export const getSettings = async (actor: Actor, canWrite: boolean) => {
+  const [org, country, providers] = await Promise.all([
+    repo.findSettings(actor.organization_id),
+    repo.branchCountry(actor.branch_id),
+    canWrite ? repo.findProviders(actor.organization_id) : Promise.resolve(null),
+  ]);
+  if (!org) throw notFound('errors.not_found');
+  if (!providers) return { ...settingsOf(org), country };
+  return {
+    ...settingsOf(org),
+    country,
+    providers: providers.map((p) => ({
+      ...feesOf(p),
+      first_name: p.first_name,
+      last_name: p.last_name,
+      first_name_ar: p.first_name_ar,
+      last_name_ar: p.last_name_ar,
+    })),
+  };
+};
+
+const SETTING_FIELDS = ['vat_rate', 'vat_exempt_citizens', 'default_new_consultation_fee', 'default_follow_up_fee', 'payment_terms_days'] as const;
+
+/** `PUT /billing-settings` (Services Write): named fields change, the rest stay; the organisation `update` is recorded here. */
+export const updateSettings = async (body: Record<string, unknown>, actor: Actor, meta: RequestMeta) => {
+  const before = await repo.findSettings(actor.organization_id);
+  if (!before) throw notFound('errors.not_found');
+  const data: Record<string, unknown> = {};
+  for (const field of SETTING_FIELDS) if (body[field] !== undefined && body[field] !== null) data[field] = body[field];
+  const after = Object.keys(data).length > 0 ? await repo.updateSettings(actor.organization_id, data) : before;
+  const changes = auditService.diff(auditService.sanitize({ ...settingsOf(before) }), auditService.sanitize({ ...settingsOf(after) }));
+  if (changes) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: actor.branch_id,
+      user_id: actor.id,
+      action: 'update',
+      entity_type: 'billing_settings',
+      entity_id: actor.organization_id,
+      description: auditService.describe('update', 'billing_settings', actor.organization_id),
+      changes,
+      ip_address: meta.ip_address,
+      user_agent: meta.user_agent,
+    });
+  }
+  return { ...settingsOf(after), country: await repo.branchCountry(actor.branch_id) };
+};
+
+/** `PUT /users/:id/fees` (Services Write): providers only; `null` returns a fee to the organisation default. The audit
+ * middleware records the user update (the fee fields before and after). */
+export const updateFees = async (id: string, body: Record<string, unknown>, organization_id: string) => {
+  const user = await repo.findUser(id, organization_id);
+  if (!user) throw notFound('errors.user_not_found');
+  if (!user.is_provider) throw new AppError(422, 'user.not_provider', [{ field: 'user', key: 'user.not_provider' }]);
+  const data: Record<string, unknown> = {};
+  for (const field of ['new_consultation_fee', 'follow_up_fee'] as const) if (body[field] !== undefined) data[field] = body[field];
+  return feesOf(Object.keys(data).length > 0 ? await repo.updateFees(id, data) : user);
+};

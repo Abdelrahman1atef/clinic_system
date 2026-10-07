@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Inbox, Receipt } from 'lucide-react';
+import * as invoicesApi from '../api/invoices';
+import * as insuranceApi from '../api/insurance-companies';
+import * as billingApi from '../api/billing';
+import * as patientsApi from '../api/patients';
+import { isApiError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { usePermissions } from '../hooks/usePermissions';
+import { formatMoney } from '../utils/money';
+import { localToday } from '../utils/date';
+import PatientPicker from '../components/patients/PatientPicker';
+import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath, personName } from '../components/billing/status';
+import {
+  Alert, Badge, Button, Checkbox, FilterBar, FilterBarItem, Input, PageHeader, Pagination, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
+  TableHeaderCell, TableRow,
+} from '../components/ui';
+
+const PAGE_SIZE = 20;
+const STATUSES: invoicesApi.InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled', 'refunded'];
+
+/**
+ * 022 US2 (contracts/ui.md *Invoices*): the invoice list with its filters — status, dates, patient, provider, insurer and
+ * overdue. A doctor's list holds the invoices of their own visits only (Invoices Read `summary`).
+ */
+export default function Invoices() {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { can, canFully } = usePermissions();
+  const currency = user?.organization?.currency ?? 'SAR';
+  const [items, setItems] = useState<invoicesApi.InvoiceSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
+  const [providerId, setProviderId] = useState('');
+  const [insurerId, setInsurerId] = useState('');
+  const [overdue, setOverdue] = useState(false);
+  const [providers, setProviders] = useState<billingApi.PersonRef[]>([]);
+  const [insurers, setInsurers] = useState<insuranceApi.InsuranceCompany[]>([]);
+  const canPickPeople = can('patients', 'read');
+  // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the desk and accounts.
+  const canFilterProvider = canFully('invoices', 'read') && !!providers.length;
+
+  useEffect(() => {
+    // The doctor list comes from an Invoices Read source — the provider-income picker — so the accounts desk (no Appointments
+    // Read) has it too. One day's window keeps the figures it also computes small.
+    if (canFully('invoices', 'read')) {
+      const day = localToday();
+      billingApi
+        .providerIncome({ from: day, to: day })
+        .then((income) => setProviders(income.providers))
+        .catch(() => undefined);
+    }
+    insuranceApi.list().then(setInsurers).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await invoicesApi.list({
+        status: (status || undefined) as invoicesApi.InvoiceStatus | undefined,
+        from: from || undefined,
+        to: to || undefined,
+        patient_id: patient?.id,
+        provider_id: providerId || undefined,
+        insurance_company_id: insurerId || undefined,
+        overdue: overdue || undefined,
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+      });
+      setItems(result.items);
+      setTotal(result.total);
+      setError(null);
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setLoading(false);
+    }
+  }, [status, from, to, patient, providerId, insurerId, overdue, page, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const filter = <T,>(setter: (v: T) => void) => (v: T) => {
+    setter(v);
+    setPage(1);
+  };
+
+  return (
+    <div>
+      <PageHeader title={t('invoice.title')} icon={<Receipt />} subtitle={t('invoice.subtitle', { count: total })} />
+      {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
+
+      <FilterBar>
+        <FilterBarItem>
+          <Select
+            name="invoice-status"
+            aria-label={t('invoice.status_label')}
+            value={status}
+            onChange={(e) => filter(setStatus)(e.target.value)}
+            options={[{ value: '', label: t('invoice.all_statuses') }, ...STATUSES.map((s) => ({ value: s, label: t(`invoice.status.${s}`) }))]}
+          />
+        </FilterBarItem>
+        <FilterBarItem>
+          <Input name="invoice-from" type="date" dir="ltr" aria-label={t('invoice.from')} value={from} onChange={(e) => filter(setFrom)(e.target.value)} />
+        </FilterBarItem>
+        <FilterBarItem>
+          <Input name="invoice-to" type="date" dir="ltr" aria-label={t('invoice.to')} value={to} onChange={(e) => filter(setTo)(e.target.value)} />
+        </FilterBarItem>
+        {canFilterProvider && (
+          <FilterBarItem>
+            <Select
+              name="invoice-provider"
+              aria-label={t('invoice.provider')}
+              value={providerId}
+              onChange={(e) => filter(setProviderId)(e.target.value)}
+              options={[{ value: '', label: t('invoice.all_providers') }, ...providers.map((p) => ({ value: p.id, label: personName(p, i18n.language) }))]}
+            />
+          </FilterBarItem>
+        )}
+        <FilterBarItem>
+          <Select
+            name="invoice-insurer"
+            aria-label={t('invoice.insurer')}
+            value={insurerId}
+            onChange={(e) => filter(setInsurerId)(e.target.value)}
+            options={[{ value: '', label: t('invoice.all_insurers') }, ...insurers.map((c) => ({ value: c.id, label: personName(c, i18n.language) }))]}
+          />
+        </FilterBarItem>
+        <FilterBarItem>
+          <Checkbox name="invoice-overdue" label={t('invoice.overdue_only')} checked={overdue} onChange={(e) => filter(setOverdue)(e.target.checked)} />
+        </FilterBarItem>
+      </FilterBar>
+      {canPickPeople && (
+        <div className="mb-ds-4">
+          <PatientPicker value={patient} onChange={filter(setPatient)} label={t('invoice.patient')} onError={(err) => setError(isApiError(err) ? err.message : t('errors.unexpected'))} />
+        </div>
+      )}
+
+      <TableCard>
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>{t('invoice.number')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.date')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.patient')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.provider')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.total')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.patient_balance')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.insurer_balance')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.status_label')}</TableHeaderCell>
+              <TableHeaderCell>{t('common.actions')}</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {loading && items.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={9}><Skeleton /></TableCell>
+              </TableRow>
+            ) : items.length === 0 ? (
+              <TableEmpty message={t('invoice.empty')} colSpan={9} icon={<Inbox />} />
+            ) : (
+              items.map((invoice) => (
+                <TableRow key={invoice.id}>
+                  <TableCell><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></TableCell>
+                  <TableCell><span dir="ltr">{invoice.invoice_date}</span></TableCell>
+                  <TableCell>{personName(invoice.patient, i18n.language)}</TableCell>
+                  <TableCell>{invoice.provider ? personName(invoice.provider, i18n.language) : '—'}</TableCell>
+                  <TableCell>{formatMoney(invoice.total, currency, i18n.language)}</TableCell>
+                  <TableCell>{formatMoney(invoice.patient_balance, currency, i18n.language)}</TableCell>
+                  <TableCell>{formatMoney(invoice.insurer_balance, currency, i18n.language)}</TableCell>
+                  <TableCell><Badge variant={INVOICE_STATUS_VARIANT[invoice.status]}>{t(`invoice.status.${invoice.status}`)}</Badge></TableCell>
+                  <TableCell>
+                    <TableActions>
+                      <Button size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => navigate(invoicePath(invoice.id))}>
+                        {t('invoice.open')}
+                      </Button>
+                    </TableActions>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+        <Pagination page={page} pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))} onChange={setPage} />
+      </TableCard>
+    </div>
+  );
+}

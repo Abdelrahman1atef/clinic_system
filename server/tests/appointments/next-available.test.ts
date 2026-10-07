@@ -45,7 +45,7 @@ describe('appointments: next available', () => {
     const tooLong = await next(`provider_id=${provider.id}&from=${sunday}&duration=180`);
     expect(tooLong.body.data).toMatchObject({ date: monday, start_time: '09:00' });
 
-    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, name: 'Long', duration: 150, price: 10 } });
+    const service = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Long', duration: 150, default_price: 10 } });
     const viaService = await next(`provider_id=${provider.id}&from=${sunday}&service_id=${service.id}`);
     expect(viaService.body.data).toMatchObject({ date: sunday, start_time: '09:30', duration: 150 });
   });

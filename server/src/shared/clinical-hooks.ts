@@ -82,12 +82,21 @@ export interface EncounterCancelledContext {
   encounter: EncounterContext;
 }
 
+/** 022 research R4: the visit was just completed (saved, appointment moved). */
+export interface EncounterCompletedContext {
+  actor: ActorContext;
+  encounter: EncounterContext;
+}
+
 export interface ClinicalHooks {
   onEncounterOpened?: (ctx: EncounterOpenedContext) => Promise<void>;
   beforeProcedureSave?: (ctx: BeforeProcedureSaveContext) => Promise<void | ProcedureDerivations>;
   onProcedureSaved?: (ctx: ProcedureSavedContext) => Promise<void>;
   /** 011 research R2 — reverts planned-item links on cancel (spec US3-6, M3). */
   onEncounterCancelled?: (ctx: EncounterCancelledContext) => Promise<void>;
+  /** 022 research R4 — runs after a visit is completed; the returned object (e.g. `{ invoice_id }`) is merged into the
+   * completion response. A failure is logged and never undoes the completion. */
+  onEncounterCompleted?: (ctx: EncounterCompletedContext) => Promise<void | Record<string, unknown>>;
 }
 
 const registered: ClinicalHooks[] = [];
@@ -149,6 +158,23 @@ export const runEncounterCancelled = async (ctx: EncounterCancelledContext): Pro
       }
     }
   }
+};
+
+/** After-hook (022 research R4): errors are logged and swallowed; the handlers' result objects are merged in
+ * registration order (later keys win) and returned for the completion response. */
+export const runEncounterCompleted = async (ctx: EncounterCompletedContext): Promise<Record<string, unknown>> => {
+  let merged: Record<string, unknown> = {};
+  for (const hooks of registered) {
+    if (hooks.onEncounterCompleted) {
+      try {
+        const result = await hooks.onEncounterCompleted(ctx);
+        if (result) merged = { ...merged, ...result };
+      } catch (error) {
+        logger.error('clinical-hook:onEncounterCompleted failed', { encounter_id: ctx.encounter.id, error });
+      }
+    }
+  }
+  return merged;
 };
 
 /* ---------------------------------------------------------------------------------------------------------------

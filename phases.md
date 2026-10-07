@@ -81,22 +81,20 @@ This document tracks the progress of the Clinic Management System project based 
 
 ## Phase 4 — Finance (Estimated: 2 weeks)
 
-> **Next: feature 022 `services-billing-payments`** (MVP v1.17), covering every item below. It is specified, clarified,
-> planned and has 46 tasks on branch `022-services-billing-payments`. The plan was re-checked on 2026-10-06 against
-> 021 as implemented, and `/speckit-analyze` is clean. It is ready for `/speckit-implement`; nothing is built yet.
+> **Feature 022 `services-billing-payments`** (MVP v1.17) is implemented on branch `022-services-billing-payments` (T001-T045, 2026-10-07); it awaits the owner's quickstart walk and the merge into `master` (T046).
 
-- [ ] Service catalog CRUD
-- [ ] Service categories
-- [ ] Invoice generation
-- [ ] Invoice items management
-- [ ] Invoice state machine
-- [ ] Payment recording
-- [ ] Partial payments
-- [ ] Patient balance tracking
-- [ ] Refund processing
-- [ ] Invoice to Treatment Plan linking
-- [ ] Billing UI pages
-- [ ] Patient financial summary
+- [x] Service catalog CRUD
+- [x] Service categories
+- [x] Invoice generation
+- [x] Invoice items management
+- [x] Invoice state machine
+- [x] Payment recording
+- [x] Partial payments
+- [x] Patient balance tracking
+- [x] Refund processing
+- [x] Invoice to Treatment Plan linking
+- [x] Billing UI pages
+- [x] Patient financial summary
 
 ## Phase 5 — Communication & Reports (Estimated: 2-3 weeks)
 - [ ] Message templates CRUD

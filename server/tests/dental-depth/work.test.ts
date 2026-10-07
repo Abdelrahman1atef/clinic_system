@@ -253,12 +253,12 @@ describe('dental depth: restorations, prosthetics and endodontics', () => {
   });
 
   it('seeds services for the new kinds once, insert-only, and the catalogue returns their kind (T076)', async () => {
-    const first = await seedBranchServices(ctx.branchId);
+    const first = await seedBranchServices(ctx.branchId, ctx.organizationId);
     expect(first).toBeGreaterThan(0);
     const renamed = await prisma.service.findFirstOrThrow({ where: { branch_id: ctx.branchId, dental_kind: 'removable_partial_denture' } });
-    await prisma.service.update({ where: { id: renamed.id }, data: { price: 999 } });
-    expect(await seedBranchServices(ctx.branchId)).toBe(0);
-    expect(Number((await prisma.service.findUniqueOrThrow({ where: { id: renamed.id } })).price)).toBe(999);
+    await prisma.service.update({ where: { id: renamed.id }, data: { default_price: 999 } });
+    expect(await seedBranchServices(ctx.branchId, ctx.organizationId)).toBe(0);
+    expect(Number((await prisma.service.findUniqueOrThrow({ where: { id: renamed.id } })).default_price)).toBe(999);
 
     const res = await request(app).get('/api/v1/services').set(bearer(token));
     const kinds = new Set(res.body.data.items.map((s: { dental_kind: string | null }) => s.dental_kind));

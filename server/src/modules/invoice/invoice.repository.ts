@@ -1,0 +1,308 @@
+import type { Prisma } from '@prisma/client';
+import prisma from '../../config/db';
+import { PERSON_SELECT } from '../../shared/person';
+
+/** 022 (MVP v1.17 §12): invoices, their lines, and the reads billing needs of visits, patients and the organisation. */
+
+export type Tx = Prisma.TransactionClient;
+
+const PATIENT_SELECT = {
+  id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, nationality: true, status: true,
+} as const;
+
+const DETAIL_INCLUDE = {
+  organization: { select: { currency: true, vat_exempt_citizens: true } },
+  patient: { select: PATIENT_SELECT },
+  encounter: { select: { id: true, encounter_number: true, encounter_date: true, visit_category: true, status: true, provider_id: true, provider: { select: PERSON_SELECT } } },
+  insurance_company: { select: { id: true, name: true, name_ar: true } },
+  items: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }] },
+  // `refunds`: what was refunded of each payment, so the client never sums refund rows it may not have.
+  payments: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }], include: { refunds: { select: { amount: true } } } },
+  credit_notes: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }] },
+} satisfies Prisma.InvoiceInclude;
+
+const LIST_INCLUDE = {
+  patient: { select: PATIENT_SELECT },
+  encounter: { select: { id: true, encounter_number: true, provider_id: true, provider: { select: PERSON_SELECT } } },
+  insurance_company: { select: { id: true, name: true, name_ar: true } },
+} satisfies Prisma.InvoiceInclude;
+
+export type InvoiceDetailRow = Prisma.InvoiceGetPayload<{ include: typeof DETAIL_INCLUDE }>;
+export type InvoiceListRow = Prisma.InvoiceGetPayload<{ include: typeof LIST_INCLUDE }>;
+export type InvoiceRow = Prisma.InvoiceGetPayload<object>;
+export type CreditNoteRow = Prisma.CreditNoteGetPayload<object>;
+export type InvoiceItemRow = Prisma.InvoiceItemGetPayload<object>;
+
+export const transaction = <T>(fn: (tx: Tx) => Promise<T>) => prisma.$transaction(fn);
+
+// ---- invoices ---------------------------------------------------------------------------------------------------
+
+export const findDetail = (id: string, organization_id: string, tx?: Tx) =>
+  (tx ?? prisma).invoice.findFirst({ where: { id, organization_id }, include: DETAIL_INCLUDE });
+
+export interface ListFilters {
+  organization_id: string;
+  status?: string;
+  from?: Date;
+  to?: Date;
+  patient_id?: string;
+  provider_id?: string;
+  insurance_company_id?: string;
+  encounter_id?: string;
+  treatment_plan_id?: string;
+  /** A doctor's summary scope: only the invoices of their own visits. */
+  own_provider_id?: string;
+}
+
+const whereOf = (f: ListFilters): Prisma.InvoiceWhereInput => ({
+  organization_id: f.organization_id,
+  ...(f.status ? { status: f.status as Prisma.InvoiceWhereInput['status'] } : {}),
+  ...(f.from || f.to ? { invoice_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
+  ...(f.patient_id ? { patient_id: f.patient_id } : {}),
+  ...(f.insurance_company_id ? { insurance_company_id: f.insurance_company_id } : {}),
+  ...(f.encounter_id ? { encounter_id: f.encounter_id } : {}),
+  ...(f.treatment_plan_id ? { treatment_plan_id: f.treatment_plan_id } : {}),
+  ...(f.own_provider_id ? { encounter: { provider_id: f.own_provider_id } } : f.provider_id ? { encounter: { provider_id: f.provider_id } } : {}),
+});
+
+export const findMany = (f: ListFilters, skip: number, take: number) =>
+  prisma.invoice.findMany({ where: whereOf(f), include: LIST_INCLUDE, orderBy: [{ invoice_date: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], skip, take });
+
+export const count = (f: ListFilters) => prisma.invoice.count({ where: whereOf(f) });
+
+/** The invoice that stands for a visit: the one that is not cancelled (partial unique index). */
+export const findLiveByEncounter = (encounter_id: string, tx?: Tx) =>
+  (tx ?? prisma).invoice.findFirst({ where: { encounter_id, status: { not: 'cancelled' } } });
+
+/** Today board: the live invoice of each of these visits. */
+export const findLiveByEncounters = (encounter_ids: string[]) =>
+  prisma.invoice.findMany({ where: { encounter_id: { in: encounter_ids }, status: { not: 'cancelled' } }, select: { id: true, encounter_id: true, status: true, patient_balance: true } });
+
+/** Locks the invoice row for the transaction (`FOR UPDATE`); returns its status, or `null` when it is not the organisation's. */
+export const lock = async (tx: Tx, id: string, organization_id: string) => {
+  const rows = await tx.$queryRaw<{ id: string; status: string }[]>`SELECT "id", "status"::text AS "status" FROM "invoices" WHERE "id" = ${id}::uuid AND "organization_id" = ${organization_id}::uuid FOR UPDATE`;
+  return rows[0] ?? null;
+};
+
+export const findPlain = (tx: Tx, id: string) => tx.invoice.findUniqueOrThrow({ where: { id } });
+
+export const createInvoice = (tx: Tx, data: Prisma.InvoiceUncheckedCreateInput) => tx.invoice.create({ data });
+
+export const updateInvoice = (tx: Tx, id: string, data: Prisma.InvoiceUncheckedUpdateInput) => tx.invoice.update({ where: { id }, data });
+
+/** Rule 19: whether any money moved on the invoice — a patient payment, an insurer allocation or a credit note. */
+export const hasMoneyMoved = async (tx: Tx, invoice_id: string) => {
+  const [payments, allocations, credits] = await Promise.all([
+    tx.payment.count({ where: { invoice_id } }),
+    tx.insurerPaymentAllocation.count({ where: { invoice_id } }),
+    tx.creditNote.count({ where: { invoice_id } }),
+  ]);
+  return payments + allocations + credits > 0;
+};
+
+/** The status of the visit an invoice was made from (refresh and issue refuse a cancelled visit's draft). */
+export const encounterStatus = async (tx: Tx, encounter_id: string) =>
+  (await tx.encounter.findUnique({ where: { id: encounter_id }, select: { status: true } }))?.status ?? null;
+
+/**
+ * Serialises the building of a patient's invoice lines (022 review fix 9): a visit draft, a plan invoice and a refresh each check
+ * what is already billed and insert their lines under this transaction-scoped advisory lock, so two of them cannot bill the same
+ * procedure or plan item at once.
+ */
+export const lockPatientBilling = (tx: Tx, patient_id: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice_lines:${patient_id}`}))`;
+
+/** What moved on an invoice, in decimals: payments received, refunds paid out, and insurer allocations (022 R7, rule 18). */
+export const sumMoney = async (tx: Tx, invoice_id: string) => {
+  const [rows, allocations] = await Promise.all([
+    tx.payment.groupBy({ by: ['kind'], where: { invoice_id }, _sum: { amount: true } }),
+    tx.insurerPaymentAllocation.aggregate({ where: { invoice_id }, _sum: { amount: true } }),
+  ]);
+  const of = (kind: 'payment' | 'refund') => rows.find((r) => r.kind === kind)?._sum.amount?.toString() ?? '0';
+  return { received: of('payment'), refunded: of('refund'), insurer_paid: allocations._sum.amount?.toString() ?? '0' };
+};
+
+// ---- lines ------------------------------------------------------------------------------------------------------
+
+export const findItems = (tx: Tx, invoice_id: string) => tx.invoiceItem.findMany({ where: { invoice_id }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
+
+export const createItems = (tx: Tx, data: Prisma.InvoiceItemUncheckedCreateInput[]) => tx.invoiceItem.createMany({ data });
+
+export const createItem = (tx: Tx, data: Prisma.InvoiceItemUncheckedCreateInput) => tx.invoiceItem.create({ data });
+
+export const updateItem = (tx: Tx, id: string, data: Prisma.InvoiceItemUncheckedUpdateInput) => tx.invoiceItem.update({ where: { id }, data });
+
+export const deleteItems = (tx: Tx, ids: string[]) => tx.invoiceItem.deleteMany({ where: { id: { in: ids } } });
+
+/** A line with the invoice it sits on (organisation-scoped through the invoice). */
+export const findItem = (id: string, organization_id: string) =>
+  prisma.invoiceItem.findFirst({ where: { id, invoice: { organization_id } }, include: { invoice: { select: { id: true, status: true } } } });
+
+// ---- what billing reads of other modules ------------------------------------------------------------------------
+
+const ENCOUNTER_SELECT = {
+  id: true,
+  patient_id: true,
+  branch_id: true,
+  status: true,
+  encounter_date: true,
+  visit_category: true,
+  provider_id: true,
+  provider: { select: { new_consultation_fee: true, follow_up_fee: true, is_provider: true } },
+  procedures: {
+    where: { status: 'completed' as const },
+    orderBy: [{ performed_at: 'asc' as const }, { id: 'asc' as const }],
+    select: {
+      id: true, service_id: true, planned_procedure_id: true, name: true, quantity: true, unit_price: true, discount: true, tooth_number: true,
+      service: { select: { line_kind: true, vat_exempt: true } },
+    },
+  },
+} satisfies Prisma.EncounterSelect;
+
+export type BillingEncounter = Prisma.EncounterGetPayload<{ select: typeof ENCOUNTER_SELECT }>;
+
+/** The visit as billing reads it; `null` when it is not one of the organisation's. */
+export const findEncounter = (id: string, organization_id: string) =>
+  prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, select: ENCOUNTER_SELECT });
+
+export const findPatient = (id: string, organization_id: string) =>
+  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true, nationality: true } });
+
+export const findOrganizationBilling = (id: string) =>
+  prisma.organization.findUnique({
+    where: { id },
+    select: { vat_rate: true, vat_exempt_citizens: true, default_new_consultation_fee: true, default_follow_up_fee: true, payment_terms_days: true, timezone: true },
+  });
+
+export const branchCountry = async (branch_id: string) => (await prisma.branch.findUnique({ where: { id: branch_id }, select: { country: true } }))?.country ?? null;
+
+/** Procedures already on a live (not cancelled) invoice line, other than those of `exceptInvoiceId`. */
+export const findBilledProcedureIds = async (procedure_ids: string[], exceptInvoiceId?: string, tx?: Tx) => {
+  if (procedure_ids.length === 0) return new Set<string>();
+  const rows = await (tx ?? prisma).invoiceItem.findMany({
+    where: { procedure_id: { in: procedure_ids }, invoice: { status: { not: 'cancelled' }, ...(exceptInvoiceId ? { id: { not: exceptInvoiceId } } : {}) } },
+    select: { procedure_id: true },
+  });
+  return new Set(rows.map((r) => r.procedure_id as string));
+};
+
+/** Plan items already on a live invoice line (plan invoices), other than those of `exceptInvoiceId`. */
+export const findBilledPlannedIds = async (planned_ids: string[], exceptInvoiceId?: string, tx?: Tx) => {
+  if (planned_ids.length === 0) return new Set<string>();
+  const rows = await (tx ?? prisma).invoiceItem.findMany({
+    where: { planned_procedure_id: { in: planned_ids }, invoice: { status: { not: 'cancelled' }, ...(exceptInvoiceId ? { id: { not: exceptInvoiceId } } : {}) } },
+    select: { planned_procedure_id: true },
+  });
+  return new Set(rows.map((r) => r.planned_procedure_id as string));
+};
+
+/**
+ * Each plan item with every item it was copied from by amendments (`source_planned_procedure_id`, followed to the original):
+ * `id → [id, source, source's source, …]`. An item billed anywhere along its chain is billed (022 review fix 2).
+ */
+export const findPlannedChains = async (planned_ids: string[], tx?: Tx): Promise<Map<string, string[]>> => {
+  const source = new Map<string, string | null>();
+  let frontier = [...new Set(planned_ids)];
+  while (frontier.length > 0) {
+    const rows = await (tx ?? prisma).plannedProcedure.findMany({ where: { id: { in: frontier } }, select: { id: true, source_planned_procedure_id: true } });
+    frontier = [];
+    for (const row of rows) {
+      source.set(row.id, row.source_planned_procedure_id);
+      if (row.source_planned_procedure_id && !source.has(row.source_planned_procedure_id)) frontier.push(row.source_planned_procedure_id);
+    }
+  }
+  const chains = new Map<string, string[]>();
+  for (const id of new Set(planned_ids)) {
+    const chain: string[] = [];
+    for (let at: string | null | undefined = id; at && !chain.includes(at); at = source.get(at)) chain.push(at);
+    chains.set(id, chain);
+  }
+  return chains;
+};
+
+/** Active price-list services of the organisation (manual lines may take their defaults from one). */
+export const findServices = (ids: string[], organization_id: string) =>
+  prisma.service.findMany({ where: { id: { in: ids }, organization_id }, select: { id: true, name: true, default_price: true, line_kind: true, vat_exempt: true, status: true } });
+
+// ---- balances (US5) ---------------------------------------------------------------------------------------------
+
+/** Statuses that count as billed: everything issued and not cancelled. */
+const BILLED_STATUSES = ['issued', 'partially_paid', 'overdue', 'paid', 'refunded'] as const;
+/** Statuses that still owe money. */
+export const OPEN_STATUSES = ['issued', 'partially_paid', 'overdue'] as const;
+
+export const organizationCurrency = async (id: string) => (await prisma.organization.findUnique({ where: { id }, select: { currency: true } }))?.currency ?? null;
+
+/** What a patient was billed, paid, credited and still owes (and what the insurers still owe), in decimals. */
+export const sumPatientBalance = async (patient_id: string, organization_id: string) => {
+  const result = await prisma.invoice.aggregate({
+    where: { organization_id, patient_id, status: { in: [...BILLED_STATUSES] } },
+    _sum: { patient_total: true, patient_paid: true, credit_patient: true },
+  });
+  const open = await prisma.invoice.aggregate({
+    where: { organization_id, patient_id, status: { in: [...OPEN_STATUSES] } },
+    _sum: { patient_balance: true, insurer_balance: true },
+  });
+  const of = (d: { toString(): string } | null | undefined) => d?.toString() ?? '0';
+  return {
+    billed: of(result._sum.patient_total),
+    paid: of(result._sum.patient_paid),
+    credits: of(result._sum.credit_patient),
+    outstanding: of(open._sum.patient_balance),
+    insurer_pending: of(open._sum.insurer_balance),
+  };
+};
+
+/** Issued, partially paid and overdue invoices of a patient that still carry a patient balance, oldest first. */
+export const findOutstanding = (patient_id: string, organization_id: string, own_provider_id?: string) =>
+  prisma.invoice.findMany({
+    where: {
+      organization_id,
+      patient_id,
+      status: { in: [...OPEN_STATUSES] },
+      patient_balance: { gt: 0 },
+      ...(own_provider_id ? { encounter: { provider_id: own_provider_id } } : {}),
+    },
+    include: LIST_INCLUDE,
+    orderBy: [{ invoice_date: 'asc' }, { created_at: 'asc' }, { id: 'asc' }],
+  });
+
+// ---- plan invoices (US6) ----------------------------------------------------------------------------------------
+
+/** Statuses of an invoice that counts as billed to the patient (issued and not cancelled). */
+const ISSUED_STATUSES = ['issued', 'partially_paid', 'overdue', 'paid', 'refunded'] as const;
+
+/** What a plan has been billed and what was paid / is still owed on it — over its issued invoices, in decimals. */
+export const sumPlanInvoices = async (treatment_plan_id: string, organization_id: string) => {
+  const result = await prisma.invoice.aggregate({
+    where: { organization_id, treatment_plan_id, status: { in: [...ISSUED_STATUSES] } },
+    _sum: { total: true, patient_paid: true, insurer_paid: true, patient_balance: true, insurer_balance: true },
+  });
+  const of = (d: { toString(): string } | null | undefined) => d?.toString() ?? '0';
+  return {
+    billed: of(result._sum.total),
+    patient_paid: of(result._sum.patient_paid),
+    insurer_paid: of(result._sum.insurer_paid),
+    patient_balance: of(result._sum.patient_balance),
+    insurer_balance: of(result._sum.insurer_balance),
+  };
+};
+
+// ---- credit notes (US7) -----------------------------------------------------------------------------------------
+
+export const findCreditNotes = (invoice_id: string, tx?: Tx) => (tx ?? prisma).creditNote.findMany({ where: { invoice_id }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
+
+/** Every credit note of a patient's invoices, newest first, with the invoice number (the hub's *Billing* tab). */
+export const findPatientCreditNotes = (patient_id: string, organization_id: string) =>
+  prisma.creditNote.findMany({
+    where: { organization_id, invoice: { patient_id } },
+    include: { invoice: { select: { invoice_number: true } } },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  });
+
+export const createCreditNote = (tx: Tx, data: Prisma.CreditNoteUncheckedCreateInput) => tx.creditNote.create({ data });
+
+export const findItemByProcedure = (tx: Tx, invoice_id: string, procedure_id: string) => tx.invoiceItem.findFirst({ where: { invoice_id, procedure_id } });
+
+/** An issued (not draft, not cancelled) invoice line that bills this procedure — for the credit-note suggestion. */
+export const findIssuedLineOfProcedure = (procedure_id: string) =>
+  prisma.invoiceItem.findFirst({ where: { procedure_id, invoice: { status: { in: [...ISSUED_STATUSES] } } }, select: { id: true, invoice_id: true } });

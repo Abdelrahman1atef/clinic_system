@@ -1,0 +1,37 @@
+import { body, query } from 'express-validator';
+import { enumIn, moneyBody, msg, pagination, reasonText, uuidParam } from '../../shared/validation';
+import { PAYMENT_METHODS } from './payment.constants';
+
+const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));
+const optionalDateQuery = (field: string) => query(field).optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', field));
+const optionalEnumQuery = (field: string, values: readonly string[]) => query(field).optional({ values: 'null' }).isIn(values as string[]).withMessage(msg('validation.invalid_value', field));
+
+/** `POST /invoices/:id/payments`: an amount above zero and one of the patient-payment methods. */
+export const validateCreatePayment = [
+  uuidParam('id'),
+  moneyBody('amount', false),
+  body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
+  enumIn('payment_method', PAYMENT_METHODS, false),
+  body('payment_date').optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'payment_date')),
+  body('reference_number').optional({ values: 'null' }).trim().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'reference_number', { max: 100 })),
+  body('notes').optional({ values: 'null' }).trim().isLength({ max: 2000 }).withMessage(msg('validation.max_length', 'notes', { max: 2000 })),
+];
+
+export const validateListPayments = [
+  optionalEnumQuery('method', [...PAYMENT_METHODS, 'insurance']),
+  optionalEnumQuery('kind', ['payment', 'refund']),
+  optionalUuidQuery('received_by'),
+  optionalUuidQuery('patient_id'),
+  optionalUuidQuery('invoice_id'),
+  optionalDateQuery('from'),
+  optionalDateQuery('to'),
+  ...pagination(),
+];
+
+/** `POST /payments/:id/refund`: an amount above zero and a reason. */
+export const validateRefundPayment = [
+  uuidParam('id'),
+  moneyBody('amount', false),
+  body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
+  reasonText('reason'),
+];

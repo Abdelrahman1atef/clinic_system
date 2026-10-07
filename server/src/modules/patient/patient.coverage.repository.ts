@@ -73,3 +73,15 @@ export const findCardsDueForBooked = (p: { organization_id: string; from: Date; 
   });
 
 export const findOrganizationTimezone = (id: string) => prisma.organization.findUnique({ where: { id }, select: { timezone: true } });
+
+/**
+ * 022 research R5: the coverage in force on `day` — `valid_from <= day < valid_to` (half-open; `valid_to` NULL = still
+ * current), newest recorded first. A same-day replacement leaves a row with `valid_from = valid_to = day`, which the
+ * half-open range skips.
+ */
+export const findOn = (patient_id: string, day: Date) =>
+  prisma.patientCoverage.findFirst({
+    where: { patient_id, valid_from: { lte: day }, OR: [{ valid_to: null }, { valid_to: { gt: day } }] },
+    include: COVERAGE_INCLUDE,
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  });

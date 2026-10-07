@@ -5,6 +5,7 @@ import prisma from './config/db';
 import redisClient from './config/redis';
 import { provisionAllOrganizations } from './modules/permission/permission.service';
 import { auditQueue, closeAudit, startAuditWorker } from './modules/audit/audit.queue';
+import { closeBilling, startBillingJobs } from './modules/billing/billing.queue';
 
 process.on('uncaughtException', (err) => {
   logger.error('Uncaught exception — shutting down', { error: err.message, stack: err.stack });
@@ -17,7 +18,7 @@ process.on('unhandledRejection', (err: unknown) => {
 
 const shutdown = async (signal: string) => {
   logger.info(`${signal} received — closing connections`);
-  await Promise.allSettled([closeAudit(), prisma.$disconnect(), redisClient.quit()]);
+  await Promise.allSettled([closeAudit(), closeBilling(), prisma.$disconnect(), redisClient.quit()]);
   process.exit(0);
 };
 process.on('SIGINT', () => void shutdown('SIGINT'));
@@ -39,6 +40,10 @@ const startServer = async () => {
     startAuditWorker();
     await auditQueue().waitUntilReady();
     logger.info('Audit queue ready');
+
+    // 022 US9: the hourly overdue sweep (never started under Jest - only this entry point does).
+    await startBillingJobs();
+    logger.info('Billing jobs scheduled');
 
     app.listen(env.PORT, () => {
       logger.info(`Server is running on port ${env.PORT} (${env.NODE_ENV})`);
