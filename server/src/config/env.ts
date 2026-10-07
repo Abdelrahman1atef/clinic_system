@@ -16,6 +16,15 @@ const optional = (name: string, fallback: string): string => {
   return value && value.trim() !== '' ? value : fallback;
 };
 
+/** A boolean switch: unset or empty → `fallback`; `true`/`1` or `false`/`0` (any case); anything else fails fast. */
+export const flag = (name: string, fallback: boolean): boolean => {
+  const value = process.env[name]?.trim().toLowerCase();
+  if (!value) return fallback;
+  if (value === 'true' || value === '1') return true;
+  if (value === 'false' || value === '0') return false;
+  throw new Error(`${name} must be true or false (got "${process.env[name]}")`);
+};
+
 const nodeEnv = optional('NODE_ENV', 'development');
 
 /**
@@ -55,6 +64,11 @@ export const env = {
   MAX_FILE_SIZE: parseInt(optional('MAX_FILE_SIZE', '20971520'), 10),
   /** Spec Appendix B: storage backend. Only 'local' is implemented; anything else fails fast. */
   STORAGE_DRIVER: optional('STORAGE_DRIVER', 'local'),
+  /**
+   * Development only: one-click sign-in as any active user (modules/dev). Honoured only when NODE_ENV is explicitly
+   * `development` — never under test or production, whatever this says (see modules/dev/dev.constants.ts).
+   */
+  DEV_QUICK_LOGIN: flag('DEV_QUICK_LOGIN', false),
 } as const;
 
 if (env.STORAGE_DRIVER !== 'local') {

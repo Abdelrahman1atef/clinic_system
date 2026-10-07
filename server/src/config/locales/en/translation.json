@@ -149,6 +149,7 @@
   },
   "messages": {
     "login_success": "Logged in successfully",
+    "dev_quick_login_success": "Signed in with the development quick sign-in",
     "patient_created": "Patient registered successfully",
     "patient_updated": "Patient updated successfully",
     "patient_deleted": "Patient deleted successfully",

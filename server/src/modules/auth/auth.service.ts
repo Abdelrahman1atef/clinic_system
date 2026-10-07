@@ -96,6 +96,15 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
     throw new AppError(401, 'errors.invalid_credentials');
   }
 
+  return completeLogin(user, ctx);
+};
+
+/**
+ * Everything a sign-in does once the credentials are proven: an inactive account is refused, the lockout counters
+ * clear, `last_login_at` moves and the session opens. Shared by `loginUser` and the development-only quick login
+ * (modules/dev), so both hand out exactly the same session.
+ */
+export const completeLogin = async (user: SessionUser, ctx: SessionContext) => {
   if (user.status !== 'active') {
     throw new AppError(403, 'errors.account_inactive');
   }

@@ -41,6 +41,7 @@ import clinicalExchangeRoutes, {
 } from './modules/clinical-exchange/clinical-exchange.routes';
 import { perioExamSurfaceAreaRoutes, researchAnalyticsRoutes } from './modules/research/research.routes';
 import { patientMicrobiologyRoutes, microbiologyRoutes } from './modules/microbiology/microbiology.routes';
+import { mountDevRoutes } from './modules/dev/dev.routes';
 
 const app = express();
 
@@ -122,6 +123,9 @@ app.use('/api/v1/insurer-payments', insurerPaymentRoutes);
 app.use('/api/v1/billing', billingRoutes);
 app.use('/api/v1/report-events', clinicalExchangeRoutes);
 
+// Development only: one-click sign-in (/api/v1/dev/quick-login). Mounted solely when DEV_QUICK_LOGIN=true AND
+// NODE_ENV is explicitly 'development' — never under test or production (modules/dev/dev.constants.ts).
+mountDevRoutes(app);
 
 // Unknown routes and errors always answer with the standard envelope
 app.use(notFoundHandler);

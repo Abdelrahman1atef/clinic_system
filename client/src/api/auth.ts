@@ -64,3 +64,27 @@ export const forgotPassword = async (email: string): Promise<void> => {
 export const resetPassword = async (token: string, newPassword: string): Promise<LoginResult | null> =>
   (await api.post<LoginResult | null>('/auth/reset-password', { token, newPassword })).data;
 
+/**
+ * Development only (server `DEV_QUICK_LOGIN`): an active account the sign-in page offers for one-click sign-in.
+ * Used solely by components/auth/DevQuickLogin, which production builds never include.
+ */
+export interface QuickLoginUser {
+  id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  first_name_ar: string | null;
+  last_name_ar: string | null;
+  /** Role slugs, system roles first (owner … accountant). */
+  roles: string[];
+  organization: { id: string; name: string; name_ar: string | null };
+  branch: { id: string; name: string; name_ar: string | null };
+}
+
+/** Development only: active accounts by organisation, role, name. Fails (404) when the server does not offer it. */
+export const quickLoginUsers = async (): Promise<QuickLoginUser[]> =>
+  (await api.get<QuickLoginUser[]>('/dev/quick-login/users')).data;
+
+/** Development only: signs the account in without a password — the same payload as `login`. */
+export const quickLogin = async (userId: string): Promise<LoginResult> =>
+  (await api.post<LoginResult>('/dev/quick-login', { user_id: userId })).data;

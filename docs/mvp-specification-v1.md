@@ -3609,6 +3609,11 @@ EMAIL_FROM=
 
 # Logging
 LOG_LEVEL=info
+
+# Development only (never set on a shared or production server)
+# One-click sign-in as any active user from the login screen (GET/POST /api/v1/dev/quick-login, no password).
+# Honoured only when NODE_ENV is explicitly `development`; test and production never mount the routes.
+DEV_QUICK_LOGIN=false
 ```
 
 ---

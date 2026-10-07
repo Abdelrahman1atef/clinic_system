@@ -149,6 +149,7 @@
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
+    "dev_quick_login_success": "تم تسجيل الدخول عبر الدخول السريع الخاص بالتطوير",
     "patient_created": "تم تسجيل المريض بنجاح",
     "patient_updated": "تم تحديث بيانات المريض بنجاح",
     "patient_deleted": "تم حذف المريض بنجاح",

@@ -70,6 +70,7 @@ npm run prisma:migrate -- --name <slug>   # schema change (never `db push` — c
 npm run prisma:deploy                # apply recorded migrations (fresh env / CI / production)
 npm run prisma:baseline              # adopt a pre-existing db-push database (marks 0_init applied)
 npm run seed                         # idempotent: org/branch/permissions/system roles/owner (admin@clinic.com)
+# DEV_QUICK_LOGIN=true (server/.env)  → one-click per-user sign-in on the login page; server mounts it only with NODE_ENV=development, client only in Vite dev builds
 
 cd client
 npm run dev                          # Vite dev server

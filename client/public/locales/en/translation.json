@@ -146,6 +146,14 @@
     "error": "Sign in failed",
     "forgot_password": "Forgot your password?"
   },
+  "dev_login": {
+    "title": "Quick sign-in (development)",
+    "hint": "Development build only: one click signs you in as that user, no password.",
+    "search": "Find a user",
+    "search_placeholder": "Name, email, role or clinic",
+    "no_role": "No role",
+    "no_match": "No user matches this search."
+  },
   "patients": {
     "title": "Patients",
     "add_patient": "Add Patient",
