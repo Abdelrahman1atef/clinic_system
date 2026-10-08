@@ -43,6 +43,8 @@ import { perioExamSurfaceAreaRoutes, researchAnalyticsRoutes } from './modules/r
 import { patientMicrobiologyRoutes, microbiologyRoutes } from './modules/microbiology/microbiology.routes';
 import messageTemplateRoutes from './modules/message-template/message-template.routes';
 import communicationSettingsRoutes from './modules/communication/communication.routes';
+import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
+import { patientConsentRoutes } from './modules/consent/consent.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
 
 const app = express();
@@ -88,6 +90,9 @@ app.use('/api/v1/patients/:patientId/perio-exams', patientPerioRoutes);
 // 021 US12 (FR-083): before `/patients` and `/perio-exams` is `/:id/perio-history`, not `/perio-exams/:id`.
 app.use('/api/v1/patients/:patientId/perio-history', patientPerioHistoryRoutes);
 app.use('/api/v1/patients/:patientId/microbiology-samples', patientMicrobiologyRoutes);
+// 023 (MVP v1.18 §13 rules 13 and 20): the patient's communication preferences and message history.
+app.use('/api/v1/patients/:id/consent', patientConsentRoutes);
+app.use('/api/v1/patients/:id/messages', patientMessageRoutes);
 app.use('/api/v1/patients/:id', patientBillingRoutes);
 app.use('/api/v1/patients', patientRoutes);
 app.use('/api/v1/encounters/:encounterId/intake', encounterIntakeRoutes);
@@ -128,6 +133,8 @@ app.use('/api/v1/report-events', clinicalExchangeRoutes);
 // 023 (MVP v1.18 §13 rules 10 and 14): message templates and the automation settings.
 app.use('/api/v1/message-templates', messageTemplateRoutes);
 app.use('/api/v1/communication-settings', communicationSettingsRoutes);
+// 023 (MVP v1.18 §13 rules 11–19): preview and manual send.
+app.use('/api/v1/messages', messageRoutes);
 
 // Development only: one-click sign-in (/api/v1/dev/quick-login). Mounted solely when DEV_QUICK_LOGIN=true AND
 // NODE_ENV is explicitly 'development' — never under test or production (modules/dev/dev.constants.ts).

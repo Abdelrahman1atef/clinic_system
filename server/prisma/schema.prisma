@@ -2165,6 +2165,12 @@ model Message {
   related_entity_id   String?             @db.Uuid
   dedup_key           String?             @db.VarChar(160)
   resend_of_id        String?             @db.Uuid
+  /// 023 (migration message_send_params): the language the message was rendered in — the template's (`ar` / `en`,
+  /// hand-written CHECK); the language code of an approved WhatsApp template.
+  language            String              @default("ar") @db.VarChar(2)
+  /// 023 (rule 21): the rendered placeholder values in the template's `variables` order — the body parameters of an
+  /// approved WhatsApp template. Empty for free text.
+  template_params     String[]            @default([])
   created_at          DateTime            @default(now())
   updated_at          DateTime            @default(now()) @updatedAt
 

@@ -1,0 +1,189 @@
+import { Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
+import { logger } from '../../config/logger';
+import { queueConnection, queueName } from '../../shared/queue';
+import { CHANNEL_UNAVAILABLE, driverFor, errorText } from '../../shared/channels';
+import { emitMessageFailure } from '../../shared/message-events';
+import { personRef } from '../../shared/person';
+import * as consentService from '../consent/consent.service';
+import * as messageRepository from './message.repository';
+import { isUsableRecipient } from './message.recipient';
+import {
+  BACKOFF_DELAY_MS, FAIL, MAX_ATTEMPTS, RECOVERY_AGE_MS, SKIP, WORKER_CONCURRENCY, WORKER_LIMITER,
+} from './message.constants';
+
+/**
+ * 023 research R4 (MVP v1.18 §13 rule 18, §21 #2–#3, #7): the send queue. One job per message (`jobId` = the message id,
+ * so enqueueing twice is a no-op), 4 attempts with exponential backoff (1, 2, 4 minutes), 5 at a time, at most 20 provider
+ * calls a second. The worker is started by `server.ts` only — under Jest nothing consumes the queue; tests call
+ * `processMessage` directly with the memory driver.
+ *
+ * `processMessage` re-reads the row before every attempt, so a message is sent at most once and the state at sending time
+ * wins: a message no longer queued is left alone; an inactive patient or a channel the patient has opted out of since
+ * → `skipped` (the consent applies at sending time, §21 #7); an unusable recipient → `failed` at once, one attempt
+ * (§21 #2); a temporary provider error → `attempts` + 1 and rethrown (BullMQ retries); a permanent one, or the 4th
+ * attempt → `failed` with the reason, and the sender of a manual message is told (`shared/message-events.ts`).
+ */
+
+export const MESSAGES_QUEUE = queueName('messages');
+export const SEND_JOB = 'message:send';
+
+export interface SendJobData {
+  id: string;
+}
+
+/** Research R4 job options (exported for the tests — SC-005). */
+export const SEND_JOB_OPTIONS = {
+  attempts: MAX_ATTEMPTS,
+  backoff: { type: 'exponential', delay: BACKOFF_DELAY_MS },
+  removeOnComplete: true,
+  removeOnFail: 1000,
+} as const;
+
+let queue: Queue<SendJobData> | null = null;
+let worker: Worker<SendJobData> | null = null;
+
+/** Lazily created so importing the app never opens Redis connections by itself. */
+export const messagesQueue = (): Queue<SendJobData> => {
+  if (!queue) {
+    queue = new Queue<SendJobData>(MESSAGES_QUEUE, { connection: queueConnection() });
+    queue.on('error', (err) => logger.warn('Messages queue error', { error: err.message }));
+  }
+  return queue;
+};
+
+/** Puts a queued message on the send queue (idempotent: the job id is the message id). */
+export const enqueueMessage = async (id: string): Promise<void> => {
+  const q = messagesQueue();
+  await q.waitUntilReady();
+  await q.add(SEND_JOB, { id }, { ...SEND_JOB_OPTIONS, jobId: id });
+};
+
+/** Several at once (the scheduler); idempotent per id. */
+export const enqueueMessages = async (ids: readonly string[]): Promise<void> => {
+  if (ids.length === 0) return;
+  const q = messagesQueue();
+  await q.waitUntilReady();
+  await q.addBulk(ids.map((id) => ({ name: SEND_JOB, data: { id }, opts: { ...SEND_JOB_OPTIONS, jobId: id } })));
+};
+
+/** Enqueues and never throws: the row is the truth — a message that could not be enqueued is picked up by the recovery. */
+export const enqueueQuietly = async (ids: readonly string[]): Promise<void> => {
+  try {
+    await enqueueMessages(ids);
+  } catch (err) {
+    logger.warn('Messages queue unavailable — the messages stay queued until the next recovery', { count: ids.length, error: (err as Error).message });
+  }
+};
+
+export type ProcessOutcome = 'sent' | 'skipped' | 'failed' | 'noop';
+
+/** The stored text of a provider failure: a reason key the client translates, then the provider's own words. */
+const failureText = (err: unknown): string => {
+  const message = err instanceof Error ? err.message : String(err);
+  if (message === CHANNEL_UNAVAILABLE) return FAIL.channel_unavailable;
+  return `${FAIL.provider}: ${errorText(message)}`;
+};
+
+const isTemporary = (err: unknown): boolean => {
+  const flag = (err as { temporary?: unknown } | null)?.temporary;
+  // A driver error says what it is; anything else (a bug, the database) is worth another try.
+  return typeof flag === 'boolean' ? flag : true;
+};
+
+/** Rule 23 (b): a manual message that finally failed is reported to its sender — never an automatic one. */
+const reportFailure = async (row: messageRepository.SendingRow, error_message: string, now: Date) => {
+  if (row.trigger !== null || row.sent_by === null) return;
+  await emitMessageFailure({
+    message_id: row.id,
+    organization_id: row.branch.organization_id,
+    branch_id: row.branch_id,
+    patient_id: row.patient_id,
+    patient: { ...personRef(row.patient), patient_number: row.patient.patient_number },
+    channel: row.channel,
+    sent_by: row.sent_by,
+    error_message,
+    failed_at: now,
+  });
+};
+
+const fail = async (row: messageRepository.SendingRow, now: Date, error_message: string, countAttempt = false): Promise<boolean> => {
+  const moved = await messageRepository.markFailed(row.id, now, error_message, countAttempt);
+  if (moved) await reportFailure(row, error_message, now);
+  return moved;
+};
+
+/**
+ * Sends one message (research R4). Resolves with what happened; rejects with the provider's error for a temporary
+ * failure that will be retried, and with an `UnrecoverableError` after a permanent failure or the last attempt (so
+ * BullMQ does not retry it).
+ */
+export const processMessage = async (id: string, now: Date = new Date()): Promise<ProcessOutcome> => {
+  const row = await messageRepository.findForSending(id);
+  if (!row || row.status !== 'queued') return 'noop';
+
+  if (row.patient.status !== 'active') {
+    return (await messageRepository.markSkipped(id, SKIP.patient_inactive)) ? 'skipped' : 'noop';
+  }
+  const consent = await consentService.forPatient(row.patient_id);
+  if (!consentService.allowsChannel(consent, row.channel)) {
+    return (await messageRepository.markSkipped(id, SKIP.opted_out)) ? 'skipped' : 'noop';
+  }
+  if (!isUsableRecipient(row.channel, row.recipient)) {
+    return (await fail(row, now, FAIL.invalid_recipient, true)) ? 'failed' : 'noop';
+  }
+
+  const attempts = await messageRepository.claimAttempt(id);
+  if (attempts === null) return 'noop';
+
+  try {
+    const template = row.template?.whatsapp_template_name;
+    const result = await driverFor(row.channel).send({
+      id: row.id,
+      channel: row.channel,
+      recipient: row.recipient,
+      subject: row.subject,
+      body: row.body,
+      language: row.language === 'en' ? 'en' : 'ar',
+      whatsapp_template: row.channel === 'whatsapp' && template ? { name: template, parameters: [...row.template_params] } : null,
+    });
+    return (await messageRepository.markSent(id, now, result.provider_message_id ?? null)) ? 'sent' : 'noop';
+  } catch (err) {
+    const text = failureText(err);
+    if (isTemporary(err) && attempts < MAX_ATTEMPTS) {
+      await messageRepository.recordError(id, text);
+      throw err;
+    }
+    await fail(row, now, text);
+    throw new UnrecoverableError(text);
+  }
+};
+
+/** Boot recovery (research R4): messages still queued 5 minutes after they were created are enqueued again. */
+export const recoverQueued = async (now: Date = new Date()): Promise<number> => {
+  const ids = await messageRepository.findStaleQueued(new Date(now.getTime() - RECOVERY_AGE_MS), 1000);
+  await enqueueMessages(ids);
+  return ids.length;
+};
+
+const run = async (job: Job<SendJobData>) => processMessage(job.data.id);
+
+/** Starts the in-process send worker (server.ts) and re-enqueues what a crash left queued. */
+export const startMessageWorker = async (): Promise<Worker<SendJobData>> => {
+  if (!worker) {
+    worker = new Worker<SendJobData>(MESSAGES_QUEUE, run, { connection: queueConnection(), concurrency: WORKER_CONCURRENCY, limiter: { ...WORKER_LIMITER } });
+    worker.on('failed', (job, err) => logger.warn('Message send attempt failed', { jobId: job?.id, attempts: job?.attemptsMade, error: err.message }));
+    worker.on('error', (err) => logger.warn('Message worker error', { error: err.message }));
+  }
+  const recovered = await recoverQueued();
+  if (recovered > 0) logger.info('Queued messages re-enqueued', { recovered });
+  return worker;
+};
+
+/** Closes the worker and the queue (graceful shutdown and test teardown). */
+export const closeMessages = async () => {
+  const w = worker;
+  const q = queue;
+  worker = null;
+  queue = null;
+  await Promise.all([w?.close(), q?.close()]);
+};

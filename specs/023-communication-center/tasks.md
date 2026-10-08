@@ -148,10 +148,10 @@ comes after `20261008090000_no_charge_visits`.
 **Goal**: manual messages with preview, consent respected, history recorded. **Independent test**: US1 and US5
 *Independent Test*.
 
-- [ ] T019 [P] [US5] `server/tests/communication/consent.test.ts`: GET defaults with `recorded: false`; PUT upsert
+- [X] T019 [P] [US5] `server/tests/communication/consent.test.ts`: GET defaults with `recorded: false`; PUT upsert
   (at least one boolean, each optional), `consent_date` and `updated_by` set, self-audited `marketing_consent` diff,
   Patients Read/Update gates (assistant reads, cannot write; accountant reads), 404 other org's patient.
-- [ ] T020 [P] [US1] `server/tests/communication/send.test.ts`: preview renders every placeholder from patient,
+- [X] T020 [P] [US1] `server/tests/communication/send.test.ts`: preview renders every placeholder from patient,
   branch, organisation, provider and the related appointment/invoice/encounter (EN and AR formats), reports
   `unfilled`, consent and recipient validity; send creates a `queued` message (rendered subject/body, recipient
   canonical, sender, template, related, `template_type`), enqueues it, refuses: opted-out channel (409
@@ -159,15 +159,19 @@ comes after `20261008090000_no_charge_visits`.
   inactive template, template channel mismatch, inactive/deceased patient (409), related record of another patient
   (404), rate limits (30/min user, 10/day patient → 429), Messages Send gates (assistant/accountant 403); manual send
   audited (`message` create without body); `custom_message` filled.
-- [ ] T021 [P] [US1] `server/tests/communication/worker.test.ts`: `processMessage(id)` with the memory driver: sent +
+- [X] T021 [P] [US1] `server/tests/communication/worker.test.ts`: `processMessage(id)` with the memory driver: sent +
   `sent_at` + `provider_message_id`; not queued → no-op; consent switched off after queueing → `skipped`
   (`message.skip.opted_out`, §21 #7); invalid recipient → `failed` at once, attempts 1 (§21 #2); temporary error →
   attempts incremented and rethrown; permanent error / last attempt → `failed`, `failed_at`, error kept, sender
-  notified (manual only); job options attempts 4, exponential backoff 60 000 (§21 #3, SC-005).
-- [ ] T022 [US5] Module `server/src/modules/consent/` (`patientConsentRoutes` mounted at
+  notified (manual only); job options attempts 4, exponential backoff 60 000 (§21 #3, SC-005). *Sender notified* is a
+  seam until T036: `server/src/shared/message-events.ts` `registerMessageFailureListener` / `emitMessageFailure` (emitted
+  once after a manual message reaches `failed`, never for automatic ones, never rejects — like `shared/appointment-events.ts`;
+  in `shared/` so the notification module imports none of the communication modules, research R1); T036 registers the
+  notification listener there.
+- [X] T022 [US5] Module `server/src/modules/consent/` (`patientConsentRoutes` mounted at
   `/api/v1/patients/:id/consent` before the patients router in `server/src/app.ts`; `forPatient`, `forPatients`,
   `DEFAULT_CONSENT`); CONTRACT + ROUTES entries.
-- [ ] T023 [US1] Module `server/src/modules/message/` part 1: `message.render.ts` (values from patient, branch,
+- [X] T023 [US1] Module `server/src/modules/message/` part 1: `message.render.ts` (values from patient, branch,
   organisation, provider, related record; uses `shared/message-placeholders.ts` and invoice `patientBalance`),
   `message.recipient.ts` (WhatsApp → `whatsapp_number` else `phone`, SMS → `phone`, email → `email`; canonical via
   `canonicalPhone(raw, branch.country)`), service `preview`, `send` (rate limits via `shared/rate-limit.ts`, consent,
@@ -175,8 +179,13 @@ comes after `20261008090000_no_charge_visits`.
   `enqueueMessage(id)` with `jobId` = id, attempts 4, backoff exponential 60 000, concurrency 5, limiter 20/s,
   `processMessage(id, now)`, `UnrecoverableError` for permanent failures, boot recovery of queued messages older
   than 5 minutes); routes `POST /api/v1/messages/preview` and `/send` (`messages:send`); start/close in
-  `server/src/server.ts`; CONTRACT + ROUTES entries.
-- [ ] T024 [US1] `GET /api/v1/patients/:id/messages` (`patientMessageRoutes`, mounted before patients): newest first,
+  `server/src/server.ts`; CONTRACT + ROUTES entries. Also: migration `20261008110000_message_send_params`
+  (`messages.language`, `messages.template_params` — the approved WhatsApp template's language and parameters);
+  `messageService.queueAutomatic(input, now, { enqueue })` — the scheduler's entry (first usable channel, default
+  template in the patient's language else the other, `dedup_key` → `duplicate`, one `skipped` row with the reason) and
+  `enqueueMessages(ids)` for Phases 6–7; a manual send on a channel without a provider is refused (409
+  `message.channel_unavailable`).
+- [X] T024 [US1] `GET /api/v1/patients/:id/messages` (`patientMessageRoutes`, mounted before patients): newest first,
   paged `{ items, total, skip, take }`; doctor `summary` scope → own patients only (appointment or encounter with
   `provider_id = actor.id`, new repository query) else 403 `message.not_own_patient`, `payment_reminder` bodies
   withheld (`body: null, body_withheld: true`); tests in `server/tests/communication/history.test.ts`; CONTRACT +

@@ -235,6 +235,12 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/message-templates/:id' },
   { method: 'get', path: '/api/v1/communication-settings' },
   { method: 'put', path: '/api/v1/communication-settings' },
+  // 023 US1 / US5 — MVP v1.18 §13 rules 11–13 and 20: preview and manual send, the patient's history and consent.
+  { method: 'post', path: '/api/v1/messages/preview' },
+  { method: 'post', path: '/api/v1/messages/send' },
+  { method: 'get', path: '/api/v1/patients/:id/messages' },
+  { method: 'get', path: '/api/v1/patients/:id/consent' },
+  { method: 'put', path: '/api/v1/patients/:id/consent' },
 ];
 
 // Express 5 keeps mount paths inside matcher closures, so recover the prefixes

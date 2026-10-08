@@ -1,0 +1,165 @@
+import { Prisma } from '@prisma/client';
+import type { MessageStatus } from '@prisma/client';
+import prisma from '../../config/db';
+import { PERSON_SELECT } from '../../shared/person';
+import { UPCOMING_APPOINTMENT_STATUSES } from './message.constants';
+
+/**
+ * 023 (MVP v1.18 §13 Message): the message rows and what rendering a message reads — the patient with their branch and
+ * organisation, the related appointment, visit or invoice, the patient's next appointment and next follow-up.
+ */
+
+const NAMES = { first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } as const;
+
+const BRANCH_SELECT = { id: true, name: true, name_ar: true, phone: true, country: true, organization_id: true } as const;
+
+const PATIENT_SELECT = {
+  id: true,
+  branch_id: true,
+  patient_number: true,
+  ...NAMES,
+  phone: true,
+  whatsapp_number: true,
+  email: true,
+  preferred_language: true,
+  status: true,
+  branch: {
+    select: {
+      ...BRANCH_SELECT,
+      organization: { select: { id: true, name: true, name_ar: true, phone: true, currency: true, timezone: true } },
+    },
+  },
+} satisfies Prisma.PatientSelect;
+
+export type PatientRow = Prisma.PatientGetPayload<{ select: typeof PATIENT_SELECT }>;
+export type BranchRow = Prisma.BranchGetPayload<{ select: typeof BRANCH_SELECT }>;
+
+/** A patient of the organisation, whatever their status (404 otherwise). */
+export const findPatient = (id: string, organization_id: string) =>
+  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: PATIENT_SELECT });
+
+export const findBranch = (id: string) => prisma.branch.findUnique({ where: { id }, select: BRANCH_SELECT });
+
+const DOCTOR = { select: { id: true, ...NAMES } } as const;
+
+const APPOINTMENT_SELECT = { id: true, branch_id: true, date: true, start_time: true, status: true, provider: DOCTOR } satisfies Prisma.AppointmentSelect;
+const ENCOUNTER_SELECT = { id: true, branch_id: true, follow_up_needed: true, follow_up_date: true, status: true, provider: DOCTOR } satisfies Prisma.EncounterSelect;
+const INVOICE_SELECT = { id: true, branch_id: true, patient_total: true, patient_balance: true, status: true } satisfies Prisma.InvoiceSelect;
+
+export type AppointmentRow = Prisma.AppointmentGetPayload<{ select: typeof APPOINTMENT_SELECT }>;
+export type EncounterRow = Prisma.EncounterGetPayload<{ select: typeof ENCOUNTER_SELECT }>;
+export type InvoiceRow = Prisma.InvoiceGetPayload<{ select: typeof INVOICE_SELECT }>;
+
+/** A related record must be the patient's (contracts/endpoints.md: 404 otherwise). */
+export const findPatientAppointment = (id: string, patient_id: string) =>
+  prisma.appointment.findFirst({ where: { id, patient_id }, select: APPOINTMENT_SELECT });
+
+export const findPatientEncounter = (id: string, patient_id: string) =>
+  prisma.encounter.findFirst({ where: { id, patient_id }, select: ENCOUNTER_SELECT });
+
+export const findPatientInvoice = (id: string, patient_id: string, organization_id: string) =>
+  prisma.invoice.findFirst({ where: { id, patient_id, organization_id }, select: INVOICE_SELECT });
+
+/** The patient's scheduled or confirmed appointments from a calendar day on, earliest first (the "next appointment"). */
+export const findUpcomingAppointments = (patient_id: string, from: Date, take = 5) =>
+  prisma.appointment.findMany({
+    where: { patient_id, date: { gte: from }, status: { in: [...UPCOMING_APPOINTMENT_STATUSES] } },
+    select: APPOINTMENT_SELECT,
+    orderBy: [{ date: 'asc' }, { start_time: 'asc' }, { id: 'asc' }],
+    take,
+  });
+
+/** The patient's next follow-up date (a completed visit asking for one, dated from `from` on). */
+export const findNextFollowUp = (patient_id: string, from: Date) =>
+  prisma.encounter.findFirst({
+    where: { patient_id, status: 'completed', follow_up_needed: true, follow_up_date: { gte: from } },
+    select: ENCOUNTER_SELECT,
+    orderBy: [{ follow_up_date: 'asc' }, { id: 'asc' }],
+  });
+
+/** Research R10: "own patient" for a doctor's summary scope — an appointment or a visit with them. */
+export const isOwnPatient = async (patient_id: string, provider_id: string): Promise<boolean> => {
+  const [appointment, encounter] = await Promise.all([
+    prisma.appointment.findFirst({ where: { patient_id, provider_id }, select: { id: true } }),
+    prisma.encounter.findFirst({ where: { patient_id, provider_id }, select: { id: true } }),
+  ]);
+  return !!(appointment || encounter);
+};
+
+// ---- message rows ---------------------------------------------------------------------------------------------
+
+const MESSAGE_INCLUDE = {
+  patient: { select: { id: true, patient_number: true, ...NAMES } },
+  template: { select: { id: true, name: true } },
+  sender: { select: PERSON_SELECT },
+} satisfies Prisma.MessageInclude;
+
+export type MessageRow = Prisma.MessageGetPayload<{ include: typeof MESSAGE_INCLUDE }>;
+
+export const create = (data: Prisma.MessageUncheckedCreateInput) => prisma.message.create({ data, include: MESSAGE_INCLUDE });
+
+/** Rule 16: an automatic message whose `dedup_key` exists already is "already done" (`P2002` on the partial UNIQUE). */
+export const isDuplicateKey = (err: unknown): boolean => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+
+export const findById = (id: string) => prisma.message.findUnique({ where: { id }, include: MESSAGE_INCLUDE });
+
+export const countForPatient = (patient_id: string) => prisma.message.count({ where: { patient_id } });
+
+/** FR-024: newest first. */
+export const findForPatient = (patient_id: string, skip: number, take: number) =>
+  prisma.message.findMany({ where: { patient_id }, include: MESSAGE_INCLUDE, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], skip, take });
+
+// ---- the send worker ------------------------------------------------------------------------------------------
+
+const SENDING_SELECT = {
+  id: true,
+  branch_id: true,
+  patient_id: true,
+  sent_by: true,
+  trigger: true,
+  channel: true,
+  recipient: true,
+  subject: true,
+  body: true,
+  status: true,
+  attempts: true,
+  language: true,
+  template_params: true,
+  template: { select: { whatsapp_template_name: true } },
+  branch: { select: { organization_id: true } },
+  patient: { select: { id: true, patient_number: true, status: true, ...NAMES } },
+} satisfies Prisma.MessageSelect;
+
+export type SendingRow = Prisma.MessageGetPayload<{ select: typeof SENDING_SELECT }>;
+
+export const findForSending = (id: string) => prisma.message.findUnique({ where: { id }, select: SENDING_SELECT });
+
+/**
+ * Rule 18: one provider call is about to be made — `attempts` + 1, only while the message is still queued (a message
+ * another worker already finished is left alone). Returns the new count, or `null` when it is no longer queued.
+ */
+export const claimAttempt = async (id: string): Promise<number | null> => {
+  const { count } = await prisma.message.updateMany({ where: { id, status: 'queued' }, data: { attempts: { increment: 1 } } });
+  if (count === 0) return null;
+  return (await prisma.message.findUnique({ where: { id }, select: { attempts: true } }))?.attempts ?? null;
+};
+
+/** Moves a queued message on (state machine: queued → sent / failed / skipped); `false` when it was no longer queued. */
+const finish = async (id: string, status: MessageStatus, data: Prisma.MessageUpdateManyMutationInput): Promise<boolean> =>
+  (await prisma.message.updateMany({ where: { id, status: 'queued' }, data: { ...data, status } })).count === 1;
+
+export const markSent = (id: string, now: Date, provider_message_id: string | null) =>
+  finish(id, 'sent', { sent_at: now, provider_message_id, error_message: null });
+
+export const markSkipped = (id: string, reason: string) => finish(id, 'skipped', { error_message: reason });
+
+export const markFailed = (id: string, now: Date, error_message: string, countAttempt = false) =>
+  finish(id, 'failed', { failed_at: now, error_message, ...(countAttempt ? { attempts: { increment: 1 } } : {}) });
+
+/** A temporary failure: the message stays queued for its retry; the last error is kept. */
+export const recordError = (id: string, error_message: string) =>
+  prisma.message.updateMany({ where: { id, status: 'queued' }, data: { error_message } });
+
+/** Boot recovery: messages still queued that were created before `before`, oldest first. */
+export const findStaleQueued = async (before: Date, take: number) =>
+  (await prisma.message.findMany({ where: { status: 'queued', created_at: { lt: before } }, select: { id: true }, orderBy: { created_at: 'asc' }, take })).map((m) => m.id);

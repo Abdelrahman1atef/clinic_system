@@ -266,7 +266,8 @@
     "invoice_item_deleted": "تم حذف البند",
     "visit_no_charge": "سُجّلت الزيارة بدون رسوم",
     "message_template_saved": "تم حفظ القالب",
-    "communication_settings_saved": "تم حفظ إعدادات التواصل"
+    "communication_settings_saved": "تم حفظ إعدادات التواصل",
+    "consent_saved": "تم حفظ تفضيلات التواصل"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -473,7 +474,17 @@
     "trigger": "الرسالة التلقائية",
     "channels": "القنوات",
     "offset_minutes": "مدة التأخير",
-    "is_enabled": "مفعّل"
+    "is_enabled": "مفعّل",
+    "template_id": "القالب",
+    "custom_message": "النص المخصّص",
+    "related": "السجل المرتبط",
+    "related_type": "نوع السجل المرتبط",
+    "related_id": "السجل المرتبط",
+    "whatsapp_opt_in": "رسائل واتساب",
+    "sms_opt_in": "الرسائل النصية",
+    "email_opt_in": "رسائل البريد الإلكتروني",
+    "marketing_opt_in": "الرسائل التسويقية",
+    "consent": "تفضيلات التواصل"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -608,6 +619,7 @@
   },
   "message": {
     "opted_out": "لا يرغب المريض في استلام الرسائل عبر $t(message.channels.{{channel}})",
+    "channel_unavailable": "قناة $t(message.channels.{{channel}}) غير مُعدّة على هذا الخادم",
     "placeholder_unfilled": "هذه المتغيّرات بلا قيمة: {{placeholders}}",
     "body_too_long": "الرسالة أطول من الحد المسموح لهذه القناة ({{limit}} حرف)",
     "subject_required": "تحتاج رسالة البريد الإلكتروني إلى موضوع",

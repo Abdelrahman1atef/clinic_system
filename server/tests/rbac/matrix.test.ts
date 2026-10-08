@@ -322,6 +322,15 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: (c) => `/api/v1/message-templates/${(c as MatrixCtx).messageTemplateId}`, permission: 'message_templates:write', body: () => ({ name: 'Probe template edited' }) },
   { method: 'get', path: () => '/api/v1/communication-settings', permission: 'message_templates:write' },
   { method: 'put', path: () => '/api/v1/communication-settings', permission: 'message_templates:write', body: () => ({ window_start: '08:00' }) },
+  // 023 US1 (MVP v1.18 §13 rules 11–20, §20 *Messages*): Messages Send previews and sends (a free text to the fixture patient);
+  // Messages Read reads the patient's history — the doctor's summary scope only for their own patients (the fixture gives the
+  // doctor an appointment with the patient, so the allowed doctor is not refused as *not own*).
+  { method: 'post', path: () => '/api/v1/messages/preview', permission: 'messages:send', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, channel: 'sms', body: 'Probe' }) },
+  { method: 'post', path: () => '/api/v1/messages/send', permission: 'messages:send', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, channel: 'sms', body: 'Probe' }) },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/messages`, permission: 'messages:read' },
+  // 023 US5 (MVP v1.18 §13 rule 13, §14): the communication preferences — Patients Read reads, Patients Update records.
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/consent`, permission: 'patients:read' },
+  { method: 'put', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/consent`, permission: 'patients:update', body: () => ({ marketing_opt_in: false }) },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -432,6 +441,13 @@ describe('spec §20 permission matrix', () => {
       },
     });
     ctx.appointmentId = appointment.id;
+    // 023 US1: the doctor's own patient (an appointment with them) — `GET /patients/:id/messages` in the summary scope.
+    await prisma.appointment.create({
+      data: {
+        branch_id: ctx.branchId, patient_id: patient.id, provider_id: userIds.doctor, created_by: ctx.userId, appointment_number: 'APT-MATRIX-DOCTOR',
+        date: new Date('2030-02-01T00:00:00.000Z'), start_time: '09:00', end_time: '09:30', duration: 30, status: 'scheduled',
+      },
+    });
 
     // 021 US15 — one microbiology sample for the fixture patient.
     ctx.microbiologySampleId = (

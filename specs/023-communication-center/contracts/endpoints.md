@@ -47,16 +47,28 @@ reminder offsets not editable (`communication.offset_fixed`). Switching `is_enab
 | `GET /messages` | `messages:read` (full scope) | `date_from`, `date_to`, `status`, `channel`, `type`, `automatic` (true/false), `patient_id`, `skip`, `take` | `{ items: MessageRow[], total, skip, take }` — caller's branch |
 | `GET /patients/:id/messages` | `messages:read` (doctor summary: own patients, payment text withheld) | `skip`, `take` | `{ items: MessageRow[], total, skip, take }` |
 
-`Message` / `MessageRow` = `{ id, patient: { id, name, patient_number }, channel, recipient, subject, body (null when
-withheld), body_withheld, status, template: { id, name } | null, template_type, trigger, automatic, sent_by: { id,
-name } | null, attempts, error_message, related: { type, id } | null, resend_of_id, sent_at, delivered_at, read_at,
-failed_at, created_at }`.
+`Message` / `MessageRow` = `{ id, patient: { id, name, name_ar, patient_number }, channel, recipient, subject (null when
+withheld), body (null when withheld), body_withheld, status, template: { id, name } | null, template_type, trigger,
+automatic (= trigger set), sent_by: { id, name, name_ar } | null, attempts, error_message, related: { type, id } | null,
+resend_of_id, sent_at, delivered_at, read_at, failed_at, created_at }`.
 
-Send refusals: 403 grant; 404 patient (or not readable); 409 `message.opted_out` (param channel); 422
-`message.placeholder_unfilled` (param placeholders), `message.body_too_long`, `message.recipient_missing`,
-`message.recipient_invalid`, `message.template_inactive`, `message.template_channel_mismatch`; 409
-`message.patient_inactive`; 429 `message.rate_limited_user` / `message.rate_limited_patient`. A related record must
-belong to the patient (404 otherwise). Resend refusals: 409 `message.not_resendable`.
+Preview (as built, Phase 4): besides the fields above it returns `channel`, `language` (the template's, or the
+patient's for free text), `template_type`, `template: { id, name, type, language } | null`, `patient_active`, and
+`channels: { whatsapp|sms|email: { recipient, recipient_valid, consent, available } }` (every channel at once, for the
+dialog's channel selector; `available` = a provider is set up). Template and body are both optional on a preview
+(neither → empty body); the preview refuses only 404 (patient, template, related record) and 422 (template inactive /
+on another channel, shapes). `related: { type: appointment|invoice|encounter, id }`; without one, appointment
+placeholders use the patient's next scheduled/confirmed appointment and `follow_up_date` the next follow-up.
+`custom_message` blank = no value (`{{custom_message}}` unfilled).
+
+Send refusals (checked in this order): 422 shapes; 422 `message.template_or_body_required`; 404 patient / template
+(`message_template.not_found`) / related record (`message.related_not_found`); 422 `message.template_inactive`,
+`message.template_channel_mismatch`; 409 `message.patient_inactive`; 409 `message.channel_unavailable` (param channel —
+no provider on the server); 409 `message.opted_out` (param channel); 422 `message.recipient_missing`,
+`message.recipient_invalid` (param channel), `message.placeholder_unfilled` (param placeholders, e.g. `{{doctor_name}},
+{{appointment_date}}`), `message.subject_required` (e-mail), `message.body_too_long` (param limit); 429
+`message.rate_limited_user` / `message.rate_limited_patient` (counted only for a send that passed every other check).
+Success: 201, message `message.queued`. Resend refusals: 409 `message.not_resendable`.
 
 ## Consent (§14)
 
@@ -66,7 +78,9 @@ belong to the patient (404 otherwise). Resend refusals: 409 `message.not_resenda
 | `PUT /patients/:id/consent` | `patients:update` | `{ whatsapp_opt_in?, sms_opt_in?, email_opt_in?, marketing_opt_in? }` (booleans, at least one) | `Consent` |
 
 `Consent` = `{ whatsapp_opt_in, sms_opt_in, email_opt_in, marketing_opt_in, consent_date, updated_by: { id, name } |
-null, recorded }`.
+null, recorded }` (`updated_by` also carries `name_ar`; `consent_date` null when not recorded). PUT: each flag a real
+boolean (422 field error otherwise); none sent → 422 `consent.nothing_to_change`; success message
+`messages.consent_saved`; 404 for another organisation's patient.
 
 ## Notifications (self-service)
 

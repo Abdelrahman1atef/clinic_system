@@ -266,7 +266,8 @@
     "invoice_item_deleted": "Line removed",
     "visit_no_charge": "Visit marked as no charge",
     "message_template_saved": "Template saved",
-    "communication_settings_saved": "Communication settings saved"
+    "communication_settings_saved": "Communication settings saved",
+    "consent_saved": "Communication preferences saved"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -473,7 +474,17 @@
     "trigger": "Automatic message",
     "channels": "Channels",
     "offset_minutes": "Delay",
-    "is_enabled": "On"
+    "is_enabled": "On",
+    "template_id": "Template",
+    "custom_message": "Custom text",
+    "related": "Related record",
+    "related_type": "Related record type",
+    "related_id": "Related record",
+    "whatsapp_opt_in": "WhatsApp messages",
+    "sms_opt_in": "SMS messages",
+    "email_opt_in": "E-mail messages",
+    "marketing_opt_in": "Marketing messages",
+    "consent": "Communication preferences"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -608,6 +619,7 @@
   },
   "message": {
     "opted_out": "The patient has opted out of messages by $t(message.channels.{{channel}})",
+    "channel_unavailable": "The $t(message.channels.{{channel}}) channel is not set up on this server",
     "placeholder_unfilled": "These placeholders have no value: {{placeholders}}",
     "body_too_long": "The message is longer than the {{limit}} characters this channel allows",
     "subject_required": "An e-mail needs a subject",

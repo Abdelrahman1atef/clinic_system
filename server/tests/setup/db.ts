@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { TEST_DATABASE_URL } from './env';
 import { closeAudit, drainAudit } from '../../src/modules/audit/audit.queue';
+import { closeMessages } from '../../src/modules/message/message.queue';
 import redis from '../../src/config/redis';
 import appPrisma from '../../src/config/db';
 import { resetOutbox } from '../../src/shared/mailer';
@@ -24,6 +25,8 @@ export const resetDb = async () => {
 
 export const disconnectDb = async () => {
   await closeAudit();
+  // 023: a send enqueues its message (nothing consumes the queue under Jest); close the queue's connections.
+  await closeMessages();
   await redis.quit().catch(() => undefined);
   // Jest gives every test file a fresh module registry, so each suite has its own app client and
   // pool; leaving it open exhausts Postgres max_connections over a full run and keeps Jest alive.

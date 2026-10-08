@@ -1,0 +1,509 @@
+import type { MessageChannel, MessageRelatedType, MessageTemplateType, MessageTrigger } from '@prisma/client';
+import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
+import { SUBJECT_LIMIT, bodyLimit, type MessageLanguage } from '../../shared/message-placeholders';
+import { CHANNELS, isChannelAvailable } from '../../shared/channels';
+import { hit } from '../../shared/rate-limit';
+import { personRef } from '../../shared/person';
+import { isoDate, parseDate, toMinutes, zonedDateTime } from '../../shared/time';
+import * as auditService from '../audit/audit.service';
+import * as consentService from '../consent/consent.service';
+import * as invoiceService from '../invoice/invoice.service';
+import * as templateService from '../message-template/message-template.service';
+import * as messageRepository from './message.repository';
+import { placeholderValues, placeholdersOf, renderMessage, type NameParts, type RenderData, type Rendered } from './message.render';
+import { recipientFor, type Recipient } from './message.recipient';
+import { enqueueQuietly } from './message.queue';
+import {
+  MESSAGE_ENTITY_TYPE, PATIENT_RATE_LIMIT, PATIENT_RATE_WINDOW_SECONDS, SKIP, USER_RATE_LIMIT, USER_RATE_WINDOW_SECONDS,
+  patientRateKey, userRateKey,
+} from './message.constants';
+
+/**
+ * 023 US1 (MVP v1.18 §13 rules 11–13, 18–20, research R2/R7/R10/R12): messages to a patient — preview and manual send
+ * (Messages Send), the patient's history (Messages Read; a doctor's summary scope sees their own patients only and not
+ * the text of payment messages), and `queueAutomatic` for the scheduler (023 Phase 6–7). A message is stored `queued`
+ * with its rendered text and sent by the queue worker (`message.queue.ts`); the consent is checked again there.
+ */
+
+export interface Actor {
+  id: string;
+  organization_id: string;
+  branch_id: string;
+}
+
+export interface RequestMeta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+export type Scope = 'all' | 'own' | 'summary' | 'financial';
+
+export interface RelatedRef {
+  type: MessageRelatedType;
+  id: string;
+}
+
+/** contracts/endpoints.md *Messages* `POST /messages/preview` and `/send` body. */
+export interface ComposeInput {
+  patient_id: string;
+  channel: MessageChannel;
+  template_id?: string | null;
+  body?: string | null;
+  subject?: string | null;
+  custom_message?: string | null;
+  related?: RelatedRef | null;
+}
+
+type Template = templateService.Template;
+type PatientRow = messageRepository.PatientRow;
+
+interface Related extends RelatedRef {
+  branch_id: string;
+  appointment?: messageRepository.AppointmentRow;
+  encounter?: messageRepository.EncounterRow;
+  invoice?: messageRepository.InvoiceRow;
+}
+
+const patientOrThrow = async (patient_id: string, organization_id: string): Promise<PatientRow> => {
+  const patient = await messageRepository.findPatient(patient_id, organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  return patient;
+};
+
+/** A related record must be the patient's (404 `message.related_not_found` otherwise). */
+const loadRelated = async (related: RelatedRef | null | undefined, patient: PatientRow): Promise<Related | null> => {
+  if (!related) return null;
+  const missing = () => notFound('message.related_not_found');
+  switch (related.type) {
+    case 'appointment': {
+      const appointment = await messageRepository.findPatientAppointment(related.id, patient.id);
+      if (!appointment) throw missing();
+      return { ...related, branch_id: appointment.branch_id, appointment };
+    }
+    case 'encounter': {
+      const encounter = await messageRepository.findPatientEncounter(related.id, patient.id);
+      if (!encounter) throw missing();
+      return { ...related, branch_id: encounter.branch_id, encounter };
+    }
+    case 'invoice': {
+      const invoice = await messageRepository.findPatientInvoice(related.id, patient.id, patient.branch.organization_id);
+      if (!invoice) throw missing();
+      return { ...related, branch_id: invoice.branch_id, invoice };
+    }
+  }
+};
+
+/** The branch the message belongs to: the related record's, else the patient's (data-model `messages.branch_id`). */
+const branchOf = async (patient: PatientRow, related: Related | null): Promise<messageRepository.BranchRow> => {
+  if (!related || related.branch_id === patient.branch_id) return patient.branch;
+  return (await messageRepository.findBranch(related.branch_id)) ?? patient.branch;
+};
+
+const languageOf = (value: string | null | undefined): MessageLanguage => (value === 'en' ? 'en' : 'ar');
+
+/** The patient's next scheduled or confirmed appointment from now on (the organisation's clock). */
+const nextAppointment = async (patient_id: string, timeZone: string, now: Date) => {
+  const { date: today, minutes } = zonedDateTime(now, timeZone);
+  const rows = await messageRepository.findUpcomingAppointments(patient_id, parseDate(today));
+  return rows.find((r) => isoDate(r.date) > today || toMinutes(r.start_time) >= minutes) ?? null;
+};
+
+/** What the text says: a template's subject and body, or the sender's own text (free text = `general`). */
+interface Source {
+  template: Template | null;
+  type: MessageTemplateType;
+  language: MessageLanguage;
+  subject: string | null;
+  body: string;
+  variables: readonly string[];
+}
+
+const sourceOf = (channel: MessageChannel, template: Template | null, input: { body?: string | null; subject?: string | null }, patient: PatientRow): Source =>
+  template
+    ? {
+        template,
+        type: template.type,
+        language: languageOf(template.language),
+        subject: channel === 'email' ? template.subject : null,
+        body: template.body,
+        variables: template.variables,
+      }
+    : {
+        template: null,
+        type: 'general',
+        language: languageOf(patient.preferred_language),
+        subject: channel === 'email' ? (input.subject ?? null) : null,
+        body: input.body ?? '',
+        variables: [],
+      };
+
+/**
+ * Rule 11: loads only what the text's placeholders need — the related record first, else the patient's next
+ * appointment / next follow-up; the doctor of the record the message is about; the amounts from the invoices.
+ */
+const renderData = async (args: {
+  patient: PatientRow;
+  branch: messageRepository.BranchRow;
+  related: Related | null;
+  source: Source;
+  custom_message: string | null;
+  invoice_amount?: string | number | null;
+  now: Date;
+}): Promise<RenderData> => {
+  const { patient, branch, related, source, now } = args;
+  const org = patient.branch.organization;
+  const needs = placeholdersOf(source.subject, source.body);
+  const wants = (...names: string[]) => names.some((n) => needs.has(n));
+
+  let appointment = related?.appointment ?? null;
+  let followUp = related?.encounter ?? null;
+  const wantsDoctor = needs.has('doctor_name');
+  const followUpFirst = source.type === 'follow_up';
+  if (!appointment && (wants('appointment_date', 'appointment_time') || (wantsDoctor && !followUpFirst && !related?.encounter))) {
+    appointment = await nextAppointment(patient.id, org.timezone, now);
+  }
+  if (!followUp && (needs.has('follow_up_date') || (wantsDoctor && followUpFirst && !related?.appointment))) {
+    followUp = await messageRepository.findNextFollowUp(patient.id, parseDate(zonedDateTime(now, org.timezone).date));
+  }
+
+  // The doctor of what the message is about: the related appointment / visit, else the follow-up (follow-up messages)
+  // or the next appointment.
+  let doctor: NameParts | null = null;
+  if (wantsDoctor) {
+    doctor = related?.appointment?.provider ?? related?.encounter?.provider ??
+      (followUpFirst ? (followUp?.provider ?? appointment?.provider) : (appointment?.provider ?? followUp?.provider)) ?? null;
+  }
+
+  let invoiceAmount: string | number | null = null;
+  let outstanding: string | number | null = null;
+  if (wants('invoice_amount', 'outstanding_balance')) {
+    const balance = await invoiceService.patientBalance(patient.id, org.id);
+    outstanding = balance.outstanding;
+    invoiceAmount = args.invoice_amount !== undefined && args.invoice_amount !== null
+      ? args.invoice_amount
+      : related?.invoice
+        ? related.invoice.patient_total.toString()
+        : balance.outstanding;
+  }
+
+  return {
+    language: source.language,
+    currency: org.currency,
+    patient,
+    organization: org,
+    branch,
+    appointment: appointment ? { date: appointment.date, start_time: appointment.start_time } : null,
+    follow_up_date: followUp?.follow_up_date ?? null,
+    doctor,
+    invoice_amount: invoiceAmount,
+    outstanding_balance: outstanding,
+    custom_message: args.custom_message,
+  };
+};
+
+interface Composed {
+  patient: PatientRow;
+  branch: messageRepository.BranchRow;
+  related: Related | null;
+  source: Source;
+  rendered: Rendered;
+  recipient: Recipient;
+  consent: consentService.ConsentFlags;
+}
+
+const refuse = (status: number, key: string, field: string, params?: Record<string, string | number>) =>
+  new AppError(status, key, [{ field, key, ...(params ? { params } : {}) }], params);
+
+/** The template a manual message names: the organisation's (404), active, on the message's channel (422). */
+const templateFor = async (template_id: string | null | undefined, channel: MessageChannel, organization_id: string): Promise<Template | null> => {
+  if (!template_id) return null;
+  const template = await templateService.getTemplate(template_id, organization_id);
+  if (!template.is_active) throw refuse(422, 'message.template_inactive', 'template_id');
+  if (template.channel !== channel) throw refuse(422, 'message.template_channel_mismatch', 'template_id');
+  return template;
+};
+
+const customMessageOf = (value: string | null | undefined) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+
+const compose = async (input: ComposeInput, organization_id: string, now: Date): Promise<Composed> => {
+  const patient = await patientOrThrow(input.patient_id, organization_id);
+  const template = await templateFor(input.template_id, input.channel, organization_id);
+  const related = await loadRelated(input.related, patient);
+  const branch = await branchOf(patient, related);
+  const source = sourceOf(input.channel, template, input, patient);
+  const [data, consent] = await Promise.all([
+    renderData({ patient, branch, related, source, custom_message: customMessageOf(input.custom_message), now }),
+    consentService.forPatient(patient.id),
+  ]);
+  const rendered = renderMessage(source, placeholderValues(data));
+  return { patient, branch, related, source, rendered, recipient: recipientFor(input.channel, patient, patient.branch.country), consent };
+};
+
+const consentByChannel = (flags: consentService.ConsentFlags) =>
+  Object.fromEntries(CHANNELS.map((c) => [c, consentService.allowsChannel(flags, c)])) as Record<MessageChannel, boolean>;
+
+/**
+ * `POST /messages/preview` (Messages Send, FR-006): the rendered text, its recipient and whether it could be sent —
+ * consent, recipient and availability of every channel (the dialog disables the others), unfilled placeholders,
+ * length and limit. Nothing is stored, nothing is refused for consent or placeholders (the send refuses them).
+ */
+export const preview = async (input: ComposeInput, actor: Actor, now: Date = new Date()) => {
+  const c = await compose(input, actor.organization_id, now);
+  const consent = consentByChannel(c.consent);
+  return {
+    channel: input.channel,
+    recipient: c.recipient.recipient,
+    recipient_valid: c.recipient.valid,
+    consent,
+    subject: c.rendered.subject,
+    body: c.rendered.body,
+    unfilled: c.rendered.unfilled,
+    length: c.rendered.body.length,
+    limit: bodyLimit(input.channel),
+    language: c.source.language,
+    template_type: c.source.type,
+    template: c.source.template ? { id: c.source.template.id, name: c.source.template.name, type: c.source.template.type, language: c.source.template.language } : null,
+    patient_active: c.patient.status === 'active',
+    channels: Object.fromEntries(
+      CHANNELS.map((channel) => {
+        const r = recipientFor(channel, c.patient, c.patient.branch.country);
+        return [channel, { recipient: r.recipient, recipient_valid: r.valid, consent: consent[channel], available: isChannelAvailable(channel) }];
+      })
+    ),
+  };
+};
+
+/** Rule 19 / D10 (research R12): 30 manual messages a minute per user, then 10 a day per patient (the local day). */
+export const checkRateLimits = async (user_id: string, patient_id: string, localDate: string, now: Date): Promise<void> => {
+  const user = await hit(userRateKey(user_id, now), USER_RATE_LIMIT, USER_RATE_WINDOW_SECONDS);
+  if (!user.allowed) throw new AppError(429, 'message.rate_limited_user');
+  const patient = await hit(patientRateKey(patient_id, localDate), PATIENT_RATE_LIMIT, PATIENT_RATE_WINDOW_SECONDS);
+  if (!patient.allowed) throw new AppError(429, 'message.rate_limited_patient');
+};
+
+/** contracts/endpoints.md `Message` / `MessageRow`; `withheld` hides the text (a doctor reading a payment message). */
+export const presentMessage = (m: messageRepository.MessageRow, withheld = false) => ({
+  id: m.id,
+  patient: { ...personRef(m.patient), patient_number: m.patient.patient_number },
+  channel: m.channel,
+  recipient: m.recipient,
+  subject: withheld ? null : m.subject,
+  body: withheld ? null : m.body,
+  body_withheld: withheld,
+  status: m.status,
+  template: m.template ? { id: m.template.id, name: m.template.name } : null,
+  template_type: m.template_type,
+  trigger: m.trigger,
+  automatic: m.trigger !== null,
+  sent_by: m.sender ? personRef(m.sender) : null,
+  attempts: m.attempts,
+  error_message: m.error_message,
+  related: m.related_entity_type && m.related_entity_id ? { type: m.related_entity_type, id: m.related_entity_id } : null,
+  resend_of_id: m.resend_of_id,
+  sent_at: m.sent_at,
+  delivered_at: m.delivered_at,
+  read_at: m.read_at,
+  failed_at: m.failed_at,
+  created_at: m.created_at,
+});
+
+/**
+ * `POST /messages/send` (Messages Send, FR-005–FR-010): renders, checks, stores `queued`, enqueues and audits (a
+ * `message` create without the text). Refusals in contracts/endpoints.md order: 404 patient / template / related; 422
+ * template inactive or on another channel; 409 inactive patient, channel not set up, opted out; 422 recipient missing or
+ * invalid, unfilled placeholder, subject, body too long; 429 rate limits (only a send that passed every other check counts).
+ */
+export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta, now: Date = new Date()) => {
+  if (!input.template_id && !(typeof input.body === 'string' && input.body.trim() !== '')) {
+    throw refuse(422, 'message.template_or_body_required', 'body');
+  }
+  const c = await compose(input, actor.organization_id, now);
+  const channel = input.channel;
+  if (c.patient.status !== 'active') throw conflict('message.patient_inactive');
+  if (!isChannelAvailable(channel)) throw new AppError(409, 'message.channel_unavailable', undefined, { channel });
+  if (!consentService.allowsChannel(c.consent, channel)) throw new AppError(409, 'message.opted_out', undefined, { channel });
+  if (!c.recipient.raw) throw refuse(422, 'message.recipient_missing', 'channel', { channel });
+  if (!c.recipient.valid) throw refuse(422, 'message.recipient_invalid', 'channel', { channel });
+  if (c.rendered.unfilled.length > 0) {
+    throw refuse(422, 'message.placeholder_unfilled', 'body', { placeholders: c.rendered.unfilled.map((p) => `{{${p}}}`).join(', ') });
+  }
+  if (channel === 'email' && !c.rendered.subject?.trim()) throw refuse(422, 'message.subject_required', 'subject');
+  if (c.rendered.subject && c.rendered.subject.length > SUBJECT_LIMIT) {
+    throw new AppError(422, 'errors.validation_error', [{ field: 'subject', key: 'validation.max_length', params: { max: SUBJECT_LIMIT } }]);
+  }
+  const limit = bodyLimit(channel);
+  if (c.rendered.body.length > limit) throw refuse(422, 'message.body_too_long', 'body', { limit });
+
+  await checkRateLimits(actor.id, c.patient.id, zonedDateTime(now, c.patient.branch.organization.timezone).date, now);
+
+  const row = await messageRepository.create({
+    branch_id: c.branch.id,
+    patient_id: c.patient.id,
+    template_id: c.source.template?.id ?? null,
+    template_type: c.source.type,
+    sent_by: actor.id,
+    channel,
+    recipient: c.recipient.recipient as string,
+    subject: c.rendered.subject,
+    body: c.rendered.body,
+    status: 'queued',
+    language: c.source.language,
+    template_params: c.rendered.params,
+    related_entity_type: c.related?.type ?? null,
+    related_entity_id: c.related?.id ?? null,
+  });
+  await enqueueQuietly([row.id]);
+
+  const after = {
+    channel,
+    recipient: row.recipient,
+    template_id: row.template_id,
+    template_type: row.template_type,
+    related: c.related ? { type: c.related.type, id: c.related.id } : null,
+    resend_of_id: row.resend_of_id,
+  };
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: row.branch_id,
+    user_id: actor.id,
+    action: 'create',
+    entity_type: MESSAGE_ENTITY_TYPE,
+    entity_id: row.id,
+    description: auditService.describe('create', MESSAGE_ENTITY_TYPE, row.id),
+    changes: Object.fromEntries(Object.entries(after).map(([k, v]) => [k, { before: null, after: v }])),
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+  return presentMessage(row);
+};
+
+/**
+ * `GET /patients/:id/messages` (Messages Read, FR-024, research R10): newest first, paged. A caller whose grant is not
+ * full (the doctor's summary scope) reads only their own patients — an appointment or a visit with them — else 403
+ * `message.not_own_patient`; the summary scope does not see the text of payment messages (`body_withheld`).
+ */
+export const patientMessages = async (patient_id: string, actor: Actor, scope: Scope, skip = 0, take = 25) => {
+  await patientOrThrow(patient_id, actor.organization_id);
+  if (scope !== 'all' && !(await messageRepository.isOwnPatient(patient_id, actor.id))) throw forbidden('message.not_own_patient');
+  const withhold = scope === 'summary';
+  const [total, rows] = await Promise.all([messageRepository.countForPatient(patient_id), messageRepository.findForPatient(patient_id, skip, take)]);
+  return { items: rows.map((m) => presentMessage(m, withhold && m.template_type === 'payment_reminder')), total, skip, take };
+};
+
+// ---- automatic messages (the scheduler, 023 Phases 6–7) ----------------------------------------------------------
+
+export interface AutomaticInput {
+  organization_id: string;
+  patient_id: string;
+  trigger: MessageTrigger;
+  /** The trigger's template type (communication `TRIGGER_TEMPLATE_TYPE`). */
+  template_type: MessageTemplateType;
+  /** Rule 16: `conf:<appointment>`, `r24:<patient>:<date>`, … — unique, so a second run creates nothing. */
+  dedup_key: string;
+  /** The automation's channel order (rule 14). */
+  channels: readonly MessageChannel[];
+  /** What the message is about (appointment for confirmations and reminders, encounter for follow-ups, invoice). */
+  related?: RelatedRef | null;
+  /** Rule 11: overrides `invoice_amount` (the overdue trigger: the sum of the balances of the invoices reaching the mark). */
+  invoice_amount?: string | number | null;
+}
+
+export type AutomaticResult =
+  | { status: 'queued'; message_id: string; channel: MessageChannel }
+  | { status: 'skipped'; message_id: string; reason: string }
+  | { status: 'duplicate' }
+  | { status: 'ignored'; reason: 'patient_not_found' | 'patient_inactive' | 'no_channel' };
+
+/** Rule 17: when no channel works, the most telling reason — opted out, then no recipient, then no template. */
+const SKIP_PRIORITY = [SKIP.opted_out, SKIP.no_recipient, SKIP.no_template] as const;
+
+const insertAutomatic = async (data: Parameters<typeof messageRepository.create>[0]) => {
+  try {
+    return await messageRepository.create(data);
+  } catch (err) {
+    if (messageRepository.isDuplicateKey(err)) return null;
+    throw err;
+  }
+};
+
+/**
+ * Creates one automatic message (rules 11–17, research R5): the first channel of the automation's order that is set up
+ * on the server, allowed by the patient's consent, with a usable recipient and an active default template (the patient's
+ * language, else the other) — rendered with `custom_message` empty and any value that does not exist as empty text —
+ * stored `queued` and enqueued (`enqueue: false` lets the caller enqueue a batch). When no channel works, one `skipped`
+ * row with the reason (so staff see why the patient got nothing). The `dedup_key` makes a second call a `duplicate`.
+ * An inactive patient, or a server without any of the channels set up, gets no row (`ignored`). Not audited (R14).
+ */
+export const queueAutomatic = async (input: AutomaticInput, now: Date = new Date(), options: { enqueue?: boolean } = {}): Promise<AutomaticResult> => {
+  const patient = await messageRepository.findPatient(input.patient_id, input.organization_id);
+  if (!patient) return { status: 'ignored', reason: 'patient_not_found' };
+  if (patient.status !== 'active') return { status: 'ignored', reason: 'patient_inactive' };
+  const related = await loadRelated(input.related, patient);
+  const branch = await branchOf(patient, related);
+  const consent = await consentService.forPatient(patient.id);
+  const language = languageOf(patient.preferred_language);
+  const base = {
+    branch_id: branch.id,
+    patient_id: patient.id,
+    template_type: input.template_type,
+    sent_by: null,
+    trigger: input.trigger,
+    dedup_key: input.dedup_key,
+    related_entity_type: related?.type ?? null,
+    related_entity_id: related?.id ?? null,
+  };
+
+  const reasons = new Set<string>();
+  let firstAvailable: MessageChannel | null = null;
+  for (const channel of input.channels) {
+    if (!isChannelAvailable(channel)) continue;
+    firstAvailable ??= channel;
+    if (!consentService.allowsChannel(consent, channel)) {
+      reasons.add(SKIP.opted_out);
+      continue;
+    }
+    const recipient = recipientFor(channel, patient, patient.branch.country);
+    if (!recipient.valid) {
+      reasons.add(SKIP.no_recipient);
+      continue;
+    }
+    const template = await templateService.findDefault(input.organization_id, input.template_type, channel, language);
+    if (!template) {
+      reasons.add(SKIP.no_template);
+      continue;
+    }
+    const source = sourceOf(channel, template, {}, patient);
+    const data = await renderData({ patient, branch, related, source, custom_message: '', invoice_amount: input.invoice_amount, now });
+    const rendered = renderMessage(source, placeholderValues(data), true);
+    const row = await insertAutomatic({
+      ...base,
+      template_id: template.id,
+      channel,
+      recipient: recipient.recipient as string,
+      subject: rendered.subject?.slice(0, SUBJECT_LIMIT) ?? null,
+      body: rendered.body.slice(0, bodyLimit(channel)),
+      status: 'queued',
+      language: source.language,
+      template_params: rendered.params,
+    });
+    if (!row) return { status: 'duplicate' };
+    if (options.enqueue !== false) await enqueueQuietly([row.id]);
+    return { status: 'queued', message_id: row.id, channel };
+  }
+
+  if (!firstAvailable) return { status: 'ignored', reason: 'no_channel' };
+  const reason = SKIP_PRIORITY.find((r) => reasons.has(r)) as string;
+  const row = await insertAutomatic({
+    ...base,
+    template_id: null,
+    channel: firstAvailable,
+    recipient: '',
+    subject: null,
+    body: '',
+    status: 'skipped',
+    error_message: reason,
+    language,
+  });
+  if (!row) return { status: 'duplicate' };
+  return { status: 'skipped', message_id: row.id, reason };
+};

@@ -66,6 +66,8 @@ of the same combination in the same transaction.
 | related_entity_id | uuid? | |
 | dedup_key | varchar(160)? | rule 16, **unique where not null** |
 | resend_of_id | uuid? FK → messages | |
+| language | varchar(2) default `'ar'` | the language the message was rendered in (the template's; free text: the patient's); CHECK in (`ar`, `en`); the approved WhatsApp template's language code — migration `20261008110000_message_send_params` |
+| template_params | text[] default `{}` | the rendered placeholder values in the template's `variables` order — the body parameters of an approved WhatsApp template (rule 21); empty for free text — same migration |
 | created_at / updated_at | timestamptz | |
 
 Indexes: `(patient_id, created_at)` (§19), `(branch_id, created_at)`, `(status, created_at)`,
