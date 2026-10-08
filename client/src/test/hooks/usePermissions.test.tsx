@@ -82,3 +82,53 @@ describe('usePermissions / <RequirePermission>', () => {
     expect(screen.getByText('secret')).toBeInTheDocument();
   });
 });
+
+const FullProbe = () => {
+  const { canFullyAny } = usePermissions();
+  return (
+    <div>
+      <p>{`fully-any:${canFullyAny(['users:read', 'encounters:update'])}`}</p>
+      <p>{`fully-unknown:${canFullyAny(['nonsense', 'messages:read'])}`}</p>
+    </div>
+  );
+};
+
+/** 023 (T029): a route or menu item marked `fullScope` asks for the grant at full scope. */
+describe('usePermissions.canFullyAny / <RequirePermission fullScope>', () => {
+  it('holds when any of the grants is held with full scope', () => {
+    renderPage(<FullProbe />, { user: doctorUser });
+    expect(screen.getByText('fully-any:false')).toBeInTheDocument();
+    renderPage(<FullProbe />, { user: adminUser });
+    expect(screen.getByText('fully-any:true')).toBeInTheDocument();
+    expect(screen.getAllByText('fully-unknown:false')).toHaveLength(2);
+  });
+
+  it('redirects a holder of an own-records / summary scope to the dashboard', async () => {
+    renderPage(
+      <RequirePermission permission="encounters:update" fullScope>
+        <p>secret</p>
+      </RequirePermission>,
+      { route: '/x', path: '/x', user: doctorUser, extraRoutes: <Route path="/dashboard" element={<p>dashboard page</p>} /> }
+    );
+    expect(await screen.findByText('dashboard page')).toBeInTheDocument();
+    expect(screen.queryByText('secret')).toBeNull();
+  });
+
+  it('renders the page for a full-scope holder (and without fullScope the doctor\'s own scope is enough)', () => {
+    const first = renderPage(
+      <RequirePermission permission="encounters:update" fullScope>
+        <p>secret</p>
+      </RequirePermission>,
+      { route: '/x', path: '/x', user: ownerNonProvider }
+    );
+    expect(screen.getByText('secret')).toBeInTheDocument();
+    first.unmount();
+    renderPage(
+      <RequirePermission permission="encounters:update">
+        <p>secret</p>
+      </RequirePermission>,
+      { route: '/x', path: '/x', user: doctorUser }
+    );
+    expect(screen.getByText('secret')).toBeInTheDocument();
+  });
+});

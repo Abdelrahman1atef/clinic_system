@@ -43,6 +43,15 @@ export const usePermissions = () => {
     },
     [permissions, scopes, isApprover],
   );
+  /** 023: any of these `resource:action` grants held with full scope (a route or nav item marked `fullScope`). */
+  const canFullyAny = useCallback(
+    (pairs: string[]) =>
+      pairs.some((pair) => {
+        const at = pair.indexOf(':');
+        return at > 0 && canFully(pair.slice(0, at), pair.slice(at + 1));
+      }),
+    [canFully],
+  );
 
-  return { can, canAny, canFully, roles, roleLabel, isApprover, isProvider };
+  return { can, canAny, canFully, canFullyAny, roles, roleLabel, isApprover, isProvider };
 };

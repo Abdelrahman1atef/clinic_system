@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ClipboardList, Coins, Download, History, Landmark, LayoutDashboard, ListOrdered, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ClipboardList, Coins, Download, History, Landmark, LayoutDashboard, ListOrdered, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -10,6 +10,8 @@ export interface NavItem {
   end?: boolean;
   /** Any of these `resource:action` grants shows the item; omitted = always visible (spec §20). */
   permissions?: string[];
+  /** 023: the grant must be held with full scope — own-records / summary holders (a doctor's Messages Read) do not see the item. */
+  fullScope?: boolean;
 }
 
 export interface NavSection {
@@ -28,6 +30,9 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/waitlist', labelKey: 'waitlist.title', icon: ListOrdered, permissions: ['appointments:read'] },
       // 020 (MVP v1.15 §9 rule 19): its own grant — it gives no access to visits.
       { to: '/follow-ups', labelKey: 'nav.follow_ups', icon: CalendarCheck, permissions: ['follow_ups:read'] },
+      // 023 US3 (contracts/ui.md *Navigation*): the branch's message log — Messages Read at full scope (Owner, Admin,
+      // Receptionist); a doctor's summary scope reads only their own patients' history in the patient hub.
+      { to: '/messages', labelKey: 'nav.messages', icon: MessageSquareText, permissions: ['messages:read'], fullScope: true },
       { to: '/encounters', labelKey: 'nav.visits', icon: Stethoscope, permissions: ['encounters:read'] },
       { to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] },
       { to: '/admin/clinical-catalog', labelKey: 'nav.clinical_catalog', icon: BookMarked, permissions: ['clinical_catalog:read'] },
@@ -71,8 +76,12 @@ export const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
-/** Sections and items the given grants allow (sections with no visible item disappear). */
-export const visibleSections = (canAny: (pairs: string[]) => boolean): NavSection[] =>
-  NAV_SECTIONS.map((section) => ({ ...section, items: section.items.filter((item) => !item.permissions || canAny(item.permissions)) })).filter(
-    (section) => section.items.length > 0
-  );
+/**
+ * Sections and items the given grants allow (sections with no visible item disappear). A `fullScope` item asks
+ * `canFullyAny` (023); without it the item is judged by `canAny` alone.
+ */
+export const visibleSections = (canAny: (pairs: string[]) => boolean, canFullyAny: (pairs: string[]) => boolean = canAny): NavSection[] =>
+  NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => !item.permissions || (item.fullScope ? canFullyAny(item.permissions) : canAny(item.permissions))),
+  })).filter((section) => section.items.length > 0);

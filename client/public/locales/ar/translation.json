@@ -558,11 +558,21 @@
     "empty": "لا توجد رسائل بعد",
     "empty_filtered": "لا توجد رسائل تطابق عوامل التصفية",
     "not_own_patient": "يمكنك الاطلاع على رسائل مرضاك فقط",
+    "page_subtitle": "كل رسائل فرعك، اليدوية والتلقائية",
+    "log": "سجل الرسائل",
+    "total_zero": "لا توجد رسائل",
+    "total_one": "رسالة واحدة",
+    "total_two": "رسالتان",
+    "total_few": "{{count}} رسائل",
+    "total_many": "{{count}} رسالة",
+    "total_other": "{{count}} رسالة",
     "filters": {
       "date_from": "من",
       "date_to": "إلى",
       "origin": "تلقائية أو يدوية",
-      "all": "الكل"
+      "all": "الكل",
+      "date_order": "يجب أن يكون تاريخ النهاية في يوم البداية أو بعده",
+      "clear_patient": "كل المرضى"
     },
     "statuses": {
       "queued": "في الانتظار",
@@ -3657,6 +3667,8 @@
     "title": "الإشعارات",
     "mark_all_read": "تعليم الكل كمقروء",
     "mark_read": "تعليم كمقروء",
+    "mark_read_named": "تعليم كمقروء: {{title}}",
+    "unread_marker": "غير مقروء",
     "empty": "لا توجد إشعارات",
     "unread_zero": "لا توجد إشعارات غير مقروءة",
     "unread_one": "إشعار واحد غير مقروء",

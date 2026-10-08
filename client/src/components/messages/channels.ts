@@ -29,6 +29,12 @@ export const STATUS_VARIANTS: Readonly<Record<MessageStatus, BadgeVariant>> = {
 
 export const statusLabelKey = (status: MessageStatus) => `messages.statuses.${status}`;
 
+/** The statuses in their lifecycle order (the *Messages* page filter). */
+export const MESSAGE_STATUSES: readonly MessageStatus[] = ['queued', 'sent', 'delivered', 'read', 'failed', 'skipped'];
+
+/** contracts/endpoints.md `POST /messages/:id/resend`: only a failed or skipped message is sent again (409 `message.not_resendable` otherwise). */
+export const isResendable = (message: { status: MessageStatus }) => message.status === 'failed' || message.status === 'skipped';
+
 /** The server's channel modes (rule 21): a provider, the development log, or not set up. */
 export type ChannelMode = 'meta' | 'http' | 'smtp' | 'log' | 'none';
 

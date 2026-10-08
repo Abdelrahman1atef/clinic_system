@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Inbox, RotateCcw } from 'lucide-react';
@@ -6,15 +6,16 @@ import * as messagesApi from '../../api/messages';
 import { isApiError } from '../../api/client';
 import { useFormatTime } from '../../utils/time';
 import { namePair } from '../../utils/names';
+import { usePermissions } from '../../hooks/usePermissions';
 import { hubPath } from '../patients/hub/hubTabs';
 import {
   Alert, Badge, Button, Pagination, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
 } from '../ui';
-import { CHANNEL_ICONS, STATUS_VARIANTS, channelLabelKey, reasonOf, statusLabelKey } from './channels';
+import { CHANNEL_ICONS, STATUS_VARIANTS, channelLabelKey, isResendable, reasonOf, statusLabelKey } from './channels';
 import { useMessagesRefresh } from './messages-refresh';
+import { useResendMessage } from './useResendMessage';
 
 const TAKE = 10;
-const RESENDABLE = ['failed', 'skipped'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -109,7 +110,7 @@ export function MessageTable({ items, emptyMessage, showPatient = false, onResen
                           {expanded ? t('messages.hide_text') : t('messages.show_text')}
                         </Button>
                       )}
-                      {onResend && RESENDABLE.includes(m.status) && (
+                      {onResend && isResendable(m) && (
                         <Button size="sm" variant="secondary" isLoading={resending === m.id} onClick={() => onResend(m)}>
                           <RotateCcw className="h-4 w-4" aria-hidden="true" />
                           {t('messages.resend')}
@@ -144,12 +145,20 @@ export interface MessageHistoryProps {
 /**
  * 023 US1 / US3 (contracts/ui.md *MessageHistory*, FR-024): the messages of one patient, newest first, paged — reloaded
  * on the `messages-changed` signal. A doctor reads the history of their own patients only: for another patient the
- * tab explains why it is empty.
+ * tab explains why it is empty. *Resend* on a failed or skipped row with Messages Send; the new message fires the
+ * signal, so the history (and every other view of the patient's messages) reloads.
  */
 export function MessageHistory({ patientId }: MessageHistoryProps) {
   const { t } = useTranslation();
-  const { version } = useMessagesRefresh();
+  const { can } = usePermissions();
+  const { version, bump } = useMessagesRefresh();
   const [page, setPage] = useState(1);
+  // The new message is the newest: back to the first page.
+  const onResent = useCallback(() => {
+    setPage(1);
+    bump();
+  }, [bump]);
+  const { resending, resend } = useResendMessage(onResent);
   const [result, setResult] = useState<{ key: string; data?: messagesApi.MessagePage; error?: string; notOwn?: boolean } | null>(null);
   const key = `${patientId}:${page}:${version}`;
 
@@ -185,7 +194,12 @@ export function MessageHistory({ patientId }: MessageHistoryProps) {
     <div className="space-y-ds-3" aria-busy={result.key !== key || undefined}>
       {result.error !== undefined && <Alert variant="error">{result.error || t('errors.unexpected')}</Alert>}
       <TableCard footer={pageCount > 1 ? <Pagination page={page} pageCount={pageCount} onChange={setPage} /> : undefined}>
-        <MessageTable items={data?.items ?? []} emptyMessage={t('messages.empty')} />
+        <MessageTable
+          items={data?.items ?? []}
+          emptyMessage={t('messages.empty')}
+          onResend={can('messages', 'send') ? (m) => void resend(m) : undefined}
+          resending={resending}
+        />
       </TableCard>
     </div>
   );

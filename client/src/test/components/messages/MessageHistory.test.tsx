@@ -98,6 +98,38 @@ describe('<MessageHistory>', () => {
     await waitFor(() => expect(messagesApi.forPatient).toHaveBeenLastCalledWith('p1', { skip: 10, take: 10 }));
   });
 
+  it('resends a failed or skipped message from the hub (Messages Send) and reloads the history on its first page', async () => {
+    const user = userEvent.setup();
+    vi.mocked(messagesApi.resend).mockReset().mockResolvedValue(messageRow({ id: 'm9', status: 'queued', resend_of_id: 'm2' }));
+    vi.mocked(messagesApi.forPatient).mockResolvedValue(page(ROWS, 25));
+    renderHistory();
+    await screen.findByTestId('message-m2');
+    for (const id of ['m1', 'm4', 'm5']) expect(row(id).queryByRole('button', { name: 'Resend' })).toBeNull();
+    for (const id of ['m2', 'm3', 'm6']) expect(row(id).getByRole('button', { name: 'Resend' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '2' }));
+    await waitFor(() => expect(messagesApi.forPatient).toHaveBeenLastCalledWith('p1', { skip: 10, take: 10 }));
+    vi.mocked(messagesApi.forPatient).mockClear();
+
+    await user.click(row('m2').getByRole('button', { name: 'Resend' }));
+    expect(messagesApi.resend).toHaveBeenCalledWith('m2');
+    expect(await screen.findByText('Message queued again')).toBeInTheDocument();
+    await waitFor(() => expect(messagesApi.forPatient).toHaveBeenLastCalledWith('p1', { skip: 0, take: 10 }));
+  });
+
+  it('shows a refused resend as a toast, and offers no Resend without Messages Send', async () => {
+    const user = userEvent.setup();
+    vi.mocked(messagesApi.resend).mockReset().mockRejectedValue(makeApiError(409, 'This message cannot be sent again'));
+    const first = renderHistory();
+    await screen.findByTestId('message-m2');
+    await user.click(row('m2').getByRole('button', { name: 'Resend' }));
+    expect(await screen.findByText('This message cannot be sent again')).toBeInTheDocument();
+    first.unmount();
+
+    renderHistory({ ...readerOnly, permissions: [...readerOnly.permissions, 'messages:read'] } as typeof frontDesk);
+    await screen.findByTestId('message-m2');
+    expect(screen.queryByRole('button', { name: 'Resend' })).toBeNull();
+  });
+
   it('renders in Arabic', async () => {
     await switchLanguage('ar');
     renderHistory();

@@ -224,12 +224,19 @@ comes after `20261008090000_no_charge_visits`.
   `validation.date_order`), an empty filter is no filter; summary scope → 403 `message.log_full_scope`; an automatic
   message skipped before it had a text is written again from its type's default template on resend (409
   `message.resend_no_template` without one); a doctor's resend of a payment message comes back with the text withheld.
-- [ ] T029 [P] [US3] Client `client/src/pages/Messages.tsx` (FilterBar per contracts/ui.md, `MessageHistory` rows
+- [X] T029 [P] [US3] Client `client/src/pages/Messages.tsx` (FilterBar per contracts/ui.md, `MessageHistory` rows
   with patient link, *Resend*); `NavItem.fullScope` + `RequirePermission fullScope` (via `canFully`) in
   `client/src/layout/navigation.ts` and `client/src/components/RequirePermission.tsx`; nav *Messages* (patients
   section after *Follow-ups*, `messages:read`, `fullScope`); lazy route in `client/src/App.tsx`; tests
   `client/src/test/pages/Messages.test.tsx` (filters call the API, resend, doctor has no nav entry) and the
-  navigation/RequirePermission tests for `fullScope`.
+  navigation/RequirePermission tests for `fullScope`. As built: `messagesApi.list` / `resend`; `usePermissions().canFullyAny`
+  (any pair at full scope) behind both `fullScope` flags, `visibleSections(canAny, canFullyAny)`; every filter lives in the
+  address (`date_from`, `date_to`, `status`, `channel`, `type`, `automatic`, `patient_id`, `page`) — no date in it = the last
+  7 days, a cleared date stays as an empty param (no bound), *Reset* = defaults; an end before the start is refused on the
+  page (no request); patient filter = `PatientPicker`, or a chip (fetched by id) with *All patients*; 25 a page.
+  `components/messages/useResendMessage.ts` (toast *Message queued again*, a refusal toasts the server's text) is used by
+  the page and by the hub `MessageHistory` (Messages Send; reloads on its first page through `messages-changed`);
+  `channels.ts` `isResendable` / `MESSAGE_STATUSES`. Clicks: nav → page 1; resend 1; a row → the patient's Messages tab 1.
 
 ---
 
@@ -299,9 +306,16 @@ comes after `20261008090000_no_charge_visits`.
   `invalidatePrefix`; `notification.listeners.ts` registering the appointment listener, imported by
   `notification.routes.ts`; daily summary called from `runTick`; cleanup job; validators: `id` UUID param, list
   query `unread`/`skip`/`take`, an empty-body check on `read-all`); CONTRACT + ROUTES (self-service `[]`) entries.
-- [ ] T037 [P] [US7] Client `client/src/api/notifications.ts`; `client/src/layout/AlertsBell.tsx`: one count (alerts +
+- [X] T037 [P] [US7] Client `client/src/api/notifications.ts`; `client/src/layout/AlertsBell.tsx`: one count (alerts +
   unread), notifications section above alerts, click marks read and navigates, *Mark all as read*, same 30 s poll;
-  test `client/src/test/layout/AlertsBell.test.tsx` updated (counts, mark read, read-all, EN + AR).
+  test `client/src/test/layout/AlertsBell.test.tsx` updated (counts, mark read, read-all, EN + AR). As built:
+  `notificationsApi.list` / `markRead` / `markAllRead` (type `NotificationItem`); each poll sends one
+  `GET /notifications?take=10` next to the alerts request; a read is shown at once (optimistic, a poll already on its way
+  is ignored) and a refusal reloads; unread rows bold with a dot and an icon-only *Mark as read* (also for a notification
+  without `action_url`, which is not a link); time ago via `utils/date.ts` `timeAgo` (`Intl.RelativeTimeFormat`). The
+  bell test is new (`AlertsBell.test.tsx`); the shell tests (AppShell, Sidebar.021, TopHeader.021) mock the notifications
+  API. `pages/Appointments.tsx` now reads `?date=…&appointment=…` (opens that day and the appointment's dialog, then clears
+  the address) so an appointment notification lands on its appointment — 1 click from the bell.
 
 ---
 

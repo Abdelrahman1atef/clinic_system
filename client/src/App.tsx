@@ -37,6 +37,8 @@ const PerioHistory = lazy(() => import('./pages/PerioHistory'));
 const PerioResearch = lazy(() => import('./pages/PerioResearch'));
 // 020: the follow-up list is a front-desk page most roles never open.
 const FollowUps = lazy(() => import('./pages/FollowUps'));
+// 023 US3: the branch's message log — Messages Read at full scope.
+const Messages = lazy(() => import('./pages/Messages'));
 // 021 US19: an administration list, opened now and then.
 const AdminInsuranceCompanies = lazy(() => import('./pages/AdminInsuranceCompanies'));
 // 022 US1: the price list and the billing settings (Services Write — Owner, Admin).
@@ -106,6 +108,7 @@ export function AppRoutes() {
         <Route path="today" element={<RequirePermission permission="appointments:read"><Today /></RequirePermission>} />
         <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
         <Route path="follow-ups" element={<RequirePermission permission="follow_ups:read"><LazyPage><FollowUps /></LazyPage></RequirePermission>} />
+        <Route path="messages" element={<RequirePermission permission="messages:read" fullScope><LazyPage><Messages /></LazyPage></RequirePermission>} />
         <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />
         <Route path="encounters/:id" element={<RequirePermission permission="encounters:read"><Encounter /></RequirePermission>} />
         <Route path="treatment-plans" element={<RequirePermission permission="treatment_plans:read"><TreatmentPlans /></RequirePermission>} />

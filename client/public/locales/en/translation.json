@@ -558,11 +558,17 @@
     "empty": "No messages yet",
     "empty_filtered": "No messages match these filters",
     "not_own_patient": "You can see the messages of your own patients only",
+    "page_subtitle": "Every message of your branch, manual and automatic",
+    "log": "Message log",
+    "total_one": "{{count}} message",
+    "total_other": "{{count}} messages",
     "filters": {
       "date_from": "From",
       "date_to": "To",
       "origin": "Automatic or manual",
-      "all": "All"
+      "all": "All",
+      "date_order": "The end date must be on or after the start date",
+      "clear_patient": "All patients"
     },
     "statuses": {
       "queued": "Queued",
@@ -3605,6 +3611,8 @@
     "title": "Notifications",
     "mark_all_read": "Mark all as read",
     "mark_read": "Mark as read",
+    "mark_read_named": "Mark as read: {{title}}",
+    "unread_marker": "Unread",
     "empty": "No notifications",
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread"

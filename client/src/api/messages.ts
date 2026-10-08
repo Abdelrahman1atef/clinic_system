@@ -103,3 +103,31 @@ export const send = async (input: ComposeInput): Promise<Message> => (await api.
 /** Messages Read, newest first. A doctor (summary) reads own patients only (403 `message.not_own_patient`). */
 export const forPatient = async (patientId: string, query: { skip?: number; take?: number } = {}): Promise<MessagePage> =>
   (await api.get<MessagePage>(`/patients/${patientId}/messages`, { params: query })).data;
+
+/** contracts/endpoints.md `GET /messages`: every filter optional, an empty one is no filter. */
+export interface MessageListQuery {
+  /** `YYYY-MM-DD`, local days of the organisation, both inclusive (`date_to` before `date_from` → 422 `validation.date_order`). */
+  date_from?: string;
+  date_to?: string;
+  status?: MessageStatus;
+  channel?: MessageChannelName;
+  type?: TemplateType;
+  /** `true` = sent by a trigger, `false` = sent by a person. */
+  automatic?: boolean;
+  patient_id?: string;
+  skip?: number;
+  /** 1–100, default 25. */
+  take?: number;
+}
+
+const clean = (query: MessageListQuery) => Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== '' && v !== null));
+
+/** The branch's message log, newest first — Messages Read at full scope (the doctor's summary scope gets 403 `message.log_full_scope`). */
+export const list = async (query: MessageListQuery = {}): Promise<MessagePage> => (await api.get<MessagePage>('/messages', { params: clean(query) })).data;
+
+/**
+ * Messages Send: a failed or skipped message queued again as a new manual message to the patient's current recipient
+ * (`resend_of_id` = the original). 409 not resendable / opted out / channel not set up / inactive patient /
+ * no template; 422 recipient, unfilled placeholder, length; 429 rate limits.
+ */
+export const resend = async (id: string): Promise<Message> => (await api.post<Message>(`/messages/${id}/resend`)).data;

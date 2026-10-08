@@ -8,6 +8,7 @@ import AppShell from '../../layout/AppShell';
 import * as usersApi from '../../api/users';
 import * as organizationsApi from '../../api/organizations';
 import { alertsApi } from '../../api/alerts';
+import { notificationsApi } from '../../api/notifications';
 import { flushPreferences, getPreference } from '../../preferences/store';
 import { adminUser, makeApiError } from '../mocks/api';
 
@@ -15,6 +16,12 @@ vi.mock('../../api/alerts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/alerts')>();
   const fns = { list: vi.fn() };
   return { ...actual, ...fns, alertsApi: fns };
+});
+// 023 US7: the bell also reads the stored notifications.
+vi.mock('../../api/notifications', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/notifications')>();
+  const fns = { list: vi.fn(), markRead: vi.fn(), markAllRead: vi.fn() };
+  return { ...actual, ...fns, notificationsApi: fns };
 });
 vi.mock('../../api/organizations', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/organizations')>();
@@ -56,6 +63,7 @@ const narrowScreen = () =>
 describe('<Sidebar> — rail and drawer (021 US17)', () => {
   beforeEach(() => {
     vi.mocked(alertsApi.list).mockReset().mockResolvedValue({ count: 0, items: [] });
+    vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0 });
     vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));
     vi.mocked(usersApi.updateMyPreferences).mockClear();
   });
