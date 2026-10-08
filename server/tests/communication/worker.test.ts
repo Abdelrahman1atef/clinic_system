@@ -110,6 +110,17 @@ describe('message send worker', () => {
     expect(row.template_params).toEqual(template.variables.map((v) => (v === 'custom_message' ? 'See you soon' : v === 'patient_first_name' ? 'Omar' : v === 'clinic_name' ? 'Test Clinic' : '+966500000000')));
   });
 
+  it('keeps the text it was rendered with when its template is edited after queueing (§21 #8)', async () => {
+    const template = await prisma.messageTemplate.findFirstOrThrow({ where: { organization_id: ctx.organizationId, seed_key: 'general.whatsapp.en' } });
+    const id = await queued({ template_id: template.id, body: undefined, custom_message: 'See you soon' });
+    const rendered = (await rowOf(id)).body;
+    expect(rendered).toContain('See you soon');
+    await prisma.messageTemplate.update({ where: { id: template.id }, data: { body: 'Edited {{patient_first_name}}' } });
+    expect(await processMessage(id, NOW)).toBe('sent');
+    expect(sentMessages[0].body).toBe(rendered);
+    expect((await rowOf(id)).body).toBe(rendered);
+  });
+
   it('skips a message whose channel the patient opted out of after it was queued (§21 #7) — nothing is sent', async () => {
     const id = await queued();
     await prisma.marketingConsent.create({ data: { patient_id: patientId, whatsapp_opt_in: false } });

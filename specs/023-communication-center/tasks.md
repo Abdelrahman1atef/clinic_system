@@ -356,10 +356,10 @@ comes after `20261008090000_no_charge_visits`.
 
 ## Phase 10: Polish & cross-cutting
 
-- [ ] T040 §21 Communication coverage check: every case #1–#12 has a named test (list in
+- [X] T040 §21 Communication coverage check: every case #1–#12 has a named test (list in
   `server/tests/communication/README.md` mapping case → test); SC-002 concurrency test (two parallel `runTick`);
   SC-003 noted as met by the one-minute tick (a reminder is created by the first tick after its due time).
-- [ ] T041 Full server suite (`npm test`), lint, build; full client suite, lint, build — one run at a time; fix
+- [X] T041 Full server suite (`npm test`), lint, build; full client suite, lint, build — one run at a time; fix
   everything.
 - [ ] T042 Quickstart walk in the browser (Chrome extension, Brave) EN and AR per quickstart.md with the log drivers;
   fix what the walk finds; screenshots of the send dialog and the admin page in the scratchpad.
