@@ -96,10 +96,18 @@ export default function Appointments() {
   const linkedDate = searchParams.get('date');
   const linkedDay = linkedDate && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate) ? linkedDate : null;
   const linkedAppointment = searchParams.get('appointment');
+  // 025 (contracts/ui.md *AppointmentsTab*): the appointment report's *not closed* opens the list view on its period —
+  // `?view=list&date=<from>&to=<to>`.
+  const linkedView = searchParams.get('view');
+  const linkedTo = searchParams.get('to');
+  const linkedEnd = linkedTo && /^\d{4}-\d{2}-\d{2}$/.test(linkedTo) ? linkedTo : null;
+  const [listEnd, setListEnd] = useState<string | undefined>(undefined);
   // The day is taken while rendering (the address is cleared right after, so this runs once per link).
   if (linkedDay && linkedDay !== date) setDate(linkedDay);
+  if (linkedView === 'list' && view !== 'list') setView('list');
+  if (linkedEnd && linkedEnd !== listEnd) setListEnd(linkedEnd);
   useEffect(() => {
-    if (!linkedDate && !linkedAppointment) return;
+    if (!linkedDate && !linkedAppointment && !linkedView && !linkedTo) return;
     if (linkedAppointment) {
       appointmentsApi
         .get(linkedAppointment)
@@ -110,7 +118,7 @@ export default function Appointments() {
         .catch((err) => setError(isApiError(err) ? err.message : t('errors.unexpected')));
     }
     setSearchParams({}, { replace: true });
-  }, [linkedDate, linkedDay, linkedAppointment, setSearchParams, t]);
+  }, [linkedDate, linkedDay, linkedAppointment, linkedView, linkedTo, setSearchParams, t]);
 
   useEffect(() => {
     if (!user?.branch_id) return;
@@ -294,6 +302,7 @@ export default function Appointments() {
       {view === 'list' ? (
         <AppointmentList
           startDate={date}
+          endDate={listEnd}
           providers={providers}
           rooms={rooms}
           lockedProviderId={isProviderOnly && user ? user.id : undefined}

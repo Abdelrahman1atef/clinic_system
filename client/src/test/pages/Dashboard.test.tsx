@@ -1,25 +1,33 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import Dashboard from '../../pages/Dashboard';
 import * as appointmentsApi from '../../api/appointments';
+import * as reportsApi from '../../api/reports';
 import { renderPage } from '../render';
 import { adminUser, doctorUser, receptionistUser } from '../mocks/api';
 import { localToday } from '../../utils/date';
+import { t } from '../setup';
+import { dashboardAnswer } from '../components/reports/fixtures';
+import { accountantUser } from '../components/reports/users';
 
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
   return { ...actual, today: vi.fn(), todayStats: vi.fn() };
 });
+vi.mock('../../api/reports', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/reports')>();
+  return { ...actual, dashboard: vi.fn() };
+});
 
-/** 021 US16: the old dashboard stays for users without appointment access (an accountant). */
-const accountant = {
+/** A custom role with neither Appointments Read nor Reports Read (025 FR-005). */
+const clerk = {
   ...adminUser,
   id: 'u9',
   first_name: 'Aya',
-  last_name: 'Accounts',
-  roles: ['accountant'],
+  last_name: 'Clerk',
+  roles: ['clerk'],
   is_provider: false,
   permissions: ['patients:read', 'services:read'],
   scopes: { 'patients:read': 'all', 'services:read': 'all' } as Record<string, string> | undefined,
@@ -29,21 +37,45 @@ describe('<Dashboard>', () => {
   beforeEach(() => {
     vi.mocked(appointmentsApi.today).mockReset().mockResolvedValue({ date: localToday(), branch_id: 'br1', holiday: null, providers: [], cards: [] });
     vi.mocked(appointmentsApi.todayStats).mockReset().mockResolvedValue({ booked: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 });
+    vi.mocked(reportsApi.dashboard).mockReset().mockResolvedValue(dashboardAnswer({ scope: 'financial', appointments: null, patients: null }));
   });
 
-  it('greets the user and shows the four stat cards', () => {
-    renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: accountant });
-    expect(screen.getByRole('heading', { level: 1, name: /Welcome back, Aya Accounts/ })).toBeInTheDocument();
-    for (const label of ["Today's Appointments", 'New Patients', 'Checked-in', "Today's Revenue"]) {
-      expect(screen.getByText(label)).toBeInTheDocument();
-    }
-    expect(screen.getAllByText('0')).toHaveLength(4);
+  it('greets a user with neither grant and lists the pages they may open — no placeholder figures (025 FR-005)', async () => {
+    renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: clerk });
+    expect(screen.getByRole('heading', { level: 1, name: /Welcome back, Aya Clerk/ })).toBeInTheDocument();
+    const links = screen.getByRole('region', { name: t('dashboard.welcome.quick_links') });
+    expect(within(links).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/patients']);
+    for (const label of ["Today's Appointments", 'New Patients', 'Checked-in', "Today's Revenue"]) expect(screen.queryByText(label)).toBeNull();
+    expect(screen.queryByText('0')).toBeNull();
+    expect(reportsApi.dashboard).not.toHaveBeenCalled();
+  });
+
+  it('says so when a role opens no page at all', () => {
+    renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: { ...clerk, permissions: [], scopes: {} } });
+    expect(screen.getByText(t('dashboard.welcome.nothing'))).toBeInTheDocument();
+  });
+
+  it('opens a quick link in one click', async () => {
+    renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: clerk, extraRoutes: <Route path="/patients" element={<p>Patients page</p>} /> });
+    await userEvent.click(screen.getByRole('link', { name: t('common.patients') }));
+    expect(await screen.findByText('Patients page')).toBeInTheDocument();
+  });
+
+  it('gives the accountant the finance dashboard', async () => {
+    renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: accountantUser });
+    expect(screen.getByTestId('finance-dashboard')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: t('dashboard.finance.figures') })).toBeInTheDocument();
   });
 
   it('offers New patient to users who may register patients (014 S002-3)', async () => {
     renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: { ...receptionistUser, permissions: [...receptionistUser.permissions, 'patients:create'] }, extraRoutes: <Route path="/patients/new" element={<p>Register page</p>} /> });
     await userEvent.click(screen.getByRole('button', { name: 'New patient' }));
     expect(await screen.findByText('Register page')).toBeInTheDocument();
+  });
+
+  it('offers New patient on the welcome page too', () => {
+    renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: { ...clerk, permissions: [...clerk.permissions, 'patients:create'] } });
+    expect(screen.getByRole('button', { name: 'New patient' })).toBeInTheDocument();
   });
 
   it('hides New patient from a doctor', () => {

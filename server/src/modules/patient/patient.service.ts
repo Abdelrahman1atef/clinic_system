@@ -4,7 +4,7 @@ import { AppError, notFound, validationError } from '../../shared/errors';
 import { imageUrl, readImage, removeImage, storeImage } from '../../shared/images';
 import { isCountryCode } from '../../shared/countries';
 import { pick } from '../../shared/validation';
-import { invalidatePrefix, remember } from '../../shared/cache';
+import { invalidateDashboard, invalidatePrefix, remember } from '../../shared/cache';
 import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../../shared/phone';
 import * as patientRepository from './patient.repository';
 import * as branchService from '../branch/branch.service';
@@ -73,7 +73,8 @@ const cacheKey = {
 /** Called by every patient write and by appointment writes (spec §7 "invalidate cache on any patient update"). */
 export const invalidatePatient = async (id: string, branch_id?: string) => {
   await invalidatePrefix(`patient:${id}:`);
-  if (branch_id) await invalidatePrefix(`patients:${branch_id}:`);
+  // 025 (research R7, FR-032): patient and encounter writes of a branch also clear its dashboard figures.
+  if (branch_id) await Promise.all([invalidatePrefix(`patients:${branch_id}:`), invalidateDashboard(branch_id)]);
 };
 
 // ---- numbering (spec §7 rule 1) ----------------------------------------------------------------

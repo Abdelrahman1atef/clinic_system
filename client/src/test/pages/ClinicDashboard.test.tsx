@@ -13,6 +13,9 @@ import { renderPage } from '../render';
 import { adminUser, doctorUser, receptionistUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import { localToday } from '../../utils/date';
+import * as reportsApi from '../../api/reports';
+import { dashboardAnswer } from '../components/reports/fixtures';
+import { doctorWithReports, ownerWithReports } from '../components/reports/users';
 
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
@@ -21,6 +24,10 @@ vi.mock('../../api/appointments', async (importOriginal) => {
 vi.mock('../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/patients')>();
   return { ...actual, get: vi.fn(), advancedSearch: vi.fn() };
+});
+vi.mock('../../api/reports', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/reports')>();
+  return { ...actual, dashboard: vi.fn() };
 });
 vi.mock('../../api/coverage');
 vi.mock('../../api/insurance-companies');
@@ -358,12 +365,46 @@ describe('<ClinicDashboard>', () => {
     });
   });
 
-  it('keeps the old dashboard for a user without appointment access (accountant)', () => {
+  it('shows no clinic dashboard to a user without appointment access (025: the welcome page, no placeholder figures)', () => {
     renderDashboard(accountant);
     expect(screen.queryByTestId('clinic-dashboard')).toBeNull();
-    expect(screen.getByText("Today's Appointments")).toBeInTheDocument();
+    expect(screen.getByTestId('welcome-dashboard')).toBeInTheDocument();
+    expect(screen.queryByText("Today's Appointments")).toBeNull();
     expect(screen.queryByRole('region', { name: 'Waiting list' })).toBeNull();
     expect(appointmentsApi.today).not.toHaveBeenCalled();
     expect(appointmentsApi.todayStats).not.toHaveBeenCalled();
+  });
+
+  /** 025 US1 (FR-003, D5; MVP v1.20 §15 rule 2): Reports Read holders get one card with every figure of the day. */
+  describe('Today at a glance (025)', () => {
+    beforeEach(() => {
+      vi.mocked(reportsApi.dashboard).mockReset().mockResolvedValue(dashboardAnswer({ date: localToday() }));
+    });
+
+    it('gives the owner Today at a glance in place of the statistics card, reloaded with the waiting list', async () => {
+      renderDashboard(ownerWithReports);
+      const glance = await region('Today at a glance');
+      await waitFor(() => expect(within(glance).getByTestId('glance-appointments')).toHaveTextContent('11'));
+      expect(reportsApi.dashboard).toHaveBeenCalledWith({ date: localToday(), fresh: false });
+      expect(screen.queryByRole('region', { name: 'The branch today' })).toBeNull();
+      expect(appointmentsApi.todayStats).not.toHaveBeenCalled();
+      expect(await region('Waiting list')).toBeInTheDocument();
+      // Each figure is one click from what is behind it.
+      expect(within(within(glance).getByTestId('glance-no_show')).getByRole('link')).toHaveAttribute('href', '/reports?tab=appointments&period=today#no-shows');
+      expect(within(within(glance).getByTestId('glance-revenue_today')).getByRole('link')).toHaveAttribute('href', '/reports?tab=revenue&period=today');
+    });
+
+    it('gives the doctor My day at a glance', async () => {
+      renderDashboard({ ...doctorWithReports, ...doctor, permissions: doctorWithReports.permissions, scopes: doctorWithReports.scopes });
+      expect(await region('My day at a glance')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'My patients today' })).toBeNull();
+    });
+
+    it('leaves the receptionist\'s statistics card unchanged (no Reports Read)', async () => {
+      renderDashboard(receptionistUser);
+      expect(await region('The branch today')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Today at a glance' })).toBeNull();
+      expect(reportsApi.dashboard).not.toHaveBeenCalled();
+    });
   });
 });

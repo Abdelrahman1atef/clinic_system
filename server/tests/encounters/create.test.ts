@@ -4,6 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext, ADMIN_PASSWORD } from '../setup/auth';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
 import { msg } from '../setup/i18n';
+import { nowInZone } from '../../src/shared/time';
 
 /** Spec §9 rule 1 create paths + §21 edge cases (US1, SC-001). */
 describe('encounters: create', () => {
@@ -146,6 +147,8 @@ describe('encounters: create', () => {
     expect(res.status).toBe(201);
     expect(res.body.data.appointment).toMatchObject({ id: res.body.data.appointment_id, status: 'in_progress' });
     expect(res.body.data.provider.id).toBe(provider.id);
-    expect(res.body.data.encounter_date.slice(0, 10)).toBe(new Date().toISOString().slice(0, 10));
+    // 025 (spec I37): the organisation's local day (Asia/Riyadh by default), not the UTC day — the same as its appointment.
+    expect(res.body.data.encounter_date.slice(0, 10)).toBe(nowInZone('Asia/Riyadh').date);
+    expect(res.body.data.encounter_date.slice(0, 10)).toBe(res.body.data.appointment.date.slice(0, 10));
   });
 });

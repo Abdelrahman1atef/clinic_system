@@ -4,7 +4,10 @@ import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as repo from './clinical-exchange.repository';
 import { notFound, forbidden, conflict, AppError } from '../../shared/errors';
-import { REPORT_KIND_PERMISSION, type ReportKind, type ReportFormat, type ExportFormat, type ExportPart, type CohortKind, type CohortFormat } from './clinical-exchange.constants';
+import {
+  BUSINESS_REPORT, PRINTABLE_TABS_BY_SCOPE, REPORT_KIND_PERMISSION,
+  type CohortFormat, type CohortKind, type ExportFormat, type ExportPart, type PrintableTab, type ReportFormat, type ReportKind,
+} from './clinical-exchange.constants';
 import { anonymise } from './anonymise';
 import { toFhirBundle } from './fhir';
 import { toCsv } from './csv';
@@ -14,10 +17,40 @@ import { TEETH } from '../../shared/teeth';
 
 export interface ReportEventInput {
   kind: ReportKind;
-  patient_id: string;
+  /** Every kind but `business_report` (a printed *Reports* tab is about no patient). */
+  patient_id?: string;
   subject_id?: string | null;
   format: ReportFormat;
+  /** `business_report` only: the tab printed and its period. */
+  report?: PrintableTab;
+  from?: string | null;
+  to?: string | null;
 }
+
+/** The Reports Read qualifier as a report scope (`all`, the accountant's `financial`, anything else the doctor's `summary`). */
+const reportScopeOf = (scope: string | null | undefined): keyof typeof PRINTABLE_TABS_BY_SCOPE =>
+  scope === 'all' || scope === 'financial' ? scope : 'summary';
+
+/**
+ * 025 (MVP v1.20 §15 rule 15; research R9): a printed *Reports* tab — Reports Read with the tab rule of the caller's scope
+ * (R5: the accountant prints the money tabs, the doctor everything but the outstanding list), no patient look-up; the
+ * `print` entry is the organisation's report (`entity_type report`, `entity_id` the organisation) with the tab and its
+ * period. The tab's own figures are read through `GET /reports/*`, which applies the same scope.
+ */
+const recordBusinessReport = async (user: AuthUser, grantScope: string | null | undefined, input: ReportEventInput) => {
+  const report = input.report as PrintableTab;
+  if (!PRINTABLE_TABS_BY_SCOPE[reportScopeOf(grantScope)].includes(report)) throw forbidden('errors.forbidden');
+  const period = input.from || input.to ? ` ${input.from ?? ''}..${input.to ?? ''}` : '';
+  await auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: user.id,
+    action: 'print',
+    entity_type: 'report',
+    entity_id: user.organization_id,
+    description: `print ${report} report (${input.format})${period}`,
+  });
+};
 
 /**
  * contracts/endpoints.md `POST /report-events` — any signed-in user who may read the subject.
@@ -31,11 +64,13 @@ export const recordReportEvent = async (user: AuthUser, input: ReportEventInput)
   if (!permissions) throw forbidden('errors.account_inactive');
   const grant = permissions.find((p) => p.resource === required.resource && p.action === required.action);
   if (!grant) throw forbidden('errors.forbidden');
+  if (input.kind === BUSINESS_REPORT) return recordBusinessReport(user, grant.scope, input);
 
-  const patient = await repo.findPatient(input.patient_id, user.organization_id);
+  const patientId = input.patient_id as string;
+  const patient = await repo.findPatient(patientId, user.organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
 
-  const entityId = input.subject_id ?? input.patient_id;
+  const entityId = input.subject_id ?? patientId;
   await auditService.record({
     organization_id: user.organization_id,
     branch_id: user.branch_id,
@@ -43,7 +78,7 @@ export const recordReportEvent = async (user: AuthUser, input: ReportEventInput)
     action: 'print',
     entity_type: 'report_event',
     entity_id: entityId,
-    description: `print ${input.kind} report (${input.format}) for patient ${input.patient_id}`,
+    description: `print ${input.kind} report (${input.format}) for patient ${patientId}`,
   });
 };
 

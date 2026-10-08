@@ -161,5 +161,9 @@ export const permissionKey = (resource: string, action: string) => `${resource}:
 export const findCatalogueEntry = (resource: string, action: string) =>
   PERMISSION_CATALOGUE.find((p) => p.resource === resource && p.action === action);
 
-/** Rank used to pick the most permissive scope when several roles grant the same pair. */
-export const SCOPE_RANK: Record<PermissionScope, number> = { all: 3, own: 2, summary: 1, financial: 1 };
+/**
+ * Rank used to pick the most permissive scope when several roles grant the same pair. 025 (MVP v1.20 §15 rule 3,
+ * FR-028): `financial` ranks above `summary`, so a user holding Reports Read (b) and (c) through two roles is (c) —
+ * `reports:read` is the only pair whose grants carry both qualifiers, so nothing else changes.
+ */
+export const SCOPE_RANK: Record<PermissionScope, number> = { all: 3, own: 2, financial: 2, summary: 1 };

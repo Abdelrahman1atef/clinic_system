@@ -4,6 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { parseDate } from '../../src/shared/time';
 import { dayFromToday, seedCycleContext, startVisit, today, type CycleContext } from '../cycle/fixtures';
+import { billedPlan } from '../reports/fixtures';
 
 interface Income {
   provider: { id: string };
@@ -103,6 +104,24 @@ describe('billing: provider income', () => {
     expect((await request(app).get('/api/v1/billing/provider-income')).status).toBe(401);
     expect((await income(ctx.accountant.token, `provider_id=${ctx.doctor.id}&from=${today()}&to=${dayFromToday(-3)}`)).status).toBe(422);
     expect((await income(ctx.accountant.token, 'from=nope')).status).toBe(422);
+  });
+
+  // 025 (MVP v1.20 §15 rule 16, §12 rule 25 as amended; FR-012): plan invoices belong to the plan's provider.
+  it('counts an invoice of the provider\'s treatment plan in billed, collected and by service; another provider\'s plan is not theirs', async () => {
+    const before = (await income(ctx.accountant.token, `provider_id=${ctx.doctor.id}&from=${today()}&to=${today()}`)).body.data as Income;
+    const serviceId = (await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Plan crown', default_price: 200 } })).id;
+    const mine = await billedPlan(app, ctx, { patientId: ctx.patientId, providerId: ctx.doctor.id, serviceId, prices: [200] });
+    await billedPlan(app, ctx, { patientId: ctx.otherPatientId, providerId: ctx.otherDoctor.id, serviceId, prices: [400] });
+    expect((await post(ctx.accountant.token, `invoices/${mine.invoiceId}/payments`, { amount: '30.00', payment_method: 'card' })).status).toBe(201);
+
+    const after = (await income(ctx.accountant.token, `provider_id=${ctx.doctor.id}&from=${today()}&to=${today()}`)).body.data as Income;
+    expect(after.billed).toBe((Number(before.billed) + 230).toFixed(2));
+    expect(after.collected).toBe((Number(before.collected) + 30).toFixed(2));
+    expect(after.by_service.find((s) => s.description === 'Item 1')).toMatchObject({ quantity: 1, amount: '200.00' });
+    // The other doctor's plan invoice (460.00) is theirs alone.
+    const other = (await income(ctx.accountant.token, `provider_id=${ctx.otherDoctor.id}&from=${today()}&to=${today()}`)).body.data as Income;
+    expect(other.billed).toBe('575.00');
+    expect(other.by_service.find((s) => s.amount === '200.00')).toBeUndefined();
   });
 
   it('names nobody: a provider reads themselves, anyone else gets the picker list and zero figures', async () => {

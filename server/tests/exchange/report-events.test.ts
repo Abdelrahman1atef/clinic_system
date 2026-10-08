@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { resetDb, disconnectDb, prisma } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, bearer, SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, bearer, loginAs, SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import { jpeg, pdf, uploadAs } from '../documents/fixtures';
@@ -93,6 +93,64 @@ describe('POST /report-events', () => {
       .set(bearer(doctorToken))
       .send({ kind: 'chart', patient_id: '11111111-1111-4111-8111-111111111111', format: 'pdf' });
     expect(res.status).toBe(404);
+  });
+
+  /**
+   * 025 US7 (FR-036, FR-037; MVP v1.20 §15 rule 15; contracts/endpoints.md `POST /report-events` — extended): printing a
+   * report tab records a `print` entry for the organisation's report (no patient); Reports Read with the tab rule of the
+   * caller's scope (the accountant the money tabs, the doctor no outstanding list).
+   */
+  describe('kind business_report', () => {
+    let accountantToken: string;
+    let assistantToken: string;
+    const post = (token: string, body: Record<string, unknown>) => request(app).post('/api/v1/report-events').set(bearer(token)).send(body);
+
+    beforeAll(async () => {
+      accountantToken = (await createUserWithRoles(app, ctx, ['accountant'])).token;
+      assistantToken = (await createUserWithRoles(app, ctx, ['assistant'])).token;
+    });
+
+    it('204s without a patient and records one print entry for the organisation\'s report with its period', async () => {
+      const description = 'print revenue report (pdf) 2026-10-01..2026-10-08';
+      const before = await prisma.auditLog.count({ where: { description } });
+      const res = await post(accountantToken, { kind: 'business_report', report: 'revenue', format: 'pdf', from: '2026-10-01', to: '2026-10-08' });
+      expect(res.status).toBe(204);
+      const entry = await waitForAudit({ action: 'print', entity_type: 'report', description });
+      expect(entry).toMatchObject({ organization_id: ctx.organizationId, entity_id: ctx.organizationId });
+      await new Promise((r) => setTimeout(r, 300));
+      expect(await prisma.auditLog.count({ where: { description } })).toBe(before + 1);
+    });
+
+    it('records a tab without a period (the outstanding list as it stands) by its name', async () => {
+      expect((await post(await loginAs(app), { kind: 'business_report', report: 'outstanding', format: 'pdf' })).status).toBe(204);
+      await waitForAudit({ action: 'print', entity_type: 'report', description: 'print outstanding report (pdf)' });
+    });
+
+    it('requires the report (422) and a valid one, and dates as YYYY-MM-DD', async () => {
+      const missing = await post(accountantToken, { kind: 'business_report', format: 'pdf' });
+      expect(missing.status).toBe(422);
+      expect(missing.body.error).toEqual([expect.objectContaining({ field: 'report' })]);
+      expect((await post(accountantToken, { kind: 'business_report', report: 'cash', format: 'pdf' })).status).toBe(422);
+      expect((await post(accountantToken, { kind: 'business_report', report: 'revenue', format: 'pdf', from: '01/10/2026' })).status).toBe(422);
+      expect((await post(accountantToken, { kind: 'business_report', report: 'revenue', format: 'png' })).status).toBe(422);
+    });
+
+    it('keeps patient_id required for every other kind (400)', async () => {
+      expect((await post(doctorToken, { kind: 'chart', format: 'pdf' })).status).toBe(400);
+    });
+
+    it('applies the tab rule of the caller\'s Reports Read scope (403)', async () => {
+      // The accountant (financial): revenue and outstanding only.
+      expect((await post(accountantToken, { kind: 'business_report', report: 'outstanding', format: 'pdf' })).status).toBe(204);
+      expect((await post(accountantToken, { kind: 'business_report', report: 'appointments', format: 'pdf', from: '2026-10-01', to: '2026-10-08' })).status).toBe(403);
+      expect((await post(accountantToken, { kind: 'business_report', report: 'patients', format: 'pdf' })).status).toBe(403);
+      // The doctor (summary): no outstanding list.
+      expect((await post(doctorToken, { kind: 'business_report', report: 'appointments', format: 'pdf' })).status).toBe(204);
+      expect((await post(doctorToken, { kind: 'business_report', report: 'outstanding', format: 'pdf' })).status).toBe(403);
+      // No Reports Read at all.
+      expect((await post(assistantToken, { kind: 'business_report', report: 'revenue', format: 'pdf' })).status).toBe(403);
+      expect((await post(receptionistToken, { kind: 'business_report', report: 'revenue', format: 'pdf' })).status).toBe(403);
+    });
   });
 
   /** Documents accept category `report` as a PDF only, never with tooth numbers (021 US13). */

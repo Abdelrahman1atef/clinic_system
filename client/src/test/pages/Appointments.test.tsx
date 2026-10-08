@@ -248,6 +248,15 @@ describe('<Appointments>', () => {
     await waitFor(() => expect(appointmentsApi.calendar).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-10-11' })));
   });
 
+  // 025 US4: the appointment report's *not closed* opens the list view on the report's period.
+  it('opens the list view on a linked period', async () => {
+    vi.mocked(appointmentsApi.list).mockReset().mockResolvedValue({ items: [a1], total: 1, skip: 0, take: 20 });
+    renderPage(<Appointments />, { route: '/appointments?view=list&date=2026-10-01&to=2026-10-31', path: '/appointments' });
+    await waitFor(() => expect(appointmentsApi.list).toHaveBeenCalledWith(expect.objectContaining({ from: '2026-10-01', to: '2026-10-31', skip: 0 })));
+    expect(screen.getByLabelText('From')).toHaveValue('2026-10-01');
+    expect(screen.getByLabelText('To')).toHaveValue('2026-10-31');
+  });
+
   it('opens the follow-up booking on its date and doctor (B007-5)', async () => {
     renderWithState({ bookPatient: a1.patient, date: '2026-10-11', providerId: 'u3' });
     const dialog = await screen.findByRole('dialog');

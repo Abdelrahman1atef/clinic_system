@@ -139,13 +139,18 @@ const appointmentScopeOf = async (actor: Actor): Promise<appointmentService.Scop
   return grant?.scope === 'own' ? 'own' : 'all';
 };
 
-const todayUtc = () => parseDate(new Date().toISOString().slice(0, 10));
-
 /** MVP v1.16 §5 defaults, for an organisation row that cannot be read (never expected). */
 export const DEFAULT_CATEGORY_SETTINGS = { timezone: 'UTC', follow_up_window_days: 14 } as const;
 
 export const categorySettings = async (organization_id: string) =>
   (await repo.findCategorySettings(organization_id)) ?? DEFAULT_CATEGORY_SETTINGS;
+
+/**
+ * The date of a visit starting now: the organisation's local day (§5 time zone), as its walk-in appointment and its
+ * category use. 025 (spec I37): it was the UTC day, so a visit opened between 00:00 and 03:00 in Riyadh was dated the
+ * day before and counted on the wrong day by the reports (and in `last_visit_date`).
+ */
+const visitDay = async (organization_id: string) => parseDate(nowInZone((await categorySettings(organization_id)).timezone).date);
 
 /**
  * 021 research R35 (MVP v1.16 §9 rule 23): how the category of a visit starting now is worked out — the rule for the
@@ -210,7 +215,7 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
     patient_id,
     provider_id,
     encounter_number,
-    encounter_date: todayUtc(),
+    encounter_date: await visitDay(actor.organization_id),
     chief_complaint,
     clinical_notes: (data.clinical_notes as string | undefined) ?? null,
     examination_notes: (data.examination_notes as string | undefined) ?? null,

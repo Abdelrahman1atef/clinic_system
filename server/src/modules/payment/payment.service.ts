@@ -1,4 +1,5 @@
 import { AppError, conflict, notFound } from '../../shared/errors';
+import { invalidateDashboard } from '../../shared/cache';
 import { toCents } from '../../shared/billing-math';
 import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
@@ -74,8 +75,10 @@ export const createPayment = async (invoiceId: string, input: PaymentInput, acto
       received_by: actor.id,
     });
     const settled = await invoiceService.settle(tx, invoice.id);
-    return { created, settled };
+    return { created, settled, branch_id: locked.branch_id };
   });
+  // 025 (research R7, FR-032): the branch's dashboard shows the payment at its next read.
+  await invalidateDashboard(payment.branch_id);
   return { ...presentPayment(payment.created), invoice: { id: invoiceId, status: payment.settled.status, patient_balance: payment.settled.patient_balance } };
 };
 
@@ -157,7 +160,8 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
       received_by: actor.id,
     });
     const settled = await invoiceService.settle(tx, original.invoice_id);
-    return { created, settled };
+    return { created, settled, branch_id: locked.branch_id };
   });
+  await invalidateDashboard(result.branch_id);
   return { ...presentPayment(result.created), invoice: { id: original.invoice_id, status: result.settled.status, patient_balance: result.settled.patient_balance } };
 };

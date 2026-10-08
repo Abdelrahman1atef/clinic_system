@@ -12,6 +12,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
 import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, Textarea } from '../ui';
 import { STATUS_VARIANT } from './CalendarGrid';
+import { rebookingRequest } from './rebook';
 import { AppointmentIntakeSection } from '../intake/AppointmentIntakeSection';
 import { SendMessageDialog } from '../messages/SendMessageDialog';
 import { withFrom } from '../patients/backLink';
@@ -129,27 +130,10 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
   // same patient, provider, service, length, type and notes, at the provider's next free time, linked to this one.
   const rebookPast = async () => {
     setRebooking(true);
-    let next: appointmentsApi.NextAvailable | null = null;
-    try {
-      next = await appointmentsApi.nextAvailable({ provider_id: a.provider_id, duration: a.duration, ...(a.service_id ? { service_id: a.service_id } : {}) });
-    } catch {
-      next = null; // e.g. the provider left: the booking opens without a time (§21 *Appointment cycle* case 4)
-    }
+    const state = await rebookingRequest(a);
     setRebooking(false);
     onClose();
-    navigate('/appointments', {
-      state: {
-        bookPatient: a.patient,
-        providerId: a.provider_id,
-        serviceId: a.service_id ?? undefined,
-        duration: a.duration,
-        type: a.type,
-        notes: a.notes ?? undefined,
-        rebookedFrom: { id: a.id, number: a.appointment_number },
-        date: next?.date,
-        startTime: next?.start_time,
-      },
-    });
+    navigate('/appointments', { state });
   };
 
   const submitCancel = (e: FormEvent) => {

@@ -21,6 +21,8 @@ const COLUMNS = 8;
 export interface AppointmentListProps {
   /** First day shown (the calendar's current date); the default range is that day plus six. */
   startDate: string;
+  /** 025: the last day shown when a link names one (the appointment report's *not closed* → `?view=list&date=&to=`). */
+  endDate?: string;
   providers: providersApi.Provider[];
   rooms: Room[];
   /** Provider-only users see their own appointments (the server scopes them too, §20 (a)). */
@@ -34,11 +36,11 @@ export interface AppointmentListProps {
  * Spec §8 / 007 FR-009 list view (013 B007-3): appointments filtered by date range, doctor, room, patient and
  * status, paginated; a row opens the same appointment dialog as the calendar.
  */
-export default function AppointmentList({ startDate, providers, rooms, lockedProviderId, onSelect, reloadKey }: AppointmentListProps) {
+export default function AppointmentList({ startDate, endDate, providers, rooms, lockedProviderId, onSelect, reloadKey }: AppointmentListProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const [from, setFrom] = useState(startDate);
-  const [to, setTo] = useState(addDays(startDate, 6));
+  const [to, setTo] = useState(endDate && endDate >= startDate ? endDate : addDays(startDate, 6));
   const [providerId, setProviderId] = useState('');
   const [roomId, setRoomId] = useState('');
   const [status, setStatus] = useState<appointmentsApi.AppointmentStatus | ''>('');

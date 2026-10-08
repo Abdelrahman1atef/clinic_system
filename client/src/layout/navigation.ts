@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ClipboardList, Coins, Download, Filter, History, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, Download, Filter, History, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -25,6 +25,8 @@ export const NAV_SECTIONS: NavSection[] = [
     labelKey: 'nav.main',
     items: [
       { to: '/dashboard', labelKey: 'common.dashboard', icon: LayoutDashboard, end: true },
+      // 025 (MVP v1.20 §15, FR-040): the reports, right after the dashboard — Reports Read (Owner, Admin, Doctor, Accountant).
+      { to: '/reports', labelKey: 'nav.reports', icon: ChartColumn, permissions: ['reports:read'] },
       { to: '/patients', labelKey: 'common.patients', icon: Users, permissions: ['patients:read'] },
       { to: '/appointments', labelKey: 'appointments.title', icon: CalendarDays, permissions: ['appointments:read'] },
       { to: '/waitlist', labelKey: 'waitlist.title', icon: ListOrdered, permissions: ['appointments:read'] },

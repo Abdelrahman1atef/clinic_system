@@ -1,9 +1,17 @@
 import { usePermissions } from '../hooks/usePermissions';
 import { ClinicDashboard } from '../components/dashboard/ClinicDashboard';
-import { PlaceholderDashboard } from '../components/dashboard/PlaceholderDashboard';
+import { FinanceDashboard } from '../components/dashboard/FinanceDashboard';
+import { WelcomeDashboard } from '../components/dashboard/WelcomeDashboard';
 
-/** 021 research R37: `/dashboard` stays everyone's home; what it shows depends on appointments:read. */
+/**
+ * 021 research R37 / 025 research R11 (MVP v1.20 §15 rule 2, D5): `/dashboard` stays everyone's home; what it shows
+ * depends on the grants — the clinic dashboard for appointment readers (with *Today at a glance* for Reports Read
+ * holders), the finance dashboard for Reports Read holders who do not read appointments (the accountant), and a greeting
+ * with quick links for everyone else. No placeholder figures.
+ */
 export default function Dashboard() {
   const { can } = usePermissions();
-  return can('appointments', 'read') ? <ClinicDashboard /> : <PlaceholderDashboard />;
+  if (can('appointments', 'read')) return <ClinicDashboard />;
+  if (can('reports', 'read')) return <FinanceDashboard />;
+  return <WelcomeDashboard />;
 }

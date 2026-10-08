@@ -132,3 +132,29 @@ describe('usePermissions.canFullyAny / <RequirePermission fullScope>', () => {
     expect(screen.getByText('secret')).toBeInTheDocument();
   });
 });
+
+const ReportScopeProbe = () => {
+  const { scopeOf } = usePermissions();
+  return (
+    <div>
+      <p>{`reports:${scopeOf('reports', 'read')}`}</p>
+      <p>{`appointments:${scopeOf('appointments', 'read')}`}</p>
+    </div>
+  );
+};
+
+/** 025 research R5: the scope of a grant, for the report tabs and cards. */
+describe('usePermissions — scopeOf (025)', () => {
+  it('reads the scope of each grant, null without it', () => {
+    renderPage(<ReportScopeProbe />, { user: { ...doctorUser, permissions: [...doctorUser.permissions, 'reports:read'], scopes: { ...doctorUser.scopes, 'reports:read': 'summary' } } });
+    expect(screen.getByText('reports:summary')).toBeInTheDocument();
+    expect(screen.getByText('appointments:own')).toBeInTheDocument();
+  });
+
+  it('is null without the grant and all for a session stored before scopes existed', () => {
+    renderPage(<ReportScopeProbe />, { user: adminUser });
+    expect(screen.getByText('reports:null')).toBeInTheDocument();
+    renderPage(<ReportScopeProbe />, { user: { ...adminUser, permissions: [...adminUser.permissions, 'reports:read'], scopes: undefined } });
+    expect(screen.getByText('reports:all')).toBeInTheDocument();
+  });
+});

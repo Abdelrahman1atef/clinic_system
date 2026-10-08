@@ -1,4 +1,5 @@
 import { AppError, conflict, notFound } from '../../shared/errors';
+import { invalidateDashboard } from '../../shared/cache';
 import { logger } from '../../config/logger';
 import { consultationFee, fromCents, statusOf, toCents, type LineKindValue } from '../../shared/billing-math';
 import { money } from '../../shared/money';
@@ -910,7 +911,7 @@ export const cancelDraftOfCancelledVisit = async (encounterId: string, actor: Ac
 /** `POST /invoices/:id/issue`: freezes the draft under the next number of the year; a zero total is paid at once. */
 export const issueInvoice = async (id: string, actor: Actor) => {
   const settings = await settingsOrThrow(actor.organization_id);
-  await repo.transaction(async (tx) => {
+  const branch_id = await repo.transaction(async (tx) => {
     const locked = await repo.lock(tx, id, actor.organization_id);
     if (!locked) throw notFound('billing.invoice_not_found');
     if (!canTransition('issue', locked.status)) throw conflict('invoice.invalid_transition');
@@ -928,7 +929,10 @@ export const issueInvoice = async (id: string, actor: Actor) => {
       issued_by: actor.id,
       due_date: invoice.due_date ?? parseDate(addDays(today, settings.payment_terms_days)),
     });
+    return locked.branch_id;
   });
+  // 025 (research R7, FR-032): the branch's dashboard shows the issued invoice at its next read.
+  await invalidateDashboard(branch_id);
   return detailOf(id, actor.organization_id, 'all');
 };
 
@@ -937,14 +941,16 @@ export const issueInvoice = async (id: string, actor: Actor) => {
  * invoice stays on file as cancelled.
  */
 export const cancelInvoice = async (id: string, reason: string, actor: Actor) => {
-  await repo.transaction(async (tx) => {
+  const branch_id = await repo.transaction(async (tx) => {
     const locked = await repo.lock(tx, id, actor.organization_id);
     if (!locked) throw notFound('billing.invoice_not_found');
     if (locked.status === 'cancelled') throw conflict('invoice.invalid_transition');
     if (await repo.hasMoneyMoved(tx, id)) throw conflict('invoice.has_payments');
     if (!canTransition('cancel', locked.status)) throw conflict('invoice.invalid_transition');
     await repo.updateInvoice(tx, id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: reason });
+    return locked.branch_id;
   });
+  await invalidateDashboard(branch_id);
   return detailOf(id, actor.organization_id, 'all');
 };
 

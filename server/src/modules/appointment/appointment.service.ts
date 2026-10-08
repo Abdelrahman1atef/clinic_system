@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
-import { remember, invalidatePrefix } from '../../shared/cache';
+import { remember, invalidateDashboard, invalidatePrefix } from '../../shared/cache';
 import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventPrevious } from '../../shared/appointment-events';
 import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
@@ -68,6 +68,8 @@ const invalidate = async (branch_id: string, patient_id?: string) => {
   await Promise.all([
     invalidatePrefix(cacheKeys.branch(branch_id)),
     invalidatePrefix(cacheKeys.slotsPrefix(branch_id)),
+    // 025 (research R7, FR-032): the branch's dashboard figures (every day and scope).
+    invalidateDashboard(branch_id),
     ...(patient_id ? [invalidatePatient(patient_id)] : []),
   ]);
 };

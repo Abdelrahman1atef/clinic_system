@@ -85,6 +85,22 @@ describe('<CashSummary>', () => {
     expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled();
   });
 
+  // 025 (FR-015): a revenue report's day row opens the cash summary of that day, on the report's branch.
+  it('opens on the day and branch of the address (?date=, ?branch_id=) — a revenue report\'s day row', async () => {
+    const north = '22222222-2222-4222-8222-222222222222';
+    vi.mocked(branchesApi.list).mockResolvedValue([{ id: 'br1', name: 'Main' } as branchesApi.Branch, { id: north, name: 'North' } as branchesApi.Branch]);
+    renderPage(<CashSummary />, { route: `/billing/cash-summary?date=2026-09-03&branch_id=${north}`, path: '/billing/cash-summary', user: accounts() as typeof adminUser });
+    await waitFor(() => expect(billingApi.cashSummary).toHaveBeenCalledWith({ date: '2026-09-03', branch_id: north }));
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-09-03');
+    expect(await screen.findByRole('combobox', { name: 'Branch' })).toHaveValue(north);
+  });
+
+  it('ignores an address that is not a day or a branch id: today and the signed-in branch', async () => {
+    renderPage(<CashSummary />, { route: '/billing/cash-summary?date=2026-02-30&branch_id=north', path: '/billing/cash-summary', user: accounts() as typeof adminUser });
+    await waitFor(() => expect(billingApi.cashSummary).toHaveBeenCalledWith({ date: localToday(), branch_id: 'br1' }));
+    expect(billingApi.cashSummary).toHaveBeenCalledTimes(1);
+  });
+
   it('is reachable from the sidebar: a Cash summary item behind payments:read', () => {
     const item = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/billing/cash-summary');
     expect(item).toMatchObject({ labelKey: 'nav.cash_summary', permissions: ['payments:read'] });

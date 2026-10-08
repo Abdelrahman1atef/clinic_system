@@ -1,4 +1,5 @@
 import { AppError, notFound } from '../../shared/errors';
+import { invalidateDashboard } from '../../shared/cache';
 import { fromCents, toCents } from '../../shared/billing-math';
 import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
@@ -108,6 +109,8 @@ export const createInsurerPayment = async (input: InsurerPaymentInput, actor: Ac
   if (allocations.reduce((sum, a) => sum + toCents(a.amount), 0) > amount) throw fieldError('allocations', 'billing.allocation_exceeds');
   const today = await invoiceService.organizationToday(actor.organization_id);
 
+  // 025 (research R7): the payment's branch and every allocated invoice's branch — their dashboards change.
+  const branches = new Set<string>([actor.branch_id]);
   const created = await invoiceRepo.transaction(async (tx) => {
     const sequence = await nextSequenceTx(tx, actor.organization_id, 'insurer_payment');
     const payment = await repo.createPayment(tx, {
@@ -130,9 +133,11 @@ export const createInsurerPayment = async (input: InsurerPaymentInput, actor: Ac
       if (toCents(allocation.amount) > toCents(invoice.insurer_balance.toString())) throw fieldError('allocations', 'billing.allocation_exceeds');
       await repo.createAllocation(tx, { insurer_payment_id: payment.id, invoice_id: invoice.id, amount: money(allocation.amount) });
       await invoiceService.settle(tx, invoice.id);
+      branches.add(invoice.branch_id);
     }
     return repo.findPayment(payment.id, tx);
   });
+  await Promise.all([...branches].map((branch_id) => invalidateDashboard(branch_id)));
   return presentInsurerPayment(created);
 };
 

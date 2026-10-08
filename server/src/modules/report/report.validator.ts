@@ -1,0 +1,88 @@
+import { query, type ValidationChain } from 'express-validator';
+import { msg, pagination } from '../../shared/validation';
+import { CSV_PARTS, GROUP_BY, SERVICE_GROUPS, type CsvReport } from './report.constants';
+
+/**
+ * 025 (MVP v1.20 §15 rules 4, 13, 15; contracts *Common query parameters*): the query chains of the `/reports` routes —
+ * malformed values are 422 field errors (`validateRequestWith(422)`); the period rules that need both dates (order,
+ * length, day grouping) are checked by the service (`shared/report-periods.ts` `validatePeriod`).
+ */
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A calendar day `YYYY-MM-DD` that exists (2026-02-30 is refused); a repeated parameter (an array) is refused too. */
+const dateQuery = (field: string): ValidationChain =>
+  query(field)
+    .optional({ values: 'null' })
+    .not()
+    .isArray()
+    .withMessage(msg('validation.invalid_date', field))
+    .bail()
+    .matches(DATE)
+    .withMessage(msg('validation.invalid_date', field))
+    .bail()
+    .isISO8601({ strict: true, strictSeparator: true })
+    .withMessage(msg('validation.invalid_date', field));
+
+const uuidQuery = (field: string): ValidationChain =>
+  query(field)
+    .optional({ values: 'null' })
+    .not()
+    .isArray()
+    .withMessage(msg('validation.invalid_uuid', field))
+    .bail()
+    .isUUID()
+    .withMessage(msg('validation.invalid_uuid', field));
+
+const oneOf = (field: string, values: readonly string[]): ValidationChain =>
+  query(field)
+    .optional({ values: 'null' })
+    .not()
+    .isArray()
+    .withMessage(msg('validation.invalid_value', field, { values: values.join(', ') }))
+    .bail()
+    .isIn([...values])
+    .withMessage(msg('validation.invalid_value', field, { values: values.join(', ') }));
+
+/** `fresh=true` recomputes the cached answer (FR-033). */
+const fresh = (): ValidationChain =>
+  query('fresh').optional({ values: 'null' }).isBoolean().withMessage(msg('validation.invalid_value', 'fresh')).toBoolean(true);
+
+/** `format=csv` sends the table named by `part` as a file (rule 15); without it the answer is JSON. */
+const csv = (report: CsvReport): ValidationChain[] => [oneOf('format', ['csv']), oneOf('part', CSV_PARTS[report])];
+
+/** `min_balance` (rule 11): money ≥ 0 with at most two decimals. */
+const minBalance = (): ValidationChain =>
+  query('min_balance')
+    .optional({ values: 'null' })
+    .matches(/^\d{1,10}(\.\d{1,2})?$/)
+    .withMessage(msg('validation.invalid_value', 'min_balance'))
+    .toFloat();
+
+const period = (): ValidationChain[] => [dateQuery('from'), dateQuery('to')];
+
+/** `GET /reports/dashboard` — `branch_id`, `date`, `fresh` (rule 1). */
+export const validateDashboard = [uuidQuery('branch_id'), dateQuery('date'), fresh()];
+
+/** `GET /reports/revenue` — rule 5. */
+export const validateRevenue = [...period(), oneOf('group_by', GROUP_BY), uuidQuery('branch_id'), uuidQuery('provider_id'), fresh(), ...csv('revenue')];
+
+/** `GET /reports/revenue/by-doctor` — rule 6. */
+export const validateRevenueByDoctor = [...period(), uuidQuery('branch_id'), uuidQuery('provider_id'), fresh(), ...csv('revenue_by_doctor')];
+
+/** `GET /reports/revenue/by-service` — rule 7. */
+export const validateRevenueByService = [
+  ...period(), uuidQuery('branch_id'), uuidQuery('provider_id'), oneOf('group', SERVICE_GROUPS), fresh(), ...csv('revenue_by_service'),
+];
+
+/** `GET /reports/appointments` — rule 8. */
+export const validateAppointments = [...period(), oneOf('group_by', GROUP_BY), uuidQuery('branch_id'), uuidQuery('provider_id'), fresh(), ...csv('appointments')];
+
+/** `GET /reports/no-shows` — rule 9. */
+export const validateNoShows = [...period(), uuidQuery('branch_id'), uuidQuery('provider_id'), ...pagination(), fresh(), ...csv('no_shows')];
+
+/** `GET /reports/patients` — rule 10 (no provider filter: a doctor's own practice is their scope). */
+export const validatePatients = [...period(), oneOf('group_by', GROUP_BY), uuidQuery('branch_id'), fresh(), ...csv('patients')];
+
+/** `GET /reports/outstanding` — rule 11 (no period: balances as they stand today). */
+export const validateOutstanding = [uuidQuery('branch_id'), minBalance(), ...pagination(), fresh(), ...csv('outstanding')];

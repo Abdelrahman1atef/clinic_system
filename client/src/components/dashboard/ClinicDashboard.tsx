@@ -13,6 +13,7 @@ import { patientCardOf } from '../appointments/todayGroups';
 import { PatientSearchBox } from '../patients/PatientSearchBox';
 import { PreVisitPanel } from '../patients/PreVisitPanel';
 import { MyCard } from './MyCard';
+import { TodayAtAGlance } from './TodayAtAGlance';
 import { TodayStats } from './TodayStats';
 import { WaitingList } from './WaitingList';
 
@@ -22,6 +23,9 @@ import { WaitingList } from './WaitingList';
  * waiting list (the Today board of US3, in one column) is below. The figures reload with the list, so they always
  * describe the same appointments: a doctor's own, the branch's for the front desk and the owner. Choosing a row or a
  * search result opens the pre-visit panel, which starts nothing.
+ *
+ * 025 (MVP v1.20 §15 rule 2, D5): for Reports Read holders the statistics card is *Today at a glance* — the §15 figures
+ * and 021's in one card, reloaded with the same list.
  */
 export const ClinicDashboard = () => {
   const { t, i18n } = useTranslation();
@@ -62,7 +66,8 @@ export const ClinicDashboard = () => {
 
       <div className="mb-ds-6 grid items-start gap-ds-5 lg:grid-cols-2 xl:grid-cols-3">
         <MyCard />
-        <TodayStats date={date} reloadKey={statsKey} />
+        {/* 025 (MVP v1.20 §15 rule 2, D5): Reports Read holders see one card with every figure of the day. */}
+        {can('reports', 'read') ? <TodayAtAGlance date={date} reloadKey={statsKey} /> : <TodayStats date={date} reloadKey={statsKey} />}
         {can('patients', 'read') && (
           <PatientSearchBox onSelect={(patient) => setPreview({ patientId: patient.id, card: patientCardOf(board.data?.cards, patient.id) ?? undefined })} />
         )}

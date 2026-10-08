@@ -27,6 +27,7 @@ import serviceCategoryRoutes from './modules/service-category/service-category.r
 import invoiceRoutes, { invoiceItemRoutes, encounterInvoiceRoutes, encounterNoChargeRoutes, patientBillingRoutes, planInvoiceRoutes } from './modules/invoice/invoice.routes';
 import paymentRoutes, { invoicePaymentRoutes } from './modules/payment/payment.routes';
 import billingRoutes from './modules/billing/billing.routes';
+import reportRoutes from './modules/report/report.routes';
 import insurerPaymentRoutes, { companyReceivableRoutes } from './modules/insurer-payment/insurer-payment.routes';
 import billingSettingsRoutes, { providerFeeRoutes } from './modules/billing-settings/billing-settings.routes';
 import { patientDentalChartRoutes, dentalChartRoutes, teethRoutes, toothConditionRoutes } from './modules/dental/dental.routes';
@@ -136,6 +137,8 @@ app.use('/api/v1/insurance-companies/:id/receivables', companyReceivableRoutes);
 app.use('/api/v1/insurance-companies', insuranceCompanyRoutes);
 app.use('/api/v1/insurer-payments', insurerPaymentRoutes);
 app.use('/api/v1/billing', billingRoutes);
+// 025 (MVP v1.20 §15 *Reporting Amendment*): the dashboard figures and the reports (Reports Read, narrowed by scope).
+app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/report-events', clinicalExchangeRoutes);
 // 023 (MVP v1.18 §13 rules 10 and 14): message templates and the automation settings.
 app.use('/api/v1/message-templates', messageTemplateRoutes);

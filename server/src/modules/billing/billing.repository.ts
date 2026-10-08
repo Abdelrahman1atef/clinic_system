@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
 import { parseDate } from '../../shared/time';
+import { attributedTo } from '../../shared/attribution';
 
 /** 022 US9-US10 (MVP v1.17 §12 rule 23): the overdue sweep and the two read-only money reports. */
 
@@ -41,10 +42,14 @@ export const findProviders = (organization_id: string) =>
 
 const BILLED = ['issued', 'partially_paid', 'overdue', 'paid', 'refunded'] as const;
 
-/** Issued invoices of a provider's visits whose issue instant falls in the window (the caller narrows by local date), with their lines. */
+/**
+ * Issued invoices attributed to a provider (§12 rule 25 as amended in v1.20: their visits' invoices and, with no visit,
+ * their treatment plans' — `shared/attribution.ts`) whose issue instant falls in the window (the caller narrows by local
+ * date), with their lines.
+ */
 export const findBilled = (organization_id: string, provider_id: string, from: Date, to: Date) =>
   prisma.invoice.findMany({
-    where: { organization_id, status: { in: [...BILLED] }, issued_at: { gte: from, lte: to }, encounter: { provider_id } },
+    where: { organization_id, status: { in: [...BILLED] }, issued_at: { gte: from, lte: to }, ...attributedTo(provider_id) },
     select: {
       id: true,
       issued_at: true,
@@ -54,10 +59,10 @@ export const findBilled = (organization_id: string, provider_id: string, from: D
     },
   });
 
-/** Payment and refund rows on a provider's invoices by payment date. */
+/** Payment and refund rows on the invoices attributed to a provider, by payment date. */
 export const findCollected = (organization_id: string, provider_id: string, from: string, to: string) =>
   prisma.payment.findMany({
-    where: { organization_id, payment_date: { gte: parseDate(from), lte: parseDate(to) }, invoice: { encounter: { provider_id } } },
+    where: { organization_id, payment_date: { gte: parseDate(from), lte: parseDate(to) }, invoice: attributedTo(provider_id) },
     select: { kind: true, amount: true, payment_date: true },
   });
 

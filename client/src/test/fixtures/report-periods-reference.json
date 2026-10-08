@@ -1,0 +1,157 @@
+{
+  "description": "025 research R6 (MVP v1.20 §15 Reporting Amendment rule 4, definitions *Settled appointment*, *Collection ratio*, *Age bucket*): reference cases of the period rules in server/src/shared/report-periods.ts and its client mirror client/src/components/reports/periods.ts (copy in client/src/test/fixtures/). Dates are YYYY-MM-DD calendar days of the organisation. 2026-10-08 is a Thursday; 2028 is a leap year.",
+  "defaultGrouping": [
+    { "name": "one day", "from": "2026-10-08", "to": "2026-10-08", "expected": "day" },
+    { "name": "10 days", "from": "2026-10-01", "to": "2026-10-10", "expected": "day" },
+    { "name": "31 days (a whole October)", "from": "2026-10-01", "to": "2026-10-31", "expected": "day" },
+    { "name": "32 days", "from": "2026-10-01", "to": "2026-11-01", "expected": "week" },
+    { "name": "92 days (August to October)", "from": "2026-08-01", "to": "2026-10-31", "expected": "week" },
+    { "name": "93 days", "from": "2026-08-01", "to": "2026-11-01", "expected": "month" },
+    { "name": "a whole year", "from": "2026-01-01", "to": "2026-12-31", "expected": "month" }
+  ],
+  "validatePeriod": [
+    { "name": "one day", "from": "2026-10-01", "to": "2026-10-01", "group_by": null, "expected": [] },
+    { "name": "from after to", "from": "2026-10-08", "to": "2026-10-01", "group_by": "day", "expected": [{ "field": "to", "key": "reports.invalid_range" }] },
+    { "name": "366 days", "from": "2025-10-09", "to": "2026-10-09", "group_by": null, "expected": [] },
+    { "name": "a leap year (366 days)", "from": "2028-01-01", "to": "2028-12-31", "group_by": "month", "expected": [] },
+    { "name": "367 days", "from": "2025-10-08", "to": "2026-10-09", "group_by": null, "expected": [{ "field": "to", "key": "reports.range_too_long" }] },
+    { "name": "day grouping over 92 days", "from": "2026-08-01", "to": "2026-10-31", "group_by": "day", "expected": [] },
+    { "name": "day grouping over 93 days", "from": "2026-08-01", "to": "2026-11-01", "group_by": "day", "expected": [{ "field": "group_by", "key": "reports.day_grouping_too_long" }] },
+    { "name": "week grouping over 93 days", "from": "2026-08-01", "to": "2026-11-01", "group_by": "week", "expected": [] },
+    { "name": "too long and day grouping", "from": "2025-01-01", "to": "2026-06-30", "group_by": "day", "expected": [{ "field": "to", "key": "reports.range_too_long" }, { "field": "group_by", "key": "reports.day_grouping_too_long" }] }
+  ],
+  "bucketOf": [
+    { "day": "2026-10-08", "group_by": "day", "expected": "2026-10-08" },
+    { "day": "2026-10-08", "group_by": "week", "expected": "2026-10-04" },
+    { "day": "2026-10-04", "group_by": "week", "expected": "2026-10-04" },
+    { "day": "2026-10-10", "group_by": "week", "expected": "2026-10-04" },
+    { "day": "2027-01-02", "group_by": "week", "expected": "2026-12-27" },
+    { "day": "2026-10-08", "group_by": "month", "expected": "2026-10-01" },
+    { "day": "2028-02-29", "group_by": "month", "expected": "2028-02-01" }
+  ],
+  "buckets": [
+    {
+      "name": "three days",
+      "from": "2026-10-01", "to": "2026-10-03", "group_by": "day",
+      "expected": [
+        { "period": "2026-10-01", "from": "2026-10-01", "to": "2026-10-01" },
+        { "period": "2026-10-02", "from": "2026-10-02", "to": "2026-10-02" },
+        { "period": "2026-10-03", "from": "2026-10-03", "to": "2026-10-03" }
+      ]
+    },
+    {
+      "name": "weeks clipped at both ends (Sunday weeks)",
+      "from": "2026-10-01", "to": "2026-10-20", "group_by": "week",
+      "expected": [
+        { "period": "2026-09-27", "from": "2026-10-01", "to": "2026-10-03" },
+        { "period": "2026-10-04", "from": "2026-10-04", "to": "2026-10-10" },
+        { "period": "2026-10-11", "from": "2026-10-11", "to": "2026-10-17" },
+        { "period": "2026-10-18", "from": "2026-10-18", "to": "2026-10-20" }
+      ]
+    },
+    {
+      "name": "weeks crossing a year",
+      "from": "2026-12-20", "to": "2027-01-05", "group_by": "week",
+      "expected": [
+        { "period": "2026-12-20", "from": "2026-12-20", "to": "2026-12-26" },
+        { "period": "2026-12-27", "from": "2026-12-27", "to": "2027-01-02" },
+        { "period": "2027-01-03", "from": "2027-01-03", "to": "2027-01-05" }
+      ]
+    },
+    {
+      "name": "one day by week",
+      "from": "2026-10-08", "to": "2026-10-08", "group_by": "week",
+      "expected": [{ "period": "2026-10-04", "from": "2026-10-08", "to": "2026-10-08" }]
+    },
+    {
+      "name": "calendar months with month ends",
+      "from": "2026-01-15", "to": "2026-04-10", "group_by": "month",
+      "expected": [
+        { "period": "2026-01-01", "from": "2026-01-15", "to": "2026-01-31" },
+        { "period": "2026-02-01", "from": "2026-02-01", "to": "2026-02-28" },
+        { "period": "2026-03-01", "from": "2026-03-01", "to": "2026-03-31" },
+        { "period": "2026-04-01", "from": "2026-04-01", "to": "2026-04-10" }
+      ]
+    },
+    {
+      "name": "a leap February",
+      "from": "2028-02-10", "to": "2028-03-05", "group_by": "month",
+      "expected": [
+        { "period": "2028-02-01", "from": "2028-02-10", "to": "2028-02-29" },
+        { "period": "2028-03-01", "from": "2028-03-01", "to": "2028-03-05" }
+      ]
+    },
+    {
+      "name": "months crossing a year",
+      "from": "2026-11-20", "to": "2027-01-31", "group_by": "month",
+      "expected": [
+        { "period": "2026-11-01", "from": "2026-11-20", "to": "2026-11-30" },
+        { "period": "2026-12-01", "from": "2026-12-01", "to": "2026-12-31" },
+        { "period": "2027-01-01", "from": "2027-01-01", "to": "2027-01-31" }
+      ]
+    }
+  ],
+  "comparisonPeriod": [
+    { "name": "a whole month", "from": "2026-09-01", "to": "2026-09-30", "expected": { "from": "2026-08-01", "to": "2026-08-31" } },
+    { "name": "a whole March (February is shorter)", "from": "2026-03-01", "to": "2026-03-31", "expected": { "from": "2026-02-01", "to": "2026-02-28" } },
+    { "name": "a whole January (the year before)", "from": "2026-01-01", "to": "2026-01-31", "expected": { "from": "2025-12-01", "to": "2025-12-31" } },
+    { "name": "a whole leap February", "from": "2028-02-01", "to": "2028-02-29", "expected": { "from": "2028-01-01", "to": "2028-01-31" } },
+    { "name": "month-to-date", "from": "2026-10-01", "to": "2026-10-08", "expected": { "from": "2026-09-01", "to": "2026-09-08" } },
+    { "name": "month-to-date capped at February's end", "from": "2026-03-01", "to": "2026-03-30", "expected": { "from": "2026-02-01", "to": "2026-02-28" } },
+    { "name": "month-to-date capped at a leap February's end", "from": "2028-03-01", "to": "2028-03-30", "expected": { "from": "2028-02-01", "to": "2028-02-29" } },
+    { "name": "leap February to the 28th (not the whole month)", "from": "2028-02-01", "to": "2028-02-28", "expected": { "from": "2028-01-01", "to": "2028-01-28" } },
+    { "name": "January month-to-date (the year before)", "from": "2026-01-01", "to": "2026-01-10", "expected": { "from": "2025-12-01", "to": "2025-12-10" } },
+    { "name": "the 1st of a month alone", "from": "2026-10-01", "to": "2026-10-01", "expected": { "from": "2026-09-01", "to": "2026-09-01" } },
+    { "name": "year-to-date", "from": "2026-01-01", "to": "2026-10-08", "expected": { "from": "2025-01-01", "to": "2025-10-08" } },
+    { "name": "a whole year", "from": "2026-01-01", "to": "2026-12-31", "expected": { "from": "2025-01-01", "to": "2025-12-31" } },
+    { "name": "year-to-date ending on 29 February", "from": "2028-01-01", "to": "2028-02-29", "expected": { "from": "2027-01-01", "to": "2027-02-28" } },
+    { "name": "a custom range of 10 days", "from": "2026-10-11", "to": "2026-10-20", "expected": { "from": "2026-10-01", "to": "2026-10-10" } },
+    { "name": "one day (not the 1st)", "from": "2026-10-08", "to": "2026-10-08", "expected": { "from": "2026-10-07", "to": "2026-10-07" } },
+    { "name": "a week from Sunday", "from": "2026-10-04", "to": "2026-10-08", "expected": { "from": "2026-09-29", "to": "2026-10-03" } },
+    { "name": "a range crossing a year", "from": "2026-12-25", "to": "2027-01-05", "expected": { "from": "2026-12-13", "to": "2026-12-24" } },
+    { "name": "from the 1st across two months", "from": "2026-09-01", "to": "2026-10-08", "expected": { "from": "2026-07-25", "to": "2026-08-31" } }
+  ],
+  "rate": [
+    { "part": 8, "whole": 80, "expected": 0.1 },
+    { "part": 12, "whole": 80, "expected": 0.15 },
+    { "part": 0, "whole": 5, "expected": 0 },
+    { "part": 0, "whole": 0, "expected": null },
+    { "part": 5, "whole": 0, "expected": null },
+    { "part": 150000, "whole": -10000, "expected": null },
+    { "part": 1, "whole": 3, "expected": 0.3333 },
+    { "part": 2, "whole": 3, "expected": 0.6667 },
+    { "part": 1, "whole": 8, "expected": 0.125 },
+    { "part": 33, "whole": 40, "expected": 0.825 },
+    { "part": 1780000, "whole": 2050000, "expected": 0.8683 },
+    { "part": 1, "whole": 20000, "expected": 0.0001 },
+    { "part": 1, "whole": 30000, "expected": 0 }
+  ],
+  "ageBucket": [
+    { "due_date": "2026-10-13", "today": "2026-10-08", "expected": "not_due" },
+    { "due_date": "2026-10-08", "today": "2026-10-08", "expected": "not_due" },
+    { "due_date": "2026-10-07", "today": "2026-10-08", "expected": "d1_30" },
+    { "due_date": "2026-09-08", "today": "2026-10-08", "expected": "d1_30" },
+    { "due_date": "2026-09-07", "today": "2026-10-08", "expected": "d31_60" },
+    { "due_date": "2026-08-09", "today": "2026-10-08", "expected": "d31_60" },
+    { "due_date": "2026-08-08", "today": "2026-10-08", "expected": "d61_90" },
+    { "due_date": "2026-07-10", "today": "2026-10-08", "expected": "d61_90" },
+    { "due_date": "2026-07-09", "today": "2026-10-08", "expected": "over_90" },
+    { "due_date": "2026-07-05", "today": "2026-10-08", "expected": "over_90" },
+    { "due_date": "2026-12-31", "today": "2027-01-10", "expected": "d1_30" },
+    { "due_date": "2028-02-29", "today": "2028-03-30", "expected": "d1_30" },
+    { "due_date": "2028-02-29", "today": "2028-03-31", "expected": "d31_60" }
+  ],
+  "isSettled": [
+    { "date": "2026-10-07", "status": "scheduled", "today": "2026-10-08", "expected": true },
+    { "date": "2026-10-07", "status": "completed", "today": "2026-10-08", "expected": true },
+    { "date": "2026-10-08", "status": "scheduled", "today": "2026-10-08", "expected": false },
+    { "date": "2026-10-08", "status": "confirmed", "today": "2026-10-08", "expected": false },
+    { "date": "2026-10-08", "status": "checked_in", "today": "2026-10-08", "expected": false },
+    { "date": "2026-10-08", "status": "in_progress", "today": "2026-10-08", "expected": false },
+    { "date": "2026-10-08", "status": "completed", "today": "2026-10-08", "expected": true },
+    { "date": "2026-10-08", "status": "cancelled", "today": "2026-10-08", "expected": true },
+    { "date": "2026-10-08", "status": "no_show", "today": "2026-10-08", "expected": true },
+    { "date": "2026-10-09", "status": "cancelled", "today": "2026-10-08", "expected": false },
+    { "date": "2026-12-31", "status": "scheduled", "today": "2027-01-01", "expected": true }
+  ]
+}

@@ -6,6 +6,7 @@ import {
   Avatar,
   AvatarCell,
   Badge,
+  BarChart,
   Button,
   Card,
   Checkbox,
@@ -68,7 +69,7 @@ export const COMPONENTS = [
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
   'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField', 'Combobox', 'ChipListInput', 'StepBar',
-  'Tabs', 'TabPanel', 'Popover',
+  'Tabs', 'TabPanel', 'Popover', 'BarChart',
 ] as const;
 
 const GALLERY_TABS = ['overview', 'plans', 'chart', 'documents', 'timeline'] as const;
@@ -77,6 +78,12 @@ type GalleryTab = (typeof GALLERY_TABS)[number];
 const BADGES: BadgeVariant[] = ['success', 'warning', 'info', 'danger', 'primary', 'secondary', 'neutral'];
 const ICONS: IconWrapperVariant[] = ['primary', 'blue', 'amber', 'green', 'neutral'];
 const TOASTS: ToastVariant[] = ['success', 'error', 'info', 'warning'];
+
+// 025 research R15: a week of figures for the BarChart examples (labels are dates — identifiers, not prose).
+const GALLERY_WEEK = ['2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08'];
+const GALLERY_DONE = [12, 9, 14, 0, 11];
+const GALLERY_NO_SHOW = [1, 2, 0, 0, 3];
+const GALLERY_SOURCES = [['social_media', 6], ['referral', 4], ['walk_in', 2], ['not_recorded', 5]] as const;
 
 const GALLERY_CODES = ['K02.1', 'K02.52', 'K04.0', 'K05.31', 'K08.1'];
 const loadGalleryCodes = async (q: string) => GALLERY_CODES.filter((c) => c.toLowerCase().includes(q.toLowerCase()));
@@ -368,10 +375,47 @@ export default function Gallery() {
       <Section name="StatCard">
         <StatsGrid>
           <StatCard label={t('dashboard.today_appointments')} value={12} icon={<CalendarDays />} />
-          <StatCard label={t('dashboard.new_patients')} value={3} icon={<UserPlus />} iconVariant="green" hint={t('dashboard.placeholder_hint')} />
+          <StatCard label={t('dashboard.new_patients')} value={3} icon={<UserPlus />} iconVariant="green" hint={t('reports.empty')} />
           <StatCard label={t('dashboard.checked_in')} value={5} icon={<Users />} iconVariant="amber" />
           <StatCard label={t('dashboard.today_revenue')} value="1,250" icon={<Wallet />} iconVariant="blue" />
         </StatsGrid>
+      </Section>
+
+      <Section name="BarChart">
+        <Row caption="one series">
+          <BarChart
+            className="w-full"
+            ariaLabel={t('dashboard.stats.done')}
+            series={[{ name: t('dashboard.stats.done'), token: 'chart-1' }]}
+            data={GALLERY_WEEK.map((day, i) => ({ key: day, label: day.slice(5), values: [GALLERY_DONE[i]] }))}
+            format={(value) => String(value)}
+          />
+        </Row>
+        <Row caption="two series">
+          <BarChart
+            className="w-full"
+            ariaLabel={`${t('dashboard.stats.done')} · ${t('dashboard.stats.no_show')}`}
+            series={[
+              { name: t('dashboard.stats.done'), token: 'chart-1' },
+              { name: t('dashboard.stats.no_show'), token: 'chart-3' },
+            ]}
+            data={GALLERY_WEEK.map((day, i) => ({ key: day, label: day.slice(5), values: [GALLERY_DONE[i], GALLERY_NO_SHOW[i]] }))}
+            format={(value) => String(value)}
+          />
+        </Row>
+        <Row caption="horizontal">
+          <BarChart
+            className="w-full"
+            orientation="horizontal"
+            ariaLabel={t('reports.patients.acquisition')}
+            series={[{ name: t('reports.patients.registered'), token: 'chart-2' }]}
+            data={GALLERY_SOURCES.map(([source, count]) => ({ key: source, label: t(`reports.sources.${source}`), values: [count] }))}
+            format={(value) => String(value)}
+          />
+        </Row>
+        <Row caption="empty">
+          <BarChart className="w-full" ariaLabel="empty" series={[{ name: t('dashboard.stats.done'), token: 'chart-1' }]} data={[]} format={String} />
+        </Row>
       </Section>
 
       <Section name="PageHeader">
@@ -527,7 +571,7 @@ export default function Gallery() {
       </Section>
 
       <Section name="EmptyState">
-        <EmptyState icon={<Inbox />} title={t('patients.no_patients')} description={t('dashboard.placeholder_hint')} action={<Button>{t('patients.add_patient')}</Button>} />
+        <EmptyState icon={<Inbox />} title={t('patients.no_patients')} description={t('reports.empty')} action={<Button>{t('patients.add_patient')}</Button>} />
       </Section>
 
       <Section name="Skeleton">

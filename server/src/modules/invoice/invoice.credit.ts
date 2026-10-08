@@ -1,4 +1,5 @@
 import { AppError, conflict, notFound } from '../../shared/errors';
+import { invalidateDashboard } from '../../shared/cache';
 import { fromCents, toCents } from '../../shared/billing-math';
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
 import * as repo from './invoice.repository';
@@ -103,6 +104,8 @@ export const createCreditNote = async (invoiceId: string, input: CreditNoteInput
     await invoiceService.settle(tx, invoiceId);
     return { created, after: await repo.findPlain(tx, invoiceId) };
   });
+  // 025 (research R7, FR-032): the branch's dashboard shows the credit note at its next read.
+  await invalidateDashboard(result.after.branch_id);
   return {
     ...invoiceService.presentCreditNote(result.created),
     invoice: { id: invoiceId, status: result.after.status, patient_balance: invoiceService.moneyString(result.after.patient_balance), insurer_balance: invoiceService.moneyString(result.after.insurer_balance) },

@@ -541,3 +541,226 @@ No new records are stored. The reports read existing entities:
   figures with short caching are fast enough, so no stored summaries are needed.
 - Reminders count only from feature 023 onwards; periods before it show no reminder figures ("—").
 - Referral source is recorded at registration (008); patients registered without one are *not recorded*.
+
+## Decisions made during implementation
+
+- **I1 (T001)** — baseline: `master` after the 024 merge (`44c2a0d`) was merged into this branch before implementing;
+  the code is identical to the 024 merge, whose full runs were green the same day (server 208 suites / 4133 tests + the
+  skipped performance suite; client 224 files / 2253 tests, 1 skip; lint and build clean) — recorded instead of a
+  second identical run (the machine is short of memory).
+- **I2 (T002)** — the migration folder is `20261008140000_reporting_indexes`, after 024's
+  `20261008130000_segmentation` (merged first), so the recorded history stays chronological (research R20 of 024).
+- **I3 (T004)** — `server/src/shared/csv.ts` already exists from 024 (`toCsv(rows, { headers?, guardFormulas? })`,
+  re-exported by `modules/clinical-exchange/csv.ts`). 025 reuses it instead of re-defining the signature: report CSVs
+  call `toCsv(rows, { headers: { key: label, … }, guardFormulas: true })` — the same column order, BOM, CRLF, quoting,
+  `;`-joined arrays and text-only formula guard the task describes (numbers untouched). The 021 exports keep their
+  behaviour (no guard), as 024 left them.
+- **I4 (T002)** — `prisma migrate dev` refuses in the non-interactive shell, so the migration SQL was generated with
+  `prisma migrate diff --from-url <dev db> --to-schema-datamodel prisma/schema.prisma --script` (exactly the five
+  `CREATE INDEX` statements), applied with `prisma migrate deploy`; the diff is empty afterwards.
+- **I5 (T004)** — report amounts are 2-decimal strings; written as text a negative one (`-739.13`, the signed
+  reconciling rows) would be taken for a formula by the guard, and written as a JS number it loses its trailing zeros.
+  `shared/csv.ts` gains `csvNumber(value)` (a `CsvNumber` cell written as is, never guarded or quoted; anything that is
+  not a plain decimal stays text). `toCsv`'s signature is unchanged; report CSVs wrap amounts with `csvNumber`.
+- **I6 (T003)** — period rules as implemented: a period's length counts both ends (a 31-day month groups by day; 366
+  days is allowed, 367 refused); `rate(part, whole)` is `null` for `whole ≤ 0` (the amendment's collection ratio is
+  "—" when net billed ≤ 0), rounded as `round(part × 10 000 / whole) / 10 000`; the comparison rules apply in the
+  amendment's order — whole month, then month-to-date (from the 1st, same month), then from 1 January in the same year —
+  so 1–31 January compares with December and 1–10 January with 1–10 December.
+- **I7 (T008)** — report module skeleton: period field errors are 422 `errors.validation_error` with the field keys
+  (as express-validator's 422s); a Reports Read scope other than `all` / `financial` reads as `summary` (the narrowest);
+  `summary` always runs with `provider_id` = the caller; with only `to` given, `from` is the 1st of `to`'s month; the
+  validators refuse impossible dates (`2026-02-30`); the cache key leaves out `fresh`, `format` and `part` but keeps
+  `skip` / `take`; `generated_at` is the wall-clock time the loader ran (not `reportClock`), so a recompute is visible
+  even under a fixed test clock. `report` was added to the audit `ENTITY_TYPES` (filterable in the audit log; client
+  label `audit.entities.report`). Routes are wired as `router.get(path, ...reportGuard(validateX), reportHandler(fn))`.
+- **I8 (T010)** — `--color-chart-1..3` alias `research-1..3`. The dataviz validator (light, surface `#ffffff`, all
+  pairs) passes lightness, chroma, colour-blind (worst ΔE 9.2) and normal-vision (worst ΔE 24.0) separation; `chart-3`
+  is 2.82:1 on the surface (WARN), so every chart keeps its legend, its hover/focus values and the table beside it (a
+  darker green passed 3:1 but dropped the colour-blind separation to ΔE 6.5). A `--radius-bar: 4px` token gives the
+  bars their rounded data end (arbitrary radii are forbidden). The value axis is rounded up to 1 / 2 / 2.5 / 5 × 10ⁿ
+  (`niceMax`) and bars are scaled to it, so the axis labels are true; values ≤ 0 draw no bar; data that is empty or all
+  zeros shows *No data for this period* (`ui.bar_chart.empty`). The tooltip is shown on hover and on keyboard focus,
+  hidden on blur, leaving or Escape.
+- **I9 (T011, T012)** — client plumbing: the provider filter's list comes from `GET /billing/provider-income`
+  `providers` (the organisation's active providers; Invoices Read at full scope — Owner, Admin, Accountant), since
+  `GET /providers` needs Appointments Read, which the accountant lacks; branches from `GET /branches`.
+  `ReportFilters` takes the failed request as `error` and maps it with `useFieldErrors` (an error on a control not on
+  screen — the dates of a preset — shows in an `Alert`). The address stores a preset by name only (its dates follow the
+  day the link is opened) and a custom period by its dates; choosing *Custom* writes the dates on screen. Tab bodies are
+  registered in `TAB_BODIES` in `Reports.tsx` against the `ReportTabProps` contract (`filters`, `scope`, `onGenerated`
+  for the header's *As of* + *Refresh*, `onError` for the field errors, `onFilter` to narrow the page); a tab without
+  a body shows the empty state, and only the open tab's body is mounted. `useReport` compares its deps by value and
+  derives `loading` from the settled request (no state set inside effects). `usePermissions().scopeOf` reads a session
+  stored without scopes as `all` (the API decides anyway). The client keys `reports.sources.*` and
+  `reports.patients.acquisition` / `registered` were added with T012 (the gallery's horizontal `BarChart` uses them).
+- **I10 (T014, T020)** — a credit note counts as `patient_amount + insurer_amount`: those amounts already include their
+  tax (`patient_tax` / `insurer_tax` are the tax parts inside them — a full credit of a 115.00 invoice is
+  `patient_amount` 115.00 with `patient_tax` 15.00), so the amendment's "+ `patient_tax` + `insurer_tax`" would count the
+  tax twice. *Net billed*, the by-doctor rows and the by-service `credit_notes` row all use this one amount.
+- **I11 (T014)** — dashboard: `total` = 021's `booked` + the cancellations that are not reschedule moves (a move is a
+  `cancelled` appointment named in another's `rescheduled_from`); `upcoming_next_hour` = scheduled/confirmed with
+  `start_time` in [now, now + 60 min) by `HH:mm` on the reports' clock (the window ends at midnight), `null` for any
+  other `date`; `outstanding`, `overdue` (open invoices whose `due_date` is before the organisation's today) and
+  `insurers_owe` are balances as they stand now, whatever `date` is asked (balances have no history); `month_to_date`
+  runs from the 1st of `date`'s month to `date`. `summary`: appointment figures from `todayStats` own scope plus the
+  caller's own cancelled / rescheduled / upcoming, `new_today` = the day's registrations at the branch with an
+  appointment with the caller at the branch that day, money attributed to the caller on the branch's invoices
+  (patient payments only), insurer figures `null`. `financial`: `appointments` and `patients` `null`.
+- **I12 (T020)** — by doctor: with a provider (a filter, or the doctor's own scope) only that provider's row — even all
+  zeros —, no reconciling rows (`not_linked` / `insurers` `null`) and `totals` = that row (`collected` = collected from
+  patients). Without one, the rows are every active provider of the organisation (a branch filter does not narrow the
+  list — providers are not tied to a branch) and anyone with figures (`is_active: false` when they left); `visits` =
+  completed encounters (of the branch when filtered); sorted by net billed, then name; `per_visit` rounded to the cent.
+- **I13 (T020)** — revenue: `by_method.methods` always lists cash, card, bank transfer and other (zeros included) in that
+  order; a stored legacy method with money (the enum's `insurance`) follows them, so the rows always add up to
+  *Collected*. `previous` is always computed (every period has a comparison period) with the same branch / provider.
+- **I14 (T020)** — by service: category rows are keyed `category:<id>` / `category:none` (`cat:` stays the contract's
+  consultation key); a consultation line without a service on an invoice without a visit (a manual one) is a description
+  row; service and category names are the current ones; `share` = `rate(amount, subtotal)` (`null` when the subtotal is
+  ≤ 0); rows largest first, then by label.
+- **I15 (T014, T020; R2)** — every aggregate filters an instant column with a one-day margin either side (so its index is
+  usable) and then by the exact local day `((col AT TIME ZONE 'UTC') AT TIME ZONE tz)::date`; appointments, encounters
+  and patients are scoped to the organisation through `branches.organization_id` (their own `organization_id` column is
+  nullable and not set on older rows); patient payments follow their invoice's branch and attributed provider (a payment
+  has no branch).
+- **I16 (T015)** — `invoice.repository.lock` also returns the invoice's `branch_id`, so a payment, refund, issue, cancel
+  or credit note clears that branch's dashboard once its transaction has committed; an insurer payment clears the
+  payment's branch (the receiver's) and every allocated invoice's branch; `invalidatePatient(id, branch)` clears the
+  branch's dashboard too (patient, encounter and treatment-plan writes); appointment writes clear it with the
+  availability caches. Each is awaited after the commit; `invalidatePrefix` swallows a Redis failure.
+- **I17 (T021)** — *My income* now selects billed invoices and collected payments through `attributedTo`; its `by_service`
+  therefore lists plan lines too (by service, else by description — a plan invoice has no visit category).
+- **I18 (T016)** — *Today at a glance*: a figure is a real link (React Router `Link` with a focus ring) only where the
+  reader may open the target (`/billing/income` and `/billing/receivables` need Invoices Read); counts in the reader's
+  digits; *New consultations / Follow-ups* is one tile with two numbers; *As of* + *Refresh* sit in the card's footer;
+  the first request waits for the waiting list's first load (`reloadKey`, as 021's card) and later reloads follow it;
+  `useReport` guards against late answers. The doctor's outstanding tile opens `/billing/income`.
+- **I19 (T022)** — Revenue tab: a period row links to the cash summary only when grouped by day and the reader holds
+  Payments Read (a week or month is not one day); `&branch_id=` is added when the report is filtered to a branch; the
+  cash summary takes `?date=` only as a real calendar day and `?branch_id=` only as a UUID (else today / the user's
+  branch). *By doctor* and *By service* load when first scrolled into view (`useFirstView`; at once without
+  `IntersectionObserver`); the header's *Refresh* recomputes the answer and every section already loaded (sections
+  register their refresh). Row labels come from `format.ts` `bucketLabel` (*3 Sept*, *6–12 Sept*, *Sept 2026*). The
+  tables' *Download CSV* buttons are left to T038 (until T037 the server answers `format=csv` with the JSON).
+- **I20 (T024)** — outstanding: the minimum is inclusive (outstanding ≥ `min_balance`); an open invoice without a due date
+  (none since 022 sets one at issue) is aged *not yet due*; the age buckets are summed per due date in SQL and placed with
+  the shared `ageBucket` (one rule, mirrored on the client); `last_payment_date` is the latest `payment` row (a refund is
+  no payment) on the scope's invoices (the branch's when filtered — rule 12); the per-patient `credit_due` and the
+  `credit_due` totals cover the whole scope whatever the minimum; ties are broken by the oldest due date (none last),
+  then the patient number; the cache key carries the organisation's today (a debt changes bucket at midnight).
+- **I21 (T028)** — appointments: *By doctor* lists every active provider (zeros) and anyone with appointments in the
+  period (inactive marked), busiest first, as rule 6's by-doctor does — one row with a provider filter or the doctor's own
+  scope; what is settled depends on the day, so the cache key carries the organisation's today; a settled appointment is
+  *reminded* once whatever number of qualifying messages it has; reminder figures are `available` when the period ends on
+  or after the local day the communication migration was applied (`_prisma_migrations.finished_at`, read once per
+  process; the migration's own time `2026-10-08T10:00Z` when it cannot be read).
+- **I22 (T028, T029)** — `reminders` also carries `since` (that local day, available or not), so the client can say
+  *Reminder figures start on <date>* — an additive field, the rest of the contract unchanged.
+- **I23 (T028)** — no-shows: `rebooked_by` is the latest-created appointment naming the no-show in `rebooked_from` (any
+  status); the list is ordered by date, time, then appointment number (newest first); `repeat_patients` are ordered by
+  `no_show_count`, then their latest no-show of the period, then the patient number, and `last_no_show_date` is that
+  latest no-show within the period and the scope (branch, provider) — `no_show_count` stays the patient's stored total.
+- **I24 (T031)** — patients: the doctor's `registrations` are the period's registrations booked with them in the period
+  (R14's dashboard rule over the period); *converted* = a completed visit at any time up to now (after the period too); a
+  trend row's *new* uses the row's dates clipped to the period; `share` is `null` when nobody registered. The report
+  validators refuse a repeated query parameter (an array) with 422 instead of failing later with 500.
+- **I25 (T025)** — Outstanding tab: the minimum lives in the tab (not the address — FR-031 lists the shared filters), an
+  invalid amount is never sent (inline error), and a new branch or minimum starts again at page 1; `ReportTotals` items
+  take `to` (the card becomes a link) for *Insurers owe* → `/billing/receivables` (Invoices Read); a credit due shows under
+  the patient's name; an empty bucket shows "—"; `ReportFilters` renders no empty bar when it has no control (the
+  accountant's Outstanding in a one-branch clinic). *Send payment reminder* → *Send* = 2 clicks; patient → *Billing* = 1.
+- **I26 (T029)** — Appointments tab: *Rescheduled* (when some are not closed) and the *Not closed* row open
+  `/appointments?view=list&date=<from>&to=<to>` — the Appointments page now reads `view=list` and `to` (AppointmentList
+  `endDate`) and clears the address, as it does for `date`; *Rebook* reuses the appointment dialog's rebooking, extracted
+  to `components/appointments/rebook.ts` `rebookingRequest` (the appointment is fetched for its patient, service, length,
+  type and notes; the provider's next free time pre-picked) → Rebook → (another slot) → Book = 3 clicks at most; *Message*
+  opens the send dialog (`general`, the appointment as related); the no-show list loads when first scrolled into view;
+  *By doctor* is shown for `all` only and a name filters the page. The dashboard's *No-shows* tile now opens
+  `/reports?tab=appointments&period=today#no-shows` and the tab scrolls to the list (US1 scenario 6: "opens the
+  appointment report's no-show list" in one click).
+- **I27 (T032)** — Patients tab: the trend table's total row is the period's totals (each patient once), with a note that
+  rows count the patients seen in them; *Where patients come from* shows only when the answer carries `acquisition`.
+- **I28 (T033, T035)** — the doctor's "another provider → 403" applies on the five routes that take a provider filter
+  (revenue, by doctor, by service, appointments, no-shows); the dashboard, patients and outstanding have no `provider_id`
+  parameter — the validators drop it and the doctor's answer stays their own (outstanding is refused anyway). On the
+  page the doctor never sends the address's `provider_id` (`tabFilters` drops it for `summary`), so a hand-edited
+  address shows their own figures, never another doctor's. T035 needed no code change: the role views were already as
+  contracted; `Reports.scopes.test.tsx` pins them, the doctor's *My day at a glance* included.
+- **I29 (T037)** — CSV columns as implemented: a period row's dates are the bucket's dates within the period; rates and
+  shares in percent with two decimals (`61.63`, empty for "—"); names in the request language (the Arabic name when the
+  person has one); phones are text, guarded like any text cell starting with `+` (as 024's segment export). By doctor:
+  *Not linked* and *Insurance companies* rows only when present, the total row's collected column is *Collected* (so the
+  column adds up). By service: no subtotal row (items + reconciling rows sum to net billed); a service without a category
+  reads *Uncategorised*. Appointments `status`: the seven statuses, then *Rescheduled*, *Total*, *Settled*, *Not closed*
+  and the two rates. Acquisition total row: registered and converted, share empty. Outstanding total row: invoices summed
+  over the rows, outstanding and buckets of the whole list, credit due summed over the listed rows.
+- **I30 (T037)** — list CSVs (the no-show list, outstanding) are computed directly with `take` = limit + 1 — not one page
+  and not through the cache (a 10 000-row answer is not kept in Redis); every other table reuses the cached JSON answer
+  (same scope, filters and `generated_at`). The limit is `csvLimits.maxRows` (= `CSV_MAX_ROWS`, mutable like
+  `reportClock` so a test reaches it without 10 000 invoices); 422 `reports.too_many_rows` carries no field. The file is
+  built before the `export` entry is recorded, so a refused download (403 / 422) records nothing. The outstanding file
+  and its audit entry name the organisation's today as `<from>..<to>`. `RequestIo` gained `language` (`req.language`).
+- **I31 (T037)** — `POST /report-events` `business_report`: field errors are 422 for this kind only (the other kinds keep
+  400 — the route picks the status from `kind`); `patient_id` is optional (checked as a UUID when sent, ignored),
+  `report` ∈ the four tabs is required, `format` must be `pdf`, `from` / `to` are optional real dates. The tab rule
+  (`PRINTABLE_TABS_BY_SCOPE`) lives in `clinical-exchange.constants.ts` with `PRINTABLE_TABS`, which `report.constants.ts`
+  now re-exports (nothing imports `report`). Without a period the description is `print outstanding report (pdf)`.
+- **I32 (T034)** — finance dashboard: reloads every 60 s (it has no waiting list to follow) and on *Refresh*; its cards are
+  `ReportTotals` cards (no comparison) linking to the revenue report on *Today* / *This month*, the outstanding report
+  (`summary` holder: *My income*) and the receivables (Invoices Read); quick links *Reports*, *Cash summary* (Payments
+  Read), *Invoices* and *Receivables* (Invoices Read). The welcome page's quick links are the sidebar items the user's
+  grants open (`visibleSections`, the dashboard left out), with a sentence when there are none. The unused
+  `dashboard.welcome` string became the `dashboard.welcome.*` namespace; `dashboard.placeholder_hint` was removed (the
+  gallery shows `reports.empty`). Shared pieces: `useDashboardHeading`, `QuickLinks`.
+- **I33 (T038)** — print: a tab hands the page a loader (`onPrintable`) once its answer is on screen; *Print* (disabled
+  until then) records the event first, then the loader fetches what the screen loads lazily (by doctor, by service in
+  services, the no-show list — answered from the server's cache) and a section that fails is left out rather than failing
+  the print. Lists print their first 100 rows (`PRINT_LIST_ROWS`, the API's largest page) with a note that the CSV holds
+  every row; the outstanding list with the tab's minimum. Details: the period (outstanding: *Balances as of* the
+  generated time), the branch's name or *All branches*, the provider (the filter's name, or the doctor's own name), the
+  generated time. `ReportTable` reverses the column order in Arabic, gives the label column double width and prints in
+  a compact size from 8 columns. The PDF component is `BusinessReportDocument.tsx` and the blob builder
+  `BusinessReport.tsx` (the fast-refresh lint rule); the pure section builder `businessReportData.ts` is tested without
+  react-pdf. Every table of the four tabs has a *Download CSV* (1 click); *Print* is 1 click.
+- **I34 (T039)** — §21 Reporting #16 was covered only at the cache-function level; `dashboard.test.ts` now also answers the
+  dashboard and the revenue report with Redis reads and writes failing.
+- **I35 (T040)** — `seed:report-demo` refuses unless `NODE_ENV=development` and refuses a database whose name ends in `_test`
+  (the URL's `${VAR}` parts expanded); `--dry-run` writes nothing. The walk month (default) writes into *Main Clinic HQ*
+  directly (no messages queued, no audit entries; stored totals and balances follow §12 rule 15), with demo users
+  `sara.demo` / `omar.demo` (doctors), `accounts.demo`, `reception.demo`, `assistant.demo` `@clinic.com` (`password123`),
+  and stops when `DEMO-0001` exists. Checked on a temporary database (created, migrated, seeded, checked, dropped):
+  totals, shares and balances consistent, every status today, a balance in every age bucket. `--volume year` creates
+  *Report Volume (025)* once and times the reports through `report.service` (no HTTP) on every run.
+- **I36 (T040, SC-006)** — the volume run found the year patient report at 43.8 s: `seenRows` joined two CTEs, which carry
+  no statistics, so the planner took each for one row and ran a 42-million-comparison nested loop (34.7 s even after
+  `ANALYZE`). It now looks the first visit up per row (`CROSS JOIN LATERAL` on the `encounters (patient_id, …)` index):
+  0.3 s. Timings after the fix (year, computed / cached): revenue 287 / 11 ms, by doctor 209 / 4, by service 242 / 10,
+  appointments 325 / 7, patients 347 / 6, outstanding 54 / 6, dashboard of the 150-appointment day 105 / 4 — SC-006 and
+  SC-001 met. EXPLAIN: a day or a month uses the T002 indexes (`payments_organization_id_payment_date_idx`,
+  `invoices_organization_id_issued_at_idx`, `credit_notes_organization_id_created_at_idx` on a day,
+  `patients_branch_id_registration_date_idx`, `appointments_rescheduled_from_idx`); a whole-organisation year seq-scans
+  payments, invoices and credit notes (the right plan when the window holds nearly every row). The numbers go into
+  `docs/status-report.md` with the 025 section (T043).
+- **I37 (T041, found by T040's volume run)** — a new visit is dated by the **organisation's local day** (`encounter.service.ts`
+  `visitDay`, the §5 time zone), no longer the UTC day: between 00:00 and 03:00 in Riyadh a visit was dated the day before,
+  so the reports (and `last_visit_date`, segments) counted it on the wrong day, and it disagreed with its own walk-in
+  appointment (`nowInZone`) and with the visit-category rule (already local). `tests/encounters/create.test.ts` now expects
+  the local day and the walk-in appointment's date; the encounter suite was re-run at 00:5x Riyadh time (the window where
+  the two differ) and passes.
+- **I38 (T042, browser walk)** — two layout fixes from the walk (Brave, EN + AR, built server + `vite preview`, the demo
+  month from `npm run seed:report-demo`): (1) the report tables' *Actions* / reminders header cells hold only an
+  `sr-only` label, which is absolutely positioned; with no positioned ancestor before `<main>` it escaped the table's
+  horizontal scroller and gave the whole page a 43 px horizontal scroll in Arabic — those `TableHeaderCell`s are now
+  `relative` (the kit `Toggle` uses the same fix; `PatientDocumentsSection` (012) has the same pattern and is left as
+  is, noted in the status report); (2) LTR cells (dates, phones, patient numbers) in the Outstanding and Appointments
+  tables are `whitespace-nowrap`, so `2026-07-26` no longer breaks at a hyphen in the Arabic table. Walk results: the
+  Owner's home page shows *Today at a glance* equal to `GET /reports/dashboard` (8 appointments, 1 waiting, 1 in chair,
+  revenue SAR 796.00 of which 750.00 insurers, outstanding 29 750.25, insurers owe 25 938.50); *Today's revenue* →
+  Revenue · Today (1 click), *This month* → chart + day table, *Patients* tab (seen 38 = new 6 + returning 32), Arabic
+  *Outstanding* with Arabic-Indic digits and age buckets; the accountant's home is the finance dashboard; the doctor
+  (Sara) sees Revenue / Patients / Appointments only and `?tab=outstanding` opens Revenue. API: accountant 403 on
+  appointments, receptionist 403 on revenue and dashboard, doctor 403 on outstanding and on another doctor's
+  `provider_id`, a 400-day range refused on `to`. Not walked: printing and downloading in the browser (they would save
+  files on the owner's machine; covered by `Reports.print.test.tsx`, `CsvButton.test.tsx` and
+  `tests/reports/csv-export.test.ts`) and the live two-browser update (covered by the invalidation tests).

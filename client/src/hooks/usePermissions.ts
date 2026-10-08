@@ -4,6 +4,9 @@ import { useAuth } from '../context/AuthContext';
 
 export const SYSTEM_ROLE_SLUGS = ['owner', 'admin', 'doctor', 'assistant', 'receptionist', 'accountant'] as const;
 
+/** §20 qualifiers: full scope, (a) own records, (b) summary only, (c) financial only. */
+export type PermissionScope = 'all' | 'own' | 'summary' | 'financial';
+
 /** "Owner or Admin" — the approver rule shared by appointments (override), treatment plans (change
  * control) and documents (archive anyone's upload); mirrors the server's `permissionService.isApprover`. */
 export const APPROVER_ROLES: readonly string[] = ['owner', 'admin'];
@@ -53,5 +56,19 @@ export const usePermissions = () => {
     [canFully],
   );
 
-  return { can, canAny, canFully, canFullyAny, roles, roleLabel, isApprover, isProvider };
+  /**
+   * 025 (research R5): the scope a grant is held with — `all`, `own` (a), `summary` (b) or `financial` (c) — or `null`
+   * without it. A login payload without scopes (older sessions) reads as `all`, as the API decides anyway.
+   */
+  const scopeOf = useCallback(
+    (resource: string, action: string): PermissionScope | null => {
+      const key = `${resource}:${action}`;
+      if (!permissions.has(key)) return null;
+      const scope = scopes?.[key];
+      return scope === 'own' || scope === 'summary' || scope === 'financial' ? scope : 'all';
+    },
+    [permissions, scopes],
+  );
+
+  return { can, canAny, canFully, canFullyAny, scopeOf, roles, roleLabel, isApprover, isProvider };
 };
