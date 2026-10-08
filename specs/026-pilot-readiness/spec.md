@@ -63,6 +63,9 @@ performance seed.
 
 - Q: The pilot clinic probably has existing patients (paper, Excel or another system). Should 026 include importing
   them? → A: Yes — an Excel/CSV patient import with a preview, duplicate and phone checks, then apply (User Story 5).
+- Q: Old patient lists often lack a date of birth or gender, which registration requires — how should the import treat
+  such rows? → A: Import them as *incomplete*: the row is imported when the names and phone are valid; a missing date
+  of birth or gender marks the patient *Incomplete* and the front desk is asked to complete it at the next visit.
 
 ## Decisions taken for the owner
 
@@ -165,11 +168,13 @@ the plan review or the quickstart walk.
   with an owner feature. Automated guards fail the build on unsafe raw SQL, unsafe HTML insertion in the client and an
   open cross-origin policy.
 - **D21 — Patient import.** Owners and Admins (new *Patients Import* permission) upload a CSV or Excel file of up to
-  10,000 rows and 5 MB, using a downloadable bilingual template. The same rules as registration apply (§7: English
-  first and last name, gender, date of birth and phone are required; phone numbers canonicalised with the branch
-  country; national id, nationality, preferred language, Arabic names, middle names, secondary/WhatsApp numbers,
-  e-mail, address, city, blood type, emergency contact, allergies, chronic conditions, medications, notes and the
-  previous file number are optional). A preview sorts every row into *Ready*, *Possible duplicate* (matching an
+  10,000 rows and 5 MB, using a downloadable bilingual template. The registration rules apply (§7: English first and
+  last name and phone are required; phone numbers canonicalised with the branch country), except that a missing date
+  of birth or gender does not refuse the row: the patient is imported as *Incomplete* (clarification 2026-10-09) and
+  completed at the next visit; a date of birth or gender that is present but invalid still refuses the row. National
+  id, nationality, preferred language, Arabic names, middle names, secondary/WhatsApp numbers, e-mail, address, city,
+  blood type, emergency contact, allergies, chronic conditions, medications, notes and the previous file number are
+  optional. A preview sorts every row into *Ready*, *Possible duplicate* (matching an
   existing patient or another row by phone, national id or name and date of birth — skipped unless ticked) and
   *Refused* (with the reason per row, downloadable). Applying creates the patients in the chosen branch with new
   patient numbers and keeps the clinic's old file number (searchable). Imported patients never receive marketing
@@ -341,8 +346,8 @@ new patient number and their old file number, so the front desk can find them by
 **Why this priority**: owner decision (clarification 2026-10-09); without it the pilot's first weeks are spent
 retyping the clinic's patient list.
 
-**Independent Test**: as an Admin, upload a file of 1,000 rows containing valid rows, a row missing a date of birth,
-a row with an invalid phone, two rows with the same phone and a row matching an existing patient's national id; check
+**Independent Test**: as an Admin, upload a file of 1,000 rows containing valid rows, a row missing a date of birth
+(imported as incomplete), a row with an impossible date of birth (refused), a row with an invalid phone, two rows with the same phone and a row matching an existing patient's national id; check
 the preview groups and reasons; apply; check the patients exist with new numbers, are found by old file number,
 phone and name, and have no marketing consent; undo the import after opening one patient's appointment and check only
 the untouched patients are removed; check the audit log and the patient report.
@@ -359,14 +364,17 @@ the untouched patients are removed; check the audit log and the patient report.
    created, skipped and refused counts.
 4. **Given** an imported patient, **When** anyone searches by the old file number, phone, national id or name, **Then**
    the patient is found, and the profile shows the previous file number.
-5. **Given** an imported patient, **When** their marketing consent is checked, **Then** they have none until staff
+5. **Given** a row without a date of birth or gender, **When** it is imported, **Then** the patient is marked
+   *Incomplete*, the receptionist sees the mark when booking or checking them in, and *Complete details* opens the
+   missing fields in one click; a present but invalid value refuses the row instead.
+6. **Given** an imported patient, **When** their marketing consent is checked, **Then** they have none until staff
    record it (service messages follow the existing rules).
-6. **Given** an applied import less than 30 days old, **When** the Admin undoes it, **Then** the patients nobody has
+7. **Given** an applied import less than 30 days old, **When** the Admin undoes it, **Then** the patients nobody has
    touched since (no appointment, visit, invoice, payment, document, message or edit) are removed, the others are
    kept and listed, and the undo is audited.
-7. **Given** an import, **When** it is applied or discarded, **Then** the uploaded file is deleted from storage; a
+8. **Given** an import, **When** it is applied or discarded, **Then** the uploaded file is deleted from storage; a
    preview never applied is discarded automatically after 24 hours.
-8. **Given** imported patients, **When** the owner opens the patient report, **Then** they are counted as *Imported*,
+9. **Given** imported patients, **When** the owner opens the patient report, **Then** they are counted as *Imported*,
    not as new registrations, and their first visit after the import counts as *returning*.
 
 ---
@@ -535,6 +543,9 @@ staging server and reaches a working clinic with a restore drill done, using onl
   are normalised; the template states the expected date format; an ambiguous date is refused with the reason.
 - **Import rows with only an Arabic name**: refused (the English first and last name are required, §7); the reason
   says so.
+- **An incomplete patient** (no date of birth or gender) appears in age groups, age-based segment filters and the
+  age shown on the profile as *Unknown* — never as age 0; the visit, billing and messaging flows work as for any
+  patient.
 - **Import file with formulas or values starting with `=`, `+`, `-`, `@`**: stored as plain text, never evaluated; the
   refused-rows file is written with the formula guard (024).
 - **Two Admins import at once** into the same organisation: patient numbers stay unique and gap-free per organisation;
@@ -690,7 +701,8 @@ staging server and reaches a working clinic with a restore drill done, using onl
 - **FR-045**: Holders MUST be able to upload a CSV (UTF-8, with or without byte-order mark) or Excel file of up to
   10,000 rows and 5 MB into a chosen branch; other encodings MUST be refused with a bilingual message.
 - **FR-046**: The preview MUST validate every row with the registration rules of §7 (required: English first and last
-  name, gender, date of birth, phone; phone canonicalised with the branch country; the optional fields of D21), and
+  name, phone; phone canonicalised with the branch country; the optional fields of D21; a date of birth or gender that
+  is present must be valid, one that is missing marks the row *Ready — incomplete*), and
   sort every row into exactly one of *Ready*, *Possible duplicate* (matching an existing patient or another row of the
   file by canonical phone, national id, or name with date of birth — showing the match) or *Refused* (with a reason per
   row), with counts; refused rows MUST be downloadable with a reason column.
@@ -700,6 +712,10 @@ staging server and reaches a working clinic with a restore drill done, using onl
   counts.
 - **FR-048**: The previous file number MUST be stored on the patient, shown on the profile and found by patient search
   (§7 rule 14).
+- **FR-048a**: A patient without a date of birth or gender MUST be shown as *Incomplete* (profile header, patient list,
+  booking and check-in) with a one-click *Complete details* action; the edit form MUST ask for the missing fields
+  without blocking the save of other changes; once both are filled the mark disappears. Age-based figures and segment
+  filters MUST leave such patients out rather than guess an age.
 - **FR-049**: An applied import MUST be undoable by a holder within 30 days: patients with no appointment, visit,
   invoice, payment, document, message or edit since the import are removed; the others are kept and listed with the
   reason; the undo is audited.
@@ -745,7 +761,8 @@ staging server and reaches a working clinic with a restore drill done, using onl
   group (ready, possible duplicate, refused, created, skipped), status (*previewed*, *applied*, *discarded*, *undone*),
   who uploaded, applied and undid it, and when; the uploaded file is kept only until applied or discarded.
 - **Patient** (extended): *previous file number* (the clinic's old number, searchable) and a link to the import that
-  created it (drives the undo and the report counts).
+  created it (drives the undo and the report counts). *Incomplete* is not stored: it is shown whenever the date of
+  birth or gender is missing.
 - **Session** (changed transport, no new data): the 005 refresh token, now carried in a protected cookie, with a short
   grace record of its rotation.
 - **Request reference**: the identifier carried by every response, log line and error report.
