@@ -106,7 +106,8 @@ type `system`, link `/marketing/campaigns/<id>`, `event_key` `campaign:<id>`.
 | Route | Change |
 |---|---|
 | `POST /messages/send` | a template of type `marketing` → 422 `message.marketing_campaign_only` (checked right after the template is loaded) |
-| `GET /messages`, `GET /patients/:id/messages` | `MessageRow` gains `campaign: { id, name } \| null`; `type=marketing` filters campaign messages |
+| `GET /messages`, `GET /patients/:id/messages` | `MessageRow` gains `campaign: { id, name } \| null`; `type=marketing` filters campaign messages. Campaign messages have `trigger = null`, so they are `automatic: false` and the 023 `automatic=false` filter lists them with manual messages — `type=marketing` isolates them |
+| `POST /messages/:id/resend` | a campaign message → 409 `message.campaign_not_resendable` (after `message.not_resendable`; MVP §14 rule 17, §21 Segmentation #14) |
 | `POST/PUT /message-templates` | `type` accepts `marketing` (common placeholders only) |
 | `GET /communication-settings` | + `marketing_window_start`, `marketing_window_end` |
 | `PUT /communication-settings` | + `marketing_window_start?`, `marketing_window_end?` (HH:mm; start < end on the merged pair → 422 `communication.marketing_window_order`) |

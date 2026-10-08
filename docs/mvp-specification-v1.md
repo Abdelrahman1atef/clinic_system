@@ -2895,7 +2895,9 @@ rule 3). Rules 1–6 above stand; a *campaign* is one bulk send of a saved segme
 17. **Sending**: the §13 worker sends campaign messages like any other (rule 18 retries); before each attempt it also
     skips a campaign message whose patient no longer has `marketing_opt_in` (`message.skip.marketing_opted_out`) or whose
     campaign was cancelled (`message.skip.campaign_cancelled`). A failed campaign message notifies nobody (rule 23 (b)
-    is for one-patient sends).
+    is for one-patient sends). A campaign message is never resent (§13 rule 18's *Resend* refuses it — 409
+    `message.campaign_not_resendable`): a resend would bypass the consent, daily-limit, window and cancel rules; the
+    owner sends a new campaign instead.
 18. **States and cancel**: `scheduled → sending → completed`; `scheduled → cancelled`; `sending → cancelled` (§18).
     Cancelling (Segmentation Write + Messages Send, or the system per rule 15) excludes nothing already sent: pending
     recipients stay `pending` and are never released, queued messages are skipped at sending (rule 17). A completed or
@@ -2930,7 +2932,8 @@ GET    /api/v1/campaigns/:id                            # counts by state and re
 GET    /api/v1/campaigns/:id/recipients                 # ?status&skip&take (Segmentation Read)
 POST   /api/v1/campaigns/:id/cancel                     # rule 18 (Segmentation Write + Messages Send)
 # changed: GET/PUT /communication-settings (+ marketing window, rule 21); GET/PUT /patients/:id/consent (+ marketing
-# method, rule 19); POST /webhooks/whatsapp (+ stop replies, rule 20); POST /messages/send (refuses marketing, rule 13)
+# method, rule 19); POST /webhooks/whatsapp (+ stop replies, rule 20); POST /messages/send (refuses marketing, rule 13);
+# POST /messages/:id/resend (refuses campaign messages, rule 17)
 ```
 
 ---
@@ -3711,6 +3714,7 @@ migrations/
 | 11 | Export cell beginning with `=`, `+`, `-`, `@` | Written with a leading `'` so the spreadsheet does not run it |
 | 12 | WhatsApp reply "STOP" / "إيقاف" from a number shared by two patients | Both lose marketing consent (`patient_reply`); a reply like "cancel" changes nothing |
 | 13 | One-patient send with a marketing template | Refused (`message.marketing_campaign_only`) |
+| 14 | *Resend* of a failed or skipped campaign message | Refused (`message.campaign_not_resendable`) — a new campaign is sent instead |
 
 ---
 

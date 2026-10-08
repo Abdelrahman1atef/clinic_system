@@ -52,7 +52,7 @@ one inactive patient P9 that would match everything. Give P2, P4, P5 marketing c
 11. **Cancel** — schedule a campaign for tomorrow, *Cancel campaign* → confirm → *Cancelled*; nothing is sent.
 12. **Completion notification** — after step 7 the Owner's bell has one *Campaign finished* notification with the
     totals; a failed campaign message (give a recipient an invalid number before the start) does not notify anyone by
-    itself.
+    itself, and its row in the patient's *Messages* tab and on the *Messages* page offers no *Resend* (FR-033).
 13. **Stop reply (agent)** — post a signed WhatsApp webhook payload with an incoming text "STOP" from P4's number
     (quickstart of 023 for signing with `WHATSAPP_APP_SECRET`) → P4's *Messages* tab shows *Stopped by WhatsApp reply
     on …*; a text "cancel my appointment" changes nothing (SC-007).
@@ -68,5 +68,5 @@ one inactive patient P9 that would match everything. Give P2, P4, P5 marketing c
 `cd server; npm test -- --runInBand` (segment suites: filter fixture parity, evaluation per field/operator, saved
 segments, options, export + formula guard + audit; campaign suites: state machine, dry run and create refusals, runner
 start / release / window / rate / daily limit / dedup under two concurrent ticks / complete / system cancel, worker
-skips, cancel, notifications, stop replies, consent method; §20 replay and auth CONTRACT; §21 Segmentation #1–#13) ·
+skips, cancel, notifications, stop replies, consent method; §20 replay and auth CONTRACT; §21 Segmentation #1–#14) ·
 `npm run lint` · `npm run build`; `cd client; npm test; npm run lint; npm run build`. One server Jest run at a time.

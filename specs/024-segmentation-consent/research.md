@@ -182,7 +182,10 @@ next week must see next week's consent).
 `runCampaignTick(now)`; `startCampaignJobs()` / `closeCampaigns()` in `server.ts` beside communication (never started
 under Jest; tests call `runCampaignTick(fixedNow)` and `processMessage` directly). Per organisation with a scheduled or
 sending campaign, under `shared/lock.ts` `tryLock('campaign:org:<id>', 55 000)` (skip the organisation this tick if
-another runner holds it):
+another runner holds it). Signature `runCampaignTick(now = new Date(), options: { rate?: number } = {})` — `rate`
+defaults to `env.CAMPAIGN_RATE_PER_MINUTE` (tests pass a small rate); the caps (`MAX_RECIPIENTS`, `MAX_START_DAYS`,
+`EXPORT_MAX_ROWS`) live in exported objects (`CAMPAIGN_LIMITS` in `campaign.constants.ts`, `SEGMENT_LIMITS` in
+`segment.constants.ts`) read at call time, so tests lower them with `jest.replaceProperty`.
 1. **Start** (rule 15): campaigns `scheduled` with `scheduled_at ≤ now`, only while the local time is inside the
    marketing window; conditional update `scheduled → sending` (the winner proceeds); evaluate the copied filters; caps →
    `cancelled` with the reason + notify; else `createMany` recipients (pending / excluded with reason, `skipDuplicates`),
@@ -207,8 +210,11 @@ job bookkeeping; 023 R4 chose a tick for the same reasons); folding the runner i
 automatic messages), appends the opt-out line (R11) unless `whatsapp_template_name`, inserts `queued` with
 `campaign_id`, `template_id` (the copied id, may be inactive now — a snapshot), `template_type: 'marketing'`,
 `trigger: null`, `sent_by`, `dedup_key: mkt:<patient>:<local date>`, `template_params`. On `P2002`: the existing
-message with that key is this campaign's for this patient → `{ status: 'queued', message_id }` (idempotent); else
-`{ status: 'excluded', exclusion: 'already_contacted_today' }`. Not rate-limited (rule 16), not audited (R18). Returns
+message with that key (new `messageRepository.findByDedupKey(key)` → `{ id, campaign_id, patient_id }`) is this
+campaign's for this patient → `{ status: 'queued', message_id }` (idempotent); else
+`{ status: 'excluded', exclusion: 'already_contacted_today' }`. `resend` refuses a message with `campaign_id` (409
+`message.campaign_not_resendable`, checked right after `message.not_resendable`) — a resend would copy the marketing
+text past the consent, daily-limit, window and cancel rules (MVP §14 rule 17, §21 Segmentation #14). Not rate-limited (rule 16), not audited (R18). Returns
 without enqueueing (`enqueue: false`) so the runner enqueues the batch.
 Also in the message module: `presentMessage` gains `campaign: { id, name } | null` (repository selects add
 `campaign: { select: { id, name } }`); `send` refuses a `marketing` template (422 `message.marketing_campaign_only`)

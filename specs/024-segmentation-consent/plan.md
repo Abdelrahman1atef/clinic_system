@@ -39,14 +39,15 @@ WhatsApp *STOP* replies honoured. Decisions R1–R20 in [research.md](./research
   window; `message-template.seed.ts` `SETS` + marketing; `shared/message-placeholders.ts` `ALLOWED_BY_TYPE.marketing`;
   `shared/channels` `OutgoingMessage.marketing` + `http-sms.ts` sender; `notification.service.ts`
   `notifyCampaign`; `audit.registry.ts` `segments` + `campaigns`; `modules/clinical-exchange/csv.ts` → `shared/csv.ts`.
-- **API surface**: 14 new routes ([contracts/endpoints.md](./contracts/endpoints.md)) + 8 changed 023 routes; no
-  grant changes.
+- **API surface**: 14 new routes ([contracts/endpoints.md](./contracts/endpoints.md)) + 11 changed 023 routes
+  (send and resend refusals, the two message lists, template create / update, settings get / put, consent get / put,
+  the WhatsApp webhook); no grant changes.
 - **Performance Goals**: preview ≤ 2 s at 20 000 patients (SC-001); export of 10 000 rows ≤ 10 s (SC-005); release
   60/min/organisation default without delaying 023 reminders (SC-006).
 - **Constraints**: one marketing message per patient per day and one per campaign, enforced by unique keys (SC-003);
   0 campaign messages without marketing + channel consent at sending (SC-002); the machine is short of memory — one
   server Jest run at a time, no dev servers during planning.
-- **Scale/Scope**: ≤ 20 000 active patients per organisation, ≤ 10 000 recipients per campaign, ≤ 50 000 export rows.
+- **Scale/Scope**: ≤ 20 000 active patients per organisation, ≤ 10 000 eligible recipients per campaign, ≤ 50 000 export rows.
 
 ## Constitution Check
 
@@ -54,7 +55,7 @@ WhatsApp *STOP* replies honoured. Decisions R1–R20 in [research.md](./research
 
 | # | Gate | Result | Evidence |
 |---|---|---|---|
-| I | Spec §§ cited; matches MVP | ✅ | §14 rules 1–6 + v1.19 *Segmentation Amendment* (fields, filter table, rules 7–21, endpoints); §13 v1.19 note; §17 rule 6; §18 Campaign / Recipient states; §19 indexes; §20 notes; §21 Segmentation #1–#13; §23 note; App. B. Endpoint paths are the MVP's (`/segments/preview`, `/segments`, `/segments/:id`, `/segments/:id/export`, `/segments/:id/send-message`) plus the amended ones. |
+| I | Spec §§ cited; matches MVP | ✅ | §14 rules 1–6 + v1.19 *Segmentation Amendment* (fields, filter table, rules 7–21, endpoints); §13 v1.19 note; §17 rule 6; §18 Campaign / Recipient states; §19 indexes; §20 notes; §21 Segmentation #1–#14; §23 note; App. B. Endpoint paths are the MVP's (`/segments/preview`, `/segments`, `/segments/:id`, `/segments/:id/export`, `/segments/:id/send-message`) plus the amended ones. |
 | II | `phases.md` items | ✅ | Phase 5 *Marketing consent management* (⚠ partial since 023 → done) and *Patient segmentation engine*; phases.md note updated (024 in progress). |
 | III | i18n | ✅ | `segments.*`, `campaigns.*`, `consent.method.*` etc. (client) and `segment.*`, `campaign.*`, `notification.campaign_*` (server) in en + ar; export headers and value labels in the request language; opt-out lines per message language; Arabic plural forms. |
 | IV | Kit only | ✅ | Pages and dialogs from `components/ui` (Select, SegmentedControl, Combobox + Chip, Input, Textarea, Toggle, Checkbox, Table, StatCard/StatsGrid, Modal, Badge, Alert, EmptyState, Pagination); no new primitive; `utils/download.ts` is a helper, not a component. |
@@ -134,6 +135,9 @@ client/
   a new enum value inside the transaction that added it) — the seeds run at boot, not in SQL.
 - `reportFailure` today notifies the sender of every message with `trigger = null` and `sent_by` set — campaign messages
   match that shape; the early return for `campaign_id` (R12) is mandatory or a failed campaign floods the creator.
+- 023's *Resend* copies a message's text and type and checks only the channel opt-in — it must refuse campaign messages
+  (409 `message.campaign_not_resendable`, FR-033) or a failed / withdrawn campaign message could be resent past the
+  marketing rules; the history hides *Resend* on them.
 - `queueCampaignMessage` must treat a `P2002` on `dedup_key` as idempotent when the existing message is this campaign's
   for this patient (two runners), and as *already contacted today* otherwise (R10).
 - WhatsApp free-text marketing is refused by Meta outside a 24-hour conversation; real clinics need an approved
@@ -150,3 +154,4 @@ client/
 | A second once-a-minute scheduler (`campaign:tick`) | Campaigns must survive restarts, consent changes and cancels without job bookkeeping, and stay out of 023's tick | One delayed job per recipient — cancel / window / consent changes would need to find and remove jobs (023 R4) |
 | Raw parameterised SQL for the filter engine | Computed fields (age, visits, balance, upcoming appointment, open plan) in one query at 20 000 patients within 2 s | Prisma `where` + in-memory filtering loads every patient and their invoices per preview |
 | Redis lock per organisation in the runner | Saves duplicate work when two runners overlap | Correctness does not depend on it — the unique keys do; a Postgres advisory lock would need a transaction held across message rendering |
+| `GET /segments/:id` stores `patient_count` / `counted_at` without an audit entry | The list's "last count" is a computed cache (§14 *Computed*), refreshed by reading, not a user change | Auditing every open would record reads as updates; not storing it leaves the list without counts |

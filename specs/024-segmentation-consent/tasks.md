@@ -135,8 +135,9 @@ ordered at merge, research R20).
   `GET /api/v1/segments/options` (distinct cities with the most frequent spelling, countries, nationalities, unnested
   tags — top 200 each, active patients only; enums; branches of the organisation); Owner and Admin allowed,
   Receptionist / Doctor / Assistant / Accountant 403; preview not audited.
-- [ ] T015 [US1] Module `server/src/modules/segment/` part 1: `segment.constants.ts` (`SAMPLE_SIZE = 20`,
-  `OPTIONS_LIMIT = 200`, `OPEN_INVOICE_STATUSES` from `invoice.service` `OPEN_STATUSES`), `segment.repository.ts` (the
+- [ ] T015 [US1] Module `server/src/modules/segment/` part 1: `segment.constants.ts` (exported object `SEGMENT_LIMITS =
+  { SAMPLE_SIZE: 20, OPTIONS_LIMIT: 200, EXPORT_MAX_ROWS: 50_000 }`, read at call time so tests can lower it),
+  `segment.repository.ts` (open invoice statuses = `invoice.repository.ts` `OPEN_STATUSES`, never re-listed; the
   `Prisma.sql` compiler of research R3 with every value bound — `whereOf(filter, ctx)`, `countMatching`, `findMatching`,
   `findMarketingCandidates`, `findOptions`), `segment.service.ts` (`contextOf(organization_id, now)` from
   `Organization.timezone` with `zonedDateTime`; `evaluate`, `preview`, `options`, `eligibility(candidate, channel)`
@@ -178,8 +179,10 @@ ordered at merge, research R20).
   create / update (diff) / delete (before-snapshot) by the middleware, SR reads (Owner, Admin), SW writes, others 403.
 - [ ] T019 [US2] `server/src/modules/segment/` part 2: repository `create`, `update`, `softDelete`, `list`, `findById`
   (not deleted, organisation), `storeCount`; `P2002` on the name index → 409 `segment.name_taken`; service and validator
-  (`name` 1–120 trimmed, `description` ≤ 500, body mass-assignment guard); routes `POST /`, `GET /`, `GET /:id`, `PUT
-  /:id` (SW), `DELETE /:id` (SW) — `/preview` and `/options` stay before `/:id`; CONTRACT + ROUTES.
+  (`name` 1–120 trimmed, `description` ≤ 500, body mass-assignment guard, `id` UUID param → 422 on every `/:id` route);
+  routes `POST /`, `GET /`, `GET /:id`, `PUT /:id` (SW), `DELETE /:id` (SW) — `/preview` and `/options` stay before
+  `/:id`; CONTRACT + ROUTES (the matrix context `MatrixCtx` gains `segmentId` — a segment of the fixture organisation —
+  so the `/:id` routes reach their handlers; the DELETE row uses its own throw-away segment).
 - [ ] T020 [P] [US2] Client `client/src/api/segments.ts` CRUD; `client/src/components/segments/SegmentPatients.tsx`
   (paged table); `client/src/pages/Segments.tsx` complete (search, conditions in words, last count + *counted <time
   ago>* via `utils/date.ts` `timeAgo`, created by, row actions *Delete* with a confirm Modal (SW)); `SegmentBuilder.tsx`
@@ -198,8 +201,8 @@ ordered at merge, research R20).
   attachment `segment-<slug>-<YYYY-MM-DD>.csv`, UTF-8 BOM, CRLF, the 27 columns in contracts/endpoints.md order with
   headers in the request language (EN and AR), value labels (gender, language, referral source, yes/no) in that
   language, dates `YYYY-MM-DD`, amounts `0.00`, tags `; `-joined, rows by patient number, `marketing_only` (only
-  `marketing_opt_in = true`), a first name `=1+1` written `'=1+1` (§21 #11), more than `EXPORT_MAX_ROWS` (50 000 —
-  lowered with `jest.replaceProperty` on the constants object in the test) → 422 `segment.export_too_large`; audit entry
+  `marketing_opt_in = true`), a first name `=1+1` written `'=1+1` (§21 #11), more than `SEGMENT_LIMITS.EXPORT_MAX_ROWS`
+  (50 000 — lowered with `jest.replaceProperty` in the test) → 422 `segment.export_too_large`; audit entry
   action `export`, entity `segment`, `rows` and `marketing_only`; rows = the preview's count (SC-008); SR only.
 - [ ] T022 [US3] `server/src/modules/segment/segment.export.ts` (column list, value formatting, `toCsv` with
   `guardFormulas` and translated headers via `req.t`), repository `findExportRows(filter, ctx, marketing_only, limit)`,
@@ -224,7 +227,8 @@ Test*.
   404 template; 422 `campaign.template_invalid` for an inactive / non-marketing / other-channel / other-language
   template; 422 `campaign.placeholder_not_allowed` naming `{{invoice_amount}}`; 422 `campaign.subject_required` (e-mail
   own text); 422 `campaign.start_invalid` (past, > 30 days); 422 `campaign.body_too_long` with the opt-out line counted;
-  422 `campaign.no_eligible_recipients`; 422 `campaign.audience_too_large` with `MAX_RECIPIENTS` lowered in the test);
+  422 `campaign.no_eligible_recipients`; 422 `campaign.audience_too_large` with `CAMPAIGN_LIMITS.MAX_RECIPIENTS` lowered
+  in the test);
   plan audience = the preview's marketing count for the channel (SC-008) with excluded reasons (§21 #3); samples per
   language end with the opt-out line of that language and channel (WhatsApp *STOP* line; SMS / e-mail line with the
   branch phone; `_no_phone` variant), an approved WhatsApp template without it; create stores `scheduled`,
@@ -232,7 +236,7 @@ Test*.
   audit `campaign` create without any text; Receptionist (Messages Send, no Segmentation Write) 403, Admin allowed.
 - [ ] T025 [P] [US4] `server/tests/segmentation/campaign-runner.test.ts` with a fixed clock calling `runCampaignTick(now)`
   and `processMessage` (memory driver): a due campaign starts only inside the marketing window (§21 #7), recipients
-  `pending` / `excluded` with reasons and stored counts; more than `MAX_RECIPIENTS` eligible at start → `cancelled`
+  `pending` / `excluded` with reasons and stored counts; more than `CAMPAIGN_LIMITS.MAX_RECIPIENTS` eligible at start → `cancelled`
   (`audience_too_large`) + one notification to the creator (§21 #10); none eligible → `cancelled`
   (`no_eligible_recipients`); channel no longer set up → `cancelled` (`channel_unavailable`); release ≤
   `CAMPAIGN_RATE_PER_MINUTE` (overridden to 2 in the test) per organisation per tick, oldest campaign first, nothing
@@ -248,19 +252,23 @@ Test*.
   campaign was cancelled (`message.skip.campaign_cancelled`, §21 #9); a failed campaign message notifies nobody;
   `OutgoingMessage.marketing` set and the HTTP SMS driver sends `SMS_MARKETING_SENDER` when set, `SMS_SENDER` otherwise
   (`fetch` mocked); `POST /messages/send` with a `marketing` template → 422 `message.marketing_campaign_only` (§21 #13);
-  `GET /patients/:id/messages` and `GET /messages?type=marketing` rows carry `campaign { id, name }`.
+  `GET /patients/:id/messages` and `GET /messages?type=marketing` rows carry `campaign { id, name }`; `POST
+  /messages/:id/resend` of a failed or skipped campaign message → 409 `message.campaign_not_resendable` and no new
+  message (FR-033, §21 #14).
 - [ ] T027 [US4] Message module (research R10/R12): `server/src/modules/message/message.service.ts`
   `queueCampaignMessage(input, now)` (re-checks active → `patient_inactive`, marketing → `no_marketing_consent`, channel
   → `channel_opted_out`, recipient → `no_recipient`; language part; `Source` type `marketing`; `renderData` with missing
   values as empty text; opt-out line via `i18next.getFixedT(language)` and `shared/marketing.ts` `optOutLineKey`, unless
   `whatsapp_template_name`; insert queued with the data-model fields; `P2002` on `dedup_key` → idempotent when the
-  existing message is this campaign's for this patient, else `already_contacted_today`; no enqueue, no rate limit, no
-  audit); `send` refuses a `marketing` template (422 `message.marketing_campaign_only`) right after loading it;
+  existing message — new `message.repository.ts` `findByDedupKey(key)` → `{ id, campaign_id, patient_id }` — is this
+  campaign's for this patient, else `already_contacted_today`; no enqueue, no rate limit, no audit); `send` refuses a
+  `marketing` template (422 `message.marketing_campaign_only`) right after loading it; `resend` refuses a message with
+  `campaign_id` (409 `message.campaign_not_resendable`, right after `message.not_resendable`; server locale key en + ar);
   `message.queue.ts` `processMessage` campaign checks after the active check and `reportFailure` early return for
   `campaign_id`; `server/src/shared/channels/types.ts` `OutgoingMessage.marketing?: boolean` and `http-sms.ts` sender
   choice.
-- [ ] T028 [US4] Module `server/src/modules/campaign/` part 1: constants (`MAX_RECIPIENTS = 10_000`,
-  `MAX_START_DAYS = 30`, `CUSTOM_MESSAGE_MAX = 1_000`, exclusion order), repository (campaign create / find, recipients
+- [ ] T028 [US4] Module `server/src/modules/campaign/` part 1: constants (`CAMPAIGN_LIMITS` object below,
+  exclusion order), repository (campaign create / find, recipients
   `createMany({ skipDuplicates: true })`, conditional status moves `WHERE status = <from>`), service `planCampaign`
   (research R8: content validation, `templateService.getTemplate`, `invalidPlaceholders(text, 'marketing')`, channel
   availability, start rule, audience through `segmentService` evaluation + `eligibility`, samples rendered through
@@ -268,8 +276,11 @@ Test*.
   `createCampaign` (copies, audit `campaign` create), validator (`CampaignInput` shapes), controller,
   `segmentCampaignRoutes` (`POST /` and `POST /preview` under `/api/v1/segments/:id/send-message`, mounted before the
   segment router in `server/src/app.ts`, behind `requirePermissions(['segmentation','write'], ['messages','send'])`);
-  CONTRACT + ROUTES (all-of).
-- [ ] T029 [US4] `server/src/modules/campaign/campaign.runner.ts` `runCampaignTick(now)` (research R9: per organisation
+  CONTRACT + ROUTES (all-of; an allowed role may get 422 `campaign.no_eligible_recipients` from the matrix fixture — the
+  replay only asserts "not 401/403"). Limits in one exported `CAMPAIGN_LIMITS` object (`MAX_RECIPIENTS: 10_000`,
+  `MAX_START_DAYS: 30`, `CUSTOM_MESSAGE_MAX: 1_000`) read at call time so tests lower them with `jest.replaceProperty`.
+- [ ] T029 [US4] `server/src/modules/campaign/campaign.runner.ts` `runCampaignTick(now = new Date(), { rate =
+  env.CAMPAIGN_RATE_PER_MINUTE } = {})` (research R9 — tests pass a small `rate`: per organisation
   under `tryLock('campaign:org:<id>', 55_000)`; start inside `marketing_window_start` … `marketing_window_end` of the
   organisation's time zone; caps and channel check → system cancel; release up to `env.CAMPAIGN_RATE_PER_MINUTE` through
   `messageService.queueCampaignMessage`, recipient conditional updates, `excluded_counts` kept current, one
@@ -298,8 +309,9 @@ Test*.
   navigates). Clicks: Send campaign → Send to N = 2 (+ typing, SC-004).
 - [ ] T032 [P] [US4] Client 023 pieces: `client/src/components/messages/SendMessageDialog.tsx` lists no `marketing`
   template; `MessageTemplateDialog.tsx` type *Marketing* with its hints; `MessageHistory.tsx` + `channels.ts` type label,
-  *Campaign: <name>* Chip (link with Segmentation Read), the two new skip reasons; `client/src/pages/Messages.tsx` type
-  filter *Marketing*; tests in `client/src/test/components/messages/` and `client/src/test/pages/Messages.test.tsx`.
+  *Campaign: <name>* Chip (link with Segmentation Read), the two new skip reasons, no *Resend* on a campaign message
+  (`channels.ts` `isResendable` requires `campaign` null — FR-033); `client/src/pages/Messages.tsx` type filter
+  *Marketing*; tests in `client/src/test/components/messages/` and `client/src/test/pages/Messages.test.tsx`.
 
 **Checkpoint**: a campaign reaches only consenting patients, one a day, inside the window.
 
@@ -320,7 +332,8 @@ Test*.
   `campaign_id`) / recipients page; service `listCampaigns`, `getCampaign`, `listRecipients`, `cancelCampaign`
   (`canMoveCampaign`, conditional update); validator (`status` enums, `skip` / `take`, `id` UUID, empty body on cancel);
   routes `GET /api/v1/campaigns`, `GET /:id`, `GET /:id/recipients` (SR), `POST /:id/cancel` (SW+MS); mount in
-  `server/src/app.ts`; CONTRACT + ROUTES.
+  `server/src/app.ts`; CONTRACT + ROUTES (`MatrixCtx` gains `campaignId` — a scheduled campaign of the fixture; after
+  the first allowed role cancels it the others get 409, which the replay counts as allowed).
 - [ ] T035 [P] [US5] Client `client/src/api/campaigns.ts` list / get / recipients / cancel;
   `client/src/components/campaigns/{CampaignStatusBadge,RecipientsTable}.tsx`; `client/src/pages/Campaigns.tsx` and
   `client/src/pages/Campaign.tsx` per contracts/ui.md (StatsGrid, copied texts, conditions in words, *Cancel campaign*
@@ -379,13 +392,17 @@ Test*.
 
 ## Phase 10: Polish & cross-cutting
 
-- [ ] T042 §21 Segmentation coverage: `server/tests/segmentation/README.md` maps cases #1–#13 to the named tests; add
+- [ ] T042 §21 Segmentation coverage: `server/tests/segmentation/README.md` maps cases #1–#14 to the named tests; add
   `server/tests/segmentation/consistency.test.ts` — for one filter at one moment the preview's count, the export's rows
   and a campaign's `matched_count` are equal (SC-008); `server/tests/segmentation/performance.test.ts` (skipped unless
   `PERF=1`: seeds 20 000 patients, asserts preview ≤ 2 s and an export of 10 000 rows ≤ 10 s — SC-001, SC-005; the
-  result recorded in `docs/status-report.md`).
+  result recorded in `docs/status-report.md`); `server/tests/segmentation/reminders-during-campaign.test.ts` (SC-006:
+  with a 5 000-recipient campaign `sending`, one `runCampaignTick` releases at most `rate` messages, and the 023
+  `runTick` of the same minute still creates the due 24-hour reminder; the send queue's limiter is shared, so at most
+  `rate` campaign jobs a minute stand ahead of it).
 - [ ] T043 Full server suite (`npm test -- --runInBand`), lint, build; full client suite, lint, build — one run at a
-  time; fix everything.
+  time; fix everything; then run the performance test once (`PERF=1 npx jest tests/segmentation/performance.test.ts
+  --runInBand`) and record the timings for SC-001 / SC-005.
 - [ ] T044 Quickstart walk in the browser (Chrome extension in Brave) EN and AR per quickstart.md with the log drivers
   (`vite preview` build per the dev-servers note; stop the servers afterwards); count the clicks of each entry point
   (contracts/ui.md); fix what the walk finds; screenshots of the builder, the campaign dialog and the campaign page in

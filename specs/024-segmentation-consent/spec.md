@@ -34,8 +34,9 @@ and the patient's own opt-out) and *Patient segmentation engine*.
 
 **MVP spec amendment (v1.19, to be applied before planning — constitution I)**: §14 *Segmentation Amendment* —
 SavedSegment fields, filter fields and operators, `Campaign` and `CampaignRecipient`, MarketingConsent method fields,
-rules 7–20, endpoints; §13 `marketing` template type and Message `campaign_id`; §5 Organization marketing window;
-§18 Campaign states; §19 indexes; §20 notes; §21 Segmentation edge cases; App. B campaign settings.
+the Organization marketing window (in §14's field changes), rules 7–21, endpoints; §13 `marketing` template type and
+Message `campaign_id`; §17 rule 6; §18 Campaign states; §19 indexes; §20 notes; §21 Segmentation edge cases #1–#14;
+App. B campaign settings.
 
 **Builds on**: 023 communication center (consent record, templates, `queueAutomatic`-style rendering, send worker
 with retries, rate limits, WhatsApp webhook, notifications, send window), 022 patient balance (§12 rule 24), 021
@@ -82,8 +83,9 @@ promotional SMS, and a kept record of consent). The owner can change any of them
   Segmentation Write saves, edits and deletes them; sending or cancelling a campaign needs Segmentation Write **and**
   Messages Send. No new permission rows.
 - **D6 — Export.** A spreadsheet file (CSV that opens in Excel with Arabic intact) of the segment's patients with fixed
-  columns (number, names in English and Arabic, gender, age, phones, e-mail, city, country, language, tags, referral
-  source, registration and last visit dates, total visits, outstanding balance, the four consent choices), headers in
+  columns (number; first, middle and last names in English and Arabic; gender, age, date of birth; phone, WhatsApp
+  number, e-mail; city, country, nationality, language; tags, referral source; registration and last visit dates,
+  total visits, outstanding balance; the four consent choices — 27 columns), headers in
   the user's language; cells that would run as spreadsheet formulas are neutralised; at most 50 000 rows; an option
   *only patients who agreed to marketing*. Every export is audited (who, when, how many rows); the file is not kept.
 - **D7 — A campaign is one send of one segment on one channel** (WhatsApp, SMS or e-mail). Its text is written per
@@ -112,8 +114,9 @@ promotional SMS, and a kept record of consent). The owner can change any of them
   marketing message that day is excluded from the second campaign, not delayed.
 - **D13 — Send now or later.** A campaign starts at the next minute inside the marketing window, or at a chosen time up
   to 30 days ahead. A scheduled or sending campaign can be cancelled: messages not yet sent are skipped.
-- **D14 — Size.** At most 10 000 recipients in one campaign (refused when created; a campaign that grows past it by its
-  start is cancelled with that reason). A campaign with no eligible patient is refused.
+- **D14 — Size.** At most 10 000 **eligible** patients (the ones a campaign sends to) in one campaign — excluded
+  patients do not count (refused when created; a campaign that grows past it by its start is cancelled with that
+  reason). A campaign with no eligible patient is refused.
 - **D15 — Tracking.** A campaign shows its state (scheduled, sending, completed, cancelled), how many patients matched,
   how many were excluded and why, and how many messages are queued, sent, delivered, read, failed or skipped, with the
   list of recipients. Campaign messages appear in each patient's message history labelled with the campaign. Its
@@ -338,7 +341,9 @@ the patient's marketing consent is off with source *patient reply*; their next c
   preview warns.
 - A WhatsApp text campaign outside WhatsApp's 24-hour conversation window may be refused by WhatsApp → the dialog warns
   that marketing on WhatsApp should use an approved template; refused messages show as failed with WhatsApp's reason.
-- Export of more than 50 000 rows → refused; campaign of more than 10 000 recipients → refused.
+- Export of more than 50 000 rows → refused; campaign of more than 10 000 eligible patients → refused.
+- A campaign message failed or was skipped → it cannot be resent from the history (that would bypass the marketing
+  rules); the owner sends a new campaign.
 - A patient deactivated after the campaign started → skipped at sending time (023).
 - Ramadan promotional hours → the clinic changes the marketing window for the month.
 
@@ -420,6 +425,9 @@ the patient's marketing consent is off with source *patient reply*; their next c
   totals and a link; individual campaign messages that fail MUST NOT notify anyone.
 - **FR-022**: Campaign messages MUST NOT count toward the one-patient send limits (023 rule 19) and MUST appear in the
   patient's message history and the branch message log labelled as marketing with the campaign's name.
+- **FR-033**: A campaign message MUST NOT be resendable (023 *Resend* refuses it and the history offers no *Resend* on
+  it): a resend would bypass the marketing consent, daily-limit, window and cancel rules; a new campaign is sent
+  instead.
 
 **Marketing templates and settings (§13 amended, D9, D12, D17)**
 
@@ -446,7 +454,8 @@ the patient's marketing consent is off with source *patient reply*; their next c
 - **FR-030**: Every new route MUST be guarded per §20: Segmentation Read (preview, list, detail, export, campaign lists
   and detail), Segmentation Write (save, edit, delete), Segmentation Write + Messages Send (campaign dry run, create,
   cancel); consent per 023 (Patients Read / Update).
-- **FR-031**: Segment create/update/delete, exports, campaign create/cancel and consent changes by staff MUST be audited;
+- **FR-031**: Segment create/update/delete, exports, campaign create/cancel and consent changes by staff MUST be
+  audited;
   a consent change from a patient's reply MUST be recorded on the consent record with its source and time; campaign
   messages are recorded in the message history (D18).
 - **FR-032**: Every string MUST exist in English and Arabic, including the condition descriptions, exclusion reasons,
@@ -493,6 +502,6 @@ the patient's marketing consent is off with source *patient reply*; their next c
   another market can adjust them.
 - Patient numbers and e-mails are the ones 023 uses (canonical international phone form, branch country's dialling
   code).
-- A clinic has up to about 20 000 active patients; campaigns of up to 10 000 recipients.
+- A clinic has up to about 20 000 active patients; campaigns of up to 10 000 eligible patients.
 - One WhatsApp sender number per installation (023): a stop reply is matched across the installation's patients.
 - Development and tests use the log and memory channel drivers (023); no real provider is called.

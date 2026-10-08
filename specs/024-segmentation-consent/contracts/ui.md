@@ -39,7 +39,7 @@ logical utilities. Entry points and click counts per `docs/rules.md` §6a.
 | `components/messages/MessageTemplateDialog.tsx` | type `marketing` (*Marketing — used by campaigns*) with the common placeholder chips and, for WhatsApp, the hint *use an approved MARKETING template with the Stop promotions button*. |
 | `components/messages/placeholders.ts` | `TEMPLATE_TYPES` + `marketing`, `ALLOWED_BY_TYPE.marketing = COMMON` (fixture updated in both workspaces). |
 | `components/messages/SendMessageDialog.tsx` | `marketing` templates are not listed. |
-| `components/messages/MessageHistory.tsx` + `channels.ts` | type label *Marketing*, a *Campaign: <name>* `Chip` linking to the campaign (SR), reasons `message.skip.marketing_opted_out` / `campaign_cancelled`. |
+| `components/messages/MessageHistory.tsx` + `channels.ts` | type label *Marketing*, a *Campaign: <name>* `Chip` linking to the campaign (SR), reasons `message.skip.marketing_opted_out` / `campaign_cancelled`; no *Resend* on campaign messages (`isResendable` also requires `campaign` to be null). |
 | `pages/Messages.tsx` | the type filter offers *Marketing*. |
 | `pages/PatientsList.tsx` | header *Segments* `Button` (SR) → `/marketing/segments`. |
 | `layout/navigation.ts` | new section `nav.marketing`: *Segments* (`/marketing/segments`, `segmentation:read`, icon `Filter`), *Campaigns* (`/marketing/campaigns`, `segmentation:read`, icon `Megaphone`). |
