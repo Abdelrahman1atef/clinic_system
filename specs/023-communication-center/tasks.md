@@ -361,9 +361,9 @@ comes after `20261008090000_no_charge_visits`.
   SC-003 noted as met by the one-minute tick (a reminder is created by the first tick after its due time).
 - [X] T041 Full server suite (`npm test`), lint, build; full client suite, lint, build — one run at a time; fix
   everything.
-- [ ] T042 Quickstart walk in the browser (Chrome extension, Brave) EN and AR per quickstart.md with the log drivers;
+- [X] T042 Quickstart walk in the browser (Chrome extension, Brave) EN and AR per quickstart.md with the log drivers;
   fix what the walk finds; screenshots of the send dialog and the admin page in the scratchpad.
-- [ ] T043 Docs: `phases.md` (tick the seven Phase 5 items; *Marketing consent management* stays unticked with a ⚠
+- [X] T043 Docs: `phases.md` (tick the seven Phase 5 items; *Marketing consent management* stays unticked with a ⚠
   note: the consent record done, campaigns in 024), `docs/status-report.md` (023 section: built, verified, owner to
   test — real WhatsApp/SMS providers, webhook URL), `CLAUDE.md` project structure (023 modules, shared files, client
   components), `specs/README.md` 023 row ✅; commit, merge `--no-ff` into `master`, push both branches.

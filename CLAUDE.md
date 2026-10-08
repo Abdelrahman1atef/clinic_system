@@ -147,6 +147,23 @@ server/src/
                                      #   no-charge columns (its own audit entry records them) + billing_state; GET /billing/visits-to-invoice (not_invoiced since the billing
                                      #   migration / no_charge / stale_draft > 2 days); Today card field `billing_state`; client NoChargeDialog, VisitsToInvoicePanel
                                      #   (Invoices page `?view=visits`), visitBilling.ts (chips, derived state)
+  # 023 (communication center, MVP v1.18 — see specs/023-communication-center/tasks.md): server modules message-template (CRUD, per-org
+                                     #   bilingual defaults message-template.seed.ts, `message_templates:write` Owner/Admin), communication (settings: send window
+                                     #   + six automations; communication.seed.ts seedOrganization — called by createOrganization, provisionAllOrganizations,
+                                     #   scripts/seed.ts; communication.triggers.ts runTick(now) = confirmations, 24 h / 2 h reminders, invoice issued, overdue,
+                                     #   follow-up, daily failed summary; communication.queue.ts schedulers `communication:tick` every minute + `communication:cleanup`;
+                                     #   scripts/communication-tick.ts `--at <time>` runs one tick), message (render, recipient, preview / send / resend, patient history
+                                     #   with the doctor's summary scope, branch log; message.queue.ts send worker: jobId = message id, 4 attempts, exponential backoff,
+                                     #   queueAutomatic + dedup_key unique index), consent (GET/PUT /patients/:id/consent — §14 MarketingConsent brought forward),
+                                     #   notification (stored, rendered in the reader's language; notification.listeners.ts on appointment events and manual-message
+                                     #   failures; read notifications deleted after 90 days), webhook (public POST/GET /webhooks/whatsapp, HMAC-SHA256 signature —
+                                     #   constitution 1.1.0 exception; mounted before express.json); shared/message-placeholders.ts (+ client mirror, fixture parity),
+                                     #   message-status.ts (state machine), rate-limit.ts, appointment-events.ts + message-events.ts (seams), channels/ (meta-whatsapp,
+                                     #   http-sms, smtp-email, log, memory under test, none — chosen by WHATSAPP_/SMS_/EMAIL_PROVIDER); utils/response textResponse;
+                                     #   client: pages Messages (/messages, fullScope) / AdminCommunication (/admin/communication), components/messages/ (SendMessageDialog,
+                                     #   ConsentCard, MessageHistory + MessageTable, MessagesTab = hub tab, MessageTemplateDialog, channels.ts, placeholders.ts, send.ts,
+                                     #   messages-refresh.ts, useResendMessage), AlertsBell merges notifications; NavItem / RequirePermission `fullScope`; entry points:
+                                     #   hub header *Message*, AppointmentDialog *Send reminder*, Invoice + BillingTab *Send payment reminder*, FollowUps row
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -164,7 +181,7 @@ server/src/
   shared/phone.ts                    # 013: canonicalPhone(raw, country) → E.164 with the branch country's dialling code (SA/AE/KW/QA/BH/OM/EG/JO),
                                      # phoneSearchNeedle (≥ 6 digits); the SQL twin canonical_phone() lives in the phone_normalized migration (parity-tested)
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
-server/prisma/schema.prisma          # 46 models (snake_case plural via @@map) + 69 enums; migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
+server/prisma/schema.prisma          # 51 models (snake_case plural via @@map) + 76 enums (023 added the communication + message_send_params migrations); migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
                                      # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, perio_charting — 019: exam/tooth/site tables + perio_chart permission data step, visit_intake — 020: visit_intakes + GlucoseTiming, three hand-written CHECKs, the encounters follow-up index, encounters:record_intake / follow_ups:read permission data step, etc.)
 server/scripts/{seed.ts,copy-locales.cjs}

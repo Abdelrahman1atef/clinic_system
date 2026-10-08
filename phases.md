@@ -98,16 +98,16 @@ This document tracks the progress of the Clinic Management System project based 
 
 ## Phase 5 — Communication & Reports (Estimated: 2-3 weeks)
 
-> **Feature 023 `communication-center`** (MVP v1.18, 2026-10-08) is in progress on branch `023-communication-center`: templates, manual and automatic messages (WhatsApp / SMS / e-mail drivers), reminders, communication history, staff notifications, and the patient consent record brought forward from 024.
+> **Feature 023 `communication-center`** (MVP v1.18) implemented 2026-10-08 on branch `023-communication-center` and merged into `master`: templates, manual and automatic messages (WhatsApp / SMS / e-mail drivers), reminders, communication history, staff notifications, and the patient consent record brought forward from 024.
 
-- [ ] Message templates CRUD
-- [ ] Message sending (manual)
-- [ ] Patient communication history
-- [ ] WhatsApp integration (basic)
-- [ ] Background job processor (Bull) — ⚠️ partial: BullMQ queue infrastructure + audit worker exist (feature 004); reminder/notification jobs arrive with 021
-- [ ] Automated appointment reminders
-- [ ] System notifications
-- [ ] Marketing consent management
+- [x] Message templates CRUD (023: bilingual defaults per organisation, placeholders checked per type, *Communication* admin page)
+- [x] Message sending (manual) (023: send dialog with live preview from the hub, appointment, invoice, Billing tab and follow-up list; consent, recipient, rate limits)
+- [x] Patient communication history (023: hub *Messages* tab, branch *Messages* log with filters and *Resend*)
+- [x] WhatsApp integration (basic) (023: Meta Cloud API driver, approved templates, signed delivery-receipt webhook; SMS gateway and SMTP drivers; log driver in development)
+- [x] Background job processor (Bull) (004 queue + audit worker; 023: `messages` send queue with retries/backoff, `communication` tick every minute + daily cleanup)
+- [x] Automated appointment reminders (023: confirmation, 24 h and 2 h reminders, invoice issued, overdue, follow-up — send window, consent at sending time, deduplication)
+- [x] System notifications (023: stored notifications in the bell — appointment changes to the provider, failed manual messages to the sender, daily failed-automatic summary)
+- [ ] Marketing consent management — ⚠️ partial: the patient consent record (per-channel opt-ins + marketing opt-in on the hub's *Messages* tab, honoured by every message) is done in 023; campaigns and bulk sends arrive with 024
 - [ ] Patient segmentation engine
 - [ ] Daily dashboard
 - [ ] Revenue reports
