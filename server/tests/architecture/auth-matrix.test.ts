@@ -17,6 +17,10 @@ const PUBLIC: Route[] = [
   { method: 'post', path: '/api/v1/auth/forgot-password' },
   { method: 'post', path: '/api/v1/auth/reset-password' },
   { method: 'get', path: '/health' },
+  // 023 US8 (MVP v1.18 §13 rule 22, constitution 1.1.0 VII exception): the WhatsApp provider's handshake and signed
+  // delivery reports — no JWT; the verify token / the HMAC signature is the check (404 unless the provider is Meta's).
+  { method: 'get', path: '/api/v1/webhooks/whatsapp' },
+  { method: 'post', path: '/api/v1/webhooks/whatsapp' },
 ];
 
 /** Routes promised by contracts/endpoints.md — the walk must find every one of them. */

@@ -155,6 +155,21 @@ read notifications created more than 90 days ago are deleted; unread ones are ke
 The challenge reply is the only non-JSON response; it goes through a new `textResponse` helper in
 `utils/response.ts` (constitution V — no raw `res.send`). Unknown `provider_message_id`s are ignored.
 
+As built (Phase 9): mounted at `/api/v1/webhooks` in `app.ts` before `express.json()` with `express.raw({ type:
+'application/json', limit: '1mb' })` (and before the audit middleware). Order of checks: 404 `errors.route_not_found`
+unless `WHATSAPP_PROVIDER=meta` (read at request time); GET — 403 `webhook.verification_failed` unless `hub.mode` is
+`subscribe`, `hub.verify_token` equals `WHATSAPP_VERIFY_TOKEN` (constant-time) and `hub.challenge` is 1–256 characters,
+then 200 `text/plain` (+ `nosniff`) with the challenge; POST — 401 `webhook.invalid_signature` unless
+`X-Hub-Signature-256` is `sha256=<hex>` of HMAC-SHA256(raw body, `WHATSAPP_APP_SECRET`) (constant-time, length checked
+first; hex case ignored), then 400 `webhook.invalid_payload` unless the body is a JSON object, then 200 `{ processed }`
+= the number of reports that changed a message. Reports read: `entry[].changes[].value.statuses[]` with `id` (≤ 128) and
+`status` ∈ sent / delivered / read / failed — anything else (incoming messages, other statuses) is skipped. Matched to
+WhatsApp messages by `provider_message_id`; applied when `canMove(current, reported)` (a conditional update, retried
+on a concurrent change): `delivered` → `delivered_at`, `read` → `read_at`, `failed` → `failed_at` and `error_message`
+`message.fail.provider: WhatsApp <code>: <errors[0].title>`; the time is the report's `timestamp` (Unix seconds), else
+now. A report older than the status (delivered after read, failed after read, a repeat) changes nothing. A manual
+message failed by a report is told to its sender (as a send failure). Not audited.
+
 ## Audit (§17)
 
 | Write | Entry |

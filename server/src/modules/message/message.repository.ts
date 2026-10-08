@@ -243,3 +243,37 @@ export const countFailedAutomaticByBranch = async (organization_id: string, from
   return new Map(rows.map((r) => [r.branch_id, r._count._all]));
 };
 
+// ---- WhatsApp delivery reports (US8) --------------------------------------------------------------------------
+
+const DELIVERY_SELECT = {
+  id: true,
+  branch_id: true,
+  patient_id: true,
+  sent_by: true,
+  trigger: true,
+  channel: true,
+  status: true,
+  branch: { select: { organization_id: true } },
+  patient: { select: { id: true, patient_number: true, ...NAMES } },
+} satisfies Prisma.MessageSelect;
+
+export type DeliveryRow = Prisma.MessageGetPayload<{ select: typeof DELIVERY_SELECT }>;
+
+/** Rule 22: the WhatsApp messages the provider knows by this id (its `wamid`). */
+export const findWhatsAppByProviderId = (provider_message_id: string) =>
+  prisma.message.findMany({ where: { provider_message_id, channel: 'whatsapp' }, select: DELIVERY_SELECT });
+
+/**
+ * Rule 22: moves a message from `from` to `to` with the report's times — only while it is still `from`, so two reports
+ * at once can never move it backwards; `false` when another change came first.
+ */
+export const moveDeliveryStatus = async (
+  id: string,
+  from: MessageStatus,
+  to: MessageStatus,
+  data: Pick<Prisma.MessageUpdateManyMutationInput, 'sent_at' | 'delivered_at' | 'read_at' | 'failed_at' | 'error_message'>
+): Promise<boolean> => (await prisma.message.updateMany({ where: { id, status: from }, data: { ...data, status: to } })).count === 1;
+
+/** A message's status now (after a concurrent change), or null when it does not exist. */
+export const findStatus = async (id: string): Promise<MessageStatus | null> =>
+  (await prisma.message.findUnique({ where: { id }, select: { status: true } }))?.status ?? null;

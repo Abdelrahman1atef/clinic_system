@@ -336,15 +336,21 @@ comes after `20261008090000_no_charge_visits`.
 
 **Goal**: signed webhook updates statuses. **Independent test**: US8 *Independent Test*.
 
-- [ ] T038 [P] [US8] `server/tests/communication/webhook.test.ts`: GET verification (token match → challenge as
+- [X] T038 [P] [US8] `server/tests/communication/webhook.test.ts`: GET verification (token match → challenge as
   text; mismatch 403); POST with a valid signature updates sent → delivered → read with times, read before delivered
   → read and later delivered ignored (§21 #12), failed report → failed with the provider reason; wrong/missing
   signature 401, nothing changes; unknown ids ignored; 404 when `WHATSAPP_PROVIDER` is not `meta` (env override in
-  the test).
-- [ ] T039 [US8] Module `server/src/modules/webhook/` (routes, controller, service, repository → message repository
+  the test). As built: 13 tests, also several reports in one payload, a signed non-object body (400), no audit entry,
+  the sender of a manual message told, the pure `signatureMatches` / `reportsOf`.
+- [X] T039 [US8] Module `server/src/modules/webhook/` (routes, controller, service, repository → message repository
   calls, validator = signature + payload guard); mounted in `server/src/app.ts` **before** `express.json()` with
   `express.raw({ type: 'application/json', limit: '1mb' })`; HMAC-SHA256 with `crypto.timingSafeEqual`; `PUBLIC`
-  list in `tests/architecture/auth-matrix.test.ts`.
+  list in `tests/architecture/auth-matrix.test.ts`. As built (contracts/endpoints.md *WhatsApp webhook*): 404 → 401 →
+  400 order; `processed` = reports that changed a message; matched to WhatsApp messages only; conditional moves
+  (`message.repository` `moveDeliveryStatus`, retried after a concurrent change) with the report's `timestamp`; failed
+  reason `message.fail.provider: WhatsApp <code>: <title>`; a manual message failed by a report emits
+  `emitMessageFailure` (its sender is notified); new keys `webhook.invalid_signature` / `verification_failed` /
+  `invalid_payload`.
 
 ---
 

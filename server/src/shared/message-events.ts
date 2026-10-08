@@ -5,8 +5,9 @@ import { logger } from '../config/logger';
  * tells a sender their manual message finally failed (the notification module, T036, registers here) — so the message
  * module never imports the notification module and the notification module imports none of the communication modules
  * (research R1). Emitted once, after a manual message reached `failed` (a permanent error, an invalid recipient, or
- * the last attempt); never for automatic messages, never for a skip. A listener can never fail the worker: its errors
- * are logged and swallowed. Modelled on `shared/appointment-events.ts`.
+ * the last attempt — or, for WhatsApp, a `failed` delivery report from the provider, `modules/webhook`); never for
+ * automatic messages, never for a skip. A listener can never fail the worker: its errors are logged and swallowed.
+ * Modelled on `shared/appointment-events.ts`.
  */
 
 export interface MessageFailureEvent {

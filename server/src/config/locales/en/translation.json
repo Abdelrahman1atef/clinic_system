@@ -713,5 +713,10 @@
       "body_one": "{{count}} automatic message could not be sent on {{date}}",
       "body_other": "{{count}} automatic messages could not be sent on {{date}}"
     }
+  },
+  "webhook": {
+    "invalid_signature": "The report's signature does not match",
+    "verification_failed": "The webhook verification failed",
+    "invalid_payload": "The report is not valid JSON"
   }
 }

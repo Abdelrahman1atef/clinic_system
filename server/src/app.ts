@@ -46,6 +46,7 @@ import communicationSettingsRoutes from './modules/communication/communication.r
 import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
 import { patientConsentRoutes } from './modules/consent/consent.routes';
 import notificationRoutes from './modules/notification/notification.routes';
+import webhookRoutes, { webhookRawBody } from './modules/webhook/webhook.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
 
 const app = express();
@@ -53,6 +54,9 @@ const app = express();
 // Global middleware
 app.use(cors());
 app.use(i18nMiddleware.handle(i18next)); // before body parsing so parse errors are localised too
+// 023 (MVP v1.18 §13 rule 22, research R13): the WhatsApp webhook is signed over the exact bytes, so it reads its body raw
+// and is mounted before the JSON parser (and the audit middleware — delivery reports are not audited). Public.
+app.use('/api/v1/webhooks', webhookRawBody, webhookRoutes);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(auditLog);

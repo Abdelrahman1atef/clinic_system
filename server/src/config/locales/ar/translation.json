@@ -717,5 +717,10 @@
       "body_many": "تعذّر إرسال {{count}} رسالة تلقائية يوم {{date}}",
       "body_other": "تعذّر إرسال {{count}} رسالة تلقائية يوم {{date}}"
     }
+  },
+  "webhook": {
+    "invalid_signature": "توقيع التقرير غير مطابق",
+    "verification_failed": "فشل التحقق من الربط",
+    "invalid_payload": "التقرير ليس بصيغة JSON صحيحة"
   }
 }
