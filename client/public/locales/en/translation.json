@@ -3002,6 +3002,10 @@
     "credits_hint": "Credit notes {{amount}}",
     "no_invoices": "No invoices yet",
     "open_invoices": "Open invoices",
+    "credit_due": "Credit due",
+    "credit_due_patient": "Credit due to the patient",
+    "credit_due_chip": "Credit due {{amount}}",
+    "credit_due_hint": "Owed back after a credit note on a paid share",
     "no_charge": {
       "chip": "No charge",
       "covered_chip": "Covered by plan",
@@ -3134,8 +3138,9 @@
     "cancel_title": "Cancel invoice",
     "cancel_reason": "Reason for cancelling",
     "cancel_confirm": "Cancel invoice",
-    "subtitle": "{{count}} invoices match",
-    "nothing_to_bill": "Nothing to bill: the visit was completed again with nothing to charge"
+    "nothing_to_bill": "Nothing to bill: the visit was completed again with nothing to charge",
+    "subtitle_one": "{{count}} invoice matches",
+    "subtitle_other": "{{count}} invoices match"
   },
   "payment": {
     "title": "Payments",
@@ -3157,13 +3162,14 @@
     "balance_now": "Balance left on the invoice: {{balance}}",
     "print_receipt": "Receipt",
     "receipt": "Receipt",
-    "subtitle": "{{count}} payments match",
     "all_methods": "All methods",
     "invoice": "Invoice",
     "received_by": "Received by",
     "empty": "No payments",
     "open_invoice": "Open invoice",
-    "open_invoice_named": "Open invoice {{number}}"
+    "open_invoice_named": "Open invoice {{number}}",
+    "subtitle_one": "{{count}} payment matches",
+    "subtitle_other": "{{count}} payments match"
   },
   "creditNote": {
     "title": "Credit notes",
@@ -3204,15 +3210,20 @@
       "d90_plus": "Over 90 days"
     },
     "total": "Total owed: {{amount}}",
+    "credit_due": "Credit due to the insurer: {{amount}}",
+    "net": "Net owed: {{amount}}",
+    "net_credit": "Net credit due to the insurer: {{amount}}",
+    "credit_note": "A credit row is a credit note on a share the insurer had already paid, so the clinic owes it back. It takes no allocation and stays out of the ageing.",
     "age": "Age",
-    "days": "{{count}} days",
     "empty": "This company owes nothing",
     "recorded": "Insurer payment {{number}} recorded",
     "method": {
       "bank_transfer": "Bank transfer",
       "cheque": "Cheque",
       "other": "Other"
-    }
+    },
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days"
   },
   "cashSummary": {
     "title": "Cash summary",
@@ -3253,7 +3264,6 @@
   },
   "services": {
     "title": "Services",
-    "subtitle": "{{count}} services in the price list",
     "add": "Add service",
     "edit": "Edit service",
     "tab_services": "Services",
@@ -3286,7 +3296,9 @@
     "status": {
       "active": "Active",
       "inactive": "Inactive"
-    }
+    },
+    "subtitle_one": "{{count}} service in the price list",
+    "subtitle_other": "{{count}} services in the price list"
   },
   "billingSettings": {
     "title": "Billing settings",

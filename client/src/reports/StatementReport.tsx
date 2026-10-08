@@ -25,6 +25,8 @@ export const statementLines = (balance: Balance, currency: string, language: str
     { label: t('billing.paid'), value: money(balance.paid) },
     { label: t('billing.credits'), value: money(balance.credits) },
     { label: t('billing.outstanding'), value: money(balance.outstanding) },
+    // MVP §12 rule 20: owed back to the patient after a credit note on a share already paid.
+    ...(Number(balance.credit_due) > 0 ? [{ label: t('billing.credit_due_patient'), value: money(balance.credit_due) }] : []),
     ...(Number(balance.insurer_pending) > 0 ? [{ label: t('billing.insurer_pending'), value: money(balance.insurer_pending) }] : []),
   ];
 };

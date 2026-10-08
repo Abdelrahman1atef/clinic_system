@@ -11,7 +11,7 @@ payload (`user.organization.currency`), digits per interface language. Actions s
 | `Invoices.tsx` | `/billing/invoices` | `FilterBar` (status, dates, patient, provider, insurer, overdue), `Table` (number, date, patient, provider, total, patient balance, insurer balance, status `Badge`), `Pagination`; (*2026-10-08*) a `SegmentedControl` *Invoices* / *Visits to invoice* (`?view=visits`) — the second view is `components/billing/VisitsToInvoicePanel.tsx`: list `SegmentedControl` (*Not invoiced* default, *No charge* + reason `Select`, *Drafts not issued*), the page's doctor filter, `Table` (visit, date, patient, doctor, billing chip, note + who waived), per row *Create invoice* (`invoices:create`, opens the draft), *Mark no charge* on not-invoiced rows (`invoices:update`, `NoChargeDialog`), *Open* on a stale draft |
 | `Invoice.tsx` | `/billing/invoices/:id` | header (number or *Draft*, status, patient link, visit/plan links), coverage banner (file type, company, %s, expired warning, citizen exemption note), lines `Table` (kind, description, tooth, qty, unit, discount, net, patient share, insurer share, VAT), totals card per share, actions *Add line*, *Refresh*, *Issue*, *Cancel*, *Record payment*, *Credit note*, *Print*; payments and credit notes lists. Draft actions (*Add line*, line edit / remove, *Edit details*, *Refresh*, *Issue*) need `invoices:create`; *Cancel* and *Credit note* `invoices:update`. A consultation line (no service) is named from the visit category in the interface language (`invoice.consultation_line.*`, the stored text as fallback), here, on the PDF and in *My income* |
 | `Payments.tsx` | `/billing/payments` | list + filters; refund action |
-| `InsurerReceivables.tsx` | `/billing/receivables` | company `Select`, ageing `StatsGrid`, invoices table, *Record insurer payment* |
+| `InsurerReceivables.tsx` | `/billing/receivables` | company `Select`, ageing `StatsGrid`, invoices table, *Record insurer payment*; (*2026-10-08*) a negative insurer balance shows positive with a *Credit due* `Badge` (`components/billing/CreditDueAmount.tsx`), and when any exists the totals add *Credit due to the insurer* and *Net owed* / *Net credit due*; `InsurerPaymentDialog` lists owed rows only |
 | `CashSummary.tsx` | `/billing/cash-summary` | date + branch, totals by method and receiver, *Print* (through `renderPdfBlob` directly — no patient, so no `ReportMenu` and no report event) |
 | `MyIncome.tsx` | `/billing/income` | period presets (this month, last month, custom), billed / collected `StatCard`s, by-day and by-service tables; provider `Select` for Owner/Admin/Accountant |
 | `AdminServices.tsx` | `/admin/services` | services table (code, names, category, price, duration, kind, VAT-exempt, status), add/edit `Modal`, categories tab |
@@ -34,7 +34,9 @@ with per-invoice amounts and remaining), `PlanInvoiceDialog` (scope `SegmentedCo
   `components/billing/BillingTab.tsx` — invoices, payments, credit notes (`GET /patients/:id/credit-notes`, each row opens its invoice), *Create invoice* (manual draft for this
   patient, `invoices:create`, opens the new draft), *Record payment* (on each open invoice, `payments:create`),
   *Statement* print. Doctors (Invoices Read `summary`) see the totals and the invoice list without payment rows or
-  actions.
+  actions. (*2026-10-08*, rule 20) A negative patient balance shows positive with a *Credit due* `Badge` in the invoice
+  list; `balance.credit_due` > 0 adds a *Credit due to the patient* `StatCard`, a *Credit due* chip beside the header's
+  balance chip, an Overview row and a statement line — `outstanding` stays the sum of what is owed.
 - Pre-visit card (`patients/PatientCard.tsx`, slot `:52`): debt from a new `balance` prop; `PreVisitPanel.tsx` reads
   `GET /patients/:id/balance` when `can('invoices','read')`.
 - Visit: `encounters/NextStepsPanel.tsx` (slot `:56`, shown only right after completion) → *Open invoice* from the

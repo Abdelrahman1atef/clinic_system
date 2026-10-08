@@ -81,9 +81,16 @@ describe('billing reports', () => {
   });
 
   it('the statement lists billed, paid, credits, outstanding, and the insurer share only when pending', () => {
-    const base = { billed: '345.00', paid: '15.00', credits: '0.00', outstanding: '330.00', insurer_pending: '0.00', currency: 'SAR' };
+    const base = { billed: '345.00', paid: '15.00', credits: '0.00', outstanding: '330.00', credit_due: '0.00', insurer_pending: '0.00', currency: 'SAR' };
     expect(statementLines(base, 'SAR', 'en', t).map((l) => l.label)).toEqual(['billing.billed', 'billing.paid', 'billing.credits', 'billing.outstanding']);
     expect(statementLines({ ...base, insurer_pending: '40.00' }, 'SAR', 'en', t).at(-1)).toMatchObject({ label: 'billing.insurer_pending' });
+  });
+
+  it('the statement adds what is due back to the patient only when there is a credit due (MVP §12 rule 20)', () => {
+    const base = { billed: '345.00', paid: '115.00', credits: '115.00', outstanding: '230.00', credit_due: '115.00', insurer_pending: '0.00', currency: 'SAR' };
+    const lines = statementLines(base, 'SAR', 'en', t);
+    expect(lines.map((l) => l.label)).toEqual(['billing.billed', 'billing.paid', 'billing.credits', 'billing.outstanding', 'billing.credit_due_patient']);
+    expect(lines.at(-1)?.value).toMatch(/115\.00/);
   });
 
   it('the invoice totals add the insurer lines only for an insured invoice', () => {

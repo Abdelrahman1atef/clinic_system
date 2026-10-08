@@ -169,8 +169,20 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
   states and scope, Today field, audit counting), the §20 replay and the auth matrix for both routes; client tests for the
   visit page, Today card, *Visits to invoice*, the cancelled-draft reason and the helpers. See the feature log row for
   the totals.
-- **For the owner**: quickstart step 4 (022) in the browser, English and Arabic. Drafts that the old behaviour already
-  made empty for free visits stay as drafts (they show under *Drafts not issued* after two days; cancel them by hand).
+- **Credit due (same branch)**: a credit note may credit a share that was already paid (MVP rule 20), which leaves a
+  negative balance — money the clinic owes back. Receivables now list an insurer's credit rows (*Credit due*, outside the
+  ageing, with total / credit due / net; allocations still refused on them), and the patient's balance gains `credit_due`
+  (hub chip, Overview, *Billing* tab, statement); `outstanding` and `insurer_pending` sum positive balances only.
+- **Agent browser walk (Brave, 2026-10-08)**: doctor B completes a free follow-up → no invoice, header chip *No charge —
+  free follow-up*, *Next steps* hint, no dead *Open invoice*; a new consultation at fee 0 → Today card *Not invoiced* +
+  *Create invoice*, the free one *No charge* without a button; accountant *Visits to invoice* → *Mark no charge* (empty
+  reason refused, waiver listed with its note and author); *Create invoice* on a no-charge visit → draft; cancelling it →
+  back to *No charge*; Arabic RTL of the new view; refund dialog pre-fills the server's refundable amount; cancelling an
+  invoiced procedure of a reopened visit → *Create credit note* prompt → dialog with the procedure pre-chosen →
+  CN-2026-00002 (this walk found the credit-due gap above). Also fixed from the walk: the waiver error named the raw
+  field (`note`), and count texts lacked plural forms (English "1 visits", Arabic "5 دفعة").
+- **For the owner**: drafts that the old behaviour already made empty for free visits stay as drafts (they show under
+  *Drafts not issued* after two days; cancel them by hand). Print/PDF actions still need a manual look.
 
 ## 5. Known limitations / follow-ups
 
@@ -290,4 +302,4 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-06 | 021 US15 (research analytics: `shared/perio-research.ts` — surface areas, ICC(2,1), Bland-Altman, Pearson, chi-square; calibration/change/surface-area routes; `microbiology` module on the existing `microbiology_samples` table; `MicrobiologyCard`, `PerioResearch` page, lazy `Perio3DView` with `three`) | not yet — same branch | server +3 suites (54 tests); client +3 files (9 tests) |
 | 2026-10-06 | 021 T145-T148 cross-cutting pass: fixed a real FHIR R4 bug (`Condition.bodySite` must be an array, not a single `CodeableConcept`); added 021's new permission pairs to the §20 auth-matrix replay (`server/tests/rbac/matrix.test.ts`); full server suite (~140 suites / ~2700 tests) and client suite confirmed green in batches; migration rehearsal on a scratch DB confirmed idempotent, system-roles-only grants | — (verification only) | — |
 | 2026-10-07 | 022 services-billing-payments | yes (2026-10-08) | server 161 suites / 3105 tests, client 199 files / 1819 tests |
-| 2026-10-08 | bugfix/no-charge-visits (owner decision: no empty drafts; no-charge visits; visits to invoice; MVP v1.17 §12 rule 27; migration `20261008090000_no_charge_visits`) | not yet — on branch `bugfix/no-charge-visits`, uncommitted, awaiting review | server 165 suites / 3203 tests (full run) + `tests/shared/time-zone-day.test.ts` (2, run alone); client 202 files / 1868 tests (1 pre-existing skip) |
+| 2026-10-08 | bugfix/no-charge-visits (owner decision: no empty drafts; no-charge visits; visits to invoice; MVP v1.17 §12 rule 27; migration `20261008090000_no_charge_visits`) | yes (2026-10-08, after the browser walk) | server 165 suites / 3203 tests (full run) + `tests/shared/time-zone-day.test.ts` (2, run alone); client 202 files / 1868 tests (1 pre-existing skip) |

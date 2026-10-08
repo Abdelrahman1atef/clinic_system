@@ -283,23 +283,27 @@ export const OPEN_STATUSES = ['issued', 'partially_paid', 'overdue'] as const;
 
 export const organizationCurrency = async (id: string) => (await prisma.organization.findUnique({ where: { id }, select: { currency: true } }))?.currency ?? null;
 
-/** What a patient was billed, paid, credited and still owes (and what the insurers still owe), in decimals. */
+/**
+ * What a patient was billed, paid, credited and still owes (and what the insurers still owe), in decimals. Outstanding and insurer
+ * pending sum the balances above zero only; a patient balance below zero (rule 20: a credit note on a share already paid) is summed
+ * apart as `credit_due` — still negative here, the service turns it positive.
+ */
 export const sumPatientBalance = async (patient_id: string, organization_id: string) => {
-  const result = await prisma.invoice.aggregate({
-    where: { organization_id, patient_id, status: { in: [...BILLED_STATUSES] } },
-    _sum: { patient_total: true, patient_paid: true, credit_patient: true },
-  });
-  const open = await prisma.invoice.aggregate({
-    where: { organization_id, patient_id, status: { in: [...OPEN_STATUSES] } },
-    _sum: { patient_balance: true, insurer_balance: true },
-  });
+  const where = { organization_id, patient_id };
+  const [result, owed, credit, insurer] = await Promise.all([
+    prisma.invoice.aggregate({ where: { ...where, status: { in: [...BILLED_STATUSES] } }, _sum: { patient_total: true, patient_paid: true, credit_patient: true } }),
+    prisma.invoice.aggregate({ where: { ...where, status: { in: [...OPEN_STATUSES] }, patient_balance: { gt: 0 } }, _sum: { patient_balance: true } }),
+    prisma.invoice.aggregate({ where: { ...where, status: { in: [...BILLED_STATUSES] }, patient_balance: { lt: 0 } }, _sum: { patient_balance: true } }),
+    prisma.invoice.aggregate({ where: { ...where, status: { in: [...OPEN_STATUSES] }, insurer_balance: { gt: 0 } }, _sum: { insurer_balance: true } }),
+  ]);
   const of = (d: { toString(): string } | null | undefined) => d?.toString() ?? '0';
   return {
     billed: of(result._sum.patient_total),
     paid: of(result._sum.patient_paid),
     credits: of(result._sum.credit_patient),
-    outstanding: of(open._sum.patient_balance),
-    insurer_pending: of(open._sum.insurer_balance),
+    outstanding: of(owed._sum.patient_balance),
+    credit_balance: of(credit._sum.patient_balance),
+    insurer_pending: of(insurer._sum.insurer_balance),
   };
 };
 

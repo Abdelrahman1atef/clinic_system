@@ -60,15 +60,15 @@ cancels its draft (`cancellation_reason` `visit cancelled`, audited as an update
 
 | Route | Permission | Notes |
 |---|---|---|
-| `GET /insurance-companies/:id/receivables` | invoices:read | invoices with `insurer_balance > 0`, ageing buckets, total; recorded as a sensitive read of the company (§17); the client's company picker lists inactive companies too |
-| `POST /insurer-payments` | invoices:update | `{ insurance_company_id, amount, payment_date, method, reference_number?, allocations: [{ invoice_id, amount }] }`; Σ ≤ amount; each ≤ `insurer_balance` |
+| `GET /insurance-companies/:id/receivables` | invoices:read | invoices with `insurer_balance > 0`, ageing buckets, total; recorded as a sensitive read of the company (§17); the client's company picker lists inactive companies too. (*2026-10-08*, rule 20/22) Also the issued invoices (any status but draft/cancelled, `paid` included) with `insurer_balance < 0` — a credit due to the insurer, the row's `insurer_balance` stays signed; `{ company, invoices[], ageing, total, credit_due, net, currency }`: `ageing` and `total` sum the positive balances only, `credit_due` = Σ of the negative ones as a positive amount, `net` = `total − credit_due` (negative when the clinic owes the insurer more) |
+| `POST /insurer-payments` | invoices:update | `{ insurance_company_id, amount, payment_date, method, reference_number?, allocations: [{ invoice_id, amount }] }`; Σ ≤ amount; each ≤ `insurer_balance` (so a credit row takes none: 422) |
 | `GET /insurer-payments?insurance_company_id&from&to` | invoices:read | |
 
 ## Balance and summaries
 
 | Route | Permission | Notes |
 |---|---|---|
-| `GET /patients/:id/balance` | invoices:read | `{ billed, paid, credits, outstanding, insurer_pending, currency }`; **replaces** 021's placeholder route (`patients:read`, `{ total_billed, total_paid, outstanding, currency, pending_module }`) — the grant change is in the §20 replay and auth matrix |
+| `GET /patients/:id/balance` | invoices:read | `{ billed, paid, credits, outstanding, credit_due, insurer_pending, currency }` — (*2026-10-08*) `outstanding` and `insurer_pending` sum the positive balances only, `credit_due` = Σ of the negative patient balances (rule 20) as a positive amount; the hub summary's `balance` is the same object; **replaces** 021's placeholder route (`patients:read`, `{ total_billed, total_paid, outstanding, currency, pending_module }`) — the grant change is in the §20 replay and auth matrix |
 | `GET /patients/:id/outstanding` | invoices:read | issued/partially_paid/overdue invoices with balance (new — no route existed) |
 | `GET /patients/:id/credit-notes` | invoices:read | `{ items[], total }` — the credit notes of the patient's invoices, newest first, each with `invoice_id` and `invoice_number` (the hub's *Billing* tab); doctors (summary) get none. Balance, outstanding and credit notes are recorded as sensitive reads of the patient (§17) |
 | `GET /billing/cash-summary?date&branch_id` | payments:read | totals by method and receiver; refunds listed separately |

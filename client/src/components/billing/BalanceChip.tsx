@@ -17,7 +17,8 @@ export interface BalanceChipProps {
 /**
  * 022 US5 (contracts/ui.md *Hub header*; MVP v1.17 §12 rule 24): what the patient owes, in the header — red while it
  * is above zero. Pressing it opens the *Billing* tab; what the insurers still owe sits behind an info button (the kit
- * has no tooltip, so it is a `Popover`).
+ * has no tooltip, so it is a `Popover`). A credit due to the patient (rule 20: a credit note on a share already paid) gets
+ * its own chip beside it, opening the same tab — it never lowers what is owed.
  */
 export function BalanceChip({ balance, currency, language, onOpen }: BalanceChipProps) {
   const { t } = useTranslation();
@@ -26,7 +27,9 @@ export function BalanceChip({ balance, currency, language, onOpen }: BalanceChip
   const money = (value: string) => formatMoney(value, balance.currency ?? currency, language);
   const owes = Number(balance.outstanding) > 0;
   const insurer = Number(balance.insurer_pending) > 0;
+  const credit = Number(balance.credit_due) > 0;
   const label = t('billing.chip', { amount: money(balance.outstanding) });
+  const creditLabel = t('billing.credit_due_chip', { amount: money(balance.credit_due) });
 
   return (
     <>
@@ -40,6 +43,16 @@ export function BalanceChip({ balance, currency, language, onOpen }: BalanceChip
         <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span className="font-semibold">{label}</span>
       </Chip>
+      {credit && (
+        <Chip
+          aria-label={creditLabel}
+          data-testid="credit-due-chip"
+          className="border-info-bg bg-info-bg text-info-text hover:bg-info-bg hover:text-info-text"
+          onClick={onOpen}
+        >
+          <span className="font-semibold">{creditLabel}</span>
+        </Chip>
+      )}
       {insurer && (
         <>
           <Chip ref={anchor} aria-expanded={open} aria-haspopup="dialog" aria-label={t('billing.insurer_pending_info')} onClick={() => setOpen((v) => !v)}>

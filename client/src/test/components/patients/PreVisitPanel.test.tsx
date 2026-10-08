@@ -100,7 +100,7 @@ describe('<PreVisitPanel>', () => {
   beforeEach(() => {
     clearImageCache();
     vi.mocked(patientsApi.get).mockReset().mockResolvedValue(PATIENT);
-    vi.mocked(patientsApi.balance).mockReset().mockResolvedValue({ billed: '345.00', paid: '15.00', credits: '0.00', outstanding: '330.00', insurer_pending: '0.00', currency: 'SAR' });
+    vi.mocked(patientsApi.balance).mockReset().mockResolvedValue({ billed: '345.00', paid: '15.00', credits: '0.00', outstanding: '330.00', credit_due: '0.00', insurer_pending: '0.00', currency: 'SAR' });
     vi.mocked(coverageApi.get).mockReset().mockResolvedValue(COVERAGE);
     vi.mocked(coverageApi.history).mockReset().mockResolvedValue([COVERAGE]);
     vi.mocked(insuranceCompaniesApi.list).mockReset().mockResolvedValue([]);

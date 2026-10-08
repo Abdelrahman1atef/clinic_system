@@ -6,8 +6,9 @@ import * as insurerApi from '../api/insurer-payments';
 import * as insuranceApi from '../api/insurance-companies';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
-import { formatMoney } from '../utils/money';
+import { formatMoney, magnitude } from '../utils/money';
 import { InsurerPaymentDialog } from '../components/billing/InsurerPaymentDialog';
+import { CreditDueAmount } from '../components/billing/CreditDueAmount';
 import { invoicePath } from '../components/billing/status';
 import {
   Alert, Button, FilterBar, FilterBarItem, PageHeader, Select, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast,
@@ -16,6 +17,8 @@ import {
 /**
  * 022 US8 (contracts/ui.md *InsurerReceivables*; MVP v1.17 §12 rule 22): what one insurance company still owes — ageing buckets
  * and its open invoices — with *Record insurer payment* (Invoices Update) opening the allocation dialog. Invoices Read.
+ * A row below zero is a credit due to the insurer (rule 20: a credit note on a share it had already paid): shown positive with a
+ * *Credit due* chip, out of the ageing, and summed apart with the net.
  */
 export default function InsurerReceivables() {
   const { t, i18n } = useTranslation();
@@ -59,6 +62,8 @@ export default function InsurerReceivables() {
 
   const money = (v: string) => formatMoney(v, data?.currency ?? 'SAR', i18n.language);
   const nameOf = (c: { name: string; name_ar: string | null }) => (i18n.language === 'ar' && c.name_ar ? c.name_ar : c.name);
+  const owed = data ? insurerApi.owedRows(data.invoices) : [];
+  const hasCredit = !!data && Number(data.credit_due) > 0;
 
   return (
     <div>
@@ -68,7 +73,7 @@ export default function InsurerReceivables() {
         subtitle={t('receivables.subtitle')}
         actions={
           can('invoices', 'update') && (
-            <Button size="sm" disabled={!data || data.invoices.length === 0} onClick={() => setPaying(true)}>
+            <Button size="sm" disabled={owed.length === 0} onClick={() => setPaying(true)}>
               {t('receivables.record')}
             </Button>
           )
@@ -96,7 +101,20 @@ export default function InsurerReceivables() {
           <StatCard label={t('receivables.ageing.d90_plus')} value={money(data.ageing.d90_plus)} />
         </StatsGrid>
       )}
-      {data && <p className="mb-ds-4 text-md font-semibold text-text">{t('receivables.total', { amount: money(data.total) })}</p>}
+      {data && (
+        <div className="mb-ds-4 flex flex-col gap-ds-1">
+          <p className="text-md font-semibold text-text">{t('receivables.total', { amount: money(data.total) })}</p>
+          {hasCredit && (
+            <>
+              <p className="text-md font-semibold text-info-text">{t('receivables.credit_due', { amount: money(data.credit_due) })}</p>
+              <p className="text-md font-semibold text-text">
+                {Number(data.net) < 0 ? t('receivables.net_credit', { amount: money(magnitude(data.net)) }) : t('receivables.net', { amount: money(data.net) })}
+              </p>
+              <p className="text-sm text-text-secondary">{t('receivables.credit_note')}</p>
+            </>
+          )}
+        </div>
+      )}
 
       <TableCard>
         <Table>
@@ -125,7 +143,9 @@ export default function InsurerReceivables() {
                   <TableCell><span dir="ltr">{inv.invoice_date}</span></TableCell>
                   <TableCell>{i18n.language === 'ar' && inv.patient.name_ar ? inv.patient.name_ar : inv.patient.name}</TableCell>
                   <TableCell>{t('receivables.days', { count: inv.age_days })}</TableCell>
-                  <TableCell>{money(inv.insurer_balance)}</TableCell>
+                  <TableCell>
+                    {Number(inv.insurer_balance) < 0 ? <CreditDueAmount amount={inv.insurer_balance} currency={data.currency} /> : money(inv.insurer_balance)}
+                  </TableCell>
                 </TableRow>
               ))
             )}

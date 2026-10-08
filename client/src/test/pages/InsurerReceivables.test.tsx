@@ -22,7 +22,17 @@ const data = (): insurerApi.Receivables => ({
   invoices: [inv('i1', 'INV-2026-00001', '92.00', 70), inv('i2', 'INV-2026-00002', '60.00', 5)],
   ageing: { d0_30: '60.00', d31_60: '0.00', d61_90: '92.00', d90_plus: '0.00' },
   total: '152.00',
+  credit_due: '0.00',
+  net: '152.00',
   currency: 'SAR',
+});
+
+/** MVP v1.17 §12 rule 20: a credit note on a share the insurer had already paid — the clinic owes the insurer 40.00 back. */
+const withCredit = (): insurerApi.Receivables => ({
+  ...data(),
+  invoices: [...data().invoices, { ...inv('i3', 'INV-2026-00003', '-40.00', 12), status: 'paid', insurer_total: '92.00', insurer_paid: '92.00' }],
+  credit_due: '40.00',
+  net: '112.00',
 });
 
 const accounts = (update = true) => ({
@@ -52,6 +62,62 @@ describe('<InsurerReceivables>', () => {
     expect(screen.getByText('61-90 days')).toBeInTheDocument();
     expect(screen.getByText(/Total owed/)).toHaveTextContent(/152\.00/);
     expect(screen.getByText('70 days')).toBeInTheDocument();
+    // Nothing is due back: no credit or net figures.
+    expect(screen.queryByText(/Credit due to the insurer/)).toBeNull();
+    expect(screen.queryByText('Credit due')).toBeNull();
+  });
+
+  it('a credit due to the insurer: a Credit due chip with the amount shown positive, and the owed, credit-due and net totals', async () => {
+    vi.mocked(insurerApi.receivables).mockResolvedValue(withCredit());
+    render();
+    const row = (await screen.findByText('INV-2026-00003')).closest('tr') as HTMLElement;
+    expect(within(row).getByText('Credit due')).toBeInTheDocument();
+    expect(row).toHaveTextContent(/40\.00/);
+    expect(row).not.toHaveTextContent(/-\s*SAR|SAR\s*-|−/);
+    // The owed rows carry no chip.
+    expect(within(screen.getByText('INV-2026-00001').closest('tr') as HTMLElement).queryByText('Credit due')).toBeNull();
+    expect(screen.getByText(/Total owed/)).toHaveTextContent(/152\.00/);
+    expect(screen.getByText(/Credit due to the insurer/)).toHaveTextContent(/40\.00/);
+    expect(screen.getByText(/^Net owed/)).toHaveTextContent(/112\.00/);
+  });
+
+  it('a net credit (the clinic owes the insurer more than it is owed) is named as such, in a positive amount', async () => {
+    vi.mocked(insurerApi.receivables).mockResolvedValue({ ...withCredit(), credit_due: '200.00', net: '-48.00' });
+    render();
+    expect(await screen.findByText(/Net credit due to the insurer/)).toHaveTextContent(/48\.00/);
+    expect(screen.getByText(/Net credit due to the insurer/)).not.toHaveTextContent(/-|−/);
+  });
+
+  it('the payment dialog never lists a credit row for allocation', async () => {
+    const u = userEvent.setup();
+    vi.mocked(insurerApi.receivables).mockResolvedValue(withCredit());
+    render();
+    await u.click(await screen.findByRole('button', { name: 'Record insurer payment' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByLabelText(/^Amount/)[0]).toHaveValue(152);
+    expect(within(dialog).queryByLabelText('Amount for invoice INV-2026-00003')).toBeNull();
+    expect(within(dialog).queryByText('INV-2026-00003')).toBeNull();
+    await u.click(within(dialog).getByRole('button', { name: 'Save insurer payment' }));
+    await waitFor(() =>
+      expect(insurerApi.create).toHaveBeenCalledWith(expect.objectContaining({ allocations: [{ invoice_id: 'i1', amount: '92.00' }, { invoice_id: 'i2', amount: '60.00' }] }))
+    );
+  });
+
+  it('names the credit row and the totals in Arabic', async () => {
+    vi.mocked(insurerApi.receivables).mockResolvedValue(withCredit());
+    await switchLanguage('ar');
+    render();
+    const row = (await screen.findByText('INV-2026-00003')).closest('tr') as HTMLElement;
+    expect(within(row).getByText('رصيد دائن')).toBeInTheDocument();
+    expect(screen.getByText(/رصيد دائن لشركة التأمين/)).toBeInTheDocument();
+    expect(screen.getByText(/^صافي المستحق/)).toBeInTheDocument();
+  });
+
+  it('only credit rows: Record insurer payment stays off (nothing to allocate)', async () => {
+    vi.mocked(insurerApi.receivables).mockResolvedValue({ ...withCredit(), invoices: withCredit().invoices.slice(2), total: '0.00', net: '-40.00' });
+    render();
+    await screen.findByText('INV-2026-00003');
+    expect(screen.getByRole('button', { name: 'Record insurer payment' })).toBeDisabled();
   });
 
   it('switching company reads that company', async () => {

@@ -21,7 +21,9 @@ vi.mock('../../../api/payments', async (importOriginal) => ({ ...(await importOr
 vi.mock('../../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/patients')>()), balance: vi.fn() }));
 vi.mock('../../../api/organizations', () => ({ fetchLogo: vi.fn().mockRejectedValue(new Error('no logo')) }));
 
-const BALANCE: patientsApi.Balance = { billed: '345.00', paid: '15.00', credits: '0.00', outstanding: '330.00', insurer_pending: '40.00', currency: 'SAR' };
+const BALANCE: patientsApi.Balance = { billed: '345.00', paid: '15.00', credits: '0.00', outstanding: '330.00', credit_due: '0.00', insurer_pending: '40.00', currency: 'SAR' };
+/** MVP v1.17 §12 rule 20: a credit note on a share the patient had already paid — the clinic owes the patient 25.00 back. */
+const CREDIT: patientsApi.Balance = { ...BALANCE, credits: '25.00', credit_due: '25.00' };
 
 const row = (over: Partial<invoicesApi.InvoiceSummary> = {}): invoicesApi.InvoiceSummary => ({
   id: 'inv1', invoice_number: 'INV-2026-00001', invoice_date: '2026-10-04', due_date: '2026-10-04', status: 'issued', patient: { id: 'p1', name: 'Sara Ali', name_ar: null, patient_number: 'P-00001' },
@@ -114,6 +116,29 @@ describe('<BillingTab>', () => {
     expect(screen.queryByRole('button', { name: 'Statement' })).toBeNull();
   });
 
+  it('a negative patient balance shows as Credit due: positive amount in the invoice row (no payment offered) and a Credit due total', async () => {
+    vi.mocked(patientsApi.balance).mockResolvedValue(CREDIT);
+    vi.mocked(invoicesApi.list).mockResolvedValue({ items: [row(), row({ id: 'inv3', invoice_number: 'INV-2026-00003', status: 'paid', patient_balance: '-25.00' })], total: 2, skip: 0, take: 100 });
+    renderTab(accounts as typeof adminUser);
+    const credited = (await screen.findByText('INV-2026-00003')).closest('tr') as HTMLElement;
+    expect(within(credited).getByText('Credit due')).toBeInTheDocument();
+    expect(credited).toHaveTextContent(/25\.00/);
+    expect(credited).not.toHaveTextContent(/-\s*SAR|SAR\s*-|−/);
+    expect(within(credited).queryByRole('button', { name: /Record payment/ })).toBeNull();
+    // The first INV-2026-00001 is the invoices table's (the payments table names it too).
+    expect(within(screen.getAllByText('INV-2026-00001')[0].closest('tr') as HTMLElement).queryByText('Credit due')).toBeNull();
+    // Outstanding stays what is owed; the credit due has its own figure.
+    expect(screen.getByText('Outstanding').parentElement).toHaveTextContent(/330\.00/);
+    expect(screen.getByText('Credit due to the patient').parentElement).toHaveTextContent(/25\.00/);
+  });
+
+  it('no credit due: no Credit due figure', async () => {
+    renderTab(accounts as typeof adminUser);
+    await screen.findByText('INV-2026-00002');
+    expect(screen.queryByText('Credit due to the patient')).toBeNull();
+    expect(screen.queryByText('Credit due')).toBeNull();
+  });
+
   it('offers the statement print to those who see everything', async () => {
     renderTab(accounts as typeof adminUser);
     await screen.findByText('INV-2026-00002');
@@ -189,6 +214,27 @@ describe('billing places in the patient hub', () => {
     renderPage(<BalanceChip balance={{ ...BALANCE, outstanding: '0.00', insurer_pending: '0.00' }} currency="SAR" language="en" onOpen={vi.fn()} />, { user: accounts as typeof adminUser });
     expect(screen.getByTestId('balance-chip')).toHaveAttribute('data-owes', 'false');
     expect(screen.queryByRole('button', { name: 'Insurer share still pending' })).toBeNull();
+    expect(screen.queryByTestId('credit-due-chip')).toBeNull();
+  });
+
+  it('a credit due to the patient adds its own chip beside what is owed; it opens the Billing tab too', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    renderPage(<BalanceChip balance={CREDIT} currency="SAR" language="en" onOpen={onOpen} />, { user: accounts as typeof adminUser });
+    expect(screen.getByTestId('balance-chip')).toHaveTextContent(/Owes.*330\.00/);
+    const credit = screen.getByTestId('credit-due-chip');
+    expect(credit).toHaveTextContent(/Credit due.*25\.00/);
+    await user.click(credit);
+    expect(onOpen).toHaveBeenCalled();
+  });
+
+  it('the Overview card shows a credit due row only when there is one; outstanding stays what is owed', () => {
+    const first = renderPage(<OverviewTab summary={summaryFor({ balance: CREDIT })} onOpenTab={vi.fn()} onOpenAppointment={vi.fn()} onOpenDocument={vi.fn()} />, { user: accounts as typeof adminUser });
+    expect(screen.getByText('Outstanding').parentElement).toHaveTextContent(/330\.00/);
+    expect(screen.getByText('Credit due to the patient').parentElement).toHaveTextContent(/25\.00/);
+    first.unmount();
+    renderPage(<OverviewTab summary={summaryFor({ balance: BALANCE })} onOpenTab={vi.fn()} onOpenAppointment={vi.fn()} onOpenDocument={vi.fn()} />, { user: accounts as typeof adminUser });
+    expect(screen.queryByText('Credit due to the patient')).toBeNull();
   });
 
   it('the Overview shows a Billing card that opens the tab, only when the summary has a balance', async () => {

@@ -991,7 +991,10 @@ export const organizationToday = async (organization_id: string) => nowInZone((a
 
 // ---- what a patient owes (US5) --------------------------------------------------------------------------------------
 
-/** `GET /patients/:id/balance` (rule 24): billed, paid, credits, outstanding and the insurers' pending share. */
+/**
+ * `GET /patients/:id/balance` (rule 24): billed, paid, credits, outstanding (the positive patient balances), `credit_due` (what the
+ * clinic owes the patient back — the negative balances, rule 20, as a positive amount) and the insurers' pending share.
+ */
 export const patientBalance = async (patient_id: string, organization_id: string) => {
   const patient = await repo.findPatient(patient_id, organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
@@ -1001,6 +1004,7 @@ export const patientBalance = async (patient_id: string, organization_id: string
     paid: money(sums.paid),
     credits: money(sums.credits),
     outstanding: money(sums.outstanding),
+    credit_due: fromCents(-toCents(sums.credit_balance)),
     insurer_pending: money(sums.insurer_pending),
     currency,
   };

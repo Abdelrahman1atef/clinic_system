@@ -342,7 +342,10 @@ export interface Balance {
   billed: string;
   paid: string;
   credits: string;
+  /** The positive patient balances (what the patient still owes). */
   outstanding: string;
+  /** What the clinic owes the patient back — the negative balances (MVP §12 rule 20: a credit note on a share already paid), positive. */
+  credit_due: string;
   insurer_pending: string;
   currency: string | null;
 }

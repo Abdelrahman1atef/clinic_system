@@ -43,7 +43,7 @@ describe('<BookAppointmentDialog> — outstanding balance warning', () => {
   });
 
   it('warns that the patient owes an amount when the user may read invoices', async () => {
-    vi.mocked(patientsApi.balance).mockResolvedValue({ billed: '200.00', paid: '0.00', credits: '0.00', outstanding: '200.00', insurer_pending: '0.00', currency: 'SAR' });
+    vi.mocked(patientsApi.balance).mockResolvedValue({ billed: '200.00', paid: '0.00', credits: '0.00', outstanding: '200.00', credit_due: '0.00', insurer_pending: '0.00', currency: 'SAR' });
     renderDialog(reader as typeof adminUser);
     expect(await screen.findByText(/This patient owes .*200\.00/)).toBeInTheDocument();
     expect(patientsApi.balance).toHaveBeenCalledWith('p1');
@@ -52,7 +52,7 @@ describe('<BookAppointmentDialog> — outstanding balance warning', () => {
   });
 
   it('says nothing when nothing is owed, and reads nothing without Invoices Read', async () => {
-    vi.mocked(patientsApi.balance).mockResolvedValue({ billed: '200.00', paid: '200.00', credits: '0.00', outstanding: '0.00', insurer_pending: '0.00', currency: 'SAR' });
+    vi.mocked(patientsApi.balance).mockResolvedValue({ billed: '200.00', paid: '200.00', credits: '0.00', outstanding: '0.00', credit_due: '0.00', insurer_pending: '0.00', currency: 'SAR' });
     const first = renderDialog(reader as typeof adminUser);
     await waitFor(() => expect(patientsApi.balance).toHaveBeenCalled());
     expect(screen.queryByText(/This patient owes/)).toBeNull();

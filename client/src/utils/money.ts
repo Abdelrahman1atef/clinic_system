@@ -9,3 +9,6 @@ export const formatMoney = (amount: number | string, currency: string, language:
     Number.isFinite(value) ? value : 0
   );
 };
+
+/** A 2-decimal string without its sign ("-92.00" → "92.00"): a credit due is shown as a positive amount with its own label. */
+export const magnitude = (amount: string): string => (amount.startsWith('-') ? amount.slice(1) : amount);

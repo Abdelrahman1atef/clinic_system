@@ -9,9 +9,11 @@ import { dayFromToday, seedCycleContext, today, type CycleContext } from '../cyc
 
 interface Receivables {
   company: { id: string; name: string };
-  invoices: { id: string; insurer_balance: string; age_days: number; patient: { patient_number: string } }[];
+  invoices: { id: string; status: string; insurer_balance: string; age_days: number; patient: { patient_number: string } }[];
   ageing: { d0_30: string; d31_60: string; d61_90: string; d90_plus: string };
   total: string;
+  credit_due: string;
+  net: string;
   currency: string;
 }
 interface InsurerPayment { id: string; payment_number: string; amount: string; method: string; insurance_company_id: string; allocations: { invoice_id: string; amount: string }[] }
@@ -79,6 +81,8 @@ describe('billing: insurer receivables', () => {
       expect(r.invoices.map((i) => i.id).sort()).toEqual([a, b, c, d].sort());
       expect(r.ageing).toEqual({ d0_30: '92.00', d31_60: '92.00', d61_90: '92.00', d90_plus: '92.00' });
       expect(r.total).toBe('368.00');
+      expect(r.credit_due).toBe('0.00');
+      expect(r.net).toBe('368.00');
       expect(r.currency).toEqual(expect.any(String));
       expect(r.invoices.find((i) => i.id === d)?.age_days).toBe(120);
       expect(r.invoices[0].id).toBe(d); // oldest first
@@ -195,6 +199,88 @@ describe('billing: insurer receivables', () => {
       expect((await get(assistant.token, 'insurer-payments')).status).toBe(403);
       expect((await get(ctx.receptionist.token, 'insurer-payments')).status).toBe(200);
       expect((await insurerPay(ctx.ownerToken, { amount: '1', allocations: [] })).status).toBe(201);
+    });
+  });
+
+  /**
+   * MVP v1.17 §12 rule 20 credits each share up to what remains of it (its total less earlier credits), not up to its unpaid
+   * balance: a credit note on a share already paid leaves that balance below zero — a credit due back to the payer. Rule 22
+   * lists the insurer's credit rows apart from what it owes; nothing is allocated to them.
+   */
+  describe('credit due to the insurer (a credit note on a share already paid)', () => {
+    let creditCo: string;
+    const creditNote = (invoiceId: string, body: Record<string, unknown>) => post(ctx.accountant.token, `invoices/${invoiceId}/credit-notes`, { reason: 'Procedure not done', ...body });
+    const payInsurer = (invoiceId: string, amount = '92.00') =>
+      insurerPay(ctx.accountant.token, { insurance_company_id: creditCo, amount, allocations: [{ invoice_id: invoiceId, amount }] });
+    const payPatient = (invoiceId: string, amount = '23.00') => post(ctx.accountant.token, `invoices/${invoiceId}/payments`, { amount, payment_method: 'cash' });
+    let open: string;
+    let settled: string;
+
+    beforeAll(async () => {
+      creditCo = (await prisma.insuranceCompany.create({ data: { organization_id: ctx.organizationId, name: 'Credit Insurer' } })).id;
+    });
+
+    it('lists the credit rows beside the owed ones; the ageing and the total owed leave them out; credit due and net are given', async () => {
+      // The insurer paid its share, then it was credited: the patient still owes 23.00, the clinic owes the insurer 92.00.
+      open = await issued(creditCo);
+      expect((await payInsurer(open)).status).toBe(201);
+      expect((await creditNote(open, { insurer_amount: '92.00' })).status).toBe(201);
+      expect(await invoiceOf(open)).toMatchObject({ insurer_balance: '-92.00', patient_balance: '23.00', status: 'issued' });
+
+      // Both shares paid, then the insurer share credited: paid (rule 18 — both balances at or below zero).
+      settled = await issued(creditCo);
+      expect((await payPatient(settled)).status).toBe(201);
+      expect((await payInsurer(settled)).status).toBe(201);
+      expect((await creditNote(settled, { insurer_amount: '92.00' })).status).toBe(201);
+      expect(await invoiceOf(settled)).toMatchObject({ insurer_balance: '-92.00', patient_balance: '0.00', status: 'paid' });
+
+      const owed = await issued(creditCo, 40);
+      // Settled with no credit: a zero insurer balance is neither owed nor due.
+      const clear = await issued(creditCo);
+      await payPatient(clear);
+      await payInsurer(clear);
+
+      const r = await receivables(creditCo);
+      expect(r.invoices.map((i) => i.id).sort()).toEqual([open, settled, owed].sort());
+      expect(r.invoices.find((i) => i.id === settled)).toMatchObject({ status: 'paid', insurer_balance: '-92.00' });
+      expect(r.invoices.find((i) => i.id === open)).toMatchObject({ status: 'issued', insurer_balance: '-92.00' });
+      expect(r.ageing).toEqual({ d0_30: '0.00', d31_60: '92.00', d61_90: '0.00', d90_plus: '0.00' });
+      expect(r.total).toBe('92.00');
+      expect(r.credit_due).toBe('184.00');
+      expect(r.net).toBe('-92.00');
+
+      // A doctor's summary scope is unchanged: only their own visits' invoices, credit rows included (none here).
+      const doctor = (await get(ctx.doctor.token, `insurance-companies/${creditCo}/receivables`)).body.data as Receivables;
+      expect(doctor).toMatchObject({ invoices: [], total: '0.00', credit_due: '0.00', net: '0.00' });
+    });
+
+    it('a credit row takes no allocation (422) and is left as it was', async () => {
+      // Still open for the patient: the allocation is above the (negative) insurer balance.
+      const onOpen = await insurerPay(ctx.accountant.token, { insurance_company_id: creditCo, amount: '10.00', allocations: [{ invoice_id: open, amount: '10.00' }] });
+      expect(onOpen.status).toBe(422);
+      expect(onOpen.body.message).toBe(msg('billing.allocation_exceeds'));
+      // Paid: not an invoice that takes insurer money at all.
+      const onPaid = await insurerPay(ctx.accountant.token, { insurance_company_id: creditCo, amount: '10.00', allocations: [{ invoice_id: settled, amount: '10.00' }] });
+      expect(onPaid.status).toBe(422);
+      expect(await invoiceOf(open)).toMatchObject({ insurer_paid: '92.00', insurer_balance: '-92.00', status: 'issued' });
+      expect(await invoiceOf(settled)).toMatchObject({ insurer_paid: '92.00', insurer_balance: '-92.00', status: 'paid' });
+    });
+
+    it('a credit due to the patient is never overdue, even past the due date; once the insurer pays the invoice is paid', async () => {
+      const id = await issued(creditCo);
+      expect((await payPatient(id)).status).toBe(201);
+      expect((await creditNote(id, { patient_amount: '23.00' })).status).toBe(201);
+      expect(await invoiceOf(id)).toMatchObject({ patient_balance: '-23.00', insurer_balance: '92.00', status: 'partially_paid' });
+
+      await prisma.invoice.update({ where: { id }, data: { due_date: parseDate(dayFromToday(-10)) } });
+      // Reading the list runs the overdue rule (rule 23): a balance at or below zero is not one.
+      const overdue = await get(ctx.accountant.token, 'invoices?overdue=true&take=100');
+      expect(overdue.status).toBe(200);
+      expect(overdue.body.data.items.map((i: { id: string }) => i.id)).not.toContain(id);
+      expect((await invoiceOf(id)).status).toBe('partially_paid');
+
+      expect((await payInsurer(id)).status).toBe(201);
+      expect(await invoiceOf(id)).toMatchObject({ patient_balance: '-23.00', insurer_balance: '0.00', status: 'paid' });
     });
   });
 });

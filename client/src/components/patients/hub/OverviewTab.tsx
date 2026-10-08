@@ -349,8 +349,18 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
               ['billed', summary.balance.billed],
               ['paid', summary.balance.paid],
               ['insurer_pending', summary.balance.insurer_pending],
+              // MVP §12 rule 20: owed back to the patient after a credit note on a share already paid — only when there is any.
+              ...(Number(summary.balance.credit_due) > 0 ? ([['credit_due_patient', summary.balance.credit_due]] as const) : []),
             ] as const).map(([key, value]) => (
-              <DetailRow key={key} label={t(`billing.${key}`)} value={<span className={cn(key === 'outstanding' && Number(value) > 0 && 'font-semibold text-danger-text')}>{formatMoney(value, summary.balance?.currency ?? user?.organization?.currency ?? 'SAR', i18n.language)}</span>} />
+              <DetailRow
+                key={key}
+                label={t(`billing.${key}`)}
+                value={
+                  <span className={cn(key === 'outstanding' && Number(value) > 0 && 'font-semibold text-danger-text', key === 'credit_due_patient' && 'font-semibold text-info-text')}>
+                    {formatMoney(value, summary.balance?.currency ?? user?.organization?.currency ?? 'SAR', i18n.language)}
+                  </span>
+                }
+              />
             ))}
           </dl>
           <div className="mt-ds-3">
