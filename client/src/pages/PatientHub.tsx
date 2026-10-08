@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CalendarPlus, ClipboardList, FileText, Stethoscope, Upload, User, UserPen } from 'lucide-react';
+import { CalendarPlus, ClipboardList, FileText, MessageSquare, Stethoscope, Upload, User, UserPen } from 'lucide-react';
 import * as patientsApi from '../api/patients';
 import * as encountersApi from '../api/encounters';
 import * as appointmentsApi from '../api/appointments';
@@ -31,6 +31,9 @@ import { ChartTab } from '../components/patients/hub/ChartTab';
 import { PerioTab } from '../components/patients/hub/PerioTab';
 import { PlansTab } from '../components/patients/hub/PlansTab';
 import { BillingTab } from '../components/billing/BillingTab';
+import { MessagesTab } from '../components/messages/MessagesTab';
+import { SendMessageDialog } from '../components/messages/SendMessageDialog';
+import { MessagesRefreshContext } from '../components/messages/messages-refresh';
 import { DocumentsTab } from '../components/patients/hub/DocumentsTab';
 import { TimelineTab } from '../components/patients/hub/TimelineTab';
 import { DEFAULT_HUB_TAB, hubTabFromHash, hubTabsFor, resolveHubTab, type HubTab } from '../components/patients/hub/hubTabs';
@@ -75,6 +78,11 @@ export default function PatientHub() {
   const [documentsVersion, setDocumentsVersion] = useState(0);
   const bumpDocuments = useCallback(() => setDocumentsVersion((v) => v + 1), []);
   const documentsRefresh = useMemo(() => ({ version: documentsVersion, bump: bumpDocuments }), [documentsVersion, bumpDocuments]);
+  // 023: one `messages-changed` signal — a message sent from the header, the Billing tab or an appointment reloads the Messages tab.
+  const [messagesVersion, setMessagesVersion] = useState(0);
+  const bumpMessages = useCallback(() => setMessagesVersion((v) => v + 1), []);
+  const messagesRefresh = useMemo(() => ({ version: messagesVersion, bump: bumpMessages }), [messagesVersion, bumpMessages]);
+  const [messageOpen, setMessageOpen] = useState(false);
 
   const allowed = useMemo(() => hubTabsFor(can), [can]);
   const tab = resolveHubTab(searchParams.get('tab') ?? hubTabFromHash(location.hash), allowed);
@@ -235,6 +243,10 @@ export default function PatientHub() {
   if (active && !canStartVisits && can('appointments', 'create') && can('appointments', 'update')) {
     actions.push({ id: 'walk_in_checkin', label: t('patient_profile.walk_in_checkin.button'), icon: icon(FileText), onClick: () => setWalkInOpen(true) });
   }
+  // 023 US1 (SC-001): *Message* → (template) → *Send*; the system refuses messages to an inactive patient.
+  if (active && can('messages', 'send')) {
+    actions.push({ id: 'message', label: t('messages.message'), icon: icon(MessageSquare), onClick: () => setMessageOpen(true) });
+  }
   if (can('documents', 'upload')) {
     actions.push({ id: 'upload', label: t('patient_profile.upload_document'), icon: icon(Upload), files: { name: 'hub-upload-document', accept: ACCEPT, onFiles: setUploadFiles } });
   }
@@ -252,124 +264,135 @@ export default function PatientHub() {
 
   return (
     <DocumentsRefreshContext.Provider value={documentsRefresh}>
-      <div>
-        <div
-          ref={pinnedRef}
-          className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-5 bg-bg px-ds-7 pt-ds-7 shadow-xs"
-          data-testid="hub-header"
-          data-condensed={condensed ? 'true' : undefined}
-        >
-          <PatientHubHeader
-            summary={summary}
-            condensed={condensed}
-            actions={actions}
-            todays={todays}
-            error={headerError}
-            onDismissError={() => {
-              setVisitError(null);
-              perioExam.setError(null);
+      <MessagesRefreshContext.Provider value={messagesRefresh}>
+        <div>
+          <div
+            ref={pinnedRef}
+            className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-5 bg-bg px-ds-7 pt-ds-7 shadow-xs"
+            data-testid="hub-header"
+            data-condensed={condensed ? 'true' : undefined}
+          >
+            <PatientHubHeader
+              summary={summary}
+              condensed={condensed}
+              actions={actions}
+              todays={todays}
+              error={headerError}
+              onDismissError={() => {
+                setVisitError(null);
+                perioExam.setError(null);
+              }}
+              onOpenAppointment={openAppointment}
+              onOpenPerio={() => selectTab('perio')}
+              onOpenCoverage={() => setCoverageOpen(true)}
+              onOpenBilling={allowed.includes('billing') ? () => selectTab('billing') : undefined}
+            />
+            <Tabs id={TABS_ID} label={t('hub.tabs.label')} items={allowed.map((key) => ({ id: key, label: t(`hub.tabs.${key}`) }))} value={tab} onChange={selectTab} />
+          </div>
+
+          <TabPanel tabsId={TABS_ID} id="overview" active={tab === 'overview'}>
+            <OverviewTab summary={summary} onOpenTab={selectTab} onOpenAppointment={openAppointment} onOpenDocument={setDocumentViewerId} />
+          </TabPanel>
+          {allowed.includes('visits') && (
+            <TabPanel tabsId={TABS_ID} id="visits" active={tab === 'visits'}>
+              <VisitsTab patientId={patient.id} />
+            </TabPanel>
+          )}
+          {allowed.includes('appointments') && (
+            <TabPanel tabsId={TABS_ID} id="appointments" active={tab === 'appointments'}>
+              <AppointmentsTab patientId={patient.id} onChanged={() => void loadSummary()} />
+            </TabPanel>
+          )}
+          {allowed.includes('chart') && (
+            <TabPanel tabsId={TABS_ID} id="chart" active={tab === 'chart'}>
+              <ChartTab patientId={patient.id} patientDateOfBirth={patient.date_of_birth} />
+            </TabPanel>
+          )}
+          {allowed.includes('perio') && (
+            <TabPanel tabsId={TABS_ID} id="perio" active={tab === 'perio'}>
+              <PerioTab patientId={patient.id} allowNew={active} />
+            </TabPanel>
+          )}
+          {allowed.includes('plans') && (
+            <TabPanel tabsId={TABS_ID} id="plans" active={tab === 'plans'}>
+              <PlansTab patientId={patient.id} onNewPlan={() => setPlanDialogOpen(true)} allowNew={active} />
+            </TabPanel>
+          )}
+          {allowed.includes('documents') && (
+            <TabPanel tabsId={TABS_ID} id="documents" active={tab === 'documents'}>
+              <DocumentsTab patientId={patient.id} />
+            </TabPanel>
+          )}
+          {allowed.includes('billing') && (
+            <TabPanel tabsId={TABS_ID} id="billing" active={tab === 'billing'}>
+              <BillingTab patient={patient} onChanged={() => void loadSummary()} />
+            </TabPanel>
+          )}
+          {allowed.includes('messages') && (
+            <TabPanel tabsId={TABS_ID} id="messages" active={tab === 'messages'}>
+              <MessagesTab patient={patient} />
+            </TabPanel>
+          )}
+          <TabPanel tabsId={TABS_ID} id="timeline" active={tab === 'timeline'}>
+            <TimelineTab patientId={patient.id} onOpenAppointment={openAppointment} onOpenDocument={setDocumentViewerId} />
+          </TabPanel>
+
+          {can('documents', 'upload') && (
+            <DocumentUploadDialog
+              open={uploadFiles !== null}
+              initialFiles={uploadFiles ?? undefined}
+              onClose={() => setUploadFiles(null)}
+              onUploaded={bumpDocuments}
+              patientId={patient.id}
+              patientDateOfBirth={patient.date_of_birth}
+            />
+          )}
+
+          <DocumentViewer documentId={documentViewerId} onClose={() => setDocumentViewerId(null)} onChanged={bumpDocuments} />
+
+          <AppointmentDialog
+            appointment={appointment}
+            from={tab}
+            onClose={() => setAppointment(null)}
+            onChanged={(changed) => {
+              setAppointment(changed);
+              void loadSummary();
             }}
-            onOpenAppointment={openAppointment}
-            onOpenPerio={() => selectTab('perio')}
-            onOpenCoverage={() => setCoverageOpen(true)}
-            onOpenBilling={allowed.includes('billing') ? () => selectTab('billing') : undefined}
           />
-          <Tabs id={TABS_ID} label={t('hub.tabs.label')} items={allowed.map((key) => ({ id: key, label: t(`hub.tabs.${key}`) }))} value={tab} onChange={selectTab} />
-        </div>
 
-        <TabPanel tabsId={TABS_ID} id="overview" active={tab === 'overview'}>
-          <OverviewTab summary={summary} onOpenTab={selectTab} onOpenAppointment={openAppointment} onOpenDocument={setDocumentViewerId} />
-        </TabPanel>
-        {allowed.includes('visits') && (
-          <TabPanel tabsId={TABS_ID} id="visits" active={tab === 'visits'}>
-            <VisitsTab patientId={patient.id} />
-          </TabPanel>
-        )}
-        {allowed.includes('appointments') && (
-          <TabPanel tabsId={TABS_ID} id="appointments" active={tab === 'appointments'}>
-            <AppointmentsTab patientId={patient.id} onChanged={() => void loadSummary()} />
-          </TabPanel>
-        )}
-        {allowed.includes('chart') && (
-          <TabPanel tabsId={TABS_ID} id="chart" active={tab === 'chart'}>
-            <ChartTab patientId={patient.id} patientDateOfBirth={patient.date_of_birth} />
-          </TabPanel>
-        )}
-        {allowed.includes('perio') && (
-          <TabPanel tabsId={TABS_ID} id="perio" active={tab === 'perio'}>
-            <PerioTab patientId={patient.id} allowNew={active} />
-          </TabPanel>
-        )}
-        {allowed.includes('plans') && (
-          <TabPanel tabsId={TABS_ID} id="plans" active={tab === 'plans'}>
-            <PlansTab patientId={patient.id} onNewPlan={() => setPlanDialogOpen(true)} allowNew={active} />
-          </TabPanel>
-        )}
-        {allowed.includes('documents') && (
-          <TabPanel tabsId={TABS_ID} id="documents" active={tab === 'documents'}>
-            <DocumentsTab patientId={patient.id} />
-          </TabPanel>
-        )}
-        {allowed.includes('billing') && (
-          <TabPanel tabsId={TABS_ID} id="billing" active={tab === 'billing'}>
-            <BillingTab patient={patient} onChanged={() => void loadSummary()} />
-          </TabPanel>
-        )}
-        <TabPanel tabsId={TABS_ID} id="timeline" active={tab === 'timeline'}>
-          <TimelineTab patientId={patient.id} onOpenAppointment={openAppointment} onOpenDocument={setDocumentViewerId} />
-        </TabPanel>
-
-        {can('documents', 'upload') && (
-          <DocumentUploadDialog
-            open={uploadFiles !== null}
-            initialFiles={uploadFiles ?? undefined}
-            onClose={() => setUploadFiles(null)}
-            onUploaded={bumpDocuments}
+          <WalkInCheckInDialog
+            open={walkInOpen}
             patientId={patient.id}
-            patientDateOfBirth={patient.date_of_birth}
+            onClose={() => setWalkInOpen(false)}
+            onDone={(booked) => {
+              setWalkInOpen(false);
+              void loadSummary();
+              toast.show({ variant: 'success', message: t('patient_profile.walk_in_checkin.done', { time: fmt(booked.start_time) }) });
+            }}
           />
-        )}
 
-        <DocumentViewer documentId={documentViewerId} onClose={() => setDocumentViewerId(null)} onChanged={bumpDocuments} />
+          <PlanFormDialog open={planDialogOpen} patientId={patient.id} onClose={() => setPlanDialogOpen(false)} onSaved={() => setPlanDialogOpen(false)} />
 
-        <AppointmentDialog
-          appointment={appointment}
-          from={tab}
-          onClose={() => setAppointment(null)}
-          onChanged={(changed) => {
-            setAppointment(changed);
-            void loadSummary();
-          }}
-        />
+          <CoverageDialog
+            open={coverageOpen}
+            patient={{ id: patient.id, name: personNames(patient, i18n.language).primary }}
+            onClose={() => setCoverageOpen(false)}
+            onSaved={() => void loadSummary()}
+          />
 
-        <WalkInCheckInDialog
-          open={walkInOpen}
-          patientId={patient.id}
-          onClose={() => setWalkInOpen(false)}
-          onDone={(booked) => {
-            setWalkInOpen(false);
-            void loadSummary();
-            toast.show({ variant: 'success', message: t('patient_profile.walk_in_checkin.done', { time: fmt(booked.start_time) }) });
-          }}
-        />
+          <ExaminerDialog
+            open={perioExam.examinerOpen}
+            busy={perioExam.creating}
+            error={perioExam.examinerOpen ? perioExam.error : null}
+            onClose={perioExam.closeExaminer}
+            onStart={(examinerId) => void perioExam.start(examinerId)}
+          />
 
-        <PlanFormDialog open={planDialogOpen} patientId={patient.id} onClose={() => setPlanDialogOpen(false)} onSaved={() => setPlanDialogOpen(false)} />
-
-        <CoverageDialog
-          open={coverageOpen}
-          patient={{ id: patient.id, name: personNames(patient, i18n.language).primary }}
-          onClose={() => setCoverageOpen(false)}
-          onSaved={() => void loadSummary()}
-        />
-
-        <ExaminerDialog
-          open={perioExam.examinerOpen}
-          busy={perioExam.creating}
-          error={perioExam.examinerOpen ? perioExam.error : null}
-          onClose={perioExam.closeExaminer}
-          onStart={(examinerId) => void perioExam.start(examinerId)}
-        />
-      </div>
+          {messageOpen && (
+            <SendMessageDialog open patient={{ id: patient.id, name: personNames(patient, i18n.language).primary }} onClose={() => setMessageOpen(false)} />
+          )}
+        </div>
+      </MessagesRefreshContext.Provider>
     </DocumentsRefreshContext.Provider>
   );
 }

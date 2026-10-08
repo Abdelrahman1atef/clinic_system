@@ -191,14 +191,14 @@ comes after `20261008090000_no_charge_visits`.
   withheld (`body: null, body_withheld: true`); tests in `server/tests/communication/history.test.ts`; CONTRACT +
   ROUTES entries (the matrix fixture's doctor must have an encounter or appointment with the route's patient so the
   allowed doctor is not refused as *not own*).
-- [ ] T025 [P] [US1] Client `client/src/api/{messages,consent}.ts`; `client/src/components/messages/SendMessageDialog.tsx`
+- [X] T025 [P] [US1] Client `client/src/api/{messages,consent}.ts`; `client/src/components/messages/SendMessageDialog.tsx`
   (contracts/ui.md: channel SegmentedControl with opted-out/missing reasons, template Select with the patient's
   language first and the preset type's default pre-selected, free text, custom text, debounced live preview,
   unfilled placeholders highlighted, Send disabled when unfilled, toast on queue, `messages-changed` signal);
   `ConsentCard.tsx`; `MessageHistory.tsx`; `MessagesTab.tsx`; tests in `client/src/test/components/messages/`
   (dialog: pre-selection, opted-out channel disabled, unfilled blocks Send, success toast; consent toggles save and
   read-only without Update; history statuses and withheld text; EN + AR).
-- [ ] T026 [US1] Entry points: `client/src/components/patients/hub/hubTabs.ts` (`messages` after `billing`,
+- [X] T026 [US1] Entry points: `client/src/components/patients/hub/hubTabs.ts` (`messages` after `billing`,
   `can('messages','read')`) + `client/src/pages/PatientHub.tsx` (tab panel; header action *Message* when
   `can('messages','send')`); `client/src/components/appointments/AppointmentDialog.tsx` *Send reminder*
   (scheduled/confirmed); `client/src/pages/Invoice.tsx` *Send payment reminder* (issued with patient balance);

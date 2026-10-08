@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useFormatTime } from '../../utils/time';
-import { CalendarClock, CheckCircle2, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
+import { BellRing, CalendarClock, CheckCircle2, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import { isApiError } from '../../api/client';
 import { startVisitFromAppointment } from '../encounters/startVisit';
@@ -13,6 +13,7 @@ import { localToday } from '../../utils/date';
 import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, Textarea } from '../ui';
 import { STATUS_VARIANT } from './CalendarGrid';
 import { AppointmentIntakeSection } from '../intake/AppointmentIntakeSection';
+import { SendMessageDialog } from '../messages/SendMessageDialog';
 import { withFrom } from '../patients/backLink';
 
 const PATIENT_ALERTS = [
@@ -62,6 +63,8 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
   const [slots, setSlots] = useState<appointmentsApi.Slot[]>([]);
+  // 023 US1: the appointment whose reminder is being sent (keyed, so another appointment never opens with it).
+  const [remindingId, setRemindingId] = useState<string | null>(null);
 
   useEffect(() => {
     setMode('view');
@@ -180,6 +183,8 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
   // open it is opened (the visit line's *Open visit*), not started again.
   const visitInProgress = visit?.status === 'in_progress';
   const showStartVisit = isProvider && can('encounters', 'create') && (next === 'checked_in' || next === 'in_progress') && !visitInProgress;
+  // 023 US1 (contracts/ui.md *Entry points*): a reminder of a coming appointment — *Send reminder* → *Send*.
+  const canRemind = can('messages', 'send') && (next === 'scheduled' || next === 'confirmed');
   const actions = (
     <div className="flex flex-wrap gap-ds-2">
       {showStartVisit && (
@@ -238,6 +243,12 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
       {can('appointments', 'create') && allows('scheduled') && past && (
         <Button size="sm" variant="secondary" isLoading={rebooking} onClick={() => void rebookPast()}>
           {t('appointments.actions.rebook')}
+        </Button>
+      )}
+      {canRemind && (
+        <Button size="sm" variant="secondary" onClick={() => setRemindingId(a.id)}>
+          <BellRing className="h-4 w-4" aria-hidden="true" />
+          {t('messages.send_reminder')}
         </Button>
       )}
     </div>
@@ -366,6 +377,17 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
           </form>
         )}
       </div>
+
+      {canRemind && remindingId === a.id && (
+        <SendMessageDialog
+          open
+          patient={{ id: a.patient.id, name: patientLabel.trim() }}
+          presetType="appointment_reminder"
+          related={{ type: 'appointment', id: a.id }}
+          contextLabel={t('messages.context.appointment', { number: a.appointment_number, date: a.date.slice(0, 10), time: fmt(a.start_time) })}
+          onClose={() => setRemindingId(null)}
+        />
+      )}
     </Modal>
   );
 }

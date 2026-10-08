@@ -1,0 +1,155 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MessageHistory } from '../../../components/messages/MessageHistory';
+import { MessagesTab } from '../../../components/messages/MessagesTab';
+import * as messagesApi from '../../../api/messages';
+import * as templatesApi from '../../../api/message-templates';
+import * as consentApi from '../../../api/consent';
+import { renderPage } from '../../render';
+import { switchLanguage } from '../../setup';
+import { doctorUser, makeApiError } from '../../mocks/api';
+import { PATIENT } from '../patients/hub/fixtures';
+import { TEMPLATES, fakePreview, frontDesk, messageRow, readerOnly } from './fixtures';
+
+vi.mock('../../../api/messages');
+vi.mock('../../../api/message-templates');
+vi.mock('../../../api/consent');
+
+const ROWS = [
+  messageRow({ id: 'm1', status: 'delivered' }),
+  messageRow({ id: 'm2', status: 'failed', channel: 'sms', attempts: 4, error_message: 'message.fail.invalid_recipient', sent_by: { id: 'u3', name: 'Rana Reception', name_ar: null } }),
+  messageRow({
+    id: 'm3', status: 'skipped', automatic: true, trigger: 'appointment_reminder_24h', sent_by: null, error_message: 'message.skip.opted_out', template: { id: 'rem-wa-en', name: 'Appointment reminder — WhatsApp' },
+  }),
+  messageRow({ id: 'm4', status: 'queued', template: null, template_type: 'general', body: 'Your crown is ready.' }),
+  messageRow({ id: 'm5', status: 'read', template_type: 'payment_reminder', template: { id: 'pay-wa-en', name: 'Payment reminder — WhatsApp' }, subject: null, body: null, body_withheld: true }),
+  messageRow({ id: 'm6', status: 'failed', error_message: 'message.fail.provider: (#131026) Message undeliverable' }),
+];
+
+const page = (items: messagesApi.Message[], total = items.length): messagesApi.MessagePage => ({ items, total, skip: 0, take: 10 });
+
+const renderHistory = (user: typeof frontDesk = frontDesk) => renderPage(<MessageHistory patientId="p1" />, { route: '/patients/p1', path: '/patients/:id', user });
+const row = (id: string) => within(screen.getByTestId(`message-${id}`));
+
+/** 023 US1 / US3 T025 (contracts/ui.md *MessageHistory*): the patient's messages with their status and reason. */
+describe('<MessageHistory>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(messagesApi.forPatient).mockReset().mockResolvedValue(page(ROWS));
+  });
+
+  it('shows each message: channel, type, template, sender or Automatic, recipient and status', async () => {
+    renderHistory();
+    expect(await screen.findByTestId('message-m1')).toBeInTheDocument();
+    expect(messagesApi.forPatient).toHaveBeenCalledWith('p1', { skip: 0, take: 10 });
+    expect(row('m1').getByText('Delivered')).toBeInTheDocument();
+    expect(row('m1').getByText('WhatsApp')).toBeInTheDocument();
+    expect(row('m1').getByText('Appointment reminder')).toBeInTheDocument();
+    expect(row('m1').getByText('Appointment reminder — WhatsApp')).toBeInTheDocument();
+    expect(row('m1').getByText('Rana Reception')).toBeInTheDocument();
+    expect(row('m1').getByText('+966500000001')).toBeInTheDocument();
+    expect(row('m3').getByText('Automatic')).toBeInTheDocument();
+    expect(row('m3').getByText('Skipped')).toBeInTheDocument();
+    expect(row('m4').getByText('Queued')).toBeInTheDocument();
+    expect(row('m4').getByText('Free text')).toBeInTheDocument();
+    expect(row('m5').getByText('Read')).toBeInTheDocument();
+  });
+
+  it('gives the reason of a failed or skipped message (the provider\'s own text after it)', async () => {
+    renderHistory();
+    await screen.findByTestId('message-m2');
+    expect(row('m2').getByText('Failed')).toHaveAttribute('title', 'The number or e-mail address is not valid');
+    expect(row('m2').getByText('The number or e-mail address is not valid', { selector: 'span:not([title])' })).toBeInTheDocument();
+    expect(row('m2').getByText('Attempts: 4')).toBeInTheDocument();
+    expect(row('m3').getByText('The patient has opted out of these messages', { selector: 'span:not([title])' })).toBeInTheDocument();
+    expect(row('m6').getByText('The provider did not accept the message — (#131026) Message undeliverable', { selector: 'span:not([title])' })).toBeInTheDocument();
+  });
+
+  it('shows the text on demand, and says a payment message\'s text is hidden (D5)', async () => {
+    const user = userEvent.setup();
+    renderHistory();
+    await screen.findByTestId('message-m4');
+    expect(screen.queryByText('Your crown is ready.')).toBeNull();
+    await user.click(row('m4').getByRole('button', { name: 'Show text' }));
+    expect(screen.getByText('Your crown is ready.')).toBeInTheDocument();
+    expect(row('m4').getByRole('button', { name: 'Hide text' })).toHaveAttribute('aria-expanded', 'true');
+    expect(row('m5').getByText('Text hidden (payment message)')).toBeInTheDocument();
+    expect(row('m5').queryByRole('button', { name: 'Show text' })).toBeNull();
+  });
+
+  it('explains an empty history to a doctor who is not the patient\'s', async () => {
+    vi.mocked(messagesApi.forPatient).mockRejectedValue(makeApiError(403, 'message.not_own_patient'));
+    renderHistory({ ...doctorUser, permissions: [...doctorUser.permissions, 'messages:read'] } as typeof frontDesk);
+    expect(await screen.findByText('You can see the messages of your own patients only')).toBeInTheDocument();
+  });
+
+  it('says when there is nothing yet, and pages a long history', async () => {
+    const user = userEvent.setup();
+    vi.mocked(messagesApi.forPatient).mockResolvedValueOnce(page([]));
+    const first = renderHistory();
+    expect(await screen.findByText('No messages yet')).toBeInTheDocument();
+    first.unmount();
+
+    vi.mocked(messagesApi.forPatient).mockResolvedValue(page(ROWS, 25));
+    renderHistory();
+    await screen.findByTestId('message-m1');
+    await user.click(screen.getByRole('button', { name: '2' }));
+    await waitFor(() => expect(messagesApi.forPatient).toHaveBeenLastCalledWith('p1', { skip: 10, take: 10 }));
+  });
+
+  it('renders in Arabic', async () => {
+    await switchLanguage('ar');
+    renderHistory();
+    expect(await screen.findByTestId('message-m1')).toBeInTheDocument();
+    expect(row('m1').getByText('وصلت')).toBeInTheDocument();
+    expect(row('m2').getByText('فشلت')).toBeInTheDocument();
+    expect(row('m3').getByText('تلقائية')).toBeInTheDocument();
+    expect(row('m5').getByText('النص مخفي (رسالة دفع)')).toBeInTheDocument();
+    expect(row('m1').getByText('رنا')).toBeInTheDocument();
+  });
+});
+
+/** 023 contracts/ui.md *Hub tab*: preferences, *Send message* and the history. */
+describe('<MessagesTab>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(messagesApi.forPatient).mockReset().mockResolvedValue(page([messageRow()]));
+    vi.mocked(consentApi.get).mockReset().mockResolvedValue({
+      whatsapp_opt_in: true, sms_opt_in: true, email_opt_in: true, marketing_opt_in: false, consent_date: null, updated_by: null, recorded: false,
+    });
+    vi.mocked(templatesApi.list).mockReset().mockResolvedValue(TEMPLATES);
+    vi.mocked(messagesApi.preview).mockReset().mockImplementation(fakePreview());
+    vi.mocked(messagesApi.send).mockReset().mockResolvedValue(messageRow({ id: 'm9', status: 'queued' }));
+  });
+
+  const renderTab = (user: typeof frontDesk = frontDesk, patient = PATIENT) =>
+    renderPage(<MessagesTab patient={patient} />, { route: '/patients/p1', path: '/patients/:id', user });
+
+  it('sends from the tab and reloads the history (Send message → template → Send)', async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(await screen.findByRole('checkbox', { name: 'WhatsApp messages' })).toBeInTheDocument();
+    await screen.findByTestId('message-m1');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Send a message to Sara Ali' }));
+    // The preset is the general message: its text asks for the sender's own words.
+    await waitFor(() => expect(dialog.getByLabelText('Template')).toHaveValue('gen-wa-en'));
+    await user.type(dialog.getByLabelText('Your text'), 'See you soon');
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled());
+    await user.click(dialog.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(messagesApi.send).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', template_id: 'gen-wa-en', custom_message: 'See you soon' })));
+    await waitFor(() => expect(messagesApi.forPatient).toHaveBeenCalledTimes(2));
+  });
+
+  it('offers no Send message without Messages Send, nor to an inactive patient', async () => {
+    const reader = { ...readerOnly, permissions: [...readerOnly.permissions, 'messages:read'] };
+    const first = renderTab(reader as typeof frontDesk);
+    await screen.findByTestId('message-m1');
+    expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull();
+    first.unmount();
+    renderTab(frontDesk, { ...PATIENT, status: 'inactive' });
+    await screen.findByTestId('message-m1');
+    expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull();
+  });
+});
