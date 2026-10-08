@@ -1,0 +1,49 @@
+import type { NotificationType } from '@prisma/client';
+import type { AppointmentEventKind } from '../../shared/appointment-events';
+
+/**
+ * 023 US7 (MVP v1.18 §13 rule 23, research R11): stored staff notifications. A row keeps translation keys and their
+ * values, never text, so each reader sees it in the language of their request.
+ */
+
+/** §13 Notification.type: (a) an appointment change → `appointment`, (b) a manual message that failed → `alert`, (c) the daily summary → `system`. */
+export const NOTIFICATION_TYPES: readonly NotificationType[] = ['appointment', 'payment', 'system', 'alert'];
+
+/** Rule 23 / FR-031: the unread count is cached per user for at most a minute, and cleared when their notifications change. */
+export const COUNT_TTL_SECONDS = 60;
+export const countKey = (user_id: string) => `notif:count:${user_id}`;
+
+/** Rule 23 / FR-033: read notifications older than this are deleted by the daily cleanup (they are not medical records). */
+export const RETENTION_DAYS = 90;
+
+/** The audit entity of a read / read-all (research R14). */
+export const NOTIFICATION_ENTITY_TYPE = 'notification';
+
+export const DEFAULT_TAKE = 25;
+
+/** The title and body keys of each kind of notification (`notification.*` in the server catalogues). */
+export const APPOINTMENT_KEYS: Readonly<Record<AppointmentEventKind, { title_key: string; body_key: string }>> = {
+  created: { title_key: 'notification.appointment_created.title', body_key: 'notification.appointment_created.body' },
+  rescheduled: { title_key: 'notification.appointment_rescheduled.title', body_key: 'notification.appointment_rescheduled.body' },
+  cancelled: { title_key: 'notification.appointment_cancelled.title', body_key: 'notification.appointment_cancelled.body' },
+  updated: { title_key: 'notification.appointment_updated.title', body_key: 'notification.appointment_updated.body' },
+};
+
+export const MESSAGE_FAILED_KEYS = { title_key: 'notification.message_failed.title', body_key: 'notification.message_failed.body' } as const;
+
+export const FAILED_SUMMARY_KEYS = { title_key: 'notification.failed_summary.title', body_key: 'notification.failed_summary.body' } as const;
+
+/** Rule 23 (c): the daily summary's `event_key` — one per user, organisation and day. */
+export const failedSummaryKey = (organization_id: string, day: string) => `failed-summary:${organization_id}:${day}`;
+
+// ---- links (client routes, contracts/endpoints.md *Notifications*) ----------------------------------------------
+
+/** The appointments calendar on that day with the appointment open (without an id: the day only). */
+export const appointmentUrl = (date: string, appointment_id?: string) =>
+  appointment_id ? `/appointments?date=${date}&appointment=${appointment_id}` : `/appointments?date=${date}`;
+
+/** The patient hub's *Messages* tab (the client's `hubPath(patientId, 'messages')`). */
+export const patientMessagesUrl = (patient_id: string) => `/patients/${patient_id}?tab=messages`;
+
+/** The message log filtered to the automatic messages of one day that failed. */
+export const failedMessagesUrl = (day: string) => `/messages?status=failed&automatic=true&date_from=${day}&date_to=${day}`;

@@ -285,7 +285,8 @@
     "date_order": "{{field}} must be on or after the start date",
     "out_of_range": "{{field}} must be between {{min}} and {{max}}",
     "diastolic_below_systolic": "{{field}} must be lower than the systolic pressure",
-    "invalid_tooth_number": "{{field}} must be a tooth: 1–32 for a permanent tooth or 51–55, 61–65, 71–75, 81–85 for a primary one"
+    "invalid_tooth_number": "{{field}} must be a tooth: 1–32 for a permanent tooth or 51–55, 61–65, 71–75, 81–85 for a primary one",
+    "no_body": "This request takes no data"
   },
   "fields": {
     "id": "Identifier",
@@ -484,6 +485,7 @@
     "date_from": "From date",
     "date_to": "To date",
     "automatic": "Automatic",
+    "unread": "Unread",
     "whatsapp_opt_in": "WhatsApp messages",
     "sms_opt_in": "SMS messages",
     "email_opt_in": "E-mail messages",

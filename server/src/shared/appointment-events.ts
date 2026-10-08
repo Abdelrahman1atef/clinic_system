@@ -38,6 +38,9 @@ export type AppointmentListener = (event: AppointmentEvent) => void | Promise<vo
 
 const listeners: AppointmentListener[] = [];
 
+/** Emissions still running (a request path does not wait for them) — `settleAppointmentEvents` waits for them. */
+const inFlight = new Set<Promise<void>>();
+
 /** Adds a listener (once — registering the same function again is a no-op); returns a function that removes it. */
 export const registerAppointmentListener = (listener: AppointmentListener): (() => void) => {
   if (!listeners.includes(listener)) listeners.push(listener);
@@ -47,11 +50,7 @@ export const registerAppointmentListener = (listener: AppointmentListener): (() 
   };
 };
 
-/**
- * Runs every listener in registration order. Never rejects: a failing listener is logged and the next one still
- * runs. Callers in a request path use `void emitAppointmentEvent(…)`; tests await it.
- */
-export const emitAppointmentEvent = async (event: AppointmentEvent): Promise<void> => {
+const runListeners = async (event: AppointmentEvent): Promise<void> => {
   for (const listener of [...listeners]) {
     try {
       await listener(event);
@@ -59,6 +58,25 @@ export const emitAppointmentEvent = async (event: AppointmentEvent): Promise<voi
       logger.error('Appointment event listener failed', { kind: event.kind, appointment_id: event.id, error: (err as Error).message });
     }
   }
+};
+
+/**
+ * Runs every listener in registration order. Never rejects: a failing listener is logged and the next one still
+ * runs. Callers in a request path use `void emitAppointmentEvent(…)`; tests await it (or `settleAppointmentEvents`).
+ */
+export const emitAppointmentEvent = (event: AppointmentEvent): Promise<void> => {
+  const run = runListeners(event);
+  inFlight.add(run);
+  void run.finally(() => inFlight.delete(run));
+  return run;
+};
+
+/**
+ * Resolves once every emission started so far — and any started by their listeners — has finished. Lets a test (or a
+ * shutdown) wait for the work a request handed off without awaiting it (023 T035: the notification of a booking).
+ */
+export const settleAppointmentEvents = async (): Promise<void> => {
+  while (inFlight.size > 0) await Promise.all([...inFlight]);
 };
 
 /** Tests only: forget every listener. */

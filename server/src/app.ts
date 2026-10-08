@@ -45,6 +45,7 @@ import messageTemplateRoutes from './modules/message-template/message-template.r
 import communicationSettingsRoutes from './modules/communication/communication.routes';
 import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
 import { patientConsentRoutes } from './modules/consent/consent.routes';
+import notificationRoutes from './modules/notification/notification.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
 
 const app = express();
@@ -135,6 +136,8 @@ app.use('/api/v1/message-templates', messageTemplateRoutes);
 app.use('/api/v1/communication-settings', communicationSettingsRoutes);
 // 023 (MVP v1.18 §13 rules 11–19): preview and manual send.
 app.use('/api/v1/messages', messageRoutes);
+// 023 (MVP v1.18 §13 rule 23): the caller's stored notifications (self-service).
+app.use('/api/v1/notifications', notificationRoutes);
 
 // Development only: one-click sign-in (/api/v1/dev/quick-login). Mounted solely when DEV_QUICK_LOGIN=true AND
 // NODE_ENV is explicitly 'development' — never under test or production (modules/dev/dev.constants.ts).

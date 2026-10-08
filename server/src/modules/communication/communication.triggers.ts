@@ -2,10 +2,13 @@ import type { MessageRelatedType, MessageTrigger } from '@prisma/client';
 import { logger } from '../../config/logger';
 import { isChannelAvailable } from '../../shared/channels';
 import { fromCents, toCents } from '../../shared/billing-math';
+import { remember } from '../../shared/cache';
 import { addDays, dateInZone, isoDate, parseDate, startOfDayInZone, toMinutes, zonedDateTime } from '../../shared/time';
 import * as followUpService from '../follow-up/follow-up.service';
 import * as invoiceService from '../invoice/invoice.service';
 import * as messageService from '../message/message.service';
+import * as notificationService from '../notification/notification.service';
+import * as permissionService from '../permission/permission.service';
 import { enqueueQuietly, recoverQueued } from '../message/message.queue';
 import * as communicationRepository from './communication.repository';
 import {
@@ -57,6 +60,8 @@ export interface TickResult {
   duplicates: number;
   /** Queued messages handed to the send queue again (research R4 recovery). */
   recovered: number;
+  /** Daily-summary notifications created (rule 23 (c)). */
+  notifications: number;
 }
 
 /** A message the tick would create: for whom, its dedup key, what it is about. */
@@ -277,14 +282,68 @@ const tickOrganizationOf = (row: communicationRepository.AutomatedOrganization, 
   };
 };
 
+// ---- the daily summary of failed automatic messages (US7) -----------------------------------------------------
+
+/** Who gets the summary (rule 23 (c)): the holders of Message Templates Write — Owner and Admin by default. */
+const SUMMARY_GRANT = { resource: 'message_templates', action: 'write' } as const;
+
+/** Set once an organisation's summary of a day is done, so the rest of the day's ticks skip it (kept 2 days). */
+const SUMMARY_MARK_SECONDS = 2 * 24 * 60 * 60;
+const summaryMarkKey = (organization_id: string, day: string) => `comm:failed-summary:${organization_id}:${day}`;
+
+/**
+ * One organisation's summary of `day`: the automatic messages created that day (local) that failed, counted per branch,
+ * to the grant holders of that branch — the message log they open is their branch's (FR-025), so the number they read
+ * is the number of rows its link shows. Nothing for a branch without a failure. Returns the notifications created.
+ */
+const summarise = async (org: communicationRepository.ActiveOrganization, day: string): Promise<number> => {
+  const failedByBranch = await messageService.failedAutomaticByBranch(
+    org.id, startOfDayInZone(day, org.timezone), startOfDayInZone(addDays(day, 1), org.timezone)
+  );
+  if (failedByBranch.size === 0) return 0;
+  const holders = await permissionService.holdersOf(org.id, SUMMARY_GRANT.resource, SUMMARY_GRANT.action);
+  let created = 0;
+  for (const [branch_id, count] of failedByBranch) {
+    const users = holders.filter((h) => h.branch_id === branch_id).map((h) => h.id);
+    if (count > 0 && users.length > 0) created += await notificationService.notifyFailedSummary(users, org.id, day, count);
+  }
+  return created;
+};
+
+/**
+ * Rule 23 (c), research R11: once a day, at the first tick inside an organisation's send window, the number of its
+ * automatic messages of the day before (its local calendar day — a full day, whose failures are all known by the next
+ * morning) that failed, to each active holder of Message Templates Write. Every active organisation is looked at, not
+ * only those with a trigger on (yesterday's failures outlive a trigger switched off this morning). At most one per user
+ * and day (`event_key`, the partial UNIQUE); a day without a failure sends nothing. A Redis mark keeps the rest of the
+ * day's ticks from counting again; without Redis the count is simply repeated (still one notification).
+ */
+export const runFailedSummaries = async (now: Date = new Date()): Promise<number> => {
+  let created = 0;
+  for (const org of await communicationRepository.findActiveOrganizations()) {
+    const { date, minutes } = zonedDateTime(now, org.timezone);
+    if (!insideWindow({ minutes, window_start: org.message_window_start, window_end: org.message_window_end })) continue;
+    const day = addDays(date, -1);
+    try {
+      await remember(summaryMarkKey(org.id, day), SUMMARY_MARK_SECONDS, async () => {
+        created += await summarise(org, day);
+        return true;
+      });
+    } catch (err) {
+      logger.error('Failed-messages summary could not be created', { organization_id: org.id, day, error: (err as Error).message });
+    }
+  }
+  return created;
+};
+
 /**
  * One evaluation of every automatic trigger (research R4/R5). First the queued messages whose send job was lost (a
  * crash, Redis unavailable at the insert) are handed to the send queue again — within a minute, not only at boot — then
- * each organisation is evaluated. Safe to run twice at once (SC-002); a reminder is created by the first tick after its
- * due time inside the window (SC-003).
+ * each organisation is evaluated, then the daily summaries of failed automatic messages are written (rule 23 (c)). Safe
+ * to run twice at once (SC-002); a reminder is created by the first tick after its due time inside the window (SC-003).
  */
 export const runTick = async (now: Date = new Date()): Promise<TickResult> => {
-  const result: TickResult = { organizations: 0, queued: 0, skipped: 0, duplicates: 0, recovered: 0 };
+  const result: TickResult = { organizations: 0, queued: 0, skipped: 0, duplicates: 0, recovered: 0, notifications: 0 };
   try {
     result.recovered = await recoverQueued(now);
   } catch (err) {
@@ -298,6 +357,11 @@ export const runTick = async (now: Date = new Date()): Promise<TickResult> => {
       logger.error('Communication tick failed for an organisation', { organization_id: org.id, error: (err as Error).message });
     }
   }
+  try {
+    result.notifications = await runFailedSummaries(now);
+  } catch (err) {
+    logger.error('Failed-messages summaries could not be evaluated', { error: (err as Error).message });
+  }
   return result;
 };
 
@@ -308,6 +372,6 @@ export interface CleanupResult {
 
 /**
  * The daily `communication:cleanup` job (research R4). Messages are never deleted (they are part of the patient's file);
- * the stored notifications of 023 Phase 8 add their 90-day retention of read notifications here (rule 23, FR-033).
+ * read notifications created more than 90 days ago are (rule 23, FR-033 — not medical records); unread ones are kept.
  */
-export const runCleanup = async (): Promise<CleanupResult> => ({ notifications: 0 });
+export const runCleanup = async (now: Date = new Date()): Promise<CleanupResult> => ({ notifications: await notificationService.deleteExpired(now) });

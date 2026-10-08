@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { remember, invalidatePrefix } from '../../shared/cache';
+import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventPrevious } from '../../shared/appointment-events';
 import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
 import * as availability from './appointment.availability';
@@ -68,6 +69,45 @@ const invalidate = async (branch_id: string, patient_id?: string) => {
     invalidatePrefix(cacheKeys.slotsPrefix(branch_id)),
     ...(patient_id ? [invalidatePatient(patient_id)] : []),
   ]);
+};
+
+/** What an appointment event needs of the row (the created, moved or cancelled appointment as it now stands). */
+interface AnnouncedRow {
+  id: string;
+  branch_id: string;
+  patient_id: string;
+  provider_id: string;
+  date: Date;
+  start_time: string;
+  status: string;
+}
+
+const previousOf = (row: Pick<AnnouncedRow, 'id' | 'date' | 'start_time' | 'provider_id'>): AppointmentEventPrevious => ({
+  id: row.id,
+  date: isoDate(row.date),
+  start_time: row.start_time,
+  provider_id: row.provider_id,
+});
+
+/**
+ * 023 research R6 (MVP v1.18 §13 rule 23 (a)): tells the registered listeners (the notification module) what happened,
+ * once the write has committed. Never awaited — the request does not wait for, and cannot be failed by, a listener
+ * (`emitAppointmentEvent` logs and swallows their errors).
+ */
+const announce = (kind: AppointmentEventKind, row: AnnouncedRow, actor: Actor, previous?: AppointmentEventPrevious) => {
+  void emitAppointmentEvent({
+    kind,
+    id: row.id,
+    organization_id: actor.organization_id,
+    branch_id: row.branch_id,
+    patient_id: row.patient_id,
+    provider_id: row.provider_id,
+    date: isoDate(row.date),
+    start_time: row.start_time,
+    status: row.status,
+    actor_id: actor.id,
+    ...(previous ? { previous } : {}),
+  });
 };
 
 // ---- context loading ---------------------------------------------------------------------------
@@ -189,7 +229,16 @@ const assertRebookable = async (id: string, ctx: BookingContext, actor: Actor) =
   return source.id;
 };
 
-export const createAppointment = async (body: Record<string, unknown>, actor: Actor, meta: RequestMeta = NO_META, opts: { rescheduledFrom?: string; cancelOld?: Prisma.AppointmentUncheckedUpdateInput } = {}) => {
+/**
+ * `opts.previous` (023): the appointment a reschedule replaces as it was — the `rescheduled` event's `previous`
+ * (a booking without `rescheduledFrom` is announced as `created`).
+ */
+export const createAppointment = async (
+  body: Record<string, unknown>,
+  actor: Actor,
+  meta: RequestMeta = NO_META,
+  opts: { rescheduledFrom?: string; cancelOld?: Prisma.AppointmentUncheckedUpdateInput; previous?: AppointmentEventPrevious } = {}
+) => {
   const data = pick(body, APPOINTMENT_CREATE_FIELDS) as Record<string, unknown>;
   const branch_id = (data.branch_id as string | undefined) ?? actor.branch_id;
   const ctx = await loadContext({ branch_id, patient_id: data.patient_id as string, provider_id: data.provider_id as string, room_id: data.room_id as string | undefined, service_id: data.service_id as string | undefined }, actor.organization_id);
@@ -259,6 +308,8 @@ export const createAppointment = async (body: Record<string, unknown>, actor: Ac
       });
     }
     await invalidate(ctx.branch.id, ctx.patient.id);
+    if (opts.rescheduledFrom) announce('rescheduled', created, actor, opts.previous);
+    else announce('created', created, actor);
     return serialize(created);
   } catch (err) {
     if (err instanceof repo.BookingConflict) throw conflict(err.key);
@@ -569,6 +620,10 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
 
   const updated = await repo.update(id, update);
   await invalidate(existing.branch_id, existing.patient_id);
+  // 023 (rule 23 (a)): a new day, time or provider is announced with what it was before.
+  const moved =
+    isoDate(updated.date) !== isoDate(existing.date) || updated.start_time !== existing.start_time || updated.provider_id !== existing.provider_id;
+  if (moved) announce('updated', updated, actor, previousOf(existing));
   return serialize(updated);
 };
 
@@ -594,6 +649,7 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
   }
   const updated = await repo.update(id, data);
   await invalidate(existing.branch_id, existing.patient_id);
+  if (to === 'cancelled') announce('cancelled', updated, actor);
   return serialize(updated);
 };
 
@@ -765,6 +821,7 @@ export const reschedule = async (id: string, body: Record<string, unknown>, acto
         cancellation_reason: (body.reason as string | undefined)?.trim() || CANCELLED_FOR_RESCHEDULE,
         cancelled_by: actor.id,
       },
+      previous: previousOf(existing),
     }
   );
 };

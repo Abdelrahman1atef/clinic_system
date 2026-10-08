@@ -37,7 +37,7 @@ export const scheduleCommunicationJobs = async (): Promise<void> => {
 const run = async (job: Job) => {
   if (job.name === TICK_JOB) {
     const result = await runTick(new Date());
-    if (result.queued + result.skipped + result.duplicates > 0) logger.info('Automatic messages created', { ...result });
+    if (result.queued + result.skipped + result.duplicates + result.notifications > 0) logger.info('Automatic messages created', { ...result });
   } else if (job.name === CLEANUP_JOB) {
     const result = await runCleanup();
     if (result.notifications > 0) logger.info('Communication cleanup done', { ...result });

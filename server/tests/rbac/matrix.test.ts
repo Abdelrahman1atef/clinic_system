@@ -341,6 +341,11 @@ const ROUTES: GuardedRoute[] = [
   // 023 US5 (MVP v1.18 §13 rule 13, §14): the communication preferences — Patients Read reads, Patients Update records.
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/consent`, permission: 'patients:read' },
   { method: 'put', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/consent`, permission: 'patients:update', body: () => ({ marketing_opt_in: false }) },
+  // 023 US7 (MVP v1.18 §13 rule 23, §20 note): the caller's own notifications — self-service, every role passes (someone
+  // else's notification, or one that does not exist, is 404 — never 403).
+  { method: 'get', path: () => '/api/v1/notifications', permission: [] },
+  { method: 'put', path: () => '/api/v1/notifications/read-all', permission: [] },
+  { method: 'put', path: () => `/api/v1/notifications/${randomUUID()}/read`, permission: [] },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));

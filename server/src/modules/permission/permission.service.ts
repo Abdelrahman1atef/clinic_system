@@ -58,6 +58,10 @@ export const permissionScopes = (permissions: EffectivePermission[]): Record<str
 
 export const rolesOfUser = (userId: string) => permissionRepository.findRoleSlugsOfUser(userId);
 
+/** 023 (rule 23 (c)): the active users of the organisation holding a grant (any scope) — e.g. who gets the daily summary. */
+export const holdersOf = (organization_id: string, resource: string, action: string): Promise<{ id: string; branch_id: string }[]> =>
+  permissionRepository.findActiveHolders(organization_id, resource, action);
+
 /** Research R6/007 booking-override rule: "Owner or Admin" — shared by appointments and treatment plans. */
 const APPROVER_ROLES = ['owner', 'admin'];
 export const isApprover = async (userId: string): Promise<boolean> =>

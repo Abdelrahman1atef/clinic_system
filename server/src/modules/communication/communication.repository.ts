@@ -58,6 +58,12 @@ export const findAutomatedOrganizations = () =>
 
 export type AutomatedOrganization = Awaited<ReturnType<typeof findAutomatedOrganizations>>[number];
 
+/** Rule 23 (c): every active organisation with its time zone and send window — the daily summary runs for each. */
+export const findActiveOrganizations = () =>
+  prisma.organization.findMany({ where: { status: 'active' }, select: { id: true, timezone: true, ...WINDOW_SELECT }, orderBy: { created_at: 'asc' } });
+
+export type ActiveOrganization = Awaited<ReturnType<typeof findActiveOrganizations>>[number];
+
 const APPOINTMENT_CANDIDATE = { id: true, patient_id: true, date: true, start_time: true, created_at: true } as const;
 
 export type AppointmentCandidate = Prisma.AppointmentGetPayload<{ select: typeof APPOINTMENT_CANDIDATE }>;

@@ -44,6 +44,17 @@ export const findEffectiveGrants = async (userId: string): Promise<EffectiveGran
   );
 };
 
+/**
+ * 023 (MVP v1.18 §13 rule 23 (c)): the active users of an organisation who hold `resource:action` through any of their
+ * roles (any scope), with their branch.
+ */
+export const findActiveHolders = (organization_id: string, resource: string, action: string) =>
+  prisma.user.findMany({
+    where: { organization_id, status: 'active', user_roles: { some: { role: { role_permissions: { some: { permission: { resource, action } } } } } } },
+    select: { id: true, branch_id: true },
+    orderBy: { created_at: 'asc' },
+  });
+
 export const findRoleSlugsOfUser = async (userId: string) =>
   (await prisma.userRole.findMany({ where: { user_id: userId }, select: { role: { select: { slug: true } } } })).map((r) => r.role.slug);
 

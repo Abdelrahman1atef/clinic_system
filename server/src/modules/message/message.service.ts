@@ -563,6 +563,13 @@ export type AutomaticResult =
 /** Rule 16: the dedup keys among these that already have a message (the scheduler renders only the others). */
 export const existingDedupKeys = (keys: readonly string[]): Promise<Set<string>> => messageRepository.findDedupKeys(keys);
 
+/**
+ * Rule 23 (c): how many of the organisation's automatic messages created in [`from`, `to`) failed, per branch id
+ * (branches without one are absent) — the daily summary's numbers.
+ */
+export const failedAutomaticByBranch = (organization_id: string, from: Date, to: Date): Promise<Map<string, number>> =>
+  messageRepository.countFailedAutomaticByBranch(organization_id, from, to);
+
 /** Rule 17: when no channel works, the most telling reason — opted out, then no recipient, then no template. */
 const SKIP_PRIORITY = [SKIP.opted_out, SKIP.no_recipient, SKIP.no_template] as const;
 

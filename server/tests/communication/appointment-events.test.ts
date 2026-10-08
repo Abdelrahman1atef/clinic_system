@@ -1,6 +1,6 @@
 import { logger } from '../../src/config/logger';
 import {
-  emitAppointmentEvent, registerAppointmentListener, resetAppointmentListeners, type AppointmentEvent,
+  emitAppointmentEvent, registerAppointmentListener, resetAppointmentListeners, settleAppointmentEvents, type AppointmentEvent,
 } from '../../src/shared/appointment-events';
 
 const event = (over: Partial<AppointmentEvent> = {}): AppointmentEvent => ({
@@ -69,5 +69,26 @@ describe('appointment events seam', () => {
     resetAppointmentListeners();
     await emitAppointmentEvent(event());
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('settles every emission a request did not wait for, including those its listeners started (023 T035)', async () => {
+    const done: string[] = [];
+    const slow = (ms: number, label: string) =>
+      new Promise<void>((resolve) => {
+        setTimeout(() => {
+          done.push(label);
+          resolve();
+        }, ms);
+      });
+    registerAppointmentListener(async (e) => {
+      await slow(20, e.kind);
+      if (e.kind === 'created') void emitAppointmentEvent(event({ kind: 'updated' }));
+    });
+    void emitAppointmentEvent(event());
+    void emitAppointmentEvent(event({ kind: 'cancelled' }));
+    expect(done).toEqual([]);
+    await settleAppointmentEvents();
+    expect(done.sort()).toEqual(['cancelled', 'created', 'updated']);
+    await expect(settleAppointmentEvents()).resolves.toBeUndefined();
   });
 });

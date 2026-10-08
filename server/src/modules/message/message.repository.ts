@@ -227,3 +227,19 @@ export const recordError = (id: string, error_message: string) =>
 /** Boot recovery: messages still queued that were created before `before`, oldest first. */
 export const findStaleQueued = async (before: Date, take: number) =>
   (await prisma.message.findMany({ where: { status: 'queued', created_at: { lt: before } }, select: { id: true }, orderBy: { created_at: 'asc' }, take })).map((m) => m.id);
+
+// ---- the daily summary of failed automatic messages (US7) -----------------------------------------------------
+
+/**
+ * Rule 23 (c): the organisation's automatic messages created in [`from`, `to`) that are failed, counted per branch — the
+ * same rows as the branch log's `status=failed&automatic=true` over that day (it filters on `created_at` too).
+ */
+export const countFailedAutomaticByBranch = async (organization_id: string, from: Date, to: Date): Promise<Map<string, number>> => {
+  const rows = await prisma.message.groupBy({
+    by: ['branch_id'],
+    where: { branch: { organization_id }, status: 'failed', trigger: { not: null }, created_at: { gte: from, lt: to } },
+    _count: { _all: true },
+  });
+  return new Map(rows.map((r) => [r.branch_id, r._count._all]));
+};
+

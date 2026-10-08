@@ -292,20 +292,33 @@ comes after `20261008090000_no_charge_visits`.
 
 **Goal**: stored notifications in the bell. **Independent test**: US7 *Independent Test*.
 
-- [ ] T034 [P] [US7] `server/tests/communication/notifications.test.ts`: appointment booked / rescheduled /
+- [X] T034 [P] [US7] `server/tests/communication/notifications.test.ts`: appointment booked / rescheduled /
   cancelled / time-changed by another user → one notification to the provider (none when the provider acts);
   final manual failure → sender; daily failed-automatic summary once per day to Owner/Admin (`event_key`), not when
   zero; list unread first with `unread_count`, rendered in the request language (EN and AR); mark read / read-all;
   another user's notification → 404; count cache cleared on create/read (SC-007); cleanup deletes read > 90 days
-  only; self-audited `notification` updates; auth only (no grant).
-- [ ] T035 [US7] `server/src/modules/appointment/appointment.service.ts`: `emitAppointmentEvent` in
+  only; self-audited `notification` updates; auth only (no grant). As built: 17 tests, plus a provider move (new
+  provider: *New appointment*, old one: *Appointment cancelled*), the per-branch summary, the window wait, inactive
+  users skipped; `server/tests/communication/appointment-events.test.ts` + `settleAppointmentEvents`.
+- [X] T035 [US7] `server/src/modules/appointment/appointment.service.ts`: `emitAppointmentEvent` in
   `createAppointment` (`created`, or `rescheduled` with `previous` when `rescheduledFrom`), `transition` →
   `cancelled`, `updateAppointment` when date / start time / provider change; existing appointment suites stay green.
-- [ ] T036 [US7] Module `server/src/modules/notification/` (routes `GET /api/v1/notifications`, `PUT
+  As built: `announce()` after the commit, never awaited (`void`); `reschedule` passes `previous` through
+  `createAppointment`'s `opts.previous`; walk-in visit appointments are not announced. `shared/appointment-events.ts`
+  gains `settleAppointmentEvents()` (waits for emissions in flight), called by `tests/setup/db.ts` `resetDb` /
+  `disconnectDb` so no notification is written after a suite's teardown.
+- [X] T036 [US7] Module `server/src/modules/notification/` (routes `GET /api/v1/notifications`, `PUT
   /:id/read`, `PUT /read-all`; `create`, `createForUsers`; count cache `remember('notif:count:<user>', 60, …)` +
   `invalidatePrefix`; `notification.listeners.ts` registering the appointment listener, imported by
   `notification.routes.ts`; daily summary called from `runTick`; cleanup job; validators: `id` UUID param, list
   query `unread`/`skip`/`take`, an empty-body check on `read-all`); CONTRACT + ROUTES (self-service `[]`) entries.
+  As built (contracts/endpoints.md *Notifications*): `params` store names in both languages + `YYYY-MM-DD` / `HH:mm`,
+  rendered with `req.t` and `formatDate` / `formatTime` (`escapeValue: false`); only active members are notified;
+  `notification.listeners.ts` also registers the message-failure listener (`event_key` `message-failed:<id>`); both
+  PUTs refuse a body (`checkExact`, `validation.no_body`); `communication.triggers.ts` `runFailedSummaries(now)` (every
+  active organisation, first tick inside its window, yesterday's automatic messages **created** that day and now failed,
+  per branch to that branch's active Message Templates Write holders via `permissionService.holdersOf`, Redis mark
+  `comm:failed-summary:<org>:<day>`; `TickResult.notifications`); `runCleanup(now)` deletes read ones > 90 days.
 - [X] T037 [P] [US7] Client `client/src/api/notifications.ts`; `client/src/layout/AlertsBell.tsx`: one count (alerts +
   unread), notifications section above alerts, click marks read and navigates, *Mark all as read*, same 30 s poll;
   test `client/src/test/layout/AlertsBell.test.tsx` updated (counts, mark read, read-all, EN + AR). As built:

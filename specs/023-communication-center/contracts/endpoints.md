@@ -116,6 +116,35 @@ boolean (422 field error otherwise); none sent → 422 `consent.nothing_to_chang
 `Notification` = `{ id, type, title, body, action_url, is_read, read_at, created_at }` — title/body rendered from
 the stored keys in the request language.
 
+As built (Phase 8): `unread=true` lists the unread ones only, `unread=false` the read ones only, absent or empty = both;
+`skip` ≥ 0, `take` 1–100 (default 25) — anything else 422. Order: unread first, then newest first. `total` counts the
+filtered list; `unread_count` is always the caller's unread count (cached per user 60 s, `notif:count:<user>`, cleared
+on every create / read / read-all). `PUT /:id/read`: `id` UUID (422); 404 `notification.not_found` for someone else's or
+a missing one; reading one already read changes nothing (same `read_at`, not audited). Both PUTs take no body — any
+field sent → 422 on `body` (`validation.no_body`). `read-all` marks only the caller's. Self-service: signed in, no grant
+(§20 note) — every role passes. Names (the user who acted, the patient) are stored in both languages and shown in
+Arabic to an Arabic reader when present; days are written as weekday + day + month + year and times as 12-hour, in the
+request language (`formatDate` / `formatTime`).
+
+Who is notified (rule 23), active members of the organisation only, never audited:
+
+| Event | Type | To | Keys | `action_url` |
+|---|---|---|---|---|
+| appointment booked (`created`) | `appointment` | its provider, unless the provider did it | `notification.appointment_created.*` | `/appointments?date=YYYY-MM-DD&appointment=<id>` |
+| rescheduled (POST `/:id/reschedule`) | `appointment` | the provider, unless they did it | `…appointment_rescheduled.*` (the new day/time) | the new appointment, on its day |
+| cancelled (DELETE) | `appointment` | the provider, unless they did it | `…appointment_cancelled.*` | the appointment, on its day |
+| PUT changing day / start time / provider | `appointment` | the provider, unless they did it | `…appointment_updated.*` (the new day/time) | the appointment, on its new day |
+| moved to another provider (reschedule or PUT) | `appointment` | new provider: `…appointment_created.*`; old provider: `…appointment_cancelled.*` (the old day/time) | | new: the appointment; old: the cancelled original after a reschedule, `/appointments?date=YYYY-MM-DD` (day only) after a PUT |
+| manual message finally failed (worker, or a WhatsApp `failed` report) | `alert` | its sender | `notification.message_failed.*` (`patient`, `channel`) | `/patients/<patient id>?tab=messages`; `event_key` `message-failed:<message id>` |
+| daily summary | `system` | each active holder of Message Templates Write, for their branch | `notification.failed_summary.*` (`count`, `date`) | `/messages?status=failed&automatic=true&date_from=<day>&date_to=<day>`; `event_key` `failed-summary:<org>:<day>` |
+
+The daily summary runs in the communication tick for every active organisation, at the first tick inside its send
+window: `<day>` = yesterday in the organisation's time zone; `count` = that branch's automatic messages (trigger set)
+**created** on `<day>` that are now `failed` — the same rows the link shows (the log filters `created_at`, branch
+scoped). Nothing for a branch without a failure, and nothing twice (`event_key` unique per user; a Redis mark
+`comm:failed-summary:<org>:<day>` spares the day's later ticks the count). Cleanup (`communication:cleanup`, daily):
+read notifications created more than 90 days ago are deleted; unread ones are kept.
+
 ## WhatsApp webhook (public, signature-checked)
 
 | Method & path | Request | Response |
