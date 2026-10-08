@@ -102,6 +102,8 @@ This document tracks the progress of the Clinic Management System project based 
 
 > **Feature 024 `segmentation-consent`** (MVP v1.19) implemented 2026-10-08 on branch `024-segmentation-consent` and merged into `master`: the segment builder (17 filter fields, relative dates, live preview with marketing reach), saved segments, CSV export, one-off marketing campaigns through the 023 pipeline (marketing window, 60 a minute, one marketing message per patient per day, opt-out line), campaign tracking and cancel, consent at registration with its method and history, and WhatsApp *STOP* replies.
 
+> **Feature 025 `reporting-dashboard`** (MVP v1.20) implemented 2026-10-08 on branch `025-reporting-dashboard` and merged into `master`: *Today at a glance* and a finance dashboard, the *Reports* page (Revenue, Patients, Appointments, Outstanding) with periods, comparison, branch / doctor filters, role-shaped scopes, CSV downloads and prints.
+
 - [x] Message templates CRUD (023: bilingual defaults per organisation, placeholders checked per type, *Communication* admin page)
 - [x] Message sending (manual) (023: send dialog with live preview from the hub, appointment, invoice, Billing tab and follow-up list; consent, recipient, rate limits)
 - [x] Patient communication history (023: hub *Messages* tab, branch *Messages* log with filters and *Resend*)
@@ -111,15 +113,15 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] System notifications (023: stored notifications in the bell — appointment changes to the provider, failed manual messages to the sender, daily failed-automatic summary)
 - [x] Marketing consent management (023: the consent record on the hub's *Messages* tab, honoured by every message; 024: the four choices at registration, how and when marketing consent was given or withdrawn and by whom, WhatsApp *STOP* / *إيقاف* replies, campaigns only to `marketing_opt_in = true`)
 - [x] Patient segmentation engine (024: one parameterised SQL query over 17 fields with AND / OR, relative dates, live preview and known values, saved organisation-wide segments, CSV export with formula guard (audited), campaigns with dry run, runner, tracking, cancel and a completion notification)
-- [ ] Daily dashboard
-- [ ] Revenue reports
-- [ ] Appointment reports
-- [ ] Patient reports
+- [x] Daily dashboard (025: *Today at a glance* on the home page — appointments, patients, money with links; a finance dashboard for the accountant; cached 5 min, invalidated on writes)
+- [x] Revenue reports (025: billed vs collected by day / week / month, credit notes, net billed, collection ratio, comparison with the previous period; by doctor (plan invoices attributed), by service / category, by payment method; CSV and print)
+- [x] Appointment reports (025: statuses with reschedule moves apart, completion / no-show / cancellation rates over settled appointments, by doctor, reminders sent; the no-show list with *Rebook*)
+- [x] Patient reports (025: seen, new vs returning, registrations and conversion, acquisition by referral source; who owes the clinic money with age buckets and *Send payment reminder*)
 
 ## Phase 6 — Polish & Pilot (Estimated: 2 weeks)
 - [ ] End-to-end workflow testing
 - [ ] Performance optimization
-- [ ] Redis caching implementation — ⚠️ partial: day lists + slots cached with invalidation (007); patient profile/search cached with invalidation on patient and appointment writes (008); dashboard caches arrive with 023
+- [ ] Redis caching implementation — ⚠️ partial: day lists + slots cached with invalidation (007); patient profile/search cached with invalidation on patient and appointment writes (008); dashboard cache (5 min, invalidated on writes) and report caches (10 min) arrived with 025
 - [ ] Security audit (auth, RBAC, injection)
 - [ ] UI/UX polish — ⚠️ progress: 013 fixed the 50 audit bugs (`docs/audits/2026-09-27-step-audit.md`), toasts over dialogs, language toggle on sign-in, translated crash screen; 014 took 43 step reductions (header patient search, profile section bar, one-click choices, context defaults, carried context, row and calendar-block actions, series entry) with per-user preferences (MVP v1.6); 015 (power tools) implemented 2026-09-29 on branch `015-workflow-power-tools` (copy hours/holidays, multi-day holidays, sign-in after reset, copy role permissions, next available + shaded cells + drag-to-reschedule, waitlist booking, quick patient in booking, bulk tooth status, Treat, Plan from the tooth panel, signed form on Accept, archive Undo, image markers; MVP v1.7) — pending the owner's manual walk; pilot polish with 024
 - [x] Front-desk intake — visit intake (vital signs, body measures, BMI) recorded on the appointment or in the visit, and the receptionist's follow-up list (feature 020, MVP v1.15 — implemented 2026-10-01: `visit_intakes` table with three CHECKs and an `encounters:record_intake` / `follow_ups:read` permission data step; shared rules `shared/intake.ts` mirrored in `components/intake/intake.ts` and checked against one JSON fixture; `GET/PUT /appointments/:id/intake` and `GET/PUT /encounters/:id/intake` on one record resolved at read time, with service-recorded audit entries; `IntakeDialog` / `IntakeValues`, the *Intake* section of the appointment dialog, the *Intake* card in the visit's *Complaint* step and the summary row (no step tick, no warning); `GET /follow-ups` built from registered sources and the *Follow-ups* page with *Book follow-up*; the patient-file link in the intake dialog) — ⚠ the owner's EN/AR quickstart walk (T029) is pending

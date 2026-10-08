@@ -56,6 +56,8 @@ const InsurerReceivables = lazy(() => import('./pages/InsurerReceivables'));
 // 022 US9-US10: the daily cash summary (Payments Read) and provider income (Invoices Read).
 const CashSummary = lazy(() => import('./pages/CashSummary'));
 const MyIncome = lazy(() => import('./pages/MyIncome'));
+// 025 (MVP v1.20 §15): the reports — Reports Read (Owner, Admin, Doctor own practice, Accountant money only).
+const Reports = lazy(() => import('./pages/Reports'));
 // 024 US1–US3: patient segments (Segmentation Read — Owner, Admin) — the list and the builder (new or saved).
 const Segments = lazy(() => import('./pages/Segments'));
 const SegmentBuilder = lazy(() => import('./pages/SegmentBuilder'));
@@ -100,6 +102,7 @@ export function AppRoutes() {
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<Dashboard />} />
+        <Route path="reports" element={<RequirePermission permission="reports:read"><LazyPage><Reports /></LazyPage></RequirePermission>} />
         <Route path="patients" element={<PatientsList />} />
         <Route path="patients/new" element={<AddPatient />} />
         <Route path="patients/:id" element={<PatientHub />} />

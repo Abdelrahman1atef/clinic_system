@@ -812,6 +812,8 @@ model Patient {
   @@index([phone_secondary_normalized])
   @@index([whatsapp_normalized])
   @@index([first_name(ops: raw("gin_trgm_ops")), last_name(ops: raw("gin_trgm_ops"))], type: Gin)
+  /// Spec §19 (v1.20): registrations by day (reports)
+  @@index([branch_id, registration_date])
   @@map("patients")
 }
 
@@ -870,6 +872,8 @@ model Appointment {
   @@index([patient_id])
   /// Spec §19 (v1.16)
   @@index([rebooked_from])
+  /// Spec §19 (v1.20): reschedule moves (reports)
+  @@index([rescheduled_from])
   @@map("appointments")
 }
 
@@ -1957,6 +1961,8 @@ model Invoice {
   @@index([branch_id, invoice_date])
   @@index([insurance_company_id, status])
   @@index([treatment_plan_id])
+  /// Spec §19 (v1.20): billed by issue day (reports)
+  @@index([organization_id, issued_at])
   @@map("invoices")
 }
 
@@ -2021,6 +2027,8 @@ model Payment {
   @@unique([organization_id, payment_number])
   @@index([patient_id, payment_date])
   @@index([invoice_id])
+  /// Spec §19 (v1.20): collected by payment day (reports)
+  @@index([organization_id, payment_date])
   @@map("payments")
 }
 
@@ -2046,6 +2054,8 @@ model CreditNote {
 
   @@unique([organization_id, credit_number])
   @@index([invoice_id])
+  /// Spec §19 (v1.20): credit notes by day (reports)
+  @@index([organization_id, created_at])
   @@map("credit_notes")
 }
 

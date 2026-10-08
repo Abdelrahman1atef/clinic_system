@@ -1,14 +1,20 @@
 import api from './client';
 
-/** contracts/endpoints.md `POST /report-events` (021 US13, MVP §16 r15). */
-export type ReportKind = 'chart' | 'perio_exam' | 'visit' | 'stability' | 'chart_image' | 'perio_image' | 'invoice' | 'receipt' | 'credit_note' | 'statement';
+/** contracts/endpoints.md `POST /report-events` (021 US13, MVP §16 r15; 025 rule 15 — `business_report`). */
+export type ReportKind =
+  | 'chart' | 'perio_exam' | 'visit' | 'stability' | 'chart_image' | 'perio_image' | 'invoice' | 'receipt' | 'credit_note' | 'statement' | 'business_report';
 export type ReportFormat = 'pdf' | 'png' | 'svg';
 
 export interface ReportEventInput {
   kind: ReportKind;
-  patient_id: string;
+  /** Every kind but `business_report` (a printed *Reports* tab is about no patient). */
+  patient_id?: string;
   subject_id?: string;
   format: ReportFormat;
+  /** `business_report`: the tab printed, and its period (`YYYY-MM-DD`). */
+  report?: 'revenue' | 'patients' | 'appointments' | 'outstanding';
+  from?: string;
+  to?: string;
 }
 
 /** The server checks the subject's read grant per kind and records audit `print`; 204. */

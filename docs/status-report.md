@@ -4,7 +4,7 @@
 > and what the owner must still test by hand. Read it right after `phases.md` at the start of every
 > session and **update it at the end of every feature** (same discipline as `phases.md`).
 >
-> **Last updated**: 2026-10-08 · **Branch policy**: features are built on `NNN-short-name` branches and
+> **Last updated**: 2026-10-09 · **Branch policy**: features are built on `NNN-short-name` branches and
 > merged straight into `master` (no pull requests — owner decision 2026-09-21).
 
 ## 0. Remaining backlog after 015 (prompts in `specs/README.md`)
@@ -51,7 +51,7 @@ cd client; npm install; npm run dev                                          # h
 | **2 Patient & Scheduling** | 🟢 11/11 | Patient CRUD + search, registration page (duplicate warning, emergency contact, medical fields), profile page (alerts, financial card, quick actions, filterable timeline), sequence-safe per-organisation numbering, advanced search **(008)**, **appointments: booking rules, slots, conflicts, state machine, calendar day/week, check-in, waitlist, provider schedules (007)** | — |
 | **3 Clinical** | 🟢 13/13 | **Encounter/diagnosis/procedure CRUD, clinical visit UI, follow-up scheduling (009)**, **Dental Chart backend, Dental Chart UI (Odontogram), Tooth conditions & procedures (010)**, **Treatment Plan CRUD, phases & planned procedures, state machine (incl. amendment), link to procedures (011)**, **Document upload — upload/list/detail/download, edit/archive/restore, privacy, encounter link, patient timeline, dental-chart tooth documents (012)** | — |
 | **4 Finance** | 🟢 12/12 | **Services, invoices, payments, insurance, receivables, cash summary (022, MVP v1.17)** | — |
-| **5 Communication & Reports** | 🟡 9/13 | **Templates, manual and automatic messages, history, WhatsApp, Bull jobs, reminders, notifications; the consent record (023, MVP v1.18)**; **marketing consent management and the patient segmentation engine — segments, export, campaigns, consent method, WhatsApp STOP replies (024, MVP v1.19)** | Dashboard and reports (025) |
+| **5 Communication & Reports** | 🟢 13/13 | **Templates, manual and automatic messages, history, WhatsApp, Bull jobs, reminders, notifications; the consent record (023, MVP v1.18)**; **marketing consent management and the patient segmentation engine — segments, export, campaigns, consent method, WhatsApp STOP replies (024, MVP v1.19)**; **daily dashboard, revenue / appointment / patient reports, outstanding balances, role-shaped scopes, CSV and print (025, MVP v1.20)** | — |
 | **6 Polish & Pilot** | 🟡 1/11 | **Front-desk intake: visit intake on the appointment and in the visit, follow-up list (020, MVP v1.15 — owner walk pending)** | E2E, caching, security audit, deployment, pilot |
 
 Features shipped: **001 foundation-hardening** (89 tasks), **002 design-system-adoption** (67 tasks), **003 rbac-permissions** (32 tasks), **004 audit-log** (22 tasks), **005 auth-refresh-tokens** (16 tasks), **006 branch-rooms-hours-holidays** (16 tasks), **007 appointments** (15 tasks), **008 patient-timeline-duplicates** (10 tasks), **009 encounters** (37 tasks), **010 dental-chart** (117 tasks incl. the surface-picker amendment and amendments A–B), **011 treatment-plans** (72 tasks — plans/phases/planned procedures, state machine incl. amendment, clinical-hooks v2 link/complete/revert, odontogram planned layer, bulk tooth planning), **012 documents** (71 tasks — upload with signature-based type detection, local storage abstraction, privacy, metadata edit, archive/restore, encounter link, patient timeline, dental-chart tooth documents).
@@ -250,6 +250,47 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
   window (change it on *Communication* for the month); opening an export in Excel (Arabic names, the `'` before
   `+966…` phone cells is the formula guard); a campaign scheduled for *Later* across midnight.
 
+
+### 025 reporting dashboard (MVP v1.20, 2026-10-09)
+
+- **What was built**: the home page's *Today at a glance* (appointments by state with reschedule moves apart, the next
+  hour, new patients, today's revenue with the insurers' part, outstanding / overdue, insurers owe, month to date — every
+  tile a link) for Reports Read holders, a **finance dashboard** for the accountant and a welcome page with quick links
+  for everyone else; *Reports* (sidebar, after Dashboard) with the tabs **Revenue** (billed vs collected by day / week /
+  month, credit notes, net billed, VAT, collection ratio, comparison with the previous period; by doctor with plan
+  invoices attributed to the plan's doctor and *Not linked* / *Insurance companies* rows; by service / category with the
+  reconciling rows; by payment method), **Patients** (seen, new vs returning, registrations and conversion, where
+  patients come from), **Appointments** (statuses, completion / no-show / cancellation rates over settled appointments,
+  *Not closed*, by doctor, reminders with vs without, the no-show list with *Rebook*, repeated no-shows) and
+  **Outstanding** (largest first, age buckets, credits due, insurers owe, minimum amount, *Send payment reminder*);
+  period presets and custom dates, grouping, branch and doctor filters in the address; scopes — the doctor sees their own
+  practice (Revenue / Patients / Appointments, own row only), the accountant money only (Revenue / Outstanding); *Download
+  CSV* on every table (≤ 10 000 rows, formula guard, audited `export`) and *Print* (bilingual PDF, audited `print`); caches
+  10 min (reports) and 5 min (dashboard, invalidated by appointment / visit / invoice / payment / credit-note /
+  insurer-payment / patient writes) with *Refresh*. Kit `BarChart`. Migration `20261008140000_reporting_indexes` (five
+  indexes). *My income* now counts plan invoices too (attribution). Visits are dated by the organisation's local day
+  (I37 — they were UTC-dated, so a visit between 00:00 and 03:00 Riyadh time fell on the previous day). Decisions I1–I38
+  in `specs/025-reporting-dashboard/spec.md` — **I10 for the owner to confirm**: a credit note counts as
+  `patient_amount + insurer_amount` (those already include their tax; the amendment's formula would add the tax twice).
+- **Verified by the agent**: server 225 suites / 4 476 tests (+ the skipped 024 performance suite, 3 tests) — run in
+  foreground chunks between 00:00 and 03:00 Riyadh time, the window I37 fixes; client 244 files / 2 526 tests (1
+  pre-existing skip); lint (0 errors; client warnings all pre-existing) and build clean; every §21 Reporting case mapped
+  to a named test in `server/tests/reports/README.md`. **Volume (SC-006, `--volume year`, 25 000 appointments / 20 000
+  invoices)**: year reports computed / cached — revenue 287 / 11 ms, by doctor 209 / 4, by service 242 / 10,
+  appointments 325 / 7, patients 347 / 6 (was 43.8 s before the `seenRows` fix, I36), outstanding 54 / 6; the dashboard
+  of a 150-appointment day 105 / 4 ms. **Browser walk (Brave, EN + AR, demo month)**: Owner home page = the dashboard
+  API figures; *Today's revenue* → Revenue · Today in 1 click; *This month*, the chart and day table; Patients (38 = 6
+  new + 32 returning); Arabic Outstanding (Arabic-Indic digits, buckets); the accountant's finance dashboard; the doctor's
+  tabs and the refused *Outstanding* link; API scope refusals (accountant, receptionist, doctor, another doctor's
+  `provider_id`) and the 400-day range refusal. Fixed from the walk: a 43 px horizontal page scroll in Arabic (sr-only
+  header labels) and dates breaking at a hyphen (I38).
+- **For the owner**: confirm I10 (credit notes and tax); *Print* and *Download CSV* in the browser (open the CSV in Excel —
+  amounts as numbers, Arabic headers in Arabic); the live update with two browsers (check-in + a 100 cash payment → the
+  owner's card within a minute); the no-show *Rebook* flow (3 clicks); quickstart steps 10–15. The dev database now holds
+  the demo month (`npm run seed:report-demo`: users `sara.demo`, `omar.demo`, `accounts.demo`, `reception.demo`,
+  `assistant.demo` @clinic.com) and a separate throw-away organisation *Report Volume (025)* from the volume run (~100 000
+  rows, unrelated to the main clinic — delete it when no longer needed).
+
 ## 5. Known limitations / follow-ups
 
 - **bugfix/tenant-isolation (2026-10-08, hotfix — `docs/saas-product-overview.md` Appendix B findings 1, 4 and 6)**:
@@ -283,6 +324,7 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
     `status` and `subscription_plan` through `PUT /organizations/:id` (nothing reads them for access yet); `POST
     /organizations` still creates an organisation without a branch or user; channel identities are global environment
     variables; the production-hardening baseline (CORS allow-list, security headers, deep `/health`, IP rate limiting).
+- **025 reporting dashboard** — design notes: every period and day uses the organisation's time zone; balances (outstanding, overdue, insurers owe) are as they stand now whatever period is asked; reminder figures start the day the communication migration was applied (*—* before); the dashboard is cached 5 min and invalidated on writes, reports 10 min (*Refresh* recomputes); CSV lists stop at 10 000 rows (422) and printed lists show the first 100 rows; a credit note counts without adding its tax again (I10, owner to confirm); `PatientDocumentsSection` (012) has an sr-only *Actions* header like the one fixed in 025 (I38) and can add a page-wide horizontal scroll when its table is wider than the screen.
 - **024 segmentation and marketing consent** — design notes: the marketing window, the daily limit (`mkt:<patient>:<local date>`) and every date condition use the organisation's time zone; `last_visit_date` is compared as its stored day (I10); the dry run's eligible count never subtracts *already contacted today* (that is decided at release, I18); the runner holds a Redis lock per organisation but correctness rests on the conditional status moves and the unique keys; campaign runner actions, campaign messages and patient STOP replies are not audit entries (the campaign, recipients, messages and consent row are the trail); phone cells in the export start with `'` (formula guard on `+`); withdrawing marketing by phone after an in-person agreement takes two changes (method, then the switch — I29); the campaign page polls every 15 s while scheduled or sending.
 - **023 communication center** — design notes: the send window and every day count use the organisation's time zone (branches carry none); confirmations look at appointments booked in the last 2 days whatever their date; an overdue reminder covers all the invoices reaching the mark that day (linked to the invoice when there is one); a resend is a new manual message to the patient's current number; automatic messages and webhook reports are not in the audit log (the message row is the trail); read notifications are deleted after 90 days; notification times are written 12-hour (the user's 24-hour preference is not applied to that text); the `messages-changed` / notification poll is 30 s. The consent record is done, campaigns and bulk sends are 024.
 - **021 clinical depth and patient hub** — ⚠ several items need owner follow-up before this feature is fully closed:
@@ -405,3 +447,4 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-08 | 023 communication-center (MVP v1.18; migrations `communication` + `message_send_params`; templates, automations, manual/automatic messages, send worker, consent, Messages page, notifications, WhatsApp webhook) | yes (2026-10-08, after the browser walk) | server 187 suites / 3670 tests, client 211 files / 2057 tests (1 pre-existing skip) |
 | 2026-10-08 | bugfix/tenant-isolation (hotfix, SaaS overview Appendix B 1/4/6: client-supplied branch ids scoped to the caller's organisation; per-organisation uniqueness of patient / appointment / visit / plan numbers, migration `20261008120000_tenant_numbering`; Cairo fonts tracked in git) | not yet — on branch `bugfix/tenant-isolation`, awaiting the controller's merge | server +2 suites (189 / 3727 tests, full run); client unchanged (build checked: the fonts ship in `dist/fonts/cairo`) |
 | 2026-10-08 | 024 segmentation-consent (MVP v1.19; migration `20261008130000_segmentation`; segment builder + preview, saved segments, CSV export, campaigns with runner / tracking / cancel, marketing window, consent method + registration choices, WhatsApp STOP replies) | yes (2026-10-08, after the browser walk) | server 208 suites / 4133 tests (+1 skipped perf suite), client 224 files / 2253 tests (1 pre-existing skip) |
+| 2026-10-09 | 025 reporting-dashboard (MVP v1.20; migration `20261008140000_reporting_indexes`; Today at a glance, finance dashboard, Reports — revenue / patients / appointments / outstanding, scopes, CSV, print; visits dated by the local day) | yes (2026-10-09, after the browser walk) | server 225 suites / 4476 tests (+1 skipped perf suite), client 244 files / 2526 tests (1 pre-existing skip) |

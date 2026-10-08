@@ -1,11 +1,12 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import * as c from './clinical-exchange.controller';
 import {
   validateReportEvent, validatePatientExport, validatePerioExport, validateCohortExport,
   validateImportPatientId, validateImportId, validateApplyImport,
 } from './clinical-exchange.validator';
+import { BUSINESS_REPORT } from './clinical-exchange.constants';
 import { authenticate } from '../../middleware/auth.middleware';
-import { validateRequest } from '../../middleware/validate.middleware';
+import { validateRequest, validateRequestWith } from '../../middleware/validate.middleware';
 import { requireAnyPermission, requirePermission } from '../../middleware/role.middleware';
 import { uploadImportFile } from './clinical-exchange.upload';
 
@@ -15,7 +16,15 @@ import { uploadImportFile } from './clinical-exchange.upload';
  */
 const router = Router();
 router.use(authenticate);
-router.post('/', validateReportEvent, validateRequest, c.createReportEvent);
+
+/**
+ * Field errors: 400 as before for the patient reports; 422 for a business report (025 contracts/endpoints.md
+ * `POST /report-events` — extended, like the `/reports` routes).
+ */
+const validateReportEventRequest: RequestHandler = (req, res, next) =>
+  (req.body?.kind === BUSINESS_REPORT ? validateRequestWith(422) : validateRequest)(req, res, next);
+
+router.post('/', validateReportEvent, validateReportEventRequest, c.createReportEvent);
 
 export default router;
 

@@ -3,8 +3,27 @@
  * US14 extends this module with the FHIR/CSV/XLSX/QR export and JSON import routes (research R29).
  */
 
-export const REPORT_KINDS = ['chart', 'perio_exam', 'visit', 'stability', 'chart_image', 'perio_image', 'invoice', 'receipt', 'credit_note', 'statement'] as const;
+export const REPORT_KINDS = [
+  'chart', 'perio_exam', 'visit', 'stability', 'chart_image', 'perio_image', 'invoice', 'receipt', 'credit_note', 'statement', 'business_report',
+] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
+
+/** 025 (MVP v1.20 §15 rule 15): the one kind about no patient — a *Reports* tab printed as a PDF. */
+export const BUSINESS_REPORT = 'business_report' satisfies ReportKind;
+
+/** 025: the *Reports* tabs that print as a business report (`report` of the event). */
+export const PRINTABLE_TABS = ['revenue', 'patients', 'appointments', 'outstanding'] as const;
+export type PrintableTab = (typeof PRINTABLE_TABS)[number];
+
+/**
+ * 025 research R5 (MVP v1.20 §15 rule 3): the tabs each Reports Read scope may print — Owner/Admin every tab, the doctor's
+ * own practice (no outstanding list), the accountant the money only. Any other qualifier reads as `summary`.
+ */
+export const PRINTABLE_TABS_BY_SCOPE: Readonly<Record<'all' | 'summary' | 'financial', readonly PrintableTab[]>> = {
+  all: PRINTABLE_TABS,
+  summary: ['revenue', 'patients', 'appointments'],
+  financial: ['revenue', 'outstanding'],
+};
 
 export const REPORT_FORMATS = ['pdf', 'png', 'svg'] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
@@ -39,4 +58,6 @@ export const REPORT_KIND_PERMISSION: Record<ReportKind, { resource: string; acti
   credit_note: { resource: 'invoices', action: 'read' },
   statement: { resource: 'invoices', action: 'read' },
   receipt: { resource: 'payments', action: 'read' },
+  // 025 rule 15: a printed *Reports* tab needs Reports Read (and the tab rule of its scope).
+  business_report: { resource: 'reports', action: 'read' },
 };

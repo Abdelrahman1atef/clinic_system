@@ -65,6 +65,15 @@ type MatrixCtx = SeededContext & {
 const readsMessagesFully = (slug: SystemRoleSlug) =>
   DEFAULT_ROLE_GRANTS[slug].some((g) => g.resource === 'messages' && g.action === 'read' && g.scope === 'all');
 
+/**
+ * 025 contracts/endpoints.md *Auth matrix* (MVP v1.20 §15 rule 3): the dashboard and revenue reports — owner, admin, doctor
+ * (`summary`) and accountant (`financial`); the appointment, no-show and patient reports — owner, admin, doctor; the
+ * outstanding list — owner, admin, accountant. Assistant and receptionist hold no Reports Read.
+ */
+const readsRevenueReports = (slug: SystemRoleSlug) => ['owner', 'admin', 'doctor', 'accountant'].includes(slug);
+const readsPracticeReports = (slug: SystemRoleSlug) => ['owner', 'admin', 'doctor'].includes(slug);
+const readsOutstandingReport = (slug: SystemRoleSlug) => ['owner', 'admin', 'accountant'].includes(slug);
+
 const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:read' },
   { method: 'put', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:write', body: () => ({ phone: '+966500000009' }) },
@@ -207,6 +216,19 @@ const ROUTES: GuardedRoute[] = [
   // no provider_id: a doctor reads themselves, the others are refused by the missing field (422), never by grant
   { method: 'get', path: () => '/api/v1/billing/cash-summary', permission: 'payments:read' },
   { method: 'get', path: () => '/api/v1/billing/provider-income', permission: 'invoices:read' },
+  // 025 US1-US2 (MVP v1.20 §15 rule 3, contracts/endpoints.md *Auth matrix*): Reports Read — the dashboard and the
+  // revenue reports answer every scope (`all`, the doctor's `summary`, the accountant's `financial`).
+  { method: 'get', path: () => '/api/v1/reports/dashboard', permission: 'reports:read', allowed: readsRevenueReports },
+  { method: 'get', path: () => '/api/v1/reports/revenue', permission: 'reports:read', allowed: readsRevenueReports },
+  { method: 'get', path: () => '/api/v1/reports/revenue/by-doctor', permission: 'reports:read', allowed: readsRevenueReports },
+  { method: 'get', path: () => '/api/v1/reports/revenue/by-service', permission: 'reports:read', allowed: readsRevenueReports },
+  // 025 US3: the outstanding list — `all` and the accountant's `financial`; the doctor's `summary` is refused.
+  { method: 'get', path: () => '/api/v1/reports/outstanding', permission: 'reports:read', allowed: readsOutstandingReport },
+  // 025 US4: appointments and no-shows — `all` and the doctor's own `summary`; the accountant's `financial` is refused.
+  { method: 'get', path: () => '/api/v1/reports/appointments', permission: 'reports:read', allowed: readsPracticeReports },
+  { method: 'get', path: () => '/api/v1/reports/no-shows', permission: 'reports:read', allowed: readsPracticeReports },
+  // 025 US5: the patient report — `all` and the doctor's own; the accountant is refused.
+  { method: 'get', path: () => '/api/v1/reports/patients', permission: 'reports:read', allowed: readsPracticeReports },
   { method: 'post', path: () => '/api/v1/insurer-payments', permission: 'invoices:update', body: (c) => ({ insurance_company_id: (c as MatrixCtx).insuranceCompanyId, amount: '1.00', method: 'bank_transfer', allocations: [] }) },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/dental-chart`, permission: 'dental_chart:read' },
   { method: 'post', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/dental-chart`, permission: 'dental_chart:write', body: () => ({}) },

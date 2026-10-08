@@ -183,5 +183,8 @@ export const ENTITY_TYPES = [
     ...AUDITED_RESOURCES.map((r) => r.entityType),
     'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort', 'billing_settings',
     'message', 'communication_settings', 'marketing_consent', 'notification',
+    // 025 (MVP v1.20 §15 rule 15): report CSV downloads (`export`) and prints (`print`) — recorded by the report and
+    // clinical-exchange services; on-screen report reads are not recorded.
+    'report',
   ]),
 ];

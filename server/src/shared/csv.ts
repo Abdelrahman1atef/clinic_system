@@ -29,6 +29,27 @@ const escapeCell = (value: unknown, guardFormulas: boolean): string => {
   return str;
 };
 
+/**
+ * 025 (MVP v1.20 §15 rule 15): a number the code wrote, kept exactly as given. Report amounts are 2-decimal strings
+ * (`"-739.13"`, `"0.50"`); written as text they would lose nothing but a negative one would be taken for a formula by
+ * the guard, and written as a JS number they would lose their trailing zeros. Wrapped, the cell is written as is —
+ * a number, never guarded or quoted. Anything that is not a plain decimal number stays text (and is guarded).
+ */
+export class CsvNumber {
+  constructor(private readonly text: string) {}
+
+  toString(): string {
+    return this.text;
+  }
+}
+
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+export const csvNumber = (value: string | number): CsvNumber | string => {
+  const text = String(value);
+  return PLAIN_NUMBER.test(text) ? new CsvNumber(text) : text;
+};
+
 export const toCsv = (rows: ReadonlyArray<Record<string, unknown>>, options: CsvOptions = {}): Buffer => {
   const guard = options.guardFormulas ?? false;
   if (!options.headers && rows.length === 0) return Buffer.from(BOM, 'utf8');

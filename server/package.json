@@ -15,6 +15,7 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:baseline": "prisma migrate resolve --applied 0_init",
     "seed": "tsx scripts/seed.ts",
+    "seed:report-demo": "tsx scripts/seed-report-demo.ts",
     "postinstall": "prisma generate"
   },
   "prisma": {

@@ -34,7 +34,75 @@ export const styles = StyleSheet.create({
   cellHead: { flex: 1, fontWeight: 600 },
   cellWideHead: { flex: 3, fontWeight: 600 },
   total: { fontWeight: 700 },
+  // 025 R9: business-report tables — a narrower print for wide tables, the label column twice as wide, Arabic cells right-aligned.
+  tableCompact: { fontSize: 8 },
+  cellLabel: { flex: 2 },
+  cellRtl: { textAlign: 'right' as const },
+  tableNote: { fontSize: 8, color: '#555555', marginTop: 3 },
 });
+
+export interface ReportTableProps {
+  title: string;
+  /** Column headers in reading order (the first is the row label). */
+  columns: string[];
+  rows: string[][];
+  /** The totals row, in bold. */
+  total?: string[];
+  /** A line under the table. */
+  note?: string;
+  rtl: boolean;
+}
+
+/** More columns than this print in the compact size. */
+const COMPACT_FROM = 8;
+
+/**
+ * 025 research R9 (contracts/ui.md *BusinessReport*): a report table — the column headers, the rows and a bold totals
+ * row, with `InvoiceReport`'s table styles. In Arabic the column order is reversed, so the first column (the row's label)
+ * is on the right and the table reads right to left.
+ */
+export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTableProps) => {
+  const ordered = <T,>(cells: readonly T[]): { cell: T; index: number }[] => {
+    const indexed = cells.map((cell, index) => ({ cell, index }));
+    return rtl ? indexed.reverse() : indexed;
+  };
+  type CellStyle = (typeof styles)[keyof typeof styles];
+  const cellStyle = (index: number, extra: CellStyle[] = []): CellStyle[] => [index === 0 ? styles.cellLabel : styles.cell, ...(rtl ? [styles.cellRtl] : []), ...extra];
+  const tableStyle = columns.length >= COMPACT_FROM ? [styles.table, styles.tableCompact] : styles.table;
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <View style={tableStyle}>
+        <View style={styles.tableRow}>
+          {ordered(columns).map(({ cell, index }) => (
+            <Text key={index} style={cellStyle(index, [styles.total])}>
+              {cell}
+            </Text>
+          ))}
+        </View>
+        {rows.map((row, r) => (
+          <View key={r} style={styles.tableRow} wrap={false}>
+            {ordered(row).map(({ cell, index }) => (
+              <Text key={index} style={cellStyle(index)}>
+                {cell}
+              </Text>
+            ))}
+          </View>
+        ))}
+        {total && (
+          <View style={styles.tableRow} wrap={false}>
+            {ordered(total).map(({ cell, index }) => (
+              <Text key={index} style={cellStyle(index, [styles.total])}>
+                {cell}
+              </Text>
+            ))}
+          </View>
+        )}
+      </View>
+      {note && <Text style={styles.tableNote}>{note}</Text>}
+    </View>
+  );
+};
 
 export interface ReportDocumentProps {
   title: string;

@@ -45,7 +45,7 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 022 | services-billing-payments ✅ *implemented 2026-10-07/08 (branch `022-services-billing-payments`, merged into `master`; no-charge visits + credit due follow-up `bugfix/no-charge-visits` merged 2026-10-08)* | §12, §18, §21 (Billing) (MVP v1.17) | Phase 4: all items |
 | 023 | communication-center ✅ *implemented 2026-10-08 (branch `023-communication-center`, merged into `master`; MVP v1.18)* | §13, §21 (Communication) | Phase 5: templates, manual send, history, WhatsApp, Bull jobs, reminders, notifications |
 | 024 | segmentation-consent ✅ *implemented 2026-10-08 (branch `024-segmentation-consent`, merged into `master`; MVP v1.19)* — saved segments, filter engine, preview, CSV export, campaigns, consent method, WhatsApp stop replies | §14, §13, §17–§21, §23 (MVP v1.19) | Phase 5: Marketing consent, segmentation engine |
-| 025 | reporting-dashboard | §15 | Phase 5: Daily dashboard, revenue / appointment / patient reports |
+| 025 | reporting-dashboard ✅ *implemented 2026-10-08 (branch `025-reporting-dashboard`, merged into `master`; MVP v1.20)* | §15 | Phase 5: Daily dashboard, revenue / appointment / patient reports |
 
 Phase 6 (polish, security audit, seeding, deployment, pilot) is run as ordinary tasks once 001–025 are
 complete, or as a final `026-pilot-readiness` feature if it needs a spec.

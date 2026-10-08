@@ -500,7 +500,13 @@
     "marketing_window_start": "بداية فترة الرسائل التسويقية",
     "marketing_window_end": "نهاية فترة الرسائل التسويقية",
     "content": "الرسالة",
-    "start_at": "وقت البدء"
+    "start_at": "وقت البدء",
+    "fresh": "التحديث",
+    "format": "الصيغة",
+    "part": "الجدول",
+    "group": "التجميع",
+    "min_balance": "الحد الأدنى للرصيد",
+    "report": "التقرير"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -849,6 +855,116 @@
       "sms_no_phone": "لإيقاف العروض تواصل مع {{clinic}}",
       "email": "لإيقاف العروض اتصل بنا على {{phone}}",
       "email_no_phone": "لإيقاف العروض تواصل مع {{clinic}}"
+    }
+  },
+  "reports": {
+    "invalid_range": "لا يمكن أن يسبق تاريخ النهاية تاريخ البداية",
+    "range_too_long": "يمكن أن يغطي التقرير 366 يومًا على الأكثر",
+    "day_grouping_too_long": "الصفوف اليومية متاحة للفترات حتى 92 يومًا — اختر التجميع حسب الأسبوع أو الشهر",
+    "too_many_rows": "يحتوي هذا الجدول على أكثر من 10,000 صف — ضيّق الفترة أو اختر فرعًا لتنزيله",
+    "sources": {
+      "walk_in": "حضور مباشر",
+      "social_media": "وسائل التواصل الاجتماعي",
+      "referral": "إحالة",
+      "insurance": "التأمين",
+      "advertising": "الإعلانات",
+      "other": "أخرى",
+      "not_recorded": "غير مسجّل"
+    },
+    "buckets": {
+      "not_due": "لم يستحق بعد",
+      "d1_30": "1–30 يومًا",
+      "d31_60": "31–60 يومًا",
+      "d61_90": "61–90 يومًا",
+      "over_90": "أكثر من 90 يومًا"
+    },
+    "rows": {
+      "not_linked": "غير مرتبط بمقدّم خدمة",
+      "insurers": "شركات التأمين",
+      "invoice_discounts": "خصومات الفواتير",
+      "vat": "ضريبة القيمة المضافة",
+      "credit_notes": "الإشعارات الدائنة",
+      "net_billed": "صافي المفوتر",
+      "total": "الإجمالي",
+      "rescheduled": "المعاد جدولتها",
+      "settled": "المحسومة",
+      "not_closed": "غير المغلقة",
+      "no_show_rate": "نسبة عدم الحضور (%)",
+      "cancellation_rate": "نسبة الإلغاء (%)",
+      "uncategorised": "غير مصنّف"
+    },
+    "statuses": {
+      "scheduled": "مجدول",
+      "confirmed": "مؤكد",
+      "checked_in": "تم تسجيل الحضور",
+      "in_progress": "قيد التنفيذ",
+      "completed": "مكتمل",
+      "cancelled": "ملغى",
+      "no_show": "لم يحضر"
+    },
+    "methods": {
+      "cash": "نقدًا",
+      "card": "بطاقة",
+      "bank_transfer": "تحويل بنكي",
+      "insurance": "تأمين",
+      "other": "أخرى"
+    },
+    "visit_categories": {
+      "new_consultation": "استشارة جديدة",
+      "follow_up": "متابعة"
+    },
+    "csv": {
+      "period_start": "بداية الفترة",
+      "period_end": "نهاية الفترة",
+      "billed": "المفوتر",
+      "vat": "ضريبة القيمة المضافة",
+      "credit_notes": "الإشعارات الدائنة",
+      "net_billed": "صافي المفوتر",
+      "collected_patients": "المحصّل من المرضى",
+      "collected_insurers": "المحصّل من شركات التأمين",
+      "collected": "المحصّل",
+      "collection_ratio": "نسبة التحصيل (%)",
+      "method": "طريقة الدفع",
+      "received": "المستلم",
+      "refunded": "المسترد",
+      "net": "الصافي",
+      "provider": "مقدّم الخدمة",
+      "visits": "الزيارات",
+      "per_visit": "صافي المفوتر لكل زيارة",
+      "item": "البند",
+      "category": "الفئة",
+      "quantity": "الكمية",
+      "amount": "المبلغ",
+      "share": "الحصة (%)",
+      "status": "الحالة",
+      "count": "العدد",
+      "total": "الإجمالي",
+      "completed": "المكتملة",
+      "cancelled": "الملغاة",
+      "no_shows": "حالات عدم الحضور",
+      "rescheduled": "المعاد جدولتها",
+      "no_show_rate": "نسبة عدم الحضور (%)",
+      "cancellation_rate": "نسبة الإلغاء (%)",
+      "date": "التاريخ",
+      "time": "الوقت",
+      "appointment_number": "الرقم",
+      "patient_number": "رقم المريض",
+      "patient": "المريض",
+      "phone": "الهاتف",
+      "no_show_count": "إجمالي حالات عدم الحضور",
+      "rebooked_on": "أعيد الحجز في",
+      "last_no_show": "آخر عدم حضور",
+      "seen": "المراجعون",
+      "new": "الجدد",
+      "returning": "العائدون",
+      "source": "المصدر",
+      "registered": "المسجّلون",
+      "converted": "أجروا زيارة أولى",
+      "invoices": "الفواتير",
+      "outstanding": "المستحق",
+      "oldest_due_date": "أقدم تاريخ استحقاق",
+      "last_payment": "آخر دفعة",
+      "credit_due": "رصيد دائن مستحق للمريض"
     }
   }
 }

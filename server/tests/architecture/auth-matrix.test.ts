@@ -197,6 +197,16 @@ const CONTRACT: Route[] = [
   // 022 US9-US10: the daily cash summary and a provider's income
   { method: 'get', path: '/api/v1/billing/cash-summary' },
   { method: 'get', path: '/api/v1/billing/provider-income' },
+  // 025 US1-US2 (MVP v1.20 §15): the dashboard figures and the revenue reports (Reports Read, narrowed by scope)
+  { method: 'get', path: '/api/v1/reports/dashboard' },
+  { method: 'get', path: '/api/v1/reports/revenue' },
+  { method: 'get', path: '/api/v1/reports/revenue/by-doctor' },
+  { method: 'get', path: '/api/v1/reports/revenue/by-service' },
+  // 025 US3-US5: the outstanding list, the appointment and no-show reports, the patient report
+  { method: 'get', path: '/api/v1/reports/outstanding' },
+  { method: 'get', path: '/api/v1/reports/appointments' },
+  { method: 'get', path: '/api/v1/reports/no-shows' },
+  { method: 'get', path: '/api/v1/reports/patients' },
   { method: 'get', path: '/api/v1/clinical-catalog' },
   { method: 'post', path: '/api/v1/clinical-catalog' },
   { method: 'put', path: '/api/v1/clinical-catalog/:id' },

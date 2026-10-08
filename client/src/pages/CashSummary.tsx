@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Coins, Inbox, Printer } from 'lucide-react';
 import * as billingApi from '../api/billing';
@@ -15,16 +15,30 @@ import {
   Alert, Button, Card, FilterBar, FilterBarItem, Input, PageHeader, Select, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
 } from '../components/ui';
 
+/** `?date=` when it is a real calendar day (`YYYY-MM-DD`), else nothing. */
+const validDay = (value: string | null): string | null => {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const day = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value ? value : null;
+};
+
+/** `?branch_id=` when it is an id (the server answers 404 for a branch of another organisation). */
+const validId = (value: string | null): string | null =>
+  value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : null;
+
 /**
  * 022 US9 (contracts/ui.md *CashSummary*; MVP v1.17 §12 rule 23): the day's cash - received, refunded and net - by method and
  * by receiver, with the refunds listed apart. Payments Read. *Print* builds the PDF directly (no patient, so no report event).
+ * 025 (FR-015): `?date=` and `?branch_id=` open it on a revenue report's day and branch.
  */
 export default function CashSummary() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const { can } = usePermissions();
-  const [date, setDate] = useState(localToday());
-  const [branchId, setBranchId] = useState(user?.branch_id ?? '');
+  // 025 (FR-015): a revenue report's day row opens this page on that day — and on the report's branch when it had one.
+  const [params] = useSearchParams();
+  const [date, setDate] = useState(() => validDay(params.get('date')) ?? localToday());
+  const [branchId, setBranchId] = useState(() => validId(params.get('branch_id')) ?? user?.branch_id ?? '');
   const [branches, setBranches] = useState<branchesApi.Branch[]>([]);
   const [data, setData] = useState<billingApi.CashSummary | null>(null);
   const [loading, setLoading] = useState(true);

@@ -80,7 +80,8 @@ export const findLiveByEncounters = (encounter_ids: string[]) =>
 
 /** Locks the invoice row for the transaction (`FOR UPDATE`); returns its status, or `null` when it is not the organisation's. */
 export const lock = async (tx: Tx, id: string, organization_id: string) => {
-  const rows = await tx.$queryRaw<{ id: string; status: string }[]>`SELECT "id", "status"::text AS "status" FROM "invoices" WHERE "id" = ${id}::uuid AND "organization_id" = ${organization_id}::uuid FOR UPDATE`;
+  // 025 (research R7): the branch too, so a money write can clear that branch's dashboard once it is committed.
+  const rows = await tx.$queryRaw<{ id: string; status: string; branch_id: string }[]>`SELECT "id", "status"::text AS "status", "branch_id" FROM "invoices" WHERE "id" = ${id}::uuid AND "organization_id" = ${organization_id}::uuid FOR UPDATE`;
   return rows[0] ?? null;
 };
 
