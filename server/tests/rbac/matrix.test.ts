@@ -50,7 +50,15 @@ type MatrixCtx = SeededContext & {
   invoiceItemId: string;
   /** 022 US7: a payment on that invoice, for the refund probe. */
   paymentId: string;
+  /** 023 US4: a message template of the organisation. */
+  messageTemplateId: string;
+  /** 023 US3: a failed message to the fixture patient, for the resend probe. */
+  failedMessageId: string;
 };
+
+/** 023 US3 (research R10): the branch's message log needs Messages Read in full — the doctor's summary scope is refused. */
+const readsMessagesFully = (slug: SystemRoleSlug) =>
+  DEFAULT_ROLE_GRANTS[slug].some((g) => g.resource === 'messages' && g.action === 'read' && g.scope === 'all');
 
 const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:read' },
@@ -307,6 +315,37 @@ const ROUTES: GuardedRoute[] = [
     permission: 'clinical_data:import',
     attach: () => ({ field: 'file', filename: 'bundle.json', content: Buffer.from('{}') }),
   },
+  // 023 US4 (MVP v1.18 §20 *Message Templates*): Messages Send or Message Templates Write read the templates (picking one to send);
+  // Message Templates Write (Owner, Admin) keeps them and the automation settings.
+  { method: 'get', path: () => '/api/v1/message-templates', permission: ['messages:send', 'message_templates:write'], any: true },
+  { method: 'get', path: (c) => `/api/v1/message-templates/${(c as MatrixCtx).messageTemplateId}`, permission: ['messages:send', 'message_templates:write'], any: true },
+  {
+    method: 'post',
+    path: () => '/api/v1/message-templates',
+    permission: 'message_templates:write',
+    body: () => ({ name: 'Probe template', type: 'general', channel: 'sms', language: 'en', body: 'Hello {{patient_name}}' }),
+  },
+  { method: 'put', path: (c) => `/api/v1/message-templates/${(c as MatrixCtx).messageTemplateId}`, permission: 'message_templates:write', body: () => ({ name: 'Probe template edited' }) },
+  { method: 'get', path: () => '/api/v1/communication-settings', permission: 'message_templates:write' },
+  { method: 'put', path: () => '/api/v1/communication-settings', permission: 'message_templates:write', body: () => ({ window_start: '08:00' }) },
+  // 023 US1 (MVP v1.18 §13 rules 11–20, §20 *Messages*): Messages Send previews and sends (a free text to the fixture patient);
+  // Messages Read reads the patient's history — the doctor's summary scope only for their own patients (the fixture gives the
+  // doctor an appointment with the patient, so the allowed doctor is not refused as *not own*).
+  { method: 'post', path: () => '/api/v1/messages/preview', permission: 'messages:send', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, channel: 'sms', body: 'Probe' }) },
+  { method: 'post', path: () => '/api/v1/messages/send', permission: 'messages:send', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, channel: 'sms', body: 'Probe' }) },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/messages`, permission: 'messages:read' },
+  // 023 US3 (MVP v1.18 §13 rules 18 and 20): the branch's message log — full Messages Read only (doctors: 403); resend of a
+  // failed message (Messages Send) — every allowed role resends the same failed message (each a new one).
+  { method: 'get', path: () => '/api/v1/messages', permission: 'messages:read', allowed: readsMessagesFully },
+  { method: 'post', path: (c) => `/api/v1/messages/${(c as MatrixCtx).failedMessageId}/resend`, permission: 'messages:send' },
+  // 023 US5 (MVP v1.18 §13 rule 13, §14): the communication preferences — Patients Read reads, Patients Update records.
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/consent`, permission: 'patients:read' },
+  { method: 'put', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/consent`, permission: 'patients:update', body: () => ({ marketing_opt_in: false }) },
+  // 023 US7 (MVP v1.18 §13 rule 23, §20 note): the caller's own notifications — self-service, every role passes (someone
+  // else's notification, or one that does not exist, is 404 — never 403).
+  { method: 'get', path: () => '/api/v1/notifications', permission: [] },
+  { method: 'put', path: () => '/api/v1/notifications/read-all', permission: [] },
+  { method: 'put', path: () => `/api/v1/notifications/${randomUUID()}/read`, permission: [] },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -326,7 +365,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -417,11 +456,32 @@ describe('spec §20 permission matrix', () => {
       },
     });
     ctx.appointmentId = appointment.id;
+    // 023 US1: the doctor's own patient (an appointment with them) — `GET /patients/:id/messages` in the summary scope.
+    await prisma.appointment.create({
+      data: {
+        branch_id: ctx.branchId, patient_id: patient.id, provider_id: userIds.doctor, created_by: ctx.userId, appointment_number: 'APT-MATRIX-DOCTOR',
+        date: new Date('2030-02-01T00:00:00.000Z'), start_time: '09:00', end_time: '09:30', duration: 30, status: 'scheduled',
+      },
+    });
 
     // 021 US15 — one microbiology sample for the fixture patient.
     ctx.microbiologySampleId = (
       await prisma.microbiologySample.create({
         data: { patient_id: patient.id, branch_id: ctx.branchId, sample_date: new Date('2030-01-01T00:00:00.000Z'), counts: {}, recorded_by: ctx.userId },
+      })
+    ).id;
+
+    // 023 US4 — one message template for the read and edit probes.
+    ctx.messageTemplateId = (
+      await prisma.messageTemplate.create({ data: { organization_id: ctx.organizationId, name: 'Matrix template', type: 'general', channel: 'sms', language: 'en', body: 'Hello {{patient_name}}' } })
+    ).id;
+    // 023 US3 — one failed manual message to the fixture patient for the resend probe.
+    ctx.failedMessageId = (
+      await prisma.message.create({
+        data: {
+          branch_id: ctx.branchId, patient_id: patient.id, template_type: 'general', channel: 'sms', recipient: '+966500009999', body: 'Matrix probe',
+          status: 'failed', failed_at: new Date(), sent_by: ctx.userId,
+        },
       })
     ).id;
 

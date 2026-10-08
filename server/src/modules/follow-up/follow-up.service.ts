@@ -1,7 +1,7 @@
 import { logger } from '../../config/logger';
-import { nowInZone } from '../../shared/time';
+import { nowInZone, parseDate } from '../../shared/time';
 import * as repo from './follow-up.repository';
-import { followUpSources, type Actor, type FollowUpRow, type Scope } from './follow-up.sources';
+import { followUpSources, rowsOf, type Actor, type FollowUpRow, type Scope } from './follow-up.sources';
 
 /**
  * Spec §9 rule 19 (v1.15) — the read-only follow-up list. Rows come from the registered sources (020 research R7):
@@ -63,4 +63,16 @@ export const list = async (q: ListQuery, actor: Actor, scope: Scope): Promise<Fo
   const skip = q.skip ?? 0;
   const take = q.take ?? DEFAULT_TAKE;
   return { items: filtered.slice(skip, skip + take), total: filtered.length, skip, take };
+};
+
+/**
+ * 023 (MVP v1.18 §13 rule 15 *Follow-up due*): the organisation's follow-ups dated `day` (`YYYY-MM-DD`, its local day)
+ * that are still open — the list's *Not booked* rows of that day: completed visits asking for a follow-up, of active
+ * patients, not done since and with no scheduled or confirmed appointment of the patient with that provider from `day`
+ * on. No access check (the scheduler's lookup). Ordered by patient, then visit, so a patient's first row comes first.
+ */
+export const dueFollowUps = async (organization_id: string, day: string): Promise<FollowUpRow[]> => {
+  const candidates = await repo.findCandidates({ organization_id, followUpDate: parseDate(day) });
+  const rows = await rowsOf(organization_id, candidates, day);
+  return rows.filter((row) => row.booking === null).sort((a, b) => a.patient.id.localeCompare(b.patient.id) || a.id.localeCompare(b.id));
 };

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Ban, Banknote, CheckCircle2, Pencil, Plus, Receipt, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowLeft, Ban, Banknote, BellRing, CheckCircle2, Pencil, Plus, Receipt, RefreshCw, Trash2 } from 'lucide-react';
 import * as invoicesApi from '../api/invoices';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -15,6 +15,7 @@ import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import * as paymentsApi from '../api/payments';
 import { loadOrganizationHeader, patientHeaderOf, printPdf } from '../components/billing/reportHeaders';
 import { ReportMenu } from '../components/reports/ReportMenu';
+import { SendMessageDialog } from '../components/messages/SendMessageDialog';
 import { INVOICE_STATUS_VARIANT, cancellationReasonText, invoiceLabel, lineDescription, personName, warningKey } from '../components/billing/status';
 import {
   Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, PageHeader, SegmentedControl, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
@@ -38,6 +39,7 @@ export default function Invoice() {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [refunding, setRefunding] = useState<{ id: string; payment_number: string; refundable: string } | null>(null);
   const [creditOpen, setCreditOpen] = useState(false);
+  const [remindOpen, setRemindOpen] = useState(false);
   const [invoice, setInvoice] = useState<invoicesApi.Invoice | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +100,8 @@ export default function Invoice() {
   const canEdit = isDraft && can('invoices', 'create');
   // 022 US3: a payment on an issued invoice that still has a patient balance (the server enforces it again).
   const canPay = can('payments', 'create') && ['issued', 'partially_paid', 'overdue'].includes(invoice.status) && Number(invoice.patient_balance) > 0;
+  // 023 US1 (contracts/ui.md *Entry points*): an issued invoice the patient still owes on — *Send payment reminder* → *Send*.
+  const canRemind = can('messages', 'send') && ['issued', 'partially_paid', 'overdue'].includes(invoice.status) && Number(invoice.patient_balance) > 0;
   const canPrint = invoice.status !== 'draft';
   // 022 US7: credit notes on an issued, not closed invoice (Invoices Update); refunds per payment row (Payments Refund).
   const canCredit = mayUpdate && ['issued', 'partially_paid', 'overdue', 'paid'].includes(invoice.status);
@@ -250,6 +254,12 @@ export default function Invoice() {
               <Button size="sm" onClick={() => setPaymentOpen(true)}>
                 <Banknote className="h-4 w-4" aria-hidden="true" />
                 {t('payment.record')}
+              </Button>
+            )}
+            {canRemind && (
+              <Button size="sm" variant="secondary" onClick={() => setRemindOpen(true)}>
+                <BellRing className="h-4 w-4" aria-hidden="true" />
+                {t('messages.send_payment_reminder')}
               </Button>
             )}
             {canCredit && (
@@ -621,6 +631,17 @@ export default function Invoice() {
           />
         </form>
       </Modal>
+
+      {canRemind && remindOpen && (
+        <SendMessageDialog
+          open
+          patient={{ id: invoice.patient.id, name: patientName }}
+          presetType="payment_reminder"
+          related={{ type: 'invoice', id: invoice.id }}
+          contextLabel={t('messages.context.invoice', { number: invoiceLabel(invoice, t('invoice.draft')) })}
+          onClose={() => setRemindOpen(false)}
+        />
+      )}
     </div>
   );
 }

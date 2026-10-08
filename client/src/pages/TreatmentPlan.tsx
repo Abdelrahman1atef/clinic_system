@@ -366,7 +366,7 @@ export default function TreatmentPlan() {
                     {t('treatment_plan.actions.add_phase')}
                   </Button>
                 ) : can('treatment_plans', 'write') && plan.status !== 'draft' ? (
-                  <p className="text-sm text-text-muted">{t('treatment_plan.hints.approval_needed')}</p>
+                  <p className="text-sm text-text-secondary">{t('treatment_plan.hints.approval_needed')}</p>
                 ) : null}
               </div>
             </DetailCard>
@@ -399,7 +399,7 @@ export default function TreatmentPlan() {
                         {t('treatment_plan.actions.add_procedure')}
                       </Button>
                     ) : can('treatment_plans', 'write') && !actions.isReadOnly ? (
-                      <span className="text-sm text-text-muted">{t('treatment_plan.hints.approval_needed')}</span>
+                      <span className="text-sm text-text-secondary">{t('treatment_plan.hints.approval_needed')}</span>
                     ) : null}
                     {/* 013 B011-5: renaming/re-ordering a phase is plan content (§11 rule 8), not header. */}
                     {actions.canEditContent && (

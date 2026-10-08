@@ -25,3 +25,9 @@ export const foldSearchText = (input: string): string =>
     .replace(DIGITS, (d) => String(d.charCodeAt(0) & 0xf))
     .replace(/\s+/g, ' ')
     .trim();
+
+/**
+ * ASCII digits → Arabic-Indic (U+0660–0669), as the Arabic interface shows numbers (`Intl` with `ar`). For text the server
+ * writes for the screen (023 notifications); messages to patients keep ASCII digits.
+ */
+export const arabicIndicDigits = (input: string): string => input.replace(/[0-9]/g, (d) => String.fromCharCode(0x0660 + Number(d)));

@@ -1,4 +1,5 @@
 import { seedOrganization } from '../clinical-catalog/clinical-catalog.service';
+import * as communicationService from '../communication/communication.service';
 import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SCOPE_RANK, SYSTEM_ROLES, permissionKey } from './permission.constants';
 import type { PermissionScope } from './permission.constants';
 import * as permissionRepository from './permission.repository';
@@ -57,6 +58,10 @@ export const permissionScopes = (permissions: EffectivePermission[]): Record<str
 
 export const rolesOfUser = (userId: string) => permissionRepository.findRoleSlugsOfUser(userId);
 
+/** 023 (rule 23 (c)): the active users of the organisation holding a grant (any scope) — e.g. who gets the daily summary. */
+export const holdersOf = (organization_id: string, resource: string, action: string): Promise<{ id: string; branch_id: string }[]> =>
+  permissionRepository.findActiveHolders(organization_id, resource, action);
+
 /** Research R6/007 booking-override rule: "Owner or Admin" — shared by appointments and treatment plans. */
 const APPROVER_ROLES = ['owner', 'admin'];
 export const isApprover = async (userId: string): Promise<boolean> =>
@@ -70,11 +75,15 @@ export const provisionDefaultRoles = async (organization_id: string) => {
   await permissionRepository.syncOwnerGrants(organization_id);
 };
 
-/** Boot-time provisioning for organisations created before this feature or before a catalogue change. */
+/**
+ * Boot-time provisioning for organisations created before this feature or before a catalogue change — roles, the
+ * clinical catalogue and (023 research R9) the default message templates and automation, all insert-only.
+ */
 export const provisionAllOrganizations = async () => {
   await syncCatalogue();
   for (const id of await permissionRepository.findOrganizationIds()) {
     await provisionDefaultRoles(id);
     await seedOrganization(id);
+    await communicationService.seedOrganization(id);
   }
 };

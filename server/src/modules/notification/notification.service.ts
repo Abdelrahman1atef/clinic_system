@@ -1,0 +1,265 @@
+import type { NotificationType, Prisma } from '@prisma/client';
+import { notFound } from '../../shared/errors';
+import { invalidatePrefix, remember } from '../../shared/cache';
+import { formatDate, formatTime, type MessageLanguage } from '../../shared/message-placeholders';
+import { arabicIndicDigits } from '../../shared/arabic';
+import * as auditService from '../audit/audit.service';
+import * as notificationRepository from './notification.repository';
+import {
+  COUNT_TTL_SECONDS, DEFAULT_TAKE, FAILED_SUMMARY_KEYS, NOTIFICATION_ENTITY_TYPE, RETENTION_DAYS, countKey, failedMessagesUrl, failedSummaryKey,
+} from './notification.constants';
+
+/**
+ * 023 US7 (MVP v1.18 §13 rule 23, FR-029–FR-033, research R11): the staff notifications in the top bar's bell.
+ *
+ * Created by the system — `notification.listeners.ts` (an appointment changed by someone else → its provider; a manual
+ * message that finally failed → its sender) and the communication tick (the daily summary of failed automatic
+ * messages) — for active members of the organisation only; creation is not audited. Each row keeps translation keys and
+ * their values (names in both languages, `YYYY-MM-DD` days, `HH:mm` times), so the title and body are written in the
+ * reader's language when read. Self-service: a user lists and marks read only their own (another user's looks absent —
+ * 404); a read and a read-all are recorded by this service (`notification` updates). The unread count is cached per user
+ * for a minute and cleared whenever the user's notifications change (FR-031, SC-007).
+ */
+
+export interface Actor {
+  id: string;
+  organization_id: string;
+  branch_id: string;
+}
+
+export interface RequestMeta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+export type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/** Who reads: the request's translator (`req.t`) and its language. */
+export interface Reader {
+  t: Translate;
+  language: MessageLanguage;
+}
+
+/** A person's name in both languages (the Arabic one is shown to an Arabic reader when it exists). */
+export interface Names {
+  name: string;
+  name_ar: string | null;
+}
+
+/** The values a notification's keys take, stored as they are and written out for each reader. */
+export interface NotificationParams {
+  /** The user who changed the appointment. */
+  user?: Names;
+  patient?: Names;
+  /** `YYYY-MM-DD` — written as the weekday, day, month and year of the reader's language. */
+  date?: string;
+  /** `HH:mm` — written as a 12-hour time. */
+  time?: string;
+  /** whatsapp / sms / email — named through `message.channels.*`. */
+  channel?: string;
+  /** The daily summary's number (plural forms). */
+  count?: number;
+}
+
+export interface NotificationInput {
+  organization_id: string;
+  type: NotificationType;
+  title_key: string;
+  body_key: string;
+  params: NotificationParams;
+  /** A client route (contracts/endpoints.md *Notifications*). */
+  action_url: string | null;
+  /** Rule 23 (c): at most one notification per user with this key (`failed-summary:<org>:<day>`). */
+  event_key?: string | null;
+}
+
+/** contracts/endpoints.md `Notification`. */
+export interface Notification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  action_url: string | null;
+  is_read: boolean;
+  read_at: Date | null;
+  created_at: Date;
+}
+
+const DAY_MS = 86_400_000;
+
+// ---- the unread count (FR-031) ----------------------------------------------------------------------------------
+
+/** The user's unread count, read through the one-minute cache. */
+export const unreadCount = (user_id: string): Promise<number> =>
+  remember(countKey(user_id), COUNT_TTL_SECONDS, () => notificationRepository.countUnread(user_id));
+
+/** Clears the cached counts of these users (never throws — a cache failure only delays the count by a minute). */
+const invalidateCounts = async (user_ids: readonly string[]) => {
+  await Promise.all([...new Set(user_ids)].map((id) => invalidatePrefix(countKey(id))));
+};
+
+// ---- creating (system) ------------------------------------------------------------------------------------------
+
+/**
+ * Creates the same notification for each of these users that is an active member of the organisation; a user who has
+ * one with the same `event_key` already gets none (rule 23 (c)). Returns how many were created; their counts are cleared.
+ */
+export const createForUsers = async (user_ids: readonly string[], input: NotificationInput): Promise<number> => {
+  const recipients = await notificationRepository.findActiveUserIds(input.organization_id, [...new Set(user_ids)]);
+  if (recipients.length === 0) return 0;
+  const created = await notificationRepository.createMany(
+    recipients.map((user_id) => ({
+      organization_id: input.organization_id,
+      user_id,
+      type: input.type,
+      title_key: input.title_key,
+      body_key: input.body_key,
+      params: input.params as unknown as Prisma.InputJsonValue,
+      action_url: input.action_url,
+      event_key: input.event_key ?? null,
+    }))
+  );
+  if (created > 0) await invalidateCounts(recipients);
+  return created;
+};
+
+/** One user's notification (see `createForUsers`); whether it was created. */
+export const create = async (user_id: string, input: NotificationInput): Promise<boolean> => (await createForUsers([user_id], input)) === 1;
+
+/**
+ * Rule 23 (c): the daily summary — `count` automatic messages of `day` (`YYYY-MM-DD`, local) failed — to these users,
+ * once per user and day (`event_key`), linked to the message log filtered to that day's failed automatic messages.
+ */
+export const notifyFailedSummary = (user_ids: readonly string[], organization_id: string, day: string, count: number): Promise<number> =>
+  createForUsers(user_ids, {
+    organization_id,
+    type: 'system',
+    ...FAILED_SUMMARY_KEYS,
+    params: { count, date: day },
+    action_url: failedMessagesUrl(day),
+    event_key: failedSummaryKey(organization_id, day),
+  });
+
+/** A user's names, for a notification's text (null when the user does not exist). */
+export const userNames = async (id: string): Promise<Names | null> => namesOf(await notificationRepository.findUser(id));
+
+/** A patient's names, for a notification's text (null when the patient does not exist). */
+export const patientNames = async (id: string): Promise<Names | null> => namesOf(await notificationRepository.findPatient(id));
+
+const namesOf = (row: { first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null } | null): Names | null =>
+  row ? { name: `${row.first_name} ${row.last_name}`, name_ar: row.first_name_ar && row.last_name_ar ? `${row.first_name_ar} ${row.last_name_ar}` : null } : null;
+
+// ---- reading ----------------------------------------------------------------------------------------------------
+
+const isNames = (value: unknown): value is Names =>
+  !!value && typeof value === 'object' && typeof (value as Names).name === 'string';
+
+/**
+ * The stored values as this reader sees them: names, days and times in their language (Arabic-Indic digits for an
+ * Arabic reader, like the rest of the Arabic interface), the rest as stored.
+ */
+const valuesFor = (params: unknown, language: MessageLanguage): Record<string, unknown> => {
+  const values: Record<string, unknown> = {};
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return values;
+  const digits = (text: string) => (language === 'ar' ? arabicIndicDigits(text) : text);
+  for (const [key, value] of Object.entries(params as Record<string, unknown>)) {
+    if (isNames(value)) values[key] = language === 'ar' && value.name_ar ? value.name_ar : value.name;
+    else if (key === 'date' && typeof value === 'string') values[key] = digits(formatDate(value, language));
+    else if (key === 'time' && typeof value === 'string') values[key] = digits(formatTime(value, language));
+    else values[key] = value;
+  }
+  return values;
+};
+
+/** A row as the reader reads it: title and body written from the stored keys in the request's language. */
+export const present = (row: notificationRepository.NotificationRow, reader: Reader): Notification => {
+  // Names are text, not HTML: i18next must not escape them (the client renders text).
+  const options = { ...valuesFor(row.params, reader.language), interpolation: { escapeValue: false } };
+  return {
+    id: row.id,
+    type: row.type,
+    title: reader.t(row.title_key, options),
+    body: reader.t(row.body_key, options),
+    action_url: row.action_url,
+    is_read: row.is_read,
+    read_at: row.read_at,
+    created_at: row.created_at,
+  };
+};
+
+export interface ListQuery {
+  /** `true` / `false` (or `1` / `0`) as the query string carries it; empty = no filter. */
+  unread?: boolean | string;
+  skip?: number;
+  take?: number;
+}
+
+const flagOf = (value: boolean | string | undefined): boolean | undefined => {
+  if (value === true || value === 'true' || value === '1') return true;
+  if (value === false || value === 'false' || value === '0') return false;
+  return undefined;
+};
+
+/**
+ * `GET /notifications` (FR-030): the caller's notifications, unread first then newest first, paged, with their unread
+ * count (cached). `unread=true` lists the unread ones only, `unread=false` the read ones only.
+ */
+export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
+  const filter: notificationRepository.ListFilter = { user_id: actor.id, unread: flagOf(query.unread) };
+  const skip = query.skip ?? 0;
+  const take = query.take ?? DEFAULT_TAKE;
+  const [total, rows, unread_count] = await Promise.all([
+    notificationRepository.count(filter),
+    notificationRepository.findPage(filter, skip, take),
+    unreadCount(actor.id),
+  ]);
+  return { items: rows.map((row) => present(row, reader)), total, skip, take, unread_count };
+};
+
+// ---- marking read -----------------------------------------------------------------------------------------------
+
+const audit = (actor: Actor, meta: RequestMeta, entity_id: string, description: string, changes: auditService.AuditEntry['changes']) =>
+  auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: NOTIFICATION_ENTITY_TYPE,
+    entity_id,
+    description,
+    changes,
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+
+/**
+ * `PUT /notifications/:id/read`: the caller's notification read now (404 `notification.not_found` for anyone else's).
+ * Reading one already read changes nothing and records nothing.
+ */
+export const markRead = async (id: string, actor: Actor, meta: RequestMeta, reader: Reader, now: Date = new Date()): Promise<Notification> => {
+  const row = await notificationRepository.findOwn(id, actor.id);
+  if (!row) throw notFound('notification.not_found');
+  if (!row.is_read && (await notificationRepository.markRead(id, actor.id, now))) {
+    await invalidateCounts([actor.id]);
+    await audit(actor, meta, id, auditService.describe('update', NOTIFICATION_ENTITY_TYPE, id), { is_read: { before: false, after: true } });
+    return present({ ...row, is_read: true, read_at: now }, reader);
+  }
+  return present(row, reader);
+};
+
+/**
+ * `PUT /notifications/read-all`: every unread notification of the caller read now. Recorded once (entity = the user,
+ * `count` = how many changed) when at least one changed.
+ */
+export const markAllRead = async (actor: Actor, meta: RequestMeta, now: Date = new Date()) => {
+  const updated = await notificationRepository.markAllRead(actor.id, now);
+  await invalidateCounts([actor.id]);
+  if (updated > 0) await audit(actor, meta, actor.id, `read_all:${updated}`, { count: { before: null, after: updated } });
+  return { updated, unread_count: 0 };
+};
+
+// ---- retention (FR-033) -----------------------------------------------------------------------------------------
+
+/** The daily cleanup: read notifications created more than 90 days before `now` are deleted; how many went. */
+export const deleteExpired = (now: Date = new Date()): Promise<number> =>
+  notificationRepository.deleteReadBefore(new Date(now.getTime() - RETENTION_DAYS * DAY_MS));

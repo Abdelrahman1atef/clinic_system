@@ -28,3 +28,80 @@ describe('environment validation (R7)', () => {
     });
   });
 });
+
+/** 023 (MVP v1.18 §13 rule 21, App. B): the channel drivers are chosen by environment and checked at start-up. */
+describe('message channel providers (023 T001)', () => {
+  const NAMES = [
+    'WHATSAPP_PROVIDER', 'WHATSAPP_API_URL', 'WHATSAPP_API_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET',
+    'WHATSAPP_VERIFY_TOKEN', 'SMS_PROVIDER', 'SMS_API_URL', 'SMS_API_KEY', 'SMS_SENDER', 'EMAIL_PROVIDER', 'SMTP_HOST',
+  ];
+  const saved: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    for (const name of NAMES) {
+      saved[name] = process.env[name];
+      delete process.env[name];
+    }
+  });
+  afterEach(() => {
+    for (const name of NAMES) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+  });
+
+  const load = () => {
+    let loaded: { env: Record<string, unknown> } | undefined;
+    jest.isolateModules(() => {
+      jest.doMock('dotenv', () => ({ config: () => ({}) }));
+      loaded = require('../../src/config/env');
+    });
+    return loaded!.env;
+  };
+
+  it('defaults every channel to none (not set up) and the WhatsApp API to the Graph URL', () => {
+    const env = load();
+    expect(env.WHATSAPP_PROVIDER).toBe('none');
+    expect(env.SMS_PROVIDER).toBe('none');
+    expect(env.EMAIL_PROVIDER).toBe('none');
+    expect(env.WHATSAPP_API_URL).toBe('https://graph.facebook.com/v21.0');
+  });
+
+  it('accepts the log driver without any setting', () => {
+    Object.assign(process.env, { WHATSAPP_PROVIDER: 'log', SMS_PROVIDER: 'log', EMAIL_PROVIDER: 'log' });
+    const env = load();
+    expect([env.WHATSAPP_PROVIDER, env.SMS_PROVIDER, env.EMAIL_PROVIDER]).toEqual(['log', 'log', 'log']);
+  });
+
+  it.each([
+    ['WHATSAPP_PROVIDER', 'twilio'],
+    ['SMS_PROVIDER', 'meta'],
+    ['EMAIL_PROVIDER', 'sendgrid'],
+  ])('refuses an unknown %s (%s)', (name, value) => {
+    process.env[name] = value;
+    expect(load).toThrow(name);
+  });
+
+  it('refuses meta without its token, phone number id, app secret and verify token', () => {
+    process.env.WHATSAPP_PROVIDER = 'meta';
+    process.env.WHATSAPP_API_TOKEN = 'token';
+    expect(load).toThrow(/WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN/);
+    Object.assign(process.env, { WHATSAPP_PHONE_NUMBER_ID: '123', WHATSAPP_APP_SECRET: 'secret', WHATSAPP_VERIFY_TOKEN: 'verify' });
+    expect(load().WHATSAPP_PROVIDER).toBe('meta');
+  });
+
+  it('refuses the http SMS gateway without its URL and key', () => {
+    process.env.SMS_PROVIDER = 'http';
+    process.env.SMS_API_URL = 'https://sms.example.com/send';
+    expect(load).toThrow('SMS_API_KEY');
+    process.env.SMS_API_KEY = 'key';
+    expect(load().SMS_PROVIDER).toBe('http');
+  });
+
+  it('refuses smtp e-mail without SMTP_HOST', () => {
+    process.env.EMAIL_PROVIDER = 'smtp';
+    expect(load).toThrow('SMTP_HOST');
+    process.env.SMTP_HOST = 'smtp.example.com';
+    expect(load().EMAIL_PROVIDER).toBe('smtp');
+  });
+});

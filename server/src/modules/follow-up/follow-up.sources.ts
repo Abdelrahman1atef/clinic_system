@@ -79,52 +79,61 @@ const twelveMonthsBefore = (today: string): Date => {
   return day;
 };
 
+/**
+ * The rows of some candidate visits (`today` = the organisation's day): a follow-up already *done* — a later completed
+ * visit of the same patient with the same provider — is dropped; each row carries its *booking*, the earliest scheduled
+ * or confirmed appointment of the pair from `today` on (`null` = not booked). Shared by the list and the 023 *Follow-up
+ * due* message (`dueFollowUps`), so both read "booked" the same way.
+ */
+export const rowsOf = async (organization_id: string, candidates: repo.CandidateRow[], today: string): Promise<FollowUpRow[]> => {
+  if (candidates.length === 0) return [];
+
+  const patientIds = [...new Set(candidates.map((c) => c.patient_id))];
+  const providerIds = [...new Set(candidates.map((c) => c.provider_id))];
+  const [completed, upcoming] = await Promise.all([
+    repo.findCompletedVisits(organization_id, patientIds, providerIds),
+    repo.findUpcomingAppointments(organization_id, patientIds, providerIds, parseDate(today)),
+  ]);
+
+  // Done: a later completed visit of the same patient with the same provider.
+  const latestCompleted = new Map<string, number>();
+  for (const visit of completed) {
+    const key = pairKey(visit.patient_id, visit.provider_id);
+    latestCompleted.set(key, Math.max(latestCompleted.get(key) ?? 0, visit.start_time.getTime()));
+  }
+  // Booked: the earliest scheduled or confirmed appointment of the pair, today or later (the query is ordered).
+  const firstBooking = new Map<string, FollowUpRow['booking']>();
+  for (const appointment of upcoming) {
+    const key = pairKey(appointment.patient_id, appointment.provider_id);
+    if (!firstBooking.has(key)) firstBooking.set(key, { appointment_id: appointment.id, date: isoDate(appointment.date), start_time: appointment.start_time });
+  }
+
+  return candidates
+    .filter((c) => (latestCompleted.get(pairKey(c.patient_id, c.provider_id)) ?? 0) <= c.start_time.getTime())
+    .map((c) => {
+      const date = c.follow_up_date ? isoDate(c.follow_up_date) : null;
+      return {
+        kind: 'follow_up',
+        id: c.id,
+        follow_up_date: date,
+        follow_up_notes: c.follow_up_notes,
+        overdue: date !== null && date < today,
+        patient: c.patient,
+        provider: c.provider,
+        booking: firstBooking.get(pairKey(c.patient_id, c.provider_id)) ?? null,
+      };
+    });
+};
+
 export const followUpSource: FollowUpSource = {
   kind: 'follow_up',
   async load(query, actor, scope) {
-    const organization_id = actor.organization_id;
     const candidates = await repo.findCandidates({
-      organization_id,
+      organization_id: actor.organization_id,
       provider_id: scope === 'own' ? actor.id : query.provider_id,
       notBefore: query.older ? undefined : twelveMonthsBefore(query.today),
     });
-    if (candidates.length === 0) return [];
-
-    const patientIds = [...new Set(candidates.map((c) => c.patient_id))];
-    const providerIds = [...new Set(candidates.map((c) => c.provider_id))];
-    const [completed, upcoming] = await Promise.all([
-      repo.findCompletedVisits(organization_id, patientIds, providerIds),
-      repo.findUpcomingAppointments(organization_id, patientIds, providerIds, parseDate(query.today)),
-    ]);
-
-    // Done: a later completed visit of the same patient with the same provider.
-    const latestCompleted = new Map<string, number>();
-    for (const visit of completed) {
-      const key = pairKey(visit.patient_id, visit.provider_id);
-      latestCompleted.set(key, Math.max(latestCompleted.get(key) ?? 0, visit.start_time.getTime()));
-    }
-    // Booked: the earliest scheduled or confirmed appointment of the pair, today or later (the query is ordered).
-    const firstBooking = new Map<string, FollowUpRow['booking']>();
-    for (const appointment of upcoming) {
-      const key = pairKey(appointment.patient_id, appointment.provider_id);
-      if (!firstBooking.has(key)) firstBooking.set(key, { appointment_id: appointment.id, date: isoDate(appointment.date), start_time: appointment.start_time });
-    }
-
-    return candidates
-      .filter((c) => (latestCompleted.get(pairKey(c.patient_id, c.provider_id)) ?? 0) <= c.start_time.getTime())
-      .map((c) => {
-        const date = c.follow_up_date ? isoDate(c.follow_up_date) : null;
-        return {
-          kind: 'follow_up',
-          id: c.id,
-          follow_up_date: date,
-          follow_up_notes: c.follow_up_notes,
-          overdue: date !== null && date < query.today,
-          patient: c.patient,
-          provider: c.provider,
-          booking: firstBooking.get(pairKey(c.patient_id, c.provider_id)) ?? null,
-        };
-      });
+    return rowsOf(actor.organization_id, candidates, query.today);
   },
 };
 

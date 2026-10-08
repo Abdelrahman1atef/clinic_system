@@ -27,6 +27,26 @@ export const addMonths = (date: string, months: number): string => {
   return target.toISOString().slice(0, 10);
 };
 
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/**
+ * 023 contracts/ui.md *AlertsBell* ("time ago"): how long ago an instant was, in the reader's language — *now* under a
+ * minute, then minutes, hours and days; from a week on, the date itself.
+ */
+export const timeAgo = (iso: string, language: string, now: number = Date.now()): string => {
+  const locale = language.startsWith('ar') ? 'ar-SA' : 'en-GB';
+  const seconds = Math.round((Date.parse(iso) - now) / 1000);
+  const abs = Math.abs(seconds);
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  if (abs < MINUTE) return rtf.format(0, 'second');
+  if (abs < HOUR) return rtf.format(Math.round(seconds / MINUTE), 'minute');
+  if (abs < DAY) return rtf.format(Math.round(seconds / HOUR), 'hour');
+  if (abs < 7 * DAY) return rtf.format(Math.round(seconds / DAY), 'day');
+  return new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium' });
+};
+
 export interface AgeParts { years: number; months: number; days: number }
 
 /**

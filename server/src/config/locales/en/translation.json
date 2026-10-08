@@ -264,7 +264,10 @@
     "insurer_payment_recorded": "Insurer payment recorded",
     "payment_recorded": "Payment recorded",
     "invoice_item_deleted": "Line removed",
-    "visit_no_charge": "Visit marked as no charge"
+    "visit_no_charge": "Visit marked as no charge",
+    "message_template_saved": "Template saved",
+    "communication_settings_saved": "Communication settings saved",
+    "consent_saved": "Communication preferences saved"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -279,9 +282,11 @@
     "phone_format": "{{field}} must be a valid phone number",
     "invalid_time": "{{field}} must be a time in HH:mm format",
     "time_order": "{{field}} must be later than the start time",
+    "date_order": "{{field}} must be on or after the start date",
     "out_of_range": "{{field}} must be between {{min}} and {{max}}",
     "diastolic_below_systolic": "{{field}} must be lower than the systolic pressure",
-    "invalid_tooth_number": "{{field}} must be a tooth: 1–32 for a permanent tooth or 51–55, 61–65, 71–75, 81–85 for a primary one"
+    "invalid_tooth_number": "{{field}} must be a tooth: 1–32 for a permanent tooth or 51–55, 61–65, 71–75, 81–85 for a primary one",
+    "no_body": "This request takes no data"
   },
   "fields": {
     "id": "Identifier",
@@ -456,7 +461,36 @@
     "employee_number": "Employee number",
     "default_room_id": "Default room",
     "nationality": "Nationality",
-    "note": "Reason"
+    "note": "Reason",
+    "template_type": "Template type",
+    "subject": "Subject",
+    "body": "Text",
+    "channel": "Channel",
+    "language": "Language",
+    "whatsapp_template_name": "Approved WhatsApp template name",
+    "is_default": "Default",
+    "active": "Active",
+    "window_start": "Send window start",
+    "window_end": "Send window end",
+    "automations": "Automatic messages",
+    "trigger": "Automatic message",
+    "channels": "Channels",
+    "offset_minutes": "Delay",
+    "is_enabled": "On",
+    "template_id": "Template",
+    "custom_message": "Custom text",
+    "related": "Related record",
+    "related_type": "Related record type",
+    "related_id": "Related record",
+    "date_from": "From date",
+    "date_to": "To date",
+    "automatic": "Automatic",
+    "unread": "Unread",
+    "whatsapp_opt_in": "WhatsApp messages",
+    "sms_opt_in": "SMS messages",
+    "email_opt_in": "E-mail messages",
+    "marketing_opt_in": "Marketing messages",
+    "consent": "Communication preferences"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -588,5 +622,101 @@
     "encounter_cancelled": "The visit of this invoice was cancelled",
     "nothing_to_bill": "Nothing to bill: the visit was completed again with nothing to charge",
     "visit_has_invoice": "This visit already has an invoice; cancel it first"
+  },
+  "message": {
+    "opted_out": "The patient has opted out of messages by $t(message.channels.{{channel}})",
+    "channel_unavailable": "The $t(message.channels.{{channel}}) channel is not set up on this server",
+    "placeholder_unfilled": "These placeholders have no value: {{placeholders}}",
+    "body_too_long": "The message is longer than the {{limit}} characters this channel allows",
+    "subject_required": "An e-mail needs a subject",
+    "template_or_body_required": "Choose a template or write the message",
+    "recipient_missing": "The patient has no $t(message.recipient_kinds.{{channel}}) recorded",
+    "recipient_invalid": "The patient's $t(message.recipient_kinds.{{channel}}) is not valid",
+    "template_inactive": "This template is inactive",
+    "template_channel_mismatch": "This template is for another channel",
+    "patient_inactive": "Messages cannot be sent to an inactive or deceased patient",
+    "related_not_found": "The appointment, invoice or visit was not found for this patient",
+    "rate_limited_user": "You have sent too many messages in a minute; wait a moment and try again",
+    "rate_limited_patient": "This patient has already received the most messages allowed for today",
+    "not_resendable": "Only a failed or skipped message can be sent again",
+    "not_own_patient": "You can see the messages of your own patients only",
+    "log_full_scope": "The clinic's message list is not available to you; open a patient's file to see their messages",
+    "resend_no_template": "There is no active default template to write this message with",
+    "not_found": "Message not found",
+    "queued": "Message queued for sending",
+    "channels": {
+      "whatsapp": "WhatsApp",
+      "sms": "SMS",
+      "email": "e-mail"
+    },
+    "recipient_kinds": {
+      "whatsapp": "WhatsApp or phone number",
+      "sms": "phone number",
+      "email": "e-mail address"
+    },
+    "skip": {
+      "opted_out": "The patient has opted out of these messages",
+      "no_recipient": "No usable number or e-mail address",
+      "no_template": "No active default template in either language",
+      "patient_inactive": "The patient is inactive or deceased"
+    },
+    "fail": {
+      "invalid_recipient": "The number or e-mail address is not valid",
+      "provider": "The provider did not accept the message",
+      "channel_unavailable": "This channel is not set up on the server"
+    }
+  },
+  "message_template": {
+    "not_found": "Template not found",
+    "placeholder_unknown": "Unknown placeholder: {{placeholder}}",
+    "placeholder_not_allowed": "The placeholder {{placeholder}} cannot be used in this type of template",
+    "in_use": "The type and channel cannot change once messages have used this template",
+    "subject_required": "An e-mail template needs a subject",
+    "whatsapp_name_whatsapp_only": "Only a WhatsApp template can name an approved WhatsApp template",
+    "default_requires_active": "A default template must be active"
+  },
+  "communication": {
+    "offset_fixed": "The timing of this reminder is fixed",
+    "window_order": "The send window must start before it ends",
+    "channels_invalid": "Choose one to three different channels",
+    "offset_minutes_range": "Choose a delay from 0 to 1,440 minutes",
+    "offset_days_range": "Choose 1 to 90 whole days",
+    "duplicate_trigger": "Each automatic message can be listed only once"
+  },
+  "consent": {
+    "nothing_to_change": "Send at least one preference"
+  },
+  "notification": {
+    "not_found": "Notification not found",
+    "appointment_created": {
+      "title": "New appointment",
+      "body": "{{user}} booked {{patient}} with you on {{date}} at {{time}}"
+    },
+    "appointment_rescheduled": {
+      "title": "Appointment rescheduled",
+      "body": "{{user}} moved {{patient}}'s appointment with you to {{date}} at {{time}}"
+    },
+    "appointment_cancelled": {
+      "title": "Appointment cancelled",
+      "body": "{{user}} cancelled {{patient}}'s appointment with you on {{date}} at {{time}}"
+    },
+    "appointment_updated": {
+      "title": "Appointment changed",
+      "body": "{{user}} changed {{patient}}'s appointment with you to {{date}} at {{time}}"
+    },
+    "message_failed": {
+      "title": "Message not sent",
+      "body": "Your message to {{patient}} by $t(message.channels.{{channel}}) could not be sent"
+    },
+    "failed_summary": {
+      "title": "Automatic messages not sent",
+      "body_one": "{{count}} automatic message could not be sent on {{date}}",
+      "body_other": "{{count}} automatic messages could not be sent on {{date}}"
+    }
+  },
+  "webhook": {
+    "invalid_signature": "The report's signature does not match",
+    "verification_failed": "The webhook verification failed",
+    "invalid_payload": "The report is not valid JSON"
   }
 }

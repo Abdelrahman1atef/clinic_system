@@ -70,6 +70,26 @@ describe('client locale catalogues (FR-019, FR-021)', () => {
     }
   });
 
+  it('words the counts added by 023 with plural forms', () => {
+    expect(arCatalogue.families.get('notifications.unread')).toEqual(new Set(['zero', 'one', 'two', 'few', 'many', 'other']));
+    expect(enCatalogue.families.get('notifications.unread')).toEqual(new Set(['one', 'other']));
+  });
+
+  it('labels every message status, channel, template type, trigger and skip/fail reason of 023 in both languages', () => {
+    const groups: Record<string, string[]> = {
+      'messages.statuses': ['queued', 'sent', 'delivered', 'read', 'failed', 'skipped'],
+      'messages.channels': ['whatsapp', 'sms', 'email'],
+      'messages.types': ['appointment_reminder', 'appointment_confirmation', 'follow_up', 'payment_reminder', 'general', 'report'],
+      'messages.reasons': ['opted_out', 'no_recipient', 'no_template', 'patient_inactive', 'invalid_recipient', 'provider', 'channel_unavailable'],
+      'communication.triggers': ['appointment_confirmation', 'appointment_reminder_24h', 'appointment_reminder_2h', 'invoice_issued', 'invoice_overdue', 'follow_up_due'],
+    };
+    const missing = Object.entries(groups).flatMap(([group, names]) =>
+      names.map((name) => `${group}.${name}`).filter((key) => !enCatalogue.plain.has(key) || !arCatalogue.plain.has(key))
+    );
+    expect(missing).toEqual([]);
+    for (const key of ['nav.messages', 'nav.communication', 'hub.tabs.messages', 'resources.message_templates']) expect(arCatalogue.plain.has(key)).toBe(true);
+  });
+
   it('has no empty strings', () => {
     const valueAt = (obj: unknown, dotted: string) =>
       dotted.split('.').reduce<unknown>((acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined), obj);

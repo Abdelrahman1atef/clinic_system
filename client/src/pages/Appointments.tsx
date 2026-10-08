@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarClock, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -89,6 +89,28 @@ export default function Appointments() {
     navigate(location.pathname, { replace: true, state: null });
     // Intentionally run once on mount to consume router state.
   }, [location.pathname, location.state, navigate, isProviderOnly, user]);
+
+  // 023 US7 (contracts/ui.md *Entry points* — Notification): a notification's link `?date=…&appointment=…` opens that
+  // day with the appointment's dialog; the address is cleared once read, so a reload shows the calendar.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedDate = searchParams.get('date');
+  const linkedDay = linkedDate && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate) ? linkedDate : null;
+  const linkedAppointment = searchParams.get('appointment');
+  // The day is taken while rendering (the address is cleared right after, so this runs once per link).
+  if (linkedDay && linkedDay !== date) setDate(linkedDay);
+  useEffect(() => {
+    if (!linkedDate && !linkedAppointment) return;
+    if (linkedAppointment) {
+      appointmentsApi
+        .get(linkedAppointment)
+        .then((a) => {
+          if (!linkedDay) setDate(a.date.slice(0, 10));
+          setSelected(a);
+        })
+        .catch((err) => setError(isApiError(err) ? err.message : t('errors.unexpected')));
+    }
+    setSearchParams({}, { replace: true });
+  }, [linkedDate, linkedDay, linkedAppointment, setSearchParams, t]);
 
   useEffect(() => {
     if (!user?.branch_id) return;

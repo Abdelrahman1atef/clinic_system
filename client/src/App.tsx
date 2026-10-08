@@ -37,11 +37,15 @@ const PerioHistory = lazy(() => import('./pages/PerioHistory'));
 const PerioResearch = lazy(() => import('./pages/PerioResearch'));
 // 020: the follow-up list is a front-desk page most roles never open.
 const FollowUps = lazy(() => import('./pages/FollowUps'));
+// 023 US3: the branch's message log — Messages Read at full scope.
+const Messages = lazy(() => import('./pages/Messages'));
 // 021 US19: an administration list, opened now and then.
 const AdminInsuranceCompanies = lazy(() => import('./pages/AdminInsuranceCompanies'));
 // 022 US1: the price list and the billing settings (Services Write — Owner, Admin).
 const AdminServices = lazy(() => import('./pages/AdminServices'));
 const AdminBillingSettings = lazy(() => import('./pages/AdminBillingSettings'));
+// 023 US4: message templates and automatic messages (Message Templates Write — Owner, Admin).
+const AdminCommunication = lazy(() => import('./pages/AdminCommunication'));
 // 022 US2: invoices (Invoices Read) — the list and one invoice.
 const Invoices = lazy(() => import('./pages/Invoices'));
 const Invoice = lazy(() => import('./pages/Invoice'));
@@ -104,6 +108,7 @@ export function AppRoutes() {
         <Route path="today" element={<RequirePermission permission="appointments:read"><Today /></RequirePermission>} />
         <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
         <Route path="follow-ups" element={<RequirePermission permission="follow_ups:read"><LazyPage><FollowUps /></LazyPage></RequirePermission>} />
+        <Route path="messages" element={<RequirePermission permission="messages:read" fullScope><LazyPage><Messages /></LazyPage></RequirePermission>} />
         <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />
         <Route path="encounters/:id" element={<RequirePermission permission="encounters:read"><Encounter /></RequirePermission>} />
         <Route path="treatment-plans" element={<RequirePermission permission="treatment_plans:read"><TreatmentPlans /></RequirePermission>} />
@@ -117,6 +122,7 @@ export function AppRoutes() {
         <Route path="admin/insurance-companies" element={<RequirePermission permission="insurance_companies:write"><LazyPage><AdminInsuranceCompanies /></LazyPage></RequirePermission>} />
         <Route path="admin/services" element={<RequirePermission permission="services:read"><LazyPage><AdminServices /></LazyPage></RequirePermission>} />
         <Route path="admin/billing" element={<RequirePermission permission="services:write"><LazyPage><AdminBillingSettings /></LazyPage></RequirePermission>} />
+        <Route path="admin/communication" element={<RequirePermission permission="message_templates:write"><LazyPage><AdminCommunication /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices" element={<RequirePermission permission="invoices:read"><LazyPage><Invoices /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />
         <Route path="billing/payments" element={<RequirePermission permission="payments:read"><LazyPage><Payments /></LazyPage></RequirePermission>} />

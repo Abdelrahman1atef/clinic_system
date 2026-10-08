@@ -41,6 +41,12 @@ import clinicalExchangeRoutes, {
 } from './modules/clinical-exchange/clinical-exchange.routes';
 import { perioExamSurfaceAreaRoutes, researchAnalyticsRoutes } from './modules/research/research.routes';
 import { patientMicrobiologyRoutes, microbiologyRoutes } from './modules/microbiology/microbiology.routes';
+import messageTemplateRoutes from './modules/message-template/message-template.routes';
+import communicationSettingsRoutes from './modules/communication/communication.routes';
+import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
+import { patientConsentRoutes } from './modules/consent/consent.routes';
+import notificationRoutes from './modules/notification/notification.routes';
+import webhookRoutes, { webhookRawBody } from './modules/webhook/webhook.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
 
 const app = express();
@@ -48,6 +54,9 @@ const app = express();
 // Global middleware
 app.use(cors());
 app.use(i18nMiddleware.handle(i18next)); // before body parsing so parse errors are localised too
+// 023 (MVP v1.18 §13 rule 22, research R13): the WhatsApp webhook is signed over the exact bytes, so it reads its body raw
+// and is mounted before the JSON parser (and the audit middleware — delivery reports are not audited). Public.
+app.use('/api/v1/webhooks', webhookRawBody, webhookRoutes);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(auditLog);
@@ -86,6 +95,9 @@ app.use('/api/v1/patients/:patientId/perio-exams', patientPerioRoutes);
 // 021 US12 (FR-083): before `/patients` and `/perio-exams` is `/:id/perio-history`, not `/perio-exams/:id`.
 app.use('/api/v1/patients/:patientId/perio-history', patientPerioHistoryRoutes);
 app.use('/api/v1/patients/:patientId/microbiology-samples', patientMicrobiologyRoutes);
+// 023 (MVP v1.18 §13 rules 13 and 20): the patient's communication preferences and message history.
+app.use('/api/v1/patients/:id/consent', patientConsentRoutes);
+app.use('/api/v1/patients/:id/messages', patientMessageRoutes);
 app.use('/api/v1/patients/:id', patientBillingRoutes);
 app.use('/api/v1/patients', patientRoutes);
 app.use('/api/v1/encounters/:encounterId/intake', encounterIntakeRoutes);
@@ -123,6 +135,13 @@ app.use('/api/v1/insurance-companies', insuranceCompanyRoutes);
 app.use('/api/v1/insurer-payments', insurerPaymentRoutes);
 app.use('/api/v1/billing', billingRoutes);
 app.use('/api/v1/report-events', clinicalExchangeRoutes);
+// 023 (MVP v1.18 §13 rules 10 and 14): message templates and the automation settings.
+app.use('/api/v1/message-templates', messageTemplateRoutes);
+app.use('/api/v1/communication-settings', communicationSettingsRoutes);
+// 023 (MVP v1.18 §13 rules 11–19): preview and manual send.
+app.use('/api/v1/messages', messageRoutes);
+// 023 (MVP v1.18 §13 rule 23): the caller's stored notifications (self-service).
+app.use('/api/v1/notifications', notificationRoutes);
 
 // Development only: one-click sign-in (/api/v1/dev/quick-login). Mounted solely when DEV_QUICK_LOGIN=true AND
 // NODE_ENV is explicitly 'development' — never under test or production (modules/dev/dev.constants.ts).

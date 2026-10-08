@@ -38,6 +38,9 @@ export const NO_META: RequestMeta = { ip_address: null, user_agent: null };
 /** A doctor's Invoices Read is `summary`: their own visits' invoices, totals without payment detail. */
 export type Scope = 'all' | 'summary';
 
+/** Statuses of an invoice that still owes money (issued, partially paid, overdue) — 023's payment messages read them. */
+export const OPEN_STATUSES = repo.OPEN_STATUSES;
+
 const fieldError = (field: string, key: string) => new AppError(422, key, [{ field, key }]);
 const isUniqueViolation = (error: unknown) => !!error && typeof error === 'object' && (error as { code?: unknown }).code === 'P2002';
 

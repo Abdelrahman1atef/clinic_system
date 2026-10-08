@@ -7,8 +7,8 @@ import { usePermissions } from '../hooks/usePermissions';
 /** The navigation itself: grouped links with the inset-bar active state (reference: .sidebar*); `rail` = icons only. */
 function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation();
-  const { canAny } = usePermissions();
-  const sections = visibleSections(canAny);
+  const { canAny, canFullyAny } = usePermissions();
+  const sections = visibleSections(canAny, canFullyAny);
 
   return (
     <nav className={cn('flex-1 overflow-y-auto overscroll-contain py-ds-4', rail ? 'px-ds-2' : 'px-[14px]')}>

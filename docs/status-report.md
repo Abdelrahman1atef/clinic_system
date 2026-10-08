@@ -50,8 +50,8 @@ cd client; npm install; npm run dev                                          # h
 | **1 Foundation** | 🟢 22/22 | Monorepo, versioned migrations, Redis connection, Express + middleware, Org/Branch/User/Role CRUD (layered + validated), **RBAC per §20 with six system roles, role assignment and a Roles page (003)**, **immutable queued audit trail + admin Audit log page (004)**, **§6 sessions: refresh tokens, lockout, forgot/reset password (005)**, **rooms / working hours / holidays + branch rules (006)**, JWT login, error/validation framework, uniform API envelope, React scaffold, app shell, login page, admin org/users pages, i18n with en/ar parity, full design-system kit, error boundary, test harness, Spec Kit | — |
 | **2 Patient & Scheduling** | 🟢 11/11 | Patient CRUD + search, registration page (duplicate warning, emergency contact, medical fields), profile page (alerts, financial card, quick actions, filterable timeline), sequence-safe per-organisation numbering, advanced search **(008)**, **appointments: booking rules, slots, conflicts, state machine, calendar day/week, check-in, waitlist, provider schedules (007)** | — |
 | **3 Clinical** | 🟢 13/13 | **Encounter/diagnosis/procedure CRUD, clinical visit UI, follow-up scheduling (009)**, **Dental Chart backend, Dental Chart UI (Odontogram), Tooth conditions & procedures (010)**, **Treatment Plan CRUD, phases & planned procedures, state machine (incl. amendment), link to procedures (011)**, **Document upload — upload/list/detail/download, edit/archive/restore, privacy, encounter link, patient timeline, dental-chart tooth documents (012)** | — |
-| **4 Finance** | ⚪ 0/12 | — | Services, invoices, payments (016) |
-| **5 Communication & Reports** | ⚪ 0/13 | — | Messaging, Bull jobs, consent, segmentation, dashboard/reports (017–019) |
+| **4 Finance** | 🟢 12/12 | **Services, invoices, payments, insurance, receivables, cash summary (022, MVP v1.17)** | — |
+| **5 Communication & Reports** | 🟡 7/13 | **Templates, manual and automatic messages, history, WhatsApp, Bull jobs, reminders, notifications; the consent record (023, MVP v1.18)** | Campaigns/segments (024), dashboard and reports (025) |
 | **6 Polish & Pilot** | 🟡 1/11 | **Front-desk intake: visit intake on the appointment and in the visit, follow-up list (020, MVP v1.15 — owner walk pending)** | E2E, caching, security audit, deployment, pilot |
 
 Features shipped: **001 foundation-hardening** (89 tasks), **002 design-system-adoption** (67 tasks), **003 rbac-permissions** (32 tasks), **004 audit-log** (22 tasks), **005 auth-refresh-tokens** (16 tasks), **006 branch-rooms-hours-holidays** (16 tasks), **007 appointments** (15 tasks), **008 patient-timeline-duplicates** (10 tasks), **009 encounters** (37 tasks), **010 dental-chart** (117 tasks incl. the surface-picker amendment and amendments A–B), **011 treatment-plans** (72 tasks — plans/phases/planned procedures, state machine incl. amendment, clinical-hooks v2 link/complete/revert, odontogram planned layer, bulk tooth planning), **012 documents** (71 tasks — upload with signature-based type detection, local storage abstraction, privacy, metadata edit, archive/restore, encounter link, patient timeline, dental-chart tooth documents).
@@ -184,8 +184,39 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 - **For the owner**: drafts that the old behaviour already made empty for free visits stay as drafts (they show under
   *Drafts not issued* after two days; cancel them by hand). Print/PDF actions still need a manual look.
 
+### 023 communication center (MVP v1.18, 2026-10-08)
+
+- **What was built**: bilingual message templates (24 defaults per organisation, placeholders checked per type) and the
+  six automations with a send window on *Administration → Communication*; manual messages with a live preview from the
+  hub header, the hub *Messages* tab, an appointment (*Send reminder*), an invoice / the *Billing* tab (*Send payment
+  reminder*) and the follow-up list; the patient consent record (per channel + marketing, §14 brought forward); the
+  *Messages* page (branch log, filters in the address, *Resend*); automatic confirmations, 24 h / 2 h reminders, invoice
+  issued, overdue and follow-up messages from a one-minute tick with deduplication; a send worker with retries; staff
+  notifications in the bell; the signed WhatsApp delivery-receipt webhook. Drivers: Meta WhatsApp Cloud API, an HTTP SMS
+  gateway, SMTP, a log driver for development. Migrations `20261008100000_communication` (+ permission data step
+  `message_templates:write` for Owner/Admin) and `20261008110000_message_send_params`.
+- **Verified by the agent**: server 187 suites / 3670 tests (every §21 Communication case mapped to a named test in
+  `server/tests/communication/README.md`), client 211 files / 2057 tests, lint and build clean. **API walk** against the
+  built server with the log drivers (38/38 checks): template refusals, default settings, manual send → *Sent* with the
+  sender, unfilled placeholders, consent refusal in both languages, consent audit, booking → notification to the
+  provider, cancellation → notification, own booking → none, mark read / read-all, another user's notification → 404,
+  doctor refused the branch log, assistant/accountant refused sending, resend of a sent message refused, webhook 404
+  while the provider is `log`. **Automatic**: a booking got its Arabic WhatsApp confirmation from the running tick within
+  a minute; `scripts/communication-tick.ts --at` at the 24-hour mark made one reminder, a second tick none.
+  **Browser walk (Brave, EN + AR)**: the Communication page (RTL), the send dialog from the hub (Arabic general
+  template pre-selected, e-mail disabled with its reason, unfilled `{{custom_message}}` highlighted, sent in 3 clicks),
+  the *Messages* tab history, WhatsApp switched off on the consent card → the dialog falls back to SMS, the *Messages*
+  page in English, the bell as the doctor (unread first, one click opens the appointment's dialog, *Send reminder* there
+  pre-fills the Arabic reminder), the Arabic bell. Fixed from the walk: the automation switches always read *On*; Arabic
+  notification dates/times used ASCII digits.
+- **For the owner**: a real WhatsApp number (Meta test number: token, phone number id, app secret, verify token; point
+  the webhook at `<public url>/api/v1/webhooks/whatsapp`) and an SMS gateway account — the agent only ran the log
+  drivers; SMTP e-mail with a real mailbox; the 2-hour reminder and invoice-issued messages (off by default) after
+  switching them on; the daily failed-message summary (needs a failed automatic message, the morning after).
+
 ## 5. Known limitations / follow-ups
 
+- **023 communication center** — design notes: the send window and every day count use the organisation's time zone (branches carry none); confirmations look at appointments booked in the last 2 days whatever their date; an overdue reminder covers all the invoices reaching the mark that day (linked to the invoice when there is one); a resend is a new manual message to the patient's current number; automatic messages and webhook reports are not in the audit log (the message row is the trail); read notifications are deleted after 90 days; notification times are written 12-hour (the user's 24-hour preference is not applied to that text); the `messages-changed` / notification poll is 30 s. The consent record is done, campaigns and bulk sends are 024.
 - **021 clinical depth and patient hub** — ⚠ several items need owner follow-up before this feature is fully closed:
   - ~~`QrExportModal`/`buildXlsx`/`ExportMenu` exist and are unit-tested but aren't mounted on any real page~~ — **fixed 2026-10-06**: `ExportMenu` is now in the hub's Chart tab and the perio exam page; a QR-code button and `ImportMenu` (one-click file picker → preview → apply/discard) were added to the perio exam page and chart tab respectively; XLSX is wired as a client-built export format in both `ExportMenu` and the admin cohort page. Verified live: `qrcode-generator` and `write-excel-file` now load as real lazy chunks, and a full export and a full FHIR import round-trip both work end to end.
   - No performance seed exists (`server/scripts/seed-perf-patient.ts` and a 10,000-patient seed are referenced by tasks.md T147 but were never built) — SC-002, SC-008, SC-012, SC-016 and SC-017 are **not verified** at the spec's required data volume; only informal sanity checks against the small dev DB were done (hub/overview ~0.24s, perio-analytics ~0.08-0.09s on a handful of rows).
@@ -303,3 +334,4 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-06 | 021 T145-T148 cross-cutting pass: fixed a real FHIR R4 bug (`Condition.bodySite` must be an array, not a single `CodeableConcept`); added 021's new permission pairs to the §20 auth-matrix replay (`server/tests/rbac/matrix.test.ts`); full server suite (~140 suites / ~2700 tests) and client suite confirmed green in batches; migration rehearsal on a scratch DB confirmed idempotent, system-roles-only grants | — (verification only) | — |
 | 2026-10-07 | 022 services-billing-payments | yes (2026-10-08) | server 161 suites / 3105 tests, client 199 files / 1819 tests |
 | 2026-10-08 | bugfix/no-charge-visits (owner decision: no empty drafts; no-charge visits; visits to invoice; MVP v1.17 §12 rule 27; migration `20261008090000_no_charge_visits`) | yes (2026-10-08, after the browser walk) | server 165 suites / 3203 tests (full run) + `tests/shared/time-zone-day.test.ts` (2, run alone); client 202 files / 1868 tests (1 pre-existing skip) |
+| 2026-10-08 | 023 communication-center (MVP v1.18; migrations `communication` + `message_send_params`; templates, automations, manual/automatic messages, send worker, consent, Messages page, notifications, WhatsApp webhook) | yes (2026-10-08, after the browser walk) | server 187 suites / 3670 tests, client 211 files / 2057 tests (1 pre-existing skip) |

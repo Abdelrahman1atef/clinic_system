@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Banknote, Inbox, Plus } from 'lucide-react';
+import { Banknote, BellRing, Inbox, Plus } from 'lucide-react';
 import * as invoicesApi from '../../api/invoices';
 import * as patientsApi from '../../api/patients';
 import * as paymentsApi from '../../api/payments';
@@ -9,10 +9,12 @@ import { isApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { formatMoney } from '../../utils/money';
+import { personNames } from '../../utils/names';
 import {
   Alert, Badge, Button, Skeleton, StatCard, StatsGrid, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast,
 } from '../ui';
 import { ReportMenu } from '../reports/ReportMenu';
+import { SendMessageDialog } from '../messages/SendMessageDialog';
 import { PaymentDialog } from './PaymentDialog';
 import { CreditDueAmount } from './CreditDueAmount';
 import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath } from './status';
@@ -47,6 +49,7 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [paying, setPaying] = useState<string | null>(null);
+  const [reminding, setReminding] = useState(false);
 
   const mayReadPayments = !summaryOnly && can('payments', 'read');
   const mayPay = !summaryOnly && can('payments', 'create');
@@ -111,6 +114,8 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
   if (loading) return <Skeleton className="h-40 w-full" />;
 
   const money = (value: string) => formatMoney(value, balance?.currency ?? currency, i18n.language);
+  // 023 US1 (contracts/ui.md *Entry points*): what the patient owes on all open invoices — no single invoice is named.
+  const mayRemind = can('messages', 'send') && patient.status === 'active' && !!balance && Number(balance.outstanding) > 0;
 
   return (
     <div className="space-y-ds-5">
@@ -123,6 +128,12 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
             <Button size="sm" isLoading={creating} onClick={() => void createInvoice()}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t('billing.create_invoice')}
+            </Button>
+          )}
+          {mayRemind && (
+            <Button size="sm" variant="secondary" onClick={() => setReminding(true)}>
+              <BellRing className="h-4 w-4" aria-hidden="true" />
+              {t('messages.send_payment_reminder')}
             </Button>
           )}
           {balance && !summaryOnly && (
@@ -278,6 +289,16 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
             void load();
             onChanged?.();
           }}
+        />
+      )}
+
+      {mayRemind && reminding && balance && (
+        <SendMessageDialog
+          open
+          patient={{ id: patient.id, name: personNames(patient, i18n.language).primary }}
+          presetType="payment_reminder"
+          contextLabel={t('messages.context.balance', { amount: money(balance.outstanding) })}
+          onClose={() => setReminding(false)}
         />
       )}
     </div>

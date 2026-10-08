@@ -1,0 +1,75 @@
+import type { Prisma } from '@prisma/client';
+import prisma from '../../config/db';
+import { PERSON_SELECT } from '../../shared/person';
+
+/**
+ * 023 US7 (MVP v1.18 §13 rule 23): the notification rows, and the few names a notification's text carries. Every read
+ * and write of a user's notifications is keyed by that user — nobody reaches another user's rows through here.
+ */
+
+const NOTIFICATION_SELECT = {
+  id: true,
+  type: true,
+  title_key: true,
+  body_key: true,
+  params: true,
+  action_url: true,
+  is_read: true,
+  read_at: true,
+  created_at: true,
+} satisfies Prisma.NotificationSelect;
+
+export type NotificationRow = Prisma.NotificationGetPayload<{ select: typeof NOTIFICATION_SELECT }>;
+
+/** Several at once; a row whose `(user_id, event_key)` exists already is skipped (the partial UNIQUE — rule 23 (c)). */
+export const createMany = async (data: Prisma.NotificationCreateManyInput[]): Promise<number> =>
+  data.length ? (await prisma.notification.createMany({ data, skipDuplicates: true })).count : 0;
+
+/** Which of these users are active members of the organisation (only they are notified). */
+export const findActiveUserIds = async (organization_id: string, ids: readonly string[]): Promise<string[]> =>
+  ids.length
+    ? (await prisma.user.findMany({ where: { id: { in: [...ids] }, organization_id, status: 'active' }, select: { id: true } })).map((u) => u.id)
+    : [];
+
+/** A user's names (the one who changed an appointment). */
+export const findUser = (id: string) => prisma.user.findUnique({ where: { id }, select: PERSON_SELECT });
+
+/** A patient's names (the one an appointment is for). */
+export const findPatient = (id: string) => prisma.patient.findUnique({ where: { id }, select: PERSON_SELECT });
+
+export interface ListFilter {
+  user_id: string;
+  /** `true` = unread only, `false` = read only, absent = both. */
+  unread?: boolean;
+}
+
+const whereOf = (f: ListFilter): Prisma.NotificationWhereInput => ({ user_id: f.user_id, ...(f.unread === undefined ? {} : { is_read: !f.unread }) });
+
+export const count = (f: ListFilter) => prisma.notification.count({ where: whereOf(f) });
+
+export const countUnread = (user_id: string) => prisma.notification.count({ where: { user_id, is_read: false } });
+
+/** FR-030: unread first, then newest first (the `(user_id, is_read, created_at)` index). */
+export const findPage = (f: ListFilter, skip: number, take: number) =>
+  prisma.notification.findMany({
+    where: whereOf(f),
+    select: NOTIFICATION_SELECT,
+    orderBy: [{ is_read: 'asc' }, { created_at: 'desc' }, { id: 'desc' }],
+    skip,
+    take,
+  });
+
+/** The user's own notification, or null (another user's looks absent). */
+export const findOwn = (id: string, user_id: string) => prisma.notification.findFirst({ where: { id, user_id }, select: NOTIFICATION_SELECT });
+
+/** Marks one unread notification of the user read; `false` when it was read already (or is not theirs). */
+export const markRead = async (id: string, user_id: string, now: Date): Promise<boolean> =>
+  (await prisma.notification.updateMany({ where: { id, user_id, is_read: false }, data: { is_read: true, read_at: now } })).count === 1;
+
+/** Marks every unread notification of the user read; how many changed. */
+export const markAllRead = async (user_id: string, now: Date): Promise<number> =>
+  (await prisma.notification.updateMany({ where: { user_id, is_read: false }, data: { is_read: true, read_at: now } })).count;
+
+/** FR-033: deletes the read notifications created before `before`; how many went. Unread ones are kept, however old. */
+export const deleteReadBefore = async (before: Date): Promise<number> =>
+  (await prisma.notification.deleteMany({ where: { is_read: true, created_at: { lt: before } } })).count;

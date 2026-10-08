@@ -274,7 +274,7 @@ export default function AdminServices() {
                       <TableCell>{s.code ?? '—'}</TableCell>
                       <TableCell>
                         {s.name}
-                        {s.name_ar && <span dir="rtl" className="block text-sm text-text-muted">{s.name_ar}</span>}
+                        {s.name_ar && <span dir="rtl" className="block text-sm text-text-secondary">{s.name_ar}</span>}
                       </TableCell>
                       <TableCell>{s.category ? nameOf(s.category) : '—'}</TableCell>
                       <TableCell>{formatMoney(s.default_price, currency, i18n.language)}</TableCell>

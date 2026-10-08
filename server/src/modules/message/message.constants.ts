@@ -1,0 +1,53 @@
+import { $Enums } from '@prisma/client';
+import type { MessageChannel, MessageRelatedType, MessageStatus, MessageTemplateType } from '@prisma/client';
+
+/** 023 (MVP v1.18 §13 Message): the enum values the validators accept. */
+export const MESSAGE_CHANNELS = Object.values($Enums.MessageChannel) as readonly MessageChannel[];
+export const RELATED_TYPES = Object.values($Enums.MessageRelatedType) as readonly MessageRelatedType[];
+export const MESSAGE_STATUS_VALUES = Object.values($Enums.MessageStatus) as readonly MessageStatus[];
+export const TEMPLATE_TYPES = Object.values($Enums.MessageTemplateType) as readonly MessageTemplateType[];
+
+/** contracts/endpoints.md: a list page holds 25 rows unless `take` says otherwise (1–100). */
+export const DEFAULT_TAKE = 25;
+
+/** What a preview or a send may carry (mass-assignment guard). */
+export const COMPOSE_FIELDS = ['patient_id', 'channel', 'template_id', 'body', 'subject', 'custom_message', 'related'] as const;
+
+/** Rule 19 / D10: manual sends per user per minute and per patient per (local) day. */
+export const USER_RATE_LIMIT = 30;
+export const USER_RATE_WINDOW_SECONDS = 60;
+export const PATIENT_RATE_LIMIT = 10;
+export const PATIENT_RATE_WINDOW_SECONDS = 24 * 60 * 60;
+
+/** Research R12: the rate-limit counters (fixed windows). */
+export const userRateKey = (user_id: string, now: Date) => `rl:msg:user:${user_id}:${Math.floor(now.getTime() / 60_000)}`;
+export const patientRateKey = (patient_id: string, localDate: string) => `rl:msg:patient:${patient_id}:${localDate}`;
+
+/** Rule 18: provider calls a message may take in all — the first and 3 retries (§21 #3, SC-005). */
+export const MAX_ATTEMPTS = 4;
+/** Research R4: retries wait 1, 2, 4 minutes. */
+export const BACKOFF_DELAY_MS = 60_000;
+export const WORKER_CONCURRENCY = 5;
+/** Research R4: at most 20 provider calls a second (WhatsApp Cloud API throughput). */
+export const WORKER_LIMITER = { max: 20, duration: 1000 } as const;
+/** Boot recovery: a message still queued this long after it was created lost its job (a crash) and is enqueued again. */
+export const RECOVERY_AGE_MS = 5 * 60_000;
+
+/** data-model.md *Skip reason keys* / *Failure keys* — stored in `error_message`. */
+export const SKIP = {
+  opted_out: 'message.skip.opted_out',
+  no_recipient: 'message.skip.no_recipient',
+  no_template: 'message.skip.no_template',
+  patient_inactive: 'message.skip.patient_inactive',
+} as const;
+export const FAIL = {
+  invalid_recipient: 'message.fail.invalid_recipient',
+  provider: 'message.fail.provider',
+  channel_unavailable: 'message.fail.channel_unavailable',
+} as const;
+
+/** The audit entity of a manual send / resend (research R14). */
+export const MESSAGE_ENTITY_TYPE = 'message';
+
+/** Appointment statuses an upcoming appointment can have (rule 15 / rule 2). */
+export const UPCOMING_APPOINTMENT_STATUSES = ['scheduled', 'confirmed'] as const;

@@ -238,6 +238,16 @@ describe('<Appointments>', () => {
     expect(within(dialog).getByRole('button', { name: 'Book appointment' })).toBeEnabled();
   });
 
+  // 023 US7: a notification's link opens the day and the appointment (1 click from the bell).
+  it('opens the day and the appointment a notification links to', async () => {
+    vi.mocked(appointmentsApi.get).mockReset().mockResolvedValue(a2);
+    renderPage(<Appointments />, { route: '/appointments?date=2026-10-11&appointment=a2', path: '/appointments' });
+    const dialog = await screen.findByRole('dialog', { name: /APT-00002/ });
+    expect(appointmentsApi.get).toHaveBeenCalledWith('a2');
+    expect(within(dialog).getByText(/Bilal Hasan/)).toBeInTheDocument();
+    await waitFor(() => expect(appointmentsApi.calendar).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-10-11' })));
+  });
+
   it('opens the follow-up booking on its date and doctor (B007-5)', async () => {
     renderWithState({ bookPatient: a1.patient, date: '2026-10-11', providerId: 'u3' });
     const dialog = await screen.findByRole('dialog');

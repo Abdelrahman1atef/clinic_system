@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CalendarCheck, CalendarPlus } from 'lucide-react';
+import { CalendarCheck, CalendarPlus, MessageSquare } from 'lucide-react';
 import { followUpsApi, type FollowUpQuery, type FollowUpRow } from '../api/follow-ups';
 import * as providersApi from '../api/providers';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { localToday } from '../utils/date';
+import { SendMessageDialog } from '../components/messages/SendMessageDialog';
 import {
   Alert, Badge, Button, Chip, EmptyState, FilterBar, FilterBarItem, PageHeader, Pagination, Select, Skeleton, Table, TableActions, TableBody, TableCard,
   TableCell, TableHead, TableHeaderCell, TableRow,
@@ -28,6 +29,9 @@ export default function FollowUps() {
   const allProviders = canFully('follow_ups', 'read');
   const canBook = can('appointments', 'create');
   const canOpenPatient = can('patients', 'read');
+  // 023 US1 (contracts/ui.md *Entry points*): a follow-up message to a patient who has not booked yet.
+  const canMessage = can('messages', 'send');
+  const [messaging, setMessaging] = useState<FollowUpRow | null>(null);
   const today = localToday();
 
   const [items, setItems] = useState<FollowUpRow[]>([]);
@@ -196,12 +200,20 @@ export default function FollowUps() {
                       )}
                     </TableCell>
                     <TableCell align="end">
-                      {canBook && !row.booking && (
+                      {(canBook || canMessage) && !row.booking && (
                         <TableActions>
-                          <Button size="sm" variant="secondary" aria-label={`${t('follow_ups.book')}: ${name}`} onClick={() => book(row)}>
-                            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-                            {t('follow_ups.book')}
-                          </Button>
+                          {canBook && (
+                            <Button size="sm" variant="secondary" aria-label={`${t('follow_ups.book')}: ${name}`} onClick={() => book(row)}>
+                              <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                              {t('follow_ups.book')}
+                            </Button>
+                          )}
+                          {canMessage && (
+                            <Button size="sm" variant="ghost" aria-label={`${t('messages.send_follow_up')}: ${name}`} onClick={() => setMessaging(row)}>
+                              <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                              {t('messages.send_follow_up')}
+                            </Button>
+                          )}
                         </TableActions>
                       )}
                     </TableCell>
@@ -213,6 +225,18 @@ export default function FollowUps() {
         </Table>
         <Pagination page={page} pageCount={pageCount} onChange={setPage} />
       </TableCard>
+
+      {/* A visit's follow-up: its date and doctor fill the text (a recall row carries no visit). */}
+      {canMessage && messaging && (
+        <SendMessageDialog
+          open
+          patient={{ id: messaging.patient.id, name: patientName(messaging) }}
+          presetType="follow_up"
+          related={messaging.kind === 'follow_up' ? { type: 'encounter', id: messaging.id } : null}
+          contextLabel={t('messages.context.follow_up', { doctor: `${messaging.provider.first_name} ${messaging.provider.last_name}` })}
+          onClose={() => setMessaging(null)}
+        />
+      )}
     </div>
   );
 }

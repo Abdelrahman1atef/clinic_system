@@ -17,6 +17,10 @@ const PUBLIC: Route[] = [
   { method: 'post', path: '/api/v1/auth/forgot-password' },
   { method: 'post', path: '/api/v1/auth/reset-password' },
   { method: 'get', path: '/health' },
+  // 023 US8 (MVP v1.18 §13 rule 22, constitution 1.1.0 VII exception): the WhatsApp provider's handshake and signed
+  // delivery reports — no JWT; the verify token / the HMAC signature is the check (404 unless the provider is Meta's).
+  { method: 'get', path: '/api/v1/webhooks/whatsapp' },
+  { method: 'post', path: '/api/v1/webhooks/whatsapp' },
 ];
 
 /** Routes promised by contracts/endpoints.md — the walk must find every one of them. */
@@ -228,6 +232,26 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/encounters/:encounterId/intake' },
   // 020 — MVP v1.15 §9 rule 19: the follow-up list.
   { method: 'get', path: '/api/v1/follow-ups' },
+  // 023 US4 — MVP v1.18 §13 rules 10 and 14: message templates and the automation settings.
+  { method: 'get', path: '/api/v1/message-templates' },
+  { method: 'get', path: '/api/v1/message-templates/:id' },
+  { method: 'post', path: '/api/v1/message-templates' },
+  { method: 'put', path: '/api/v1/message-templates/:id' },
+  { method: 'get', path: '/api/v1/communication-settings' },
+  { method: 'put', path: '/api/v1/communication-settings' },
+  // 023 US1 / US5 — MVP v1.18 §13 rules 11–13 and 20: preview and manual send, the patient's history and consent.
+  { method: 'post', path: '/api/v1/messages/preview' },
+  { method: 'post', path: '/api/v1/messages/send' },
+  { method: 'get', path: '/api/v1/patients/:id/messages' },
+  { method: 'get', path: '/api/v1/patients/:id/consent' },
+  { method: 'put', path: '/api/v1/patients/:id/consent' },
+  // 023 US3 — MVP v1.18 §13 rules 18 and 20: the branch's message log and resend.
+  { method: 'get', path: '/api/v1/messages' },
+  { method: 'post', path: '/api/v1/messages/:id/resend' },
+  // 023 US7 — MVP v1.18 §13 rule 23: the caller's stored notifications (self-service).
+  { method: 'get', path: '/api/v1/notifications' },
+  { method: 'put', path: '/api/v1/notifications/read-all' },
+  { method: 'put', path: '/api/v1/notifications/:id/read' },
 ];
 
 // Express 5 keeps mount paths inside matcher closures, so recover the prefixes

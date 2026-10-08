@@ -47,6 +47,15 @@ export const createdResponse = <T>(res: Response, data: T, messageKey?: string, 
 /** 204 No Content — spec contracts that answer with no envelope (e.g. `POST /report-events`). */
 export const noContentResponse = (res: Response) => res.status(204).end();
 
+/**
+ * 023 research R13: the only plain-text reply — the WhatsApp webhook verification echoes `hub.challenge`, which the
+ * provider reads as the raw body. `nosniff` keeps a browser from ever rendering the echoed text as HTML.
+ */
+export const textResponse = (res: Response, text: string, status = 200) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.status(status).type('text/plain').send(text);
+};
+
 export const errorResponse = <E = unknown>(
   res: Response,
   status: number,

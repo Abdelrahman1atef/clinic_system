@@ -1,0 +1,187 @@
+{
+  "_comment": "023 research R2 (MVP v1.18 §13 placeholders, rules 10, 11, 19): reference cases for server/src/shared/message-placeholders.ts and its client mirror client/src/components/messages/placeholders.ts. The client keeps an identical copy in client/src/test/fixtures/. Dates: Gregorian, Latin digits, weekday + day + month + year; times: 12-hour; amounts: thousands separators, 2 decimals, currency after the number.",
+  "placeholders": [
+    "patient_name",
+    "patient_first_name",
+    "appointment_date",
+    "appointment_time",
+    "doctor_name",
+    "clinic_name",
+    "branch_name",
+    "branch_phone",
+    "invoice_amount",
+    "outstanding_balance",
+    "follow_up_date",
+    "custom_message"
+  ],
+  "common": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"],
+  "allowedByType": {
+    "appointment_reminder": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message", "appointment_date", "appointment_time", "doctor_name"],
+    "appointment_confirmation": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message", "appointment_date", "appointment_time", "doctor_name"],
+    "follow_up": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message", "follow_up_date", "doctor_name"],
+    "payment_reminder": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message", "invoice_amount", "outstanding_balance"],
+    "general": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"],
+    "report": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"]
+  },
+  "bodyLimit": { "sms": 1000, "whatsapp": 4096, "email": 10000 },
+  "subjectLimit": 200,
+  "extract": [
+    { "name": "no placeholder", "body": "Welcome to the clinic.", "expected": [] },
+    {
+      "name": "order of first appearance, each once",
+      "body": "Dear {{patient_first_name}}, your visit is on {{appointment_date}} at {{appointment_time}}. See you, {{patient_first_name}}!",
+      "expected": ["patient_first_name", "appointment_date", "appointment_time"]
+    },
+    { "name": "spaces inside the braces", "body": "Hello {{ patient_name }} and {{doctor_name  }}", "expected": ["patient_name", "doctor_name"] },
+    { "name": "unknown and misspelt names are extracted too", "body": "{{patient_nam}} {{Patient Name}} {{clinic_name}}", "expected": ["patient_nam", "Patient Name", "clinic_name"] },
+    { "name": "Arabic text around placeholders", "body": "مرحبًا {{patient_first_name}}، موعدك يوم {{appointment_date}} مع {{doctor_name}}.", "expected": ["patient_first_name", "appointment_date", "doctor_name"] },
+    { "name": "single braces are text", "body": "{patient_name} costs {10}", "expected": [] }
+  ],
+  "invalid": [
+    {
+      "name": "a reminder with its own placeholders",
+      "body": "{{patient_first_name}}: {{appointment_date}} {{appointment_time}} — {{doctor_name}}, {{clinic_name}} {{branch_phone}}",
+      "type": "appointment_reminder",
+      "expected": { "unknown": [], "notAllowed": [] }
+    },
+    {
+      "name": "an amount is not allowed in a reminder",
+      "body": "{{patient_name}} owes {{outstanding_balance}} before {{appointment_date}}",
+      "type": "appointment_reminder",
+      "expected": { "unknown": [], "notAllowed": ["outstanding_balance"] }
+    },
+    {
+      "name": "a misspelt placeholder is unknown",
+      "body": "{{patient_nam}} {{invoice_amount}}",
+      "type": "payment_reminder",
+      "expected": { "unknown": ["patient_nam"], "notAllowed": [] }
+    },
+    {
+      "name": "general allows only the common ones",
+      "body": "{{custom_message}} {{appointment_time}} {{follow_up_date}} {{custom}}",
+      "type": "general",
+      "expected": { "unknown": ["custom"], "notAllowed": ["appointment_time", "follow_up_date"] }
+    },
+    {
+      "name": "follow-up allows its date and the doctor, not the appointment time",
+      "body": "{{follow_up_date}} {{doctor_name}} {{appointment_time}}",
+      "type": "follow_up",
+      "expected": { "unknown": [], "notAllowed": ["appointment_time"] }
+    },
+    {
+      "name": "a report allows only the common ones",
+      "body": "{{patient_name}} {{invoice_amount}}",
+      "type": "report",
+      "expected": { "unknown": [], "notAllowed": ["invoice_amount"] }
+    }
+  ],
+  "render": [
+    {
+      "name": "fills every placeholder with a value",
+      "text": "Dear {{patient_first_name}}, see {{doctor_name}} on {{appointment_date}} at {{appointment_time}}.",
+      "values": { "patient_first_name": "Sara", "doctor_name": "Dr. Khalid", "appointment_date": "Thursday, 8 October 2026", "appointment_time": "10:30 AM" },
+      "expected": { "text": "Dear Sara, see Dr. Khalid on Thursday, 8 October 2026 at 10:30 AM.", "unfilled": [] }
+    },
+    {
+      "name": "a missing value is left as written and reported once",
+      "text": "{{patient_name}}: {{ appointment_date }} / {{appointment_date}}",
+      "values": { "patient_name": "Sara Ahmed" },
+      "expected": { "text": "Sara Ahmed: {{ appointment_date }} / {{appointment_date}}", "unfilled": ["appointment_date"] }
+    },
+    {
+      "name": "an empty string is a value (automatic messages have no custom text)",
+      "text": "Hello {{patient_first_name}}. {{custom_message}}",
+      "values": { "patient_first_name": "Omar", "custom_message": "" },
+      "expected": { "text": "Hello Omar. ", "unfilled": [] }
+    },
+    {
+      "name": "null is no value",
+      "text": "{{branch_phone}}",
+      "values": { "branch_phone": null },
+      "expected": { "text": "{{branch_phone}}", "unfilled": ["branch_phone"] }
+    },
+    {
+      "name": "an unknown name is never filled",
+      "text": "{{patient_nam}} {{patient_name}}",
+      "values": { "patient_nam": "x", "patient_name": "Sara" },
+      "expected": { "text": "{{patient_nam}} Sara", "unfilled": ["patient_nam"] }
+    },
+    {
+      "name": "a value with braces is inserted as it is",
+      "text": "{{custom_message}} — {{clinic_name}}",
+      "values": { "custom_message": "Bring {{this}} card", "clinic_name": "Smile Clinic" },
+      "expected": { "text": "Bring {{this}} card — Smile Clinic", "unfilled": [] }
+    },
+    {
+      "name": "Arabic",
+      "text": "مرحبًا {{patient_first_name}}، نذكّرك بموعدك يوم {{appointment_date}} الساعة {{appointment_time}} في {{clinic_name}}.",
+      "values": { "patient_first_name": "سارة", "appointment_date": "الخميس، 8 أكتوبر 2026", "appointment_time": "10:30 ص", "clinic_name": "عيادة الابتسامة" },
+      "expected": { "text": "مرحبًا سارة، نذكّرك بموعدك يوم الخميس، 8 أكتوبر 2026 الساعة 10:30 ص في عيادة الابتسامة.", "unfilled": [] }
+    }
+  ],
+  "formatDate": [
+    { "iso": "2026-10-08", "lang": "en", "expected": "Thursday, 8 October 2026" },
+    { "iso": "2026-10-08", "lang": "ar", "expected": "الخميس، 8 أكتوبر 2026" },
+    { "iso": "2026-01-01", "lang": "en", "expected": "Thursday, 1 January 2026" },
+    { "iso": "2026-01-01", "lang": "ar", "expected": "الخميس، 1 يناير 2026" },
+    { "iso": "2026-02-28", "lang": "en", "expected": "Saturday, 28 February 2026" },
+    { "iso": "2026-02-28", "lang": "ar", "expected": "السبت، 28 فبراير 2026" },
+    { "iso": "2026-03-15", "lang": "en", "expected": "Sunday, 15 March 2026" },
+    { "iso": "2026-03-15", "lang": "ar", "expected": "الأحد، 15 مارس 2026" },
+    { "iso": "2026-04-06", "lang": "en", "expected": "Monday, 6 April 2026" },
+    { "iso": "2026-04-06", "lang": "ar", "expected": "الاثنين، 6 أبريل 2026" },
+    { "iso": "2026-05-19", "lang": "en", "expected": "Tuesday, 19 May 2026" },
+    { "iso": "2026-05-19", "lang": "ar", "expected": "الثلاثاء، 19 مايو 2026" },
+    { "iso": "2026-06-24", "lang": "en", "expected": "Wednesday, 24 June 2026" },
+    { "iso": "2026-06-24", "lang": "ar", "expected": "الأربعاء، 24 يونيو 2026" },
+    { "iso": "2026-07-03", "lang": "en", "expected": "Friday, 3 July 2026" },
+    { "iso": "2026-07-03", "lang": "ar", "expected": "الجمعة، 3 يوليو 2026" },
+    { "iso": "2026-08-31", "lang": "en", "expected": "Monday, 31 August 2026" },
+    { "iso": "2026-08-31", "lang": "ar", "expected": "الاثنين، 31 أغسطس 2026" },
+    { "iso": "2026-09-09", "lang": "en", "expected": "Wednesday, 9 September 2026" },
+    { "iso": "2026-09-09", "lang": "ar", "expected": "الأربعاء، 9 سبتمبر 2026" },
+    { "iso": "2026-11-11", "lang": "en", "expected": "Wednesday, 11 November 2026" },
+    { "iso": "2026-11-11", "lang": "ar", "expected": "الأربعاء، 11 نوفمبر 2026" },
+    { "iso": "2026-12-25", "lang": "en", "expected": "Friday, 25 December 2026" },
+    { "iso": "2026-12-25", "lang": "ar", "expected": "الجمعة، 25 ديسمبر 2026" },
+    { "iso": "2028-02-29", "lang": "en", "expected": "Tuesday, 29 February 2028" },
+    { "iso": "2028-02-29", "lang": "ar", "expected": "الثلاثاء، 29 فبراير 2028" },
+    { "iso": "2026-10-08T21:30:00.000Z", "lang": "en", "expected": "Thursday, 8 October 2026" },
+    { "iso": "2026-02-30", "lang": "en", "expected": "2026-02-30" },
+    { "iso": "next week", "lang": "ar", "expected": "next week" }
+  ],
+  "formatTime": [
+    { "hhmm": "10:30", "lang": "en", "expected": "10:30 AM" },
+    { "hhmm": "10:30", "lang": "ar", "expected": "10:30 ص" },
+    { "hhmm": "00:15", "lang": "en", "expected": "12:15 AM" },
+    { "hhmm": "00:15", "lang": "ar", "expected": "12:15 ص" },
+    { "hhmm": "09:05", "lang": "en", "expected": "9:05 AM" },
+    { "hhmm": "11:59", "lang": "ar", "expected": "11:59 ص" },
+    { "hhmm": "12:00", "lang": "en", "expected": "12:00 PM" },
+    { "hhmm": "12:00", "lang": "ar", "expected": "12:00 م" },
+    { "hhmm": "13:05", "lang": "en", "expected": "1:05 PM" },
+    { "hhmm": "13:05", "lang": "ar", "expected": "1:05 م" },
+    { "hhmm": "23:45", "lang": "ar", "expected": "11:45 م" },
+    { "hhmm": "24:00", "lang": "en", "expected": "24:00" },
+    { "hhmm": "noon", "lang": "en", "expected": "noon" }
+  ],
+  "formatAmount": [
+    { "amount": 1250, "currency": "SAR", "lang": "en", "expected": "1,250.00 SAR" },
+    { "amount": 1250, "currency": "SAR", "lang": "ar", "expected": "1,250.00 ريال" },
+    { "amount": "350.5", "currency": "SAR", "lang": "ar", "expected": "350.50 ريال" },
+    { "amount": "0", "currency": "SAR", "lang": "en", "expected": "0.00 SAR" },
+    { "amount": 1234567.891, "currency": "AED", "lang": "en", "expected": "1,234,567.89 AED" },
+    { "amount": 1234567.891, "currency": "AED", "lang": "ar", "expected": "1,234,567.89 درهم" },
+    { "amount": "999.995", "currency": "KWD", "lang": "ar", "expected": "1,000.00 دينار" },
+    { "amount": 12.3, "currency": "QAR", "lang": "ar", "expected": "12.30 ريال" },
+    { "amount": 75, "currency": "BHD", "lang": "ar", "expected": "75.00 دينار" },
+    { "amount": 75, "currency": "OMR", "lang": "ar", "expected": "75.00 ريال" },
+    { "amount": "1500.00", "currency": "EGP", "lang": "ar", "expected": "1,500.00 جنيه" },
+    { "amount": "1500.00", "currency": "EGP", "lang": "en", "expected": "1,500.00 EGP" },
+    { "amount": 40, "currency": "JOD", "lang": "ar", "expected": "40.00 دينار" },
+    { "amount": 40, "currency": "USD", "lang": "ar", "expected": "40.00 USD" },
+    { "amount": 40, "currency": "sar", "lang": "ar", "expected": "40.00 ريال" },
+    { "amount": "-92", "currency": "SAR", "lang": "en", "expected": "-92.00 SAR" },
+    { "amount": "abc", "currency": "SAR", "lang": "en", "expected": "0.00 SAR" }
+  ]
+}

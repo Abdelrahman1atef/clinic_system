@@ -7,6 +7,7 @@ dotenv.config();
 import prisma from '../src/config/db';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
 import { seedOrganization } from '../src/modules/clinical-catalog/clinical-catalog.service';
+import { seedOrganization as seedCommunication } from '../src/modules/communication/communication.service';
 import { seedBranchServices } from '../src/modules/service/service.service';
 
 /**
@@ -40,6 +41,8 @@ async function main() {
   await syncCatalogue();
   await provisionDefaultRoles(org.id);
   await seedOrganization(org.id);
+  // 023 research R9: default message templates (Arabic and English) and the six automation rows — insert-only.
+  const communication = await seedCommunication(org.id);
   const owner = await prisma.role.findUniqueOrThrow({ where: { organization_id_slug: { organization_id: org.id, slug: 'owner' } } });
 
   const password_hash = await bcrypt.hash(ADMIN_PASSWORD, 10);
@@ -69,7 +72,8 @@ async function main() {
   const permissions = await prisma.permission.count();
   console.log(
     `Seed complete: org=${org.name} (${existingOrg ? 'existing' : 'created'}), branch=${branch.code}, ` +
-      `permissions=${permissions}, system roles=${roles}, services added=${servicesAdded}, owner=${user.email}${existingOrg ? '' : ` (password: ${ADMIN_PASSWORD})`}`
+      `permissions=${permissions}, system roles=${roles}, services added=${servicesAdded}, ` +
+      `message templates added=${communication.templates}, automations added=${communication.automations}, owner=${user.email}${existingOrg ? '' : ` (password: ${ADMIN_PASSWORD})`}`
   );
 }
 

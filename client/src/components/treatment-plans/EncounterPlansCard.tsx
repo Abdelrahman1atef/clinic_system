@@ -56,7 +56,7 @@ export function EncounterPlansCard({ plans, patientId, canRecord = false, onReco
                     {plan.plan_number} &middot; {plan.title}
                   </Link>
                   <div className="flex items-center gap-ds-2">
-                    <span className="text-sm text-text-muted" dir="ltr">{plan.progress.completed}/{plan.progress.total}</span>
+                    <span className="text-sm text-text-secondary" dir="ltr">{plan.progress.completed}/{plan.progress.total}</span>
                     <Badge variant={PLAN_STATUS_VARIANT[plan.status]}>{t(`treatment_plan.status.${plan.status}`)}</Badge>
                   </div>
                 </div>
