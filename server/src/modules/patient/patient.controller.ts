@@ -19,23 +19,23 @@ export const createPatient = async (req: Request, res: Response) => {
   return createdResponse(res, patient, 'messages.patient_created');
 };
 
+/** The `branch_id` query filter (validated as a UUID); the service keeps it inside the caller's organisation. */
+const branchFilterOf = (req: Request) => (matchedData(req, { locations: ['query'] }) as { branch_id?: string }).branch_id;
+
 export const getPatients = async (req: Request, res: Response) => {
-  const branch_id = (req.query.branch_id as string) || currentUser(req).branch_id;
   const { skip, take } = pageOf(req);
-  const patients = await patientService.listPatients(branch_id, skip, take);
+  const patients = await patientService.listPatients(currentUser(req), branchFilterOf(req), skip, take);
   return successResponse(res, patients);
 };
 
 export const searchPatients = async (req: Request, res: Response) => {
-  const branch_id = (req.query.branch_id as string) || currentUser(req).branch_id;
-  const patients = await patientService.searchPatients(branch_id, String(req.query.q));
+  const patients = await patientService.searchPatients(currentUser(req), branchFilterOf(req), String(req.query.q));
   return successResponse(res, patients);
 };
 
 export const advancedSearch = async (req: Request, res: Response) => {
-  const branch_id = (req.body.branch_id as string) || currentUser(req).branch_id;
-  const input = matchedData(req, { locations: ['body'] }) as patientService.AdvancedSearchInput;
-  return successResponse(res, await patientService.advancedSearch(branch_id, input));
+  const { branch_id, ...input } = matchedData(req, { locations: ['body'] }) as patientService.AdvancedSearchInput & { branch_id?: string };
+  return successResponse(res, await patientService.advancedSearch(currentUser(req), branch_id, input));
 };
 
 export const findDuplicates = async (req: Request, res: Response) => {

@@ -9,6 +9,7 @@ import {
 } from './user.constants';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
+import { assertBranchField } from '../branch/branch.service';
 import { nowInZone } from '../../shared/time';
 import { buildAlerts } from './user.alerts';
 
@@ -62,6 +63,8 @@ const checkStaffDetails = async (
   organization_id: string,
   existing?: { id: string; branch_id: string; default_room_id: string | null }
 ) => {
+  // Tenant isolation: a user's branch is a branch of the user's organisation (it scopes every default list they see).
+  await assertBranchField(data.branch_id, organization_id);
   if (typeof data.employee_number === 'string') {
     data.employee_number = data.employee_number.trim() || null;
     if (data.employee_number && (await userRepository.findEmployeeNumberHolder(organization_id, data.employee_number as string, existing?.id))) {

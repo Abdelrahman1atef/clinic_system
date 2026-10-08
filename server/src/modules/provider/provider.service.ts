@@ -15,7 +15,11 @@ export interface ScheduleEntryInput {
   is_available?: boolean;
 }
 
-export const listProviders = (organization_id: string, branch_id?: string) => providerRepository.findProviders(organization_id, branch_id);
+/** A `branch_id` filter of another organisation is a 404 (tenant isolation), as for the schedule routes. */
+export const listProviders = async (organization_id: string, branch_id?: string) => {
+  if (branch_id) await branchService.getBranch(branch_id, organization_id);
+  return providerRepository.findProviders(organization_id, branch_id);
+};
 
 export const getProvider = async (id: string, organization_id: string) => {
   const provider = await providerRepository.findProvider(id, organization_id);
