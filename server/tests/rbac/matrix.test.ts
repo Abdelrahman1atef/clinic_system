@@ -54,6 +54,11 @@ type MatrixCtx = SeededContext & {
   messageTemplateId: string;
   /** 023 US3: a failed message to the fixture patient, for the resend probe. */
   failedMessageId: string;
+  /** 024 US2: a saved segment of the fixture organisation (read / edit / export probes) and one to delete. */
+  segmentId: string;
+  throwAwaySegmentId: string;
+  /** 024 US5: a scheduled campaign of the fixture organisation (read probes; the cancel probe cancels it once). */
+  campaignId: string;
 };
 
 /** 023 US3 (research R10): the branch's message log needs Messages Read in full — the doctor's summary scope is refused. */
@@ -346,6 +351,46 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => '/api/v1/notifications', permission: [] },
   { method: 'put', path: () => '/api/v1/notifications/read-all', permission: [] },
   { method: 'put', path: () => `/api/v1/notifications/${randomUUID()}/read`, permission: [] },
+  // 024 US1 (MVP v1.19 §14 rules 8 and 10, §20 *Segmentation*): Segmentation Read (Owner, Admin) previews a filter and reads
+  // the builder's known values.
+  { method: 'post', path: () => '/api/v1/segments/preview', permission: 'segmentation:read', body: () => ({ filters: { logic: 'AND', conditions: [] } }) },
+  { method: 'get', path: () => '/api/v1/segments/options', permission: 'segmentation:read' },
+  // 024 US2 (MVP v1.19 §14 rule 9): saved segments — Segmentation Read lists and opens, Segmentation Write saves, edits and
+  // deletes (the DELETE probe removes its own throw-away segment: the first allowed role deletes it, the next gets 404).
+  {
+    method: 'post',
+    path: () => '/api/v1/segments',
+    permission: 'segmentation:write',
+    body: () => ({ name: `Probe segment ${Math.random().toString(36).slice(2, 8)}`, filters: { logic: 'AND', conditions: [] } }),
+  },
+  { method: 'get', path: () => '/api/v1/segments', permission: 'segmentation:read' },
+  { method: 'get', path: (c) => `/api/v1/segments/${(c as MatrixCtx).segmentId}`, permission: 'segmentation:read' },
+  { method: 'put', path: (c) => `/api/v1/segments/${(c as MatrixCtx).segmentId}`, permission: 'segmentation:write', body: () => ({ description: 'Probe edit' }) },
+  { method: 'delete', path: (c) => `/api/v1/segments/${(c as MatrixCtx).throwAwaySegmentId}`, permission: 'segmentation:write' },
+  // 024 US3 (MVP v1.19 §14 rule 11): the CSV export — Segmentation Read.
+  { method: 'post', path: (c) => `/api/v1/segments/${(c as MatrixCtx).segmentId}/export`, permission: 'segmentation:read', body: () => ({}) },
+  // 024 US4 (MVP v1.19 §14 rule 12, §20 notes): a campaign's dry run and creation — Segmentation Write AND Messages Send
+  // (all of them: the receptionist holds Messages Send only). Nobody of the fixture has marketing consent, so an allowed
+  // role gets 422 `campaign.no_eligible_recipients` — the replay asserts only "not 403".
+  {
+    method: 'post',
+    path: (c) => `/api/v1/segments/${(c as MatrixCtx).segmentId}/send-message/preview`,
+    permission: ['segmentation:write', 'messages:send'],
+    body: () => ({ channel: 'sms', content: { ar: { body: 'Probe offer' } } }),
+  },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/segments/${(c as MatrixCtx).segmentId}/send-message`,
+    permission: ['segmentation:write', 'messages:send'],
+    body: () => ({ channel: 'sms', content: { ar: { body: 'Probe offer' } } }),
+  },
+  // 024 US5 (MVP v1.19 §14 rules 15–18, §20 notes): campaigns — Segmentation Read lists, opens and pages the recipients;
+  // Segmentation Write AND Messages Send cancel (the first allowed role cancels the fixture's scheduled campaign, the
+  // others get 409 `campaign.not_cancellable` — the replay asserts only "not 403").
+  { method: 'get', path: () => '/api/v1/campaigns', permission: 'segmentation:read' },
+  { method: 'get', path: (c) => `/api/v1/campaigns/${(c as MatrixCtx).campaignId}`, permission: 'segmentation:read' },
+  { method: 'get', path: (c) => `/api/v1/campaigns/${(c as MatrixCtx).campaignId}/recipients`, permission: 'segmentation:read' },
+  { method: 'post', path: (c) => `/api/v1/campaigns/${(c as MatrixCtx).campaignId}/cancel`, permission: ['segmentation:write', 'messages:send'] },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -365,7 +410,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '', segmentId: '', throwAwaySegmentId: '', campaignId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -481,6 +526,23 @@ describe('spec §20 permission matrix', () => {
         data: {
           branch_id: ctx.branchId, patient_id: patient.id, template_type: 'general', channel: 'sms', recipient: '+966500009999', body: 'Matrix probe',
           status: 'failed', failed_at: new Date(), sent_by: ctx.userId,
+        },
+      })
+    ).id;
+
+    // 024 US2 — one saved segment for the read / edit / export probes and a throw-away one for the delete probe.
+    const segmentFilters = { logic: 'AND', conditions: [] };
+    ctx.segmentId = (await prisma.savedSegment.create({ data: { organization_id: ctx.organizationId, name: 'Matrix segment', filters: segmentFilters, created_by: ctx.userId } })).id;
+    ctx.throwAwaySegmentId = (
+      await prisma.savedSegment.create({ data: { organization_id: ctx.organizationId, name: 'Matrix segment to delete', filters: segmentFilters, created_by: ctx.userId } })
+    ).id;
+    // 024 US5 — a campaign scheduled for tomorrow (the read probes, and one cancel).
+    ctx.campaignId = (
+      await prisma.campaign.create({
+        data: {
+          organization_id: ctx.organizationId, segment_id: ctx.segmentId, name: 'Matrix campaign', filters: segmentFilters, channel: 'sms',
+          content: { ar: { template_id: null, template_name: null, subject: null, body: 'Probe offer', variables: [], whatsapp_template_name: null, custom_message: null } },
+          scheduled_at: new Date(Date.now() + 86_400_000), created_by: ctx.userId,
         },
       })
     ).id;

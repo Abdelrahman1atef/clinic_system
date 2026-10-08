@@ -47,6 +47,27 @@ describe('<Select>', () => {
     expect(described).toContain('g-error');
   });
 
+  it('shows options under their groups, in the order the groups first appear (024)', () => {
+    render(
+      <Select
+        name="field"
+        aria-label="Field"
+        defaultValue="age"
+        options={[
+          { value: 'any', label: 'Any' },
+          { value: 'gender', label: 'Gender', group: 'Patient' },
+          { value: 'age', label: 'Age', group: 'Patient' },
+          { value: 'visits', label: 'Visits', group: 'Visits' },
+        ]}
+      />
+    );
+    const groups = screen.getAllByRole('group');
+    expect(groups.map((g) => g.getAttribute('label'))).toEqual(['Patient', 'Visits']);
+    expect(groups[0].querySelectorAll('option')).toHaveLength(2);
+    expect(screen.getAllByRole('option')).toHaveLength(4);
+    expect((screen.getByRole('combobox', { name: 'Field' }) as HTMLSelectElement).value).toBe('age');
+  });
+
   it('uses the Arabic required-field message under ar', async () => {
     await switchLanguage('ar');
     render(<Select name="g" options={options} required defaultValue="" />);

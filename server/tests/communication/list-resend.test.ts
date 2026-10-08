@@ -113,7 +113,7 @@ describe('messages — branch log and resend', () => {
       expect(res.body.data.items[3]).toMatchObject({ automatic: false, sent_by: { id: receptionistId } });
       expect(Object.keys(failed).sort()).toEqual(
         ['id', 'patient', 'channel', 'recipient', 'subject', 'body', 'body_withheld', 'status', 'template', 'template_type', 'trigger', 'automatic', 'sent_by',
-          'attempts', 'error_message', 'related', 'resend_of_id', 'sent_at', 'delivered_at', 'read_at', 'failed_at', 'created_at'].sort()
+          'attempts', 'error_message', 'related', 'resend_of_id', 'campaign', 'sent_at', 'delivered_at', 'read_at', 'failed_at', 'created_at'].sort()
       );
       expect(ids(await list(owner))).not.toContain(log.other);
     });

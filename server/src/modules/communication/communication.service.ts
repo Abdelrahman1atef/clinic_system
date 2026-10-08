@@ -58,6 +58,15 @@ export const windowOf = async (organization_id: string) => {
   return { window_start: org.message_window_start, window_end: org.message_window_end };
 };
 
+/** 024 (MVP v1.19 §14 rules 16 and 21): the marketing window, `HH:mm` in the organisation's time — campaigns release inside it. */
+export const marketingWindowOf = async (organization_id: string) => {
+  const org = await communicationRepository.findMarketingWindow(organization_id);
+  if (!org) throw notFound('errors.organization_not_found');
+  return { marketing_window_start: org.marketing_window_start, marketing_window_end: org.marketing_window_end };
+};
+
+type MarketingWindow = Awaited<ReturnType<typeof marketingWindowOf>>;
+
 /** Which active default templates exist for a trigger's type, per channel and language (the page warns about gaps). */
 const templateStatus = (defaults: Set<string>, trigger: MessageTrigger) => {
   const type = TRIGGER_TEMPLATE_TYPE[trigger];
@@ -68,13 +77,15 @@ const templateStatus = (defaults: Set<string>, trigger: MessageTrigger) => {
 
 /** `GET /communication-settings`. */
 export const getSettings = async (organization_id: string) => {
-  const [window, automations, defaults] = await Promise.all([
+  const [window, marketing, automations, defaults] = await Promise.all([
     windowOf(organization_id),
+    marketingWindowOf(organization_id),
     automationsOf(organization_id),
     templateService.activeDefaultKeys(organization_id),
   ]);
   return {
     ...window,
+    ...marketing,
     automations: automations.map((a) => ({ ...a, template_status: templateStatus(defaults, a.trigger) })),
     channels: channelModes(),
   };
@@ -87,23 +98,46 @@ interface AutomationInput {
   offset_minutes?: number;
 }
 
-/** The audit snapshot: the window and each trigger's settings (not `enabled_at` — it follows `is_enabled`). */
-const snapshotOf = (window: { window_start: string; window_end: string }, automations: Automation[]) => ({
+/** The audit snapshot: the windows and each trigger's settings (not `enabled_at` — it follows `is_enabled`). */
+const snapshotOf = (window: { window_start: string; window_end: string }, marketing: MarketingWindow, automations: Automation[]) => ({
   window_start: window.window_start,
   window_end: window.window_end,
+  marketing_window_start: marketing.marketing_window_start,
+  marketing_window_end: marketing.marketing_window_end,
   ...Object.fromEntries(automations.map((a) => [a.trigger, { is_enabled: a.is_enabled, channels: a.channels, offset_minutes: a.offset_minutes }])),
 });
 
+export interface SettingsInput {
+  window_start?: string;
+  window_end?: string;
+  /** 024 (MVP v1.19 §14 rule 21). */
+  marketing_window_start?: string;
+  marketing_window_end?: string;
+  automations?: AutomationInput[];
+}
+
 /**
- * `PUT /communication-settings`: named fields change, the rest stay. The window must start before it ends (checked on
- * the merged window); switching a trigger on sets `enabled_at` (rule 14 — nothing is created for marks before it),
- * switching it off keeps it. The validator has checked shapes, channels and offset ranges.
+ * `PUT /communication-settings`: named fields change, the rest stay. Each window must start before it ends (checked on
+ * the merged pair — the send window, then the marketing window, 024 rule 21); switching a trigger on sets `enabled_at`
+ * (rule 14 — nothing is created for marks before it), switching it off keeps it. The validator has checked shapes,
+ * channels and offset ranges.
  */
-export const updateSettings = async (body: { window_start?: string; window_end?: string; automations?: AutomationInput[] }, actor: Actor, meta: RequestMeta, now: Date = new Date()) => {
-  const [window, automations] = await Promise.all([windowOf(actor.organization_id), automationsOf(actor.organization_id)]);
+export const updateSettings = async (body: SettingsInput, actor: Actor, meta: RequestMeta, now: Date = new Date()) => {
+  const [window, marketing, automations] = await Promise.all([
+    windowOf(actor.organization_id),
+    marketingWindowOf(actor.organization_id),
+    automationsOf(actor.organization_id),
+  ]);
   const nextWindow = { window_start: body.window_start ?? window.window_start, window_end: body.window_end ?? window.window_end };
   if (nextWindow.window_start >= nextWindow.window_end) {
     throw new AppError(422, 'communication.window_order', [{ field: 'window_end', key: 'communication.window_order' }]);
+  }
+  const nextMarketing: MarketingWindow = {
+    marketing_window_start: body.marketing_window_start ?? marketing.marketing_window_start,
+    marketing_window_end: body.marketing_window_end ?? marketing.marketing_window_end,
+  };
+  if (nextMarketing.marketing_window_start >= nextMarketing.marketing_window_end) {
+    throw new AppError(422, 'communication.marketing_window_order', [{ field: 'marketing_window_end', key: 'communication.marketing_window_order' }]);
   }
 
   const current = new Map(automations.map((a) => [a.trigger, a]));
@@ -122,13 +156,15 @@ export const updateSettings = async (body: { window_start?: string; window_end?:
   const windowChange = {
     ...(nextWindow.window_start !== window.window_start ? { message_window_start: nextWindow.window_start } : {}),
     ...(nextWindow.window_end !== window.window_end ? { message_window_end: nextWindow.window_end } : {}),
+    ...(nextMarketing.marketing_window_start !== marketing.marketing_window_start ? { marketing_window_start: nextMarketing.marketing_window_start } : {}),
+    ...(nextMarketing.marketing_window_end !== marketing.marketing_window_end ? { marketing_window_end: nextMarketing.marketing_window_end } : {}),
   };
   if (Object.keys(windowChange).length > 0 || writes.length > 0) {
     await communicationRepository.saveSettings(actor.organization_id, windowChange, writes);
   }
 
   const after = await automationsOf(actor.organization_id);
-  const changes = auditService.diff(snapshotOf(window, automations), snapshotOf(nextWindow, after));
+  const changes = auditService.diff(snapshotOf(window, marketing, automations), snapshotOf(nextWindow, nextMarketing, after));
   if (changes) {
     await auditService.record({
       organization_id: actor.organization_id,

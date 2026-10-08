@@ -25,6 +25,25 @@ export const flag = (name: string, fallback: boolean): boolean => {
   throw new Error(`${name} must be true or false (got "${process.env[name]}")`);
 };
 
+/** A whole number in [min, max]: unset or empty → `fallback`; anything else fails fast. */
+const intIn = (name: string, min: number, max: number, fallback: number): number => {
+  const value = process.env[name]?.trim();
+  if (!value) return fallback;
+  const n = Number(value);
+  if (!/^-?\d+$/.test(value) || !Number.isInteger(n) || n < min || n > max) {
+    throw new Error(`${name} must be a whole number from ${min} to ${max} (got "${process.env[name]}")`);
+  }
+  return n;
+};
+
+/** An optional string of at most `max` characters: unset or empty → undefined; longer fails fast. */
+const optionalMax = (name: string, max: number): string | undefined => {
+  const value = process.env[name]?.trim();
+  if (!value) return undefined;
+  if (value.length > max) throw new Error(`${name} must be at most ${max} characters (got ${value.length})`);
+  return value;
+};
+
 /** One of a fixed set of values: unset or empty → `fallback`; anything outside `values` fails fast. */
 const oneOf = <T extends string>(name: string, values: readonly T[], fallback: T): T => {
   const value = process.env[name]?.trim();
@@ -106,6 +125,10 @@ export const env = {
   SMS_SENDER: process.env.SMS_SENDER || undefined,
   /** 023 (App. B): patient e-mail messages — `smtp` goes through the SMTP settings above (needs SMTP_HOST). */
   EMAIL_PROVIDER: oneOf<EmailProvider>('EMAIL_PROVIDER', CHANNEL_PROVIDERS.email, 'none'),
+  /** 024 (MVP v1.19 §14 rule 16, App. B): campaign messages released per organisation per minute (1–600). */
+  CAMPAIGN_RATE_PER_MINUTE: intIn('CAMPAIGN_RATE_PER_MINUTE', 1, 600, 60),
+  /** 024 (App. B): sender name for promotional (campaign) SMS — Saudi promotional senders carry "-AD"; else SMS_SENDER. */
+  SMS_MARKETING_SENDER: optionalMax('SMS_MARKETING_SENDER', 20),
 } as const;
 
 if (env.STORAGE_DRIVER !== 'local') {

@@ -79,7 +79,7 @@ export const messageRow = (over: Partial<messagesApi.Message> = {}): messagesApi
   id: 'm1', patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001' }, channel: 'whatsapp', recipient: '+966500000001',
   subject: null, body: 'Reminder: Sara, you have an appointment on Thursday, 1 March 2099 at 9:00 AM.', body_withheld: false, status: 'sent',
   template: { id: 'rem-wa-en', name: 'Appointment reminder — WhatsApp' }, template_type: 'appointment_reminder', trigger: null, automatic: false,
-  sent_by: { id: 'u3', name: 'Rana Reception', name_ar: 'رنا' }, attempts: 1, error_message: null, related: null, resend_of_id: null,
+  sent_by: { id: 'u3', name: 'Rana Reception', name_ar: 'رنا' }, attempts: 1, error_message: null, related: null, resend_of_id: null, campaign: null,
   sent_at: '2026-10-08T07:01:00.000Z', delivered_at: null, read_at: null, failed_at: null, created_at: '2026-10-08T07:00:00.000Z', ...over,
 });
 

@@ -5,6 +5,7 @@ import { addDays, dateInZone, isoDate, nowInZone, parseDate, startOfDayInZone } 
 import * as invoiceRepo from '../invoice/invoice.repository';
 import { BILLING_MIGRATION, BILLING_MIGRATION_FALLBACK, STALE_DRAFT_DAYS, type NoChargeReason, type VisitListState } from '../invoice/invoice.constants';
 import * as repo from './billing.repository';
+import { branchInScope } from '../branch/branch.service';
 
 /**
  * 022 US9-US10 (MVP v1.17 §12 rule 23): overdue marking (lazily on reads and by the hourly job), the daily cash summary and a
@@ -43,8 +44,7 @@ const figures = (b: Bucket) => ({ received: fromCents(b.received), refunded: fro
 
 /** `GET /billing/cash-summary`: the day's payments by method and by receiver, refunds counted apart (and listed). */
 export const cashSummary = async (query: { date?: string; branch_id?: string }, actor: Actor) => {
-  const branch_id = query.branch_id ?? actor.branch_id;
-  if (query.branch_id && !(await repo.branchOf(branch_id, actor.organization_id))) throw notFound('errors.branch_not_found');
+  const branch_id = await branchInScope(query.branch_id, actor);
   const date = query.date ?? nowInZone((await repo.organizations(actor.organization_id))[0]?.timezone ?? 'Asia/Riyadh').date;
   const [rows, currency] = await Promise.all([repo.findDayPayments(actor.organization_id, branch_id, date), invoiceRepo.organizationCurrency(actor.organization_id)]);
 

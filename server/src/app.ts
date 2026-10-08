@@ -46,6 +46,8 @@ import communicationSettingsRoutes from './modules/communication/communication.r
 import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
 import { patientConsentRoutes } from './modules/consent/consent.routes';
 import notificationRoutes from './modules/notification/notification.routes';
+import segmentRoutes from './modules/segment/segment.routes';
+import { campaignRoutes, segmentCampaignRoutes } from './modules/campaign/campaign.routes';
 import webhookRoutes, { webhookRawBody } from './modules/webhook/webhook.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
 
@@ -142,6 +144,12 @@ app.use('/api/v1/communication-settings', communicationSettingsRoutes);
 app.use('/api/v1/messages', messageRoutes);
 // 023 (MVP v1.18 §13 rule 23): the caller's stored notifications (self-service).
 app.use('/api/v1/notifications', notificationRoutes);
+// 024 (MVP v1.19 §14 rule 12): a campaign's dry run and creation from a saved segment (before the segment router).
+app.use('/api/v1/segments/:id/send-message', segmentCampaignRoutes);
+// 024 (MVP v1.19 §14 *Segmentation Amendment*): segments — preview, known values, saved segments, export.
+app.use('/api/v1/segments', segmentRoutes);
+// 024 US5 (MVP v1.19 §14 rules 15–18): following and stopping campaigns — list, detail, recipients, cancel.
+app.use('/api/v1/campaigns', campaignRoutes);
 
 // Development only: one-click sign-in (/api/v1/dev/quick-login). Mounted solely when DEV_QUICK_LOGIN=true AND
 // NODE_ENV is explicitly 'development' — never under test or production (modules/dev/dev.constants.ts).

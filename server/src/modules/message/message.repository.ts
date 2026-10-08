@@ -92,6 +92,8 @@ const MESSAGE_INCLUDE = {
   patient: { select: { id: true, patient_number: true, ...NAMES } },
   template: { select: { id: true, name: true } },
   sender: { select: PERSON_SELECT },
+  /** 024 research R10: a campaign message names its campaign (the history's *Campaign: <name>* chip). */
+  campaign: { select: { id: true, name: true } },
 } satisfies Prisma.MessageInclude;
 
 export type MessageRow = Prisma.MessageGetPayload<{ include: typeof MESSAGE_INCLUDE }>;
@@ -158,6 +160,8 @@ const RESEND_SELECT = {
   template_params: true,
   related_entity_type: true,
   related_entity_id: true,
+  /** 024 FR-033: a campaign message is never resent. */
+  campaign_id: true,
 } satisfies Prisma.MessageSelect;
 
 export type ResendSource = Prisma.MessageGetPayload<{ select: typeof RESEND_SELECT }>;
@@ -165,6 +169,13 @@ export type ResendSource = Prisma.MessageGetPayload<{ select: typeof RESEND_SELE
 /** A message of the organisation (through its branch), whatever its status — what a resend copies. */
 export const findInOrganization = (id: string, organization_id: string) =>
   prisma.message.findFirst({ where: { id, branch: { organization_id } }, select: RESEND_SELECT });
+
+/**
+ * 024 research R10: the message holding a dedup key — a campaign release that hit the key tells "this campaign's message
+ * for this patient, written by another runner" (idempotent) from "another marketing message today" by it.
+ */
+export const findByDedupKey = (dedup_key: string) =>
+  prisma.message.findFirst({ where: { dedup_key }, select: { id: true, campaign_id: true, patient_id: true } });
 
 /** Rule 16: which of these dedup keys exist already (the scheduler skips them before rendering; the UNIQUE index decides). */
 export const findDedupKeys = async (keys: readonly string[]): Promise<Set<string>> => {
@@ -192,6 +203,12 @@ const SENDING_SELECT = {
   template: { select: { whatsapp_template_name: true } },
   branch: { select: { organization_id: true } },
   patient: { select: { id: true, patient_number: true, status: true, ...NAMES } },
+  /**
+   * 024 research R12: a campaign message is skipped once its campaign is cancelled (the worker checks before sending);
+   * its approved WhatsApp template name is the one the campaign copied (FR-012), not the template's current one.
+   */
+  campaign_id: true,
+  campaign: { select: { status: true, content: true } },
 } satisfies Prisma.MessageSelect;
 
 export type SendingRow = Prisma.MessageGetPayload<{ select: typeof SENDING_SELECT }>;

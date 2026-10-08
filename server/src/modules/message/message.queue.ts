@@ -90,9 +90,12 @@ const isTemporary = (err: unknown): boolean => {
   return typeof flag === 'boolean' ? flag : true;
 };
 
-/** Rule 23 (b): a manual message that finally failed is reported to its sender — never an automatic one. */
+/**
+ * Rule 23 (b): a manual message that finally failed is reported to its sender — never an automatic one, and never a
+ * campaign message (024 MVP v1.19 §14 rule 17: its creator gets the campaign's one summary instead of one per failure).
+ */
 const reportFailure = async (row: messageRepository.SendingRow, error_message: string, now: Date) => {
-  if (row.trigger !== null || row.sent_by === null) return;
+  if (row.campaign_id !== null || row.trigger !== null || row.sent_by === null) return;
   await emitMessageFailure({
     message_id: row.id,
     organization_id: row.branch.organization_id,
@@ -113,6 +116,19 @@ const fail = async (row: messageRepository.SendingRow, now: Date, error_message:
 };
 
 /**
+ * The approved WhatsApp template a message is sent as. A campaign message uses the name its campaign copied for the
+ * message's language (024 FR-012 — the release added the opt-out line or not from that same copy); any other message
+ * its template's name.
+ */
+const approvedTemplateName = (row: messageRepository.SendingRow): string | null => {
+  if (row.campaign_id === null) return row.template?.whatsapp_template_name ?? null;
+  const content = row.campaign?.content;
+  const part = content && typeof content === 'object' && !Array.isArray(content) ? (content as Record<string, unknown>)[row.language] : null;
+  const name = part && typeof part === 'object' ? (part as { whatsapp_template_name?: unknown }).whatsapp_template_name : null;
+  return typeof name === 'string' && name.trim() !== '' ? name : null;
+};
+
+/**
  * Sends one message (research R4). Resolves with what happened; rejects with the provider's error for a temporary
  * failure that will be retried, and with an `UnrecoverableError` after a permanent failure or the last attempt (so
  * BullMQ does not retry it).
@@ -124,7 +140,15 @@ export const processMessage = async (id: string, now: Date = new Date()): Promis
   if (row.patient.status !== 'active') {
     return (await messageRepository.markSkipped(id, SKIP.patient_inactive)) ? 'skipped' : 'noop';
   }
+  // 024 (MVP v1.19 §14 rules 17–18, research R12): a campaign message waits on its campaign and on marketing consent.
+  const campaignMessage = row.campaign_id !== null;
+  if (campaignMessage && row.campaign?.status === 'cancelled') {
+    return (await messageRepository.markSkipped(id, SKIP.campaign_cancelled)) ? 'skipped' : 'noop';
+  }
   const consent = await consentService.forPatient(row.patient_id);
+  if (campaignMessage && !consent.marketing_opt_in) {
+    return (await messageRepository.markSkipped(id, SKIP.marketing_opted_out)) ? 'skipped' : 'noop';
+  }
   if (!consentService.allowsChannel(consent, row.channel)) {
     return (await messageRepository.markSkipped(id, SKIP.opted_out)) ? 'skipped' : 'noop';
   }
@@ -136,7 +160,7 @@ export const processMessage = async (id: string, now: Date = new Date()): Promis
   if (attempts === null) return 'noop';
 
   try {
-    const template = row.template?.whatsapp_template_name;
+    const template = approvedTemplateName(row);
     const result = await driverFor(row.channel).send({
       id: row.id,
       channel: row.channel,
@@ -145,6 +169,7 @@ export const processMessage = async (id: string, now: Date = new Date()): Promis
       body: row.body,
       language: row.language === 'en' ? 'en' : 'ar',
       whatsapp_template: row.channel === 'whatsapp' && template ? { name: template, parameters: [...row.template_params] } : null,
+      ...(campaignMessage ? { marketing: true } : {}),
     });
     return (await messageRepository.markSent(id, now, result.provider_message_id ?? null)) ? 'sent' : 'noop';
   } catch (err) {

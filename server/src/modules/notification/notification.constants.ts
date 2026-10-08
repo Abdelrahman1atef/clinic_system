@@ -36,6 +36,13 @@ export const FAILED_SUMMARY_KEYS = { title_key: 'notification.failed_summary.tit
 /** Rule 23 (c): the daily summary's `event_key` — one per user, organisation and day. */
 export const failedSummaryKey = (organization_id: string, day: string) => `failed-summary:${organization_id}:${day}`;
 
+/** 024 (MVP v1.19 §14 rules 15–16, research R14): a campaign finished, or the system cancelled it at its start. */
+export const CAMPAIGN_COMPLETED_KEYS = { title_key: 'notification.campaign_completed.title', body_key: 'notification.campaign_completed.body' } as const;
+export const CAMPAIGN_CANCELLED_KEYS = { title_key: 'notification.campaign_cancelled.title', body_key: 'notification.campaign_cancelled.body' } as const;
+
+/** One notification per campaign: it either completes or is cancelled, and its creator hears about it once. */
+export const campaignEventKey = (campaign_id: string) => `campaign:${campaign_id}`;
+
 // ---- links (client routes, contracts/endpoints.md *Notifications*) ----------------------------------------------
 
 /** The appointments calendar on that day with the appointment open (without an id: the day only). */
@@ -47,3 +54,6 @@ export const patientMessagesUrl = (patient_id: string) => `/patients/${patient_i
 
 /** The message log filtered to the automatic messages of one day that failed. */
 export const failedMessagesUrl = (day: string) => `/messages?status=failed&automatic=true&date_from=${day}&date_to=${day}`;
+
+/** 024: the campaign's page. */
+export const campaignUrl = (campaign_id: string) => `/marketing/campaigns/${campaign_id}`;

@@ -9,7 +9,7 @@ import * as templatesApi from '../../../api/message-templates';
 import { ToastProvider } from '../../../components/ui';
 import { switchLanguage } from '../../setup';
 import { makeApiError } from '../../mocks/api';
-import { TEMPLATES, channelState, channelsOf, fakePreview, messageRow } from './fixtures';
+import { TEMPLATES, channelState, channelsOf, fakePreview, messageRow, template } from './fixtures';
 
 vi.mock('../../../api/messages');
 vi.mock('../../../api/message-templates');
@@ -66,6 +66,18 @@ describe('<SendMessageDialog>', () => {
     await userEvent.selectOptions(templateSelect(), 'rem-wa-en');
     await waitFor(() => expect(preview()).toHaveTextContent('Reminder: Sara, you have an appointment on Thursday, 1 March 2099 at 9:00 AM.'));
     expect(preview()).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('never offers a marketing template — campaigns only (024 FR-024)', async () => {
+    vi.mocked(templatesApi.list).mockResolvedValue([
+      template({ id: 'mk-wa-en', name: 'Marketing message — WhatsApp', type: 'marketing', channel: 'whatsapp', language: 'en', body: 'Hello {{patient_first_name}},\n{{custom_message}}' }),
+      ...TEMPLATES,
+    ]);
+    renderDialog({ presetType: 'general' });
+    await waitFor(() => expect(templateSelect()).toHaveValue('gen-wa-en'));
+    const labels = within(templateSelect()).getAllByRole('option').map((o) => o.textContent);
+    expect(labels).not.toContain('Marketing message — WhatsApp (English)');
+    expect(labels).toContain('General message — WhatsApp (English)');
   });
 
   it('disables an opted-out channel with the reason and offers SMS instead (US1 scenario 2)', async () => {

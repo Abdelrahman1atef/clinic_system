@@ -56,6 +56,12 @@ const InsurerReceivables = lazy(() => import('./pages/InsurerReceivables'));
 // 022 US9-US10: the daily cash summary (Payments Read) and provider income (Invoices Read).
 const CashSummary = lazy(() => import('./pages/CashSummary'));
 const MyIncome = lazy(() => import('./pages/MyIncome'));
+// 024 US1–US3: patient segments (Segmentation Read — Owner, Admin) — the list and the builder (new or saved).
+const Segments = lazy(() => import('./pages/Segments'));
+const SegmentBuilder = lazy(() => import('./pages/SegmentBuilder'));
+// 024 US5 (contracts/ui.md *Campaigns* / *Campaign*): campaigns sent from saved segments — Segmentation Read.
+const Campaigns = lazy(() => import('./pages/Campaigns'));
+const Campaign = lazy(() => import('./pages/Campaign'));
 
 const LazyPage = ({ children }: { children: ReactNode }) => (
   <Suspense
@@ -129,6 +135,11 @@ export function AppRoutes() {
         <Route path="billing/receivables" element={<RequirePermission permission="invoices:read"><LazyPage><InsurerReceivables /></LazyPage></RequirePermission>} />
         <Route path="billing/cash-summary" element={<RequirePermission permission="payments:read"><LazyPage><CashSummary /></LazyPage></RequirePermission>} />
         <Route path="billing/income" element={<RequirePermission permission="invoices:read"><LazyPage><MyIncome /></LazyPage></RequirePermission>} />
+        <Route path="marketing/segments" element={<RequirePermission permission="segmentation:read"><LazyPage><Segments /></LazyPage></RequirePermission>} />
+        <Route path="marketing/segments/new" element={<RequirePermission permission="segmentation:read"><LazyPage><SegmentBuilder key="new" /></LazyPage></RequirePermission>} />
+        <Route path="marketing/segments/:id" element={<RequirePermission permission="segmentation:read"><LazyPage><SegmentBuilder key="saved" /></LazyPage></RequirePermission>} />
+        <Route path="marketing/campaigns" element={<RequirePermission permission="segmentation:read"><LazyPage><Campaigns /></LazyPage></RequirePermission>} />
+        <Route path="marketing/campaigns/:id" element={<RequirePermission permission="segmentation:read"><LazyPage><Campaign /></LazyPage></RequirePermission>} />
         <Route path="admin/audit-logs" element={<RequirePermission permission="audit_logs:read"><AdminAuditLog /></RequirePermission>} />
         <Route path="admin/branch" element={<RequirePermission permission="branches:read"><AdminBranchSettings /></RequirePermission>} />
         {/* Developer-only component gallery (not linked from navigation). */}

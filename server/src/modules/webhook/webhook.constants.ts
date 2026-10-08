@@ -14,6 +14,13 @@ export const RAW_BODY_LIMIT = '1mb';
 export const REPORT_STATUSES = ['sent', 'delivered', 'read', 'failed'] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
 
+/**
+ * 024 (MVP v1.19 §14 rule 20, research R16): the incoming message types a stop reply can come as — a text, the quick-reply
+ * button of an approved MARKETING template, an interactive button reply. Others (images, locations …) are ignored.
+ */
+export const INCOMING_TYPES = ['text', 'button', 'interactive'] as const;
+export type IncomingType = (typeof INCOMING_TYPES)[number];
+
 /** A provider message id (`wamid.…`) longer than the column is not ours. */
 export const PROVIDER_ID_MAX = 128;
 

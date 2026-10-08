@@ -31,6 +31,8 @@ const automation = (trigger: communicationApi.MessageTrigger, over: Partial<comm
 const settings = (over: Partial<communicationApi.CommunicationSettings> = {}): communicationApi.CommunicationSettings => ({
   window_start: '08:00',
   window_end: '21:00',
+  marketing_window_start: '09:00',
+  marketing_window_end: '21:00',
   automations: TRIGGERS.map((trigger) =>
     trigger === 'appointment_reminder_24h' ? automation(trigger, { template_status: { ...allThere, sms: { ar: false, en: true } } }) : automation(trigger)
   ),
@@ -53,6 +55,7 @@ const commsAdmin = { ...adminUser, permissions: [...adminUser.permissions, 'mess
 const renderAdmin = () => renderPage(<AdminCommunication />, { route: '/admin/communication', path: '/admin/communication', user: commsAdmin as typeof adminUser });
 
 const card = (trigger: string) => screen.getByTestId(`automation-${trigger}`);
+const region = (name: string) => screen.getByRole('region', { name });
 const sentAutomation = (trigger: string) =>
   (vi.mocked(communicationApi.updateSettings).mock.calls.at(-1)?.[0].automations ?? []).find((a) => a.trigger === trigger);
 
@@ -112,12 +115,12 @@ describe('<AdminCommunication>', () => {
     await userEvent.click(within(card('follow_up_due')).getByRole('button', { name: 'Remove WhatsApp' }));
     const days = within(card('invoice_overdue')).getByLabelText('Days after the due date');
     fireEvent.change(days, { target: { value: '10' } });
-    await chooseTime(screen.getByLabelText('To'), '20:30');
+    await chooseTime(within(region('Send window')).getByLabelText('To'), '20:30');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(communicationApi.updateSettings).toHaveBeenCalledTimes(1));
     const input = vi.mocked(communicationApi.updateSettings).mock.calls[0][0];
-    expect(input).toMatchObject({ window_start: '08:00', window_end: '20:30' });
+    expect(input).toMatchObject({ window_start: '08:00', window_end: '20:30', marketing_window_start: '09:00', marketing_window_end: '21:00' });
     expect(input.automations?.map((a) => a.trigger)).toEqual(TRIGGERS);
     expect(sentAutomation('appointment_reminder_2h')).toEqual({ trigger: 'appointment_reminder_2h', is_enabled: true, channels: ['whatsapp', 'sms'] });
     expect(sentAutomation('appointment_confirmation')).toMatchObject({ channels: ['sms', 'whatsapp'] });
@@ -144,6 +147,35 @@ describe('<AdminCommunication>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(card('invoice_overdue')).getByLabelText('Days after the due date')).toHaveAttribute('aria-invalid', 'true'));
     expect(within(card('invoice_overdue')).getByText('Choose 1 to 90 whole days')).toBeInTheDocument();
+  });
+
+  // 024 T030 (MVP v1.19 §14 rule 21, FR-025): the window campaign messages are released in.
+  it('shows the marketing window with its hint and saves a changed one', async () => {
+    renderAdmin();
+    const marketing = await screen.findByRole('region', { name: 'Marketing window' });
+    expect(within(marketing).getByText(/Saudi rules allow promotional messages between 09:00 and 22:00; adjust it during Ramadan/)).toBeInTheDocument();
+    await chooseTime(within(marketing).getByLabelText('From'), '13:00');
+    await chooseTime(within(marketing).getByLabelText('To'), '23:30');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(communicationApi.updateSettings).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(communicationApi.updateSettings).mock.calls[0][0]).toMatchObject({
+      window_start: '08:00', window_end: '21:00', marketing_window_start: '13:00', marketing_window_end: '23:30',
+    });
+  });
+
+  it('shows a refused marketing window on its end, and clears it when the window changes', async () => {
+    vi.mocked(communicationApi.updateSettings).mockRejectedValue(
+      makeApiError(422, 'The marketing window must start before it ends', { marketing_window_end: 'The marketing window must start before it ends' })
+    );
+    renderAdmin();
+    const marketing = await screen.findByRole('region', { name: 'Marketing window' });
+    await chooseTime(within(marketing).getByLabelText('From'), '22:00');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await within(marketing).findByText('The marketing window must start before it ends')).toBeInTheDocument();
+    expect(within(marketing).getByLabelText('To')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(region('Send window')).queryByRole('alert')).toBeNull();
+    await chooseTime(within(marketing).getByLabelText('From'), '10:00');
+    expect(within(marketing).queryByText('The marketing window must start before it ends')).toBeNull();
   });
 
   it('switches a template off from its row', async () => {
@@ -180,6 +212,9 @@ describe('<AdminCommunication>', () => {
     expect(screen.getByText('تذكير بالموعد — رسالة نصية')).toBeInTheDocument();
     expect(within(card('appointment_confirmation')).getByRole('checkbox', { name: 'تأكيد الموعد: مفعّلة' })).toBeChecked();
     expect(screen.getByRole('heading', { name: 'الرسائل التلقائية' })).toBeInTheDocument();
+    const marketing = screen.getByRole('region', { name: 'فترة الرسائل التسويقية' });
+    expect(within(marketing).getByText(/عدّلها في رمضان/)).toBeInTheDocument();
+    expect(within(marketing).getByLabelText('من')).toBeInTheDocument();
   });
 
   // contracts/ui.md *Navigation* / docs/rules.md §6a: one click from the administration menu.

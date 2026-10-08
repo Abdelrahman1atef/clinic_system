@@ -46,6 +46,8 @@ describe('communication settings', () => {
     const res = await get(owner);
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ window_start: '08:00', window_end: '21:00', channels: { whatsapp: 'log', sms: 'log', email: 'log' } });
+    // 024 (MVP v1.19 §14 rule 21): the marketing window, 09:00–21:00 by default.
+    expect(res.body.data).toMatchObject({ marketing_window_start: '09:00', marketing_window_end: '21:00' });
     expect((res.body.data.automations as Automation[]).map((a) => a.trigger)).toEqual(TRIGGERS);
     expect(res.body.data.automations.every((a: Automation) => a.is_enabled === false && a.enabled_at === null)).toBe(true);
     expect(automation(res, 'appointment_reminder_24h')).toMatchObject({ channels: ['whatsapp', 'sms'], offset_minutes: 1440 });
@@ -86,6 +88,8 @@ describe('communication settings', () => {
       [{ window_start: '24:00' }, 'window_start'],
       [{ window_end: '21:60' }, 'window_end'],
       [{ window_end: 2100 }, 'window_end'],
+      [{ marketing_window_start: '9:00' }, 'marketing_window_start'],
+      [{ marketing_window_end: '25:00' }, 'marketing_window_end'],
     ])('refuses a time that is not HH:mm (%j)', async (body, field) => {
       const res = await put(owner, body);
       expect(res.status).toBe(422);
@@ -99,6 +103,19 @@ describe('communication settings', () => {
       expect(fieldError(res, 'window_end')).toBe(msg('communication.window_order'));
       expect((await put(owner, { window_start: '21:00' })).status).toBe(422); // stored end 21:00
       expect((await put(owner, { window_end: '07:59' })).status).toBe(422); // stored start 08:00
+    });
+
+    it('refuses a marketing window that does not start before it ends, checked against the stored half (024 rule 21)', async () => {
+      const res = await put(owner, { marketing_window_start: '21:00', marketing_window_end: '09:00' });
+      expect(res.status).toBe(422);
+      expect(res.body.message).toBe(msg('communication.marketing_window_order'));
+      expect(fieldError(res, 'marketing_window_end')).toBe(msg('communication.marketing_window_order'));
+      expect((await put(owner, { marketing_window_start: '21:00' })).status).toBe(422); // stored end 21:00
+      expect((await put(owner, { marketing_window_end: '09:00' })).status).toBe(422); // stored start 09:00
+      // Nothing was saved.
+      expect(await prisma.organization.findUnique({ where: { id: ctx.organizationId }, select: { marketing_window_start: true, marketing_window_end: true } })).toEqual({
+        marketing_window_start: '09:00', marketing_window_end: '21:00',
+      });
     });
 
     it.each([[[]], [['whatsapp', 'whatsapp']], [['fax']], [['whatsapp', 'sms', 'email', 'sms']], ['whatsapp']])(
@@ -171,6 +188,26 @@ describe('communication settings', () => {
 
       const row = await prisma.organization.findUnique({ where: { id: ctx.organizationId }, select: { message_window_start: true, message_window_end: true } });
       expect(row).toEqual({ message_window_start: '09:00', message_window_end: '20:30' });
+    });
+
+    it('saves the marketing window on its own and records it in the diff (024 rule 21 — Ramadan hours)', async () => {
+      const res = await put(owner, { marketing_window_start: '13:00', marketing_window_end: '23:30' });
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ marketing_window_start: '13:00', marketing_window_end: '23:30' });
+      expect(await prisma.organization.findUnique({ where: { id: ctx.organizationId }, select: { marketing_window_start: true, marketing_window_end: true } })).toEqual({
+        marketing_window_start: '13:00', marketing_window_end: '23:30',
+      });
+      const row = await waitForAudit({
+        action: 'update', entity_type: 'communication_settings', entity_id: ctx.organizationId, changes: { path: ['marketing_window_start', 'after'], equals: '13:00' },
+      });
+      expect(row.user_id).toBe(ctx.userId);
+      expect(row.changes).toEqual({
+        marketing_window_start: { before: '09:00', after: '13:00' },
+        marketing_window_end: { before: '21:00', after: '23:30' },
+      });
+      // Back to the default for the tests that follow; the send window was not touched.
+      const back = await put(owner, { marketing_window_start: '09:00', marketing_window_end: '21:00' });
+      expect(back.body.data).toMatchObject({ marketing_window_start: '09:00', marketing_window_end: '21:00', window_start: '09:00', window_end: '20:30' });
     });
 
     it('creates the row of a trigger that had none (missing = off)', async () => {

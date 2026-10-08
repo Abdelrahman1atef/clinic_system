@@ -118,6 +118,25 @@ describe('<Messages> — the branch message log (023 US3)', () => {
     await waitFor(() => expect(lastQuery()).toEqual({ date_from: weekAgo, date_to: today, status: undefined, channel: undefined, type: undefined, automatic: undefined, patient_id: undefined, skip: 0, take: 25 }));
   });
 
+  it('offers Marketing in the type filter and shows campaign messages with their campaign, never resendable (024 FR-022, FR-033)', async () => {
+    const user = userEvent.setup();
+    const marketing = [
+      messageRow({ id: 'k1', status: 'failed', template_type: 'marketing', error_message: 'message.fail.provider', campaign: { id: 'cmp-1', name: 'Autumn offer' } }),
+      messageRow({ id: 'k2', status: 'skipped', template_type: 'marketing', error_message: 'message.skip.campaign_cancelled', campaign: { id: 'cmp-1', name: 'Autumn offer' } }),
+    ];
+    renderMessages();
+    await screen.findByTestId('message-m1');
+    const options = within(screen.getByLabelText('Type')).getAllByRole('option').map((o) => o.textContent);
+    expect(options).toContain('Marketing');
+    vi.mocked(messagesApi.list).mockResolvedValue(page(marketing));
+    await user.selectOptions(screen.getByLabelText('Type'), 'marketing');
+    await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ type: 'marketing', skip: 0 })));
+    expect(await row('k1').findByText('Campaign: Autumn offer')).toBeInTheDocument();
+    expect(row('k2').getByText('The campaign was cancelled before this message was sent', { selector: 'span:not([title])' })).toBeInTheDocument();
+    expect(row('k1').queryByRole('button', { name: 'Resend' })).toBeNull();
+    expect(row('k2').queryByRole('button', { name: 'Resend' })).toBeNull();
+  });
+
   it('opens the view a link describes (the failed-automatic summary notification)', async () => {
     renderMessages('/messages?status=failed&automatic=true&date_from=2026-10-07');
     await screen.findByTestId('message-m1');

@@ -493,7 +493,10 @@
     "services": "Services",
     "billing_settings": "Billing settings",
     "messages": "Messages",
-    "communication": "Communication"
+    "communication": "Communication",
+    "marketing": "Marketing",
+    "segments": "Segments",
+    "campaigns": "Campaigns"
   },
   "gallery": {
     "title": "Component gallery",
@@ -589,7 +592,8 @@
       "follow_up": "Follow-up",
       "payment_reminder": "Payment reminder",
       "general": "General",
-      "report": "Report"
+      "report": "Report",
+      "marketing": "Marketing"
     },
     "reasons": {
       "opted_out": "The patient has opted out of these messages",
@@ -598,7 +602,9 @@
       "patient_inactive": "The patient is inactive or deceased",
       "invalid_recipient": "The number or e-mail address is not valid",
       "provider": "The provider did not accept the message",
-      "channel_unavailable": "This channel is not set up on the server"
+      "channel_unavailable": "This channel is not set up on the server",
+      "marketing_opted_out": "The patient no longer agrees to marketing messages",
+      "campaign_cancelled": "The campaign was cancelled before this message was sent"
     },
     "placeholders": {
       "patient_name": "Patient name",
@@ -621,7 +627,8 @@
       "clinic_name": "Smile Dental Clinic",
       "branch_name": "Main branch",
       "custom_message": "Please bring your previous X-rays."
-    }
+    },
+    "campaign_chip": "Campaign: {{name}}"
   },
   "resources": {
     "organization": "Organization",
@@ -704,7 +711,9 @@
       "message": "Message",
       "communication_settings": "Communication settings",
       "marketing_consent": "Communication preferences",
-      "notification": "Notification"
+      "notification": "Notification",
+      "segment": "Segment",
+      "campaign": "Campaign"
     },
     "description": "Description",
     "entity_history": "History",
@@ -3593,7 +3602,15 @@
     "channels_hint": "The message goes by the first channel the patient can receive; click a channel to add or remove it",
     "unusable_placeholders": "These placeholders cannot be used in this type of template: {{placeholders}}",
     "preview_empty": "Write the text to see how a patient will read it",
-    "default_hint": "Automatic messages use the default template of their type, channel and language"
+    "default_hint": "Automatic messages use the default template of their type, channel and language",
+    "marketing_window": "Marketing window",
+    "marketing_window_start": "From",
+    "marketing_window_end": "To",
+    "marketing_window_hint": "Campaign messages are released only in this period, in the clinic's time. Saudi rules allow promotional messages between 09:00 and 22:00; adjust it during Ramadan.",
+    "marketing_window_order": "The marketing window must start before it ends",
+    "type_marketing": "Marketing — used by campaigns",
+    "marketing_hint": "Campaigns only: the common placeholders, and an opt-out line is added to every message.",
+    "marketing_whatsapp_hint": "Use an approved MARKETING template with the Stop promotions button."
   },
   "consent": {
     "title": "Communication preferences",
@@ -3606,7 +3623,26 @@
     "last_change": "Last changed {{date}} by {{user}}",
     "not_recorded": "Defaults — nothing recorded yet",
     "saved": "Preferences saved",
-    "read_only": "You can view these preferences but not change them"
+    "read_only": "You can view these preferences but not change them",
+    "registration_failed": "The patient is registered, but the communication preferences were not saved: {{reason}}",
+    "open_messages": "Open Messages",
+    "method": {
+      "title": "How the patient agreed",
+      "card_hint": "Switching marketing off records the withdrawal the same way",
+      "in_person": "In person",
+      "phone": "By phone",
+      "signed_form": "Signed form",
+      "patient_reply": "WhatsApp reply"
+    },
+    "marketing_line": {
+      "agreed_in_person": "Agreed in person on {{date}} — {{user}}",
+      "agreed_phone": "Agreed by phone on {{date}} — {{user}}",
+      "agreed_signed_form": "Agreed on a signed form on {{date}} — {{user}}",
+      "withdrawn_in_person": "Withdrawn in person on {{date}} — {{user}}",
+      "withdrawn_phone": "Withdrawn by phone on {{date}} — {{user}}",
+      "withdrawn_signed_form": "Withdrawn on a signed form on {{date}} — {{user}}",
+      "withdrawn_patient_reply": "Stopped by WhatsApp reply on {{date}}"
+    }
   },
   "notifications": {
     "title": "Notifications",
@@ -3617,5 +3653,330 @@
     "empty": "No notifications",
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread"
+  },
+  "segments": {
+    "title": "Segments",
+    "subtitle": "Find patients by who they are, their visits, what they owe and what they agreed to",
+    "new": "New segment",
+    "name": "Name",
+    "description": "Description",
+    "conditions": "Conditions",
+    "match": "Match",
+    "match_all": "All conditions",
+    "match_any": "Any condition",
+    "add_condition": "Add condition",
+    "remove_condition": "Remove condition",
+    "no_conditions": "No conditions — every active patient",
+    "field": "Field",
+    "operator": "Comparison",
+    "value": "Value",
+    "from": "From",
+    "to": "To",
+    "patients_count_one": "{{count}} patient",
+    "patients_count_other": "{{count}} patients",
+    "fields": {
+      "gender": "Gender",
+      "age": "Age",
+      "birth_month": "Birth month",
+      "city": "City",
+      "country": "Country",
+      "nationality": "Nationality",
+      "preferred_language": "Preferred language",
+      "branch_id": "Branch",
+      "tags": "Tags",
+      "referral_source": "Referral source",
+      "registration_date": "Registration date",
+      "last_visit_date": "Last visit",
+      "total_visits": "Completed visits",
+      "outstanding_balance": "Outstanding balance",
+      "marketing_opt_in": "Agreed to marketing",
+      "has_upcoming_appointment": "Has an upcoming appointment",
+      "has_open_treatment_plan": "Has an open treatment plan"
+    },
+    "field_groups": {
+      "patient": "Patient",
+      "visits": "Visits",
+      "money": "Money",
+      "marketing": "Marketing"
+    },
+    "operators": {
+      "eq": "is",
+      "in": "is one of",
+      "gt": "is more than",
+      "lt": "is less than",
+      "gte": "is at least",
+      "lte": "is at most",
+      "between": "is between",
+      "contains": "includes",
+      "not_contains": "does not include",
+      "is_null": "is empty",
+      "more_than_days_ago": "more than … days ago",
+      "within_days": "within the last … days"
+    },
+    "date_operators": {
+      "gt": "is after",
+      "lt": "is before",
+      "between": "is between"
+    },
+    "units": {
+      "years": "years",
+      "days": "days",
+      "visits": "visits"
+    },
+    "values": {
+      "gender": {
+        "male": "Male",
+        "female": "Female",
+        "other": "Other"
+      },
+      "language": {
+        "ar": "Arabic",
+        "en": "English"
+      },
+      "referral_source": {
+        "walk_in": "Walk-in",
+        "social_media": "Social media",
+        "referral": "Referral",
+        "insurance": "Insurance",
+        "advertising": "Advertising",
+        "other": "Other"
+      },
+      "yes": "Yes",
+      "no": "No"
+    },
+    "presets": {
+      "title": "Start from",
+      "recall_due": "Recall due",
+      "owes_money": "Owes money",
+      "birthdays_this_month": "Birthdays this month",
+      "agreed_to_marketing": "Agreed to marketing"
+    },
+    "preview": {
+      "title": "Preview",
+      "patients": "Patients",
+      "agreed": "Agreed to marketing",
+      "whatsapp": "Reachable on WhatsApp",
+      "sms": "Reachable by SMS",
+      "email": "Reachable by e-mail",
+      "sample": "First patients",
+      "empty": "No patient matches these conditions",
+      "open_patient": "Open patient",
+      "number": "Number",
+      "name": "Name",
+      "age": "Age",
+      "phone": "Phone",
+      "marketing": "Marketing",
+      "open_patient_named": "Open {{name}}"
+    },
+    "errors": {
+      "unknown_field": "Choose a field",
+      "operator_not_allowed": "Choose a comparison this field offers",
+      "invalid_value": "Enter a valid value",
+      "empty_list": "Choose at least one value",
+      "list_too_long": "Choose at most {{max}} values",
+      "range_order": "The start must not be after the end",
+      "too_many_conditions": "A segment can have at most {{max}} conditions",
+      "invalid_logic": "Choose all conditions or any condition"
+    },
+    "describe": {
+      "condition": "{{field}} {{operator}} {{value}}",
+      "one_of": "{{field}} is one of {{values}}",
+      "between": "{{field}} is between {{from}} and {{to}}",
+      "between_years": "{{field}} is between {{from}} and {{to}} years",
+      "more_than_days_ago_one": "{{field}} more than {{count}} day ago",
+      "more_than_days_ago_other": "{{field}} more than {{count}} days ago",
+      "within_days_one": "{{field}} within the last {{count}} day",
+      "within_days_other": "{{field}} within the last {{count}} days",
+      "is_empty": "{{field}} is empty",
+      "is_not_empty": "{{field}} is not empty",
+      "yes_no": "{{field}}: {{value}}",
+      "and": "and",
+      "or": "or",
+      "list_separator": ",",
+      "unknown_branch": "a branch no longer listed",
+      "years_one": "{{count}} year",
+      "years_other": "{{count}} years",
+      "visits_one": "{{count}} visit",
+      "visits_other": "{{count}} visits"
+    },
+    "builder": {
+      "new_title": "New segment",
+      "back": "All segments",
+      "save": "Save segment",
+      "saved": "Segment saved",
+      "read_only": "You can view this segment but not change it",
+      "name_placeholder": "e.g. Recall due — 6 months",
+      "add_description": "Add a description",
+      "invalid_rows": "Correct the highlighted conditions to see who matches",
+      "unsaved_preview": "Showing the conditions as edited — save to keep them",
+      "value_placeholder": "Choose or type a value",
+      "use_value": "Use “{{value}}”",
+      "no_known_values": "No matching value",
+      "remove_value": "Remove {{value}}",
+      "empty": "Empty",
+      "not_empty": "Not empty",
+      "and": "and"
+    },
+    "patients": {
+      "title": "Patients"
+    },
+    "list": {
+      "search": "Search segments by name",
+      "empty_title": "No segments yet",
+      "empty_description": "Save the patients you look for every month — recall lists, unpaid balances, birthdays — and open them again in one click.",
+      "no_results": "No segment matches the search",
+      "patients": "Patients",
+      "created_by": "Created by",
+      "counted": "counted {{time}}",
+      "never_counted": "not counted yet",
+      "delete_named": "Delete {{name}}",
+      "delete_title": "Delete this segment?",
+      "delete_message": "“{{name}}” will leave the list. Campaigns already sent from it keep the conditions they used.",
+      "deleted": "Segment deleted"
+    },
+    "export": {
+      "button": "Export",
+      "button_named": "Export {{name}}",
+      "marketing_only": "Only patients who agreed to marketing",
+      "done_one": "Exported {{count}} patient",
+      "done_other": "Exported {{count}} patients",
+      "done_unknown": "Export downloaded"
+    }
+  },
+  "campaigns": {
+    "title": "Campaigns",
+    "audience_one": "{{count}} of {{total}} patients will receive it",
+    "audience_other": "{{count}} of {{total}} patients will receive it",
+    "send_to_one": "Send to {{count}} patient",
+    "send_to_other": "Send to {{count}} patients",
+    "schedule_for_one": "Schedule for {{count}} patient",
+    "schedule_for_other": "Schedule for {{count}} patients",
+    "statuses": {
+      "scheduled": "Scheduled",
+      "sending": "Sending",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "recipient_statuses": {
+      "pending": "Not yet sent",
+      "released": "Sent",
+      "excluded": "Excluded"
+    },
+    "exclusions": {
+      "no_marketing_consent": "Did not agree to marketing",
+      "channel_opted_out": "Opted out of this channel",
+      "no_recipient": "No usable number or e-mail address",
+      "already_contacted_today": "Already received a campaign message today",
+      "patient_inactive": "Inactive or deceased"
+    },
+    "cancel_reasons": {
+      "user": "Cancelled by a user",
+      "audience_too_large": "Too many patients for one campaign",
+      "no_eligible_recipients": "No patient could receive it",
+      "channel_unavailable": "The channel is no longer set up"
+    },
+    "subtitle": "Campaigns sent from saved segments, and how they went",
+    "send_campaign": "Send campaign",
+    "send_campaign_named": "Send campaign: {{name}}",
+    "dialog": {
+      "title": "Send a campaign — {{name}}",
+      "name": "Campaign name",
+      "template": "Template",
+      "own_text": "Own text",
+      "skip_language": "Do not send in {{language}}",
+      "offer": "Your offer",
+      "filled": "ready",
+      "language_section": "{{language}} message",
+      "language_hint": "Each patient gets the message in their preferred language, otherwise in the other one.",
+      "no_language": "Choose a template or write the message in at least one language.",
+      "start": "Start",
+      "now": "Now",
+      "later": "Later",
+      "start_at": "Start at",
+      "start_hint": "Up to 30 days ahead. Messages go out only inside the marketing window.",
+      "start_invalid": "Choose a time from now up to 30 days ahead",
+      "audience_title": "Who receives it",
+      "excluded": "Not sent to",
+      "excluded_reason": "{{reason}}: {{count}}",
+      "sample_title": "As {{name}} will read it",
+      "sample_title_none": "Sample",
+      "unfilled": "Empty for this patient: {{placeholders}}",
+      "whatsapp_own_text": "WhatsApp delivers marketing outside a conversation only with an approved template — patients who have not written to the clinic in the last 24 hours may not receive your own text.",
+      "write_first": "Write the message to see who receives it and how it reads.",
+      "no_channel": "No channel is set up on the server. Ask the administrator to set up WhatsApp, SMS or e-mail.",
+      "save_first": "Save your changes to the segment first",
+      "created_now": "Campaign “{{name}}” is on its way",
+      "created_later": "Campaign “{{name}}” is scheduled"
+    },
+    "list": {
+      "status": "Status",
+      "all_statuses": "All statuses",
+      "empty_title": "No campaigns yet",
+      "empty_description": "Open a saved segment and press Send campaign.",
+      "open_segments": "Go to segments",
+      "name": "Campaign",
+      "segment": "Segment",
+      "dates": "When",
+      "eligible": "Eligible",
+      "sent": "Sent",
+      "failed": "Failed",
+      "excluded": "Excluded",
+      "no_results": "No campaign has this status"
+    },
+    "page": {
+      "back": "All campaigns",
+      "details": "Details",
+      "segment": "Segment",
+      "segment_deleted": "{{name}} (deleted)",
+      "conditions": "Conditions (copied when it was created)",
+      "scheduled_at": "Scheduled",
+      "started_at": "Started",
+      "completed_at": "Completed",
+      "cancelled_at": "Cancelled",
+      "created_by": "Created by",
+      "texts": "Message as copied",
+      "template": "Template: {{name}}",
+      "own_text": "Own text",
+      "offer": "Offer",
+      "scheduled_note": "Not started yet. The patients are counted when it starts, inside the marketing window.",
+      "polling": "Sending — updated every 15 seconds",
+      "sent_hint": "Sent, delivered or read",
+      "stats": {
+        "matched": "Matched",
+        "eligible": "Eligible",
+        "released": "Released",
+        "queued": "Queued",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "failed": "Failed",
+        "skipped": "Skipped",
+        "excluded": "Excluded"
+      },
+      "cancel": "Cancel campaign",
+      "cancel_title": "Cancel this campaign?",
+      "cancel_scheduled": "Nothing has been sent yet. No patient will receive it.",
+      "cancel_sending_one": "{{count}} patient has not been sent the message yet and will not receive it. Messages already sent stay sent.",
+      "cancel_sending_other": "{{count}} patients have not been sent the message yet and will not receive it. Messages already sent stay sent.",
+      "keep": "Keep it",
+      "cancelled_toast": "Campaign cancelled"
+    },
+    "recipients": {
+      "title": "Recipients",
+      "filter": "Show recipients",
+      "views": {
+        "all": "All",
+        "released": "Sent",
+        "excluded": "Excluded",
+        "pending": "Not yet"
+      },
+      "patient": "Patient",
+      "state": "State",
+      "reason": "Reason",
+      "time": "Time",
+      "not_sent_cancelled": "Not sent — campaign cancelled",
+      "empty": "No recipient in this view",
+      "empty_scheduled": "Recipients are recorded when the campaign starts."
+    }
   }
 }

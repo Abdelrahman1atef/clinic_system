@@ -21,7 +21,8 @@
     "follow_up": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message", "follow_up_date", "doctor_name"],
     "payment_reminder": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message", "invoice_amount", "outstanding_balance"],
     "general": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"],
-    "report": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"]
+    "report": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"],
+    "marketing": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"]
   },
   "bodyLimit": { "sms": 1000, "whatsapp": 4096, "email": 10000 },
   "subjectLimit": 200,
@@ -73,6 +74,12 @@
       "body": "{{patient_name}} {{invoice_amount}}",
       "type": "report",
       "expected": { "unknown": [], "notAllowed": ["invoice_amount"] }
+    },
+    {
+      "name": "a marketing template (024, campaigns only) allows only the common ones",
+      "body": "{{patient_first_name}}, {{custom_message}} — {{clinic_name}} {{invoice_amount}} {{appointment_date}}",
+      "type": "marketing",
+      "expected": { "unknown": [], "notAllowed": ["invoice_amount", "appointment_date"] }
     }
   ],
   "render": [

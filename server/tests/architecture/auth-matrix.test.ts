@@ -252,6 +252,25 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/notifications' },
   { method: 'put', path: '/api/v1/notifications/read-all' },
   { method: 'put', path: '/api/v1/notifications/:id/read' },
+  // 024 US1 — MVP v1.19 §14 rules 8 and 10: the segment preview and the builder's known values.
+  { method: 'post', path: '/api/v1/segments/preview' },
+  { method: 'get', path: '/api/v1/segments/options' },
+  // 024 US2 — MVP v1.19 §14 rule 9: saved segments.
+  { method: 'post', path: '/api/v1/segments' },
+  { method: 'get', path: '/api/v1/segments' },
+  { method: 'get', path: '/api/v1/segments/:id' },
+  { method: 'put', path: '/api/v1/segments/:id' },
+  { method: 'delete', path: '/api/v1/segments/:id' },
+  // 024 US3 — MVP v1.19 §14 rule 11: the CSV export.
+  { method: 'post', path: '/api/v1/segments/:id/export' },
+  // 024 US4 — MVP v1.19 §14 rule 12: a campaign's dry run and creation from a saved segment.
+  { method: 'post', path: '/api/v1/segments/:id/send-message/preview' },
+  { method: 'post', path: '/api/v1/segments/:id/send-message' },
+  // 024 US5 — MVP v1.19 §14 rules 15–18: following and stopping a campaign.
+  { method: 'get', path: '/api/v1/campaigns' },
+  { method: 'get', path: '/api/v1/campaigns/:id' },
+  { method: 'get', path: '/api/v1/campaigns/:id/recipients' },
+  { method: 'post', path: '/api/v1/campaigns/:id/cancel' },
 ];
 
 // Express 5 keeps mount paths inside matcher closures, so recover the prefixes
