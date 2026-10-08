@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { AppError } from '../../shared/errors';
+import { nextSequence, padSequence } from '../../shared/sequence';
 import { BLOCKING_STATUSES, type AppointmentStatus } from './appointment.constants';
 
 export const APPOINTMENT_INCLUDE = {
@@ -98,11 +99,12 @@ export const findRoomBookings = (room_id: string, date: Date, excludeId?: string
     select: { id: true, start_time: true, end_time: true },
   });
 
-/** Spec §8: APT-00001 from a Postgres sequence (never a row count). */
-export const nextAppointmentNumber = async (): Promise<string> => {
-  const rows = await prisma.$queryRaw<{ n: bigint }[]>`SELECT nextval('appointment_number_seq') AS n`;
-  return `APT-${String(rows[0].n).padStart(5, '0')}`;
-};
+/**
+ * Spec §8: APT-00001 from the per-organisation `appointments` counter (never a row count) — unique per organisation,
+ * like the patient, visit and plan numbers (tenant_numbering migration; it replaced the database-wide sequence).
+ */
+export const nextAppointmentNumber = async (organization_id: string): Promise<string> =>
+  `APT-${padSequence(await nextSequence(organization_id, 'appointments'))}`;
 
 /**
  * Creates the appointment inside a transaction that serialises bookings per provider and date with a

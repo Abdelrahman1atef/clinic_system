@@ -258,7 +258,7 @@ export const createAppointment = async (
   const override = body.override_conflicts === true;
   if (override && !(await canOverride(actor.id))) throw forbidden('errors.override_not_allowed');
 
-  const appointment_number = await repo.nextAppointmentNumber();
+  const appointment_number = await repo.nextAppointmentNumber(actor.organization_id);
   try {
     const createData: Prisma.AppointmentUncheckedCreateInput = {
         branch_id: ctx.branch.id,
@@ -756,7 +756,7 @@ export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor
     provider_id: input.provider_id,
     room_id: null,
     service_id: null,
-    appointment_number: await repo.nextAppointmentNumber(),
+    appointment_number: await repo.nextAppointmentNumber(actor.organization_id),
     date: parseDate(now.date),
     start_time: fromMinutes(start),
     end_time: fromMinutes(end),

@@ -439,6 +439,11 @@ model Organization {
   sequence_counters      SequenceCounter[]
   clinical_catalog_items ClinicalCatalogItem[]
   insurance_companies    InsuranceCompany[]
+  /// Denormalised scopes of the per-organisation numbers (tenant_numbering migration; filled by the database).
+  patients               Patient[]
+  appointments           Appointment[]
+  encounters             Encounter[]
+  treatment_plans        TreatmentPlan[]
 
   @@map("organizations")
 }
@@ -707,10 +712,14 @@ model Service {
   @@map("services")
 }
 
+/// `patient_number` is unique per organisation (spec §7 rule 1: the counter is per organisation). `organization_id` is
+/// denormalised from the branch by the database — hand-written trigger `set_organization_from_branch` in the
+/// tenant_numbering migration (optional here only so writes need not send it; never NULL); the application never writes it.
 model Patient {
   id                         String          @id @default(uuid()) @db.Uuid
   branch_id                  String          @db.Uuid
-  patient_number             String          @unique
+  organization_id            String?         @db.Uuid
+  patient_number             String
   first_name                 String
   /// 017 follow-up (MVP v1.13): optional second name — first · second · family.
   middle_name                String?
@@ -760,6 +769,7 @@ model Patient {
   created_by                 String?         @db.Uuid
 
   branch            Branch               @relation(fields: [branch_id], references: [id])
+  organization      Organization?        @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   appointments      Appointment[]
   waitlist_entries  WaitlistEntry[]
   encounters        Encounter[]
@@ -779,6 +789,7 @@ model Patient {
   messages          Message[]
   marketing_consent MarketingConsent?
 
+  @@unique([organization_id, patient_number])
   @@index([branch_id, status])
   @@index([phone])
   @@index([phone_normalized])
@@ -791,14 +802,17 @@ model Patient {
   @@map("patients")
 }
 
+/// `appointment_number` comes from the per-organisation `appointments` counter and is unique per organisation;
+/// `organization_id` is filled from the branch by the database (trigger, tenant_numbering migration).
 model Appointment {
   id                  String              @id @default(uuid()) @db.Uuid
   branch_id           String              @db.Uuid
+  organization_id     String?             @db.Uuid
   patient_id          String              @db.Uuid
   provider_id         String              @db.Uuid
   room_id             String?             @db.Uuid
   service_id          String?             @db.Uuid
-  appointment_number  String              @unique
+  appointment_number  String
   date                DateTime            @db.Date
   start_time          String // "09:00"
   end_time            String // "09:30"
@@ -823,6 +837,7 @@ model Appointment {
   updated_at          DateTime            @updatedAt
 
   branch         Branch         @relation(fields: [branch_id], references: [id])
+  organization   Organization?  @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   patient        Patient        @relation(fields: [patient_id], references: [id])
   provider       User           @relation(fields: [provider_id], references: [id])
   room           Room?          @relation(fields: [room_id], references: [id])
@@ -836,6 +851,7 @@ model Appointment {
   /// Spec §9 (v1.15): the intake this appointment carries (0..1).
   intake         VisitIntake?
 
+  @@unique([organization_id, appointment_number])
   @@index([branch_id, date, status])
   @@index([provider_id, date])
   @@index([patient_id])
@@ -894,13 +910,16 @@ model WaitlistEntry {
 /// Spec §9 Module 5 — Encounter (visit). No hard delete: cancelled, never removed (constitution VIII).
 /// "One active encounter per appointment" is enforced by a hand-written partial unique index
 /// (`encounters_appointment_active`, WHERE status <> 'cancelled') — see migration 20260923090000_encounters.
+/// `encounter_number` is unique per organisation (its counter is); `organization_id` is filled from the branch by the
+/// database (trigger, tenant_numbering migration).
 model Encounter {
   id                String          @id @default(uuid()) @db.Uuid
   branch_id         String          @db.Uuid
+  organization_id   String?         @db.Uuid
   appointment_id    String?         @db.Uuid
   patient_id        String          @db.Uuid
   provider_id       String          @db.Uuid
-  encounter_number  String          @unique
+  encounter_number  String
   encounter_date    DateTime        @db.Date
   start_time        DateTime        @default(now())
   end_time          DateTime?
@@ -930,6 +949,7 @@ model Encounter {
   updated_at        DateTime        @updatedAt
 
   branch                Branch                       @relation(fields: [branch_id], references: [id])
+  organization          Organization?                @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   appointment           Appointment?                 @relation(fields: [appointment_id], references: [id])
   patient               Patient                      @relation(fields: [patient_id], references: [id])
   provider              User                         @relation("EncounterProvider", fields: [provider_id], references: [id])
@@ -947,6 +967,7 @@ model Encounter {
   intake                VisitIntake?
   invoices              Invoice[]
 
+  @@unique([organization_id, encounter_number])
   @@index([patient_id, encounter_date])
   @@index([branch_id, encounter_date])
   @@index([provider_id, status])
@@ -1223,14 +1244,16 @@ model ToothProcedure {
 }
 
 /// Spec §11 Module 7 (v1.3) — TreatmentPlan. No `created_by`: `provider_id` is "Created by" and the
-/// creating user is in the audit log (research R1/R9).
+/// creating user is in the audit log (research R1/R9). `plan_number` is unique per organisation (its counter is);
+/// `organization_id` is filled from the branch by the database (trigger, tenant_numbering migration).
 model TreatmentPlan {
   id                         String                @id @default(uuid()) @db.Uuid
   branch_id                  String                @db.Uuid
+  organization_id            String?               @db.Uuid
   patient_id                 String                @db.Uuid
   provider_id                String                @db.Uuid
   encounter_id               String?               @db.Uuid
-  plan_number                String                @unique @db.VarChar(20)
+  plan_number                String                @db.VarChar(20)
   title                      String                @db.VarChar(255)
   description                String?               @db.Text
   status                     TreatmentPlanStatus   @default(draft)
@@ -1252,6 +1275,7 @@ model TreatmentPlan {
   updated_at                 DateTime              @updatedAt
 
   branch                  Branch           @relation(fields: [branch_id], references: [id])
+  organization            Organization?    @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   patient                 Patient          @relation(fields: [patient_id], references: [id])
   provider                User             @relation("TreatmentPlanProvider", fields: [provider_id], references: [id])
   encounter               Encounter?       @relation(fields: [encounter_id], references: [id])
@@ -1262,6 +1286,7 @@ model TreatmentPlan {
   acknowledgment_document Document?        @relation("PlanAcknowledgmentDocument", fields: [acknowledgment_document_id], references: [id], onDelete: SetNull)
   invoices                Invoice[]
 
+  @@unique([organization_id, plan_number])
   @@index([patient_id, status])
   @@index([branch_id, status, created_at])
   @@index([amends_plan_id])
