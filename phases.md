@@ -81,7 +81,7 @@ This document tracks the progress of the Clinic Management System project based 
 
 ## Phase 4 — Finance (Estimated: 2 weeks)
 
-> **Feature 022 `services-billing-payments`** (MVP v1.17) is implemented on branch `022-services-billing-payments` (T001-T045, 2026-10-07); it awaits the owner's quickstart walk and the merge into `master` (T046).
+> **Feature 022 `services-billing-payments`** (MVP v1.17) is implemented (T001-T046, 2026-10-07/08), reviewed, walked in the browser and merged into `master` (`f58da8f`); the 2026-10-08 follow-up `bugfix/no-charge-visits` (no empty drafts, *Visits to invoice*, credit due) is merged too (`62c56fc`). Print/PDF buttons remain for the owner's walk.
 
 - [x] Service catalog CRUD
 - [x] Service categories
@@ -97,6 +97,9 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Patient financial summary
 
 ## Phase 5 — Communication & Reports (Estimated: 2-3 weeks)
+
+> **Feature 023 `communication-center`** (MVP v1.18, 2026-10-08) is in progress on branch `023-communication-center`: templates, manual and automatic messages (WhatsApp / SMS / e-mail drivers), reminders, communication history, staff notifications, and the patient consent record brought forward from 024.
+
 - [ ] Message templates CRUD
 - [ ] Message sending (manual)
 - [ ] Patient communication history
