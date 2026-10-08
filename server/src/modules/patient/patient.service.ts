@@ -7,6 +7,7 @@ import { pick } from '../../shared/validation';
 import { invalidatePrefix, remember } from '../../shared/cache';
 import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../../shared/phone';
 import * as patientRepository from './patient.repository';
+import * as branchService from '../branch/branch.service';
 import { nextSequence } from '../../shared/sequence';
 import { loadTimeline, registerTimelineSource, timelineTypes, type TimelinePage, type TimelineViewer } from './patient.timeline';
 import { buildSummary, type SummaryViewer } from './patient.summary';
@@ -149,8 +150,11 @@ export const createPatient = async (body: Record<string, unknown>, created_by: s
   return { ...serialize(created), possible_duplicates };
 };
 
-export const listPatients = async (branch_id: string, skip = 0, take = 20) =>
-  (await patientRepository.findMany(branch_id, skip, take)).map(serialize);
+/** `requested` = the client's `branch_id` filter: the caller's own branch by default, never another organisation's (404). */
+export const listPatients = async (actor: branchService.BranchActor, requested: string | undefined, skip = 0, take = 20) => {
+  const branch_id = await branchService.branchInScope(requested, actor);
+  return (await patientRepository.findMany(branch_id, skip, take)).map(serialize);
+};
 
 export const getPatientById = async (id: string, organization_id?: string) =>
   remember(cacheKey.profile(id, organization_id), PROFILE_TTL, async () => {
@@ -192,7 +196,8 @@ export const deletePatient = async (id: string, organization_id?: string) => {
 const needleFor = async (branch_id: string, query: string | undefined) =>
   query && query.replace(/\D/g, '').length >= MIN_PHONE_SEARCH_DIGITS ? phoneSearchNeedle(query, await countryOfBranch(branch_id)) : null;
 
-export const searchPatients = async (branch_id: string, query: string) => {
+export const searchPatients = async (actor: branchService.BranchActor, requested: string | undefined, query: string) => {
+  const branch_id = await branchService.branchInScope(requested, actor);
   const digest = crypto.createHash('sha1').update(`q:${query.toLowerCase()}`).digest('hex').slice(0, 16);
   return remember(cacheKey.search(branch_id, digest), SEARCH_TTL, async () =>
     (await patientRepository.search(branch_id, query, await needleFor(branch_id, query))).map(serialize),
@@ -228,7 +233,8 @@ const dobBounds = (min_age?: number, max_age?: number) => {
 };
 
 /** POST /patients/search — filters + pagination, cached 2 minutes per branch and filter set. */
-export const advancedSearch = async (branch_id: string, input: AdvancedSearchInput) => {
+export const advancedSearch = async (actor: branchService.BranchActor, requested: string | undefined, input: AdvancedSearchInput) => {
+  const branch_id = await branchService.branchInScope(requested, actor);
   const skip = input.skip ?? 0;
   const take = input.take ?? 20;
   const filters = {

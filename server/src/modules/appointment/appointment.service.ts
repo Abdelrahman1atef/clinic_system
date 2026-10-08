@@ -10,6 +10,7 @@ import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as waitlistRepository from '../waitlist/waitlist.repository';
 import { invalidatePatient } from '../patient/patient.service';
+import { branchInScope } from '../branch/branch.service';
 import {
   APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, AUDIT_WALK_IN, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
   LAST_MINUTE_OF_DAY, NEXT_AVAILABLE_DAYS, NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, REBOOKABLE_STATUSES, TRANSITIONS, WALK_IN_DEFAULT_TYPE, cacheKeys,
@@ -258,7 +259,7 @@ export const createAppointment = async (
   const override = body.override_conflicts === true;
   if (override && !(await canOverride(actor.id))) throw forbidden('errors.override_not_allowed');
 
-  const appointment_number = await repo.nextAppointmentNumber();
+  const appointment_number = await repo.nextAppointmentNumber(actor.organization_id);
   try {
     const createData: Prisma.AppointmentUncheckedCreateInput = {
         branch_id: ctx.branch.id,
@@ -338,9 +339,11 @@ export interface ListQuery {
 }
 
 export const listAppointments = async (q: ListQuery, actor: Actor, scope: Scope) => {
+  // Tenant isolation before the per-branch cache is read: another organisation's branch is a 404.
+  const branch_id = await branchInScope(q.branch_id, actor);
   const filters = scoped(
     {
-      branch_id: q.branch_id ?? actor.branch_id,
+      branch_id,
       organization_id: actor.organization_id,
       provider_id: q.provider_id,
       room_id: q.room_id,
@@ -393,7 +396,8 @@ interface CalendarGroup {
 export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => {
   const from = q.view === 'week' ? startOfWeek(q.date) : q.date;
   const to = q.view === 'week' ? addDays(from, 6) : q.date;
-  const branch_id = q.branch_id ?? actor.branch_id;
+  // Tenant isolation: the branch's hours, holidays and rooms are read below — another organisation's branch is a 404.
+  const branch_id = await branchInScope(q.branch_id, actor);
   const filters = scoped(
     { branch_id, organization_id: actor.organization_id, provider_id: q.provider_id, room_id: q.room_id, from: parseDate(from), to: parseDate(to) },
     scope,
@@ -756,7 +760,7 @@ export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor
     provider_id: input.provider_id,
     room_id: null,
     service_id: null,
-    appointment_number: await repo.nextAppointmentNumber(),
+    appointment_number: await repo.nextAppointmentNumber(actor.organization_id),
     date: parseDate(now.date),
     start_time: fromMinutes(start),
     end_time: fromMinutes(end),

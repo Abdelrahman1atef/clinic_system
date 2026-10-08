@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { conflict, notFound } from '../../shared/errors';
+import { conflict, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import * as branchRepository from './branch.repository';
 import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
@@ -26,6 +26,31 @@ export const getBranch = async (id: string, organization_id?: string) => {
   const branch = await branchRepository.findById(id, organization_id);
   if (!branch) throw notFound('errors.branch_not_found');
   return branch;
+};
+
+/** The caller a client-supplied branch id is checked against (the signed-in user's organisation and branch). */
+export interface BranchActor {
+  organization_id: string;
+  branch_id: string;
+}
+
+/**
+ * Tenant isolation for a branch id the client names as a filter (a query parameter or a search body): none means the
+ * caller's own branch; a branch of another organisation answers 404 `errors.branch_not_found`, as `getBranch` does.
+ */
+export const branchInScope = async (requested: string | null | undefined, actor: BranchActor): Promise<string> => {
+  if (!requested || requested === actor.branch_id) return actor.branch_id;
+  await getBranch(requested, actor.organization_id);
+  return requested;
+};
+
+/**
+ * Tenant isolation for a branch id a write stores (a body field): a branch of another organisation is a field error on
+ * `branch_id` (400, `errors.branch_not_found`), the answer patient registration gives.
+ */
+export const assertBranchField = async (branch_id: unknown, organization_id: string): Promise<void> => {
+  if (typeof branch_id !== 'string') return;
+  if (!(await branchRepository.findById(branch_id, organization_id))) throw validationError([{ field: 'branch_id', key: 'errors.branch_not_found' }]);
 };
 
 export const updateBranch = async (id: string, body: Record<string, unknown>, organization_id?: string) => {

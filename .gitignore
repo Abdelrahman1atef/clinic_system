@@ -10,7 +10,9 @@ uploads/
 .specify/extensions/.cache/
 # Design reference material (not project source) - see specs/002-design-system-adoption when created
 ClinicHub-Front/
-Fonts/
+# The root folder of source Cairo weights only. Anchored: unanchored, the rule also matched client/public/fonts/
+# (case-insensitively on Windows) and left the self-hosted font out of git.
+/Fonts/
 
 # Logs
 *.log

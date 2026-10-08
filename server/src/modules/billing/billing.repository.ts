@@ -32,8 +32,6 @@ export const findDayPayments = (organization_id: string, branch_id: string, day:
     orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
   });
 
-export const branchOf = (id: string, organization_id: string) => prisma.branch.findFirst({ where: { id, organization_id }, select: { id: true } });
-
 export const findProvider = (id: string, organization_id: string) =>
   prisma.user.findFirst({ where: { id, organization_id }, select: PERSON_SELECT });
 
