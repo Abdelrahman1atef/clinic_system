@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.20 (1.20 — 2026-10-08, feature 025 (reporting dashboard): §15 Reporting Amendment — metric definitions in the organisation time zone (reschedule moves, settled appointments, billed / credit notes / net billed / collected / collection ratio, provider attribution incl. plan invoices, patient outstanding and age buckets, insurers owe, new vs returning, registrations and conversion, reminded appointments), rules 1–16 (dashboard and *Today at a glance*, finance dashboard, scopes (b) own practice and (c) money only, periods and comparison, revenue / by doctor / by service / by method, appointments, no-shows, patients, outstanding, branch, validation, caching and invalidation, CSV exports and prints, provider income attribution) and endpoints; §12 rule 25 note; §19 indexes; §20 Reports note; §21 Reporting #1–#18) (1.19 — 2026-10-08, feature 024 (segmentation and marketing consent): §14 *Segmentation Amendment* — SavedSegment `counted_at` / `updated_by` / `deleted_at`, name unique per organisation; `Campaign` and `CampaignRecipient`; MarketingConsent `marketing_method` / `marketing_changed_at` / `marketing_changed_by`; Organization marketing window; filter fields `birth_month`, `nationality`, `preferred_language`, `branch_id`, `has_upcoming_appointment`, `has_open_treatment_plan` and operators `between`, `gte`, `lte`, `more_than_days_ago`, `within_days`; rules 7–21 (evaluation, validation, saved segments, preview and known values, CSV export, campaigns with copied filters and content, `marketing` templates campaign-only, eligibility, start, release with the marketing window, rate, one marketing message per patient per day and the opt-out line, sending checks, campaign states and cancel, consent method, WhatsApp stop replies, window) and endpoints; §13 `marketing` template type and Message `campaign_id` note; §17 rule 6; §18 Campaign and Campaign Recipient states; §19 indexes; §20 notes; §21 Segmentation edge cases; §22 note; §23 Advanced Marketing note; App. B `SMS_MARKETING_SENDER`, `CAMPAIGN_RATE_PER_MINUTE`) (1.18 — 2026-10-08, feature 023 (communication center): §13 *Communication Amendment* — MessageTemplate `whatsapp_template_name` / `is_default`; Message `skipped` status, `trigger`, `template_type`, `dedup_key`, `attempts`, `provider_message_id`, `failed_at`, `resend_of_id`, optional `sent_by`; Notification `read_at` / `event_key` / translated keys; `MessageAutomation` per trigger; organisation send window; rules 10–23 (template placeholders per type, rendering, recipient, consent at sending time, automation settings and defaults, the six triggers, send window and deduplication, skipped messages, retries and resend, rate limits, doctors' read scope, channel drivers, WhatsApp delivery receipts, stored notifications) and endpoints (templates, communication settings, preview, send, resend, lists, consent, notifications, WhatsApp webhook); §14 `MarketingConsent` delivered with 023; §6 rule 12 note; §18 Message transitions; §19 indexes; §20 *Message Templates Write* row and notes; §21 Communication #5–#12; App. B channel providers) (1.17 — 2026-10-01, feature 022 (billing and payments): §12 *Billing Amendment* — Service `status` enum, `line_kind`, `vat_exempt`; billing settings (VAT rate, citizen exemption, default consultation and follow-up fees, payment terms) and per-provider fees; invoice coverage snapshot, patient and insurer shares, tax per share; `CreditNote`, `InsurerPayment`, `InsurerPaymentAllocation`; refunds as linked rows; rules 12–26 (automatic draft on encounter completion, consultation line by visit category, shares and tax, expired card as cash, numbering, payments, cancel, credit notes, plan invoices, insurer receivables, overdue, patient balance, cash summary, provider income, bilingual PDFs) and endpoints; §18 invoice transitions; §19 indexes; §20 billing notes; §21 billing edge cases 7–13; revised 2026-10-06 against 021 as implemented: rule 13 — the draft is prepared right after the completion is saved, in its own transaction, and its id is returned; rule 21 — `GET /treatment-plans/:id/invoices`; revised 2026-10-07 (owner decision): preparing and issuing a draft — its lines, header, refresh and *Issue* — need Invoices Create (the front desk issues and collects), cancel / credit notes / insurer payments stay Invoices Update; rule 19 — insurer allocations and credit notes also block a cancel; rule 23 — a part-paid invoice past its due date with a patient balance is overdue; rule 13 — cancelling a reopened encounter cancels its draft; revised 2026-10-08 (owner decision): no empty drafts; no-charge visits; visits to invoice — §9 Encounter `no_charge_reason` / `no_charge_note` / `no_charge_by` / `no_charge_at`; §12 rule 13 amended (no draft when nothing is billable) and rule 27 (billing state of a completed visit, system reasons `free_follow_up` / `covered_by_plan`, re-completion, charging anyway, *Mark no charge* (`waived`, Invoices Update), *Visits to invoice*), endpoints `POST /encounters/:id/no-charge` and `GET /billing/visits-to-invoice`; §17, §19, §20 and §21 Billing #14–#16 notes; credit due — rules 20, 22 and 24 notes: a credit note on a share already paid leaves a negative balance, listed as a credit due to the patient or insurer) (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is feature 020, front-desk intake, whose §9 rules are 17–19): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 20–22 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 23–24; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.15 — 2026-10-01, feature 020 (front-desk intake): §9 `VisitIntake` (vital signs and body measures recorded on the appointment or in the visit; body-mass index derived), rules 17–19 (who records and reads an intake and when; the follow-up list) and their endpoints; §19 `visit_intakes` and the follow-up index; §20 Encounters *Record intake* and Follow-ups *Read*; §21 *Front-Desk Intake*) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.21 (1.21 — 2026-10-09, feature 026 (pilot readiness): §3 *Deployment & Operations Amendment* — pilot topology behind one address, health and readiness, request reference in the error envelope, structured redacted logs, optional error tracking, client error reports, organisation-scoped cache keys, backups and restore, releases and rollback, continuous integration with the §22 journey, performance budgets, demo and performance data; §6 rules 14–19 (session cookie and cross-site protection, rotation grace and reuse, revocation, per-address limits, changing one's own password, no default credentials) and endpoints (`change-password`, cookie-based `refresh` / `logout`); §7 `Patient.previous_file_number` / `import_id`, `PatientImport`, rules 15–19 (import, preview groups, apply, undo, incomplete patients) and endpoints; §15 notes (imported patients are neither registrations nor new patients); §16 rule 16 (storage drivers, no file links); §17 rule 7; §19 `patient_imports` and indexes; §20 *Patients Import* row and notes; §21 *Pilot Readiness* edge cases; §22 *Pilot acceptance*; §24 Phase 6 note; App. B new variables) (1.20 — 2026-10-08, feature 025 (reporting dashboard): §15 Reporting Amendment — metric definitions in the organisation time zone (reschedule moves, settled appointments, billed / credit notes / net billed / collected / collection ratio, provider attribution incl. plan invoices, patient outstanding and age buckets, insurers owe, new vs returning, registrations and conversion, reminded appointments), rules 1–16 (dashboard and *Today at a glance*, finance dashboard, scopes (b) own practice and (c) money only, periods and comparison, revenue / by doctor / by service / by method, appointments, no-shows, patients, outstanding, branch, validation, caching and invalidation, CSV exports and prints, provider income attribution) and endpoints; §12 rule 25 note; §19 indexes; §20 Reports note; §21 Reporting #1–#18) (1.19 — 2026-10-08, feature 024 (segmentation and marketing consent): §14 *Segmentation Amendment* — SavedSegment `counted_at` / `updated_by` / `deleted_at`, name unique per organisation; `Campaign` and `CampaignRecipient`; MarketingConsent `marketing_method` / `marketing_changed_at` / `marketing_changed_by`; Organization marketing window; filter fields `birth_month`, `nationality`, `preferred_language`, `branch_id`, `has_upcoming_appointment`, `has_open_treatment_plan` and operators `between`, `gte`, `lte`, `more_than_days_ago`, `within_days`; rules 7–21 (evaluation, validation, saved segments, preview and known values, CSV export, campaigns with copied filters and content, `marketing` templates campaign-only, eligibility, start, release with the marketing window, rate, one marketing message per patient per day and the opt-out line, sending checks, campaign states and cancel, consent method, WhatsApp stop replies, window) and endpoints; §13 `marketing` template type and Message `campaign_id` note; §17 rule 6; §18 Campaign and Campaign Recipient states; §19 indexes; §20 notes; §21 Segmentation edge cases; §22 note; §23 Advanced Marketing note; App. B `SMS_MARKETING_SENDER`, `CAMPAIGN_RATE_PER_MINUTE`) (1.18 — 2026-10-08, feature 023 (communication center): §13 *Communication Amendment* — MessageTemplate `whatsapp_template_name` / `is_default`; Message `skipped` status, `trigger`, `template_type`, `dedup_key`, `attempts`, `provider_message_id`, `failed_at`, `resend_of_id`, optional `sent_by`; Notification `read_at` / `event_key` / translated keys; `MessageAutomation` per trigger; organisation send window; rules 10–23 (template placeholders per type, rendering, recipient, consent at sending time, automation settings and defaults, the six triggers, send window and deduplication, skipped messages, retries and resend, rate limits, doctors' read scope, channel drivers, WhatsApp delivery receipts, stored notifications) and endpoints (templates, communication settings, preview, send, resend, lists, consent, notifications, WhatsApp webhook); §14 `MarketingConsent` delivered with 023; §6 rule 12 note; §18 Message transitions; §19 indexes; §20 *Message Templates Write* row and notes; §21 Communication #5–#12; App. B channel providers) (1.17 — 2026-10-01, feature 022 (billing and payments): §12 *Billing Amendment* — Service `status` enum, `line_kind`, `vat_exempt`; billing settings (VAT rate, citizen exemption, default consultation and follow-up fees, payment terms) and per-provider fees; invoice coverage snapshot, patient and insurer shares, tax per share; `CreditNote`, `InsurerPayment`, `InsurerPaymentAllocation`; refunds as linked rows; rules 12–26 (automatic draft on encounter completion, consultation line by visit category, shares and tax, expired card as cash, numbering, payments, cancel, credit notes, plan invoices, insurer receivables, overdue, patient balance, cash summary, provider income, bilingual PDFs) and endpoints; §18 invoice transitions; §19 indexes; §20 billing notes; §21 billing edge cases 7–13; revised 2026-10-06 against 021 as implemented: rule 13 — the draft is prepared right after the completion is saved, in its own transaction, and its id is returned; rule 21 — `GET /treatment-plans/:id/invoices`; revised 2026-10-07 (owner decision): preparing and issuing a draft — its lines, header, refresh and *Issue* — need Invoices Create (the front desk issues and collects), cancel / credit notes / insurer payments stay Invoices Update; rule 19 — insurer allocations and credit notes also block a cancel; rule 23 — a part-paid invoice past its due date with a patient balance is overdue; rule 13 — cancelling a reopened encounter cancels its draft; revised 2026-10-08 (owner decision): no empty drafts; no-charge visits; visits to invoice — §9 Encounter `no_charge_reason` / `no_charge_note` / `no_charge_by` / `no_charge_at`; §12 rule 13 amended (no draft when nothing is billable) and rule 27 (billing state of a completed visit, system reasons `free_follow_up` / `covered_by_plan`, re-completion, charging anyway, *Mark no charge* (`waived`, Invoices Update), *Visits to invoice*), endpoints `POST /encounters/:id/no-charge` and `GET /billing/visits-to-invoice`; §17, §19, §20 and §21 Billing #14–#16 notes; credit due — rules 20, 22 and 24 notes: a credit note on a share already paid leaves a negative balance, listed as a credit due to the patient or insurer) (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is feature 020, front-desk intake, whose §9 rules are 17–19): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 20–22 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 23–24; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.15 — 2026-10-01, feature 020 (front-desk intake): §9 `VisitIntake` (vital signs and body measures recorded on the appointment or in the visit; body-mass index derived), rules 17–19 (who records and reads an intake and when; the follow-up list) and their endpoints; §19 `visit_intakes` and the follow-up index; §20 Encounters *Record intake* and Follow-ups *Read*; §21 *Front-Desk Intake*) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -199,6 +199,79 @@ client/
 ├── package.json
 └── vite.config.js
 ```
+
+### Deployment & Operations Amendment (*v1.21*, feature 026)
+
+What a production deployment of the system must provide before a real clinic uses it. Provider-agnostic: the hosting
+provider and region are chosen by the owner with legal advice and recorded in the go-live checklist; nothing below
+depends on a specific provider.
+
+- **O1 — Topology.** The web application and the API are served from one address behind a reverse proxy that holds
+  the TLS certificate: the screens at `/`, the API under `/api/v1`. The pilot runs on one server (proxy, API,
+  PostgreSQL, Redis with persistence, backup job); the database, Redis and file storage may each be a managed service
+  instead. A staging deployment has the same shape at another address. Each release is a pair of container images
+  (API; web application with the proxy) labelled with the commit.
+- **O2 — Health.** `GET /health` (public) is a cheap liveness answer. `GET /health/ready` (public) answers
+  `{ status: "ready" }` only when the database, Redis and file storage each respond within 2 seconds, and **503**
+  `{ status: "not_ready", failing: ["database" | "redis" | "storage", …] }` otherwise — nothing else (no versions,
+  hosts or error text).
+- **O3 — Request reference.** Every response carries an `X-Request-Id` header (generated by the API, 8 characters
+  from an unambiguous alphabet, shown as `XXXX-XXXX`). Every error envelope adds `reference` (`{ status: "error",
+  message, error?, reference }`); the client shows it on unexpected errors so support can find the log line.
+- **O4 — Logs.** The API writes one structured (JSON) line per request (reference, method, path without query,
+  status, duration, organisation, user), per error and per failed background job. Passwords, tokens, cookies,
+  authorisation headers, request and response bodies, national ids, phone numbers, e-mail addresses and clinical text
+  never appear in logs.
+- **O5 — Error tracking.** Optional: when a tracking destination is configured (`ERROR_TRACKING_DSN`), server errors
+  and client error reports are forwarded with the reference and with personal data removed; otherwise nothing leaves
+  the system. `POST /api/v1/client-errors` (any signed-in user, at most 20 a minute per user) records a crash or
+  unexpected error of the web application in the log (message, stack, screen, reference); it is not audited (it
+  changes no data).
+- **O6 — Web security baseline.** Cross-origin reads only from the configured origins (`CORS_ORIGINS`, default the
+  application address `CLIENT_URL`); security headers on every response (content security policy — `default-src
+  'none'` for API responses, scripts only from the application's own address for the web application — framing
+  refused, type sniffing refused, strict transport security, strict referrer and permissions policies); JSON and form
+  bodies at most `MAX_JSON_BODY` (default 1 MB; patient-import uploads 8 MB; files keep §16's limit) — larger bodies
+  answer 413 `errors.payload_too_large`; the client address comes only from the configured trusted proxy
+  (`TRUST_PROXY`). In production the API refuses to start when a secret is missing, shorter than 32 characters or a
+  known example value, when no origin is configured, or when the session cookie would not be `Secure`.
+- **O7 — Caches.** Every cached answer is stored under a key that starts with `org:<organization_id>:`; a write
+  clears every cached answer it changes (calendar, slots, patient profile and search, dashboard).
+- **O8 — Backups.** The database is dumped as one consistent snapshot every hour (kept 48 hours) and every day (kept
+  35 days), encrypted to the owner's public key (the servers cannot decrypt a backup), with a manifest of row counts
+  per table and the applied migrations, and stored in separate storage. Files are protected by a versioned bucket or,
+  on a local disk, by the backup job copying new files (never deleting). A successful backup reports to a heartbeat
+  monitor (`BACKUP_HEARTBEAT_URL`); a missed heartbeat is the alert. A restore rebuilds the system from a chosen backup
+  into a fresh database and compares it with the manifest; a restore drill is done before go-live and every quarter.
+  Targets: data loss ≤ 1 hour on a single server (≤ 15 minutes with a managed database's point-in-time recovery),
+  recovery ≤ 4 hours.
+- **O9 — Releases.** Deploying applies pending migrations, then starts the new release; a failed migration leaves the
+  previous release running. Rolling back starts the previous images. A migration must keep working with the previous
+  release (add first; remove or rename in a later release); a destructive statement needs an explicit
+  `-- rollback-safe: <reason>` note or the pipeline refuses it. While the API is unavailable the proxy answers web
+  navigations with a bilingual maintenance page and API calls with 503.
+- **O10 — Continuous integration.** Every push and pull request runs lint, type checks, both test suites against
+  PostgreSQL and Redis, both builds, the migration checks (apply to an empty database; no drift between schema and
+  migrations; O9's rule), the dependency audit (high and critical advisories in runtime dependencies fail), the image
+  builds, the client download budget and the §22 journey in a browser (English, plus an Arabic pass); the default
+  branch also rehearses a backup and restore. `master` receives only commits whose checks passed.
+- **O11 — Performance.** On a 2-vCPU / 4 GB server with the *pilot-plus* dataset (20 000 patients; about 60 000
+  appointments, 45 000 visits, 45 000 invoices, 50 000 payments and 1 000 000 audit entries over two years), uncached,
+  95% of calls answer within 500 ms for patient search, the calendar day, the *Today* board, the patient summary, the
+  invoice list and the audit-log list, and within 1 s for the dashboard. The first screen after sign-in is usable
+  within 3 s on a 10 Mbit/s connection with an empty cache; the web application's initial script download stays
+  within a fixed budget checked by the pipeline. The dataset generator is development-only.
+- **O12 — Demo clinic.** A separate demo organisation with fictional bilingual people, phone numbers from a reserved
+  test range and the log-only message channel is created by one command (idempotent; `--reset` rebuilds only it); the
+  command refuses production deployments (`APP_ENV=production`).
+- **O13 — Help and support.** A *Help* entry in the header opens a bilingual guide of task pages for the reader's
+  roles (every §22 step of each role), the current screen's topic first. The support contact (`SUPPORT_PHONE`,
+  `SUPPORT_WHATSAPP`, `SUPPORT_EMAIL`) is returned with the session (`support`) and shown in *Help* and on
+  unexpected-error messages; when none is set the line is hidden.
+- **O14 — Connection states.** The web application shows, in the user's language: *No connection* while the browser
+  is offline; *Service restarting* on 502/503/504 or no answer — reads are retried automatically with increasing waits,
+  writes are not repeated automatically and the user retries; the waiting time on 429; the reference and the support
+  contact on unexpected errors. Values typed into an open form are kept in every case.
 
 ---
 
@@ -577,6 +650,37 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
 13. *v1.16* — **Staff details**: `employee_number` is unique within the organisation when set; `default_room_id`
     must be a room of the user's branch; the photo (`avatar`) is uploaded as JPEG or PNG of at most 2 MB (content
     checked as in §16 rule 13), replacing the previous one, by Users Write or the user themself.
+14. *v1.21* — **Session transport.** The refresh token travels only in a cookie (`clinic_rt`: `HttpOnly`, `Secure`,
+    `SameSite=Strict`, `Path=/api/v1/auth`, lifetime = the refresh lifetime) set by login, refresh, a password reset
+    that opens a session and a password change; it is never in a response body and never accepted from a body. The
+    access token is kept by the web application in memory only; a reload or a new tab restores the session with
+    `POST /auth/refresh`, whose answer is the login payload (without any refresh token). Refresh and logout read the
+    cookie and are refused (403 `errors.cross_site_request`) unless the request's `Origin` (or `Referer`) is an allowed
+    origin and it carries the header `X-Requested-With: clinic-web`. Refresh tokens and reset tokens are stored in
+    Redis only as SHA-256 hashes.
+15. *v1.21* — **Rotation, grace and reuse.** Each refresh replaces the refresh token. The replaced token presented
+    again within 20 seconds (another tab refreshing at the same moment) receives a new access token without a new
+    refresh token; presented later it is treated as stolen: the request is refused (401 `errors.session_reused`) and
+    every session of the user is revoked. The web application lets one tab refresh at a time and shares the result.
+16. *v1.21* — **Revocation.** Deactivating or deleting a user, setting their password through `PUT /users/:id`, a
+    password reset and a password change revoke every refresh token of the user and refuse, from that moment, every
+    access token issued before it (401 `errors.session_revoked`), on every route.
+17. *v1.21* — **Per-address limits.** Requests are counted per client address (from the trusted proxy) in fixed
+    windows, shared by every API instance, alongside rule 8's per-account lockout: sign-in 20 per 15 minutes;
+    forgot-password 5 per hour per address and 3 per hour per e-mail address; reset-password 10 per hour; refresh 60
+    per minute; every other API call 1 200 per minute (all configurable). A refused request answers **429**
+    `errors.too_many_attempts` with `Retry-After` and `error.retry_after_seconds`. The sign-in and reset limits fail
+    closed when Redis is unavailable (as sessions do); the general limit fails open.
+18. *v1.21* — **Changing one's own password** (`POST /auth/change-password`, any signed-in user): the current password
+    and a new password meeting rule 7 (different from the current one); a wrong current password counts towards rule
+    8's lockout. The change is audited as an `update` of the user without password values, every other session is
+    revoked (rule 16) and the current one continues with a new session.
+19. *v1.21* — **No default credentials in production.** A production deployment's first organisation, main branch and
+    first Owner are created by a one-off bootstrap command that requires the Owner's e-mail and a password meeting rule
+    7 that is not a well-known password and does not contain the e-mail's name; it refuses when the organisation
+    already has an active Owner, and records the creation in the audit log (actor: the new Owner, description
+    *bootstrap*). The development seed, the demo clinic and the performance-data commands refuse production
+    deployments.
 
 ### Authentication Flow
 
@@ -592,12 +696,16 @@ Store refresh token in Redis
 Return tokens to client
 ```
 
+> *v1.21*: the refresh token is returned only as a protected cookie and stored hashed (rules 14–15); the access token
+> stays in the client's memory; refresh and logout are cookie-based and protected against cross-site requests.
+
 ### API Endpoints
 
 ```
-POST   /api/v1/auth/login                         # Login
-POST   /api/v1/auth/refresh                        # Refresh token
-POST   /api/v1/auth/logout                         # Logout (invalidate token)
+POST   /api/v1/auth/login                         # Login (v1.21: refresh token set as a cookie — rule 14)
+POST   /api/v1/auth/refresh                        # Refresh token (v1.21: from the cookie; returns the login payload — rules 14–15)
+POST   /api/v1/auth/logout                         # Logout (invalidate token) (v1.21: from the cookie, public, cross-site protected; `all` signs out everywhere)
+POST   /api/v1/auth/change-password                # v1.21 — change one's own password (rule 18)
 POST   /api/v1/auth/forgot-password                # Send reset email
 POST   /api/v1/auth/reset-password                 # Reset password (v1.7: returns a session for an active account — rule 10)
 
@@ -644,8 +752,8 @@ PUT    /api/v1/providers/:id/schedule               # Set provider schedule
 | first_name_ar          | String    | Optional             |                                    |
 | middle_name_ar         | String    | Optional             | (v1.13)                            |
 | last_name_ar           | String    | Optional             |                                    |
-| date_of_birth          | Date      | Required on create   | Cannot be blanked later (v1.13)    |
-| gender                 | Enum      | male/female/other    | Required on create; cannot be blanked later (v1.14) |
+| date_of_birth          | Date      | Required on create   | Cannot be blanked later (v1.13); *v1.21*: may be missing on an imported patient (rule 19) |
+| gender                 | Enum      | male/female/other    | Required on create; cannot be blanked later (v1.14); *v1.21*: may be missing on an imported patient (rule 19) |
 | national_id            | String    | Optional             | National/Iqama ID                  |
 | nationality            | String(2) | Optional, ISO 3166-1 alpha-2 | *v1.16* — shown with its English/Arabic country name |
 | photo_key              | String    | Optional             | *v1.16* — storage key of the patient's photo (JPEG/PNG ≤ 2 MB, rule 12) |
@@ -675,6 +783,8 @@ PUT    /api/v1/providers/:id/schedule               # Set provider schedule
 | created_at             | Timestamp | Auto                 |                                    |
 | updated_at             | Timestamp | Auto                 |                                    |
 | created_by             | UUID      | FK → User            | Who registered this patient        |
+| previous_file_number   | String    | Optional, max 50     | *v1.21* — the clinic's file number before this system; searchable (rule 14) |
+| import_id              | UUID      | Optional, FK → PatientImport | *v1.21* — the import that created the patient (rules 15–19) |
 
 ### Unified Patient Timeline
 
@@ -735,6 +845,7 @@ Patient Hub
 2. Phone number is required and should be validated (format).
 3. Duplicate detection on (phone + first_name + last_name) — warn, don't block. *v1.5*: phone numbers are compared — for duplicate detection and for search — in one canonical international form (E.164); a number typed without a country code takes the dialling code of the branch's `country` (SA → +966), a number typed with one keeps it. The number as typed is what is stored and shown.
 4. Deleting a patient is always a soft-delete (status → inactive). Patients with encounters can never be hard-deleted.
+   *v1.21*: the one exception is undoing an import (rule 18), which removes imported patients nobody has touched.
 5. `last_visit_date` is automatically updated when an encounter is completed.
 6. Tags are free-form strings useful for segmentation (e.g., "VIP", "needs-followup", "orthodontics").
 7. Allergies and chronic conditions should display as prominent alerts on the patient profile. *v1.16*: and in the
@@ -772,7 +883,42 @@ Patient Hub
     rule 3); a `q` that is a date (YYYY-MM-DD) matches `date_of_birth`. The full search adds the filters
     `nationality`, `gender`, `min_age`/`max_age`, `tags`, `city`, `referral_source`, `status`, `file_type`,
     `insurance_company_id` and `last_visit_from`/`last_visit_to`, combined with AND, paged (at most 100 per page).
-    Results carry the card fields (photo, name, number, national ID, phone, age).
+    Results carry the card fields (photo, name, number, national ID, phone, age). *v1.21*: `q` also matches
+    `previous_file_number` (exactly, ignoring case and surrounding spaces).
+15. *v1.21* — **Importing patients** (Patients Import): a holder sends the rows of a CSV or Excel file (at most 10 000
+    rows; the web application reads the file — UTF-8 CSV with or without a byte-order mark, or `.xlsx` — and refuses
+    other encodings) with its header row and a target branch of the organisation. Columns are recognised by their
+    English or Arabic heading from the import template (unknown columns are listed and ignored); a file without the
+    *first name*, *last name* and *phone* columns is refused. Every row is checked with the registration rules of this
+    section — names, phone (canonical form of rule 3 with the branch's country), and every optional field's format —
+    except that a missing date of birth or gender does not refuse the row (rule 19); a value that is present but
+    invalid (a date in the future, an unknown gender, a malformed e-mail, an unknown nationality code) refuses it.
+    Values are stored as plain text (never evaluated); dates are `YYYY-MM-DD` or `DD/MM/YYYY`; Arabic-Indic digits are
+    accepted. Optional columns: middle names, Arabic names, date of birth, gender, national id, nationality, secondary
+    and WhatsApp numbers, e-mail, address, city, blood type, emergency contact (name, phone, relation), preferred
+    language, occupation, allergies / chronic conditions / medications / tags (separated by `;`), medical notes,
+    previous file number and registration date (not in the future; the import date when missing).
+16. *v1.21* — **Preview**: every row is placed in exactly one group — **ready** (with *incomplete* marked when the date
+    of birth or gender is missing), **possible duplicate** (it matches an existing patient of the organisation, or an
+    earlier row of the file, by canonical phone and the same first and last name (rule 3), by national id, or by first
+    name, last name and date of birth — the match is shown) or **refused** (with one reason per row). The preview keeps
+    the checked rows on the import for 24 hours; refused rows can be downloaded as CSV with a reason column (formula
+    cells guarded as §14 rule 11). An import not applied within 24 hours is discarded automatically.
+17. *v1.21* — **Apply**: creates the ready rows and the possible duplicates the holder ticked, as patients of the
+    import's branch with new patient numbers (rule 1, consecutive, never shared with a concurrent import), the
+    previous file number kept, `import_id` set, and **no marketing consent** (§14). Duplicates are checked again at
+    apply time against patients created since the preview. Creation runs in the background in chunks; the import
+    reports `created`, `skipped` (unticked duplicates) and `refused` counts. Applying and discarding remove the row data
+    from the import (only counts remain).
+18. *v1.21* — **Undo** (Patients Import, within 30 days of applying): removes the import's patients that nobody has
+    touched since — no appointment, waitlist entry, encounter, chart, plan, document, invoice, payment, coverage,
+    consent record, message or intake, and never edited — each removal audited with the full record; the others are
+    kept and listed with the reason. An import can be undone once.
+19. *v1.21* — **Incomplete patients**: a patient without a date of birth or gender is shown as *Incomplete* (profile
+    header, patient list, patient picker, booking and the appointment dialog) with *Complete details*, which opens the
+    edit form at the missing fields. Editing such a patient never requires the missing fields; once both are set the
+    mark disappears. Their age is *unknown*: they match no age condition (§14), the minor's emergency-contact rule
+    does not apply until a date of birth is set, and age groups count them as *unknown*.
 
 #### InsuranceCompany (*v1.16*)
 
@@ -807,9 +953,35 @@ Patient Hub
 | recorded_by        | UUID      | FK → User            |                                    |
 | created_at / updated_at | Timestamp | Auto          |                                    |
 
+#### PatientImport (*v1.21*)
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   |                                    |
+| organization_id    | UUID      | FK → Organization    |                                    |
+| branch_id          | UUID      | FK → Branch          | Branch the patients are registered at |
+| file_name          | String    | Required, max 255    | As uploaded                        |
+| status             | Enum      | previewed/applying/applied/discarded/undone/failed | Rules 16–18 |
+| total_rows         | Integer   |                      |                                    |
+| ready_count / incomplete_count / duplicate_count / refused_count | Integer | | Preview counts (incomplete ⊂ ready) |
+| created_count / skipped_count | Integer | Default 0  | After apply                        |
+| removed_count / kept_count | Integer | Default 0     | After undo                         |
+| ignored_columns    | Text[]    |                      | Headings not recognised            |
+| rows               | JSON      | Cleared on apply / discard | Checked rows, groups, reasons, matches |
+| created_by / applied_by / undone_by | UUID | FK → User |                               |
+| applied_at / undone_at / expires_at | Timestamp |      | `expires_at` = created + 24 h while previewed |
+| created_at / updated_at | Timestamp | Auto          |                                    |
+
 ### API Endpoints
 
 ```
+GET    /api/v1/patient-imports                     # v1.21 — imports of the organisation, newest first (Patients Import)
+POST   /api/v1/patient-imports                     # v1.21 — check rows and create a preview (rules 15–16)
+GET    /api/v1/patient-imports/:id                 # v1.21 — summary, counts, status / progress
+GET    /api/v1/patient-imports/:id/rows            # v1.21 — rows of one group, paged; format=csv for the refused rows
+POST   /api/v1/patient-imports/:id/apply           # v1.21 — create the patients (ticked duplicates in the body) (rule 17)
+POST   /api/v1/patient-imports/:id/discard         # v1.21 — discard a preview
+POST   /api/v1/patient-imports/:id/undo            # v1.21 — remove untouched patients (rule 18)
 GET    /api/v1/patients                            # List patients (search, filter, paginate)
 POST   /api/v1/patients                            # Register new patient
 GET    /api/v1/patients/:id                         # Get full patient profile
@@ -3036,8 +3208,8 @@ from the records at read time and cached for minutes (rule 14); only indexes are
 | Overdue | The part of patient outstanding whose invoice's `due_date` is before today. |
 | Age bucket | Days past `due_date` at today: *not yet due* (≤ 0), *1–30*, *31–60*, *61–90*, *over 90*. |
 | Patient seen | A patient with an encounter in `completed` whose `encounter_date` is in the period. |
-| New patient | A patient seen whose first completed encounter in the organisation (any branch, any provider) is in the period; otherwise *returning*. |
-| Registration | A patient whose `registration_date` falls on a day of the period; *converted* when they now have a completed encounter. |
+| New patient | A patient seen whose first completed encounter in the organisation (any branch, any provider) is in the period; otherwise *returning*. *v1.21*: an imported patient (`import_id` set, §7 rule 17) is always *returning*. |
+| Registration | A patient whose `registration_date` falls on a day of the period; *converted* when they now have a completed encounter. *v1.21*: imported patients are not registrations; the patients report counts them apart as *imported* (by the day the import was applied). |
 | Reminded appointment | An appointment with a message of trigger `appointment_reminder_24h` or `appointment_reminder_2h` (§13) related to it that reached `sent`, `delivered` or `read`. |
 
 **Rules (v1.20)**
@@ -3190,6 +3362,13 @@ POST   /api/v1/report-events                  # rule 15 — + kind business_repo
 15. *v1.16*: a report generated by the system (§10 X5 — chart, periodontal exam, visit, stability report) can be filed
     in one step as a PDF document of category `report`, uploaded through the ordinary upload (Documents Upload),
     linked to the encounter when produced from one. Report documents cannot carry tooth numbers (rule 6).
+16. *v1.21* — **Storage drivers**: documents, patient photos, staff photos and the organisation logo are stored on
+    the local disk (`STORAGE_DRIVER=local`) or in a private S3-compatible bucket (`STORAGE_DRIVER=s3`, server-side
+    encryption when the provider offers it), under the same organisation-prefixed keys. Files are served only through
+    the existing authorised endpoints (permission, organisation and private-document checks; reads audited as today);
+    no public, pre-signed or otherwise reusable file link is ever handed out. A one-off copy command moves existing
+    local files into the bucket, verifying each by checksum, skipping files already copied and never deleting the
+    source; a dry run lists what it would copy.
 
 ### API Endpoints
 
@@ -3278,6 +3457,12 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
    system cancellation are not (the campaign, its recipients and the messages are the trail, as for §13 automatic
    messages); a patient's WhatsApp stop reply has no user — it is recorded on the consent record
    (`marketing_method = patient_reply`, `marketing_changed_at`).
+7. *v1.21* (§6, §7, §3): a patient import's preview, apply, discard and undo are recorded on the import (counts, never
+   row values); every patient the import creates is recorded as a `create` (description *import*) and every patient
+   an undo removes as a `delete` with its before-snapshot; the production bootstrap's Owner creation and a password
+   change are recorded as `create` / `update` of the user without password values; the IP address recorded is the
+   client's address from the trusted proxy. Client error reports and health checks are not recorded (they change no
+   data).
 
 ---
 
@@ -3447,6 +3632,10 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | invoices        | (organization_id, issued_at)                   | B-Tree (*v1.20* — billed by issue day, §15) |
 | credit_notes    | (organization_id, created_at)                  | B-Tree (*v1.20*) |
 | patients        | (branch_id, registration_date)                 | B-Tree (*v1.20* — registrations, §15) |
+| patients        | (organization_id, lower(previous_file_number)) | B-Tree (*v1.21* — search, §7 rule 14) |
+| patients        | (import_id)                                    | B-Tree (*v1.21* — undo, reports, §7 rules 17–18) |
+| patient_imports | (organization_id, created_at)                  | B-Tree (*v1.21* — import list) |
+| patient_imports | (status, expires_at)                           | B-Tree (*v1.21* — automatic discard, §7 rule 16) |
 | appointments    | (rescheduled_from)                             | B-Tree (*v1.20* — reschedule moves, §15) |
 | credit_notes    | (invoice_id)                                   | B-Tree (*v1.17*) |
 | insurer_payment_allocations | (invoice_id)                       | B-Tree (*v1.17*) |
@@ -3509,6 +3698,7 @@ migrations/
 | Patients          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ❌          |
 | Patients          | Update | ✅     | ✅     | ❌      | ❌         | ✅            | ❌          |
 | Patients          | Delete | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Patients          | Import | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Appointments      | Read   | ✅     | ✅     | ✅ (a)  | ✅ (a)     | ✅            | ❌          |
 | Appointments      | Create | ✅     | ✅     | ✅      | ❌         | ✅            | ❌          |
 | Appointments      | Update | ✅     | ✅     | ✅ (a)  | ❌         | ✅            | ❌          |
@@ -3561,6 +3751,11 @@ migrations/
 - (c) = Financial reports only
 - (d) = *v1.10*: in-progress encounters of the user's branch, symptoms and signs only (§9 rule 14)
 - (e) = *v1.15*: the intake of in-progress encounters of the user's branch (§9 rule 18)
+- *v1.21* (pilot readiness): Patients *Import* covers every `/patient-imports` route (list, preview, rows, apply,
+  discard, undo); the branch must belong to the organisation. Existing organisations' Owner and Admin roles receive
+  the grant once, on upgrade; custom roles receive none. `POST /auth/change-password` and `POST /client-errors` need
+  only a valid session; `POST /auth/logout` and `POST /auth/refresh` are authenticated by the session cookie (§6
+  rule 14); `GET /health/ready` is public.
 - (f) = *v1.15*: through the appointment only — the holder has no Encounters Read (§9 rule 18)
 - *v1.19* (segmentation and campaigns, §14 rules 7–21): Segmentation Read covers the segment list, preview, known
   values, opening a segment with its patients, the CSV export and the campaign list, detail and recipients;
@@ -3890,6 +4085,31 @@ migrations/
 | 13 | One-patient send with a marketing template | Refused (`message.marketing_campaign_only`) |
 | 14 | *Resend* of a failed or skipped campaign message | Refused (`message.campaign_not_resendable`) — a new campaign is sent instead |
 
+### Pilot Readiness (*v1.21*)
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Two tabs refresh the session at the same moment | Both continue; the second gets a new access token from the 20-second grace (§6 rule 15) |
+| 2 | A rotated refresh token is presented again after the grace | Refused (`session_reused`); every session of the user revoked |
+| 3 | A user is deactivated while signed in on two computers | Both sessions end; the next request of each is refused (`session_revoked`) |
+| 4 | The whole clinic signs in from one internet address | Per-address limits allow it (20 sign-ins / 15 min); only rule 8's per-account lockout stops one person's wrong passwords |
+| 5 | A client sends a forged `X-Forwarded-For` straight to the API | Ignored; only the configured proxy's header is trusted |
+| 6 | The browser blocks cookies | Sign-in works until the page is reloaded; a notice says the session will not survive a reload |
+| 7 | Redis is unavailable | No session is issued or refreshed; sign-in and reset limits refuse; readiness answers 503; the application shows *Service restarting* |
+| 8 | File storage is unavailable | Uploads and downloads fail with a bilingual message; everything else works; readiness answers 503 naming storage |
+| 9 | Backup storage full or unreachable | The backup fails, the heartbeat is missed (alert), nothing is deleted |
+| 10 | A release whose migration removes a column is rolled back | Prevented: the pipeline refuses a destructive migration without a `rollback-safe` note (§3 O9) |
+| 11 | Import file saved in a non-UTF-8 encoding | Refused before upload: "Save the file as UTF-8 CSV or Excel" |
+| 12 | Import row with only an Arabic name | Refused (English first and last name required) |
+| 13 | Import row without a date of birth or gender | Imported as *incomplete* (§7 rule 19); an invalid value refuses the row |
+| 14 | Import cell beginning with `=`, `+`, `-`, `@` | Stored as text; written with a leading `'` in the refused-rows file |
+| 15 | Two imports applied at once in one organisation | Patient numbers stay unique and consecutive per import; duplicates between the files are caught at apply |
+| 16 | Undo after some imported patients were booked or edited | Those patients are kept and listed (*changed since import*); the others are removed |
+| 17 | Undo after 30 days, or a second undo | Not offered / refused (`patient_import.undo_not_allowed`) |
+| 18 | Imported patients in reports | Not new registrations (counted as *imported*); their first visit counts as *returning* |
+| 19 | Demo, seed or performance-data command on a production deployment | Refused; nothing written |
+| 20 | Help opened on a screen without its own topic | The role's task list opens |
+
 ---
 
 ## 22. Acceptance Criteria (MVP)
@@ -3941,6 +4161,21 @@ The following end-to-end workflow must work without errors:
 | Reports            | Daily dashboard, revenue/appointment/patient reports   |
 | Documents          | Upload, view, download, categorize                     |
 | Audit              | All write operations logged, viewable by admin         |
+
+### Pilot Acceptance (*v1.21*)
+
+Before a real clinic uses a production deployment, and as the exit of the pilot:
+
+| Area | Criteria |
+|---|---|
+| Critical path | The 23 steps above pass automatically on every change against the built images (English), with an Arabic pass finding no untranslated text on the main screens (§3 O10) |
+| Security | No Critical or High finding open in the security review; session token unreadable by page scripts; revocation immediate; per-address limits, allowed origins, security headers and trusted proxy in force (§6 rules 14–19, §3 O6) |
+| Isolation | Two-organisation tests prove no cached answer crosses organisations (§3 O7) |
+| Operations | Readiness check, structured redacted logs with references, hourly and daily encrypted backups with a heartbeat, a restore drill done within 4 hours, rollback to the previous release (§3 O1–O9) |
+| Performance | §3 O11 budgets met on the pilot-plus dataset |
+| Data | The clinic's existing patients imported (§7 rules 15–19) |
+| People | Every staff member has a role-specific guide in *Help* and the support contact (§3 O13) |
+| Pilot exit | One clinic, five consecutive working days in production, real staff doing every critical-path step, backups verified daily, one restore drill, no Critical or High defect open |
 
 ---
 
@@ -4121,6 +4356,9 @@ Even though these are excluded from MVP, the architecture must support future ad
 | Deployment configuration               | P1       |
 | Real clinic pilot test                  | P0       |
 
+> *v1.21*: feature 026 (pilot readiness) delivers every task above except the pilot week itself — §3 *Deployment &
+> Operations Amendment*, §6 rules 14–19, §7 rules 15–19 (patient import), §16 rule 16, §22 *Pilot Acceptance*.
+
 ---
 
 ### Total Estimated Timeline
@@ -4210,6 +4448,38 @@ EMAIL_FROM=
 
 # Logging
 LOG_LEVEL=info
+
+# Deployment & security (v1.21 — §3 O1–O14, §6 rules 14–19, §16 rule 16)
+APP_ENV=production              # production | staging | development — demo / seed / performance-data commands refuse production
+CLIENT_URL=https://clinic.example.com   # the application's address (links in e-mails, allowed origin, cross-site check)
+CORS_ORIGINS=                   # extra allowed origins, comma-separated (default: CLIENT_URL only)
+TRUST_PROXY=1                   # proxies in front of the API whose client-address header is trusted (0 = none)
+COOKIE_SECURE=true              # session cookie only over HTTPS (must be true in production)
+MAX_JSON_BODY=1mb               # JSON / form body limit (patient-import uploads: 8 MB)
+RATE_LIMIT_SIGNIN=20            # per address per 15 minutes
+RATE_LIMIT_FORGOT=5             # per address per hour (and 3 per e-mail address per hour)
+RATE_LIMIT_RESET=10             # per address per hour
+RATE_LIMIT_REFRESH=60           # per address per minute
+RATE_LIMIT_API=1200             # per address per minute, every other route
+ERROR_TRACKING_DSN=             # optional; empty = nothing is sent
+SUPPORT_PHONE=
+SUPPORT_WHATSAPP=
+SUPPORT_EMAIL=
+
+# File storage (v1.21: s3)
+STORAGE_DRIVER=local            # local | s3
+S3_ENDPOINT=                    # any S3-compatible service
+S3_REGION=
+S3_BUCKET=
+S3_ACCESS_KEY_ID=
+S3_SECRET_ACCESS_KEY=
+S3_FORCE_PATH_STYLE=false
+S3_SERVER_SIDE_ENCRYPTION=AES256   # or empty when the provider does not support it
+
+# Backups (backup job, v1.21 §3 O8)
+BACKUP_AGE_RECIPIENT=           # the owner's public key; the private key stays offline
+BACKUP_REMOTE=                  # destination in another account (S3-compatible)
+BACKUP_HEARTBEAT_URL=           # pinged after each successful backup
 
 # Development only (never set on a shared or production server)
 # One-click sign-in as any active user from the login screen (GET/POST /api/v1/dev/quick-login, no password).

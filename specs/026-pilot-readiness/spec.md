@@ -86,8 +86,8 @@ the plan review or the quickstart walk.
   after the upgrade (no live users exist yet).
 - **D3 — Several tabs.** Open tabs never sign the user out by refreshing at the same moment: only one tab refreshes at
   a time and the others reuse its result, and a refresh token presented again within a few seconds of its rotation is
-  answered with the same new session instead of being treated as stolen. Re-use after that window still revokes every
-  session of the user (005 behaviour).
+  answered with the same new session instead of being treated as stolen. Re-use after that window is treated as theft and revokes every
+  session of the user (new — 005 only refused the replayed token).
 - **D4 — Losing access ends every session at once.** Deactivating or deleting a user, an administrator setting a new
   password for them, a password reset and the user changing their own password revoke all of that user's sessions.
   A deactivated user's access token stops working on their next request.
@@ -175,7 +175,7 @@ the plan review or the quickstart walk.
   id, nationality, preferred language, Arabic names, middle names, secondary/WhatsApp numbers, e-mail, address, city,
   blood type, emergency contact, allergies, chronic conditions, medications, notes and the previous file number are
   optional. A preview sorts every row into *Ready*, *Possible duplicate* (matching an
-  existing patient or another row by phone, national id or name and date of birth — skipped unless ticked) and
+  existing patient or another row by phone with the same name, by national id, or by name and date of birth — skipped unless ticked) and
   *Refused* (with the reason per row, downloadable). Applying creates the patients in the chosen branch with new
   patient numbers and keeps the clinic's old file number (searchable). Imported patients never receive marketing
   consent from a file. An import can be undone within 30 days for the patients nobody has touched since. The uploaded
@@ -215,7 +215,7 @@ run the development seed with a production environment and check it refuses.
 2. **Given** two tabs open past the access-token lifetime, **When** both make requests at the same moment, **Then**
    both continue and the user is not signed out.
 3. **Given** a refresh token presented again well after it was rotated, **When** the refresh is attempted, **Then**
-   every session of that user is revoked (005 behaviour kept).
+   every session of that user is revoked (new: 005 only refused the replayed token).
 4. **Given** a signed-in doctor, **When** an Owner deactivates or deletes them, or sets a new password for them,
    **Then** the doctor's next request is refused and every one of their sessions is gone.
 5. **Given** a user who resets or changes their own password, **When** the change is saved, **Then** every other
@@ -347,7 +347,7 @@ new patient number and their old file number, so the front desk can find them by
 retyping the clinic's patient list.
 
 **Independent Test**: as an Admin, upload a file of 1,000 rows containing valid rows, a row missing a date of birth
-(imported as incomplete), a row with an impossible date of birth (refused), a row with an invalid phone, two rows with the same phone and a row matching an existing patient's national id; check
+(imported as incomplete), a row with an impossible date of birth (refused), a row with an invalid phone, two rows with the same phone and name and a row matching an existing patient's national id; check
 the preview groups and reasons; apply; check the patients exist with new numbers, are found by old file number,
 phone and name, and have no marketing consent; undo the import after opening one patient's appointment and check only
 the untouched patients are removed; check the audit log and the patient report.
@@ -574,11 +574,14 @@ staging server and reaches a working clinic with a restore drill done, using onl
   configured address (cross-site request forgery protection).
 - **FR-004**: Concurrent refreshes from several tabs of one browser MUST NOT sign the user out: the client MUST let only
   one refresh run at a time across tabs, and the server MUST answer a refresh token presented again within a short
-  grace window after its rotation with the same new session; re-use after the window MUST keep revoking every session
+  grace window after its rotation with the same new session; re-use after the window MUST be refused and MUST revoke every session
   of the user.
 - **FR-005**: Deactivating or deleting a user, an administrator setting their password, a password reset and a
   self-service password change MUST revoke every session of that user; a deactivated or deleted user's access token
   MUST be refused on their next request.
+- **FR-005a**: A signed-in user MUST be able to change their own password from the user menu by giving the current
+  password and a new one meeting §6 rule 7 (staff otherwise keep the password an administrator chose); the change is
+  audited without the passwords, keeps the current session and ends every other session.
 - **FR-006**: Password-reset tokens MUST be stored only in a hashed form; a reset link MUST stay single-use and expire
   after 60 minutes (§6).
 - **FR-007**: The system MUST limit requests per client address with the defaults of D5 (sign-in, forgot-password per
@@ -704,7 +707,7 @@ staging server and reaches a working clinic with a restore drill done, using onl
   name, phone; phone canonicalised with the branch country; the optional fields of D21; a date of birth or gender that
   is present must be valid, one that is missing marks the row *Ready — incomplete*), and
   sort every row into exactly one of *Ready*, *Possible duplicate* (matching an existing patient or another row of the
-  file by canonical phone, national id, or name with date of birth — showing the match) or *Refused* (with a reason per
+  file by canonical phone with the same first and last name, by national id, or by name with date of birth — showing the match) or *Refused* (with a reason per
   row), with counts; refused rows MUST be downloadable with a reason column.
 - **FR-047**: Applying MUST create the *Ready* rows and the possible duplicates the holder ticked, as patients of the
   chosen branch with new patient numbers, the previous file number kept, no marketing consent, and an audit entry per
