@@ -216,6 +216,37 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 
 ## 5. Known limitations / follow-ups
 
+- **bugfix/tenant-isolation (2026-10-08, hotfix — `docs/saas-product-overview.md` Appendix B findings 1, 4 and 6)**:
+  - **Client-supplied branch ids are scoped to the caller's organisation.** `GET /patients`, `GET /patients/search` and
+    `POST /patients/search` took `branch_id` from the query/body unchecked — a user who knew another tenant's branch id
+    could list and search its patients. The same gap was in `GET /appointments` (whose per-branch day cache could serve
+    the other tenant's list), `GET /appointments/calendar` (the other branch's hours, holidays and rooms), `GET /waitlist`
+    (it expired the other branch's entries before its organisation-scoped read), `GET /providers` (no data leaked — the
+    query is organisation-filtered — now 404 like the schedule routes), and in two writes: `POST /users` / `PUT /users/:id`
+    could put a user in another organisation's branch (whose default lists would then be that branch's) and
+    `POST /waitlist` could file an entry under it. One rule now, in `branch.service`: `branchInScope` (a filter → 404
+    `errors.branch_not_found`, as `getBranch`, the Today board and the cash summary already did; billing now uses it) and
+    `assertBranchField` (a stored field → 400 on `branch_id`, as patient registration already did). The other
+    branch-taking routes (slots, next available, Today, cash summary, provider schedules, `/branches/:id/*`, holiday copy,
+    booking, registration) were already checked; `server/tests/tenancy/branch-scope.test.ts` replays all of them with two
+    organisations (404 for the foreign branch, 2xx for a second branch of the caller's own).
+  - **Numbers are unique per organisation.** `patients.patient_number`, `encounters.encounter_number` and
+    `treatment_plans.plan_number` were UNIQUE database-wide while their counters are per organisation, so a second
+    organisation's first patient (P-00001) failed to register. Migration `20261008120000_tenant_numbering` adds
+    `organization_id` to `patients`, `appointments`, `encounters`, `treatment_plans` (backfilled from the branch, kept by the
+    database trigger `set_organization_from_branch` so no writer supplies it, FK to `organizations`) and replaces the four
+    global UNIQUEs with `(organization_id, number)`. Appointment numbers move from the database-wide
+    `appointment_number_seq` to the per-organisation `appointments` counter (seeded per organisation from its highest
+    existing number); the old sequence is left in place unused (drop it in a later migration). Invoice, payment, credit-note
+    and insurer-payment numbers were already per organisation (022). Tests: `server/tests/tenancy/numbering.test.ts`.
+  - **The Cairo font is in git.** The `.gitignore` rule `Fonts/` (meant for the root folder of source weights) also
+    matched `client/public/fonts/` on Windows; it is now `/Fonts/` and the four served TTFs + `OFL.txt` are tracked. Note:
+    `OFL.txt` is a short notice pointing at openfontlicense.org, not the full OFL 1.1 text the licence asks to ship with
+    the fonts — add the full text before distributing builds.
+  - **Left for the SaaS platform feature** (Appendix B 2, 3, 5, 7): an Owner can still change their organisation's
+    `status` and `subscription_plan` through `PUT /organizations/:id` (nothing reads them for access yet); `POST
+    /organizations` still creates an organisation without a branch or user; channel identities are global environment
+    variables; the production-hardening baseline (CORS allow-list, security headers, deep `/health`, IP rate limiting).
 - **023 communication center** — design notes: the send window and every day count use the organisation's time zone (branches carry none); confirmations look at appointments booked in the last 2 days whatever their date; an overdue reminder covers all the invoices reaching the mark that day (linked to the invoice when there is one); a resend is a new manual message to the patient's current number; automatic messages and webhook reports are not in the audit log (the message row is the trail); read notifications are deleted after 90 days; notification times are written 12-hour (the user's 24-hour preference is not applied to that text); the `messages-changed` / notification poll is 30 s. The consent record is done, campaigns and bulk sends are 024.
 - **021 clinical depth and patient hub** — ⚠ several items need owner follow-up before this feature is fully closed:
   - ~~`QrExportModal`/`buildXlsx`/`ExportMenu` exist and are unit-tested but aren't mounted on any real page~~ — **fixed 2026-10-06**: `ExportMenu` is now in the hub's Chart tab and the perio exam page; a QR-code button and `ImportMenu` (one-click file picker → preview → apply/discard) were added to the perio exam page and chart tab respectively; XLSX is wired as a client-built export format in both `ExportMenu` and the admin cohort page. Verified live: `qrcode-generator` and `write-excel-file` now load as real lazy chunks, and a full export and a full FHIR import round-trip both work end to end.
@@ -289,7 +320,7 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 - Providers without a schedule are treated as available during branch hours (documented assumption); the `services` catalogue read via `GET /services` is minimal (name/duration/price/status) until billing (016) adds categories and write routes.
 - Per-tooth invoicing (016) is not in this feature.
 - **012**: no in-browser DICOM/TIFF viewer — those two types download only (JPEG/PNG/PDF preview via an `<img>`/`<iframe>` object URL). No orphan-file sweep: a crash between writing the file and inserting its row (R5) can leave an unreferenced file under `UPLOAD_DIR`; it is never listed or served (every read goes through a row) but nothing currently reclaims the disk space. Only the `local` storage driver is implemented; `STORAGE_DRIVER` is validated at boot but an S3-compatible driver is future work behind the same `FileStorage` port. Uploads are one file per HTTP request (the client queues multiple files, two at a time) — no server-side multi-file batch endpoint.
-- **011 research R9**: patient, encounter and treatment-plan numbers (`P-`, `ENC-`, `TP-`) all use `nextSequence`, a per-organisation counter, not a globally unique column — the numbers would collide once a second organisation exists in the same database. Fine for the single-branch MVP; revisit if/when multi-organisation support is added.
+- ~~**011 research R9**: patient, encounter and treatment-plan numbers (`P-`, `ENC-`, `TP-`) all use `nextSequence`, a per-organisation counter, not a globally unique column — the numbers would collide once a second organisation exists in the same database.~~ — **fixed 2026-10-08** (bugfix/tenant-isolation): the uniqueness is per organisation now, appointment numbers included.
 - **011**: an amendment's price lock is independent of its original — a draft amendment always accepts new prices even though the original it copies from may be accepted/in_progress with prices locked; this is intentional (research R10) since the amendment restarts the draft→presented→accepted cycle.
 - 010 tightened the 009 tooth-number range: deciduous is now the four FDI quadrants 51–55/61–65/71–75/81–85 (52 valid numbers) rather than the contiguous 51–85 block 009 originally accepted; `shared/teeth.ts` is now the single source of truth for numbering/anatomy, shared by the server and mirrored in `components/dental/teeth.ts` on the client.
 - Deciduous teeth are stored by their FDI number (an integer) because their Universal labels are letters (A–T) that cannot be stored in the `tooth_number` integer column; the client/server both map the stored FDI number back to the Universal letter for display.
@@ -335,3 +366,4 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-07 | 022 services-billing-payments | yes (2026-10-08) | server 161 suites / 3105 tests, client 199 files / 1819 tests |
 | 2026-10-08 | bugfix/no-charge-visits (owner decision: no empty drafts; no-charge visits; visits to invoice; MVP v1.17 §12 rule 27; migration `20261008090000_no_charge_visits`) | yes (2026-10-08, after the browser walk) | server 165 suites / 3203 tests (full run) + `tests/shared/time-zone-day.test.ts` (2, run alone); client 202 files / 1868 tests (1 pre-existing skip) |
 | 2026-10-08 | 023 communication-center (MVP v1.18; migrations `communication` + `message_send_params`; templates, automations, manual/automatic messages, send worker, consent, Messages page, notifications, WhatsApp webhook) | yes (2026-10-08, after the browser walk) | server 187 suites / 3670 tests, client 211 files / 2057 tests (1 pre-existing skip) |
+| 2026-10-08 | bugfix/tenant-isolation (hotfix, SaaS overview Appendix B 1/4/6: client-supplied branch ids scoped to the caller's organisation; per-organisation uniqueness of patient / appointment / visit / plan numbers, migration `20261008120000_tenant_numbering`; Cairo fonts tracked in git) | not yet — on branch `bugfix/tenant-isolation`, awaiting the controller's merge | server +2 suites (189 / 3727 tests, full run); client unchanged (build checked: the fonts ship in `dist/fonts/cairo`) |
