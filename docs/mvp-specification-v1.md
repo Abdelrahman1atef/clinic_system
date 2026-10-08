@@ -2978,8 +2978,8 @@ GET    /api/v1/reports/revenue/by-doctor      # rule 6 — ?from&to&branch_id&pr
 GET    /api/v1/reports/revenue/by-service     # rule 7 — ?from&to&branch_id&provider_id&group&fresh&format
 GET    /api/v1/reports/appointments           # rule 8 — ?from&to&group_by&branch_id&provider_id&fresh&format&part (status|providers|trend)
 GET    /api/v1/reports/patients               # rule 10 — ?from&to&group_by&branch_id&fresh&format&part (seen|acquisition)
-GET    /api/v1/reports/no-shows               # rule 9 — ?from&to&branch_id&provider_id&page&page_size&fresh&format
-GET    /api/v1/reports/outstanding            # rule 11 — ?branch_id&min_balance&page&page_size&fresh&format (all, financial)
+GET    /api/v1/reports/no-shows               # rule 9 — ?from&to&branch_id&provider_id&skip&take&fresh&format&part (list|repeat)
+GET    /api/v1/reports/outstanding            # rule 11 — ?branch_id&min_balance&skip&take&fresh&format (all, financial)
 POST   /api/v1/report-events                  # rule 15 — + kind business_report { report, from, to } (Reports Read)
 ```
 
