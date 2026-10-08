@@ -72,6 +72,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // appointment-side read as a `visit_intake` read); reading the intake in a visit is a sensitive read of that visit.
   { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false, selfAudited: ['intake'] },
   { route: 'waitlist', entityType: 'waitlist_entry', model: 'waitlistEntry', sensitiveRead: false },
+  // MVP v1.17 §12 rule 27 (revised 2026-10-08): POST /:id/no-charge (a waiver) is the generic update of the visit — the no-charge
+  // columns before and after, note included; a reason billing sets or clears on completion is in the completion's own update entry
+  // (the completion response carries the columns as they now stand).
   { route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true, readSubs: ['intake'], selfAudited: ['intake', 'invoice'] },
   { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', include: { catalog_item: { select: { dental_condition: true, tooth_status: true } } }, sensitiveRead: false },
   { route: 'procedures', entityType: 'procedure', model: 'procedure', sensitiveRead: false },

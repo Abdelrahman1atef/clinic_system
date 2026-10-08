@@ -14,6 +14,7 @@ import {
 } from '../ui';
 import { ReportMenu } from '../reports/ReportMenu';
 import { PaymentDialog } from './PaymentDialog';
+import { CreditDueAmount } from './CreditDueAmount';
 import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath } from './status';
 import { loadOrganizationHeader, printPdf } from './reportHeaders';
 
@@ -143,6 +144,8 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
           <StatCard label={t('billing.billed')} value={money(balance.billed)} />
           <StatCard label={t('billing.paid')} value={money(balance.paid)} />
           <StatCard label={t('billing.insurer_pending')} value={money(balance.insurer_pending)} hint={Number(balance.credits) > 0 ? t('billing.credits_hint', { amount: money(balance.credits) }) : undefined} />
+          {/* MVP §12 rule 20: a credit note on a share already paid — owed back to the patient, apart from what is outstanding. */}
+          {Number(balance.credit_due) > 0 && <StatCard label={t('billing.credit_due_patient')} value={money(balance.credit_due)} hint={t('billing.credit_due_hint')} />}
         </StatsGrid>
       )}
 
@@ -169,7 +172,9 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
                     <TableCell><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></TableCell>
                     <TableCell><span dir="ltr">{invoice.invoice_date}</span></TableCell>
                     <TableCell>{money(invoice.total)}</TableCell>
-                    <TableCell>{money(invoice.patient_balance)}</TableCell>
+                    <TableCell>
+                      {Number(invoice.patient_balance) < 0 ? <CreditDueAmount amount={invoice.patient_balance} currency={balance?.currency ?? currency} /> : money(invoice.patient_balance)}
+                    </TableCell>
                     <TableCell><Badge variant={INVOICE_STATUS_VARIANT[invoice.status]}>{t(`invoice.status.${invoice.status}`)}</Badge></TableCell>
                     <TableCell>
                       <TableActions>

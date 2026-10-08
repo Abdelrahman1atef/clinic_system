@@ -14,7 +14,7 @@ import { NAV_SECTIONS } from '../../layout/navigation';
 
 vi.mock('../../api/invoices');
 vi.mock('../../api/insurance-companies');
-vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), providerIncome: vi.fn() }));
+vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), providerIncome: vi.fn(), visitsToInvoice: vi.fn() }));
 vi.mock('../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/patients')>();
   return { ...actual, search: vi.fn() };
@@ -137,5 +137,130 @@ describe('<Invoices>', () => {
   it('is in the sidebar for Invoices Read', () => {
     const items = NAV_SECTIONS.flatMap((s) => s.items);
     expect(items.find((i) => i.to === '/billing/invoices')).toMatchObject({ labelKey: 'nav.invoices', permissions: ['invoices:read'] });
+  });
+});
+
+/** MVP v1.17 §12 rule 27 (revised 2026-10-08, R11): *Visits to invoice* — the missed-charge control on the Invoices page. */
+describe('<Invoices> — Visits to invoice', () => {
+  const visit = (over: Partial<billingApi.VisitToInvoice> = {}): billingApi.VisitToInvoice => ({
+    encounter_id: 'e1', encounter_number: 'ENC-00007', encounter_date: '2026-10-07', completed_at: '2026-10-07T10:00:00.000Z', visit_category: 'new_consultation',
+    patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001', status: 'active' }, provider: { id: 'u2', name: 'Dina Doctor', name_ar: null },
+    state: 'not_invoiced', reason: null, note: null, no_charge_by: null, no_charge_at: null, invoice: null, ...over,
+  });
+  const page = (items: billingApi.VisitToInvoice[]) => ({ state: items[0]?.state ?? ('not_invoiced' as const), items, total: items.length, skip: 0, take: 20 });
+  const books = {
+    ...adminUser, roles: ['accountant'], is_provider: false,
+    permissions: ['invoices:read', 'invoices:create', 'invoices:update', 'payments:read'],
+    scopes: { 'invoices:read': 'all', 'invoices:create': 'all', 'invoices:update': 'all', 'payments:read': 'all' },
+    organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
+  } as unknown as typeof adminUser;
+  const desk = {
+    ...books, roles: ['receptionist'], permissions: ['invoices:read', 'invoices:create'], scopes: { 'invoices:read': 'all', 'invoices:create': 'all' },
+  } as unknown as typeof adminUser;
+
+  const renderVisits = (user: typeof adminUser) =>
+    renderPage(<Invoices />, { route: '/billing/invoices?view=visits', path: '/billing/invoices', user, extraRoutes: <Route path="/billing/invoices/:id" element={<Where />} /> });
+
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(invoicesApi.list).mockReset().mockResolvedValue({ items: [row()], total: 1, skip: 0, take: 20 });
+    vi.mocked(invoicesApi.forEncounter).mockReset();
+    vi.mocked(invoicesApi.markNoCharge).mockReset();
+    vi.mocked(insuranceApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(billingApi.providerIncome).mockReset().mockResolvedValue({
+      provider: null, providers: [{ id: 'u2', name: 'Dina Doctor', name_ar: null }], from: '2026-10-01', to: '2026-10-07', currency: 'SAR', billed: '0.00', collected: '0.00', by_day: [], by_service: [],
+    });
+    vi.mocked(billingApi.visitsToInvoice).mockReset().mockResolvedValue(page([visit()]));
+  });
+
+  it('is one click from the invoice list and starts with the visits not invoiced', async () => {
+    const user = userEvent.setup();
+    renderList(books);
+    await screen.findByText('INV-2026-00001');
+    expect(billingApi.visitsToInvoice).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('radio', { name: 'Visits to invoice' }));
+    expect(await screen.findByText('ENC-00007')).toBeInTheDocument();
+    expect(billingApi.visitsToInvoice).toHaveBeenCalledWith(expect.objectContaining({ state: 'not_invoiced', skip: 0, take: 20 }));
+    const rowEl = screen.getAllByRole('row')[1];
+    expect(within(rowEl).getByText('Sara Ali')).toBeInTheDocument();
+    expect(within(rowEl).getByText('Not invoiced')).toBeInTheDocument();
+  });
+
+  it('Create invoice makes the visit draft and opens it', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invoicesApi.forEncounter).mockResolvedValue({ id: 'inv9' } as never);
+    renderVisits(books);
+    await user.click(await screen.findByRole('button', { name: 'Create invoice for visit ENC-00007' }));
+    await waitFor(() => expect(invoicesApi.forEncounter).toHaveBeenCalledWith('e1'));
+    expect(await screen.findByText('target /billing/invoices/inv9')).toBeInTheDocument();
+  });
+
+  it('Mark no charge asks for a reason, saves the waiver and reloads the list', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invoicesApi.markNoCharge).mockResolvedValue({
+      id: 'e1', encounter_number: 'ENC-00007', no_charge_reason: 'waived', no_charge_note: 'Staff family', no_charge_by: 'u9', no_charge_at: '2026-10-08T09:00:00.000Z',
+      billing_state: { state: 'no_charge', reason: 'waived' },
+    });
+    renderVisits(books);
+    await user.click(await screen.findByRole('button', { name: 'Mark visit ENC-00007 as no charge' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Mark this visit as no charge' }));
+    await user.type(dialog.getByRole('textbox', { name: /Reason/ }), 'Staff family');
+    vi.mocked(billingApi.visitsToInvoice).mockResolvedValue(page([]));
+    await user.click(dialog.getByRole('button', { name: 'Mark no charge' }));
+    await waitFor(() => expect(invoicesApi.markNoCharge).toHaveBeenCalledWith('e1', 'Staff family'));
+    expect(await screen.findByText('Every completed visit is invoiced or marked no charge.')).toBeInTheDocument();
+  });
+
+  it('switches to the no-charge list with a reason filter, and to the stale drafts that open their draft', async () => {
+    const user = userEvent.setup();
+    renderVisits(books);
+    await screen.findByText('ENC-00007');
+    vi.mocked(billingApi.visitsToInvoice).mockResolvedValue(page([visit({ state: 'no_charge', reason: 'waived', note: 'Staff family', no_charge_by: { id: 'u9', name: 'Amal Accounts', name_ar: null } })]));
+    await user.click(screen.getByRole('radio', { name: 'No charge' }));
+    await waitFor(() => expect(billingApi.visitsToInvoice).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'no_charge' })));
+    expect(await screen.findByText('Staff family')).toBeInTheDocument();
+    expect(screen.getByText('by Amal Accounts')).toBeInTheDocument();
+    // A no-charge visit can still be charged; it is not waived again.
+    expect(screen.getByRole('button', { name: 'Create invoice for visit ENC-00007' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark visit ENC-00007 as no charge' })).toBeNull();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Reason' }), 'waived');
+    await waitFor(() => expect(billingApi.visitsToInvoice).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'no_charge', reason: 'waived' })));
+
+    vi.mocked(billingApi.visitsToInvoice).mockResolvedValue(
+      page([visit({ state: 'stale_draft', invoice: { id: 'inv5', invoice_number: null, status: 'draft', created_at: '2026-10-03T08:00:00.000Z', total: '300.00' } })])
+    );
+    await user.click(screen.getByRole('radio', { name: 'Drafts not issued' }));
+    await user.click(await screen.findByRole('button', { name: 'Open the draft of visit ENC-00007' }));
+    expect(await screen.findByText('target /billing/invoices/inv5')).toBeInTheDocument();
+  });
+
+  it('filters by doctor', async () => {
+    const user = userEvent.setup();
+    renderVisits(books);
+    await screen.findByText('ENC-00007');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Doctor' }), 'u2');
+    await waitFor(() => expect(billingApi.visitsToInvoice).toHaveBeenLastCalledWith(expect.objectContaining({ provider_id: 'u2', skip: 0 })));
+  });
+
+  it('the front desk (no Invoices Update) can create but never waive; a doctor sees no actions', async () => {
+    renderVisits(desk);
+    expect(await screen.findByRole('button', { name: 'Create invoice for visit ENC-00007' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /as no charge/ })).toBeNull();
+  });
+
+  it('a doctor (summary) gets their own list without the doctor filter or actions', async () => {
+    renderVisits(doctor as unknown as typeof adminUser);
+    expect(await screen.findByText('ENC-00007')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Doctor' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Create invoice|as no charge/ })).toBeNull();
+  });
+
+  it('reads in Arabic', async () => {
+    await switchLanguage('ar');
+    renderVisits(books);
+    expect(await screen.findByText('ENC-00007')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'زيارات للفوترة' })).toBeInTheDocument();
+    // The list's option and the row's chip.
+    expect(screen.getAllByText('غير مفوترة').length).toBeGreaterThanOrEqual(2);
   });
 });

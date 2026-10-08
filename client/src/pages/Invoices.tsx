@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Inbox, Receipt } from 'lucide-react';
 import * as invoicesApi from '../api/invoices';
@@ -13,9 +13,10 @@ import { formatMoney } from '../utils/money';
 import { localToday } from '../utils/date';
 import PatientPicker from '../components/patients/PatientPicker';
 import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath, personName } from '../components/billing/status';
+import { VisitsToInvoicePanel } from '../components/billing/VisitsToInvoicePanel';
 import {
-  Alert, Badge, Button, Checkbox, FilterBar, FilterBarItem, Input, PageHeader, Pagination, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
-  TableHeaderCell, TableRow,
+  Alert, Badge, Button, Checkbox, FilterBar, FilterBarItem, Input, PageHeader, Pagination, SegmentedControl, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty,
+  TableHead, TableHeaderCell, TableRow,
 } from '../components/ui';
 
 const PAGE_SIZE = 20;
@@ -23,7 +24,8 @@ const STATUSES: invoicesApi.InvoiceStatus[] = ['draft', 'issued', 'partially_pai
 
 /**
  * 022 US2 (contracts/ui.md *Invoices*): the invoice list with its filters — status, dates, patient, provider, insurer and
- * overdue. A doctor's list holds the invoices of their own visits only (Invoices Read `summary`).
+ * overdue. A doctor's list holds the invoices of their own visits only (Invoices Read `summary`). MVP v1.17 §12 rule 27 (revised
+ * 2026-10-08): a second view, *Visits to invoice*, lists completed visits not invoiced, with no charge, or with a stale draft.
  */
 export default function Invoices() {
   const { t, i18n } = useTranslation();
@@ -46,6 +48,9 @@ export default function Invoices() {
   const [providers, setProviders] = useState<billingApi.PersonRef[]>([]);
   const [insurers, setInsurers] = useState<insuranceApi.InsuranceCompany[]>([]);
   const canPickPeople = can('patients', 'read');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view: 'invoices' | 'visits' = searchParams.get('view') === 'visits' ? 'visits' : 'invoices';
+  const setView = (next: 'invoices' | 'visits') => setSearchParams(next === 'visits' ? { view: 'visits' } : {}, { replace: true });
   // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the desk and accounts.
   const canFilterProvider = canFully('invoices', 'read') && !!providers.length;
 
@@ -88,17 +93,44 @@ export default function Invoices() {
   }, [status, from, to, patient, providerId, insurerId, overdue, page, t]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (view === 'invoices') void load();
+  }, [load, view]);
 
   const filter = <T,>(setter: (v: T) => void) => (v: T) => {
     setter(v);
     setPage(1);
   };
 
+  // MVP v1.17 §12 rule 27 (R11): the page's second view, *Visits to invoice* — one click from the invoice list (`?view=visits`).
+  const viewSwitch = (
+    <div className="mb-ds-4">
+      <SegmentedControl
+        name="invoices-view"
+        aria-label={t('visitsToInvoice.view')}
+        value={view}
+        onChange={(v) => v && setView(v)}
+        options={[
+          { value: 'invoices', label: t('visitsToInvoice.tab_invoices') },
+          { value: 'visits', label: t('visitsToInvoice.tab_visits') },
+        ]}
+      />
+    </div>
+  );
+
+  if (view === 'visits') {
+    return (
+      <div>
+        <PageHeader title={t('invoice.title')} icon={<Receipt />} />
+        {viewSwitch}
+        <VisitsToInvoicePanel providers={canFully('invoices', 'read') ? providers : []} />
+      </div>
+    );
+  }
+
   return (
     <div>
       <PageHeader title={t('invoice.title')} icon={<Receipt />} subtitle={t('invoice.subtitle', { count: total })} />
+      {viewSwitch}
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
 
       <FilterBar>

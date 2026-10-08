@@ -172,6 +172,37 @@ export const create = async (input: { patient_id: string; items?: ItemInput[]; n
 /** The visit's live invoice — created when it has none. Idempotent. */
 export const forEncounter = async (encounterId: string): Promise<Invoice> => (await api.post<Invoice>(`/encounters/${encounterId}/invoice`, {})).data;
 
+/**
+ * MVP v1.17 §12 rule 27 (revised 2026-10-08): why a completed visit has no invoice — `free_follow_up` and `covered_by_plan` are the
+ * system's, `waived` a person's (with a note).
+ */
+export type NoChargeReason = 'free_follow_up' | 'covered_by_plan' | 'waived';
+
+/** Rule 27: a completed visit's billing state — its live invoice, else its stored reason, else *Not invoiced*. */
+export interface VisitBillingState {
+  state: 'invoiced' | 'no_charge' | 'not_invoiced';
+  /** Set for `no_charge` only. */
+  reason: NoChargeReason | null;
+  invoice_id?: string;
+  invoice_status?: InvoiceStatus;
+  /** `covered_by_plan`: the live invoice that already bills the visit's work, when known. */
+  plan_invoice_id?: string;
+}
+
+export interface NoChargeResult {
+  id: string;
+  encounter_number: string;
+  no_charge_reason: NoChargeReason | null;
+  no_charge_note: string | null;
+  no_charge_by: string | null;
+  no_charge_at: string | null;
+  billing_state: VisitBillingState;
+}
+
+/** Invoices Update (rule 27): *Mark no charge* — a completed visit without a live invoice, waived with a note (3-500 characters). */
+export const markNoCharge = async (encounterId: string, note: string): Promise<NoChargeResult> =>
+  (await api.post<NoChargeResult>(`/encounters/${encounterId}/no-charge`, { note })).data;
+
 export const update = async (id: string, input: InvoiceHeaderInput): Promise<Invoice> => (await api.put<Invoice>(`/invoices/${id}`, input)).data;
 
 export const addItem = async (id: string, input: ItemInput): Promise<InvoiceItem> => (await api.post<InvoiceItem>(`/invoices/${id}/items`, input)).data;

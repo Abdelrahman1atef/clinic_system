@@ -7,7 +7,7 @@ import { Alert, Button, Input, Modal, SegmentedControl, Table, TableBody, TableC
 
 export interface InsurerPaymentDialogProps {
   open: boolean;
-  /** The selected company with its open invoices — all of them are listed, oldest first. */
+  /** The selected company with its open invoices — every owed one is listed, oldest first (credit rows never take an allocation). */
   receivables: insurerApi.Receivables | null;
   onClose: () => void;
   onSaved: (payment: insurerApi.InsurerPayment) => void;
@@ -42,7 +42,8 @@ export function InsurerPaymentDialog({ open, receivables, onClose, onSaved }: In
   const [saving, setSaving] = useState(false);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
 
-  const invoices = receivables?.invoices ?? [];
+  // MVP §12 rules 20, 22: a row below zero is a credit due to the insurer — an allocation must stay within a positive balance.
+  const invoices = insurerApi.owedRows(receivables?.invoices ?? []);
   const currency = receivables?.currency ?? 'SAR';
 
   useEffect(() => {
@@ -51,7 +52,7 @@ export function InsurerPaymentDialog({ open, receivables, onClose, onSaved }: In
     setMethod('bank_transfer');
     setReference('');
     setAmount(receivables.total);
-    setAllocations(distribute(receivables.total, receivables.invoices));
+    setAllocations(distribute(receivables.total, insurerApi.owedRows(receivables.invoices)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, receivables?.company.id]);
 

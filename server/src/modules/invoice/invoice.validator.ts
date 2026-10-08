@@ -10,6 +10,9 @@ export const validateInvoiceId = [uuidParam('id')];
 export const validatePatientBilling = [uuidParam('id')];
 export const validateEncounterInvoice = [uuidParam('encounterId')];
 
+/** `POST /encounters/:id/no-charge` (MVP v1.17 §12 rule 27): the waiver's note is required, 3-500 characters. */
+export const validateWaiveVisit = [uuidParam('encounterId'), reasonText('note')];
+
 export const validateListInvoices = [
   query('status').optional({ values: 'null' }).isIn(INVOICE_STATUSES as unknown as string[]).withMessage(msg('validation.invalid_value', 'status')),
   query('overdue').optional().isBoolean().withMessage(msg('validation.invalid_value', 'overdue')).toBoolean(true),

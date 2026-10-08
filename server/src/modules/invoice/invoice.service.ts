@@ -11,7 +11,9 @@ import * as treatmentPlanService from '../treatment-plan/treatment-plan.service'
 import * as repo from './invoice.repository';
 import { markOverdue } from '../billing/billing.service';
 import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invoice.calc';
-import { BILLABLE_PLAN_STATUSES, CONSULTATION_DESCRIPTION, INVOICE_PREFIX, VISIT_CANCELLED_REASON, canTransition } from './invoice.constants';
+import {
+  BILLABLE_PLAN_STATUSES, CONSULTATION_DESCRIPTION, INVOICE_PREFIX, NOTHING_TO_BILL_REASON, VISIT_CANCELLED_REASON, canTransition, type BillingState, type NoChargeReason,
+} from './invoice.constants';
 
 /**
  * 022 (MVP v1.17 §12 rules 12-24, research R4-R7): invoices. A draft is built from a completed visit (consultation fee
@@ -96,12 +98,21 @@ const headerOf = (s: Snapshot, discount: { type: 'fixed' | 'percentage' | null; 
   discount_amount: discount.amount,
 });
 
+/** What a visit's own lines come to: the lines, and how many of its completed procedures were left out as billed elsewhere. */
+interface VisitLines {
+  lines: NewLine[];
+  /** Completed procedures of the visit. */
+  completed: number;
+  /** Of those, the ones already on another live invoice (directly or through a plan invoice). */
+  billedElsewhere: number;
+}
+
 /**
  * Rule 14: the consultation line (none when the fee is 0) and the visit's completed procedures not yet on another invoice —
  * directly, or through a plan invoice of their planned item or of any item it was amended from. Runs inside the caller's
  * transaction (`tx`), after `repo.lockPatientBilling`, so what it reads as billed cannot change before the lines are written.
  */
-const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSettings, exceptInvoiceId?: string, tx?: repo.Tx): Promise<NewLine[]> => {
+const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSettings, exceptInvoiceId?: string, tx?: repo.Tx): Promise<VisitLines> => {
   const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
   const fee = consultationFee({
     provider: { new_consultation_fee: cents(enc.provider.new_consultation_fee), follow_up_fee: cents(enc.provider.follow_up_fee) },
@@ -120,16 +131,41 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
     repo.findBilledProcedureIds(enc.procedures.map((p) => p.id), exceptInvoiceId, tx),
     repo.findBilledPlannedIds([...new Set([...chains.values()].flat())], exceptInvoiceId, tx),
   ]);
+  let billedElsewhere = 0;
   for (const p of enc.procedures) {
     const chain = p.planned_procedure_id ? (chains.get(p.planned_procedure_id) ?? [p.planned_procedure_id]) : [];
-    if (billedProcedures.has(p.id) || chain.some((id) => billedPlanned.has(id))) continue;
+    if (billedProcedures.has(p.id) || chain.some((id) => billedPlanned.has(id))) {
+      billedElsewhere += 1;
+      continue;
+    }
     lines.push({
       service_id: p.service_id, procedure_id: p.id, planned_procedure_id: null, line_kind: p.service?.line_kind ?? 'procedure', description: p.name,
       quantity: p.quantity, unit_price: money(p.unit_price.toString()), discount: money(p.discount.toString()), tooth_number: p.tooth_number, vat_exempt: p.service?.vat_exempt ?? false,
     });
   }
-  return lines;
+  return { lines, completed: enc.procedures.length, billedElsewhere };
 };
+
+/**
+ * MVP v1.17 §12 rule 27 (revised 2026-10-08, R1): a visit has something to bill when a line's unit price × quantity is above 0 —
+ * the consultation fee, or a completed procedure not billed elsewhere. A priced line fully discounted still counts (the invoice
+ * records the waiver).
+ */
+const isBillable = (lines: Pick<NewLine, 'unit_price' | 'quantity'>[]) => lines.some((l) => toCents(l.unit_price) * l.quantity > 0);
+
+/**
+ * Rule 27 (R2): the system reason of a visit with nothing to bill — `covered_by_plan` when it had completed procedures and every one
+ * is already on another live invoice, `free_follow_up` for a follow-up at a fee of 0, none otherwise (the visit is *Not invoiced*).
+ */
+const systemReasonOf = (enc: repo.BillingEncounter, built: VisitLines): NoChargeReason | null => {
+  if (built.completed > 0 && built.billedElsewhere === built.completed) return 'covered_by_plan';
+  if (enc.visit_category === 'follow_up') return 'free_follow_up';
+  return null;
+};
+
+/** A line the visit itself put on its invoice — a procedure line or the system's consultation line (no service); anything else was added by hand. */
+const isVisitOwnLine = (i: { procedure_id: string | null; line_kind: string; service_id: string | null }) =>
+  i.procedure_id !== null || (i.line_kind === 'consultation' && i.service_id === null);
 
 /** `position` staggers created_at by a millisecond so lines created together keep their order (lines are listed by creation). */
 const itemData = (invoice_id: string, line: NewLine, header: PricingHeader, position = 0) => ({
@@ -226,25 +262,29 @@ interface Base {
 const persistDraft = (base: Base, snapshot: Snapshot, build: (tx: repo.Tx) => Promise<NewLine[]>) =>
   repo.transaction(async (tx) => {
     await repo.lockPatientBilling(tx, base.patient_id);
-    const lines = await build(tx);
-    const header = headerOf(snapshot);
-    const totals = totalColumns(lines.map((l) => priceLine(l, header)), header, ZERO);
-    const invoice = await repo.createInvoice(tx, {
-      ...base,
-      invoice_date: parseDate(base.invoice_date),
-      file_type: snapshot.file_type,
-      insurance_company_id: snapshot.insurance_company_id,
-      discount_pct: snapshot.discount_pct,
-      copay_pct: snapshot.copay_pct,
-      medication_copay_pct: snapshot.medication_copay_pct,
-      coverage_expired: snapshot.coverage_expired,
-      vat_rate: snapshot.vat_rate.toString(),
-      vat_exempt_reason: snapshot.vat_exempt_reason,
-      ...totals,
-    });
-    if (lines.length > 0) await repo.createItems(tx, lines.map((l, i) => itemData(invoice.id, l, header, i)));
-    return invoice;
+    return writeDraft(tx, base, snapshot, await build(tx));
   });
+
+/** The draft row and its lines, priced on the snapshot — inside the caller's transaction, after the patient's billing lock. */
+const writeDraft = async (tx: repo.Tx, base: Base, snapshot: Snapshot, lines: NewLine[]) => {
+  const header = headerOf(snapshot);
+  const totals = totalColumns(lines.map((l) => priceLine(l, header)), header, ZERO);
+  const invoice = await repo.createInvoice(tx, {
+    ...base,
+    invoice_date: parseDate(base.invoice_date),
+    file_type: snapshot.file_type,
+    insurance_company_id: snapshot.insurance_company_id,
+    discount_pct: snapshot.discount_pct,
+    copay_pct: snapshot.copay_pct,
+    medication_copay_pct: snapshot.medication_copay_pct,
+    coverage_expired: snapshot.coverage_expired,
+    vat_rate: snapshot.vat_rate.toString(),
+    vat_exempt_reason: snapshot.vat_exempt_reason,
+    ...totals,
+  });
+  if (lines.length > 0) await repo.createItems(tx, lines.map((l, i) => itemData(invoice.id, l, header, i)));
+  return invoice;
+};
 
 const requireActivePatient = async (patient_id: string, organization_id: string) => {
   const patient = await repo.findPatient(patient_id, organization_id);
@@ -261,7 +301,7 @@ const createForEncounter = async (enc: repo.BillingEncounter, actor: Actor, meta
     const invoice = await persistDraft(
       { organization_id: actor.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, encounter_id: enc.id, treatment_plan_id: null, invoice_date: day, created_by: actor.id },
       snapshot,
-      (tx) => encounterLines(enc, settings, undefined, tx)
+      async (tx) => (await encounterLines(enc, settings, undefined, tx)).lines
     );
     await recordCreate(invoice, actor, meta);
     return { id: invoice.id, created: true };
@@ -289,24 +329,195 @@ export const invoiceForEncounter = async (encounterId: string, actor: Actor, met
   return { invoice, created };
 };
 
+// ---- no-charge visits (MVP v1.17 §12 rule 27, revised 2026-10-08) ---------------------------------------------------
+
+/** The no-charge columns of a visit, as the completion response and the waiver answer them. */
+export type NoChargeFields = {
+  no_charge_reason: NoChargeReason | null;
+  no_charge_note: string | null;
+  no_charge_by: string | null;
+  no_charge_at: Date | null;
+};
+
+/** Rule 27 (R3): a completed visit's billing state — its live invoice, else its stored reason, else *Not invoiced*. */
+export type VisitBillingState = {
+  state: BillingState;
+  /** Set for `no_charge` only (a reason kept under a live invoice does not show). */
+  reason: NoChargeReason | null;
+  invoice_id?: string;
+  invoice_status?: string;
+  /** `covered_by_plan`: the live invoice that already bills the visit's work, when it is known. */
+  plan_invoice_id?: string;
+};
+
+export const billingStateOf = (invoice: { id: string; status: string } | null, reason: NoChargeReason | null): VisitBillingState => {
+  if (invoice) return { state: 'invoiced', reason: null, invoice_id: invoice.id, invoice_status: invoice.status };
+  return reason ? { state: 'no_charge', reason } : { state: 'not_invoiced', reason: null };
+};
+
+const fieldsOf = (r: NoChargeFields): NoChargeFields => ({ no_charge_reason: r.no_charge_reason, no_charge_note: r.no_charge_note, no_charge_by: r.no_charge_by, no_charge_at: r.no_charge_at });
+
 /**
- * The `onEncounterCompleted` handler (R4): the visit's draft — created, or refreshed while it is still a draft. A
- * visit of an inactive or deceased patient is skipped. Returns the invoice id for the completion response.
+ * Rule 27 (R2, R5): the reason a completion leaves on the visit — none while it has something to bill; otherwise a person's waiver
+ * stays, else the system reason (`free_follow_up`, `covered_by_plan`, or none).
  */
-export const draftOnCompletion = async (encounterId: string, actor: Actor): Promise<string | null> => {
+const targetReason = (enc: repo.BillingEncounter, built: VisitLines): NoChargeReason | null => {
+  if (isBillable(built.lines)) return null;
+  return enc.no_charge_reason === 'waived' ? 'waived' : systemReasonOf(enc, built);
+};
+
+/**
+ * Writes the reason only when it changes (a kept reason keeps its original who and when). A system reason records who completed the
+ * visit and when; clearing removes all four columns. Inside the caller's transaction.
+ */
+const applyReason = async (tx: repo.Tx, enc: repo.BillingEncounter, target: NoChargeReason | null, actor: Actor): Promise<NoChargeFields> => {
+  if (target === enc.no_charge_reason) return fieldsOf(enc);
+  const data = target
+    ? { no_charge_reason: target, no_charge_note: null, no_charge_by: actor.id, no_charge_at: new Date() }
+    : { no_charge_reason: null, no_charge_note: null, no_charge_by: null, no_charge_at: null };
+  return fieldsOf(await repo.setNoCharge(tx, enc.id, data));
+};
+
+/**
+ * What the completion response gains from billing: the live invoice's id (only when there is one — never a dead *Open invoice*), the
+ * visit's no-charge columns as they now stand and its billing state. The columns sit at the top level on purpose: the audit
+ * middleware's entry for `POST /encounters/:id/complete` diffs the response against the visit as it was, so a reason set or cleared
+ * by this completion is recorded in that one entry, with the reason (§17, one entry per event).
+ */
+export type CompletionBilling = NoChargeFields & {
+  invoice_id?: string;
+  billing_state: VisitBillingState;
+};
+
+const completionOf = (fields: NoChargeFields, invoice: { id: string; status: string } | null): CompletionBilling => ({
+  ...(invoice ? { invoice_id: invoice.id } : {}),
+  ...fields,
+  billing_state: billingStateOf(invoice, fields.no_charge_reason),
+});
+
+/** First completion (or a re-completion without a live invoice): a draft when there is something to bill, otherwise the reason. */
+const draftOrReason = async (enc: repo.BillingEncounter, actor: Actor): Promise<CompletionBilling> => {
+  const patient = await repo.findPatient(enc.patient_id, actor.organization_id);
+  if (!patient || patient.status !== 'active') {
+    // R2: an inactive or deceased patient's visit gets no draft and no reason — it is listed as *Not invoiced*.
+    logger.info('billing: automatic draft skipped, patient is not active', { encounter_id: enc.id });
+    return completionOf(fieldsOf(enc), null);
+  }
+  const settings = await settingsOrThrow(actor.organization_id);
+  const day = isoDate(enc.encounter_date);
+  const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
+  const base: Base = { organization_id: actor.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, encounter_id: enc.id, treatment_plan_id: null, invoice_date: day, created_by: actor.id };
+  try {
+    const outcome = await repo.transaction(async (tx) => {
+      // What counts as billed is read under the patient's billing lock, as for every draft (review fix 9).
+      await repo.lockPatientBilling(tx, enc.patient_id);
+      const built = await encounterLines(enc, settings, undefined, tx);
+      const fields = await applyReason(tx, enc, targetReason(enc, built), actor);
+      // R1-R2 (owner decision 2026-10-08): nothing to bill → no draft (no empty invoice waits to be issued or cancelled).
+      const invoice = isBillable(built.lines) ? await writeDraft(tx, base, snapshot, built.lines) : null;
+      return { invoice, fields };
+    });
+    if (outcome.invoice) await recordCreate(outcome.invoice, actor, NO_META);
+    return completionOf(outcome.fields, outcome.invoice);
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    // A *Create invoice* raced the completion: the partial unique index let one through; the completion answers with it.
+    const live = await repo.findLiveByEncounter(enc.id);
+    if (!live) throw error;
+    return completionOf(fieldsOf(enc), live);
+  }
+};
+
+/**
+ * Re-completion with a live draft (R5): a draft holding only the visit's own lines that would now have nothing to bill is cancelled
+ * with `invoice.nothing_to_bill` (it never had a number) and the visit takes its reason; any other draft is refreshed and kept.
+ */
+const redoDraft = async (enc: repo.BillingEncounter, draft: { id: string; branch_id: string; status: string }, actor: Actor): Promise<CompletionBilling> => {
+  const settings = await settingsOrThrow(actor.organization_id);
+  const outcome = await repo.transaction(async (tx) => {
+    const locked = await repo.lock(tx, draft.id, actor.organization_id);
+    if (!locked || locked.status !== 'draft') return { cancelled: false, live: false, fields: fieldsOf(enc) };
+    await repo.lockPatientBilling(tx, enc.patient_id);
+    const items = await repo.findItems(tx, draft.id);
+    const built = await encounterLines(enc, settings, draft.id, tx);
+    const fields = await applyReason(tx, enc, targetReason(enc, built), actor);
+    if (!isBillable(built.lines) && items.every(isVisitOwnLine)) {
+      await repo.updateInvoice(tx, draft.id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: NOTHING_TO_BILL_REASON });
+      return { cancelled: true, live: false, fields };
+    }
+    return { cancelled: false, live: true, fields };
+  });
+  if (outcome.cancelled) {
+    void recordInvoice(
+      'update',
+      draft,
+      { status: { before: 'draft', after: 'cancelled' }, cancellation_reason: { before: null, after: NOTHING_TO_BILL_REASON } },
+      actor,
+      NO_META
+    );
+    return completionOf(outcome.fields, null);
+  }
+  if (!outcome.live) {
+    // Issued (or cancelled) by someone else in the meantime: answer with whatever stands for the visit now.
+    const live = await repo.findLiveByEncounter(enc.id);
+    return completionOf(outcome.fields, live);
+  }
+  await refreshInvoice(draft.id, actor, NO_META);
+  return completionOf(outcome.fields, draft);
+};
+
+/**
+ * The `onEncounterCompleted` handler (R4; MVP v1.17 §12 rules 13 and 27): the visit's draft when it has something to bill —
+ * created, refreshed or, when a re-completion left it with nothing to bill, cancelled — otherwise its no-charge reason. An issued
+ * invoice is left alone (a credit note corrects it). A visit of an inactive or deceased patient gets no draft.
+ */
+export const draftOnCompletion = async (encounterId: string, actor: Actor): Promise<CompletionBilling | null> => {
   const enc = await repo.findEncounter(encounterId, actor.organization_id);
   if (!enc) return null;
   const existing = await repo.findLiveByEncounter(enc.id);
-  if (existing) {
-    if (existing.status === 'draft') await refreshInvoice(existing.id, actor, NO_META);
-    return existing.id;
+  if (!existing) return draftOrReason(enc, actor);
+  if (existing.status === 'draft') return redoDraft(enc, existing, actor);
+  const settings = await settingsOrThrow(actor.organization_id);
+  const fields = await repo.transaction(async (tx) => applyReason(tx, enc, targetReason(enc, await encounterLines(enc, settings, existing.id, tx)), actor));
+  return completionOf(fields, existing);
+};
+
+/**
+ * `POST /encounters/:id/no-charge` (rule 27, R7): a person waives a completed visit that has no live invoice, with a note. Recorded
+ * by the audit middleware as one update of the encounter — the no-charge columns before and after.
+ */
+export const waiveVisit = async (encounterId: string, note: string, actor: Actor) => {
+  const enc = await repo.findEncounter(encounterId, actor.organization_id);
+  if (!enc) throw notFound('errors.encounter_not_found');
+  if (enc.status !== 'completed') throw conflict('invoice.encounter_not_completed');
+  const row = await repo.transaction(async (tx) => {
+    // Under the patient's billing lock, as drafts are made: no draft can appear between the check and the waiver.
+    await repo.lockPatientBilling(tx, enc.patient_id);
+    if (await repo.findLiveByEncounter(enc.id, tx)) throw conflict('invoice.visit_has_invoice');
+    return repo.setNoCharge(tx, enc.id, { no_charge_reason: 'waived', no_charge_note: note, no_charge_by: actor.id, no_charge_at: new Date() });
+  });
+  return { ...row, billing_state: billingStateOf(null, row.no_charge_reason) };
+};
+
+/**
+ * The Today board's `billing_state` of completed visits (R9), with the covering invoice of a *Covered by plan* visit — the first
+ * live invoice that bills any of its procedures, directly or through a plan invoice of their planned chain.
+ */
+export const todayBillingStates = async (encounterIds: string[]) => {
+  const [rows, live] = await Promise.all([repo.findBillingStates(encounterIds), repo.findLiveByEncounters(encounterIds)]);
+  const liveBy = new Map(live.map((r) => [r.encounter_id as string, r]));
+  const out = new Map<string, VisitBillingState>();
+  for (const r of rows) {
+    if (r.status !== 'completed') continue;
+    const state = billingStateOf(liveBy.get(r.id) ?? null, r.no_charge_reason);
+    if (state.reason === 'covered_by_plan') {
+      const chains = await repo.findPlannedChains(r.procedures.map((p) => p.planned_procedure_id).filter((id): id is string => !!id));
+      const covering = await repo.findCoveringInvoiceId(r.procedures.map((p) => p.id), [...new Set([...chains.values()].flat())]);
+      if (covering) state.plan_invoice_id = covering;
+    }
+    out.set(r.id, state);
   }
-  const patient = await repo.findPatient(enc.patient_id, actor.organization_id);
-  if (!patient || patient.status !== 'active') {
-    logger.info('billing: automatic draft skipped, patient is not active', { encounter_id: enc.id });
-    return null;
-  }
-  return (await createForEncounter(enc, actor, NO_META)).id;
+  return out;
 };
 
 export interface ItemInput {
@@ -632,7 +843,7 @@ export const refreshInvoice = async (id: string, actor: Actor, meta: RequestMeta
     if (enc) {
       // Under the patient's billing lock, as a new draft is: what counts as billed cannot change before the lines are written.
       await repo.lockPatientBilling(tx, current.patient_id);
-      const lines = await encounterLines(enc, settings, id, tx);
+      const { lines } = await encounterLines(enc, settings, id, tx);
       const header = headerOf(snapshot);
       // The visit's own lines are rebuilt; lines added by hand (no procedure, not the visit's consultation) are kept.
       const rebuilt = items.filter((i) => i.procedure_id !== null || (i.line_kind === 'consultation' && i.service_id === null));
@@ -780,7 +991,10 @@ export const organizationToday = async (organization_id: string) => nowInZone((a
 
 // ---- what a patient owes (US5) --------------------------------------------------------------------------------------
 
-/** `GET /patients/:id/balance` (rule 24): billed, paid, credits, outstanding and the insurers' pending share. */
+/**
+ * `GET /patients/:id/balance` (rule 24): billed, paid, credits, outstanding (the positive patient balances), `credit_due` (what the
+ * clinic owes the patient back — the negative balances, rule 20, as a positive amount) and the insurers' pending share.
+ */
 export const patientBalance = async (patient_id: string, organization_id: string) => {
   const patient = await repo.findPatient(patient_id, organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
@@ -790,6 +1004,7 @@ export const patientBalance = async (patient_id: string, organization_id: string
     paid: money(sums.paid),
     credits: money(sums.credits),
     outstanding: money(sums.outstanding),
+    credit_due: fromCents(-toCents(sums.credit_balance)),
     insurer_pending: money(sums.insurer_pending),
     currency,
   };

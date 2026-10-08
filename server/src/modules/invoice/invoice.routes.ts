@@ -2,9 +2,11 @@ import { Router } from 'express';
 import './invoice.hooks';
 import {
   addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem,
+  waiveVisit,
 } from './invoice.controller';
 import {
   validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
+  validateWaiveVisit,
 } from './invoice.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
@@ -41,6 +43,14 @@ invoiceItemRoutes.delete('/:id', requirePermission('invoices', 'create'), valida
 export const encounterInvoiceRoutes = Router({ mergeParams: true });
 encounterInvoiceRoutes.use(authenticate);
 encounterInvoiceRoutes.post('/', requirePermission('invoices', 'create'), validateEncounterInvoice, validate422, invoiceForEncounter);
+
+/**
+ * Mounted at /api/v1/encounters/:encounterId/no-charge, before the encounter router (MVP v1.17 §12 rule 27, revised 2026-10-08):
+ * *Mark no charge* — a waiver with a note, Invoices Update (the accounts desk and the managers; never the front desk or a doctor).
+ */
+export const encounterNoChargeRoutes = Router({ mergeParams: true });
+encounterNoChargeRoutes.use(authenticate);
+encounterNoChargeRoutes.post('/', requirePermission('invoices', 'update'), validateWaiveVisit, validate422, waiveVisit);
 
 /**
  * Mounted at /api/v1/patients/:id, before the patient router (as the intake routes are): what the patient owes. Invoices Read

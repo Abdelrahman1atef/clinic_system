@@ -165,6 +165,9 @@ const CONTRACT: Route[] = [
   // 022 US2/US4 (MVP v1.17 §12): invoices — the visit's draft, manual drafts, line edits, issue and cancel. Draft edits, refresh
   // and issue sit behind Invoices Create, cancel behind Invoices Update (owner decision 2026-10-07; grants replayed in rbac/matrix).
   { method: 'post', path: '/api/v1/encounters/:encounterId/invoice' },
+  // MVP v1.17 §12 rule 27 (revised 2026-10-08): *Mark no charge* (Invoices Update) and the visits-to-invoice list (Invoices Read)
+  { method: 'post', path: '/api/v1/encounters/:encounterId/no-charge' },
+  { method: 'get', path: '/api/v1/billing/visits-to-invoice' },
   { method: 'get', path: '/api/v1/invoices' },
   { method: 'post', path: '/api/v1/invoices' },
   { method: 'get', path: '/api/v1/invoices/:id' },

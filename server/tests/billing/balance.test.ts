@@ -4,7 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
-interface Balance { billed: string; paid: string; credits: string; outstanding: string; insurer_pending: string; currency: string }
+interface Balance { billed: string; paid: string; credits: string; outstanding: string; credit_due: string; insurer_pending: string; currency: string }
 
 /**
  * 022 US5 (MVP v1.17 §12 rule 24, research R11): what a patient owes — `GET /patients/:id/balance` and `/outstanding` behind
@@ -39,7 +39,7 @@ describe('billing: patient balance', () => {
     const p = await newPatient();
     const res = await get(ctx.accountant.token, `patients/${p.id}/balance`);
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ billed: '0.00', paid: '0.00', credits: '0.00', outstanding: '0.00', insurer_pending: '0.00', currency: 'SAR' });
+    expect(res.body.data).toEqual({ billed: '0.00', paid: '0.00', credits: '0.00', outstanding: '0.00', credit_due: '0.00', insurer_pending: '0.00', currency: 'SAR' });
     expect((await get(ctx.accountant.token, `patients/${p.id}/outstanding`)).body.data).toEqual({ items: [], total: 0 });
   });
 
@@ -74,6 +74,34 @@ describe('billing: patient balance', () => {
     const id = await issue(p.id, 100);
     await prisma.invoice.update({ where: { id }, data: { insurer_balance: 40, insurer_total: 40 } });
     expect((await get(ctx.accountant.token, `patients/${p.id}/balance`)).body.data).toMatchObject({ outstanding: '115.00', insurer_pending: '40.00' });
+  });
+
+  // MVP v1.17 §12 rule 20: a credit note on a share already paid leaves a negative balance — a credit due back to the payer.
+  it('a negative patient balance is a credit due, apart from the outstanding sum of what is still owed', async () => {
+    const p = await newPatient();
+    const paid = await issue(p.id, 100); // 115.00, paid then credited in full: patient balance -115.00, still `paid`
+    await post(ctx.accountant.token, `invoices/${paid}/payments`, { amount: '115.00', payment_method: 'cash' });
+    const credited = await post(ctx.accountant.token, `invoices/${paid}/credit-notes`, { reason: 'Procedure not done', patient_amount: '115.00' });
+    expect(credited.status).toBe(201);
+    expect(credited.body.data.invoice).toMatchObject({ status: 'paid', patient_balance: '-115.00' });
+    await issue(p.id, 200); // 230.00 still owed
+
+    const balance = (await get(ctx.accountant.token, `patients/${p.id}/balance`)).body.data as Balance;
+    expect(balance).toMatchObject({ billed: '345.00', paid: '115.00', credits: '115.00', outstanding: '230.00', credit_due: '115.00', insurer_pending: '0.00' });
+    // The outstanding list is what is owed only; the hub summary carries the same figures.
+    expect((await get(ctx.accountant.token, `patients/${p.id}/outstanding`)).body.data.items.map((i: { patient_balance: string }) => i.patient_balance)).toEqual(['230.00']);
+    expect((await get(ctx.ownerToken, `patients/${p.id}/summary`)).body.data.balance).toMatchObject({ outstanding: '230.00', credit_due: '115.00' });
+    // A doctor's summary scope sees the same totals (rule 24).
+    expect((await get(ctx.doctor.token, `patients/${p.id}/balance`)).body.data).toMatchObject({ outstanding: '230.00', credit_due: '115.00' });
+  });
+
+  it('what the insurers still owe is the sum of positive insurer balances (a credit due to an insurer does not lower it)', async () => {
+    const p = await newPatient();
+    const owed = await issue(p.id, 100);
+    await prisma.invoice.update({ where: { id: owed }, data: { insurer_balance: 40, insurer_total: 40 } });
+    const credit = await issue(p.id, 100);
+    await prisma.invoice.update({ where: { id: credit }, data: { insurer_balance: -25, insurer_total: 40, credit_insurer: 40, insurer_paid: 25 } });
+    expect((await get(ctx.accountant.token, `patients/${p.id}/balance`)).body.data).toMatchObject({ outstanding: '230.00', credit_due: '0.00', insurer_pending: '40.00' });
   });
 
   it('needs Invoices Read: the assistant is refused (it was Patients Read); receptionist and accountant read', async () => {

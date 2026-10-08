@@ -528,6 +528,7 @@ model User {
   intakes_recorded            VisitIntake[]                @relation("VisitIntakeRecordedBy")
   intakes_updated             VisitIntake[]                @relation("VisitIntakeUpdatedBy")
   encounters_case_closed      Encounter[]                  @relation("EncounterCaseClosedBy")
+  encounters_no_charge        Encounter[]                  @relation("EncounterNoChargeBy")
   suggestions_dismissed       FindingSuggestionDismissal[] @relation("FindingSuggestionDismissedBy")
   coverages_recorded          PatientCoverage[]            @relation("PatientCoverageRecordedBy")
   mobility_recorded           ToothRecord[]                @relation("ToothMobilityRecordedBy")
@@ -902,6 +903,12 @@ model Encounter {
   case_closed_by    String?         @db.Uuid
   status            EncounterStatus @default(in_progress)
   cancel_reason     String?         @db.VarChar(500)
+  /// Spec §12 rule 27 (v1.17, revised 2026-10-08): a completed visit with no invoice and a reason is *No charge*; written by
+  /// billing (the encounter module never writes these). A later fee change never alters a stored reason.
+  no_charge_reason  NoChargeReason?
+  no_charge_note    String?         @db.VarChar(500)
+  no_charge_by      String?         @db.Uuid
+  no_charge_at      DateTime?
   created_by        String          @db.Uuid
   created_at        DateTime        @default(now())
   updated_at        DateTime        @updatedAt
@@ -912,6 +919,7 @@ model Encounter {
   provider              User                         @relation("EncounterProvider", fields: [provider_id], references: [id])
   creator               User                         @relation("EncounterCreatedBy", fields: [created_by], references: [id])
   case_closer           User?                        @relation("EncounterCaseClosedBy", fields: [case_closed_by], references: [id])
+  no_charge_setter      User?                        @relation("EncounterNoChargeBy", fields: [no_charge_by], references: [id])
   suggestion_dismissals FindingSuggestionDismissal[]
   diagnoses             Diagnosis[]
   procedures            Procedure[]
@@ -931,6 +939,8 @@ model Encounter {
   @@index([branch_id, follow_up_needed, follow_up_date])
   /// Spec §19 (v1.16): the visit category rule (§9 rule 23) — `started_at` in the spec is this model's `start_time`.
   @@index([patient_id, provider_id, visit_category, start_time])
+  /// Spec §19 (v1.17, revised 2026-10-08): the *Visits to invoice* list (completed visits by completion time).
+  @@index([status, end_time])
   @@map("encounters")
 }
 
@@ -1801,6 +1811,14 @@ enum InsurerPaymentMethod {
   bank_transfer
   cheque
   other
+}
+
+/// Spec §12 rule 27 (v1.17, revised 2026-10-08): why a completed visit has no invoice. `free_follow_up` and
+/// `covered_by_plan` are set by billing when the visit is completed with nothing billable; `waived` by a person, with a note.
+enum NoChargeReason {
+  free_follow_up
+  covered_by_plan
+  waived
 }
 
 model ServiceCategory {

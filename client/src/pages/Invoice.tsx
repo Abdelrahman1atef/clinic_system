@@ -15,7 +15,7 @@ import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import * as paymentsApi from '../api/payments';
 import { loadOrganizationHeader, patientHeaderOf, printPdf } from '../components/billing/reportHeaders';
 import { ReportMenu } from '../components/reports/ReportMenu';
-import { INVOICE_STATUS_VARIANT, invoiceLabel, lineDescription, personName, warningKey } from '../components/billing/status';
+import { INVOICE_STATUS_VARIANT, cancellationReasonText, invoiceLabel, lineDescription, personName, warningKey } from '../components/billing/status';
 import {
   Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, PageHeader, SegmentedControl, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, Textarea, useToast,
@@ -281,7 +281,7 @@ export default function Invoice() {
         <Alert key={w} variant="warning" className="mb-ds-4">{t(warningKey(w))}</Alert>
       ))}
       {invoice.status === 'cancelled' && (
-        <Alert variant="info" className="mb-ds-4">{t('invoice.cancelled_note', { reason: invoice.cancellation_reason ?? '' })}</Alert>
+        <Alert variant="info" className="mb-ds-4">{t('invoice.cancelled_note', { reason: cancellationReasonText(invoice.cancellation_reason, t) })}</Alert>
       )}
       <div data-testid="coverage-banner" className="mb-ds-4">
         <Alert variant="info">

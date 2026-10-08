@@ -22,7 +22,11 @@ const moneyOf = (d: { toString(): string }) => money(d.toString());
 const fieldError = (field: string, key: string) => new AppError(422, key, [{ field, key }]);
 const DAY_MS = 86_400_000;
 
-/** `GET /insurance-companies/:id/receivables`: the issued invoices with an insurer balance, oldest first, in ageing buckets. */
+/**
+ * `GET /insurance-companies/:id/receivables`: the issued invoices with an insurer balance other than zero, oldest first. What is owed
+ * (above zero) fills the ageing buckets and `total`; a balance below zero is a credit due to the insurer (rule 20: a credit note on a
+ * share it had already paid) — summed in `credit_due` as a positive amount, kept out of the ageing; `net` = `total` − `credit_due`.
+ */
 export const receivables = async (companyId: string, actor: Actor, scope: Scope) => {
   const company = await repo.findCompany(companyId, actor.organization_id);
   if (!company) throw notFound('errors.not_found');
@@ -33,11 +37,16 @@ export const receivables = async (companyId: string, actor: Actor, scope: Scope)
   ]);
   const ageing = { d0_30: 0, d31_60: 0, d61_90: 0, d90_plus: 0 };
   let total = 0;
+  let creditDue = 0;
   const invoices = rows.map((r) => {
     const age_days = Math.max(0, Math.round((Date.parse(today) - Date.parse(isoDate(r.invoice_date))) / DAY_MS));
     const balance = toCents(r.insurer_balance.toString());
-    ageing[ageingBucket(age_days)] += balance;
-    total += balance;
+    if (balance > 0) {
+      ageing[ageingBucket(age_days)] += balance;
+      total += balance;
+    } else {
+      creditDue -= balance;
+    }
     return {
       id: r.id,
       invoice_number: r.invoice_number,
@@ -57,6 +66,8 @@ export const receivables = async (companyId: string, actor: Actor, scope: Scope)
     invoices,
     ageing: { d0_30: fromCents(ageing.d0_30), d31_60: fromCents(ageing.d31_60), d61_90: fromCents(ageing.d61_90), d90_plus: fromCents(ageing.d90_plus) },
     total: fromCents(total),
+    credit_due: fromCents(creditDue),
+    net: fromCents(total - creditDue),
     currency,
   };
 };

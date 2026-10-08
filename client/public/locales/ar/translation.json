@@ -2599,7 +2599,8 @@
       "back_to_today": "العودة إلى اليوم",
       "print": "طباعة ملخص الزيارة",
       "dismiss": "إخفاء الخطوات التالية",
-      "open_invoice": "فتح الفاتورة"
+      "open_invoice": "فتح الفاتورة",
+      "create_invoice": "إنشاء فاتورة"
     },
     "back": {
       "patient": "العودة إلى المريض",
@@ -3032,7 +3033,35 @@
     "statement": "كشف الحساب",
     "credits_hint": "إشعارات دائنة {{amount}}",
     "no_invoices": "لا توجد فواتير بعد",
-    "open_invoices": "الفواتير المفتوحة"
+    "open_invoices": "الفواتير المفتوحة",
+    "credit_due": "رصيد دائن",
+    "credit_due_patient": "رصيد دائن للمريض",
+    "credit_due_chip": "له رصيد دائن {{amount}}",
+    "credit_due_hint": "مستحق للمريض بعد إشعار دائن على حصة مدفوعة",
+    "no_charge": {
+      "chip": "بدون رسوم",
+      "covered_chip": "مشمولة بالخطة",
+      "not_invoiced": "غير مفوترة",
+      "visit_chip": "بدون رسوم — {{reason}}",
+      "reasons": {
+        "free_follow_up": "متابعة مجانية",
+        "covered_by_plan": "مشمولة بخطة العلاج",
+        "waived": "إعفاء"
+      },
+      "reason_names": {
+        "free_follow_up": "متابعة مجانية",
+        "covered_by_plan": "مشمولة بخطة العلاج",
+        "waived": "إعفاء"
+      },
+      "hint": "هل أجريت إجراءً؟ أضفه قبل المغادرة.",
+      "mark": "تسجيل بدون رسوم",
+      "dialog_title": "تسجيل هذه الزيارة بدون رسوم",
+      "dialog_intro": "ستظهر الزيارة {{visit}} للمريض {{patient}} بدون رسوم، مع السبب الذي تكتبه.",
+      "note": "السبب",
+      "note_hint": "يُحفظ مع الزيارة لقسم الحسابات (من 3 إلى 500 حرف).",
+      "saved": "سُجّلت الزيارة بدون رسوم",
+      "open_plan_invoice": "فتح الفاتورة التي تشمل هذه الزيارة"
+    }
   },
   "invoice": {
     "title": "الفواتير",
@@ -3141,7 +3170,13 @@
     "cancel_title": "إلغاء الفاتورة",
     "cancel_reason": "سبب الإلغاء",
     "cancel_confirm": "إلغاء الفاتورة",
-    "subtitle": "{{count}} فاتورة مطابقة"
+    "nothing_to_bill": "لا يوجد ما يُفوتر: أُكملت الزيارة مجددًا دون أي رسوم",
+    "subtitle_zero": "لا توجد فواتير مطابقة",
+    "subtitle_one": "فاتورة واحدة مطابقة",
+    "subtitle_two": "فاتورتان مطابقتان",
+    "subtitle_few": "{{count}} فواتير مطابقة",
+    "subtitle_many": "{{count}} فاتورة مطابقة",
+    "subtitle_other": "{{count}} فاتورة مطابقة"
   },
   "payment": {
     "title": "المدفوعات",
@@ -3163,13 +3198,18 @@
     "balance_now": "المتبقي على الفاتورة: {{balance}}",
     "print_receipt": "الإيصال",
     "receipt": "الإيصال",
-    "subtitle": "{{count}} دفعة مطابقة",
     "all_methods": "كل الطرق",
     "invoice": "الفاتورة",
     "received_by": "استلمها",
     "empty": "لا توجد دفعات",
     "open_invoice": "فتح الفاتورة",
-    "open_invoice_named": "فتح الفاتورة {{number}}"
+    "open_invoice_named": "فتح الفاتورة {{number}}",
+    "subtitle_zero": "لا توجد دفعات مطابقة",
+    "subtitle_one": "دفعة واحدة مطابقة",
+    "subtitle_two": "دفعتان مطابقتان",
+    "subtitle_few": "{{count}} دفعات مطابقة",
+    "subtitle_many": "{{count}} دفعة مطابقة",
+    "subtitle_other": "{{count}} دفعة مطابقة"
   },
   "creditNote": {
     "title": "الإشعارات الدائنة",
@@ -3210,15 +3250,24 @@
       "d90_plus": "أكثر من ٩٠ يوماً"
     },
     "total": "إجمالي المستحق: {{amount}}",
+    "credit_due": "رصيد دائن لشركة التأمين: {{amount}}",
+    "net": "صافي المستحق: {{amount}}",
+    "net_credit": "صافي الرصيد الدائن لشركة التأمين: {{amount}}",
+    "credit_note": "صف الرصيد الدائن إشعار دائن على حصة سبق أن دفعتها شركة التأمين، فالمبلغ مستحق لها. لا تُخصَّص له دفعات ولا يدخل في أعمار المستحقات.",
     "age": "العمر",
-    "days": "{{count}} يوم",
     "empty": "لا توجد مستحقات على هذه الشركة",
     "recorded": "تم تسجيل دفعة شركة التأمين {{number}}",
     "method": {
       "bank_transfer": "تحويل بنكي",
       "cheque": "شيك",
       "other": "أخرى"
-    }
+    },
+    "days_zero": "{{count}} يوم",
+    "days_one": "يوم واحد",
+    "days_two": "يومان",
+    "days_few": "{{count}} أيام",
+    "days_many": "{{count}} يومًا",
+    "days_other": "{{count}} يوم"
   },
   "cashSummary": {
     "title": "ملخص الصندوق",
@@ -3259,7 +3308,6 @@
   },
   "services": {
     "title": "الخدمات",
-    "subtitle": "{{count}} خدمة في قائمة الأسعار",
     "add": "إضافة خدمة",
     "edit": "تعديل الخدمة",
     "tab_services": "الخدمات",
@@ -3292,7 +3340,13 @@
     "status": {
       "active": "مفعّلة",
       "inactive": "موقوفة"
-    }
+    },
+    "subtitle_zero": "لا توجد خدمات في قائمة الأسعار",
+    "subtitle_one": "خدمة واحدة في قائمة الأسعار",
+    "subtitle_two": "خدمتان في قائمة الأسعار",
+    "subtitle_few": "{{count}} خدمات في قائمة الأسعار",
+    "subtitle_many": "{{count}} خدمة في قائمة الأسعار",
+    "subtitle_other": "{{count}} خدمة في قائمة الأسعار"
   },
   "billingSettings": {
     "title": "إعدادات الفوترة",
@@ -3347,5 +3401,40 @@
       "already_invoiced": "لم تُدرج لأنها مفوترة مسبقًا: {{names}}",
       "cancelled": "لم تُدرج لأنها ملغاة: {{names}}"
     }
+  },
+  "visitsToInvoice": {
+    "view": "العرض",
+    "tab_invoices": "الفواتير",
+    "tab_visits": "زيارات للفوترة",
+    "list": "القائمة",
+    "states": {
+      "not_invoiced": "غير مفوترة",
+      "no_charge": "بدون رسوم",
+      "stale_draft": "مسودات لم تصدر"
+    },
+    "reason": "السبب",
+    "all_reasons": "كل الأسباب",
+    "visit": "الزيارة",
+    "date": "التاريخ",
+    "patient": "المريض",
+    "provider": "الطبيب",
+    "billing": "الفوترة",
+    "note": "الملاحظة",
+    "draft_since": "مسودة منذ {{date}}",
+    "waived_by": "بواسطة {{name}}",
+    "empty": {
+      "not_invoiced": "كل الزيارات المكتملة مفوترة أو مسجلة بدون رسوم.",
+      "no_charge": "لا توجد زيارة مسجلة بدون رسوم.",
+      "stale_draft": "لا توجد مسودة انتظرت أكثر من يومين."
+    },
+    "create_named": "إنشاء فاتورة للزيارة {{visit}}",
+    "mark_named": "تسجيل الزيارة {{visit}} بدون رسوم",
+    "open_named": "فتح مسودة الزيارة {{visit}}",
+    "subtitle_zero": "لا توجد زيارات",
+    "subtitle_one": "زيارة واحدة",
+    "subtitle_two": "زيارتان",
+    "subtitle_few": "{{count}} زيارات",
+    "subtitle_many": "{{count}} زيارة",
+    "subtitle_other": "{{count}} زيارة"
   }
 }

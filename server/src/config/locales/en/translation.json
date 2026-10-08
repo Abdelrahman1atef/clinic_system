@@ -263,7 +263,8 @@
     "credit_note_created": "Credit note created",
     "insurer_payment_recorded": "Insurer payment recorded",
     "payment_recorded": "Payment recorded",
-    "invoice_item_deleted": "Line removed"
+    "invoice_item_deleted": "Line removed",
+    "visit_no_charge": "Visit marked as no charge"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -454,7 +455,8 @@
     "medication_copay_pct": "Medication co-pay (%)",
     "employee_number": "Employee number",
     "default_room_id": "Default room",
-    "nationality": "Nationality"
+    "nationality": "Nationality",
+    "note": "Reason"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -583,6 +585,8 @@
     "discount_too_high": "The discount is more than the line amount",
     "plan_not_billable": "Only an accepted treatment plan can be invoiced",
     "nothing_to_invoice": "There is nothing left to invoice",
-    "encounter_cancelled": "The visit of this invoice was cancelled"
+    "encounter_cancelled": "The visit of this invoice was cancelled",
+    "nothing_to_bill": "Nothing to bill: the visit was completed again with nothing to charge",
+    "visit_has_invoice": "This visit already has an invoice; cancel it first"
   }
 }

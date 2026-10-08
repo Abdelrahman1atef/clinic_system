@@ -108,8 +108,13 @@ describe('clinical-exchange export permissions (FR-088-092)', () => {
     });
 
     it('records an audit entry with format/parts/anonymised', async () => {
+      // Earlier tests export the same patient (csv, anonymised); their queued entries may land after this request, so the
+      // lookup is narrowed to this request's format and time rather than taking whichever export entry is newest.
+      const since = new Date();
       await request(app).get(exportUrl(ownPatientId, 'format=fhir&parts=chart,perio&anonymise=false')).set(bearer(ownerToken));
-      const entry = await waitForAudit({ action: 'export', entity_type: 'patient', entity_id: ownPatientId });
+      const entry = await waitForAudit({
+        action: 'export', entity_type: 'patient', entity_id: ownPatientId, created_at: { gte: since }, changes: { path: ['format'], equals: 'fhir' },
+      });
       expect(entry.changes).toMatchObject({ format: 'fhir', parts: ['chart', 'perio'], anonymised: false });
     });
   });

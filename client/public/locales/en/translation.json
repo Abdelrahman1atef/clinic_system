@@ -2579,7 +2579,8 @@
       "back_to_today": "Back to Today",
       "print": "Print visit summary",
       "dismiss": "Dismiss next steps",
-      "open_invoice": "Open invoice"
+      "open_invoice": "Open invoice",
+      "create_invoice": "Create invoice"
     },
     "back": {
       "patient": "Back to patient",
@@ -3000,7 +3001,35 @@
     "statement": "Statement",
     "credits_hint": "Credit notes {{amount}}",
     "no_invoices": "No invoices yet",
-    "open_invoices": "Open invoices"
+    "open_invoices": "Open invoices",
+    "credit_due": "Credit due",
+    "credit_due_patient": "Credit due to the patient",
+    "credit_due_chip": "Credit due {{amount}}",
+    "credit_due_hint": "Owed back after a credit note on a paid share",
+    "no_charge": {
+      "chip": "No charge",
+      "covered_chip": "Covered by plan",
+      "not_invoiced": "Not invoiced",
+      "visit_chip": "No charge — {{reason}}",
+      "reasons": {
+        "free_follow_up": "free follow-up",
+        "covered_by_plan": "covered by plan",
+        "waived": "waived"
+      },
+      "reason_names": {
+        "free_follow_up": "Free follow-up",
+        "covered_by_plan": "Covered by plan",
+        "waived": "Waived"
+      },
+      "hint": "Did a procedure? Add it before leaving.",
+      "mark": "Mark no charge",
+      "dialog_title": "Mark this visit as no charge",
+      "dialog_intro": "Visit {{visit}} of {{patient}} will be listed as no charge, with your reason.",
+      "note": "Reason",
+      "note_hint": "Kept with the visit for the accounts desk (3–500 characters).",
+      "saved": "Visit marked as no charge",
+      "open_plan_invoice": "Open the invoice that covers this visit"
+    }
   },
   "invoice": {
     "title": "Invoices",
@@ -3109,7 +3138,9 @@
     "cancel_title": "Cancel invoice",
     "cancel_reason": "Reason for cancelling",
     "cancel_confirm": "Cancel invoice",
-    "subtitle": "{{count}} invoices match"
+    "nothing_to_bill": "Nothing to bill: the visit was completed again with nothing to charge",
+    "subtitle_one": "{{count}} invoice matches",
+    "subtitle_other": "{{count}} invoices match"
   },
   "payment": {
     "title": "Payments",
@@ -3131,13 +3162,14 @@
     "balance_now": "Balance left on the invoice: {{balance}}",
     "print_receipt": "Receipt",
     "receipt": "Receipt",
-    "subtitle": "{{count}} payments match",
     "all_methods": "All methods",
     "invoice": "Invoice",
     "received_by": "Received by",
     "empty": "No payments",
     "open_invoice": "Open invoice",
-    "open_invoice_named": "Open invoice {{number}}"
+    "open_invoice_named": "Open invoice {{number}}",
+    "subtitle_one": "{{count}} payment matches",
+    "subtitle_other": "{{count}} payments match"
   },
   "creditNote": {
     "title": "Credit notes",
@@ -3178,15 +3210,20 @@
       "d90_plus": "Over 90 days"
     },
     "total": "Total owed: {{amount}}",
+    "credit_due": "Credit due to the insurer: {{amount}}",
+    "net": "Net owed: {{amount}}",
+    "net_credit": "Net credit due to the insurer: {{amount}}",
+    "credit_note": "A credit row is a credit note on a share the insurer had already paid, so the clinic owes it back. It takes no allocation and stays out of the ageing.",
     "age": "Age",
-    "days": "{{count}} days",
     "empty": "This company owes nothing",
     "recorded": "Insurer payment {{number}} recorded",
     "method": {
       "bank_transfer": "Bank transfer",
       "cheque": "Cheque",
       "other": "Other"
-    }
+    },
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days"
   },
   "cashSummary": {
     "title": "Cash summary",
@@ -3227,7 +3264,6 @@
   },
   "services": {
     "title": "Services",
-    "subtitle": "{{count}} services in the price list",
     "add": "Add service",
     "edit": "Edit service",
     "tab_services": "Services",
@@ -3260,7 +3296,9 @@
     "status": {
       "active": "Active",
       "inactive": "Inactive"
-    }
+    },
+    "subtitle_one": "{{count}} service in the price list",
+    "subtitle_other": "{{count}} services in the price list"
   },
   "billingSettings": {
     "title": "Billing settings",
@@ -3315,5 +3353,36 @@
       "already_invoiced": "Left out, already invoiced: {{names}}",
       "cancelled": "Left out, cancelled: {{names}}"
     }
+  },
+  "visitsToInvoice": {
+    "view": "Show",
+    "tab_invoices": "Invoices",
+    "tab_visits": "Visits to invoice",
+    "list": "List",
+    "states": {
+      "not_invoiced": "Not invoiced",
+      "no_charge": "No charge",
+      "stale_draft": "Drafts not issued"
+    },
+    "reason": "Reason",
+    "all_reasons": "All reasons",
+    "visit": "Visit",
+    "date": "Date",
+    "patient": "Patient",
+    "provider": "Doctor",
+    "billing": "Billing",
+    "note": "Note",
+    "draft_since": "Draft since {{date}}",
+    "waived_by": "by {{name}}",
+    "empty": {
+      "not_invoiced": "Every completed visit is invoiced or marked no charge.",
+      "no_charge": "No visit is marked no charge.",
+      "stale_draft": "No draft has waited more than two days."
+    },
+    "create_named": "Create invoice for visit {{visit}}",
+    "mark_named": "Mark visit {{visit}} as no charge",
+    "open_named": "Open the draft of visit {{visit}}",
+    "subtitle_one": "{{count}} visit",
+    "subtitle_other": "{{count}} visits"
   }
 }

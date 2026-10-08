@@ -17,16 +17,24 @@ export type InsurerPaymentRow = Prisma.InsurerPaymentGetPayload<{ include: typeo
 export const findCompany = (id: string, organization_id: string) =>
   prisma.insuranceCompany.findFirst({ where: { id, organization_id }, select: { id: true, name: true, name_ar: true } });
 
-/** Issued invoices of a company that still carry an insurer balance, oldest first. `own_provider_id` is a doctor's summary scope. */
 const RECEIVABLE = ['issued', 'partially_paid', 'overdue'] as const;
+/** Every issued, not cancelled status — a credit due can sit on a `paid` (or `refunded`) invoice. */
+const BILLED = ['issued', 'partially_paid', 'overdue', 'paid', 'refunded'] as const;
 
+/**
+ * The company's issued invoices whose insurer balance is not zero, oldest first: what it still owes (balance above zero, an open
+ * invoice) and what the clinic owes it back (below zero — a credit note on a share it had already paid, rule 20). `own_provider_id`
+ * is a doctor's summary scope.
+ */
 export const findReceivables = (insurance_company_id: string, organization_id: string, own_provider_id?: string) =>
   prisma.invoice.findMany({
     where: {
       organization_id,
       insurance_company_id,
-      status: { in: [...RECEIVABLE] },
-      insurer_balance: { gt: 0 },
+      OR: [
+        { status: { in: [...RECEIVABLE] }, insurer_balance: { gt: 0 } },
+        { status: { in: [...BILLED] }, insurer_balance: { lt: 0 } },
+      ],
       ...(own_provider_id ? { encounter: { provider_id: own_provider_id } } : {}),
     },
     select: {

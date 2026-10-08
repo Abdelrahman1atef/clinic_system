@@ -140,6 +140,13 @@ server/src/
                                      #   client: pages Invoices / Invoice / Payments / InsurerReceivables / CashSummary / MyIncome / AdminServices / AdminBillingSettings
                                      #   (nav.billing section), components/billing/ (BalanceChip, BillingTab = hub tab, Payment / Refund / CreditNote / InsurerPayment / PlanInvoice /
                                      #   InvoiceLine dialogs), reports/{Invoice,Receipt,CreditNote,Statement,CashSummary}Report on ReportDocument, utils/money.ts formatMoney
+                                     #   2026-10-08 (bugfix/no-charge-visits, MVP §12 rule 27): no empty drafts — invoice.service draftOnCompletion makes a draft only when
+                                     #   something is billable, else stores encounters.no_charge_reason (free_follow_up / covered_by_plan; `waived` via POST
+                                     #   /encounters/:id/no-charge, invoices:update) through invoice.repository.setNoCharge (the encounter module never writes it); re-completion
+                                     #   recomputes (a visit-only draft with nothing to bill is cancelled as invoice.nothing_to_bill); the completion response carries the
+                                     #   no-charge columns (its own audit entry records them) + billing_state; GET /billing/visits-to-invoice (not_invoiced since the billing
+                                     #   migration / no_charge / stale_draft > 2 days); Today card field `billing_state`; client NoChargeDialog, VisitsToInvoicePanel
+                                     #   (Invoices page `?view=visits`), visitBilling.ts (chips, derived state)
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
