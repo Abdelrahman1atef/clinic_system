@@ -101,36 +101,36 @@ comes after `20261008090000_no_charge_visits`.
 
 **Goal**: the clinic keeps its templates and chooses what is automatic. **Independent test**: US4 *Independent Test*.
 
-- [ ] T013 [P] [US4] `server/tests/communication/templates.test.ts`: list (Send holders see active only; Write
+- [X] T013 [P] [US4] `server/tests/communication/templates.test.ts`: list (Send holders see active only; Write
   holders `active=all`), create/update validation (name 1–120, subject required for email ≤ 200, body length per
   channel, unknown placeholder and not-allowed placeholder refused naming it — 422 `message_template.placeholder_unknown`
   / `message_template.placeholder_not_allowed`, whatsapp_template_name `^[a-z0-9_]{1,120}$` only for whatsapp,
   `is_default` requires `is_active`), `variables` derived, default switch clears the previous default in one
   transaction, deactivating clears default, type/channel change refused once a message uses it (409
   `message_template.in_use`), org scoping, audited create/update (registry), receptionist 403 on writes.
-- [ ] T014 [P] [US4] `server/tests/communication/settings.test.ts`: `GET /communication-settings` shape (window,
+- [X] T014 [P] [US4] `server/tests/communication/settings.test.ts`: `GET /communication-settings` shape (window,
   automations with `template_status` per channel/language, channel modes), `PUT` validation (HH:mm, start < end,
   channels 1–3 distinct, offset ranges: invoice_issued 0–1440, invoice_overdue 1440–129600 in whole days, reminder
   offsets fixed → 422 `communication.offset_fixed`), enabling sets `enabled_at`, disabling keeps it, self-audited
   `communication_settings` diff, Owner/Admin only.
-- [ ] T015 [P] [US4] `server/tests/communication/seed.test.ts`: `seedOrganization` creates the default templates
+- [X] T015 [P] [US4] `server/tests/communication/seed.test.ts`: `seedOrganization` creates the default templates
   (types × channels × ar/en per data-model.md *Seeds*, `is_default`, `seed_key`) and the six automations with rule
   14 defaults (`enabled_at` set for on-by-default triggers), is insert-only (an edited template is not overwritten,
   a second run adds nothing), and organisation creation calls it.
-- [ ] T016 [US4] Module `server/src/modules/message-template/` (routes, controller, service, repository, validator,
+- [X] T016 [US4] Module `server/src/modules/message-template/` (routes, controller, service, repository, validator,
   constants, `message-template.seed.ts` with the bilingual default bodies — appointment confirmation / reminder with
   `{{patient_first_name}}`, `{{appointment_date}}`, `{{appointment_time}}`, `{{doctor_name}}`, `{{clinic_name}}`,
   `{{branch_phone}}`; follow-up with `{{follow_up_date}}`; payment reminder with `{{invoice_amount}}` and
   `{{outstanding_balance}}`; general with `{{custom_message}}`); routes `GET /` and `GET /:id` behind
   `requireAnyPermission(['messages','send'], ['message_templates','write'])`, `POST /`, `PUT /:id` behind
   `message_templates:write`; mount `/api/v1/message-templates` in `server/src/app.ts`; CONTRACT + ROUTES entries.
-- [ ] T017 [US4] Module `server/src/modules/communication/` settings part (routes, controller, service, repository,
+- [X] T017 [US4] Module `server/src/modules/communication/` settings part (routes, controller, service, repository,
   validator, constants with `TRIGGER_DEFAULTS` and `TRIGGER_TEMPLATE_TYPE`): `GET`/`PUT /api/v1/communication-settings`
   (window columns on organizations + automation rows), `seedOrganization(orgId)` (templates via message-template
   repository + automations, insert-only) called from `server/src/modules/organization/organization.service.ts`
   `createOrganization`, `server/src/modules/permission/permission.service.ts` `provisionAllOrganizations` and
   `server/scripts/seed.ts`; CONTRACT + ROUTES entries.
-- [ ] T018 [P] [US4] Client `client/src/api/{message-templates,communication}.ts`; `client/src/components/messages/channels.ts`;
+- [X] T018 [P] [US4] Client `client/src/api/{message-templates,communication}.ts`; `client/src/components/messages/channels.ts`;
   `client/src/components/messages/MessageTemplateDialog.tsx` (fields, placeholder chips inserting at the cursor —
   only the type's allowed ones, sample preview via `renderSample`, server field errors via `useFieldErrors`);
   `client/src/pages/AdminCommunication.tsx` (templates table + automation cards + send window + channel status, per

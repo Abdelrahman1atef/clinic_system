@@ -41,6 +41,8 @@ import clinicalExchangeRoutes, {
 } from './modules/clinical-exchange/clinical-exchange.routes';
 import { perioExamSurfaceAreaRoutes, researchAnalyticsRoutes } from './modules/research/research.routes';
 import { patientMicrobiologyRoutes, microbiologyRoutes } from './modules/microbiology/microbiology.routes';
+import messageTemplateRoutes from './modules/message-template/message-template.routes';
+import communicationSettingsRoutes from './modules/communication/communication.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
 
 const app = express();
@@ -123,6 +125,9 @@ app.use('/api/v1/insurance-companies', insuranceCompanyRoutes);
 app.use('/api/v1/insurer-payments', insurerPaymentRoutes);
 app.use('/api/v1/billing', billingRoutes);
 app.use('/api/v1/report-events', clinicalExchangeRoutes);
+// 023 (MVP v1.18 §13 rules 10 and 14): message templates and the automation settings.
+app.use('/api/v1/message-templates', messageTemplateRoutes);
+app.use('/api/v1/communication-settings', communicationSettingsRoutes);
 
 // Development only: one-click sign-in (/api/v1/dev/quick-login). Mounted solely when DEV_QUICK_LOGIN=true AND
 // NODE_ENV is explicitly 'development' — never under test or production (modules/dev/dev.constants.ts).

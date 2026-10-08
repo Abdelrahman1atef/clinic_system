@@ -1,4 +1,5 @@
 import { seedOrganization } from '../clinical-catalog/clinical-catalog.service';
+import * as communicationService from '../communication/communication.service';
 import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SCOPE_RANK, SYSTEM_ROLES, permissionKey } from './permission.constants';
 import type { PermissionScope } from './permission.constants';
 import * as permissionRepository from './permission.repository';
@@ -70,11 +71,15 @@ export const provisionDefaultRoles = async (organization_id: string) => {
   await permissionRepository.syncOwnerGrants(organization_id);
 };
 
-/** Boot-time provisioning for organisations created before this feature or before a catalogue change. */
+/**
+ * Boot-time provisioning for organisations created before this feature or before a catalogue change — roles, the
+ * clinical catalogue and (023 research R9) the default message templates and automation, all insert-only.
+ */
 export const provisionAllOrganizations = async () => {
   await syncCatalogue();
   for (const id of await permissionRepository.findOrganizationIds()) {
     await provisionDefaultRoles(id);
     await seedOrganization(id);
+    await communicationService.seedOrganization(id);
   }
 };

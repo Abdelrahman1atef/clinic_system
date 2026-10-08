@@ -3558,7 +3558,21 @@
       "smtp": "Connected",
       "log": "Development log",
       "none": "Not set up"
-    }
+    },
+    "subtitle": "Message templates and automatic messages",
+    "template_saved": "Template saved",
+    "active_for": "Active: {{name}}",
+    "edit_named": "Edit {{name}}",
+    "enabled_for": "{{trigger}}: on",
+    "channel_order_for": "Channels for {{trigger}}",
+    "remove_channel": "Remove {{channel}}",
+    "add_channel": "Add {{channel}}",
+    "move_channel_up": "Move {{channel}} up",
+    "move_channel_down": "Move {{channel}} down",
+    "channels_hint": "The message goes by the first channel the patient can receive; click a channel to add or remove it",
+    "unusable_placeholders": "These placeholders cannot be used in this type of template: {{placeholders}}",
+    "preview_empty": "Write the text to see how a patient will read it",
+    "default_hint": "Automatic messages use the default template of their type, channel and language"
   },
   "consent": {
     "title": "Communication preferences",

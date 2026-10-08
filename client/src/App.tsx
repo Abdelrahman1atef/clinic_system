@@ -42,6 +42,8 @@ const AdminInsuranceCompanies = lazy(() => import('./pages/AdminInsuranceCompani
 // 022 US1: the price list and the billing settings (Services Write — Owner, Admin).
 const AdminServices = lazy(() => import('./pages/AdminServices'));
 const AdminBillingSettings = lazy(() => import('./pages/AdminBillingSettings'));
+// 023 US4: message templates and automatic messages (Message Templates Write — Owner, Admin).
+const AdminCommunication = lazy(() => import('./pages/AdminCommunication'));
 // 022 US2: invoices (Invoices Read) — the list and one invoice.
 const Invoices = lazy(() => import('./pages/Invoices'));
 const Invoice = lazy(() => import('./pages/Invoice'));
@@ -117,6 +119,7 @@ export function AppRoutes() {
         <Route path="admin/insurance-companies" element={<RequirePermission permission="insurance_companies:write"><LazyPage><AdminInsuranceCompanies /></LazyPage></RequirePermission>} />
         <Route path="admin/services" element={<RequirePermission permission="services:read"><LazyPage><AdminServices /></LazyPage></RequirePermission>} />
         <Route path="admin/billing" element={<RequirePermission permission="services:write"><LazyPage><AdminBillingSettings /></LazyPage></RequirePermission>} />
+        <Route path="admin/communication" element={<RequirePermission permission="message_templates:write"><LazyPage><AdminCommunication /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices" element={<RequirePermission permission="invoices:read"><LazyPage><Invoices /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />
         <Route path="billing/payments" element={<RequirePermission permission="payments:read"><LazyPage><Payments /></LazyPage></RequirePermission>} />

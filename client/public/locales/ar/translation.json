@@ -3610,7 +3610,21 @@
       "smtp": "متصلة",
       "log": "سجل التطوير",
       "none": "غير مُعدّة"
-    }
+    },
+    "subtitle": "قوالب الرسائل والرسائل التلقائية",
+    "template_saved": "تم حفظ القالب",
+    "active_for": "مفعّل: {{name}}",
+    "edit_named": "تعديل {{name}}",
+    "enabled_for": "{{trigger}}: مفعّلة",
+    "channel_order_for": "قنوات {{trigger}}",
+    "remove_channel": "إزالة {{channel}}",
+    "add_channel": "إضافة {{channel}}",
+    "move_channel_up": "نقل {{channel}} إلى الأعلى",
+    "move_channel_down": "نقل {{channel}} إلى الأسفل",
+    "channels_hint": "تُرسل الرسالة عبر أول قناة يستطيع المريض استلامها؛ انقر على قناة لإضافتها أو إزالتها",
+    "unusable_placeholders": "لا يمكن استخدام هذه المتغيّرات في هذا النوع من القوالب: {{placeholders}}",
+    "preview_empty": "اكتب النص لترى كيف سيقرؤه المريض",
+    "default_hint": "تستخدم الرسائل التلقائية القالب الافتراضي لنوعها وقناتها ولغتها"
   },
   "consent": {
     "title": "تفضيلات التواصل",

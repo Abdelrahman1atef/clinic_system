@@ -6,6 +6,7 @@ import * as organizationRepository from './organization.repository';
 import { ORGANIZATION_CREATE_FIELDS, ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
+import * as communicationService from '../communication/communication.service';
 
 /**
  * 021 (MVP v1.16 §5): `logo` stays the stored key (the audit diff of a replacement shows it); `logo_url` is where any
@@ -21,13 +22,17 @@ const refuseFreeTextLogo = (body: Record<string, unknown>) => {
   if (body.logo !== undefined) throw new AppError(422, 'organization.logo_upload_only', [{ field: 'logo', key: 'organization.logo_upload_only' }]);
 };
 
-/** Spec §6 rule 1: a new organisation is born with the six system roles and their §20 grants. */
+/**
+ * Spec §6 rule 1: a new organisation is born with the six system roles and their §20 grants, the clinical catalogue
+ * (017) and the default message templates and automation (023 research R9).
+ */
 export const createOrganization = async (body: Record<string, unknown>) => {
   refuseFreeTextLogo(body);
   const data = pick(body, ORGANIZATION_CREATE_FIELDS) as Prisma.OrganizationCreateInput;
   const organization = await organizationRepository.create(data);
   await permissionService.provisionDefaultRoles(organization.id);
   await clinicalCatalogService.seedOrganization(organization.id);
+  await communicationService.seedOrganization(organization.id);
   return serialize(organization);
 };
 

@@ -50,6 +50,8 @@ type MatrixCtx = SeededContext & {
   invoiceItemId: string;
   /** 022 US7: a payment on that invoice, for the refund probe. */
   paymentId: string;
+  /** 023 US4: a message template of the organisation. */
+  messageTemplateId: string;
 };
 
 const ROUTES: GuardedRoute[] = [
@@ -307,6 +309,19 @@ const ROUTES: GuardedRoute[] = [
     permission: 'clinical_data:import',
     attach: () => ({ field: 'file', filename: 'bundle.json', content: Buffer.from('{}') }),
   },
+  // 023 US4 (MVP v1.18 §20 *Message Templates*): Messages Send or Message Templates Write read the templates (picking one to send);
+  // Message Templates Write (Owner, Admin) keeps them and the automation settings.
+  { method: 'get', path: () => '/api/v1/message-templates', permission: ['messages:send', 'message_templates:write'], any: true },
+  { method: 'get', path: (c) => `/api/v1/message-templates/${(c as MatrixCtx).messageTemplateId}`, permission: ['messages:send', 'message_templates:write'], any: true },
+  {
+    method: 'post',
+    path: () => '/api/v1/message-templates',
+    permission: 'message_templates:write',
+    body: () => ({ name: 'Probe template', type: 'general', channel: 'sms', language: 'en', body: 'Hello {{patient_name}}' }),
+  },
+  { method: 'put', path: (c) => `/api/v1/message-templates/${(c as MatrixCtx).messageTemplateId}`, permission: 'message_templates:write', body: () => ({ name: 'Probe template edited' }) },
+  { method: 'get', path: () => '/api/v1/communication-settings', permission: 'message_templates:write' },
+  { method: 'put', path: () => '/api/v1/communication-settings', permission: 'message_templates:write', body: () => ({ window_start: '08:00' }) },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -326,7 +341,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -423,6 +438,11 @@ describe('spec §20 permission matrix', () => {
       await prisma.microbiologySample.create({
         data: { patient_id: patient.id, branch_id: ctx.branchId, sample_date: new Date('2030-01-01T00:00:00.000Z'), counts: {}, recorded_by: ctx.userId },
       })
+    ).id;
+
+    // 023 US4 — one message template for the read and edit probes.
+    ctx.messageTemplateId = (
+      await prisma.messageTemplate.create({ data: { organization_id: ctx.organizationId, name: 'Matrix template', type: 'general', channel: 'sms', language: 'en', body: 'Hello {{patient_name}}' } })
     ).id;
 
     // 021 US19 — one insurance company for the edit probe.

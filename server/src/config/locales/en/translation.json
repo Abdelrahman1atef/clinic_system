@@ -264,7 +264,9 @@
     "insurer_payment_recorded": "Insurer payment recorded",
     "payment_recorded": "Payment recorded",
     "invoice_item_deleted": "Line removed",
-    "visit_no_charge": "Visit marked as no charge"
+    "visit_no_charge": "Visit marked as no charge",
+    "message_template_saved": "Template saved",
+    "communication_settings_saved": "Communication settings saved"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -456,7 +458,22 @@
     "employee_number": "Employee number",
     "default_room_id": "Default room",
     "nationality": "Nationality",
-    "note": "Reason"
+    "note": "Reason",
+    "template_type": "Template type",
+    "subject": "Subject",
+    "body": "Text",
+    "channel": "Channel",
+    "language": "Language",
+    "whatsapp_template_name": "Approved WhatsApp template name",
+    "is_default": "Default",
+    "active": "Active",
+    "window_start": "Send window start",
+    "window_end": "Send window end",
+    "automations": "Automatic messages",
+    "trigger": "Automatic message",
+    "channels": "Channels",
+    "offset_minutes": "Delay",
+    "is_enabled": "On"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -641,7 +658,10 @@
   "communication": {
     "offset_fixed": "The timing of this reminder is fixed",
     "window_order": "The send window must start before it ends",
-    "channels_invalid": "Choose one to three different channels"
+    "channels_invalid": "Choose one to three different channels",
+    "offset_minutes_range": "Choose a delay from 0 to 1,440 minutes",
+    "offset_days_range": "Choose 1 to 90 whole days",
+    "duplicate_trigger": "Each automatic message can be listed only once"
   },
   "consent": {
     "nothing_to_change": "Send at least one preference"

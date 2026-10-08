@@ -228,6 +228,13 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/encounters/:encounterId/intake' },
   // 020 — MVP v1.15 §9 rule 19: the follow-up list.
   { method: 'get', path: '/api/v1/follow-ups' },
+  // 023 US4 — MVP v1.18 §13 rules 10 and 14: message templates and the automation settings.
+  { method: 'get', path: '/api/v1/message-templates' },
+  { method: 'get', path: '/api/v1/message-templates/:id' },
+  { method: 'post', path: '/api/v1/message-templates' },
+  { method: 'put', path: '/api/v1/message-templates/:id' },
+  { method: 'get', path: '/api/v1/communication-settings' },
+  { method: 'put', path: '/api/v1/communication-settings' },
 ];
 
 // Express 5 keeps mount paths inside matcher closures, so recover the prefixes

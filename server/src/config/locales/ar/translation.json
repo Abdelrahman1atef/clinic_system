@@ -264,7 +264,9 @@
     "insurer_payment_recorded": "تم تسجيل دفعة شركة التأمين",
     "payment_recorded": "تم تسجيل الدفعة",
     "invoice_item_deleted": "تم حذف البند",
-    "visit_no_charge": "سُجّلت الزيارة بدون رسوم"
+    "visit_no_charge": "سُجّلت الزيارة بدون رسوم",
+    "message_template_saved": "تم حفظ القالب",
+    "communication_settings_saved": "تم حفظ إعدادات التواصل"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -456,7 +458,22 @@
     "employee_number": "الرقم الوظيفي",
     "default_room_id": "الغرفة الافتراضية",
     "nationality": "الجنسية",
-    "note": "السبب"
+    "note": "السبب",
+    "template_type": "نوع القالب",
+    "subject": "الموضوع",
+    "body": "النص",
+    "channel": "القناة",
+    "language": "اللغة",
+    "whatsapp_template_name": "اسم قالب واتساب المعتمد",
+    "is_default": "افتراضي",
+    "active": "نشط",
+    "window_start": "بداية فترة الإرسال",
+    "window_end": "نهاية فترة الإرسال",
+    "automations": "الرسائل التلقائية",
+    "trigger": "الرسالة التلقائية",
+    "channels": "القنوات",
+    "offset_minutes": "مدة التأخير",
+    "is_enabled": "مفعّل"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -641,7 +658,10 @@
   "communication": {
     "offset_fixed": "توقيت هذا التذكير ثابت ولا يمكن تغييره",
     "window_order": "يجب أن تبدأ فترة الإرسال قبل أن تنتهي",
-    "channels_invalid": "اختر من قناة واحدة إلى ثلاث قنوات مختلفة"
+    "channels_invalid": "اختر من قناة واحدة إلى ثلاث قنوات مختلفة",
+    "offset_minutes_range": "اختر مدة من 0 إلى 1440 دقيقة",
+    "offset_days_range": "اختر من 1 إلى 90 يومًا كاملًا",
+    "duplicate_trigger": "يمكن ذكر كل رسالة تلقائية مرة واحدة فقط"
   },
   "consent": {
     "nothing_to_change": "أرسل تفضيلًا واحدًا على الأقل"
