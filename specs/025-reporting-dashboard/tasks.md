@@ -106,7 +106,9 @@ as 2-decimal strings. The migration comes after the latest one on `master` (`202
   (`role="tooltip"`), `role="img"` + `aria-label`, empty → *No data for this period*, order follows the document
   direction; tokens `--color-chart-1..3` in `client/src/styles/tokens.css` (aliases of `research-1..3`), checked with
   the dataviz validator (`node <dataviz skill>/scripts/validate_palette.js "<hex,hex,hex>" --mode light` against
-  `--color-surface`; result noted in the scratchpad); export from `components/ui/index.ts`; gallery example in
+  `--color-surface` when the skill is available; otherwise check each pair's contrast and colour-blind separation by
+  hand against WCAG 3:1 for graphics and keep the legend + table as the secondary encoding; result noted in the
+  scratchpad); export from `components/ui/index.ts`; gallery example in
   `client/src/pages/dev/Gallery.tsx` (one series, two series, horizontal); `client/src/test/ui/BarChart.test.tsx`;
   `gallery.test.tsx` and `tokens.test.ts` green.
 - [ ] T011 [P] Client plumbing: `client/src/api/reports.ts` (types `ReportMeta`, `DashboardAnswer`, `MoneyFigures`,
@@ -187,7 +189,7 @@ spec US1 *Independent Test*.
   #5; zero-total invoice adds 0; an invoice issued at 00:30 local time lands on that local day — #11; insurer payment
   partly allocated counted whole — #6; VAT; collection ratio and `null` with no net billed; comparison period for
   month-to-date, a whole month and a custom range; every bucket listed for day/week/month; `branch_id`; `provider_id`
-  drops insurer figures); report cache keyed per scope and filters (FR-033: same filters → cached `generated_at`, other
+  drops insurer figures; a future period → money zeros and a `null` ratio); report cache keyed per scope and filters (FR-033: same filters → cached `generated_at`, other
   filters → new answer, `fresh` → recompute); plus `server/tests/reports/filters.test.ts` on `/reports/revenue` (FR-029:
   defaults = 1st of the month → today in the organisation's time zone, 422 `to` for from > to and over 366 days, 422
   `group_by` for day over 92 days — §21 Reporting #12, 422 for a malformed date, 404 for a branch or provider of
@@ -196,7 +198,8 @@ spec US1 *Independent Test*.
   US2 scenario 4 — Dr A (visit invoices), Dr B (a plan invoice of Dr B's plan — §21 Reporting #7), a manual invoice →
   *Not linked*, insurer payments → *Insurance companies*; rows + reconciling rows = rule 5 totals to the cent
   (SC-003); `visits` = completed encounters; `per_visit`; every active provider listed with zeros, an inactive one
-  only with figures; parity: each doctor's `billed` and `collected_patients` = `GET /billing/provider-income` `billed`
+  only with figures; a visit whose provider was changed while open counts for its current provider (spec Edge Cases);
+  parity: each doctor's `billed` and `collected_patients` = `GET /billing/provider-income` `billed`
   / `collected` for the same period (with refunds and credit notes present).
 - [ ] T019 [P] [US2] `server/tests/reports/revenue-by-service.test.ts`: US2 scenario 5 — per service (current
   bilingual name) and per category (uncategorised as `null`), consultation lines by visit category, description lines,
@@ -216,11 +219,12 @@ spec US1 *Independent Test*.
   `collected` and `by_service`; a plan invoice of another provider's plan left out; T018 parity passes.
 - [ ] T022 [P] [US2] Client `client/src/components/reports/RevenueTab.tsx` (contracts/ui.md, FR-008–FR-015): totals with
   deltas, `BarChart` (*Net billed*, *Collected*) + period table (day rows link to `/billing/cash-summary?date=` for
-  `payments:read`), *By doctor* (provider name filters the page; *Not linked* / *Insurance companies* rows; `summary`:
+  `payments:read`, carrying `branch_id` when the report is filtered to a branch), *By doctor* (provider name filters the page; *Not linked* / *Insurance companies* rows; `summary`:
   own row + *Open My income*), *By service* (`SegmentedControl` Services / Categories, reconciling rows), *By payment
-  method*; sections load on first view; `client/src/pages/CashSummary.tsx` initial date from a valid `?date=`;
+  method*; sections load on first view; `client/src/pages/CashSummary.tsx` initial date from a valid `?date=` and
+  branch from a valid `?branch_id=`;
   locales `reports.revenue.*`; tests `client/src/test/components/reports/RevenueTab.test.tsx`,
-  `client/src/test/pages/CashSummary.test.tsx` (`?date=`).
+  `client/src/test/pages/CashSummary.test.tsx` (`?date=`, `?branch_id=`).
 
 **Checkpoint**: Owner workflow step 2 complete; the accountant's revenue reports work.
 
@@ -256,7 +260,7 @@ spec US1 *Independent Test*.
 
 - [ ] T026 [P] [US4] `server/tests/reports/appointments.test.ts`: US4 scenarios 1–4 (5 reschedule moves counted only as
   `rescheduled` — §21 Reporting #2; settled per `isSettled` with `reportClock`; `not_closed` — #3; rates 10 % / 15 %;
-  `null` rates with nothing settled — #1; by provider; trend buckets; comparison); reminders: reminded = a 24 h / 2 h
+  `null` rates with nothing settled — #1, and for a future period (bookings only); by provider; trend buckets; comparison); reminders: reminded = a 24 h / 2 h
   reminder message related to the appointment in `sent`/`delivered`/`read` (a `failed` or `skipped` one does not
   count; the confirmation does not count), rates with and without; a period ending before the communication
   migration's `finished_at` → `available: false`, `null` figures — #18.
@@ -288,7 +292,7 @@ spec US1 *Independent Test*.
 - [ ] T030 [P] [US5] `server/tests/reports/patients.test.ts`: US5 scenarios 1–4 (seen/new/returning with a first visit
   before the period and one registered last year first seen now; first completed encounter decided across the
   organisation and every branch — §21 Reporting #10; a cancelled encounter is not a visit; registrations by local day
-  of `registration_date`; acquisition — six sources + `not_recorded` with zeros, share, converted; trend counts
+  of `registration_date` (a patient registered and made inactive the same day still counts — spec Edge Cases); acquisition — six sources + `not_recorded` with zeros, share, converted; trend counts
   distinct patients per bucket while totals count each once; comparison; `branch_id`).
 - [ ] T031 [US5] Patients server (rule 10): `report.repository.ts` seen (distinct patients with completed encounters
   by `encounter_date`), first completed encounter per patient (`MIN(encounter_date)` over the organisation), per-bucket
@@ -340,7 +344,7 @@ spec US1 *Independent Test*.
   Arabic, translated statuses / methods / sources, totals rows, amounts as plain 2-decimal numbers, dates
   `YYYY-MM-DD`, a patient name starting with `=` neutralised (§21 Reporting #17), the same scope as the JSON (Doctor's
   CSV own), lists over 10 000 rows → 422 `reports.too_many_rows`, one `export` audit entry per download with the
-  description of R8; `server/tests/exchange/report-events.test.ts` += `business_report`: 204 + one `print` entry
+  description of R8, and **no** audit entry for the same report read as JSON (FR-037, R16); `server/tests/exchange/report-events.test.ts` += `business_report`: 204 + one `print` entry
   (`entity_type report`, `entity_id` = organisation id), `patient_id` optional only for this kind, `report` required
   (422), Accountant printing `appointments` → 403, Assistant → 403.
 - [ ] T037 [US7] Server CSV and print (R8, R9): `server/src/modules/report/report.csv.ts` (columns per contracts for
@@ -373,8 +377,10 @@ spec US1 *Independent Test*.
   `"seed:report-demo": "tsx scripts/seed-report-demo.ts"` (refuses to run unless `NODE_ENV` is `development`; a month
   for the walk — two doctors, every appointment status, a reschedule, a rebooked no-show, reminders, visit / plan /
   manual invoices, payments by every method, a refund, a credit note, insurer payments, balances in every bucket;
-  `--volume year` → a throw-away organisation with 25 000 appointments / 20 000 invoices); time SC-006 (year revenue,
-  appointments and patients reports, `fresh=true` ≤ 5 s, cached ≤ 1 s) and check `EXPLAIN` uses the T002 indexes;
+  `--volume year` → a throw-away organisation with 25 000 appointments / 20 000 invoices and one day of 150
+  appointments); time SC-006 (year revenue, appointments and patients reports, `fresh=true` ≤ 5 s, cached ≤ 1 s) and
+  SC-001 (the home page with *Today at a glance* on the 150-appointment day, first figures ≤ 2 s) and check `EXPLAIN`
+  uses the T002 indexes;
   numbers in the scratchpad and `docs/status-report.md`.
 - [ ] T041 Full server suite (`npm test -- --runInBand`), lint, build; then the full client suite, lint, build — one
   run at a time; fix everything (incl. `layering`, `envelope`, `auth-matrix`, `matrix`, `locales`, `tokens`,
@@ -383,7 +389,8 @@ spec US1 *Independent Test*.
   1–15 with the demo data (Owner, Doctor, Accountant, Receptionist, Assistant); count the clicks against
   contracts/ui.md; fix what the walk finds (a component that is built but not reachable is a bug — rules §6a);
   screenshots of the glance card, each tab and a PDF in the scratchpad.
-- [ ] T043 Docs and merge: apply plan.md *Merge-time doc edits* — `phases.md` (Phase 5 *Daily dashboard*, *Revenue
+- [ ] T043 Docs and merge: in the final docs commit just before the merge, apply plan.md *Merge-time doc edits*
+  (left out of the documentation cycle to avoid conflicts with 024) — `phases.md` (Phase 5 *Daily dashboard*, *Revenue
   reports*, *Appointment reports*, *Patient reports* ticked with notes; Phase 6 *Redis caching* note),
   `docs/status-report.md` (025 section: built, verified, the owner's walk), `CLAUDE.md` project structure (report
   module, shared files, client pieces, migration), `specs/README.md` 025 row ✅, `docs/mvp-specification-v1.md`
@@ -416,3 +423,35 @@ spec US1 *Independent Test*.
 MVP = Phases 1–3 (the owner's home page with today's figures). Then revenue (4) — the owner and accountant's main
 report — then outstanding (5), appointments (6), patients (7), role shaping (8), export and print (9), polish (10).
 Each phase ends with its tests green and a commit (Conventional Commits, `feat(reports): …` / `test(reports): …`).
+
+## Requirement coverage (spec FR / SC → tasks)
+
+| Requirement | Tasks |
+|---|---|
+| FR-001, FR-002 dashboard figures, same appointments as the waiting list | T013, T014 |
+| FR-003 *Today at a glance* replaces 021's card | T016 |
+| FR-004, FR-005 finance / welcome dashboards | T034 |
+| FR-006, FR-007 one-click figures, reload, *as of*, failed reload | T016, T034 |
+| FR-008, FR-009, FR-010 revenue figures, day rules, comparison | T003, T017, T020, T022 |
+| FR-011, FR-012 by doctor, equal to *My income* | T005, T018, T020, T021, T022 |
+| FR-013 by service with reconciling rows | T019, T020, T022 |
+| FR-014 by payment method | T017, T020, T022 |
+| FR-015 drill-downs (day → cash summary, doctor → filter) | T022 |
+| FR-016, FR-017, FR-018 outstanding list, credits / insurers, row actions | T023, T024, T025 |
+| FR-019, FR-020, FR-021 appointment counts and rates, by provider, reminders | T026, T028, T029 |
+| FR-022 no-show list with *Rebook* | T027, T028, T029 |
+| FR-023, FR-024 seen / new / returning, acquisition | T030, T031, T032 |
+| FR-025, FR-026, FR-027, FR-028 scopes, refusals, tabs, (b)+(c) | T007, T008, T012, T033, T035 |
+| FR-029, FR-030, FR-031 periods and branches, local day, address | T003, T008, T012, T013, T017, T030 |
+| FR-032, FR-033, FR-034 caching, invalidation, *generated_at*, cache failure | T006, T008, T013, T015, T017 |
+| FR-035, FR-036, FR-037 CSV, print, audit | T004, T036, T037, T038 |
+| FR-038 English / Arabic, currency and digits, mirroring | T009, T011, T012, T016, T022, T025, T029, T032, T034, T042 |
+| FR-039 charts next to tables, tokens, legend, hover/focus | T010, T022, T025, T029, T032 |
+| FR-040 *Reports* in the navigation | T012 |
+| SC-001 (≤ 2 s, 0 clicks), SC-002 (3 clicks) | T016, T040, T042 |
+| SC-003 reconciliation identities | T013, T017, T018, T019 |
+| SC-004 0 out-of-scope figures | T033 (+ `ROUTES` entries in T014, T020, T024, T028, T031) |
+| SC-005 freshness | T013, T015, T017 |
+| SC-006 year report timing | T002, T040 |
+| SC-007 CSV / PDF in both languages, 100 % audited | T036, T037, T038, T042 |
+| SC-008 §21 Reporting #1–#18 tested | T039 (map) and the story test tasks |

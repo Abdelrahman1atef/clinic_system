@@ -102,7 +102,7 @@ server/
   scripts/seed-report-demo.ts; package.json "seed:report-demo"     # development data + --volume year
   tests/reports/*.test.ts; tests/fixtures/report-periods-reference.json
   tests/rbac/matrix.test.ts; tests/architecture/auth-matrix.test.ts; tests/billing/provider-income.test.ts;
-  tests/billing/report-events.test.ts; tests/exchange/* (csv move)
+  tests/exchange/report-events.test.ts (business_report); tests/exchange/* (csv move)
 client/
   src/components/ui/BarChart.tsx (+ index.ts); src/styles/tokens.css (--color-chart-1..3); src/pages/dev/Gallery.tsx
   src/components/dashboard/{TodayAtAGlance,FinanceDashboard,WelcomeDashboard}.tsx; PlaceholderDashboard.tsx (deleted)
@@ -145,9 +145,10 @@ client/
 | Attribution written twice (SQL `COALESCE` and `shared/attribution.ts` for Prisma) | The reports aggregate in SQL; *My income* (022) keeps its Prisma queries | Rewriting provider income in SQL is a larger change to a shipped feature; one parity test (`attribution-parity.test.ts`) pins the two together |
 | 022 behaviour change: provider income counts plan invoices | D3 / SC-003: a doctor's report row must equal *My income*; plan invoices are the largest dental amounts | Keeping encounter-only attribution leaves plan work in *Not linked to a provider* and makes the two pages disagree |
 | `SCOPE_RANK.financial` raised above `summary` | FR-028: a user with both (b) and (c) must resolve deterministically; `reports:read` is the only pair with both qualifiers | Unioning two scopes per request through every query for a combination no system role has |
+| MVP *Document Version* line (line 3) not bumped to 1.20 before this plan (constitution I) | Feature 024 (v1.19) is specified in parallel on another branch; both edit line 3, so the lead sets it at merge. The amendment itself (*Reporting Amendment (v1.20)*, its §12/§19/§20/§21 notes) **was** committed before the plan (`aefd686` before `18faf96`) and is headed v1.20 | Editing line 3 here guarantees a merge conflict with 024 and a wrong order (1.20 before 1.19) |
 | Report results cached without write invalidation (TTL 10 min + *Refresh*) | MVP §15 strategy; past periods rarely change; org-wide SCANs on every payment would be costly | Invalidating every report key on each write; the dashboard (today's figures) **is** invalidated on writes |
 
-## Merge-time doc edits (made by the lead when merging into `master`; not edited on this branch)
+## Merge-time doc edits (not edited during this documentation cycle; applied by T043 in the final docs commit just before the merge — or by the lead when the lead merges)
 
 - `docs/mvp-specification-v1.md` line 3: Document Version **1.20**, with the v1.20 entry: "*1.20 — 2026-10-08,
   feature 025 (reporting dashboard): §15 Reporting Amendment — metric definitions in the organisation time zone

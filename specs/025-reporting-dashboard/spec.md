@@ -404,8 +404,8 @@ log.
   adding up to net billed.
 - **FR-014**: Revenue by payment method MUST give received, refunded and net per patient payment method (cash, card,
   bank transfer, other) and the insurance companies' payments, adding up to total collected.
-- **FR-015**: A day row MUST open that day's cash summary for Payments Read holders; a doctor row MUST filter the
-  reports to that doctor.
+- **FR-015**: A day row MUST open that day's cash summary (for the report's branch, else the user's) for Payments
+  Read holders; a doctor row MUST filter the reports to that doctor.
 
 **Outstanding (§15 *Patients with Balance*)**
 
@@ -443,8 +443,10 @@ log.
 **Scope and access (§20 Reports Read (b), (c))**
 
 - **FR-025**: Every report route MUST require Reports Read and narrow its answer by the grant's scope (D4): `all` —
-  everything; `summary` — the caller's own appointments, visits and attributed money, provider filter fixed to the
-  caller, no outstanding report, no acquisition; `financial` — dashboard money figures, revenue reports and the
+  everything; `summary` — the caller's own appointments, visits and attributed money (on the dashboard: new
+  patients = those registered that day with an appointment with the caller; outstanding = balances of invoices
+  attributed to the caller; no insurer figures), provider filter fixed to the caller, no outstanding report, no
+  acquisition; `financial` — dashboard money figures, revenue reports and the
   outstanding report only.
 - **FR-026**: A request outside the caller's scope (another provider, an appointment or patient report for (c), the
   outstanding report for (b)) MUST be refused (403), never answered with partial data.

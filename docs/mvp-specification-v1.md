@@ -2965,7 +2965,9 @@ from the records at read time and cached for minutes (rule 14); only indexes are
     return prefixed with `'`; same scope and filters as the JSON answer; recorded in the audit log as `export`
     (entity type `report`, the report, part and filters in the description). Printing a report tab builds a bilingual
     PDF through §10 X5's report pipeline and is recorded through `POST /report-events` (kind `business_report`, no
-    patient) as `print`. Reading a report on screen is not recorded (like any list).
+    patient) as `print`. Reading a report on screen is not recorded: §17's sensitive reads are reads of one record
+    (a patient file, an invoice); reports are lists and aggregates, like the invoice list and *Visits to invoice*
+    (§17 v1.17 note) — the data leaving the system (CSV, print) is what is recorded.
 16. **Provider income** (§12 rule 25, amended): billed and collected are attributed per the definition above — plan
     invoices count for the plan's provider — so a doctor's provider income equals their row of rule 6.
 

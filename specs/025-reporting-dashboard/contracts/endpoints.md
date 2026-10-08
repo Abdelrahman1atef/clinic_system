@@ -106,7 +106,7 @@ Query: `from`, `to`, `branch_id`, `provider_id`, `group` = `service` (default) |
               "category": { "id": "…", "name": "Restorative", "name_ar": "ترميمي" }, "quantity": 42, "amount": "8400.00", "share": 0.4421 },
             { "key": "cat:new_consultation", "kind": "consultation", "visit_category": "new_consultation", "quantity": 30, "amount": "3000.00", "share": 0.1579 },
             { "key": "desc:Night guard", "kind": "description", "description": "Night guard", "quantity": 1, "amount": "600.00", "share": 0.0316 } ],
-  "subtotal": "19000.00", "invoice_discounts": "-260.87", "vat": "2260.87", "credit_notes": "-500.00", "net_billed": "20500.00"
+  "subtotal": "19000.00", "invoice_discounts": "-739.13", "vat": "2739.13", "credit_notes": "-500.00", "net_billed": "20500.00"
 }
 ```
 

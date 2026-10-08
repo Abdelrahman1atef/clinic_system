@@ -42,7 +42,7 @@ follow `docs/rules.md` §6a (one or two clicks from where the user expects them)
 | `pages/Dashboard.tsx` | chooses `ClinicDashboard` / `FinanceDashboard` / `WelcomeDashboard` (table above) |
 | `components/dashboard/ClinicDashboard.tsx` | renders `TodayAtAGlance` instead of `TodayStats` when `can('reports','read')`, same `date` and `reloadKey` |
 | `components/dashboard/PlaceholderDashboard.tsx` | deleted |
-| `pages/CashSummary.tsx` | initial date from `?date=` when valid (drill-down from the revenue report) |
+| `pages/CashSummary.tsx` | initial date from `?date=` and branch from `?branch_id=` when valid (drill-down from the revenue report) |
 | `layout/navigation.ts` | `{ to: '/reports', labelKey: 'nav.reports', icon: ChartColumn, permissions: ['reports:read'] }` after *Dashboard* |
 | `App.tsx` | `const Reports = lazy(() => import('./pages/Reports'))`; route `reports` behind `RequirePermission permission="reports:read"` |
 | `hooks/usePermissions.ts` | `scopeOf(resource, action)` → `'all' \| 'own' \| 'summary' \| 'financial' \| null` from `user.scopes` |
