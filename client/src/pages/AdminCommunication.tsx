@@ -205,7 +205,7 @@ export default function AdminCommunication() {
                 const mode = settings.channels[channel];
                 return (
                   <span key={channel} className="inline-flex items-center gap-ds-2 text-md text-text" data-testid={`channel-status-${channel}`}>
-                    <Icon className="h-4 w-4 text-text-muted" aria-hidden="true" />
+                    <Icon className="h-4 w-4 text-text-secondary" aria-hidden="true" />
                     {channelName(channel)}
                     <Badge variant={MODE_VARIANTS[mode]}>{t(modeLabelKey(mode))}</Badge>
                   </span>
@@ -278,7 +278,7 @@ export default function AdminCommunication() {
                   <TimeField name="window_start" label={t('communication.window_start')} value={draft.window_start} error={fieldErrors.window_start} onChange={(v) => setWindow('window_start', v)} />
                   <TimeField name="window_end" label={t('communication.window_end')} value={draft.window_end} error={fieldErrors.window_end} onChange={(v) => setWindow('window_end', v)} />
                 </div>
-                <p className="mt-ds-2 text-sm text-text-muted">{t('communication.window_hint')}</p>
+                <p className="mt-ds-2 text-sm text-text-secondary">{t('communication.window_hint')}</p>
               </Card>
 
               <div className="grid gap-ds-4 lg:grid-cols-2">
@@ -298,7 +298,7 @@ export default function AdminCommunication() {
                       <div className="mb-ds-3 flex items-start justify-between gap-ds-3">
                         <div className="min-w-0">
                           <h3 className="text-md font-semibold text-text">{title}</h3>
-                          <p className="text-sm text-text-muted">{t(`communication.trigger_hints.${a.trigger}`)}</p>
+                          <p className="text-sm text-text-secondary">{t(`communication.trigger_hints.${a.trigger}`)}</p>
                         </div>
                         <Toggle
                           name={`enabled-${a.trigger}`}
@@ -314,7 +314,7 @@ export default function AdminCommunication() {
                         <ol className="flex flex-col gap-ds-1">
                           {a.channels.map((channel, position) => (
                             <li key={channel} className="flex items-center gap-ds-2">
-                              <span className="w-ds-5 text-sm text-text-muted">{position + 1}.</span>
+                              <span className="w-ds-5 text-sm text-text-secondary">{position + 1}.</span>
                               <Chip
                                 pressed
                                 disabled={a.channels.length === 1}
@@ -361,7 +361,7 @@ export default function AdminCommunication() {
                             ))}
                           </div>
                         )}
-                        <span className="text-sm text-text-muted">{t('communication.channels_hint')}</span>
+                        <span className="text-sm text-text-secondary">{t('communication.channels_hint')}</span>
                         {fieldErrors[`automations[${index}].channels`] && (
                           <span className="text-sm text-danger-text">{fieldErrors[`automations[${index}].channels`]}</span>
                         )}

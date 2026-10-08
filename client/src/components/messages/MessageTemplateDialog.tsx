@@ -189,7 +189,7 @@ export default function MessageTemplateDialog({ open, template, onClose, onSaved
           />
           <div role="group" aria-label={t('communication.placeholders')} className="flex flex-col gap-ds-1">
             <span className="text-sm font-medium text-text">{t('communication.placeholders')}</span>
-            <span className="text-sm text-text-muted">{t('communication.placeholders_hint')}</span>
+            <span className="text-sm text-text-secondary">{t('communication.placeholders_hint')}</span>
             <div className="flex flex-wrap gap-ds-2">
               {ALLOWED_BY_TYPE[form.type].map((name) => (
                 <Chip key={name} title={`{{${name}}}`} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(name)}>
@@ -219,13 +219,13 @@ export default function MessageTemplateDialog({ open, template, onClose, onSaved
         <div className="flex flex-col gap-ds-2">
           <Toggle name="is_active" label={t('communication.is_active')} checked={form.is_active} onChange={(v) => setForm((prev) => ({ ...prev, is_active: v, is_default: v ? prev.is_default : false }))} />
           <Toggle name="is_default" label={t('communication.is_default')} checked={form.is_default} disabled={!form.is_active} onChange={(v) => set('is_default', v)} />
-          <span className="text-sm text-text-muted">{t('communication.default_hint')}</span>
+          <span className="text-sm text-text-secondary">{t('communication.default_hint')}</span>
           {fieldErrors.is_default && <span className="text-sm text-danger-text">{fieldErrors.is_default}</span>}
         </div>
         <section aria-labelledby="template-preview-title" className="rounded-md border border-border bg-table-header p-ds-4">
           <h3 id="template-preview-title" className="mb-ds-2 text-sm font-semibold text-text">{t('communication.sample_preview')}</h3>
           {form.body.trim() === '' ? (
-            <p className="text-sm text-text-muted">{t('communication.preview_empty')}</p>
+            <p className="text-sm text-text-secondary">{t('communication.preview_empty')}</p>
           ) : (
             <div dir={form.language === 'ar' ? 'rtl' : 'ltr'} lang={form.language} data-testid="template-preview" className="flex flex-col gap-ds-2 text-md text-text">
               {subjectPreview && subjectPreview.text && <p className="font-semibold">{subjectPreview.text}</p>}

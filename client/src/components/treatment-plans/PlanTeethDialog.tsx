@@ -141,7 +141,7 @@ export function PlanTeethDialog({ open, patientId, teeth, encounterId, onClose, 
     >
       <form id="plan-teeth-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
-        <p className="text-sm text-text-muted">{t('dental.planned.dialog.hint')}</p>
+        <p className="text-sm text-text-secondary">{t('dental.planned.dialog.hint')}</p>
 
         <Select
           name="plan_id"

@@ -136,7 +136,7 @@ export default function AdminBillingSettings() {
               </div>
               <div>
                 <Toggle name="vat_exempt_citizens" label={t('billingSettings.vat_exempt_citizens')} checked={form.vat_exempt_citizens} onChange={(v) => set('vat_exempt_citizens', v)} />
-                <p className="mt-ds-1 text-sm text-text-muted">{t('billingSettings.vat_exempt_citizens_hint', { country: settings.country ?? '—' })}</p>
+                <p className="mt-ds-1 text-sm text-text-secondary">{t('billingSettings.vat_exempt_citizens_hint', { country: settings.country ?? '—' })}</p>
               </div>
               <DetailCard title={t('billingSettings.currency')}>
                 <DetailRow label={t('billingSettings.currency')} value={settings.currency} />
@@ -150,7 +150,7 @@ export default function AdminBillingSettings() {
 
           <section aria-labelledby="provider-fees-title">
             <h2 id="provider-fees-title" className="mb-ds-1 text-lg font-semibold text-text">{t('billingSettings.fees_title')}</h2>
-            <p className="mb-ds-3 text-sm text-text-muted">{t('billingSettings.fees_hint')}</p>
+            <p className="mb-ds-3 text-sm text-text-secondary">{t('billingSettings.fees_hint')}</p>
             <TableCard>
               <Table>
                 <TableHead>
