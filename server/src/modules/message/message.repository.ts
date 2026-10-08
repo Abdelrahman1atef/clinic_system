@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import type { MessageStatus } from '@prisma/client';
+import type { MessageChannel, MessageStatus, MessageTemplateType } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
 import { UPCOMING_APPOINTMENT_STATUSES } from './message.constants';
@@ -108,6 +108,70 @@ export const countForPatient = (patient_id: string) => prisma.message.count({ wh
 /** FR-024: newest first. */
 export const findForPatient = (patient_id: string, skip: number, take: number) =>
   prisma.message.findMany({ where: { patient_id }, include: MESSAGE_INCLUDE, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], skip, take });
+
+// ---- the branch's message log and resend (US3) ----------------------------------------------------------------
+
+export interface LogFilters {
+  branch_id: string;
+  /** `created_at` from (inclusive) to (exclusive) — the local days `date_from` … `date_to`. */
+  from?: Date;
+  to?: Date;
+  status?: MessageStatus;
+  channel?: MessageChannel;
+  template_type?: MessageTemplateType;
+  /** `true` = automatic (a trigger is set), `false` = manual. */
+  automatic?: boolean;
+  patient_id?: string;
+}
+
+const logWhere = (f: LogFilters): Prisma.MessageWhereInput => ({
+  branch_id: f.branch_id,
+  ...(f.from || f.to ? { created_at: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lt: f.to } : {}) } } : {}),
+  ...(f.status ? { status: f.status } : {}),
+  ...(f.channel ? { channel: f.channel } : {}),
+  ...(f.template_type ? { template_type: f.template_type } : {}),
+  ...(f.automatic === undefined ? {} : f.automatic ? { trigger: { not: null } } : { trigger: null }),
+  ...(f.patient_id ? { patient_id: f.patient_id } : {}),
+});
+
+export const countLog = (f: LogFilters) => prisma.message.count({ where: logWhere(f) });
+
+/** FR-025: newest first (the `(branch_id, created_at)` index). */
+export const findLog = (f: LogFilters, skip: number, take: number) =>
+  prisma.message.findMany({ where: logWhere(f), include: MESSAGE_INCLUDE, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], skip, take });
+
+/** The organisation's time zone (the log's dates are local days). */
+export const findOrganizationTimezone = async (id: string): Promise<string | null> =>
+  (await prisma.organization.findUnique({ where: { id }, select: { timezone: true } }))?.timezone ?? null;
+
+const RESEND_SELECT = {
+  id: true,
+  branch_id: true,
+  patient_id: true,
+  template_id: true,
+  template_type: true,
+  channel: true,
+  subject: true,
+  body: true,
+  status: true,
+  language: true,
+  template_params: true,
+  related_entity_type: true,
+  related_entity_id: true,
+} satisfies Prisma.MessageSelect;
+
+export type ResendSource = Prisma.MessageGetPayload<{ select: typeof RESEND_SELECT }>;
+
+/** A message of the organisation (through its branch), whatever its status — what a resend copies. */
+export const findInOrganization = (id: string, organization_id: string) =>
+  prisma.message.findFirst({ where: { id, branch: { organization_id } }, select: RESEND_SELECT });
+
+/** Rule 16: which of these dedup keys exist already (the scheduler skips them before rendering; the UNIQUE index decides). */
+export const findDedupKeys = async (keys: readonly string[]): Promise<Set<string>> => {
+  if (keys.length === 0) return new Set();
+  const rows = await prisma.message.findMany({ where: { dedup_key: { in: [...keys] } }, select: { dedup_key: true } });
+  return new Set(rows.map((m) => m.dedup_key as string));
+};
 
 // ---- the send worker ------------------------------------------------------------------------------------------
 

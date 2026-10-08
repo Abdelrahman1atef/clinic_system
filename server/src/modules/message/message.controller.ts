@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { matchedData } from 'express-validator';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission, type PermissionRequest } from '../../middleware/role.middleware';
 import { createdResponse, successResponse } from '../../utils/response';
@@ -31,3 +32,12 @@ export const patientMessages = async (req: Request, res: Response) => {
   const take = Number(req.query.take ?? 25);
   return successResponse(res, await messageService.patientMessages(req.params.id as string, actorOf(req), scopeOf(req), skip, take));
 };
+
+// Express 5 exposes req.query as a read-only getter, so the sanitised values (toBoolean / toInt) come from matchedData.
+const queryOf = <T>(req: Request) => matchedData(req, { locations: ['query'] }) as T;
+
+export const listMessages = async (req: Request, res: Response) =>
+  successResponse(res, await messageService.listMessages(queryOf<messageService.ListQuery>(req), actorOf(req), scopeOf(req)));
+
+export const resend = async (req: Request, res: Response) =>
+  createdResponse(res, await messageService.resend(req.params.id as string, actorOf(req), requestMeta(req)), 'message.queued');

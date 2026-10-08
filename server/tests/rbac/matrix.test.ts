@@ -52,7 +52,13 @@ type MatrixCtx = SeededContext & {
   paymentId: string;
   /** 023 US4: a message template of the organisation. */
   messageTemplateId: string;
+  /** 023 US3: a failed message to the fixture patient, for the resend probe. */
+  failedMessageId: string;
 };
+
+/** 023 US3 (research R10): the branch's message log needs Messages Read in full — the doctor's summary scope is refused. */
+const readsMessagesFully = (slug: SystemRoleSlug) =>
+  DEFAULT_ROLE_GRANTS[slug].some((g) => g.resource === 'messages' && g.action === 'read' && g.scope === 'all');
 
 const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:read' },
@@ -328,6 +334,10 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => '/api/v1/messages/preview', permission: 'messages:send', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, channel: 'sms', body: 'Probe' }) },
   { method: 'post', path: () => '/api/v1/messages/send', permission: 'messages:send', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, channel: 'sms', body: 'Probe' }) },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/messages`, permission: 'messages:read' },
+  // 023 US3 (MVP v1.18 §13 rules 18 and 20): the branch's message log — full Messages Read only (doctors: 403); resend of a
+  // failed message (Messages Send) — every allowed role resends the same failed message (each a new one).
+  { method: 'get', path: () => '/api/v1/messages', permission: 'messages:read', allowed: readsMessagesFully },
+  { method: 'post', path: (c) => `/api/v1/messages/${(c as MatrixCtx).failedMessageId}/resend`, permission: 'messages:send' },
   // 023 US5 (MVP v1.18 §13 rule 13, §14): the communication preferences — Patients Read reads, Patients Update records.
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/consent`, permission: 'patients:read' },
   { method: 'put', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/consent`, permission: 'patients:update', body: () => ({ marketing_opt_in: false }) },
@@ -350,7 +360,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -459,6 +469,15 @@ describe('spec §20 permission matrix', () => {
     // 023 US4 — one message template for the read and edit probes.
     ctx.messageTemplateId = (
       await prisma.messageTemplate.create({ data: { organization_id: ctx.organizationId, name: 'Matrix template', type: 'general', channel: 'sms', language: 'en', body: 'Hello {{patient_name}}' } })
+    ).id;
+    // 023 US3 — one failed manual message to the fixture patient for the resend probe.
+    ctx.failedMessageId = (
+      await prisma.message.create({
+        data: {
+          branch_id: ctx.branchId, patient_id: patient.id, template_type: 'general', channel: 'sms', recipient: '+966500009999', body: 'Matrix probe',
+          status: 'failed', failed_at: new Date(), sent_by: ctx.userId,
+        },
+      })
     ).id;
 
     // 021 US19 — one insurance company for the edit probe.

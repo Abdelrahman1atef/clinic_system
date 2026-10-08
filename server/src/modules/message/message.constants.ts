@@ -1,9 +1,14 @@
 import { $Enums } from '@prisma/client';
-import type { MessageChannel, MessageRelatedType } from '@prisma/client';
+import type { MessageChannel, MessageRelatedType, MessageStatus, MessageTemplateType } from '@prisma/client';
 
 /** 023 (MVP v1.18 §13 Message): the enum values the validators accept. */
 export const MESSAGE_CHANNELS = Object.values($Enums.MessageChannel) as readonly MessageChannel[];
 export const RELATED_TYPES = Object.values($Enums.MessageRelatedType) as readonly MessageRelatedType[];
+export const MESSAGE_STATUS_VALUES = Object.values($Enums.MessageStatus) as readonly MessageStatus[];
+export const TEMPLATE_TYPES = Object.values($Enums.MessageTemplateType) as readonly MessageTemplateType[];
+
+/** contracts/endpoints.md: a list page holds 25 rows unless `take` says otherwise (1–100). */
+export const DEFAULT_TAKE = 25;
 
 /** What a preview or a send may carry (mass-assignment guard). */
 export const COMPOSE_FIELDS = ['patient_id', 'channel', 'template_id', 'body', 'subject', 'custom_message', 'related'] as const;

@@ -282,6 +282,7 @@
     "phone_format": "{{field}} must be a valid phone number",
     "invalid_time": "{{field}} must be a time in HH:mm format",
     "time_order": "{{field}} must be later than the start time",
+    "date_order": "{{field}} must be on or after the start date",
     "out_of_range": "{{field}} must be between {{min}} and {{max}}",
     "diastolic_below_systolic": "{{field}} must be lower than the systolic pressure",
     "invalid_tooth_number": "{{field}} must be a tooth: 1–32 for a permanent tooth or 51–55, 61–65, 71–75, 81–85 for a primary one"
@@ -480,6 +481,9 @@
     "related": "Related record",
     "related_type": "Related record type",
     "related_id": "Related record",
+    "date_from": "From date",
+    "date_to": "To date",
+    "automatic": "Automatic",
     "whatsapp_opt_in": "WhatsApp messages",
     "sms_opt_in": "SMS messages",
     "email_opt_in": "E-mail messages",
@@ -634,6 +638,8 @@
     "rate_limited_patient": "This patient has already received the most messages allowed for today",
     "not_resendable": "Only a failed or skipped message can be sent again",
     "not_own_patient": "You can see the messages of your own patients only",
+    "log_full_scope": "The clinic's message list is not available to you; open a patient's file to see their messages",
+    "resend_no_template": "There is no active default template to write this message with",
     "not_found": "Message not found",
     "queued": "Message queued for sending",
     "channels": {

@@ -70,6 +70,29 @@ no provider on the server); 409 `message.opted_out` (param channel); 422 `messag
 `message.rate_limited_user` / `message.rate_limited_patient` (counted only for a send that passed every other check).
 Success: 201, message `message.queued`. Resend refusals: 409 `message.not_resendable`.
 
+`GET /messages` (as built, Phase 5): every query parameter is optional and an empty value is no filter. `date_from` /
+`date_to` are `YYYY-MM-DD` local days of the organisation's time zone, both inclusive (`created_at` from the start of
+`date_from` to the end of `date_to`); `date_to` before `date_from` → 422 `validation.date_order` on `date_to`. `status`
+∈ queued/sent/delivered/read/failed/skipped, `channel` ∈ whatsapp/sms/email, `type` = the template type
+(appointment_reminder, appointment_confirmation, follow_up, payment_reminder, general, report), `automatic` = `true`
+(trigger set) / `false` (manual), `patient_id` UUID, `skip` ≥ 0, `take` 1–100 (default 25) — anything else 422 field
+errors. Rows are the caller's branch only (`messages.branch_id` = the user's branch), newest first, full text (only full
+scope reads it). Scope other than full (the doctor's summary) → 403 `message.log_full_scope`; no grant → 403
+`errors.forbidden`.
+
+`POST /messages/:id/resend` (as built): no body; `id` UUID (422 otherwise). Checked in this order: 404 `message.not_found`
+(not a message of the caller's organisation); 409 `message.not_resendable` (status not failed / skipped); 404 patient;
+409 `message.patient_inactive`, `message.channel_unavailable`, `message.opted_out` (the original's channel); 422
+`message.recipient_missing` / `message.recipient_invalid`; for a message skipped before it had a text (an automatic one
+with an empty body) the text is written now from the default template of its type on its channel (patient's language,
+else the other — 409 `message.resend_no_template` without one; 422 `message.placeholder_unfilled` when a value is
+missing); 422 `message.body_too_long`; 429 rate limits (the same counters as a manual send). Success: 201 `Message`
+(status `queued`, `trigger` null, `automatic` false, `sent_by` = the caller, `resend_of_id` = the original, same channel,
+subject, body, template, related record and language, `recipient` = the patient's current one), message
+`message.queued`; enqueued; audited as a `message` create. A caller whose Messages Read is not full (doctor) gets a
+payment message's `subject` / `body` as `null` with `body_withheld: true`. The original is never changed; a failed
+message may be resent more than once.
+
 ## Consent (§14)
 
 | Method & path | Grant | Body | Response |

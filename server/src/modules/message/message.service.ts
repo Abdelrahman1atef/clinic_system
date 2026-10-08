@@ -1,28 +1,31 @@
-import type { MessageChannel, MessageRelatedType, MessageTemplateType, MessageTrigger } from '@prisma/client';
+import type { MessageChannel, MessageRelatedType, MessageStatus, MessageTemplateType, MessageTrigger } from '@prisma/client';
 import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { SUBJECT_LIMIT, bodyLimit, type MessageLanguage } from '../../shared/message-placeholders';
+import { isResendable } from '../../shared/message-status';
 import { CHANNELS, isChannelAvailable } from '../../shared/channels';
 import { hit } from '../../shared/rate-limit';
 import { personRef } from '../../shared/person';
-import { isoDate, parseDate, toMinutes, zonedDateTime } from '../../shared/time';
+import { addDays, isoDate, parseDate, startOfDayInZone, toMinutes, zonedDateTime } from '../../shared/time';
 import * as auditService from '../audit/audit.service';
 import * as consentService from '../consent/consent.service';
 import * as invoiceService from '../invoice/invoice.service';
+import * as permissionService from '../permission/permission.service';
 import * as templateService from '../message-template/message-template.service';
 import * as messageRepository from './message.repository';
 import { placeholderValues, placeholdersOf, renderMessage, type NameParts, type RenderData, type Rendered } from './message.render';
 import { recipientFor, type Recipient } from './message.recipient';
 import { enqueueQuietly } from './message.queue';
 import {
-  MESSAGE_ENTITY_TYPE, PATIENT_RATE_LIMIT, PATIENT_RATE_WINDOW_SECONDS, SKIP, USER_RATE_LIMIT, USER_RATE_WINDOW_SECONDS,
+  DEFAULT_TAKE, MESSAGE_ENTITY_TYPE, PATIENT_RATE_LIMIT, PATIENT_RATE_WINDOW_SECONDS, SKIP, USER_RATE_LIMIT, USER_RATE_WINDOW_SECONDS,
   patientRateKey, userRateKey,
 } from './message.constants';
 
 /**
- * 023 US1 (MVP v1.18 §13 rules 11–13, 18–20, research R2/R7/R10/R12): messages to a patient — preview and manual send
- * (Messages Send), the patient's history (Messages Read; a doctor's summary scope sees their own patients only and not
- * the text of payment messages), and `queueAutomatic` for the scheduler (023 Phase 6–7). A message is stored `queued`
- * with its rendered text and sent by the queue worker (`message.queue.ts`); the consent is checked again there.
+ * 023 US1 / US3 (MVP v1.18 §13 rules 11–13, 18–20, research R2/R7/R10/R12): messages to a patient — preview and manual
+ * send (Messages Send), the patient's history and the branch's message log (Messages Read; a doctor's summary scope sees
+ * their own patients only, not the text of payment messages, and no branch log), resend of a failed or skipped message,
+ * and `queueAutomatic` for the scheduler (`communication.triggers.ts`). A message is stored `queued` with its rendered
+ * text and sent by the queue worker (`message.queue.ts`); the consent is checked again there.
  */
 
 export interface Actor {
@@ -353,13 +356,18 @@ export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta,
     related_entity_id: c.related?.id ?? null,
   });
   await enqueueQuietly([row.id]);
+  await auditCreate(row, actor, meta);
+  return presentMessage(row);
+};
 
+/** Research R14: a manual send or a resend is recorded as a `message` create — where it went, never its text. */
+const auditCreate = async (row: messageRepository.MessageRow, actor: Actor, meta: RequestMeta) => {
   const after = {
-    channel,
+    channel: row.channel,
     recipient: row.recipient,
     template_id: row.template_id,
     template_type: row.template_type,
-    related: c.related ? { type: c.related.type, id: c.related.id } : null,
+    related: row.related_entity_type && row.related_entity_id ? { type: row.related_entity_type, id: row.related_entity_id } : null,
     resend_of_id: row.resend_of_id,
   };
   await auditService.record({
@@ -374,7 +382,96 @@ export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta,
     ip_address: meta.ip_address,
     user_agent: meta.user_agent,
   });
-  return presentMessage(row);
+};
+
+// ---- resend (US3, rule 18) ----------------------------------------------------------------------------------------
+
+/** The text a resend sends: the message's own, or — a message skipped before it was written — the default template's. */
+interface ResendText {
+  template_id: string | null;
+  subject: string | null;
+  body: string;
+  language: string;
+  params: string[];
+}
+
+const relatedOf = (m: { related_entity_type: MessageRelatedType | null; related_entity_id: string | null }): RelatedRef | null =>
+  m.related_entity_type && m.related_entity_id ? { type: m.related_entity_type, id: m.related_entity_id } : null;
+
+/**
+ * An automatic message skipped when it was created has no text (rule 17: no channel, recipient or template worked). Its
+ * resend is written now, as the scheduler would have written it: the default template of its type on its channel (the
+ * patient's language, else the other — 409 `message.resend_no_template` without one) and its related record. A value that
+ * does not exist is refused as for a manual message (rule 11).
+ */
+const writeAgain = async (original: messageRepository.ResendSource, patient: PatientRow, now: Date): Promise<ResendText> => {
+  const organization_id = patient.branch.organization_id;
+  const template = await templateService.findDefault(organization_id, original.template_type, original.channel, languageOf(patient.preferred_language));
+  if (!template) throw conflict('message.resend_no_template');
+  const related = await loadRelated(relatedOf(original), patient);
+  const branch = await branchOf(patient, related);
+  const source = sourceOf(original.channel, template, {}, patient);
+  const rendered = renderMessage(source, placeholderValues(await renderData({ patient, branch, related, source, custom_message: '', now })));
+  if (rendered.unfilled.length > 0) {
+    throw refuse(422, 'message.placeholder_unfilled', 'body', { placeholders: rendered.unfilled.map((p) => `{{${p}}}`).join(', ') });
+  }
+  return { template_id: template.id, subject: rendered.subject, body: rendered.body, language: source.language, params: rendered.params };
+};
+
+/** Research R10: a caller whose Messages Read is not full (a doctor's summary) never sees the text of a payment message. */
+const readsFully = async (user_id: string): Promise<boolean> =>
+  (await permissionService.effectivePermissions(user_id))?.some((p) => p.resource === 'messages' && p.action === 'read' && p.scope === 'all') ?? false;
+
+/**
+ * `POST /messages/:id/resend` (Messages Send, rule 18, FR-012): a failed or skipped message of the organisation (404
+ * `message.not_found`; 409 `message.not_resendable` otherwise) is sent again as a new queued manual message — the same
+ * text, template, related record and channel, to the patient's **current** recipient, `resend_of_id` = the original. The
+ * original is never moved. The send's checks apply: 409 inactive patient, channel not set up, opted out; 422 recipient
+ * missing / invalid, body too long; 429 rate limits (counted only once every other check passed). Audited as a `message`
+ * create without the text.
+ */
+export const resend = async (id: string, actor: Actor, meta: RequestMeta, now: Date = new Date()) => {
+  const original = await messageRepository.findInOrganization(id, actor.organization_id);
+  if (!original) throw notFound('message.not_found');
+  if (!isResendable(original.status)) throw conflict('message.not_resendable');
+  const patient = await patientOrThrow(original.patient_id, actor.organization_id);
+  const channel = original.channel;
+  if (patient.status !== 'active') throw conflict('message.patient_inactive');
+  if (!isChannelAvailable(channel)) throw new AppError(409, 'message.channel_unavailable', undefined, { channel });
+  if (!consentService.allowsChannel(await consentService.forPatient(patient.id), channel)) throw new AppError(409, 'message.opted_out', undefined, { channel });
+  const recipient = recipientFor(channel, patient, patient.branch.country);
+  if (!recipient.raw) throw refuse(422, 'message.recipient_missing', 'channel', { channel });
+  if (!recipient.valid) throw refuse(422, 'message.recipient_invalid', 'channel', { channel });
+
+  const text: ResendText = original.body.trim() !== ''
+    ? { template_id: original.template_id, subject: original.subject, body: original.body, language: original.language, params: [...original.template_params] }
+    : await writeAgain(original, patient, now);
+  const limit = bodyLimit(channel);
+  if (text.body.length > limit) throw refuse(422, 'message.body_too_long', 'body', { limit });
+
+  await checkRateLimits(actor.id, patient.id, zonedDateTime(now, patient.branch.organization.timezone).date, now);
+
+  const row = await messageRepository.create({
+    branch_id: original.branch_id,
+    patient_id: patient.id,
+    template_id: text.template_id,
+    template_type: original.template_type,
+    sent_by: actor.id,
+    channel,
+    recipient: recipient.recipient as string,
+    subject: text.subject,
+    body: text.body,
+    status: 'queued',
+    language: text.language,
+    template_params: text.params,
+    related_entity_type: original.related_entity_type,
+    related_entity_id: original.related_entity_id,
+    resend_of_id: original.id,
+  });
+  await enqueueQuietly([row.id]);
+  await auditCreate(row, actor, meta);
+  const withhold = row.template_type === 'payment_reminder' && !(await readsFully(actor.id));
+  return presentMessage(row, withhold);
 };
 
 /**
@@ -388,6 +485,55 @@ export const patientMessages = async (patient_id: string, actor: Actor, scope: S
   const withhold = scope === 'summary';
   const [total, rows] = await Promise.all([messageRepository.countForPatient(patient_id), messageRepository.findForPatient(patient_id, skip, take)]);
   return { items: rows.map((m) => presentMessage(m, withhold && m.template_type === 'payment_reminder')), total, skip, take };
+};
+
+/** `GET /messages` query (contracts/endpoints.md); dates are `YYYY-MM-DD` local days, both inclusive. */
+export interface ListQuery {
+  date_from?: string;
+  date_to?: string;
+  status?: MessageStatus;
+  channel?: MessageChannel;
+  type?: MessageTemplateType;
+  /** `true` / `false` (or `1` / `0`), as the query string carries it. */
+  automatic?: boolean | string;
+  patient_id?: string;
+  skip?: number;
+  take?: number;
+}
+
+/** An empty query value is no filter. */
+const given = <T>(value: T | '' | null | undefined): T | undefined => (value === '' || value === null ? undefined : value);
+
+const flagOf = (value: boolean | string | undefined): boolean | undefined => {
+  if (value === true || value === 'true' || value === '1') return true;
+  if (value === false || value === 'false' || value === '0') return false;
+  return undefined;
+};
+
+/**
+ * `GET /messages` (FR-025, research R10): the messages of the caller's branch, newest first, paged; filtered by the local
+ * days `date_from` … `date_to` (the organisation's time zone), status, channel, template type, automatic / manual and
+ * patient. Full Messages Read only — the doctor's summary scope has no branch log (403 `message.log_full_scope`).
+ */
+export const listMessages = async (query: ListQuery, actor: Actor, scope: Scope) => {
+  if (scope !== 'all') throw forbidden('message.log_full_scope');
+  const timezone = (await messageRepository.findOrganizationTimezone(actor.organization_id)) ?? 'Asia/Riyadh';
+  const from = given(query.date_from);
+  const to = given(query.date_to);
+  const filters: messageRepository.LogFilters = {
+    branch_id: actor.branch_id,
+    from: from ? startOfDayInZone(from, timezone) : undefined,
+    to: to ? startOfDayInZone(addDays(to, 1), timezone) : undefined,
+    status: given(query.status),
+    channel: given(query.channel),
+    template_type: given(query.type),
+    automatic: flagOf(query.automatic),
+    patient_id: given(query.patient_id),
+  };
+  const skip = query.skip ?? 0;
+  const take = query.take ?? DEFAULT_TAKE;
+  const [total, rows] = await Promise.all([messageRepository.countLog(filters), messageRepository.findLog(filters, skip, take)]);
+  return { items: rows.map((m) => presentMessage(m)), total, skip, take };
 };
 
 // ---- automatic messages (the scheduler, 023 Phases 6–7) ----------------------------------------------------------
@@ -413,6 +559,9 @@ export type AutomaticResult =
   | { status: 'skipped'; message_id: string; reason: string }
   | { status: 'duplicate' }
   | { status: 'ignored'; reason: 'patient_not_found' | 'patient_inactive' | 'no_channel' };
+
+/** Rule 16: the dedup keys among these that already have a message (the scheduler renders only the others). */
+export const existingDedupKeys = (keys: readonly string[]): Promise<Set<string>> => messageRepository.findDedupKeys(keys);
 
 /** Rule 17: when no channel works, the most telling reason — opted out, then no recipient, then no template. */
 const SKIP_PRIORITY = [SKIP.opted_out, SKIP.no_recipient, SKIP.no_template] as const;
