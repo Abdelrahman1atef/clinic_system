@@ -50,8 +50,10 @@ describe('patient communication preferences (consent)', () => {
   it('reads the defaults with recorded: false when nothing is recorded (WhatsApp, SMS, e-mail on; marketing off)', async () => {
     const res = await get(receptionist);
     expect(res.status).toBe(200);
+    // 024 (research R15) adds how, when and by whom marketing consent was last given or withdrawn — empty here.
     expect(res.body.data).toEqual({
-      whatsapp_opt_in: true, sms_opt_in: true, email_opt_in: true, marketing_opt_in: false, consent_date: null, updated_by: null, recorded: false,
+      whatsapp_opt_in: true, sms_opt_in: true, email_opt_in: true, marketing_opt_in: false, consent_date: null, updated_by: null,
+      marketing_method: null, marketing_changed_at: null, marketing_changed_by: null, recorded: false,
     });
     expect(DEFAULT_CONSENT).toEqual({ whatsapp_opt_in: true, sms_opt_in: true, email_opt_in: true, marketing_opt_in: false });
   });
@@ -92,7 +94,8 @@ describe('patient communication preferences (consent)', () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ whatsapp_opt_in: false, sms_opt_in: true, email_opt_in: true, marketing_opt_in: true });
     const entry = await waitForAudit({ entity_type: 'marketing_consent', entity_id: patientId, action: 'update', changes: { path: ['marketing_opt_in', 'after'], equals: true } });
-    expect(entry.changes).toEqual({ marketing_opt_in: { before: false, after: true } });
+    // 024 (research R15): switching marketing on records its method (in person by default) — the diff names it.
+    expect(entry.changes).toEqual({ marketing_opt_in: { before: false, after: true }, marketing_method: { before: null, after: 'in_person' } });
   });
 
   it('saving the same values writes no audit entry', async () => {

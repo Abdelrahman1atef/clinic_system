@@ -267,7 +267,9 @@
     "visit_no_charge": "سُجّلت الزيارة بدون رسوم",
     "message_template_saved": "تم حفظ القالب",
     "communication_settings_saved": "تم حفظ إعدادات التواصل",
-    "consent_saved": "تم حفظ تفضيلات التواصل"
+    "consent_saved": "تم حفظ تفضيلات التواصل",
+    "segment_saved": "تم حفظ الشريحة",
+    "segment_deleted": "تم حذف الشريحة"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -286,7 +288,8 @@
     "out_of_range": "يجب أن تكون قيمة {{field}} بين {{min}} و{{max}}",
     "diastolic_below_systolic": "يجب أن يكون {{field}} أقل من الضغط الانقباضي",
     "invalid_tooth_number": "يجب أن يكون {{field}} سنًا: من 1 إلى 32 للسن الدائمة، أو 51–55 أو 61–65 أو 71–75 أو 81–85 للسن اللبنية",
-    "no_body": "هذا الطلب لا يقبل أي بيانات"
+    "no_body": "هذا الطلب لا يقبل أي بيانات",
+    "unknown_fields": "يحتوي الطلب على بيانات لا يقبلها"
   },
   "fields": {
     "id": "المعرّف",
@@ -490,7 +493,14 @@
     "sms_opt_in": "الرسائل النصية",
     "email_opt_in": "رسائل البريد الإلكتروني",
     "marketing_opt_in": "الرسائل التسويقية",
-    "consent": "تفضيلات التواصل"
+    "consent": "تفضيلات التواصل",
+    "marketing_method": "طريقة الموافقة",
+    "filters": "الشروط",
+    "marketing_only": "المرضى الموافقون على التسويق فقط",
+    "marketing_window_start": "بداية فترة الرسائل التسويقية",
+    "marketing_window_end": "نهاية فترة الرسائل التسويقية",
+    "content": "الرسالة",
+    "start_at": "وقت البدء"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -658,13 +668,17 @@
       "opted_out": "ألغى المريض الاشتراك في هذه الرسائل",
       "no_recipient": "لا يوجد رقم أو بريد إلكتروني صالح",
       "no_template": "لا يوجد قالب افتراضي مفعّل بالعربية أو الإنجليزية",
-      "patient_inactive": "المريض غير نشط أو متوفى"
+      "patient_inactive": "المريض غير نشط أو متوفى",
+      "marketing_opted_out": "لم يعد المريض يوافق على الرسائل التسويقية",
+      "campaign_cancelled": "أُلغيت الحملة قبل إرسال هذه الرسالة"
     },
     "fail": {
       "invalid_recipient": "الرقم أو البريد الإلكتروني غير صالح",
       "provider": "لم يقبل مزوّد الخدمة الرسالة",
       "channel_unavailable": "هذه القناة غير مُعدّة على الخادم"
-    }
+    },
+    "marketing_campaign_only": "القوالب التسويقية تُرسل ضمن الحملات فقط؛ اختر قالبًا آخر",
+    "campaign_not_resendable": "لا يمكن إعادة إرسال رسالة حملة؛ أرسل حملة جديدة بدلًا من ذلك"
   },
   "message_template": {
     "not_found": "القالب غير موجود",
@@ -681,10 +695,12 @@
     "channels_invalid": "اختر من قناة واحدة إلى ثلاث قنوات مختلفة",
     "offset_minutes_range": "اختر مدة من 0 إلى 1440 دقيقة",
     "offset_days_range": "اختر من 1 إلى 90 يومًا كاملًا",
-    "duplicate_trigger": "يمكن ذكر كل رسالة تلقائية مرة واحدة فقط"
+    "duplicate_trigger": "يمكن ذكر كل رسالة تلقائية مرة واحدة فقط",
+    "marketing_window_order": "يجب أن تبدأ فترة الرسائل التسويقية قبل أن تنتهي"
   },
   "consent": {
-    "nothing_to_change": "أرسل تفضيلًا واحدًا على الأقل"
+    "nothing_to_change": "أرسل تفضيلًا واحدًا على الأقل",
+    "method_invalid": "اختر: حضوريًا أو عبر الهاتف أو نموذج موقّع"
   },
   "notification": {
     "not_found": "الإشعار غير موجود",
@@ -716,11 +732,123 @@
       "body_few": "تعذّر إرسال {{count}} رسائل تلقائية يوم {{date}}",
       "body_many": "تعذّر إرسال {{count}} رسالة تلقائية يوم {{date}}",
       "body_other": "تعذّر إرسال {{count}} رسالة تلقائية يوم {{date}}"
+    },
+    "campaign_completed": {
+      "title": "انتهت الحملة",
+      "body_zero": "انتهت حملة {{campaign}}: لم تُطلق أي رسالة للإرسال، والمستبعدون: {{failed}}",
+      "body_one": "انتهت حملة {{campaign}}: أُطلقت رسالة واحدة للإرسال، والمستبعدون: {{failed}}",
+      "body_two": "انتهت حملة {{campaign}}: أُطلقت رسالتان للإرسال، والمستبعدون: {{failed}}",
+      "body_few": "انتهت حملة {{campaign}}: أُطلقت {{count}} رسائل للإرسال، والمستبعدون: {{failed}}",
+      "body_many": "انتهت حملة {{campaign}}: أُطلقت {{count}} رسالة للإرسال، والمستبعدون: {{failed}}",
+      "body_other": "انتهت حملة {{campaign}}: أُطلقت {{count}} رسالة للإرسال، والمستبعدون: {{failed}}"
+    },
+    "campaign_cancelled": {
+      "title": "أُلغيت الحملة",
+      "body": "أُلغيت حملة {{campaign}}: $t(campaign.cancel_reasons.{{reason}})"
     }
   },
   "webhook": {
     "invalid_signature": "توقيع التقرير غير مطابق",
     "verification_failed": "فشل التحقق من الربط",
     "invalid_payload": "التقرير ليس بصيغة JSON صحيحة"
+  },
+  "segment": {
+    "not_found": "الشريحة غير موجودة",
+    "name_taken": "توجد شريحة بهذا الاسم بالفعل",
+    "export_too_large": "يقتصر تصدير الشريحة على {{max}} مريض؛ ضيّق الشروط وحاول مرة أخرى",
+    "filter": {
+      "unknown_field": "يستخدم هذا الشرط حقلًا لا يمكن البحث به عن المرضى",
+      "operator_not_allowed": "هذه المقارنة غير متاحة لحقل هذا الشرط",
+      "invalid_value": "توجد قيمة مفقودة أو غير صالحة",
+      "empty_list": "اختر قيمة واحدة على الأقل لهذا الشرط",
+      "list_too_long": "اختر {{max}} قيمة على الأكثر للشرط الواحد",
+      "range_order": "يجب ألا تكون بداية النطاق بعد نهايته",
+      "too_many_conditions": "يمكن أن تحتوي الشريحة على {{max}} شرطًا على الأكثر",
+      "invalid_logic": "اختر ما إذا كان على المرضى مطابقة كل الشروط أو أيٍّ منها"
+    },
+    "export": {
+      "columns": {
+        "patient_number": "رقم المريض",
+        "first_name": "الاسم الأول (بالإنجليزية)",
+        "middle_name": "الاسم الثاني (بالإنجليزية)",
+        "last_name": "اسم العائلة (بالإنجليزية)",
+        "first_name_ar": "الاسم الأول",
+        "middle_name_ar": "الاسم الثاني",
+        "last_name_ar": "اسم العائلة",
+        "gender": "الجنس",
+        "age": "العمر",
+        "date_of_birth": "تاريخ الميلاد",
+        "phone": "رقم الهاتف",
+        "whatsapp_number": "رقم واتساب",
+        "email": "البريد الإلكتروني",
+        "city": "المدينة",
+        "country": "الدولة",
+        "nationality": "الجنسية",
+        "preferred_language": "اللغة المفضلة",
+        "tags": "الوسوم",
+        "referral_source": "مصدر الإحالة",
+        "registration_date": "تاريخ التسجيل",
+        "last_visit_date": "تاريخ آخر زيارة",
+        "total_visits": "عدد الزيارات",
+        "outstanding_balance": "الرصيد المستحق",
+        "whatsapp_opt_in": "رسائل واتساب",
+        "sms_opt_in": "الرسائل النصية",
+        "email_opt_in": "رسائل البريد الإلكتروني",
+        "marketing_opt_in": "الرسائل التسويقية"
+      }
+    },
+    "values": {
+      "gender": {
+        "male": "ذكر",
+        "female": "أنثى",
+        "other": "آخر"
+      },
+      "language": {
+        "ar": "العربية",
+        "en": "الإنجليزية"
+      },
+      "referral_source": {
+        "walk_in": "حضور مباشر",
+        "social_media": "وسائل التواصل الاجتماعي",
+        "referral": "إحالة",
+        "insurance": "التأمين",
+        "advertising": "الإعلانات",
+        "other": "أخرى"
+      },
+      "yes": "نعم",
+      "no": "لا"
+    }
+  },
+  "campaign": {
+    "not_found": "الحملة غير موجودة",
+    "not_cancellable": "لا يمكن إلغاء إلا حملة مجدولة أو قيد الإرسال",
+    "created": "تمت جدولة الحملة",
+    "cancelled": "أُلغيت الحملة",
+    "content_required": "اكتب الرسالة بالعربية أو الإنجليزية أو بكلتيهما",
+    "part_required": "اختر قالبًا أو اكتب الرسالة لكل لغة ترسل بها",
+    "template_invalid": "اختر قالبًا تسويقيًا مفعّلًا لهذه القناة واللغة",
+    "placeholder_not_allowed": "لا يمكن استخدام {{placeholder}} في حملة؛ استخدم اسم المريض أو العيادة أو الفرع أو نصّك",
+    "subject_required": "تحتاج حملة البريد الإلكتروني إلى موضوع",
+    "start_invalid": "اختر وقت بدء من الآن وحتى 30 يومًا قادمة",
+    "body_too_long": "الرسالة $t(campaign.languages.{{language}}) مع سطر إيقاف العروض أطول من {{limit}} حرفًا تسمح بها هذه القناة",
+    "no_eligible_recipients": "لا يوجد مريض في هذه الشريحة يمكنه استلام الرسائل التسويقية عبر هذه القناة",
+    "audience_too_large": "يمكن أن تصل الحملة إلى {{max}} مريض على الأكثر؛ ضيّق الشريحة وحاول مرة أخرى",
+    "languages": {
+      "ar": "بالعربية",
+      "en": "بالإنجليزية"
+    },
+    "cancel_reasons": {
+      "user": "ألغاها أحد المستخدمين",
+      "audience_too_large": "عدد المرضى الذين يمكنهم استلامها أكبر مما تسمح به الحملة",
+      "no_eligible_recipients": "لا يوجد مريض يمكنه استلامها",
+      "channel_unavailable": "قناتها لم تعد مُعدّة"
+    },
+    "opt_out": {
+      "whatsapp": "للإيقاف أرسل: إيقاف",
+      "sms": "لإيقاف العروض اتصل على {{phone}}",
+      "sms_no_phone": "لإيقاف العروض تواصل مع {{clinic}}",
+      "email": "لإيقاف العروض اتصل بنا على {{phone}}",
+      "email_no_phone": "لإيقاف العروض تواصل مع {{clinic}}"
+    }
   }
 }

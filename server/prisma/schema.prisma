@@ -420,12 +420,18 @@ model Organization {
   /// start < end are a hand-written CHECK in the communication migration.
   message_window_start         String             @default("08:00") @db.VarChar(5)
   message_window_end           String             @default("21:00") @db.VarChar(5)
+  /// 024 (MVP v1.19 §14 rules 16, 21): campaign messages are released only in this window (HH:mm, organisation time
+  /// zone). Format and start < end are a hand-written CHECK in the segmentation migration.
+  marketing_window_start       String             @default("09:00") @db.VarChar(5)
+  marketing_window_end         String             @default("21:00") @db.VarChar(5)
   created_at                   DateTime           @default(now())
   updated_at                   DateTime           @updatedAt
 
   message_templates      MessageTemplate[]
   message_automations    MessageAutomation[]
   notifications          Notification[]
+  saved_segments         SavedSegment[]
+  campaigns              Campaign[]
   services               Service[]
   service_categories     ServiceCategory[]
   invoices               Invoice[]
@@ -556,11 +562,17 @@ model User {
   credit_notes_created      CreditNote[]     @relation("CreditNoteCreatedBy")
   insurer_payments_received InsurerPayment[] @relation("InsurerPaymentReceivedBy")
 
-  message_templates_created MessageTemplate[]  @relation("MessageTemplateCreatedBy")
-  message_templates_updated MessageTemplate[]  @relation("MessageTemplateUpdatedBy")
-  messages_sent             Message[]          @relation("MessageSentBy")
-  notifications             Notification[]
-  consents_updated          MarketingConsent[] @relation("MarketingConsentUpdatedBy")
+  message_templates_created  MessageTemplate[]  @relation("MessageTemplateCreatedBy")
+  message_templates_updated  MessageTemplate[]  @relation("MessageTemplateUpdatedBy")
+  messages_sent              Message[]          @relation("MessageSentBy")
+  notifications              Notification[]
+  consents_updated           MarketingConsent[] @relation("MarketingConsentUpdatedBy")
+  marketing_consents_changed MarketingConsent[] @relation("MarketingConsentChangedBy")
+
+  segments_created    SavedSegment[] @relation("SavedSegmentCreatedBy")
+  segments_updated    SavedSegment[] @relation("SavedSegmentUpdatedBy")
+  campaigns_created   Campaign[]     @relation("CampaignCreatedBy")
+  campaigns_cancelled Campaign[]     @relation("CampaignCancelledBy")
 
   @@map("users")
 }
@@ -768,26 +780,27 @@ model Patient {
   updated_at                 DateTime        @updatedAt
   created_by                 String?         @db.Uuid
 
-  branch            Branch               @relation(fields: [branch_id], references: [id])
-  organization      Organization?        @relation(fields: [organization_id], references: [id], onDelete: Restrict)
-  appointments      Appointment[]
-  waitlist_entries  WaitlistEntry[]
-  encounters        Encounter[]
-  diagnoses         Diagnosis[]
-  procedures        Procedure[]
-  dental_chart      DentalChart?
-  treatment_plans   TreatmentPlan[]
-  documents         Document[]
-  perio_exams       PerioExam[]
-  visit_intakes     VisitIntake[]
-  coverages         PatientCoverage[]
-  perio_assessments PerioAssessment[]
-  microbiology      MicrobiologySample[]
-  clinical_imports  ClinicalImport[]
-  invoices          Invoice[]
-  payments          Payment[]
-  messages          Message[]
-  marketing_consent MarketingConsent?
+  branch              Branch               @relation(fields: [branch_id], references: [id])
+  organization        Organization?        @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  appointments        Appointment[]
+  waitlist_entries    WaitlistEntry[]
+  encounters          Encounter[]
+  diagnoses           Diagnosis[]
+  procedures          Procedure[]
+  dental_chart        DentalChart?
+  treatment_plans     TreatmentPlan[]
+  documents           Document[]
+  perio_exams         PerioExam[]
+  visit_intakes       VisitIntake[]
+  coverages           PatientCoverage[]
+  perio_assessments   PerioAssessment[]
+  microbiology        MicrobiologySample[]
+  clinical_imports    ClinicalImport[]
+  invoices            Invoice[]
+  payments            Payment[]
+  messages            Message[]
+  marketing_consent   MarketingConsent?
+  campaign_recipients CampaignRecipient[]
 
   @@unique([organization_id, patient_number])
   @@index([branch_id, status])
@@ -2091,6 +2104,8 @@ enum MessageTemplateType {
   payment_reminder
   general
   report
+  /// 024 (MVP v1.19 §14 rule 13): used only by campaigns — common placeholders only.
+  marketing
 }
 
 enum MessageChannel {
@@ -2196,21 +2211,26 @@ model Message {
   /// 023 (rule 21): the rendered placeholder values in the template's `variables` order — the body parameters of an
   /// approved WhatsApp template. Empty for free text.
   template_params     String[]            @default([])
+  /// 024 (MVP v1.19 §13, §14 rule 16): the campaign a marketing message belongs to (empty for every other message).
+  campaign_id         String?             @db.Uuid
   created_at          DateTime            @default(now())
   updated_at          DateTime            @default(now()) @updatedAt
 
-  branch    Branch           @relation(fields: [branch_id], references: [id])
-  patient   Patient          @relation(fields: [patient_id], references: [id])
-  template  MessageTemplate? @relation(fields: [template_id], references: [id])
-  sender    User?            @relation("MessageSentBy", fields: [sent_by], references: [id])
-  resend_of Message?         @relation("MessageResend", fields: [resend_of_id], references: [id])
-  resends   Message[]        @relation("MessageResend")
+  branch              Branch              @relation(fields: [branch_id], references: [id])
+  patient             Patient             @relation(fields: [patient_id], references: [id])
+  template            MessageTemplate?    @relation(fields: [template_id], references: [id])
+  sender              User?               @relation("MessageSentBy", fields: [sent_by], references: [id])
+  resend_of           Message?            @relation("MessageResend", fields: [resend_of_id], references: [id])
+  resends             Message[]           @relation("MessageResend")
+  campaign            Campaign?           @relation(fields: [campaign_id], references: [id])
+  campaign_recipients CampaignRecipient[]
 
   @@index([patient_id, created_at])
   @@index([branch_id, created_at])
   @@index([status, created_at])
   @@index([provider_message_id])
   @@index([related_entity_type, related_entity_id])
+  @@index([campaign_id, status])
   @@map("messages")
 }
 
@@ -2262,19 +2282,156 @@ model MessageAutomation {
 /// §14 MarketingConsent (brought forward by v1.18 rule 13): one per patient; no row = the defaults (WhatsApp, SMS,
 /// e-mail on; marketing off). `consent_date` and `updated_by` are set on every change.
 model MarketingConsent {
-  id               String   @id @default(uuid()) @db.Uuid
-  patient_id       String   @unique @db.Uuid
-  whatsapp_opt_in  Boolean  @default(true)
-  sms_opt_in       Boolean  @default(true)
-  email_opt_in     Boolean  @default(true)
-  marketing_opt_in Boolean  @default(false)
-  consent_date     DateTime @default(now())
-  updated_by       String?  @db.Uuid
-  created_at       DateTime @default(now())
-  updated_at       DateTime @default(now()) @updatedAt
+  id                   String                  @id @default(uuid()) @db.Uuid
+  patient_id           String                  @unique @db.Uuid
+  whatsapp_opt_in      Boolean                 @default(true)
+  sms_opt_in           Boolean                 @default(true)
+  email_opt_in         Boolean                 @default(true)
+  marketing_opt_in     Boolean                 @default(false)
+  consent_date         DateTime                @default(now())
+  updated_by           String?                 @db.Uuid
+  /// 024 (MVP v1.19 §14 rules 19–20): how, when and by whom marketing consent was last given or withdrawn
+  /// (`marketing_changed_by` empty for `patient_reply`). Rows from before 024 keep NULL (the audit log has that history).
+  marketing_method     MarketingConsentMethod?
+  marketing_changed_at DateTime?
+  marketing_changed_by String?                 @db.Uuid
+  created_at           DateTime                @default(now())
+  updated_at           DateTime                @default(now()) @updatedAt
 
-  patient Patient @relation(fields: [patient_id], references: [id])
-  updater User?   @relation("MarketingConsentUpdatedBy", fields: [updated_by], references: [id])
+  patient           Patient @relation(fields: [patient_id], references: [id])
+  updater           User?   @relation("MarketingConsentUpdatedBy", fields: [updated_by], references: [id])
+  marketing_changer User?   @relation("MarketingConsentChangedBy", fields: [marketing_changed_by], references: [id])
 
   @@map("marketing_consents")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 024 segmentation and marketing consent (MVP v1.19 §14 *Segmentation Amendment*). Hand-written in the migration:
+// partial UNIQUEs (segment name per organisation ignoring case among segments not deleted; one recipient per message)
+// and CHECKs (marketing window, counts ≥ 0, recipient status ↔ exclusion).
+// ---------------------------------------------------------------------------------------------------------------
+
+/// §18 (v1.19) Campaign transitions: shared/campaign-status.ts `canMoveCampaign`.
+enum CampaignStatus {
+  scheduled
+  sending
+  completed
+  cancelled
+}
+
+/// §14 rules 15–16: pending → released / pending → excluded.
+enum CampaignRecipientStatus {
+  pending
+  released
+  excluded
+}
+
+/// §14 rules 14–16: why a matched patient gets no campaign message.
+enum CampaignExclusion {
+  no_marketing_consent
+  channel_opted_out
+  no_recipient
+  already_contacted_today
+  patient_inactive
+}
+
+/// §14 rules 15, 18: `user` = cancelled by a person; the others by the runner at the start.
+enum CampaignCancelReason {
+  user
+  audience_too_large
+  no_eligible_recipients
+  channel_unavailable
+}
+
+/// §14 rules 19–20: `patient_reply` only from the WhatsApp webhook.
+enum MarketingConsentMethod {
+  in_person
+  phone
+  signed_form
+  patient_reply
+}
+
+/// §14 SavedSegment (v1.19 rule 9): organisation-wide, re-evaluated on demand; soft-deleted (kept for its campaigns).
+/// Name unique per organisation ignoring case among segments not deleted — hand-written partial UNIQUE
+/// `saved_segments_organization_id_lower_name_key`. `patient_count` / `counted_at` = the last count (computed cache).
+model SavedSegment {
+  id              String    @id @default(uuid()) @db.Uuid
+  organization_id String    @db.Uuid
+  name            String    @db.VarChar(120)
+  description     String?   @db.VarChar(500)
+  filters         Json
+  patient_count   Int       @default(0)
+  counted_at      DateTime?
+  created_by      String    @db.Uuid
+  updated_by      String?   @db.Uuid
+  deleted_at      DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  creator      User         @relation("SavedSegmentCreatedBy", fields: [created_by], references: [id])
+  updater      User?        @relation("SavedSegmentUpdatedBy", fields: [updated_by], references: [id])
+  campaigns    Campaign[]
+
+  @@index([organization_id, deleted_at, created_at])
+  @@map("saved_segments")
+}
+
+/// §14 Campaign (v1.19 rules 12–18): one send of one saved segment on one channel. `filters` and `content` are copies
+/// taken at creation (later edits to the segment or the templates change neither). Never deleted.
+model Campaign {
+  id              String                @id @default(uuid()) @db.Uuid
+  organization_id String                @db.Uuid
+  segment_id      String                @db.Uuid
+  name            String                @db.VarChar(120)
+  filters         Json
+  channel         MessageChannel
+  content         Json
+  status          CampaignStatus        @default(scheduled)
+  scheduled_at    DateTime
+  started_at      DateTime?
+  completed_at    DateTime?
+  cancelled_at    DateTime?
+  cancelled_by    String?               @db.Uuid
+  cancel_reason   CampaignCancelReason?
+  matched_count   Int                   @default(0)
+  eligible_count  Int                   @default(0)
+  excluded_counts Json                  @default("{}")
+  created_by      String                @db.Uuid
+  created_at      DateTime              @default(now())
+  updated_at      DateTime              @default(now()) @updatedAt
+
+  organization Organization        @relation(fields: [organization_id], references: [id])
+  segment      SavedSegment        @relation(fields: [segment_id], references: [id])
+  creator      User                @relation("CampaignCreatedBy", fields: [created_by], references: [id])
+  canceller    User?               @relation("CampaignCancelledBy", fields: [cancelled_by], references: [id])
+  recipients   CampaignRecipient[]
+  messages     Message[]
+
+  @@index([organization_id, status, scheduled_at])
+  @@index([organization_id, created_at])
+  @@index([segment_id])
+  @@map("campaigns")
+}
+
+/// §14 CampaignRecipient (v1.19 rules 15–16): one per matched patient (unique per campaign — FR-017). `exclusion` is
+/// set exactly when `excluded` (hand-written CHECK); `message_id` unique when set (hand-written partial UNIQUE).
+model CampaignRecipient {
+  id          String                  @id @default(uuid()) @db.Uuid
+  campaign_id String                  @db.Uuid
+  patient_id  String                  @db.Uuid
+  status      CampaignRecipientStatus @default(pending)
+  exclusion   CampaignExclusion?
+  message_id  String?                 @db.Uuid
+  released_at DateTime?
+  created_at  DateTime                @default(now())
+  updated_at  DateTime                @default(now()) @updatedAt
+
+  campaign Campaign @relation(fields: [campaign_id], references: [id])
+  patient  Patient  @relation(fields: [patient_id], references: [id])
+  message  Message? @relation(fields: [message_id], references: [id])
+
+  @@unique([campaign_id, patient_id])
+  @@index([campaign_id, status])
+  @@map("campaign_recipients")
 }

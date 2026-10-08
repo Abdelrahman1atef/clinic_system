@@ -76,8 +76,10 @@ export function SendMessageDialog({ open, patient, presetType = 'general', relat
     let cancelled = false;
     const about = relatedType && relatedId ? { related: { type: relatedType, id: relatedId } } : {};
     Promise.all([templatesApi.list({ active: 'true' }), messagesApi.preview({ patient_id: patient.id, channel: CHANNELS[0], ...about })])
-      .then(([list, probe]) => {
+      .then(([all, probe]) => {
         if (cancelled) return;
+        // 024 (FR-024, MVP v1.19 §14 rule 13): marketing templates are for campaigns only — never offered here.
+        const list = all.filter((tpl) => tpl.type !== 'marketing');
         const first = firstAllowedChannel(probe.channels);
         setTemplates(list);
         setChannels(probe.channels);

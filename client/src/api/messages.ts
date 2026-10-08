@@ -80,6 +80,8 @@ export interface Message {
   error_message: string | null;
   related: RelatedRef | null;
   resend_of_id: string | null;
+  /** 024 (FR-022): the campaign a marketing message belongs to — `null` for every other message. */
+  campaign: { id: string; name: string } | null;
   sent_at: string | null;
   delivered_at: string | null;
   read_at: string | null;

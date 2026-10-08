@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.18 (1.18 — 2026-10-08, feature 023 (communication center): §13 *Communication Amendment* — MessageTemplate `whatsapp_template_name` / `is_default`; Message `skipped` status, `trigger`, `template_type`, `dedup_key`, `attempts`, `provider_message_id`, `failed_at`, `resend_of_id`, optional `sent_by`; Notification `read_at` / `event_key` / translated keys; `MessageAutomation` per trigger; organisation send window; rules 10–23 (template placeholders per type, rendering, recipient, consent at sending time, automation settings and defaults, the six triggers, send window and deduplication, skipped messages, retries and resend, rate limits, doctors' read scope, channel drivers, WhatsApp delivery receipts, stored notifications) and endpoints (templates, communication settings, preview, send, resend, lists, consent, notifications, WhatsApp webhook); §14 `MarketingConsent` delivered with 023; §6 rule 12 note; §18 Message transitions; §19 indexes; §20 *Message Templates Write* row and notes; §21 Communication #5–#12; App. B channel providers) (1.17 — 2026-10-01, feature 022 (billing and payments): §12 *Billing Amendment* — Service `status` enum, `line_kind`, `vat_exempt`; billing settings (VAT rate, citizen exemption, default consultation and follow-up fees, payment terms) and per-provider fees; invoice coverage snapshot, patient and insurer shares, tax per share; `CreditNote`, `InsurerPayment`, `InsurerPaymentAllocation`; refunds as linked rows; rules 12–26 (automatic draft on encounter completion, consultation line by visit category, shares and tax, expired card as cash, numbering, payments, cancel, credit notes, plan invoices, insurer receivables, overdue, patient balance, cash summary, provider income, bilingual PDFs) and endpoints; §18 invoice transitions; §19 indexes; §20 billing notes; §21 billing edge cases 7–13; revised 2026-10-06 against 021 as implemented: rule 13 — the draft is prepared right after the completion is saved, in its own transaction, and its id is returned; rule 21 — `GET /treatment-plans/:id/invoices`; revised 2026-10-07 (owner decision): preparing and issuing a draft — its lines, header, refresh and *Issue* — need Invoices Create (the front desk issues and collects), cancel / credit notes / insurer payments stay Invoices Update; rule 19 — insurer allocations and credit notes also block a cancel; rule 23 — a part-paid invoice past its due date with a patient balance is overdue; rule 13 — cancelling a reopened encounter cancels its draft; revised 2026-10-08 (owner decision): no empty drafts; no-charge visits; visits to invoice — §9 Encounter `no_charge_reason` / `no_charge_note` / `no_charge_by` / `no_charge_at`; §12 rule 13 amended (no draft when nothing is billable) and rule 27 (billing state of a completed visit, system reasons `free_follow_up` / `covered_by_plan`, re-completion, charging anyway, *Mark no charge* (`waived`, Invoices Update), *Visits to invoice*), endpoints `POST /encounters/:id/no-charge` and `GET /billing/visits-to-invoice`; §17, §19, §20 and §21 Billing #14–#16 notes; credit due — rules 20, 22 and 24 notes: a credit note on a share already paid leaves a negative balance, listed as a credit due to the patient or insurer) (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is feature 020, front-desk intake, whose §9 rules are 17–19): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 20–22 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 23–24; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.15 — 2026-10-01, feature 020 (front-desk intake): §9 `VisitIntake` (vital signs and body measures recorded on the appointment or in the visit; body-mass index derived), rules 17–19 (who records and reads an intake and when; the follow-up list) and their endpoints; §19 `visit_intakes` and the follow-up index; §20 Encounters *Record intake* and Follow-ups *Read*; §21 *Front-Desk Intake*) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.19 (1.19 — 2026-10-08, feature 024 (segmentation and marketing consent): §14 *Segmentation Amendment* — SavedSegment `counted_at` / `updated_by` / `deleted_at`, name unique per organisation; `Campaign` and `CampaignRecipient`; MarketingConsent `marketing_method` / `marketing_changed_at` / `marketing_changed_by`; Organization marketing window; filter fields `birth_month`, `nationality`, `preferred_language`, `branch_id`, `has_upcoming_appointment`, `has_open_treatment_plan` and operators `between`, `gte`, `lte`, `more_than_days_ago`, `within_days`; rules 7–21 (evaluation, validation, saved segments, preview and known values, CSV export, campaigns with copied filters and content, `marketing` templates campaign-only, eligibility, start, release with the marketing window, rate, one marketing message per patient per day and the opt-out line, sending checks, campaign states and cancel, consent method, WhatsApp stop replies, window) and endpoints; §13 `marketing` template type and Message `campaign_id` note; §17 rule 6; §18 Campaign and Campaign Recipient states; §19 indexes; §20 notes; §21 Segmentation edge cases; §22 note; §23 Advanced Marketing note; App. B `SMS_MARKETING_SENDER`, `CAMPAIGN_RATE_PER_MINUTE`) (1.18 — 2026-10-08, feature 023 (communication center): §13 *Communication Amendment* — MessageTemplate `whatsapp_template_name` / `is_default`; Message `skipped` status, `trigger`, `template_type`, `dedup_key`, `attempts`, `provider_message_id`, `failed_at`, `resend_of_id`, optional `sent_by`; Notification `read_at` / `event_key` / translated keys; `MessageAutomation` per trigger; organisation send window; rules 10–23 (template placeholders per type, rendering, recipient, consent at sending time, automation settings and defaults, the six triggers, send window and deduplication, skipped messages, retries and resend, rate limits, doctors' read scope, channel drivers, WhatsApp delivery receipts, stored notifications) and endpoints (templates, communication settings, preview, send, resend, lists, consent, notifications, WhatsApp webhook); §14 `MarketingConsent` delivered with 023; §6 rule 12 note; §18 Message transitions; §19 indexes; §20 *Message Templates Write* row and notes; §21 Communication #5–#12; App. B channel providers) (1.17 — 2026-10-01, feature 022 (billing and payments): §12 *Billing Amendment* — Service `status` enum, `line_kind`, `vat_exempt`; billing settings (VAT rate, citizen exemption, default consultation and follow-up fees, payment terms) and per-provider fees; invoice coverage snapshot, patient and insurer shares, tax per share; `CreditNote`, `InsurerPayment`, `InsurerPaymentAllocation`; refunds as linked rows; rules 12–26 (automatic draft on encounter completion, consultation line by visit category, shares and tax, expired card as cash, numbering, payments, cancel, credit notes, plan invoices, insurer receivables, overdue, patient balance, cash summary, provider income, bilingual PDFs) and endpoints; §18 invoice transitions; §19 indexes; §20 billing notes; §21 billing edge cases 7–13; revised 2026-10-06 against 021 as implemented: rule 13 — the draft is prepared right after the completion is saved, in its own transaction, and its id is returned; rule 21 — `GET /treatment-plans/:id/invoices`; revised 2026-10-07 (owner decision): preparing and issuing a draft — its lines, header, refresh and *Issue* — need Invoices Create (the front desk issues and collects), cancel / credit notes / insurer payments stay Invoices Update; rule 19 — insurer allocations and credit notes also block a cancel; rule 23 — a part-paid invoice past its due date with a patient balance is overdue; rule 13 — cancelling a reopened encounter cancels its draft; revised 2026-10-08 (owner decision): no empty drafts; no-charge visits; visits to invoice — §9 Encounter `no_charge_reason` / `no_charge_note` / `no_charge_by` / `no_charge_at`; §12 rule 13 amended (no draft when nothing is billable) and rule 27 (billing state of a completed visit, system reasons `free_follow_up` / `covered_by_plan`, re-completion, charging anyway, *Mark no charge* (`waived`, Invoices Update), *Visits to invoice*), endpoints `POST /encounters/:id/no-charge` and `GET /billing/visits-to-invoice`; §17, §19, §20 and §21 Billing #14–#16 notes; credit due — rules 20, 22 and 24 notes: a credit note on a share already paid leaves a negative balance, listed as a credit due to the patient or insurer) (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is feature 020, front-desk intake, whose §9 rules are 17–19): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 20–22 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 23–24; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.15 — 2026-10-01, feature 020 (front-desk intake): §9 `VisitIntake` (vital signs and body measures recorded on the appointment or in the visit; body-mass index derived), rules 17–19 (who records and reads an intake and when; the follow-up list) and their endpoints; §19 `visit_intakes` and the follow-up index; §20 Encounters *Record intake* and Follow-ups *Read*; §21 *Front-Desk Intake*) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -2687,6 +2687,11 @@ GET    /api/v1/webhooks/whatsapp                     # rule 22 — provider veri
 POST   /api/v1/webhooks/whatsapp                     # rule 22 — signed status reports (public, signature-checked)
 ```
 
+*v1.19* (feature 024): templates gain the type `marketing` (common placeholders only), used only by §14 campaigns —
+a one-patient send refuses it (§14 rule 13); campaign messages carry `campaign_id`, are released by §14 rule 16 inside
+the marketing window, at most one per patient per day, and are skipped at sending when marketing consent was withdrawn
+or the campaign cancelled (§14 rule 17); the WhatsApp webhook also reads incoming stop replies (§14 rule 20).
+
 ---
 
 ## 14. Module 10 — Patient Segmentation & Marketing Consent
@@ -2757,7 +2762,8 @@ POST   /api/v1/webhooks/whatsapp                     # rule 22 — signed status
 2. Service communications (appointment reminders, payment reminders) use `whatsapp_opt_in`, `sms_opt_in`, `email_opt_in` — these default to `true`.
 3. Marketing campaigns can only target patients with `marketing_opt_in = true`.
    *v1.18*: the consent record and its two endpoints are delivered with the communication center (feature 023,
-   §13 rule 13); segments, export and bulk sends follow in feature 024.
+   §13 rule 13); segments, export and bulk sends follow in feature 024. *v1.19*: see the *Segmentation Amendment*
+   below (rules 7–21).
 4. Saved segments are re-evaluated on demand (not materialized).
 5. Segment results can be exported to CSV.
 6. Segment results can be used as an audience for bulk messaging.
@@ -2777,6 +2783,157 @@ DELETE /api/v1/segments/:id                            # Delete segment
 
 POST   /api/v1/segments/:id/export                    # Export to CSV
 POST   /api/v1/segments/:id/send-message              # Bulk send to segment
+```
+
+### Segmentation Amendment (*v1.19*, feature 024)
+
+Builds on v1.18 (§13 consent record, templates, message pipeline, send window, WhatsApp webhook, notifications),
+v1.17 (patient balance §12 rule 24), v1.16 (nationality, search fields §7 rule 14), v1.5 (canonical phone numbers §7
+rule 3). Rules 1–6 above stand; a *campaign* is one bulk send of a saved segment (rule 6).
+
+**Field changes**
+
+| Entity | Change |
+|---|---|
+| SavedSegment | `name` ≤ 120, unique per organisation ignoring case among segments not deleted; `description` ≤ 500; `filters` = `{ conditions, logic }` (rule 7); `patient_count` = the last count, + `counted_at` (Timestamp, when it was counted), `updated_by` (FK → User), `deleted_at` (soft delete, rule 9) |
+| Campaign (new) | `id`, `organization_id`, `segment_id` (FK → SavedSegment), `name` (≤ 120), `filters` (JSONB — copy of the segment's filters at creation), `channel` (whatsapp / sms / email), `content` (JSONB — per language `ar` / `en`: `template_id`, `subject`, `body`, `whatsapp_template_name`, `custom_message`, copied at creation), `status` (enum `scheduled` / `sending` / `completed` / `cancelled`), `scheduled_at`, `started_at`, `completed_at`, `cancelled_at`, `cancelled_by` (FK → User, empty when the system cancelled), `cancel_reason` (`user` / `audience_too_large` / `no_eligible_recipients` / `channel_unavailable`), `matched_count`, `eligible_count`, `excluded_counts` (JSONB, per reason), `created_by` (FK → User), `created_at`, `updated_at` |
+| CampaignRecipient (new) | `id`, `campaign_id` (FK → Campaign), `patient_id` (FK → Patient), `status` (enum `pending` / `released` / `excluded`), `exclusion` (enum `no_marketing_consent` / `channel_opted_out` / `no_recipient` / `already_contacted_today` / `patient_inactive`, set when excluded), `message_id` (FK → Message, set when released), `released_at`, `created_at`, `updated_at`; unique (`campaign_id`, `patient_id`) |
+| MessageTemplate (§13) | `type` + `marketing` (rule 13) |
+| Message (§13) | + `campaign_id` (FK → Campaign); a campaign message has `template_type = marketing`, `trigger` empty, `sent_by` = the campaign's creator and `dedup_key` = `mkt:<patient>:<local date>` (rule 16) |
+| MarketingConsent | + `marketing_method` (enum `in_person` / `phone` / `signed_form` / `patient_reply`), `marketing_changed_at` (Timestamp), `marketing_changed_by` (FK → User, empty for `patient_reply`) — how, when and by whom marketing consent was last given or withdrawn (rule 19) |
+| Organization | + `marketing_window_start`, `marketing_window_end` (HH:mm, default 09:00–21:00, rule 16) |
+
+**Supported Filter Fields (v1.19 — replaces the table above)**
+
+| Field | Operators | Value |
+|---|---|---|
+| gender | eq | `male` / `female` / `other` |
+| age (computed) | eq, gt, lt, gte, lte, between | whole years 0–150; `between` = `[from, to]` |
+| birth_month | eq, in | 1–12 |
+| city | eq, in | text (case and surrounding spaces ignored) |
+| country | eq, in | text (as city) |
+| nationality | eq, in | ISO 3166-1 alpha-2 |
+| preferred_language | eq | `ar` / `en` |
+| branch_id | eq, in | branch ids of the organisation |
+| tags | contains, not_contains | one tag (case ignored; matches a whole tag) |
+| referral_source | eq, in | §7 enum |
+| registration_date | gt, lt, between, more_than_days_ago, within_days | `YYYY-MM-DD` (local day); days 1–3 650 |
+| last_visit_date | gt, lt, between, is_null, more_than_days_ago, within_days | as registration_date; `is_null` takes `true` / `false` |
+| total_visits | eq, gt, lt, gte, lte | whole number ≥ 0 |
+| outstanding_balance | eq, gt, lt, gte, lte | amount ≥ 0 (2 decimals) |
+| marketing_opt_in | eq | `true` / `false` |
+| has_upcoming_appointment | eq | `true` / `false` |
+| has_open_treatment_plan | eq | `true` / `false` |
+
+`in` takes 1–50 values; `logic` is `AND` or `OR`; at most 20 conditions (0 = every active patient).
+
+**Business rules (continued)**
+
+7. **Evaluation**: a filter is evaluated against the **active** patients of the caller's organisation (inactive and
+   deceased patients never match), live, every time a segment is previewed, opened, exported or sent (rule 4); one level
+   of conditions joined by `logic`. Definitions: age = full years on today's date in the organisation's time zone, and
+   birth month from the date of birth (a patient without one matches no age or birth-month condition; 29 February counts
+   in February); `total_visits` = completed encounters; `outstanding_balance` = §12 rule 24 *outstanding* (Σ positive
+   patient balances of open invoices); `last_visit_date` = §7 rule 5; date operators compare local days, and
+   `more_than_days_ago N` / `within_days N` mean before / on or after today − N days; `has_upcoming_appointment` = a
+   scheduled or confirmed appointment from now on; `has_open_treatment_plan` = a plan presented, accepted or in
+   progress; a missing value (no city) matches no `eq` / `in` and every `not_contains`.
+8. **Validation**: an unknown field, an operator the field does not take, a value of the wrong type or out of range, an
+   empty or oversized list, or a `between` whose start is after its end is refused (422) naming the condition (its index)
+   and the reason; nothing is evaluated.
+9. **Saved segments** (Segmentation Write): name unique per organisation (case ignored, deleted segments excluded);
+   editing replaces name, description and filters; deleting sets `deleted_at` (a segment is kept for the campaigns that
+   used it and never shown again). Opening a segment evaluates it and stores `patient_count` and `counted_at`.
+   Segments belong to the organisation: every Segmentation Read holder sees all of them.
+10. **Preview** (Segmentation Read): `count`; `marketing` = how many of them may receive marketing on each channel —
+    `marketing_opt_in` and the channel's opt-in (§13 rule 13, no record = the defaults) and a usable recipient (§13
+    rule 12); and a sample of the first 20 patients by patient number. Nothing is stored. The builder offers the
+    organisation's known values (`GET /segments/options`: cities, countries, nationalities, tags, referral sources,
+    branches).
+11. **Export** (Segmentation Read): CSV, UTF-8 with a byte-order mark, columns `patient_number`, first / middle / last
+    name in English and Arabic, gender, age, date of birth, phone, WhatsApp number, e-mail, city, country, nationality,
+    preferred language, tags, referral source, registration date, last visit date, total visits, outstanding balance,
+    WhatsApp / SMS / e-mail / marketing opt-in — headers in the request language, rows by patient number; option
+    `marketing_only` (only `marketing_opt_in = true`); at most 50 000 rows (422 beyond); a cell starting with `=`, `+`,
+    `-`, `@`, a tab or a carriage return is prefixed with `'`. Audited as action `export` on the segment (row count,
+    option); the file is not stored.
+12. **Campaigns** (Segmentation Write **and** Messages Send): created from a saved segment with a name, one channel whose
+    provider is set up, content for `ar` and/or `en` — an active `marketing` template of that channel and language, or
+    the sender's own body (and subject for e-mail) — an optional custom message per language, and a start (`now`, or a
+    time from now up to 30 days ahead). The campaign copies the segment's filters and the content (template subject,
+    body, approved WhatsApp template name) when it is created — later edits change neither. A dry run
+    (`send-message/preview`) returns the audience (matched, eligible, excluded by reason) and each language's text
+    rendered for a sample patient with the opt-out line (rule 16), its length and limit and any placeholder left empty.
+    Refused: no content (422), a template inactive, of another type, channel or language (422), a placeholder other than
+    the common ones (422), text longer than the channel allows with the opt-out line (422), channel not set up (409),
+    no eligible recipient (422 `campaign.no_eligible_recipients`), more than 10 000 eligible (422
+    `campaign.audience_too_large`).
+13. **Marketing templates**: type `marketing` allows the common placeholders only (§13 rule 10). Every organisation is
+    seeded with default `marketing` templates in Arabic and English for WhatsApp, SMS and e-mail with
+    `{{custom_message}}` (insert-only). Marketing templates are used only by campaigns: a one-patient send (§13
+    `POST /messages/send`) with one is refused (422 `message.marketing_campaign_only`) and the send dialog does not offer
+    them.
+14. **Eligibility** (rule 3): a patient receives a campaign only if active, with `marketing_opt_in = true`, the opt-in of
+    the campaign's channel, and a usable recipient for it — checked at the start (rule 15), at release (rule 16) and at
+    sending (rule 17). Excluded patients get no message.
+15. **Start**: a scheduled campaign starts at the first tick at or after `scheduled_at` inside the marketing window: its
+    copied filters are evaluated, every matched patient becomes a recipient — `pending` when eligible, `excluded` with the
+    reason otherwise — and the counts are stored; status `sending`. More than 10 000 eligible → `cancelled`
+    (`audience_too_large`); none → `cancelled` (`no_eligible_recipients`); channel no longer set up → `cancelled`
+    (`channel_unavailable`); in each case its creator is notified.
+16. **Release**: every minute, inside the organisation's **marketing window** (`marketing_window_start` …
+    `marketing_window_end`, its time zone), at most `CAMPAIGN_RATE_PER_MINUTE` (App. B, default 60) pending recipients
+    per organisation, oldest campaign first, are released: consent and recipient are checked again (a failure →
+    `excluded` with the reason); the message is rendered in the patient's `preferred_language` (else the other language
+    of the content) with values that do not exist written as empty text, and — unless sent as an approved WhatsApp
+    template — ends with the **opt-out line** of its language and channel (WhatsApp: reply STOP / إيقاف; SMS and e-mail:
+    contact the branch phone); stored `queued` with `campaign_id`, `template_type = marketing`, `sent_by` = the creator,
+    `dedup_key = mkt:<patient>:<local date>` — **one marketing message per patient per day**; a patient already holding
+    that key is `excluded` (`already_contacted_today`). Campaign messages do not count toward §13 rule 19's manual
+    limits. Promotional SMS use `SMS_MARKETING_SENDER` when set. When no recipient is pending the campaign is
+    `completed` and its creator is notified once with the totals.
+17. **Sending**: the §13 worker sends campaign messages like any other (rule 18 retries); before each attempt it also
+    skips a campaign message whose patient no longer has `marketing_opt_in` (`message.skip.marketing_opted_out`) or whose
+    campaign was cancelled (`message.skip.campaign_cancelled`). A failed campaign message notifies nobody (rule 23 (b)
+    is for one-patient sends). A campaign message is never resent (§13 rule 18's *Resend* refuses it — 409
+    `message.campaign_not_resendable`): a resend would bypass the consent, daily-limit, window and cancel rules; the
+    owner sends a new campaign instead.
+18. **States and cancel**: `scheduled → sending → completed`; `scheduled → cancelled`; `sending → cancelled` (§18).
+    Cancelling (Segmentation Write + Messages Send, or the system per rule 15) excludes nothing already sent: pending
+    recipients stay `pending` and are never released, queued messages are skipped at sending (rule 17). A completed or
+    cancelled campaign cannot change.
+19. **Consent method**: switching `marketing_opt_in` on needs `marketing_method` (`in_person`, `phone`, `signed_form`;
+    default `in_person`); every marketing change stores `marketing_changed_at` and `marketing_changed_by` (rule 13 of
+    §13 still stores `consent_date` and `updated_by` for every change). Registration records the choices when they
+    differ from the defaults.
+20. **Patient reply**: a signed WhatsApp incoming message (§13 rule 22) whose text, folded (case, spaces, Arabic letter
+    forms), is exactly `STOP`, `إيقاف` or `ايقاف`, or whose quick-reply button payload is the template's stop button,
+    sets `marketing_opt_in = false` with `marketing_method = patient_reply` for every patient whose WhatsApp number
+    (else phone) is that number in canonical form; no reply is sent. Other incoming messages are ignored.
+21. **Window**: `marketing_window_start` < `marketing_window_end`, both HH:mm, set with Message Templates Write on the
+    communication settings; the default sits inside Saudi promotional hours (09:00–22:00; the clinic adjusts it for
+    Ramadan).
+
+**Endpoints (continued)**
+
+```
+POST   /api/v1/segments/preview                      # rules 7, 8, 10 (Segmentation Read)
+GET    /api/v1/segments/options                       # rule 10 — known values for the builder (Segmentation Read)
+POST   /api/v1/segments                              # rule 9 (Segmentation Write)
+GET    /api/v1/segments                               # ?q&skip&take (Segmentation Read)
+GET    /api/v1/segments/:id                            # evaluated now + ?skip&take patients (Segmentation Read)
+PUT    /api/v1/segments/:id                            # rule 9 (Segmentation Write)
+DELETE /api/v1/segments/:id                            # rule 9 — soft delete (Segmentation Write)
+POST   /api/v1/segments/:id/export                    # rule 11 — CSV file (Segmentation Read)
+POST   /api/v1/segments/:id/send-message/preview      # rule 12 — dry run (Segmentation Write + Messages Send)
+POST   /api/v1/segments/:id/send-message              # rule 12 — creates a campaign (Segmentation Write + Messages Send)
+GET    /api/v1/campaigns                               # ?status&skip&take (Segmentation Read)
+GET    /api/v1/campaigns/:id                            # counts by state and reason (Segmentation Read)
+GET    /api/v1/campaigns/:id/recipients                 # ?status&skip&take (Segmentation Read)
+POST   /api/v1/campaigns/:id/cancel                     # rule 18 (Segmentation Write + Messages Send)
+# changed: GET/PUT /communication-settings (+ marketing window, rule 21); GET/PUT /patients/:id/consent (+ marketing
+# method, rule 19); POST /webhooks/whatsapp (+ stop replies, rule 20); POST /messages/send (refuses marketing, rule 13);
+# POST /messages/:id/resend (refuses campaign messages, rule 17)
 ```
 
 ---
@@ -2977,6 +3134,12 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 3. Only Admin and Owner roles can view audit logs.
 4. Audit logs include the IP address and user agent for security tracing.
 5. Password fields are never logged in the `changes` field.
+6. *v1.19* (§14): segment create / update / delete are recorded (delete with its before-snapshot); an export is
+   recorded as action `export` on the segment with the row count and option; a campaign's creation and a user's
+   cancellation are recorded on the campaign (without message texts); campaign messages, the start, the releases and a
+   system cancellation are not (the campaign, its recipients and the messages are the trail, as for §13 automatic
+   messages); a patient's WhatsApp stop reply has no user — it is recorded on the consent record
+   (`marketing_method = patient_reply`, `marketing_changed_at`).
 
 ---
 
@@ -3068,6 +3231,8 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 |                | *v1.17*: Overdue -> Partially Paid / Paid; Paid -> Partially Paid / Issued / Overdue after a refund; Paid -> Refunded (all money refunded, balance credited); Draft -> Paid when the total is 0 (§12 rules 17–18) |
 | Message        | Queued -> Sent -> Delivered -> Read; Queued -> Failed          |
 |                | *v1.18*: Queued -> Skipped (patient-level reason at sending time, §13 rule 17); Sent -> Read (no delivered report); Sent / Delivered -> Failed (later provider report, §13 rule 22) |
+| Campaign       | *v1.19*: Scheduled -> Sending -> Completed; Scheduled / Sending -> Cancelled (§14 rules 15–18) |
+| Campaign Recipient | *v1.19*: Pending -> Released / Excluded (§14 rules 15–16) |
 | Waitlist       | Waiting -> Contacted -> Booked -> (Expired)                   |
 
 ---
@@ -3152,6 +3317,12 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | notifications   | (user_id, is_read, created_at)                  | B-Tree (*v1.18*) |
 | notifications   | (user_id, event_key)                            | Unique where set (*v1.18*) |
 | marketing_consents | (patient_id)                                 | Unique (*v1.18*, §14) |
+| saved_segments  | (organization_id, lower(name)) where deleted_at is null | Unique (*v1.19*) |
+| campaigns       | (organization_id, status, scheduled_at)         | B-Tree (*v1.19*) |
+| campaign_recipients | (campaign_id, patient_id)                   | Unique (*v1.19*) |
+| campaign_recipients | (campaign_id, status)                       | B-Tree (*v1.19*) |
+| campaign_recipients | (message_id) where set                      | Unique (*v1.19*) |
+| messages        | (campaign_id, status)                           | B-Tree (*v1.19*) |
 
 ### Migrations
 
@@ -3248,6 +3419,13 @@ migrations/
 - (d) = *v1.10*: in-progress encounters of the user's branch, symptoms and signs only (§9 rule 14)
 - (e) = *v1.15*: the intake of in-progress encounters of the user's branch (§9 rule 18)
 - (f) = *v1.15*: through the appointment only — the holder has no Encounters Read (§9 rule 18)
+- *v1.19* (segmentation and campaigns, §14 rules 7–21): Segmentation Read covers the segment list, preview, known
+  values, opening a segment with its patients, the CSV export and the campaign list, detail and recipients;
+  Segmentation Write covers saving, editing and deleting segments; a campaign's dry run, creation and cancellation
+  need Segmentation Write **and** Messages Send. The marketing window is a communication setting (Message Templates
+  Write). The marketing consent method is recorded with Patients Update; a patient's stop reply arrives through the
+  public, signature-checked WhatsApp webhook. Campaigns are started, released and completed by the system without a
+  grant. No new rows; no permission data step.
 - *v1.18* (communication): Messages Send covers preview, send and resend and lists active templates; Messages Read
   covers a patient's history (doctors (b): their own patients — an appointment or an encounter with them — without
   the text of payment messages, §13 rule 20) and, in full scope only, the branch's message list; *Message
@@ -3519,6 +3697,25 @@ migrations/
 | 11 | *v1.18*: Trigger switched on | Only messages due from that moment are created (no flood of past events) |
 | 12 | *v1.18*: Delivery report older than the message's status (read before delivered) | The status never goes backwards |
 
+### Segmentation (*v1.19*)
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Patient matches every condition but is inactive or deceased | Never in a segment, an export or a campaign |
+| 2 | Patient without a date of birth / city | Matches no age, birth-month or `eq` / `in` city condition; matches `not_contains` |
+| 3 | Patient without marketing consent in a campaign's segment | Excluded (`no_marketing_consent`); no message, nothing in their history |
+| 4 | Marketing consent withdrawn after the campaign started | Excluded at release; a queued message is skipped at sending (`marketing_opted_out`) |
+| 5 | Patient in two campaigns on the same day | Only the first reaches them; the second excludes them (`already_contacted_today`) |
+| 6 | Two schedulers release the same recipient | One message (unique recipient per campaign and daily marketing key) |
+| 7 | Campaign due outside the marketing window | Waits for the window; a campaign still sending at the window's end continues at the next opening |
+| 8 | Segment or template edited / deleted after the campaign was created | The campaign sends its copied filters and text |
+| 9 | Campaign cancelled while sending | Nothing more is released; queued messages are skipped (`campaign_cancelled`); sent ones stay sent |
+| 10 | Audience grows beyond 10 000 eligible by the start | Campaign cancelled (`audience_too_large`), creator notified |
+| 11 | Export cell beginning with `=`, `+`, `-`, `@` | Written with a leading `'` so the spreadsheet does not run it |
+| 12 | WhatsApp reply "STOP" / "إيقاف" from a number shared by two patients | Both lose marketing consent (`patient_reply`); a reply like "cancel" changes nothing |
+| 13 | One-patient send with a marketing template | Refused (`message.marketing_campaign_only`) |
+| 14 | *Resend* of a failed or skipped campaign message | Refused (`message.campaign_not_resendable`) — a new campaign is sent instead |
+
 ---
 
 ## 22. Acceptance Criteria (MVP)
@@ -3566,7 +3763,7 @@ The following end-to-end workflow must work without errors:
 | Treatment Plans    | Create phases, plan procedures, track completion       |
 | Billing            | Create invoices, record payments, track balances       |
 | Communication      | Send messages, automated reminders (at least queued)   |
-| Segmentation       | Filter patients, save segments, export                 |
+| Segmentation       | Filter patients, save segments, export (*v1.19*: and send a campaign only to patients with marketing consent) |
 | Reports            | Daily dashboard, revenue/appointment/patient reports   |
 | Documents          | Upload, view, download, categorize                     |
 | Audit              | All write operations logged, viewable by admin         |
@@ -3583,7 +3780,7 @@ The following end-to-end workflow must work without errors:
 | External Integrations   | Pharmacy, laboratory, radiology, insurance, national health (*v1.16*: recording a patient's file type and insurance coverage, §7 rule 13, is in scope; claims, approvals and connections to insurers stay out) |
 | Interface theming       | *v1.16*: dark mode and colour themes (a later feature; no light/dark control until then) |
 | Advanced Business       | Advanced accounting, procurement, HR, payroll, ERP |
-| Advanced Marketing      | Automation engine, funnels, omnichannel, AI marketing, loyalty, referrals |
+| Advanced Marketing      | Automation engine, funnels, omnichannel, AI marketing, loyalty, referrals (*v1.19*: one-off campaigns to a saved segment on one channel, §14 rules 12–18, are in scope; recurring or triggered campaigns, channel fallback within a campaign, A/B tests, link tracking, e-mail unsubscribe links and SMS stop replies stay out) |
 | Advanced Technology     | Patient mobile app, doctor mobile app, AI diagnosis, telemedicine, voice docs, BI (*v1.16*: browser voice dictation of periodontal values, §10 rule P17, is in scope; free-text voice documentation stays out) |
 | Complex Inventory       | Full inventory/procurement management              |
 | Advanced Periodontics  | *v1.12*: plaque and gingival indices, keratinised gingiva, 2017 AAP/EFP staging and grading, peri-implant indices (periodontal charting itself is in scope, §10). *v1.16*: all of these moved **into** scope (§10 rules P10–P24); still out: periodontal charting of primary teeth |
@@ -3822,6 +4019,10 @@ SMS_PROVIDER=none               # none | log | http
 SMS_API_URL=
 SMS_API_KEY=
 SMS_SENDER=
+SMS_MARKETING_SENDER=           # v1.19 §14 rule 16: promotional sender name (Saudi "AD-…"); empty = SMS_SENDER
+
+# Marketing campaigns (v1.19, §14 rule 16)
+CAMPAIGN_RATE_PER_MINUTE=60     # campaign messages released per organisation per minute (1–600)
 
 # Patient e-mail messages (v1.18; uses the SMTP settings below)
 EMAIL_PROVIDER=none             # none | log | smtp

@@ -9,6 +9,10 @@ export type AutomationRow = Prisma.MessageAutomationGetPayload<{ select: typeof 
 /** 023 (MVP v1.18 §13 rule 16): the organisation's send window. */
 export const findWindow = (organization_id: string) => prisma.organization.findUnique({ where: { id: organization_id }, select: WINDOW_SELECT });
 
+/** 024 (MVP v1.19 §14 rules 16 and 21): the organisation's marketing window — when campaign messages are released. */
+export const findMarketingWindow = (organization_id: string) =>
+  prisma.organization.findUnique({ where: { id: organization_id }, select: { marketing_window_start: true, marketing_window_end: true } });
+
 /** Rule 14: the automation rows of the organisation (a trigger without a row is off). */
 export const findAutomations = (organization_id: string) =>
   prisma.messageAutomation.findMany({ where: { organization_id }, select: AUTOMATION_SELECT });
@@ -24,10 +28,13 @@ export interface AutomationWrite {
   enabled_at: Date | null;
 }
 
-/** `PUT /communication-settings`: the window and the named automations in one transaction (a missing row is created). */
+/**
+ * `PUT /communication-settings`: the windows (the send window and, 024, the marketing window) and the named automations
+ * in one transaction (a missing row is created).
+ */
 export const saveSettings = (
   organization_id: string,
-  window: { message_window_start?: string; message_window_end?: string },
+  window: { message_window_start?: string; message_window_end?: string; marketing_window_start?: string; marketing_window_end?: string },
   automations: AutomationWrite[]
 ) =>
   prisma.$transaction(async (tx) => {

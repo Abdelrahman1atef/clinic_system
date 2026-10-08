@@ -36,6 +36,7 @@ export const TEMPLATE_TYPES = [
   'payment_reminder',
   'general',
   'report',
+  'marketing',
 ] as const;
 export type TemplateType = (typeof TEMPLATE_TYPES)[number];
 
@@ -47,7 +48,10 @@ export const COMMON: readonly Placeholder[] = ['patient_name', 'patient_first_na
 
 const APPOINTMENT: readonly Placeholder[] = [...COMMON, 'appointment_date', 'appointment_time', 'doctor_name'];
 
-/** Rule 10: the common placeholders plus each type's own; `general` and `report` the common ones only. */
+/**
+ * Rule 10: the common placeholders plus each type's own; `general`, `report` and `marketing` (024, MVP v1.19 §14 rule 13 —
+ * campaigns only) the common ones only.
+ */
 export const ALLOWED_BY_TYPE: Readonly<Record<TemplateType, readonly Placeholder[]>> = {
   appointment_reminder: APPOINTMENT,
   appointment_confirmation: APPOINTMENT,
@@ -55,6 +59,7 @@ export const ALLOWED_BY_TYPE: Readonly<Record<TemplateType, readonly Placeholder
   payment_reminder: [...COMMON, 'invoice_amount', 'outstanding_balance'],
   general: COMMON,
   report: COMMON,
+  marketing: COMMON,
 };
 
 /** Rule 19: the longest body each channel accepts (characters). */

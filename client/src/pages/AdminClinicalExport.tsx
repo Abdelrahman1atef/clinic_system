@@ -5,18 +5,10 @@ import { usePermissions } from '../hooks/usePermissions';
 import { exportCohort, type ExchangeFormat } from '../api/exchange';
 import { isApiError } from '../api/client';
 import { localToday } from '../utils/date';
+import { saveBlob } from '../utils/download';
 import { Alert, Button, Input, PageHeader, Select } from '../components/ui';
 
 const KINDS = ['chart', 'perio'] as const;
-
-const triggerDownload = (blob: Blob, fileName: string) => {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  URL.revokeObjectURL(url);
-};
 
 /**
  * 021 US14 (clinical_exchange) FR-088/FR-089: the cohort (multi-patient) export page — always anonymised,
@@ -48,7 +40,7 @@ export default function AdminClinicalExport() {
       } else {
         const result = await exportCohort({ kind, from, to, format });
         if (result instanceof Blob) {
-          triggerDownload(result, `cohort-export.${format}`);
+          saveBlob(result, `cohort-export.${format}`);
         }
       }
     } catch (err) {

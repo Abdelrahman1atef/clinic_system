@@ -30,12 +30,18 @@ interface AutomationDraft {
 interface Draft {
   window_start: string;
   window_end: string;
+  marketing_window_start: string;
+  marketing_window_end: string;
   automations: AutomationDraft[];
 }
+
+type WindowField = 'window_start' | 'window_end' | 'marketing_window_start' | 'marketing_window_end';
 
 const draftOf = (s: communicationApi.CommunicationSettings): Draft => ({
   window_start: s.window_start,
   window_end: s.window_end,
+  marketing_window_start: s.marketing_window_start,
+  marketing_window_end: s.marketing_window_end,
   automations: s.automations.map((a) => ({
     trigger: a.trigger,
     is_enabled: a.is_enabled,
@@ -48,6 +54,8 @@ const draftOf = (s: communicationApi.CommunicationSettings): Draft => ({
 const inputOf = (d: Draft): communicationApi.CommunicationSettingsInput => ({
   window_start: d.window_start,
   window_end: d.window_end,
+  marketing_window_start: d.marketing_window_start,
+  marketing_window_end: d.marketing_window_end,
   automations: d.automations.map((a) => {
     const unit = DELAY_UNIT[a.trigger];
     const delay = Number(a.delay);
@@ -70,7 +78,8 @@ const move = <T,>(list: T[], from: number, to: number) => {
 /**
  * 023 US4 (MVP v1.18 §13 rules 10, 14 and 16, contracts/ui.md *AdminCommunication*): the clinic's message templates
  * and what is sent automatically — each trigger's switch, channel order and delay, the send window — with the server's
- * channel set-up. Message Templates Write (Owner, Admin).
+ * channel set-up; 024 (MVP v1.19 §14 rule 21): the marketing window campaigns are released in. Message Templates Write
+ * (Owner, Admin).
  */
 export default function AdminCommunication() {
   const { t } = useTranslation();
@@ -153,10 +162,11 @@ export default function AdminCommunication() {
     if (field) clearField(`automations[${index}].${field}`);
   };
 
-  const setWindow = (field: 'window_start' | 'window_end', value: string) => {
+  /** A window's order error sits on its end: changing either half clears it. */
+  const setWindow = (field: WindowField, value: string) => {
     setDraft((prev) => (prev ? { ...prev, [field]: value } : prev));
     clearField(field);
-    clearField('window_end');
+    clearField(field.startsWith('marketing_') ? 'marketing_window_end' : 'window_end');
   };
 
   const submit = async (e: FormEvent) => {
@@ -273,12 +283,33 @@ export default function AdminCommunication() {
             <h2 id="automations-title" className="mb-ds-3 text-lg font-semibold text-text">{t('communication.automatic_messages')}</h2>
             <form id="communication-settings-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
               {banner && <Alert variant="error">{banner}</Alert>}
-              <Card title={t('communication.send_window')}>
+              <Card title={t('communication.send_window')} aria-label={t('communication.send_window')}>
                 <div className="grid gap-ds-4 sm:grid-cols-2">
                   <TimeField name="window_start" label={t('communication.window_start')} value={draft.window_start} error={fieldErrors.window_start} onChange={(v) => setWindow('window_start', v)} />
                   <TimeField name="window_end" label={t('communication.window_end')} value={draft.window_end} error={fieldErrors.window_end} onChange={(v) => setWindow('window_end', v)} />
                 </div>
                 <p className="mt-ds-2 text-sm text-text-secondary">{t('communication.window_hint')}</p>
+              </Card>
+
+              {/* 024 (MVP v1.19 §14 rule 21): when campaign messages are released — Saudi promotional hours, Ramadan. */}
+              <Card title={t('communication.marketing_window')} aria-label={t('communication.marketing_window')}>
+                <div className="grid gap-ds-4 sm:grid-cols-2">
+                  <TimeField
+                    name="marketing_window_start"
+                    label={t('communication.marketing_window_start')}
+                    value={draft.marketing_window_start}
+                    error={fieldErrors.marketing_window_start}
+                    onChange={(v) => setWindow('marketing_window_start', v)}
+                  />
+                  <TimeField
+                    name="marketing_window_end"
+                    label={t('communication.marketing_window_end')}
+                    value={draft.marketing_window_end}
+                    error={fieldErrors.marketing_window_end}
+                    onChange={(v) => setWindow('marketing_window_end', v)}
+                  />
+                </div>
+                <p className="mt-ds-2 text-sm text-text-secondary">{t('communication.marketing_window_hint')}</p>
               </Card>
 
               <div className="grid gap-ds-4 lg:grid-cols-2">

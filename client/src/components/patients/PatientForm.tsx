@@ -5,11 +5,15 @@ import { Alert, Button, ChipListInput, Input, SegmentedControl } from '../ui';
 import { splitList, type PatientFormValues } from './form-values';
 import { ALLERGY_OPTIONS, CHRONIC_OPTIONS, MEDICATION_OPTIONS, TAG_OPTIONS } from './medical-options';
 import { CountryField } from './CountryField';
+import { ConsentChoices } from './ConsentChoices';
 import { PhotoPicker } from '../PhotoPicker';
+import { DEFAULT_CONSENT_CHOICES, type ConsentChoicesValue } from '../messages/consent';
 
 /** 021 US18: what the form hands over besides its values — the photo chosen (saved once the patient exists). */
 export interface PatientFormExtras {
   photo: File | null;
+  /** 024 US6 (FR-027): the communication choices at registration; `null` when the form does not offer them (editing). */
+  consent: ConsentChoicesValue | null;
 }
 
 export interface PatientFormProps {
@@ -25,17 +29,20 @@ export interface PatientFormProps {
   secondarySubmit?: { label: string; onSubmit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void> };
   /** 021 US18 (FR-115): offer the photo — the stored one's address when editing (`null` without one). */
   photo?: { currentUrl: string | null };
+  /** 024 US6 (FR-027): offer the communication choices — registration only; read-only without Patients Update. */
+  consent?: { readOnly: boolean };
 }
 
 const GENDERS = ['male', 'female'] as const;
 
 /** The patient registration form, shared by *Add patient* and *Edit patient* (013 B008-2, research R12). */
-export default function PatientForm({ initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit, photo }: PatientFormProps) {
+export default function PatientForm({ initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit, photo, consent }: PatientFormProps) {
   const { t } = useTranslation();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [values, setValues] = useState<PatientFormValues>(initialValues);
   const [loading, setLoading] = useState<'primary' | 'secondary' | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [consentChoices, setConsentChoices] = useState<ConsentChoicesValue>(DEFAULT_CONSENT_CHOICES);
 
   const setField = (name: string, value: string) => {
     const next = { ...values, [name]: value };
@@ -50,7 +57,7 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
     reset();
     setLoading(which);
     try {
-      await submit(values, { photo: photoFile });
+      await submit(values, { photo: photoFile, consent: consent ? consentChoices : null });
     } catch (err) {
       setFromError(err);
     } finally {
@@ -153,6 +160,8 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
           ))}
         </div>
       </div>
+
+      {consent && <ConsentChoices value={consentChoices} onChange={setConsentChoices} readOnly={consent.readOnly} />}
 
       <div className="flex flex-wrap justify-end gap-ds-3 border-t border-border pt-ds-5">
         {secondarySubmit && (

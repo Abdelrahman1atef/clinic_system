@@ -1,0 +1,881 @@
+{
+  "_comment": "024 research R2 (MVP v1.19 §14 Supported Filter Fields, rules 7-8): reference cases for server/src/shared/segment-filters.ts and its client mirror client/src/components/segments/filters.ts. The client keeps an identical copy in client/src/test/fixtures/. valid: input -> normalised filter; invalid: input -> errors ({ index: condition position or null for the filter, key, params? }); errorFields: error -> request field.",
+  "fieldNames": [
+    "gender",
+    "age",
+    "birth_month",
+    "city",
+    "country",
+    "nationality",
+    "preferred_language",
+    "branch_id",
+    "tags",
+    "referral_source",
+    "registration_date",
+    "last_visit_date",
+    "total_visits",
+    "outstanding_balance",
+    "marketing_opt_in",
+    "has_upcoming_appointment",
+    "has_open_treatment_plan"
+  ],
+  "operators": ["eq", "in", "gt", "lt", "gte", "lte", "between", "contains", "not_contains", "is_null", "more_than_days_ago", "within_days"],
+  "fields": {
+    "gender": {"kind": "enum", "operators": ["eq"], "values": ["male", "female", "other"]},
+    "age": {"kind": "int", "operators": ["eq", "gt", "lt", "gte", "lte", "between"], "min": 0, "max": 150},
+    "birth_month": {"kind": "int", "operators": ["eq", "in"], "min": 1, "max": 12},
+    "city": {"kind": "text", "operators": ["eq", "in"]},
+    "country": {"kind": "text", "operators": ["eq", "in"]},
+    "nationality": {"kind": "iso2", "operators": ["eq", "in"]},
+    "preferred_language": {"kind": "enum", "operators": ["eq"], "values": ["ar", "en"]},
+    "branch_id": {"kind": "uuid", "operators": ["eq", "in"]},
+    "tags": {"kind": "tag", "operators": ["contains", "not_contains"]},
+    "referral_source": {"kind": "enum", "operators": ["eq", "in"], "values": ["walk_in", "social_media", "referral", "insurance", "advertising", "other"]},
+    "registration_date": {"kind": "date", "operators": ["gt", "lt", "between", "more_than_days_ago", "within_days"]},
+    "last_visit_date": {"kind": "date", "operators": ["gt", "lt", "between", "is_null", "more_than_days_ago", "within_days"]},
+    "total_visits": {"kind": "int", "operators": ["eq", "gt", "lt", "gte", "lte"], "min": 0, "max": 1000000},
+    "outstanding_balance": {"kind": "money", "operators": ["eq", "gt", "lt", "gte", "lte"], "min": 0, "max": 9999999999.99},
+    "marketing_opt_in": {"kind": "bool", "operators": ["eq"]},
+    "has_upcoming_appointment": {"kind": "bool", "operators": ["eq"]},
+    "has_open_treatment_plan": {"kind": "bool", "operators": ["eq"]}
+  },
+  "limits": {"maxConditions": 20, "maxList": 50, "textMax": 100, "daysMin": 1, "daysMax": 3650, "dateMinYear": 1900},
+  "valid": [
+    {"name": "an empty object is every active patient", "input": {}, "expected": {"logic": "AND", "conditions": []}},
+    {"name": "no conditions, any of them", "input": {"logic": "OR", "conditions": []}, "expected": {"logic": "OR", "conditions": []}},
+    {"name": "logic in lower case with spaces", "input": {"logic": " or ", "conditions": []}, "expected": {"logic": "OR", "conditions": []}},
+    {
+      "name": "null logic and conditions take the defaults",
+      "input": {"logic": null, "conditions": null},
+      "expected": {"logic": "AND", "conditions": []}
+    },
+    {
+      "name": "the recall preset",
+      "input": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "last_visit_date", "operator": "more_than_days_ago", "value": 180},
+          {"field": "has_upcoming_appointment", "operator": "eq", "value": false},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true}
+        ]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "last_visit_date", "operator": "more_than_days_ago", "value": 180},
+          {"field": "has_upcoming_appointment", "operator": "eq", "value": false},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true}
+        ]
+      }
+    },
+    {
+      "name": "enum values are trimmed",
+      "input": {
+        "conditions": [
+          {"field": "gender", "operator": "eq", "value": " female "},
+          {"field": "preferred_language", "operator": "eq", "value": "en"},
+          {"field": "referral_source", "operator": "eq", "value": "social_media"}
+        ]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "gender", "operator": "eq", "value": "female"},
+          {"field": "preferred_language", "operator": "eq", "value": "en"},
+          {"field": "referral_source", "operator": "eq", "value": "social_media"}
+        ]
+      }
+    },
+    {
+      "name": "age comparisons and ranges (a one-year range included)",
+      "input": {
+        "conditions": [
+          {"field": "age", "operator": "gte", "value": 18},
+          {"field": "age", "operator": "between", "value": [18, 65]},
+          {"field": "age", "operator": "between", "value": [30, 30]},
+          {"field": "age", "operator": "eq", "value": 0},
+          {"field": "age", "operator": "lt", "value": 150},
+          {"field": "age", "operator": "gt", "value": 149},
+          {"field": "age", "operator": "lte", "value": 40}
+        ]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "age", "operator": "gte", "value": 18},
+          {"field": "age", "operator": "between", "value": [18, 65]},
+          {"field": "age", "operator": "between", "value": [30, 30]},
+          {"field": "age", "operator": "eq", "value": 0},
+          {"field": "age", "operator": "lt", "value": 150},
+          {"field": "age", "operator": "gt", "value": 149},
+          {"field": "age", "operator": "lte", "value": 40}
+        ]
+      }
+    },
+    {
+      "name": "birth month, one or a deduplicated list",
+      "input": {
+        "logic": "or",
+        "conditions": [{"field": "birth_month", "operator": "eq", "value": 2}, {"field": "birth_month", "operator": "in", "value": [10, 11, 10, 12]}]
+      },
+      "expected": {
+        "logic": "OR",
+        "conditions": [{"field": "birth_month", "operator": "eq", "value": 2}, {"field": "birth_month", "operator": "in", "value": [10, 11, 12]}]
+      }
+    },
+    {
+      "name": "city and country are trimmed; lists drop repeats ignoring case and keep the first spelling",
+      "input": {
+        "conditions": [
+          {"field": "city", "operator": "eq", "value": "  Riyadh "},
+          {"field": "city", "operator": "in", "value": ["Riyadh", "riyadh ", "Jeddah", "الرياض", " الرياض"]},
+          {"field": "country", "operator": "in", "value": [" Saudi Arabia", "SAUDI ARABIA"]}
+        ]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "city", "operator": "eq", "value": "Riyadh"},
+          {"field": "city", "operator": "in", "value": ["Riyadh", "Jeddah", "الرياض"]},
+          {"field": "country", "operator": "in", "value": ["Saudi Arabia"]}
+        ]
+      }
+    },
+    {
+      "name": "nationality codes are upper-cased, then deduplicated",
+      "input": {
+        "conditions": [{"field": "nationality", "operator": "eq", "value": " sa"}, {"field": "nationality", "operator": "in", "value": ["eg", "EG", "Ae"]}]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [{"field": "nationality", "operator": "eq", "value": "SA"}, {"field": "nationality", "operator": "in", "value": ["EG", "AE"]}]
+      }
+    },
+    {
+      "name": "branch ids are lower-cased, then deduplicated",
+      "input": {
+        "conditions": [
+          {"field": "branch_id", "operator": "eq", "value": "A1B2C3D4-0000-4000-8000-00000000000A"},
+          {
+            "field": "branch_id",
+            "operator": "in",
+            "value": ["a1b2c3d4-0000-4000-8000-00000000000a", "A1B2C3D4-0000-4000-8000-00000000000A", "00000000-0000-4000-8000-000000000001"]
+          }
+        ]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "branch_id", "operator": "eq", "value": "a1b2c3d4-0000-4000-8000-00000000000a"},
+          {"field": "branch_id", "operator": "in", "value": ["a1b2c3d4-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-000000000001"]}
+        ]
+      }
+    },
+    {
+      "name": "tags are trimmed, their case kept",
+      "input": {"conditions": [{"field": "tags", "operator": "contains", "value": " VIP "}, {"field": "tags", "operator": "not_contains", "value": "Ortho"}]},
+      "expected": {
+        "logic": "AND",
+        "conditions": [{"field": "tags", "operator": "contains", "value": "VIP"}, {"field": "tags", "operator": "not_contains", "value": "Ortho"}]
+      }
+    },
+    {
+      "name": "referral sources, one or a deduplicated list",
+      "input": {"conditions": [{"field": "referral_source", "operator": "in", "value": ["walk_in", "referral", "walk_in"]}]},
+      "expected": {"logic": "AND", "conditions": [{"field": "referral_source", "operator": "in", "value": ["walk_in", "referral"]}]}
+    },
+    {
+      "name": "dates: before, after, ranges (29 February of a leap year), days ago, within days, no visit yet",
+      "input": {
+        "conditions": [
+          {"field": "registration_date", "operator": "gt", "value": "2026-01-01"},
+          {"field": "registration_date", "operator": "lt", "value": " 2026-10-08 "},
+          {"field": "registration_date", "operator": "between", "value": ["2024-02-29", "2024-02-29"]},
+          {"field": "registration_date", "operator": "within_days", "value": 30},
+          {"field": "last_visit_date", "operator": "is_null", "value": true},
+          {"field": "last_visit_date", "operator": "is_null", "value": false},
+          {"field": "last_visit_date", "operator": "between", "value": ["2025-01-01", "2025-12-31"]},
+          {"field": "last_visit_date", "operator": "more_than_days_ago", "value": 3650},
+          {"field": "last_visit_date", "operator": "within_days", "value": 1},
+          {"field": "registration_date", "operator": "gt", "value": "1900-01-01"}
+        ]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "registration_date", "operator": "gt", "value": "2026-01-01"},
+          {"field": "registration_date", "operator": "lt", "value": "2026-10-08"},
+          {"field": "registration_date", "operator": "between", "value": ["2024-02-29", "2024-02-29"]},
+          {"field": "registration_date", "operator": "within_days", "value": 30},
+          {"field": "last_visit_date", "operator": "is_null", "value": true},
+          {"field": "last_visit_date", "operator": "is_null", "value": false},
+          {"field": "last_visit_date", "operator": "between", "value": ["2025-01-01", "2025-12-31"]},
+          {"field": "last_visit_date", "operator": "more_than_days_ago", "value": 3650},
+          {"field": "last_visit_date", "operator": "within_days", "value": 1},
+          {"field": "registration_date", "operator": "gt", "value": "1900-01-01"}
+        ]
+      }
+    },
+    {
+      "name": "visit counts and amounts (two decimals, the largest amount)",
+      "input": {
+        "conditions": [
+          {"field": "total_visits", "operator": "eq", "value": 0},
+          {"field": "total_visits", "operator": "gte", "value": 3},
+          {"field": "total_visits", "operator": "lte", "value": 1000000},
+          {"field": "outstanding_balance", "operator": "gt", "value": 0},
+          {"field": "outstanding_balance", "operator": "lte", "value": 1250.5},
+          {"field": "outstanding_balance", "operator": "eq", "value": 99.99},
+          {"field": "outstanding_balance", "operator": "lt", "value": 9999999999.99}
+        ]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "total_visits", "operator": "eq", "value": 0},
+          {"field": "total_visits", "operator": "gte", "value": 3},
+          {"field": "total_visits", "operator": "lte", "value": 1000000},
+          {"field": "outstanding_balance", "operator": "gt", "value": 0},
+          {"field": "outstanding_balance", "operator": "lte", "value": 1250.5},
+          {"field": "outstanding_balance", "operator": "eq", "value": 99.99},
+          {"field": "outstanding_balance", "operator": "lt", "value": 9999999999.99}
+        ]
+      }
+    },
+    {
+      "name": "yes / no fields",
+      "input": {
+        "conditions": [
+          {"field": "marketing_opt_in", "operator": "eq", "value": false},
+          {"field": "has_upcoming_appointment", "operator": "eq", "value": true},
+          {"field": "has_open_treatment_plan", "operator": "eq", "value": false}
+        ]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "marketing_opt_in", "operator": "eq", "value": false},
+          {"field": "has_upcoming_appointment", "operator": "eq", "value": true},
+          {"field": "has_open_treatment_plan", "operator": "eq", "value": false}
+        ]
+      }
+    },
+    {
+      "name": "keys other than logic, conditions, field, operator and value are dropped",
+      "input": {"logic": "AND", "name": "Recall", "conditions": [{"field": "gender", "operator": "eq", "value": "male", "label": "Male"}]},
+      "expected": {"logic": "AND", "conditions": [{"field": "gender", "operator": "eq", "value": "male"}]}
+    },
+    {
+      "name": "twenty conditions are allowed",
+      "input": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true}
+        ]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true}
+        ]
+      }
+    },
+    {
+      "name": "a list of fifty values and a text of 100 characters are allowed",
+      "input": {
+        "conditions": [
+          {
+            "field": "city",
+            "operator": "in",
+            "value": [
+              "City 1",
+              "City 2",
+              "City 3",
+              "City 4",
+              "City 5",
+              "City 6",
+              "City 7",
+              "City 8",
+              "City 9",
+              "City 10",
+              "City 11",
+              "City 12",
+              "City 13",
+              "City 14",
+              "City 15",
+              "City 16",
+              "City 17",
+              "City 18",
+              "City 19",
+              "City 20",
+              "City 21",
+              "City 22",
+              "City 23",
+              "City 24",
+              "City 25",
+              "City 26",
+              "City 27",
+              "City 28",
+              "City 29",
+              "City 30",
+              "City 31",
+              "City 32",
+              "City 33",
+              "City 34",
+              "City 35",
+              "City 36",
+              "City 37",
+              "City 38",
+              "City 39",
+              "City 40",
+              "City 41",
+              "City 42",
+              "City 43",
+              "City 44",
+              "City 45",
+              "City 46",
+              "City 47",
+              "City 48",
+              "City 49",
+              "City 50"
+            ]
+          },
+          {
+            "field": "country",
+            "operator": "eq",
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "field": "tags",
+            "operator": "contains",
+            "value": " aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "
+          }
+        ]
+      },
+      "expected": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "city",
+            "operator": "in",
+            "value": [
+              "City 1",
+              "City 2",
+              "City 3",
+              "City 4",
+              "City 5",
+              "City 6",
+              "City 7",
+              "City 8",
+              "City 9",
+              "City 10",
+              "City 11",
+              "City 12",
+              "City 13",
+              "City 14",
+              "City 15",
+              "City 16",
+              "City 17",
+              "City 18",
+              "City 19",
+              "City 20",
+              "City 21",
+              "City 22",
+              "City 23",
+              "City 24",
+              "City 25",
+              "City 26",
+              "City 27",
+              "City 28",
+              "City 29",
+              "City 30",
+              "City 31",
+              "City 32",
+              "City 33",
+              "City 34",
+              "City 35",
+              "City 36",
+              "City 37",
+              "City 38",
+              "City 39",
+              "City 40",
+              "City 41",
+              "City 42",
+              "City 43",
+              "City 44",
+              "City 45",
+              "City 46",
+              "City 47",
+              "City 48",
+              "City 49",
+              "City 50"
+            ]
+          },
+          {
+            "field": "country",
+            "operator": "eq",
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "field": "tags",
+            "operator": "contains",
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {"name": "a list is not a filter", "input": [], "errors": [{"index": null, "key": "segment.filter.invalid_value"}]},
+    {"name": "null is not a filter", "input": null, "errors": [{"index": null, "key": "segment.filter.invalid_value"}]},
+    {"name": "a text is not a filter", "input": "AND", "errors": [{"index": null, "key": "segment.filter.invalid_value"}]},
+    {"name": "an unknown logic", "input": {"logic": "XOR", "conditions": []}, "errors": [{"index": null, "key": "segment.filter.invalid_logic"}]},
+    {"name": "a logic that is not text", "input": {"logic": 1}, "errors": [{"index": null, "key": "segment.filter.invalid_logic"}]},
+    {
+      "name": "conditions that are not a list",
+      "input": {"conditions": {"field": "gender", "operator": "eq", "value": "male"}},
+      "errors": [{"index": null, "key": "segment.filter.invalid_value"}]
+    },
+    {
+      "name": "twenty-one conditions",
+      "input": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true},
+          {"field": "marketing_opt_in", "operator": "eq", "value": true}
+        ]
+      },
+      "errors": [{"index": null, "key": "segment.filter.too_many_conditions", "params": {"max": 20}}]
+    },
+    {
+      "name": "the logic and a condition are both reported",
+      "input": {"logic": "both", "conditions": [{"field": "gender", "operator": "eq", "value": "unknown"}]},
+      "errors": [{"index": null, "key": "segment.filter.invalid_logic"}, {"index": 0, "key": "segment.filter.invalid_value"}]
+    },
+    {
+      "name": "an unknown field",
+      "input": {"conditions": [{"field": "email", "operator": "eq", "value": "a@b.c"}]},
+      "errors": [{"index": 0, "key": "segment.filter.unknown_field"}]
+    },
+    {
+      "name": "a condition that is not an object, a field name in another case, a missing field",
+      "input": {
+        "conditions": [
+          null,
+          "gender",
+          {"field": "Gender", "operator": "eq", "value": "male"},
+          {"operator": "eq", "value": "male"},
+          {"field": "toString", "operator": "eq", "value": "x"}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.unknown_field"},
+        {"index": 1, "key": "segment.filter.unknown_field"},
+        {"index": 2, "key": "segment.filter.unknown_field"},
+        {"index": 3, "key": "segment.filter.unknown_field"},
+        {"index": 4, "key": "segment.filter.unknown_field"}
+      ]
+    },
+    {
+      "name": "an operator the field does not take",
+      "input": {
+        "conditions": [
+          {"field": "gender", "operator": "in", "value": ["male"]},
+          {"field": "city", "operator": "contains", "value": "Riy"},
+          {"field": "tags", "operator": "eq", "value": "VIP"},
+          {"field": "registration_date", "operator": "is_null", "value": true},
+          {"field": "age", "operator": "in", "value": [30]},
+          {"field": "marketing_opt_in", "operator": "gt", "value": true},
+          {"field": "total_visits", "operator": "between", "value": [1, 2]},
+          {"field": "registration_date", "operator": "eq", "value": "2026-01-01"}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.operator_not_allowed"},
+        {"index": 1, "key": "segment.filter.operator_not_allowed"},
+        {"index": 2, "key": "segment.filter.operator_not_allowed"},
+        {"index": 3, "key": "segment.filter.operator_not_allowed"},
+        {"index": 4, "key": "segment.filter.operator_not_allowed"},
+        {"index": 5, "key": "segment.filter.operator_not_allowed"},
+        {"index": 6, "key": "segment.filter.operator_not_allowed"},
+        {"index": 7, "key": "segment.filter.operator_not_allowed"}
+      ]
+    },
+    {
+      "name": "a missing or unknown operator, or one in another case",
+      "input": {
+        "conditions": [{"field": "gender", "value": "male"}, {"field": "age", "operator": "equals", "value": 3}, {"field": "age", "operator": "EQ", "value": 3}]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.operator_not_allowed"},
+        {"index": 1, "key": "segment.filter.operator_not_allowed"},
+        {"index": 2, "key": "segment.filter.operator_not_allowed"}
+      ]
+    },
+    {
+      "name": "enum values are exact",
+      "input": {
+        "conditions": [
+          {"field": "gender", "operator": "eq", "value": "Male"},
+          {"field": "gender", "operator": "eq", "value": "unknown"},
+          {"field": "preferred_language", "operator": "eq", "value": "fr"},
+          {"field": "referral_source", "operator": "eq", "value": "friend"},
+          {"field": "gender", "operator": "eq", "value": 1}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.invalid_value"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.invalid_value"},
+        {"index": 4, "key": "segment.filter.invalid_value"}
+      ]
+    },
+    {
+      "name": "whole numbers out of range, with decimals or written as text",
+      "input": {
+        "conditions": [
+          {"field": "age", "operator": "eq", "value": -1},
+          {"field": "age", "operator": "eq", "value": 151},
+          {"field": "age", "operator": "eq", "value": 30.5},
+          {"field": "age", "operator": "eq", "value": "30"},
+          {"field": "birth_month", "operator": "eq", "value": 0},
+          {"field": "birth_month", "operator": "eq", "value": 13},
+          {"field": "total_visits", "operator": "lt", "value": -1},
+          {"field": "total_visits", "operator": "gt", "value": 1000001}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.invalid_value"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.invalid_value"},
+        {"index": 4, "key": "segment.filter.invalid_value"},
+        {"index": 5, "key": "segment.filter.invalid_value"},
+        {"index": 6, "key": "segment.filter.invalid_value"},
+        {"index": 7, "key": "segment.filter.invalid_value"}
+      ]
+    },
+    {
+      "name": "amounts below zero, with three decimals, written as text or too large",
+      "input": {
+        "conditions": [
+          {"field": "outstanding_balance", "operator": "gt", "value": -0.01},
+          {"field": "outstanding_balance", "operator": "eq", "value": 10.005},
+          {"field": "outstanding_balance", "operator": "eq", "value": "100"},
+          {"field": "outstanding_balance", "operator": "gt", "value": 10000000000},
+          {"field": "outstanding_balance", "operator": "gt", "value": 1e-7}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.invalid_value"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.invalid_value"},
+        {"index": 4, "key": "segment.filter.invalid_value"}
+      ]
+    },
+    {
+      "name": "texts that are empty, too long or not text",
+      "input": {
+        "conditions": [
+          {"field": "city", "operator": "eq", "value": "   "},
+          {"field": "city", "operator": "eq", "value": ""},
+          {
+            "field": "country",
+            "operator": "eq",
+            "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {"field": "city", "operator": "eq", "value": 5},
+          {"field": "tags", "operator": "contains", "value": ""},
+          {
+            "field": "tags",
+            "operator": "not_contains",
+            "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.invalid_value"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.invalid_value"},
+        {"index": 4, "key": "segment.filter.invalid_value"},
+        {"index": 5, "key": "segment.filter.invalid_value"}
+      ]
+    },
+    {
+      "name": "nationalities that are not ISO 3166-1 alpha-2 codes",
+      "input": {
+        "conditions": [
+          {"field": "nationality", "operator": "eq", "value": "SAU"},
+          {"field": "nationality", "operator": "eq", "value": "XX"},
+          {"field": "nationality", "operator": "eq", "value": "S"},
+          {"field": "nationality", "operator": "eq", "value": 1},
+          {"field": "nationality", "operator": "in", "value": ["SA", "ZZ"]}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.invalid_value"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.invalid_value"},
+        {"index": 4, "key": "segment.filter.invalid_value"}
+      ]
+    },
+    {
+      "name": "branch ids that are not UUIDs",
+      "input": {
+        "conditions": [
+          {"field": "branch_id", "operator": "eq", "value": "main"},
+          {"field": "branch_id", "operator": "eq", "value": "1234"},
+          {"field": "branch_id", "operator": "eq", "value": 42},
+          {"field": "branch_id", "operator": "in", "value": ["00000000-0000-4000-8000-000000000001", "north"]}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.invalid_value"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.invalid_value"}
+      ]
+    },
+    {
+      "name": "dates that are not real YYYY-MM-DD days from 1900",
+      "input": {
+        "conditions": [
+          {"field": "registration_date", "operator": "gt", "value": "2026-02-30"},
+          {"field": "registration_date", "operator": "gt", "value": "2026-13-01"},
+          {"field": "registration_date", "operator": "lt", "value": "08/10/2026"},
+          {"field": "registration_date", "operator": "gt", "value": "2026-1-5"},
+          {"field": "last_visit_date", "operator": "lt", "value": "1899-12-31"},
+          {"field": "registration_date", "operator": "gt", "value": 20261008},
+          {"field": "registration_date", "operator": "gt", "value": "2026-10-08T00:00:00Z"},
+          {"field": "registration_date", "operator": "gt", "value": "2025-02-29"}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.invalid_value"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.invalid_value"},
+        {"index": 4, "key": "segment.filter.invalid_value"},
+        {"index": 5, "key": "segment.filter.invalid_value"},
+        {"index": 6, "key": "segment.filter.invalid_value"},
+        {"index": 7, "key": "segment.filter.invalid_value"}
+      ]
+    },
+    {
+      "name": "days outside 1–3 650, with decimals or written as text",
+      "input": {
+        "conditions": [
+          {"field": "registration_date", "operator": "more_than_days_ago", "value": 0},
+          {"field": "registration_date", "operator": "within_days", "value": 3651},
+          {"field": "last_visit_date", "operator": "within_days", "value": 1.5},
+          {"field": "last_visit_date", "operator": "more_than_days_ago", "value": "30"}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.invalid_value"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.invalid_value"}
+      ]
+    },
+    {
+      "name": "yes / no values that are not true or false",
+      "input": {
+        "conditions": [
+          {"field": "marketing_opt_in", "operator": "eq", "value": "true"},
+          {"field": "has_upcoming_appointment", "operator": "eq", "value": 1},
+          {"field": "has_open_treatment_plan", "operator": "eq", "value": null},
+          {"field": "last_visit_date", "operator": "is_null", "value": "yes"}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.invalid_value"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.invalid_value"}
+      ]
+    },
+    {
+      "name": "a missing value",
+      "input": {"conditions": [{"field": "gender", "operator": "eq"}]},
+      "errors": [{"index": 0, "key": "segment.filter.invalid_value"}]
+    },
+    {
+      "name": "lists: empty, not a list, a bad item, more than fifty values",
+      "input": {
+        "conditions": [
+          {"field": "city", "operator": "in", "value": []},
+          {"field": "city", "operator": "in", "value": "Riyadh"},
+          {"field": "birth_month", "operator": "in", "value": [1, 13]},
+          {
+            "field": "birth_month",
+            "operator": "in",
+            "value": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          }
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.empty_list"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.list_too_long", "params": {"max": 50}}
+      ]
+    },
+    {
+      "name": "ranges: start after end, one value, not a list, a bad end, three values",
+      "input": {
+        "conditions": [
+          {"field": "age", "operator": "between", "value": [65, 18]},
+          {"field": "age", "operator": "between", "value": [18]},
+          {"field": "age", "operator": "between", "value": 18},
+          {"field": "age", "operator": "between", "value": [18, 200]},
+          {"field": "registration_date", "operator": "between", "value": ["2026-10-08", "2026-01-01"]},
+          {"field": "last_visit_date", "operator": "between", "value": ["2026-01-01", "today"]},
+          {"field": "age", "operator": "between", "value": [1, 2, 3]}
+        ]
+      },
+      "errors": [
+        {"index": 0, "key": "segment.filter.range_order"},
+        {"index": 1, "key": "segment.filter.invalid_value"},
+        {"index": 2, "key": "segment.filter.invalid_value"},
+        {"index": 3, "key": "segment.filter.invalid_value"},
+        {"index": 4, "key": "segment.filter.range_order"},
+        {"index": 5, "key": "segment.filter.invalid_value"},
+        {"index": 6, "key": "segment.filter.invalid_value"}
+      ]
+    },
+    {
+      "name": "only the invalid conditions are reported, each once, in order",
+      "input": {
+        "logic": "AND",
+        "conditions": [
+          {"field": "gender", "operator": "eq", "value": "male"},
+          {"field": "age", "operator": "eq", "value": -5},
+          {"field": "city", "operator": "eq", "value": "Riyadh"},
+          {"field": "tags", "operator": "eq", "value": "x"}
+        ]
+      },
+      "errors": [{"index": 1, "key": "segment.filter.invalid_value"}, {"index": 3, "key": "segment.filter.operator_not_allowed"}]
+    }
+  ],
+  "errorFields": [
+    {"error": {"index": 3, "key": "segment.filter.invalid_value"}, "field": "filters.conditions[3]"},
+    {"error": {"index": 0, "key": "segment.filter.list_too_long", "params": {"max": 50}}, "field": "filters.conditions[0]"},
+    {"error": {"index": null, "key": "segment.filter.invalid_logic"}, "field": "filters.logic"},
+    {"error": {"index": null, "key": "segment.filter.too_many_conditions", "params": {"max": 20}}, "field": "filters.conditions"},
+    {"error": {"index": null, "key": "segment.filter.invalid_value"}, "field": "filters"}
+  ]
+}

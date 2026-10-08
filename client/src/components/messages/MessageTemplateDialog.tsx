@@ -141,7 +141,8 @@ export default function MessageTemplateDialog({ open, template, onClose, onSaved
             label={t('communication.type')}
             value={form.type}
             error={fieldErrors.type}
-            options={TEMPLATE_TYPES.map((type) => ({ value: type, label: t(`messages.types.${type}`) }))}
+            hint={form.type === 'marketing' ? t('communication.marketing_hint') : undefined}
+            options={TEMPLATE_TYPES.map((type) => ({ value: type, label: type === 'marketing' ? t('communication.type_marketing') : t(`messages.types.${type}`) }))}
             onChange={(e) => set('type', e.target.value as TemplateType)}
           />
           <SegmentedControl
@@ -208,7 +209,7 @@ export default function MessageTemplateDialog({ open, template, onClose, onSaved
           <Input
             name="whatsapp_template_name"
             label={t('communication.whatsapp_template_name')}
-            hint={t('communication.whatsapp_template_hint')}
+            hint={form.type === 'marketing' ? t('communication.marketing_whatsapp_hint') : t('communication.whatsapp_template_hint')}
             dir="ltr"
             maxLength={120}
             value={form.whatsapp_template_name}

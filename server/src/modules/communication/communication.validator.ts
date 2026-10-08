@@ -42,6 +42,9 @@ const distinctTriggers = (items: unknown[]) => {
 export const validateUpdateSettings = [
   windowTime('window_start'),
   windowTime('window_end'),
+  // 024 (MVP v1.19 §14 rule 21): the marketing window — the same HH:mm shape; its order is checked by the service.
+  windowTime('marketing_window_start'),
+  windowTime('marketing_window_end'),
   body('automations')
     .optional({ values: 'null' })
     .isArray({ max: TRIGGERS.length })

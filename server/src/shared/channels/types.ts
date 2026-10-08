@@ -27,6 +27,11 @@ export interface OutgoingMessage {
    * `variables`. Without it a WhatsApp message goes as plain text.
    */
   whatsapp_template?: { name: string; parameters: string[] } | null;
+  /**
+   * 024 (MVP v1.19 §14 rule 16, research R12): a campaign (promotional) message — the SMS gateway sends it under the
+   * promotional sender name (`SMS_MARKETING_SENDER`) when the installation sets one. Absent for every other message.
+   */
+  marketing?: boolean;
 }
 
 export interface SendResult {

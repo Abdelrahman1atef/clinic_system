@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ClipboardList, Coins, Download, History, Landmark, LayoutDashboard, ListOrdered, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ClipboardList, Coins, Download, Filter, History, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -52,6 +52,14 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins, permissions: ['payments:read'] },
       // 022 US10: provider income - Invoices Read (a doctor reads their own, the accounts desk anyone's).
       { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['invoices:read'] },
+    ],
+  },
+  {
+    // 024 (contracts/ui.md *Navigation*): patient segments and the campaigns sent from them — Segmentation Read (Owner, Admin).
+    labelKey: 'nav.marketing',
+    items: [
+      { to: '/marketing/segments', labelKey: 'nav.segments', icon: Filter, permissions: ['segmentation:read'] },
+      { to: '/marketing/campaigns', labelKey: 'nav.campaigns', icon: Megaphone, permissions: ['segmentation:read'] },
     ],
   },
   {

@@ -493,7 +493,10 @@
     "services": "الخدمات",
     "billing_settings": "إعدادات الفوترة",
     "messages": "الرسائل",
-    "communication": "التواصل"
+    "communication": "التواصل",
+    "marketing": "التسويق",
+    "segments": "الشرائح",
+    "campaigns": "الحملات"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -593,7 +596,8 @@
       "follow_up": "متابعة",
       "payment_reminder": "تذكير بالدفع",
       "general": "عامة",
-      "report": "تقرير"
+      "report": "تقرير",
+      "marketing": "تسويقية"
     },
     "reasons": {
       "opted_out": "ألغى المريض الاشتراك في هذه الرسائل",
@@ -602,7 +606,9 @@
       "patient_inactive": "المريض غير نشط أو متوفى",
       "invalid_recipient": "الرقم أو البريد الإلكتروني غير صالح",
       "provider": "لم يقبل مزوّد الخدمة الرسالة",
-      "channel_unavailable": "هذه القناة غير مُعدّة على الخادم"
+      "channel_unavailable": "هذه القناة غير مُعدّة على الخادم",
+      "marketing_opted_out": "لم يعد المريض يوافق على الرسائل التسويقية",
+      "campaign_cancelled": "أُلغيت الحملة قبل إرسال هذه الرسالة"
     },
     "placeholders": {
       "patient_name": "اسم المريض",
@@ -625,7 +631,8 @@
       "clinic_name": "عيادة الابتسامة لطب الأسنان",
       "branch_name": "الفرع الرئيسي",
       "custom_message": "يُرجى إحضار صور الأشعة السابقة."
-    }
+    },
+    "campaign_chip": "الحملة: {{name}}"
   },
   "resources": {
     "organization": "المنشأة",
@@ -708,7 +715,9 @@
       "message": "رسالة",
       "communication_settings": "إعدادات التواصل",
       "marketing_consent": "تفضيلات التواصل",
-      "notification": "إشعار"
+      "notification": "إشعار",
+      "segment": "شريحة",
+      "campaign": "حملة"
     },
     "description": "الوصف",
     "entity_history": "السجل",
@@ -3649,7 +3658,15 @@
     "channels_hint": "تُرسل الرسالة عبر أول قناة يستطيع المريض استلامها؛ انقر على قناة لإضافتها أو إزالتها",
     "unusable_placeholders": "لا يمكن استخدام هذه المتغيّرات في هذا النوع من القوالب: {{placeholders}}",
     "preview_empty": "اكتب النص لترى كيف سيقرؤه المريض",
-    "default_hint": "تستخدم الرسائل التلقائية القالب الافتراضي لنوعها وقناتها ولغتها"
+    "default_hint": "تستخدم الرسائل التلقائية القالب الافتراضي لنوعها وقناتها ولغتها",
+    "marketing_window": "فترة الرسائل التسويقية",
+    "marketing_window_start": "من",
+    "marketing_window_end": "إلى",
+    "marketing_window_hint": "تُطلق رسائل الحملات خلال هذه الفترة فقط، بتوقيت العيادة. تسمح الأنظمة في السعودية بالرسائل الترويجية بين 09:00 و22:00؛ عدّلها في رمضان.",
+    "marketing_window_order": "يجب أن تبدأ فترة الرسائل التسويقية قبل أن تنتهي",
+    "type_marketing": "تسويق — للحملات",
+    "marketing_hint": "للحملات فقط: العناصر النائبة المشتركة، ويُضاف سطر إلغاء الاشتراك إلى كل رسالة.",
+    "marketing_whatsapp_hint": "استخدم قالب MARKETING معتمدًا فيه زر إيقاف العروض."
   },
   "consent": {
     "title": "تفضيلات التواصل",
@@ -3662,7 +3679,26 @@
     "last_change": "آخر تغيير في {{date}} بواسطة {{user}}",
     "not_recorded": "الإعدادات الافتراضية — لم يُسجَّل شيء بعد",
     "saved": "تم حفظ التفضيلات",
-    "read_only": "يمكنك عرض هذه التفضيلات دون تعديلها"
+    "read_only": "يمكنك عرض هذه التفضيلات دون تعديلها",
+    "registration_failed": "تم تسجيل المريض، لكن لم تُحفظ تفضيلات التواصل: {{reason}}",
+    "open_messages": "فتح الرسائل",
+    "method": {
+      "title": "طريقة الموافقة",
+      "card_hint": "عند إيقاف الرسائل التسويقية يُسجَّل السحب بالطريقة نفسها",
+      "in_person": "حضوريًا",
+      "phone": "عبر الهاتف",
+      "signed_form": "نموذج موقّع",
+      "patient_reply": "ردّ عبر واتساب"
+    },
+    "marketing_line": {
+      "agreed_in_person": "وافق حضوريًا في {{date}} — {{user}}",
+      "agreed_phone": "وافق عبر الهاتف في {{date}} — {{user}}",
+      "agreed_signed_form": "وافق بنموذج موقّع في {{date}} — {{user}}",
+      "withdrawn_in_person": "سحب موافقته حضوريًا في {{date}} — {{user}}",
+      "withdrawn_phone": "سحب موافقته عبر الهاتف في {{date}} — {{user}}",
+      "withdrawn_signed_form": "سحب موافقته بنموذج موقّع في {{date}} — {{user}}",
+      "withdrawn_patient_reply": "أوقفها بردّ عبر واتساب في {{date}}"
+    }
   },
   "notifications": {
     "title": "الإشعارات",
@@ -3677,5 +3713,370 @@
     "unread_few": "{{count}} إشعارات غير مقروءة",
     "unread_many": "{{count}} إشعارًا غير مقروء",
     "unread_other": "{{count}} إشعار غير مقروء"
+  },
+  "segments": {
+    "title": "الشرائح",
+    "subtitle": "ابحث عن المرضى حسب بياناتهم وزياراتهم والمبالغ المستحقة عليهم وما وافقوا عليه",
+    "new": "شريحة جديدة",
+    "name": "الاسم",
+    "description": "الوصف",
+    "conditions": "الشروط",
+    "match": "المطابقة",
+    "match_all": "كل الشروط",
+    "match_any": "أي شرط",
+    "add_condition": "إضافة شرط",
+    "remove_condition": "حذف الشرط",
+    "no_conditions": "لا توجد شروط — كل المرضى النشطين",
+    "field": "الحقل",
+    "operator": "المقارنة",
+    "value": "القيمة",
+    "from": "من",
+    "to": "إلى",
+    "patients_count_zero": "لا يوجد مرضى",
+    "patients_count_one": "مريض واحد",
+    "patients_count_two": "مريضان",
+    "patients_count_few": "{{count}} مرضى",
+    "patients_count_many": "{{count}} مريضًا",
+    "patients_count_other": "{{count}} مريض",
+    "fields": {
+      "gender": "الجنس",
+      "age": "العمر",
+      "birth_month": "شهر الميلاد",
+      "city": "المدينة",
+      "country": "الدولة",
+      "nationality": "الجنسية",
+      "preferred_language": "اللغة المفضلة",
+      "branch_id": "الفرع",
+      "tags": "الوسوم",
+      "referral_source": "مصدر الإحالة",
+      "registration_date": "تاريخ التسجيل",
+      "last_visit_date": "آخر زيارة",
+      "total_visits": "الزيارات المكتملة",
+      "outstanding_balance": "الرصيد المستحق",
+      "marketing_opt_in": "موافق على الرسائل التسويقية",
+      "has_upcoming_appointment": "لديه موعد قادم",
+      "has_open_treatment_plan": "لديه خطة علاج مفتوحة"
+    },
+    "field_groups": {
+      "patient": "المريض",
+      "visits": "الزيارات",
+      "money": "المالية",
+      "marketing": "التسويق"
+    },
+    "operators": {
+      "eq": "يساوي",
+      "in": "أحد القيم",
+      "gt": "أكبر من",
+      "lt": "أقل من",
+      "gte": "على الأقل",
+      "lte": "على الأكثر",
+      "between": "بين",
+      "contains": "يتضمن",
+      "not_contains": "لا يتضمن",
+      "is_null": "فارغ",
+      "more_than_days_ago": "منذ أكثر من … يومًا",
+      "within_days": "خلال آخر … يومًا"
+    },
+    "date_operators": {
+      "gt": "بعد",
+      "lt": "قبل",
+      "between": "بين"
+    },
+    "units": {
+      "years": "بالسنوات",
+      "days": "بالأيام",
+      "visits": "زيارة"
+    },
+    "values": {
+      "gender": {
+        "male": "ذكر",
+        "female": "أنثى",
+        "other": "آخر"
+      },
+      "language": {
+        "ar": "العربية",
+        "en": "الإنجليزية"
+      },
+      "referral_source": {
+        "walk_in": "حضور مباشر",
+        "social_media": "وسائل التواصل الاجتماعي",
+        "referral": "إحالة",
+        "insurance": "التأمين",
+        "advertising": "الإعلانات",
+        "other": "أخرى"
+      },
+      "yes": "نعم",
+      "no": "لا"
+    },
+    "presets": {
+      "title": "ابدأ من",
+      "recall_due": "حان موعد الاستدعاء",
+      "owes_money": "عليهم مبالغ مستحقة",
+      "birthdays_this_month": "أعياد الميلاد هذا الشهر",
+      "agreed_to_marketing": "موافقون على الرسائل التسويقية"
+    },
+    "preview": {
+      "title": "معاينة",
+      "patients": "المرضى",
+      "agreed": "موافقون على الرسائل التسويقية",
+      "whatsapp": "يمكن الوصول إليهم عبر واتساب",
+      "sms": "يمكن الوصول إليهم برسالة نصية",
+      "email": "يمكن الوصول إليهم بالبريد الإلكتروني",
+      "sample": "أوائل المرضى",
+      "empty": "لا يوجد مريض يطابق هذه الشروط",
+      "open_patient": "فتح ملف المريض",
+      "number": "الرقم",
+      "name": "الاسم",
+      "age": "العمر",
+      "phone": "الهاتف",
+      "marketing": "التسويق",
+      "open_patient_named": "فتح ملف {{name}}"
+    },
+    "errors": {
+      "unknown_field": "اختر حقلًا",
+      "operator_not_allowed": "اختر مقارنة متاحة لهذا الحقل",
+      "invalid_value": "أدخل قيمة صالحة",
+      "empty_list": "اختر قيمة واحدة على الأقل",
+      "list_too_long": "اختر {{max}} قيمة على الأكثر",
+      "range_order": "يجب ألا تكون البداية بعد النهاية",
+      "too_many_conditions": "يمكن أن تحتوي الشريحة على {{max}} شرطًا على الأكثر",
+      "invalid_logic": "اختر «كل الشروط» أو «أي شرط»"
+    },
+    "describe": {
+      "condition": "{{field}} {{operator}} {{value}}",
+      "one_of": "{{field}} أحد القيم: {{values}}",
+      "between": "{{field}} بين {{from}} و{{to}}",
+      "between_years": "{{field}} بين {{from}} و{{to}} سنة",
+      "more_than_days_ago_zero": "{{field}} منذ أكثر من {{count}} يوم",
+      "more_than_days_ago_one": "{{field}} منذ أكثر من يوم واحد",
+      "more_than_days_ago_two": "{{field}} منذ أكثر من يومين",
+      "more_than_days_ago_few": "{{field}} منذ أكثر من {{count}} أيام",
+      "more_than_days_ago_many": "{{field}} منذ أكثر من {{count}} يومًا",
+      "more_than_days_ago_other": "{{field}} منذ أكثر من {{count}} يوم",
+      "within_days_zero": "{{field}} خلال آخر {{count}} يوم",
+      "within_days_one": "{{field}} خلال آخر يوم",
+      "within_days_two": "{{field}} خلال آخر يومين",
+      "within_days_few": "{{field}} خلال آخر {{count}} أيام",
+      "within_days_many": "{{field}} خلال آخر {{count}} يومًا",
+      "within_days_other": "{{field}} خلال آخر {{count}} يوم",
+      "is_empty": "{{field}} فارغ",
+      "is_not_empty": "{{field}} غير فارغ",
+      "yes_no": "{{field}}: {{value}}",
+      "and": "و",
+      "or": "أو",
+      "list_separator": "،",
+      "unknown_branch": "فرع لم يعد موجودًا في القائمة",
+      "years_zero": "{{count}} سنة",
+      "years_one": "سنة واحدة",
+      "years_two": "سنتين",
+      "years_few": "{{count}} سنوات",
+      "years_many": "{{count}} سنة",
+      "years_other": "{{count}} سنة",
+      "visits_zero": "{{count}} زيارة",
+      "visits_one": "زيارة واحدة",
+      "visits_two": "زيارتين",
+      "visits_few": "{{count}} زيارات",
+      "visits_many": "{{count}} زيارة",
+      "visits_other": "{{count}} زيارة"
+    },
+    "builder": {
+      "new_title": "شريحة جديدة",
+      "back": "كل الشرائح",
+      "save": "حفظ الشريحة",
+      "saved": "تم حفظ الشريحة",
+      "read_only": "يمكنك عرض هذه الشريحة دون تعديلها",
+      "name_placeholder": "مثال: حان موعد الاستدعاء — 6 أشهر",
+      "add_description": "إضافة وصف",
+      "invalid_rows": "صحّح الشروط المحددة لترى المرضى المطابقين",
+      "unsaved_preview": "تُعرض الشروط كما عُدّلت — احفظ لتثبيتها",
+      "value_placeholder": "اختر قيمة أو اكتبها",
+      "use_value": "استخدام «{{value}}»",
+      "no_known_values": "لا توجد قيمة مطابقة",
+      "remove_value": "إزالة {{value}}",
+      "empty": "فارغ",
+      "not_empty": "غير فارغ",
+      "and": "و"
+    },
+    "patients": {
+      "title": "المرضى"
+    },
+    "list": {
+      "search": "ابحث في الشرائح بالاسم",
+      "empty_title": "لا توجد شرائح بعد",
+      "empty_description": "احفظ المرضى الذين تبحث عنهم كل شهر — قوائم الاستدعاء والمبالغ غير المدفوعة وأعياد الميلاد — وافتحهم مرة أخرى بنقرة واحدة.",
+      "no_results": "لا توجد شريحة تطابق البحث",
+      "patients": "المرضى",
+      "created_by": "أنشأها",
+      "counted": "عُدّت {{time}}",
+      "never_counted": "لم تُعدّ بعد",
+      "delete_named": "حذف {{name}}",
+      "delete_title": "حذف هذه الشريحة؟",
+      "delete_message": "ستختفي «{{name}}» من القائمة. تحتفظ الحملات التي أُرسلت منها بالشروط التي استخدمتها.",
+      "deleted": "تم حذف الشريحة"
+    },
+    "export": {
+      "button": "تصدير",
+      "button_named": "تصدير {{name}}",
+      "marketing_only": "المرضى الموافقون على التسويق فقط",
+      "done_zero": "لم يُصدَّر أي مريض",
+      "done_one": "تم تصدير مريض واحد",
+      "done_two": "تم تصدير مريضين",
+      "done_few": "تم تصدير {{count}} مرضى",
+      "done_many": "تم تصدير {{count}} مريضًا",
+      "done_other": "تم تصدير {{count}} مريض",
+      "done_unknown": "تم تنزيل ملف التصدير"
+    }
+  },
+  "campaigns": {
+    "title": "الحملات",
+    "audience_zero": "لن يستلمها أي مريض من {{total}}",
+    "audience_one": "سيستلمها مريض واحد من {{total}}",
+    "audience_two": "سيستلمها مريضان من {{total}}",
+    "audience_few": "سيستلمها {{count}} مرضى من {{total}}",
+    "audience_many": "سيستلمها {{count}} مريضًا من {{total}}",
+    "audience_other": "سيستلمها {{count}} مريض من {{total}}",
+    "send_to_zero": "لا يوجد مستلمون",
+    "send_to_one": "إرسال إلى مريض واحد",
+    "send_to_two": "إرسال إلى مريضين",
+    "send_to_few": "إرسال إلى {{count}} مرضى",
+    "send_to_many": "إرسال إلى {{count}} مريضًا",
+    "send_to_other": "إرسال إلى {{count}} مريض",
+    "schedule_for_zero": "لا يوجد مستلمون",
+    "schedule_for_one": "جدولة لمريض واحد",
+    "schedule_for_two": "جدولة لمريضين",
+    "schedule_for_few": "جدولة لـ{{count}} مرضى",
+    "schedule_for_many": "جدولة لـ{{count}} مريضًا",
+    "schedule_for_other": "جدولة لـ{{count}} مريض",
+    "statuses": {
+      "scheduled": "مجدولة",
+      "sending": "قيد الإرسال",
+      "completed": "مكتملة",
+      "cancelled": "ملغاة"
+    },
+    "recipient_statuses": {
+      "pending": "لم تُرسل بعد",
+      "released": "أُرسلت",
+      "excluded": "مستبعد"
+    },
+    "exclusions": {
+      "no_marketing_consent": "لم يوافق على الرسائل التسويقية",
+      "channel_opted_out": "ألغى الاشتراك في هذه القناة",
+      "no_recipient": "لا يوجد رقم أو بريد إلكتروني صالح",
+      "already_contacted_today": "استلم رسالة حملة اليوم بالفعل",
+      "patient_inactive": "غير نشط أو متوفى"
+    },
+    "cancel_reasons": {
+      "user": "ألغاها أحد المستخدمين",
+      "audience_too_large": "عدد المرضى أكبر مما تسمح به الحملة الواحدة",
+      "no_eligible_recipients": "لا يوجد مريض يمكنه استلامها",
+      "channel_unavailable": "القناة لم تعد مُعدّة"
+    },
+    "subtitle": "الحملات المرسلة من الشرائح المحفوظة ونتائجها",
+    "send_campaign": "إرسال حملة",
+    "send_campaign_named": "إرسال حملة: {{name}}",
+    "dialog": {
+      "title": "إرسال حملة — {{name}}",
+      "name": "اسم الحملة",
+      "template": "القالب",
+      "own_text": "نص خاص",
+      "skip_language": "لا ترسل باللغة {{language}}",
+      "offer": "عرضك",
+      "filled": "جاهزة",
+      "language_section": "الرسالة باللغة {{language}}",
+      "language_hint": "يستلم كل مريض الرسالة بلغته المفضلة، وإلا فباللغة الأخرى.",
+      "no_language": "اختر قالبًا أو اكتب الرسالة بلغة واحدة على الأقل.",
+      "start": "البدء",
+      "now": "الآن",
+      "later": "لاحقًا",
+      "start_at": "وقت البدء",
+      "start_hint": "حتى 30 يومًا مقدمًا. لا تُرسل الرسائل إلا داخل فترة التسويق.",
+      "start_invalid": "اختر وقتًا من الآن وحتى 30 يومًا مقدمًا",
+      "audience_title": "من سيستلمها",
+      "excluded": "لن تُرسل إلى",
+      "excluded_reason": "{{reason}}: {{count}}",
+      "sample_title": "كما سيقرؤها {{name}}",
+      "sample_title_none": "نموذج",
+      "unfilled": "فارغة لهذا المريض: {{placeholders}}",
+      "whatsapp_own_text": "لا يوصل واتساب الرسائل التسويقية خارج المحادثة إلا بقالب معتمد — قد لا يستلم نصك الخاص المرضى الذين لم يراسلوا العيادة خلال آخر 24 ساعة.",
+      "write_first": "اكتب الرسالة لترى من سيستلمها وكيف ستُقرأ.",
+      "no_channel": "لا توجد قناة مُعدّة على الخادم. اطلب من المسؤول إعداد واتساب أو الرسائل النصية أو البريد الإلكتروني.",
+      "save_first": "احفظ تعديلاتك على الشريحة أولًا",
+      "created_now": "بدأ إرسال الحملة «{{name}}»",
+      "created_later": "تمت جدولة الحملة «{{name}}»"
+    },
+    "list": {
+      "status": "الحالة",
+      "all_statuses": "كل الحالات",
+      "empty_title": "لا توجد حملات بعد",
+      "empty_description": "افتح شريحة محفوظة واضغط إرسال حملة.",
+      "open_segments": "الذهاب إلى الشرائح",
+      "name": "الحملة",
+      "segment": "الشريحة",
+      "dates": "التوقيت",
+      "eligible": "المؤهلون",
+      "sent": "أُرسلت",
+      "failed": "فشلت",
+      "excluded": "مستبعدون",
+      "no_results": "لا توجد حملة بهذه الحالة"
+    },
+    "page": {
+      "back": "كل الحملات",
+      "details": "التفاصيل",
+      "segment": "الشريحة",
+      "segment_deleted": "{{name}} (محذوفة)",
+      "conditions": "الشروط (كما نُسخت عند إنشائها)",
+      "scheduled_at": "موعدها",
+      "started_at": "بدأت",
+      "completed_at": "اكتملت",
+      "cancelled_at": "أُلغيت",
+      "created_by": "أنشأها",
+      "texts": "الرسالة كما نُسخت",
+      "template": "القالب: {{name}}",
+      "own_text": "نص خاص",
+      "offer": "العرض",
+      "scheduled_note": "لم تبدأ بعد. يُحسب المرضى عند بدئها داخل فترة التسويق.",
+      "polling": "قيد الإرسال — تُحدّث كل 15 ثانية",
+      "sent_hint": "أُرسلت أو وصلت أو قُرئت",
+      "stats": {
+        "matched": "المطابقون",
+        "eligible": "المؤهلون",
+        "released": "أُطلقت",
+        "queued": "في الانتظار",
+        "sent": "أُرسلت",
+        "delivered": "وصلت",
+        "read": "قُرئت",
+        "failed": "فشلت",
+        "skipped": "تم تخطيها",
+        "excluded": "مستبعدون"
+      },
+      "cancel": "إلغاء الحملة",
+      "cancel_title": "إلغاء هذه الحملة؟",
+      "cancel_scheduled": "لم يُرسل شيء بعد. لن يستلمها أي مريض.",
+      "cancel_sending_zero": "لا يوجد مريض بانتظار الرسالة. الرسائل المرسلة تبقى مرسلة.",
+      "cancel_sending_one": "مريض واحد لم تُرسل إليه الرسالة بعد ولن يستلمها. الرسائل المرسلة تبقى مرسلة.",
+      "cancel_sending_two": "مريضان لم تُرسل إليهما الرسالة بعد ولن يستلماها. الرسائل المرسلة تبقى مرسلة.",
+      "cancel_sending_few": "{{count}} مرضى لم تُرسل إليهم الرسالة بعد ولن يستلموها. الرسائل المرسلة تبقى مرسلة.",
+      "cancel_sending_many": "{{count}} مريضًا لم تُرسل إليهم الرسالة بعد ولن يستلموها. الرسائل المرسلة تبقى مرسلة.",
+      "cancel_sending_other": "{{count}} مريض لم تُرسل إليهم الرسالة بعد ولن يستلموها. الرسائل المرسلة تبقى مرسلة.",
+      "keep": "إبقاؤها",
+      "cancelled_toast": "أُلغيت الحملة"
+    },
+    "recipients": {
+      "title": "المستلمون",
+      "filter": "عرض المستلمين",
+      "views": {
+        "all": "الكل",
+        "released": "أُرسلت",
+        "excluded": "مستبعدون",
+        "pending": "لم تُرسل بعد"
+      },
+      "patient": "المريض",
+      "state": "الحالة",
+      "reason": "السبب",
+      "time": "الوقت",
+      "not_sent_cancelled": "لم تُرسل — أُلغيت الحملة",
+      "empty": "لا يوجد مستلم في هذا العرض",
+      "empty_scheduled": "يُسجَّل المستلمون عند بدء الحملة."
+    }
   }
 }

@@ -6,9 +6,20 @@ export interface HttpSmsConfig {
   apiUrl: string;
   apiKey: string;
   sender?: string;
+  /** 024 (App. B `SMS_MARKETING_SENDER`): the promotional sender name for campaign messages ("-AD" in Saudi Arabia). */
+  marketingSender?: string;
 }
 
-const configFromEnv = (): HttpSmsConfig => ({ apiUrl: env.SMS_API_URL ?? '', apiKey: env.SMS_API_KEY ?? '', sender: env.SMS_SENDER });
+const configFromEnv = (): HttpSmsConfig => ({
+  apiUrl: env.SMS_API_URL ?? '',
+  apiKey: env.SMS_API_KEY ?? '',
+  sender: env.SMS_SENDER,
+  marketingSender: env.SMS_MARKETING_SENDER,
+});
+
+/** 024 FR-026 (D17): a campaign message goes out under the promotional sender when one is set, else the normal one. */
+const senderFor = (config: HttpSmsConfig, marketing: boolean | undefined): string | null =>
+  (marketing ? (config.marketingSender || config.sender) : config.sender) ?? null;
 
 /**
  * 023 research R3 (MVP v1.18 §13 rule 21): a generic JSON SMS gateway — `POST SMS_API_URL` with
@@ -19,7 +30,7 @@ export const httpSmsDriver = (config: HttpSmsConfig = configFromEnv()): ChannelD
   channel: 'sms',
   mode: 'http',
   async send(message) {
-    const payload = { to: message.recipient, message: message.body, sender: config.sender ?? null, reference: message.id };
+    const payload = { to: message.recipient, message: message.body, sender: senderFor(config, message.marketing), reference: message.id };
     const reply = await postJson(config.apiUrl, payload, { Authorization: `Bearer ${config.apiKey}` });
     const body = (reply.body ?? {}) as { id?: string | number; message_id?: string | number; error?: string; message?: string };
     if (reply.ok) {

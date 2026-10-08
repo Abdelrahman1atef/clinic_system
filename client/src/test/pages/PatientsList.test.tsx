@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import PatientsList from '../../pages/PatientsList';
 import * as patientsApi from '../../api/patients';
 import { renderPage } from '../render';
-import { doctorUser } from '../mocks/api';
+import { adminUser, doctorUser } from '../mocks/api';
 
 vi.mock('../../api/patients');
 
@@ -56,6 +56,17 @@ describe('<PatientsList>', () => {
     vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
     expect(await screen.findByRole('link', { name: /Add Patient/i })).toBeInTheDocument();
+  });
+
+  it('links to Segments with Segmentation Read only (024 contracts/ui.md)', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    const marketer = { ...adminUser, permissions: [...adminUser.permissions, 'segmentation:read'] };
+    const { unmount } = renderPage(<PatientsList />, { route: '/patients', path: '/patients', user: marketer });
+    expect(await screen.findByRole('link', { name: 'Segments' })).toHaveAttribute('href', '/marketing/segments');
+    unmount();
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    await screen.findByText('P-00001');
+    expect(screen.queryByRole('link', { name: 'Segments' })).toBeNull();
   });
 
   it('hides "Add patient" for a doctor', async () => {

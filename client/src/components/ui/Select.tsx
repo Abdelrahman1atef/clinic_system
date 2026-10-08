@@ -9,7 +9,26 @@ export interface SelectOption {
   value: string;
   /** Already translated by the caller. */
   label: string;
+  /** 024: options sharing a group are shown under it (`<optgroup>`, in the order the groups first appear). */
+  group?: string;
 }
+
+/** Consecutive runs of options by `group` (options without one stay at the top level). */
+const groupsOf = (options: SelectOption[]) => {
+  const runs: { group?: string; options: SelectOption[] }[] = [];
+  for (const option of options) {
+    const last = runs[runs.length - 1];
+    if (last && last.group === option.group) last.options.push(option);
+    else runs.push({ group: option.group, options: [option] });
+  }
+  return runs;
+};
+
+const renderOption = (option: SelectOption) => (
+  <option key={option.value} value={option.value}>
+    {option.label}
+  </option>
+);
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
@@ -58,11 +77,15 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
                 {placeholder}
               </option>
             )}
-            {options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
+            {groupsOf(options).map((run, index) =>
+              run.group ? (
+                <optgroup key={`${run.group}-${index}`} label={run.group}>
+                  {run.options.map(renderOption)}
+                </optgroup>
+              ) : (
+                run.options.map(renderOption)
+              )
+            )}
           </select>
           <ChevronDown
             className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary"

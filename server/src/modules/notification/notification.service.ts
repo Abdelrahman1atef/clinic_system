@@ -6,7 +6,8 @@ import { arabicIndicDigits } from '../../shared/arabic';
 import * as auditService from '../audit/audit.service';
 import * as notificationRepository from './notification.repository';
 import {
-  COUNT_TTL_SECONDS, DEFAULT_TAKE, FAILED_SUMMARY_KEYS, NOTIFICATION_ENTITY_TYPE, RETENTION_DAYS, countKey, failedMessagesUrl, failedSummaryKey,
+  CAMPAIGN_CANCELLED_KEYS, CAMPAIGN_COMPLETED_KEYS, COUNT_TTL_SECONDS, DEFAULT_TAKE, FAILED_SUMMARY_KEYS, NOTIFICATION_ENTITY_TYPE, RETENTION_DAYS,
+  campaignEventKey, campaignUrl, countKey, failedMessagesUrl, failedSummaryKey,
 } from './notification.constants';
 
 /**
@@ -57,8 +58,14 @@ export interface NotificationParams {
   time?: string;
   /** whatsapp / sms / email — named through `message.channels.*`. */
   channel?: string;
-  /** The daily summary's number (plural forms). */
+  /** The daily summary's number (plural forms); a finished campaign's released messages. */
   count?: number;
+  /** 024: the campaign's name (as typed — never translated). */
+  campaign?: string;
+  /** 024: a finished campaign's excluded recipients. */
+  failed?: number;
+  /** 024: why the system cancelled a campaign (a `CampaignCancelReason`, named through `campaign.cancel_reasons.*`). */
+  reason?: string;
 }
 
 export interface NotificationInput {
@@ -138,6 +145,29 @@ export const notifyFailedSummary = (user_ids: readonly string[], organization_id
     params: { count, date: day },
     action_url: failedMessagesUrl(day),
     event_key: failedSummaryKey(organization_id, day),
+  });
+
+/** 024 research R14: how a campaign ended — finished (released / excluded totals) or cancelled by the system at its start. */
+export type CampaignOutcome =
+  | { kind: 'completed'; released: number; excluded: number }
+  | { kind: 'cancelled'; reason: string };
+
+/**
+ * 024 (MVP v1.19 §14 rules 15–16, FR-021): tells a campaign's creator once (`event_key` `campaign:<id>`) that it finished,
+ * with the totals, or that the system cancelled it and why — linked to the campaign's page. A user's own cancel is not
+ * notified (they did it); a campaign message that fails notifies nobody (the worker's rule). Whether it was created.
+ */
+export const notifyCampaign = (user_id: string, organization_id: string, campaign: { id: string; name: string }, outcome: CampaignOutcome): Promise<boolean> =>
+  create(user_id, {
+    organization_id,
+    type: 'system',
+    ...(outcome.kind === 'completed' ? CAMPAIGN_COMPLETED_KEYS : CAMPAIGN_CANCELLED_KEYS),
+    params:
+      outcome.kind === 'completed'
+        ? { campaign: campaign.name, count: outcome.released, failed: outcome.excluded }
+        : { campaign: campaign.name, reason: outcome.reason },
+    action_url: campaignUrl(campaign.id),
+    event_key: campaignEventKey(campaign.id),
   });
 
 /** A user's names, for a notification's text (null when the user does not exist). */

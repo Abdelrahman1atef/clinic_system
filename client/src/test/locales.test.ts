@@ -75,12 +75,25 @@ describe('client locale catalogues (FR-019, FR-021)', () => {
     expect(enCatalogue.families.get('notifications.unread')).toEqual(new Set(['one', 'other']));
   });
 
+  it('words the counts added by 024 with plural forms', () => {
+    for (const base of ['segments.patients_count', 'campaigns.audience', 'campaigns.send_to', 'campaigns.schedule_for', 'campaigns.page.cancel_sending']) {
+      expect(arCatalogue.families.get(base), base).toEqual(new Set(['zero', 'one', 'two', 'few', 'many', 'other']));
+      expect(enCatalogue.families.get(base), base).toEqual(new Set(['one', 'other']));
+    }
+    for (const key of ['nav.marketing', 'nav.segments', 'nav.campaigns', 'communication.marketing_window', 'consent.method.in_person', 'audit.entities.segment', 'audit.entities.campaign']) {
+      expect(arCatalogue.plain.has(key), key).toBe(true);
+    }
+  });
+
   it('labels every message status, channel, template type, trigger and skip/fail reason of 023 in both languages', () => {
     const groups: Record<string, string[]> = {
       'messages.statuses': ['queued', 'sent', 'delivered', 'read', 'failed', 'skipped'],
       'messages.channels': ['whatsapp', 'sms', 'email'],
-      'messages.types': ['appointment_reminder', 'appointment_confirmation', 'follow_up', 'payment_reminder', 'general', 'report'],
-      'messages.reasons': ['opted_out', 'no_recipient', 'no_template', 'patient_inactive', 'invalid_recipient', 'provider', 'channel_unavailable'],
+      // 024: + the marketing type and the two campaign skip reasons.
+      'messages.types': ['appointment_reminder', 'appointment_confirmation', 'follow_up', 'payment_reminder', 'general', 'report', 'marketing'],
+      'messages.reasons': [
+        'opted_out', 'no_recipient', 'no_template', 'patient_inactive', 'invalid_recipient', 'provider', 'channel_unavailable', 'marketing_opted_out', 'campaign_cancelled',
+      ],
       'communication.triggers': ['appointment_confirmation', 'appointment_reminder_24h', 'appointment_reminder_2h', 'invoice_issued', 'invoice_overdue', 'follow_up_due'],
     };
     const missing = Object.entries(groups).flatMap(([group, names]) =>

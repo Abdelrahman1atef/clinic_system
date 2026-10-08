@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Inbox, Search, UserPlus, Users } from 'lucide-react';
+import { Filter, Inbox, Search, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -105,12 +105,21 @@ export default function PatientsList() {
         title={t('patients.title')}
         icon={<Users />}
         actions={
-          can('patients', 'create') && (
-            <Link to="/patients/new" className={buttonClassName()}>
-              <UserPlus className="h-4 w-4" aria-hidden="true" />
-              {t('patients.add_patient')}
-            </Link>
-          )
+          <>
+            {/* 024 contracts/ui.md: *Segments* (Segmentation Read) — find patients by who they are, visits, balance, consent. */}
+            {can('segmentation', 'read') && (
+              <Link to="/marketing/segments" className={buttonClassName({ variant: 'secondary' })}>
+                <Filter className="h-4 w-4" aria-hidden="true" />
+                {t('nav.segments')}
+              </Link>
+            )}
+            {can('patients', 'create') && (
+              <Link to="/patients/new" className={buttonClassName()}>
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                {t('patients.add_patient')}
+              </Link>
+            )}
+          </>
         }
       />
 
