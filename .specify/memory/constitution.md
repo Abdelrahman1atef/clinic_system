@@ -102,18 +102,28 @@ The server follows a strict Controller → Service → Repository layering (`doc
 
 Patient data is sensitive; security is not a later phase (`docs/rules.md` §8; spec §6, §17, §20).
 
-- Every route except `POST /api/v1/auth/login`, `/auth/refresh`, `/auth/forgot-password`,
-  `/auth/reset-password` and `GET /health` MUST require a valid JWT. Provider callbacks under
+- Every route except `POST /api/v1/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`,
+  `/auth/reset-password`, `GET /health` and `GET /health/ready` MUST require a valid JWT. `refresh` and
+  `logout` are authenticated by the session cookie instead and MUST refuse cross-site requests (MVP
+  v1.21, §6 rule 14). Provider callbacks under
   `/api/v1/webhooks/*` (MVP v1.18, §13 rule 22) are the one other exception: each MUST verify the
   provider's signature (or verification token) with a secret from the environment before reading
   the payload, and MUST refuse the request otherwise.
+- Public authentication routes MUST be rate-limited per client address (MVP v1.21, §6 rule 17); the
+  client address MUST come only from the configured trusted proxy.
+- The API MUST allow cross-origin reads only from configured origins and MUST send security headers
+  on every response (MVP v1.21, §3 O6). Logs MUST NOT contain passwords, tokens, cookies, request
+  bodies, national ids, phone numbers, e-mail addresses or clinical text (§3 O4).
 - Authorisation MUST be enforced by RBAC middleware implementing the spec §20 permission matrix,
   including the "(a) own records only" and "(b) limited view" qualifiers.
 - Every write operation (POST/PUT/PATCH/DELETE), login/logout and sensitive reads MUST produce an
   audit log entry per spec §17; password fields MUST never appear in audit `changes`.
 - Secrets MUST come from environment variables; no fallback secrets in code.
 - Passwords MUST be hashed with bcrypt; tokens follow the spec's 15-minute access / 7-day refresh
-  model with refresh tokens stored in Redis.
+  model with refresh tokens stored in Redis — *1.2.0*: only as hashes, delivered to the browser only
+  in an `HttpOnly` cookie and never written to page storage (MVP v1.21, §6 rules 14–16).
+- Production deployments MUST NOT contain default credentials; development seeds and data generators
+  MUST refuse production deployments (MVP v1.21, §6 rule 19).
 
 ### VIII. Multi-Tenant-Ready Data Model
 
@@ -151,10 +161,14 @@ illustrative `.js` file names):
 | Auth | `jsonwebtoken` + `bcryptjs` | |
 | i18n | `i18next` + `i18next-fs-backend` + `i18next-http-middleware` (server); `react-i18next` + `i18next-http-backend` (client) | Locales: `server/src/config/locales/`, `client/public/locales/` |
 | Client | React 19, React Router 7, Vite 8, Tailwind CSS 4, TypeScript 6, `axios`, `lucide-react` | Lint with `oxlint` |
-| Logging | Winston (to be introduced with the audit-log feature, 004) | Until then `console.*` is tolerated |
+| Logging | Winston — *1.2.0*: structured JSON with a request reference and redaction (MVP v1.21 §3 O3–O4) | |
 | API docs | OpenAPI 3.0 via Swagger | Introduced by the first feature that adds a new public module |
-| Testing | Jest 30 + ts-jest + Supertest (server, `clinic_system_test` DB), Vitest + RTL + jsdom (client) | Installed by 001; `npm test` in each workspace |
+| Testing | Jest 30 + ts-jest + Supertest (server, `clinic_system_test` DB), Vitest + RTL + jsdom (client); *1.2.0*: Playwright end-to-end journey in `e2e/` (tooling only) | Installed by 001; `npm test` in each workspace |
+| Runtime | Node.js 24, pinned by `.nvmrc` and `engines` in both workspaces (*1.2.0*) | Images, CI and local tooling use the same version |
 | Local infra | `docker-compose.yml` (postgres:15-alpine, redis:7-alpine) | |
+| Deployment | *1.2.0*: container images (API; web application served by the Caddy reverse proxy) and a single-server Compose topology in `deploy/` (MVP v1.21 §3 O1) | Provider-agnostic; managed database/Redis/storage optional |
+| File storage | `FileStorage` port: local disk or S3-compatible bucket (*1.2.0*, MVP v1.21 §16 rule 16) | Files only through authorised endpoints |
+| CI | *1.2.0*: GitHub Actions (`.github/workflows/`) — the checks of MVP v1.21 §3 O10 | `master` receives only green commits |
 
 Adding a runtime dependency MUST be justified in the feature plan's *Complexity Tracking* table.
 Runtime dependencies belong in `dependencies`, tooling in `devDependencies`.
@@ -203,7 +217,8 @@ Spec-Driven Development with GitHub Spec Kit (v1.x, Claude Code skills):
 5. `/speckit-analyze` — cross-artifact consistency; MUST pass before implementation.
 6. `/speckit-implement` — executes tasks; tests run green before completion.
 7. Tick `phases.md`, commit with Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`,
-   `refactor:`, `test:`), push, open a PR to `master`.
+   `refactor:`, `test:`), push, open a PR to `master`. *1.2.0*: the merge into `master` happens only
+   once the CI checks of the feature branch are green (MVP v1.21 §3 O10).
 
 **Constitution Check gates** (copy into every plan):
 
@@ -218,6 +233,8 @@ Spec-Driven Development with GitHub Spec Kit (v1.x, Claude Code skills):
 - [ ] UUIDs, timestamps, soft delete, org/branch scoping, §19 indexes (VIII)
 - [ ] Tests for acceptance criteria, state transitions and §21 edge cases (IX)
 - [ ] New runtime dependencies justified in Complexity Tracking
+- [ ] *1.2.0*: migrations compatible with the previous release (or marked `rollback-safe` with a
+      reason); new public or expensive routes rate-limited; nothing sensitive logged
 
 Branch naming: spec-driven features `NNN-short-name`; hotfixes `bugfix/<slug>`. Small, frequent
 commits. Backend and frontend changes for one behaviour ship in the same feature.
@@ -237,4 +254,10 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.1.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-08
+**Version**: 1.2.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-09
+
+*1.2.0 (2026-10-09, feature 026 pilot readiness, MVP v1.21)*: VII — cookie-authenticated `refresh` /
+`logout` and `GET /health/ready` join the public routes; per-address limits, allowed origins, security
+headers, log redaction, hashed cookie-only refresh tokens and no default credentials in production;
+Technology Constraints — runtime pin, deployment, file storage, CI and end-to-end rows; workflow — merge
+only on green CI; a Constitution Check gate for rollback-safe migrations, rate limits and logging.
