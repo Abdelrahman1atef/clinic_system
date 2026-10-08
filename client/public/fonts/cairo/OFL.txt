@@ -1,0 +1,12 @@
+Cairo — SIL Open Font License, Version 1.1
+===========================================
+
+Copyright 2016 The Cairo Project Authors (https://github.com/Gue3bara/Cairo)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is available with a FAQ at: https://openfontlicense.org
+
+The four weight files in this folder (Regular 400, Medium 500, SemiBold 600,
+Bold 700) are the unmodified TrueType files distributed by the Cairo project
+via Google Fonts. They are served from this application's own origin; no
+third-party font service is contacted.
