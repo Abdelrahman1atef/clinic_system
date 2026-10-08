@@ -491,7 +491,9 @@
     "cash_summary": "ملخص الصندوق",
     "provider_income": "دخل الأطباء",
     "services": "الخدمات",
-    "billing_settings": "إعدادات الفوترة"
+    "billing_settings": "إعدادات الفوترة",
+    "messages": "الرسائل",
+    "communication": "التواصل"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -500,7 +502,106 @@
     "toast_action_message": "تم نقل الموعد"
   },
   "messages": {
-    "user_created": "تم إنشاء المستخدم بنجاح"
+    "user_created": "تم إنشاء المستخدم بنجاح",
+    "title": "الرسائل",
+    "message": "مراسلة",
+    "send_message": "إرسال رسالة",
+    "send": "إرسال",
+    "sending": "جارٍ الإرسال…",
+    "queued_toast": "تمت إضافة الرسالة إلى قائمة الإرسال",
+    "send_reminder": "إرسال تذكير",
+    "send_payment_reminder": "إرسال تذكير بالدفع",
+    "send_follow_up": "إرسال رسالة متابعة",
+    "resend": "إعادة الإرسال",
+    "resent_toast": "أُعيدت الرسالة إلى قائمة الإرسال",
+    "channel": "القناة",
+    "template": "القالب",
+    "free_text": "نص حر",
+    "custom_text": "نصّك",
+    "custom_text_hint": "يُدرج في موضع {{placeholder}} من القالب",
+    "subject": "الموضوع",
+    "body": "نص الرسالة",
+    "preview": "معاينة",
+    "recipient": "المستلم",
+    "length": "عدد الأحرف: {{length}} / {{limit}}",
+    "unfilled": "متغيّرات بلا قيمة",
+    "unfilled_hint": "أكمل هذه المتغيّرات أو احذفها قبل الإرسال",
+    "no_channel": "لا يمكن للمريض استلام الرسائل عبر أي قناة",
+    "channel_opted_out": "ألغى الاشتراك",
+    "channel_no_recipient": "لا يوجد رقم أو بريد إلكتروني",
+    "channel_not_set_up": "غير مُعدّة",
+    "automatic": "تلقائية",
+    "manual": "يدوية",
+    "sent_by": "المُرسِل",
+    "date": "التاريخ",
+    "type": "النوع",
+    "status": "الحالة",
+    "patient": "المريض",
+    "attempts": "المحاولات: {{value}}",
+    "body_withheld": "النص مخفي (رسالة دفع)",
+    "show_text": "إظهار النص",
+    "hide_text": "إخفاء النص",
+    "empty": "لا توجد رسائل بعد",
+    "empty_filtered": "لا توجد رسائل تطابق عوامل التصفية",
+    "not_own_patient": "يمكنك الاطلاع على رسائل مرضاك فقط",
+    "filters": {
+      "date_from": "من",
+      "date_to": "إلى",
+      "origin": "تلقائية أو يدوية",
+      "all": "الكل"
+    },
+    "statuses": {
+      "queued": "في الانتظار",
+      "sent": "أُرسلت",
+      "delivered": "وصلت",
+      "read": "قُرئت",
+      "failed": "فشلت",
+      "skipped": "تم تخطيها"
+    },
+    "channels": {
+      "whatsapp": "واتساب",
+      "sms": "رسالة نصية",
+      "email": "البريد الإلكتروني"
+    },
+    "types": {
+      "appointment_reminder": "تذكير بموعد",
+      "appointment_confirmation": "تأكيد موعد",
+      "follow_up": "متابعة",
+      "payment_reminder": "تذكير بالدفع",
+      "general": "عامة",
+      "report": "تقرير"
+    },
+    "reasons": {
+      "opted_out": "ألغى المريض الاشتراك في هذه الرسائل",
+      "no_recipient": "لا يوجد رقم أو بريد إلكتروني صالح",
+      "no_template": "لا يوجد قالب افتراضي مفعّل بالعربية أو الإنجليزية",
+      "patient_inactive": "المريض غير نشط أو متوفى",
+      "invalid_recipient": "الرقم أو البريد الإلكتروني غير صالح",
+      "provider": "لم يقبل مزوّد الخدمة الرسالة",
+      "channel_unavailable": "هذه القناة غير مُعدّة على الخادم"
+    },
+    "placeholders": {
+      "patient_name": "اسم المريض",
+      "patient_first_name": "الاسم الأول للمريض",
+      "appointment_date": "تاريخ الموعد",
+      "appointment_time": "وقت الموعد",
+      "doctor_name": "اسم الطبيب",
+      "clinic_name": "اسم العيادة",
+      "branch_name": "اسم الفرع",
+      "branch_phone": "هاتف الفرع",
+      "invoice_amount": "مبلغ الفاتورة",
+      "outstanding_balance": "الرصيد المستحق",
+      "follow_up_date": "تاريخ المتابعة",
+      "custom_message": "نصّك"
+    },
+    "sample": {
+      "patient_name": "سارة أحمد القحطاني",
+      "patient_first_name": "سارة",
+      "doctor_name": "د. خالد الحربي",
+      "clinic_name": "عيادة الابتسامة لطب الأسنان",
+      "branch_name": "الفرع الرئيسي",
+      "custom_message": "يُرجى إحضار صور الأشعة السابقة."
+    }
   },
   "resources": {
     "organization": "المنشأة",
@@ -524,7 +625,8 @@
     "perio_chart": "مخطط دواعم السن",
     "follow_ups": "المتابعات",
     "insurance_companies": "شركات التأمين",
-    "microbiology": "الأحياء الدقيقة"
+    "microbiology": "الأحياء الدقيقة",
+    "message_templates": "قوالب الرسائل"
   },
   "actions": {
     "read": "قراءة",
@@ -577,7 +679,12 @@
       "visit_intake": "القياسات الأولية للزيارة",
       "insurance_company": "شركة التأمين",
       "patient_coverage": "تغطية المريض",
-      "finding_suggestion_dismissal": "اقتراح مخطط تم تجاهله"
+      "finding_suggestion_dismissal": "اقتراح مخطط تم تجاهله",
+      "message_template": "قالب رسالة",
+      "message": "رسالة",
+      "communication_settings": "إعدادات التواصل",
+      "marketing_consent": "تفضيلات التواصل",
+      "notification": "إشعار"
     },
     "description": "الوصف",
     "entity_history": "السجل",
@@ -2370,7 +2477,8 @@
       "plans": "الخطط",
       "documents": "المستندات",
       "timeline": "السجل الزمني",
-      "billing": "الفوترة"
+      "billing": "الفوترة",
+      "messages": "الرسائل"
     },
     "header": {
       "born": "تاريخ الميلاد {{date}}",
@@ -3436,5 +3544,97 @@
     "subtitle_few": "{{count}} زيارات",
     "subtitle_many": "{{count}} زيارة",
     "subtitle_other": "{{count}} زيارة"
+  },
+  "communication": {
+    "title": "التواصل",
+    "templates": "القوالب",
+    "new_template": "قالب جديد",
+    "edit_template": "تعديل القالب",
+    "no_templates": "لا توجد قوالب بعد",
+    "name": "الاسم",
+    "type": "النوع",
+    "channel": "القناة",
+    "language": "اللغة",
+    "languages": {
+      "ar": "العربية",
+      "en": "الإنجليزية"
+    },
+    "subject": "الموضوع",
+    "subject_hint": "لقوالب البريد الإلكتروني فقط",
+    "body": "النص",
+    "placeholders": "المتغيّرات",
+    "placeholders_hint": "انقر على متغيّر لإدراجه في موضع المؤشر",
+    "whatsapp_template_name": "اسم قالب واتساب المعتمد",
+    "whatsapp_template_hint": "اسم القالب الذي اعتمدته واتساب؛ اتركه فارغًا لإرسال النص كما هو",
+    "is_default": "افتراضي للرسائل التلقائية",
+    "is_active": "مفعّل",
+    "default": "افتراضي",
+    "active": "مفعّل",
+    "inactive": "غير مفعّل",
+    "sample_preview": "معاينة بمثال",
+    "automatic_messages": "الرسائل التلقائية",
+    "enabled": "مفعّلة",
+    "channel_order": "القنوات بالترتيب",
+    "move_up": "نقل لأعلى",
+    "move_down": "نقل لأسفل",
+    "delay_minutes": "الإرسال بعد (بالدقائق)",
+    "delay_days": "عدد الأيام بعد تاريخ الاستحقاق",
+    "send_window": "فترة الإرسال",
+    "window_start": "من",
+    "window_end": "إلى",
+    "window_hint": "تُرسل الرسائل التلقائية خلال هذه الفترة فقط، بتوقيت الفرع",
+    "save": "حفظ",
+    "saved": "تم حفظ إعدادات التواصل",
+    "channel_status": "القنوات",
+    "channel_not_set_up": "قناة {{channel}} غير مُعدّة على الخادم وسيتم تخطيها",
+    "template_missing": "لا يوجد قالب {{channel}} افتراضي باللغة {{language}}",
+    "triggers": {
+      "appointment_confirmation": "تأكيد الموعد",
+      "appointment_reminder_24h": "تذكير قبل الموعد بـ24 ساعة",
+      "appointment_reminder_2h": "تذكير قبل الموعد بساعتين",
+      "invoice_issued": "إصدار فاتورة",
+      "invoice_overdue": "دفعة متأخرة",
+      "follow_up_due": "حلول موعد المتابعة"
+    },
+    "trigger_hints": {
+      "appointment_confirmation": "تُرسل عند حجز موعد قادم",
+      "appointment_reminder_24h": "تُرسل قبل الموعد بـ24 ساعة",
+      "appointment_reminder_2h": "تُرسل قبل الموعد بساعتين",
+      "invoice_issued": "تُرسل بعد إصدار الفاتورة إن لم تُسدَّد بعد",
+      "invoice_overdue": "تُرسل مرة واحدة عندما يمضي هذا العدد من الأيام على تاريخ استحقاق الفاتورة",
+      "follow_up_due": "تُرسل في تاريخ المتابعة ما لم يحجز المريض موعدًا"
+    },
+    "modes": {
+      "meta": "متصلة",
+      "http": "متصلة",
+      "smtp": "متصلة",
+      "log": "سجل التطوير",
+      "none": "غير مُعدّة"
+    }
+  },
+  "consent": {
+    "title": "تفضيلات التواصل",
+    "whatsapp": "رسائل واتساب",
+    "sms": "الرسائل النصية",
+    "email": "رسائل البريد الإلكتروني",
+    "marketing": "الرسائل التسويقية",
+    "service_hint": "رسائل المواعيد والدفع والمتابعة",
+    "marketing_hint": "العروض والحملات؛ متوقفة ما لم يوافق المريض",
+    "last_change": "آخر تغيير في {{date}} بواسطة {{user}}",
+    "not_recorded": "الإعدادات الافتراضية — لم يُسجَّل شيء بعد",
+    "saved": "تم حفظ التفضيلات",
+    "read_only": "يمكنك عرض هذه التفضيلات دون تعديلها"
+  },
+  "notifications": {
+    "title": "الإشعارات",
+    "mark_all_read": "تعليم الكل كمقروء",
+    "mark_read": "تعليم كمقروء",
+    "empty": "لا توجد إشعارات",
+    "unread_zero": "لا توجد إشعارات غير مقروءة",
+    "unread_one": "إشعار واحد غير مقروء",
+    "unread_two": "إشعاران غير مقروءين",
+    "unread_few": "{{count}} إشعارات غير مقروءة",
+    "unread_many": "{{count}} إشعارًا غير مقروء",
+    "unread_other": "{{count}} إشعار غير مقروء"
   }
 }

@@ -588,5 +588,94 @@
     "encounter_cancelled": "أُلغيت زيارة هذه الفاتورة",
     "nothing_to_bill": "لا يوجد ما يُفوتر: أُكملت الزيارة مجددًا دون أي رسوم",
     "visit_has_invoice": "لهذه الزيارة فاتورة بالفعل؛ ألغِها أولًا"
+  },
+  "message": {
+    "opted_out": "لا يرغب المريض في استلام الرسائل عبر $t(message.channels.{{channel}})",
+    "placeholder_unfilled": "هذه المتغيّرات بلا قيمة: {{placeholders}}",
+    "body_too_long": "الرسالة أطول من الحد المسموح لهذه القناة ({{limit}} حرف)",
+    "subject_required": "تحتاج رسالة البريد الإلكتروني إلى موضوع",
+    "template_or_body_required": "اختر قالبًا أو اكتب نص الرسالة",
+    "recipient_missing": "لا توجد بيانات اتصال للمريض: $t(message.recipient_kinds.{{channel}})",
+    "recipient_invalid": "بيانات الاتصال المسجّلة للمريض غير صالحة: $t(message.recipient_kinds.{{channel}})",
+    "template_inactive": "هذا القالب غير مفعّل",
+    "template_channel_mismatch": "هذا القالب مخصّص لقناة أخرى",
+    "patient_inactive": "لا يمكن إرسال رسائل إلى مريض غير نشط أو متوفى",
+    "related_not_found": "لم يُعثر على الموعد أو الفاتورة أو الزيارة لهذا المريض",
+    "rate_limited_user": "أرسلت رسائل كثيرة خلال دقيقة؛ انتظر قليلًا ثم حاول مجددًا",
+    "rate_limited_patient": "وصل هذا المريض إلى الحد الأقصى من الرسائل المسموح بها اليوم",
+    "not_resendable": "لا يمكن إعادة الإرسال إلا لرسالة فشلت أو تم تخطيها",
+    "not_own_patient": "يمكنك الاطلاع على رسائل مرضاك فقط",
+    "not_found": "الرسالة غير موجودة",
+    "queued": "تمت إضافة الرسالة إلى قائمة الإرسال",
+    "channels": {
+      "whatsapp": "واتساب",
+      "sms": "الرسائل النصية",
+      "email": "البريد الإلكتروني"
+    },
+    "recipient_kinds": {
+      "whatsapp": "رقم واتساب أو هاتف",
+      "sms": "رقم هاتف",
+      "email": "بريد إلكتروني"
+    },
+    "skip": {
+      "opted_out": "ألغى المريض الاشتراك في هذه الرسائل",
+      "no_recipient": "لا يوجد رقم أو بريد إلكتروني صالح",
+      "no_template": "لا يوجد قالب افتراضي مفعّل بالعربية أو الإنجليزية",
+      "patient_inactive": "المريض غير نشط أو متوفى"
+    },
+    "fail": {
+      "invalid_recipient": "الرقم أو البريد الإلكتروني غير صالح",
+      "provider": "لم يقبل مزوّد الخدمة الرسالة",
+      "channel_unavailable": "هذه القناة غير مُعدّة على الخادم"
+    }
+  },
+  "message_template": {
+    "not_found": "القالب غير موجود",
+    "placeholder_unknown": "متغيّر غير معروف: {{placeholder}}",
+    "placeholder_not_allowed": "لا يمكن استخدام المتغيّر {{placeholder}} في هذا النوع من القوالب",
+    "in_use": "لا يمكن تغيير نوع القالب أو قناته بعد استخدامه في رسائل",
+    "subject_required": "يحتاج قالب البريد الإلكتروني إلى موضوع",
+    "whatsapp_name_whatsapp_only": "اسم قالب واتساب المعتمد خاص بقوالب واتساب فقط",
+    "default_requires_active": "يجب أن يكون القالب الافتراضي مفعّلًا"
+  },
+  "communication": {
+    "offset_fixed": "توقيت هذا التذكير ثابت ولا يمكن تغييره",
+    "window_order": "يجب أن تبدأ فترة الإرسال قبل أن تنتهي",
+    "channels_invalid": "اختر من قناة واحدة إلى ثلاث قنوات مختلفة"
+  },
+  "consent": {
+    "nothing_to_change": "أرسل تفضيلًا واحدًا على الأقل"
+  },
+  "notification": {
+    "not_found": "الإشعار غير موجود",
+    "appointment_created": {
+      "title": "موعد جديد",
+      "body": "حجز {{user}} موعدًا معك للمريض {{patient}} يوم {{date}} الساعة {{time}}"
+    },
+    "appointment_rescheduled": {
+      "title": "تم تغيير موعد",
+      "body": "نقل {{user}} موعد المريض {{patient}} معك إلى يوم {{date}} الساعة {{time}}"
+    },
+    "appointment_cancelled": {
+      "title": "تم إلغاء موعد",
+      "body": "ألغى {{user}} موعد المريض {{patient}} معك يوم {{date}} الساعة {{time}}"
+    },
+    "appointment_updated": {
+      "title": "تم تعديل موعد",
+      "body": "عدّل {{user}} موعد المريض {{patient}} معك ليصبح يوم {{date}} الساعة {{time}}"
+    },
+    "message_failed": {
+      "title": "تعذّر إرسال رسالة",
+      "body": "تعذّر إرسال رسالتك إلى {{patient}} عبر $t(message.channels.{{channel}})"
+    },
+    "failed_summary": {
+      "title": "رسائل تلقائية لم تُرسل",
+      "body_zero": "لا توجد رسائل تلقائية لم تُرسل يوم {{date}}",
+      "body_one": "تعذّر إرسال رسالة تلقائية واحدة يوم {{date}}",
+      "body_two": "تعذّر إرسال رسالتين تلقائيتين يوم {{date}}",
+      "body_few": "تعذّر إرسال {{count}} رسائل تلقائية يوم {{date}}",
+      "body_many": "تعذّر إرسال {{count}} رسالة تلقائية يوم {{date}}",
+      "body_other": "تعذّر إرسال {{count}} رسالة تلقائية يوم {{date}}"
+    }
   }
 }

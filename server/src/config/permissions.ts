@@ -102,6 +102,9 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('documents', 'upload',                      true,  true,  true,       true,      true,      false),
   row('messages', 'read',                         true,  true,  'summary',  false,     true,      false),
   row('messages', 'send',                         true,  true,  true,       false,     true,      false),
+  // 023 (MVP v1.18 §20, §13 rules 10/14): the clinic's message templates and automation settings — Owner and Admin;
+  // existing organisations get this grant from the communication migration's data step
+  row('message_templates', 'write',               true,  true,  false,      false,     false,     false),
   row('segmentation', 'read',                     true,  true,  false,      false,     false,     false),
   row('segmentation', 'write',                    true,  true,  false,      false,     false,     false),
   row('reports', 'read',                          true,  true,  'summary',  false,     false,     'financial'),

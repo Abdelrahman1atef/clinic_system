@@ -32,15 +32,17 @@ const smtp = (): Transporter => {
  *  - memory under test (inspect `outbox`),
  *  - SMTP when SMTP_HOST is configured,
  *  - otherwise a log line so a developer can still complete the flow (e.g. copy the reset link).
+ * Resolves with the SMTP Message-ID when one was sent (023: kept as the message's provider id).
  */
-export const sendMail = async (mail: Mail): Promise<void> => {
+export const sendMail = async (mail: Mail): Promise<string | undefined> => {
   if (isTest) {
     outbox.push(mail);
-    return;
+    return undefined;
   }
   if (env.SMTP_HOST) {
-    await smtp().sendMail({ from: env.EMAIL_FROM, ...mail });
-    return;
+    const info = await smtp().sendMail({ from: env.EMAIL_FROM, ...mail });
+    return typeof info?.messageId === 'string' ? info.messageId : undefined;
   }
   logger.warn('SMTP not configured — email not sent', { to: mail.to, subject: mail.subject, text: mail.text });
+  return undefined;
 };

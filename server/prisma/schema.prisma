@@ -416,9 +416,16 @@ model Organization {
   default_new_consultation_fee Decimal            @default(0) @db.Decimal(12, 2)
   default_follow_up_fee        Decimal            @default(0) @db.Decimal(12, 2)
   payment_terms_days           Int                @default(0) @db.SmallInt
+  /// 023 (MVP v1.18 §13 rule 16): automatic messages are created only in this window (HH:mm, branch time). Format and
+  /// start < end are a hand-written CHECK in the communication migration.
+  message_window_start         String             @default("08:00") @db.VarChar(5)
+  message_window_end           String             @default("21:00") @db.VarChar(5)
   created_at                   DateTime           @default(now())
   updated_at                   DateTime           @updatedAt
 
+  message_templates      MessageTemplate[]
+  message_automations    MessageAutomation[]
+  notifications          Notification[]
   services               Service[]
   service_categories     ServiceCategory[]
   invoices               Invoice[]
@@ -474,6 +481,7 @@ model Branch {
   clinical_imports   ClinicalImport[]
   invoices           Invoice[]
   insurer_payments   InsurerPayment[]
+  messages           Message[]
 
   @@unique([organization_id, code])
   @@map("branches")
@@ -542,6 +550,12 @@ model User {
   payments_received         Payment[]        @relation("PaymentReceivedBy")
   credit_notes_created      CreditNote[]     @relation("CreditNoteCreatedBy")
   insurer_payments_received InsurerPayment[] @relation("InsurerPaymentReceivedBy")
+
+  message_templates_created MessageTemplate[]  @relation("MessageTemplateCreatedBy")
+  message_templates_updated MessageTemplate[]  @relation("MessageTemplateUpdatedBy")
+  messages_sent             Message[]          @relation("MessageSentBy")
+  notifications             Notification[]
+  consents_updated          MarketingConsent[] @relation("MarketingConsentUpdatedBy")
 
   @@map("users")
 }
@@ -762,6 +776,8 @@ model Patient {
   clinical_imports  ClinicalImport[]
   invoices          Invoice[]
   payments          Payment[]
+  messages          Message[]
+  marketing_consent MarketingConsent?
 
   @@index([branch_id, status])
   @@index([phone])
@@ -2035,4 +2051,199 @@ model InsurerPaymentAllocation {
   @@index([invoice_id])
   @@index([insurer_payment_id])
   @@map("insurer_payment_allocations")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 023 communication center (MVP v1.18 §13 *Communication Amendment*, §14 MarketingConsent). Hand-written in the
+// migration: partial UNIQUEs (one default template per type, channel and language; seed keys; message dedup keys;
+// notification event keys) and CHECKs (send window, template language, attempts, automation offset and channels).
+// ---------------------------------------------------------------------------------------------------------------
+
+enum MessageTemplateType {
+  appointment_reminder
+  appointment_confirmation
+  follow_up
+  payment_reminder
+  general
+  report
+}
+
+enum MessageChannel {
+  whatsapp
+  sms
+  email
+}
+
+/// §18 (v1.18) Message transitions: shared/message-status.ts `canMove`.
+enum MessageStatus {
+  queued
+  sent
+  delivered
+  read
+  failed
+  skipped
+}
+
+/// §13 rule 15: what created an automatic message (empty = manual).
+enum MessageTrigger {
+  appointment_confirmation
+  appointment_reminder_24h
+  appointment_reminder_2h
+  invoice_issued
+  invoice_overdue
+  follow_up_due
+}
+
+enum MessageRelatedType {
+  appointment
+  invoice
+  encounter
+}
+
+enum NotificationType {
+  appointment
+  payment
+  system
+  alert
+}
+
+/// §13 rule 10: never deleted (`is_active = false`); `variables` is derived from the body on save; at most one
+/// default per (organisation, type, channel, language) — hand-written partial UNIQUE `message_templates_default_key`.
+/// `seed_key` (`<type>.<channel>.<language>`) marks a seeded template; unique per organisation when set.
+model MessageTemplate {
+  id                     String              @id @default(uuid()) @db.Uuid
+  organization_id        String              @db.Uuid
+  name                   String              @db.VarChar(120)
+  type                   MessageTemplateType
+  channel                MessageChannel
+  language               String              @default("ar") @db.VarChar(2)
+  subject                String?             @db.VarChar(200)
+  body                   String              @db.Text
+  variables              String[]
+  whatsapp_template_name String?             @db.VarChar(120)
+  is_default             Boolean             @default(false)
+  is_active              Boolean             @default(true)
+  seed_key               String?             @db.VarChar(80)
+  created_by             String?             @db.Uuid
+  updated_by             String?             @db.Uuid
+  created_at             DateTime            @default(now())
+  updated_at             DateTime            @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  creator      User?        @relation("MessageTemplateCreatedBy", fields: [created_by], references: [id])
+  updater      User?        @relation("MessageTemplateUpdatedBy", fields: [updated_by], references: [id])
+  messages     Message[]
+
+  @@index([organization_id, is_active])
+  @@map("message_templates")
+}
+
+/// §13 Message (v1.18): the rendered subject and body are a snapshot; never deleted (the patient's communication
+/// record). `sent_by` empty = automatic, `trigger` empty = manual. `dedup_key` is unique when set (rule 16) — hand-written
+/// partial UNIQUE `messages_dedup_key_key`. `error_message` holds the last error or the skip reason key.
+model Message {
+  id                  String              @id @default(uuid()) @db.Uuid
+  branch_id           String              @db.Uuid
+  patient_id          String              @db.Uuid
+  template_id         String?             @db.Uuid
+  template_type       MessageTemplateType
+  sent_by             String?             @db.Uuid
+  trigger             MessageTrigger?
+  channel             MessageChannel
+  recipient           String              @db.VarChar(255)
+  subject             String?             @db.VarChar(200)
+  body                String              @db.Text
+  status              MessageStatus       @default(queued)
+  attempts            Int                 @default(0) @db.SmallInt
+  provider_message_id String?             @db.VarChar(128)
+  sent_at             DateTime?
+  delivered_at        DateTime?
+  read_at             DateTime?
+  failed_at           DateTime?
+  error_message       String?             @db.Text
+  related_entity_type MessageRelatedType?
+  related_entity_id   String?             @db.Uuid
+  dedup_key           String?             @db.VarChar(160)
+  resend_of_id        String?             @db.Uuid
+  created_at          DateTime            @default(now())
+  updated_at          DateTime            @default(now()) @updatedAt
+
+  branch    Branch           @relation(fields: [branch_id], references: [id])
+  patient   Patient          @relation(fields: [patient_id], references: [id])
+  template  MessageTemplate? @relation(fields: [template_id], references: [id])
+  sender    User?            @relation("MessageSentBy", fields: [sent_by], references: [id])
+  resend_of Message?         @relation("MessageResend", fields: [resend_of_id], references: [id])
+  resends   Message[]        @relation("MessageResend")
+
+  @@index([patient_id, created_at])
+  @@index([branch_id, created_at])
+  @@index([status, created_at])
+  @@index([provider_message_id])
+  @@index([related_entity_type, related_entity_id])
+  @@map("messages")
+}
+
+/// §13 Notification (v1.18 rule 23): stored as translation keys + params, rendered in the reader's language.
+/// `event_key` is unique per user when set (hand-written partial UNIQUE `notifications_user_event_key`). Read
+/// notifications older than 90 days are deleted by the daily job (UI state, not a medical record).
+model Notification {
+  id              String           @id @default(uuid()) @db.Uuid
+  organization_id String           @db.Uuid
+  user_id         String           @db.Uuid
+  type            NotificationType
+  title_key       String           @db.VarChar(120)
+  body_key        String           @db.VarChar(120)
+  params          Json             @default("{}")
+  action_url      String?          @db.VarChar(255)
+  event_key       String?          @db.VarChar(160)
+  is_read         Boolean          @default(false)
+  read_at         DateTime?
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  user         User         @relation(fields: [user_id], references: [id])
+
+  @@index([user_id, is_read, created_at])
+  @@map("notifications")
+}
+
+/// §13 rule 14: one row per trigger and organisation (a missing row = off). `channels` is the ordered fallback list
+/// (1–3 distinct values, hand-written CHECK on the count); `offset_minutes` ≥ 0 (CHECK) — the invoice-issued delay or the
+/// overdue delay, fixed for the reminders; `enabled_at` is set when the trigger is switched on.
+model MessageAutomation {
+  id              String           @id @default(uuid()) @db.Uuid
+  organization_id String           @db.Uuid
+  trigger         MessageTrigger
+  is_enabled      Boolean          @default(false)
+  channels        MessageChannel[]
+  offset_minutes  Int              @default(0)
+  enabled_at      DateTime?
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@unique([organization_id, trigger])
+  @@map("message_automations")
+}
+
+/// §14 MarketingConsent (brought forward by v1.18 rule 13): one per patient; no row = the defaults (WhatsApp, SMS,
+/// e-mail on; marketing off). `consent_date` and `updated_by` are set on every change.
+model MarketingConsent {
+  id               String   @id @default(uuid()) @db.Uuid
+  patient_id       String   @unique @db.Uuid
+  whatsapp_opt_in  Boolean  @default(true)
+  sms_opt_in       Boolean  @default(true)
+  email_opt_in     Boolean  @default(true)
+  marketing_opt_in Boolean  @default(false)
+  consent_date     DateTime @default(now())
+  updated_by       String?  @db.Uuid
+  created_at       DateTime @default(now())
+  updated_at       DateTime @default(now()) @updatedAt
+
+  patient Patient @relation(fields: [patient_id], references: [id])
+  updater User?   @relation("MarketingConsentUpdatedBy", fields: [updated_by], references: [id])
+
+  @@map("marketing_consents")
 }

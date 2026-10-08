@@ -1,15 +1,16 @@
 import en from '../../src/config/locales/en/translation.json';
 import ar from '../../src/config/locales/ar/translation.json';
 
-type Catalogue = Record<string, Record<string, string>>;
+type Catalogue = Record<string, unknown>;
 
 const catalogues: Record<'en' | 'ar', Catalogue> = { en: en as Catalogue, ar: ar as Catalogue };
 
-/** Resolves a dotted key (e.g. "errors.unauthorized") from the static catalogues. */
+/** Resolves a dotted key (e.g. "errors.unauthorized", "message.skip.opted_out") from the static catalogues. */
 export const msg = (key: string, lng: 'en' | 'ar' = 'en'): string => {
-  const [group, name] = key.split('.');
-  const value = catalogues[lng][group]?.[name];
-  if (value === undefined) throw new Error(`Missing ${lng} catalogue key: ${key}`);
+  const value = key
+    .split('.')
+    .reduce<unknown>((acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined), catalogues[lng]);
+  if (typeof value !== 'string') throw new Error(`Missing ${lng} catalogue key: ${key}`);
   return value;
 };
 

@@ -12,7 +12,8 @@ export interface AuditedResource {
     | 'organization' | 'branch' | 'user' | 'role' | 'patient' | 'room' | 'workingHours' | 'holiday' | 'appointment'
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
-    | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment';
+    | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
+    | 'messageTemplate';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -56,13 +57,14 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // 021 US14 (clinical_exchange): clinical-export is a read recorded by the export service itself; clinical-imports
   // (preview) is recorded by the import service as a `clinical_import` create.
   // 022 (§17 financial data): what the patient owes (`/balance`, `/outstanding`) and their credit notes are a read of the patient.
+  // 023 (R7): PUT /:id/consent is recorded by the consent service as a `marketing_consent` update (entity id = the patient).
   {
     route: 'patients',
     entityType: 'patient',
     model: 'patient',
     sensitiveRead: true,
     unaudited: ['search'],
-    selfAudited: ['coverage', 'clinical-export', 'clinical-imports'],
+    selfAudited: ['coverage', 'clinical-export', 'clinical-imports', 'consent'],
     readSubs: ['balance', 'outstanding', 'credit-notes'],
   },
   { route: 'rooms', entityType: 'room', model: 'room', sensitiveRead: false },
@@ -149,12 +151,21 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false },
   // 022: PUT /billing-settings has no id in its path — the billing-settings service records it as a `billing_settings` update;
   // PUT /users/:id/fees is the generic `user` update (the fee fields before and after).
+  // 023 (R8, R14): a template is never deleted — add = create, edit / (de)activate / default = update with a before-snapshot.
+  { route: 'message-templates', entityType: 'message_template', model: 'messageTemplate', sensitiveRead: false },
 ];
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);
 
 // 021 US8: `finding_suggestion_dismissal` is recorded by the encounter service (POST /encounters/:id/finding-suggestions/dismiss
 // lies deeper than the middleware's resource paths).
+// 023 (R14): recorded by their own services — `message` (a manual send or resend, without the text), `communication_settings`
+// (PUT /communication-settings), `marketing_consent` (PUT /patients/:id/consent), `notification` (read / read-all). Automatic
+// messages, worker transitions and delivery reports are not audited: the `messages` row is their trail.
 export const ENTITY_TYPES = [
-  ...new Set([...AUDITED_RESOURCES.map((r) => r.entityType), 'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort', 'billing_settings']),
+  ...new Set([
+    ...AUDITED_RESOURCES.map((r) => r.entityType),
+    'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort', 'billing_settings',
+    'message', 'communication_settings', 'marketing_consent', 'notification',
+  ]),
 ];

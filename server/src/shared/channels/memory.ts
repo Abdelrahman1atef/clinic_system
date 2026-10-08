@@ -1,0 +1,34 @@
+import { PermanentChannelError, TemporaryChannelError, type Channel, type ChannelDriver, type OutgoingMessage } from './types';
+
+/**
+ * 023 research R3: the driver every test uses (`driverFor` under `isTest`) — nothing reaches a provider. Accepted
+ * messages land in `sentMessages`; `failNext` scripts the next send of a channel to fail.
+ */
+export const sentMessages: OutgoingMessage[] = [];
+
+type ScriptedFailure = { kind: 'temporary' | 'permanent'; message: string };
+const scripted: Record<Channel, ScriptedFailure[]> = { whatsapp: [], sms: [], email: [] };
+
+/** The next send on `channel` throws a Temporary- or PermanentChannelError with this text (queued: call it twice for two). */
+export const failNext = (channel: Channel, kind: 'temporary' | 'permanent', message = `scripted ${kind} failure`): void => {
+  scripted[channel].push({ kind, message });
+};
+
+/** Empties the outbox and drops any scripted failure. */
+export const resetChannels = (): void => {
+  sentMessages.length = 0;
+  for (const channel of Object.keys(scripted) as Channel[]) scripted[channel].length = 0;
+};
+
+export const memoryDriver = (channel: Channel): ChannelDriver => ({
+  channel,
+  mode: 'memory',
+  async send(message) {
+    const failure = scripted[channel].shift();
+    if (failure) {
+      throw failure.kind === 'temporary' ? new TemporaryChannelError(failure.message, 'scripted') : new PermanentChannelError(failure.message, 'scripted');
+    }
+    sentMessages.push(message);
+    return { provider_message_id: `mem-${message.id}` };
+  },
+});

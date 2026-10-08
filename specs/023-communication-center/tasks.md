@@ -24,8 +24,9 @@ comes after `20261008090000_no_charge_visits`.
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline on `023-communication-center`: server and client suites, lint and build green on the current
-  code (record counts in the scratchpad); `server/.env.example` and `server/.env` gain `WHATSAPP_PROVIDER`,
+- [X] T001 Baseline on `023-communication-center`: server and client suites, lint and build green on the current
+  code (record counts in the scratchpad) — baseline green at 62c56fc (2026-10-08 run: server 166 suites / 3214 tests,
+  client 202 files); `server/.env.example` and `server/.env` gain `WHATSAPP_PROVIDER`,
   `WHATSAPP_API_URL`, `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`,
   `WHATSAPP_VERIFY_TOKEN`, `SMS_PROVIDER`, `SMS_API_URL`, `SMS_API_KEY`, `SMS_SENDER`, `EMAIL_PROVIDER` (example:
   development `log`; production default `none`); `server/src/config/env.ts` declares them (`optional`, enums
@@ -34,7 +35,7 @@ comes after `20261008090000_no_charge_visits`.
 
 ## Phase 2: Foundational (blocks every story)
 
-- [ ] T002 Migration `server/prisma/migrations/<ts>_communication/` via `npm run prisma:migrate -- --name
+- [X] T002 Migration `server/prisma/migrations/<ts>_communication/` via `npm run prisma:migrate -- --name
   communication` + hand-written SQL appended: enums `MessageTemplateType` (appointment_reminder,
   appointment_confirmation, follow_up, payment_reminder, general, report), `MessageChannel` (whatsapp, sms, email),
   `MessageStatus` (queued, sent, delivered, read, failed, skipped), `MessageTrigger` (appointment_confirmation,
@@ -53,12 +54,12 @@ comes after `20261008090000_no_charge_visits`.
   `notifications (user_id, event_key) WHERE event_key IS NOT NULL`; B-tree indexes from data-model.md; `-- DATA STEP`
   inserting permission `message_templates:write` and granting it (`all`) to existing Owner and Admin system roles
   (pattern `20261001113728_visit_intake` l.70–95). Back-relations on Organization, Branch, Patient, User.
-- [ ] T003 [P] `server/tests/migrations/communication-grants.test.ts` (pattern `visit-intake-grants.test.ts`):
+- [X] T003 [P] `server/tests/migrations/communication-grants.test.ts` (pattern `visit-intake-grants.test.ts`):
   data step grants Owner/Admin, nobody else, custom roles none, idempotent.
-- [ ] T004 [P] `server/src/config/permissions.ts`: `row('message_templates', 'write', true, true, false, false,
+- [X] T004 [P] `server/src/config/permissions.ts`: `row('message_templates', 'write', true, true, false, false,
   false, false)`; `tests/rbac/role-permissions.test.ts` and the admin count in `tests/rbac/matrix.test.ts` still
   hold (admin = catalogue − 1).
-- [ ] T005 [P] `server/src/shared/message-placeholders.ts` (R2): `PLACEHOLDERS` (the 12 of §13), `COMMON`,
+- [X] T005 [P] `server/src/shared/message-placeholders.ts` (R2): `PLACEHOLDERS` (the 12 of §13), `COMMON`,
   `ALLOWED_BY_TYPE`, `extractPlaceholders(body)` (order of first appearance, `{{ name }}` with optional spaces),
   `invalidPlaceholders(body, type)` → `{ unknown[], notAllowed[] }`, `render(text, values)` → `{ text, unfilled[] }`,
   `formatDate(iso, lang)`, `formatTime(hhmm, lang)` (12-hour, `ص`/`م` and AM/PM), `formatAmount(amount, currency,
@@ -66,28 +67,28 @@ comes after `20261008090000_no_charge_visits`.
   whatsapp 4 096, email 10 000); fixture `server/tests/fixtures/message-placeholders-reference.json` + test
   `server/tests/communication/placeholders.test.ts`; client mirror `client/src/components/messages/placeholders.ts`
   + copy of the fixture + `client/src/test/components/messages/placeholders.test.ts` (parity).
-- [ ] T006 [P] `server/src/shared/message-status.ts`: `MESSAGE_TRANSITIONS`, `canMove(from, to)` per data-model.md
+- [X] T006 [P] `server/src/shared/message-status.ts`: `MESSAGE_TRANSITIONS`, `canMove(from, to)` per data-model.md
   state machine; `server/tests/communication/status.test.ts` exhaustive over all 36 pairs (constitution IX).
-- [ ] T007 [P] `server/src/shared/rate-limit.ts` `hit(key, limit, windowSeconds)` (Redis INCR + EXPIRE on first hit,
+- [X] T007 [P] `server/src/shared/rate-limit.ts` `hit(key, limit, windowSeconds)` (Redis INCR + EXPIRE on first hit,
   returns `{ allowed, remaining }`) + `server/tests/communication/rate-limit.test.ts`.
-- [ ] T008 [P] `server/src/shared/appointment-events.ts` (R6): `AppointmentEvent` type, `registerAppointmentListener`,
+- [X] T008 [P] `server/src/shared/appointment-events.ts` (R6): `AppointmentEvent` type, `registerAppointmentListener`,
   `emitAppointmentEvent` (async, errors logged via `config/logger`, never thrown), `resetAppointmentListeners` for
   tests; unit test `server/tests/communication/appointment-events.test.ts`.
-- [ ] T009 [P] `server/src/shared/channels/` (R3): `types.ts` (`ChannelDriver`, `OutgoingMessage`,
+- [X] T009 [P] `server/src/shared/channels/` (R3): `types.ts` (`ChannelDriver`, `OutgoingMessage`,
   `TemporaryChannelError`, `PermanentChannelError`), `meta-whatsapp.ts`, `http-sms.ts`, `smtp-email.ts` (uses
   `shared/mailer.ts` `sendMail`), `log.ts`, `memory.ts` (exported `sentMessages`, `resetChannels`, `failNext(channel,
   'temporary'|'permanent', message)`), `index.ts` `driverFor(channel)` (memory under `isTest`) and
   `channelModes()`; `server/tests/communication/channels.test.ts`: WhatsApp text and approved-template payloads,
   error classification (HTTP 429/5xx/network/130429 temporary; 400/131026 permanent) with `fetch` mocked, SMS
   payload and Authorization, 10 s timeout.
-- [ ] T010 [P] `server/src/utils/response.ts` `textResponse(res, text, status = 200)` (the only plain-text reply) +
+- [X] T010 [P] `server/src/utils/response.ts` `textResponse(res, text, status = 200)` (the only plain-text reply) +
   envelope test allowance in `server/tests/architecture/envelope.test.ts` if it scans helper names.
-- [ ] T011 Locale scaffolding: server `server/src/config/locales/{en,ar}/translation.json` top-level `message`,
+- [X] T011 Locale scaffolding: server `server/src/config/locales/{en,ar}/translation.json` top-level `message`,
   `message_template`, `communication`, `consent`, `notification` (errors, skip/fail reasons, notification titles and
   bodies with params, Arabic plural forms); client `client/public/locales/{en,ar}/translation.json` `messages`,
   `communication`, `consent`, `notifications`, `nav.messages`, `nav.communication`, `hub.tabs.messages`; parity
   tests stay green.
-- [ ] T012 Audit wiring `server/src/modules/audit/audit.registry.ts`: entry `{ route: 'message-templates',
+- [X] T012 Audit wiring `server/src/modules/audit/audit.registry.ts`: entry `{ route: 'message-templates',
   entityType: 'message_template', model: 'messageTemplate', sensitiveRead: false }` (extend the model union);
   `patients` entry `selfAudited` += `consent`; `ENTITY_TYPES` += `message`, `communication_settings`,
   `marketing_consent`, `notification`.

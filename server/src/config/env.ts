@@ -25,6 +25,27 @@ export const flag = (name: string, fallback: boolean): boolean => {
   throw new Error(`${name} must be true or false (got "${process.env[name]}")`);
 };
 
+/** One of a fixed set of values: unset or empty → `fallback`; anything outside `values` fails fast. */
+const oneOf = <T extends string>(name: string, values: readonly T[], fallback: T): T => {
+  const value = process.env[name]?.trim();
+  if (!value) return fallback;
+  if ((values as readonly string[]).includes(value)) return value as T;
+  throw new Error(`${name} must be one of ${values.join(', ')} (got "${value}")`);
+};
+
+/**
+ * 023 (MVP v1.18 §13 rule 21, App. B): the driver behind each patient-message channel. `none` = not set up (the
+ * channel is unavailable and automation skips it), `log` = marked sent and written to the server log (development).
+ */
+export const CHANNEL_PROVIDERS = {
+  whatsapp: ['none', 'log', 'meta'],
+  sms: ['none', 'log', 'http'],
+  email: ['none', 'log', 'smtp'],
+} as const;
+export type WhatsAppProvider = (typeof CHANNEL_PROVIDERS.whatsapp)[number];
+export type SmsProvider = (typeof CHANNEL_PROVIDERS.sms)[number];
+export type EmailProvider = (typeof CHANNEL_PROVIDERS.email)[number];
+
 const nodeEnv = optional('NODE_ENV', 'development');
 
 /**
@@ -69,11 +90,38 @@ export const env = {
    * `development` — never under test or production, whatever this says (see modules/dev/dev.constants.ts).
    */
   DEV_QUICK_LOGIN: flag('DEV_QUICK_LOGIN', false),
+  /** 023 (App. B): WhatsApp Business Cloud API — `meta` needs the token, phone number id, app secret and verify token. */
+  WHATSAPP_PROVIDER: oneOf<WhatsAppProvider>('WHATSAPP_PROVIDER', CHANNEL_PROVIDERS.whatsapp, 'none'),
+  WHATSAPP_API_URL: optional('WHATSAPP_API_URL', 'https://graph.facebook.com/v21.0'),
+  WHATSAPP_API_TOKEN: process.env.WHATSAPP_API_TOKEN || undefined,
+  WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID || undefined,
+  /** Verifies the HMAC-SHA256 signature of delivery reports (§13 rule 22). */
+  WHATSAPP_APP_SECRET: process.env.WHATSAPP_APP_SECRET || undefined,
+  /** Answers the provider's webhook verification handshake. */
+  WHATSAPP_VERIFY_TOKEN: process.env.WHATSAPP_VERIFY_TOKEN || undefined,
+  /** 023 (App. B): a JSON SMS gateway — `http` needs the URL and the key. */
+  SMS_PROVIDER: oneOf<SmsProvider>('SMS_PROVIDER', CHANNEL_PROVIDERS.sms, 'none'),
+  SMS_API_URL: process.env.SMS_API_URL || undefined,
+  SMS_API_KEY: process.env.SMS_API_KEY || undefined,
+  SMS_SENDER: process.env.SMS_SENDER || undefined,
+  /** 023 (App. B): patient e-mail messages — `smtp` goes through the SMTP settings above (needs SMTP_HOST). */
+  EMAIL_PROVIDER: oneOf<EmailProvider>('EMAIL_PROVIDER', CHANNEL_PROVIDERS.email, 'none'),
 } as const;
 
 if (env.STORAGE_DRIVER !== 'local') {
   throw new Error(`Unsupported STORAGE_DRIVER: ${env.STORAGE_DRIVER} (only 'local' is implemented)`);
 }
+
+/** A provider chosen without its settings fails at start-up, not at the first message. */
+const requireFor = (provider: string, names: string[]) => {
+  const missing = names.filter((name) => !process.env[name]?.trim());
+  if (missing.length) throw new Error(`${provider} requires ${missing.join(', ')}`);
+};
+if (env.WHATSAPP_PROVIDER === 'meta') {
+  requireFor('WHATSAPP_PROVIDER=meta', ['WHATSAPP_API_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN']);
+}
+if (env.SMS_PROVIDER === 'http') requireFor('SMS_PROVIDER=http', ['SMS_API_URL', 'SMS_API_KEY']);
+if (env.EMAIL_PROVIDER === 'smtp') requireFor('EMAIL_PROVIDER=smtp', ['SMTP_HOST']);
 
 export const isDevelopment = env.NODE_ENV === 'development';
 export const isTest = env.NODE_ENV === 'test';
