@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.17 (1.17 — 2026-10-01, feature 022 (billing and payments): §12 *Billing Amendment* — Service `status` enum, `line_kind`, `vat_exempt`; billing settings (VAT rate, citizen exemption, default consultation and follow-up fees, payment terms) and per-provider fees; invoice coverage snapshot, patient and insurer shares, tax per share; `CreditNote`, `InsurerPayment`, `InsurerPaymentAllocation`; refunds as linked rows; rules 12–26 (automatic draft on encounter completion, consultation line by visit category, shares and tax, expired card as cash, numbering, payments, cancel, credit notes, plan invoices, insurer receivables, overdue, patient balance, cash summary, provider income, bilingual PDFs) and endpoints; §18 invoice transitions; §19 indexes; §20 billing notes; §21 billing edge cases 7–13; revised 2026-10-06 against 021 as implemented: rule 13 — the draft is prepared right after the completion is saved, in its own transaction, and its id is returned; rule 21 — `GET /treatment-plans/:id/invoices`; revised 2026-10-07 (owner decision): preparing and issuing a draft — its lines, header, refresh and *Issue* — need Invoices Create (the front desk issues and collects), cancel / credit notes / insurer payments stay Invoices Update; rule 19 — insurer allocations and credit notes also block a cancel; rule 23 — a part-paid invoice past its due date with a patient balance is overdue; rule 13 — cancelling a reopened encounter cancels its draft; revised 2026-10-08 (owner decision): no empty drafts; no-charge visits; visits to invoice — §9 Encounter `no_charge_reason` / `no_charge_note` / `no_charge_by` / `no_charge_at`; §12 rule 13 amended (no draft when nothing is billable) and rule 27 (billing state of a completed visit, system reasons `free_follow_up` / `covered_by_plan`, re-completion, charging anyway, *Mark no charge* (`waived`, Invoices Update), *Visits to invoice*), endpoints `POST /encounters/:id/no-charge` and `GET /billing/visits-to-invoice`; §17, §19, §20 and §21 Billing #14–#16 notes; credit due — rules 20, 22 and 24 notes: a credit note on a share already paid leaves a negative balance, listed as a credit due to the patient or insurer) (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is feature 020, front-desk intake, whose §9 rules are 17–19): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 20–22 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 23–24; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.15 — 2026-10-01, feature 020 (front-desk intake): §9 `VisitIntake` (vital signs and body measures recorded on the appointment or in the visit; body-mass index derived), rules 17–19 (who records and reads an intake and when; the follow-up list) and their endpoints; §19 `visit_intakes` and the follow-up index; §20 Encounters *Record intake* and Follow-ups *Read*; §21 *Front-Desk Intake*) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.18 (1.18 — 2026-10-08, feature 023 (communication center): §13 *Communication Amendment* — MessageTemplate `whatsapp_template_name` / `is_default`; Message `skipped` status, `trigger`, `template_type`, `dedup_key`, `attempts`, `provider_message_id`, `failed_at`, `resend_of_id`, optional `sent_by`; Notification `read_at` / `event_key` / translated keys; `MessageAutomation` per trigger; organisation send window; rules 10–23 (template placeholders per type, rendering, recipient, consent at sending time, automation settings and defaults, the six triggers, send window and deduplication, skipped messages, retries and resend, rate limits, doctors' read scope, channel drivers, WhatsApp delivery receipts, stored notifications) and endpoints (templates, communication settings, preview, send, resend, lists, consent, notifications, WhatsApp webhook); §14 `MarketingConsent` delivered with 023; §6 rule 12 note; §18 Message transitions; §19 indexes; §20 *Message Templates Write* row and notes; §21 Communication #5–#12; App. B channel providers) (1.17 — 2026-10-01, feature 022 (billing and payments): §12 *Billing Amendment* — Service `status` enum, `line_kind`, `vat_exempt`; billing settings (VAT rate, citizen exemption, default consultation and follow-up fees, payment terms) and per-provider fees; invoice coverage snapshot, patient and insurer shares, tax per share; `CreditNote`, `InsurerPayment`, `InsurerPaymentAllocation`; refunds as linked rows; rules 12–26 (automatic draft on encounter completion, consultation line by visit category, shares and tax, expired card as cash, numbering, payments, cancel, credit notes, plan invoices, insurer receivables, overdue, patient balance, cash summary, provider income, bilingual PDFs) and endpoints; §18 invoice transitions; §19 indexes; §20 billing notes; §21 billing edge cases 7–13; revised 2026-10-06 against 021 as implemented: rule 13 — the draft is prepared right after the completion is saved, in its own transaction, and its id is returned; rule 21 — `GET /treatment-plans/:id/invoices`; revised 2026-10-07 (owner decision): preparing and issuing a draft — its lines, header, refresh and *Issue* — need Invoices Create (the front desk issues and collects), cancel / credit notes / insurer payments stay Invoices Update; rule 19 — insurer allocations and credit notes also block a cancel; rule 23 — a part-paid invoice past its due date with a patient balance is overdue; rule 13 — cancelling a reopened encounter cancels its draft; revised 2026-10-08 (owner decision): no empty drafts; no-charge visits; visits to invoice — §9 Encounter `no_charge_reason` / `no_charge_note` / `no_charge_by` / `no_charge_at`; §12 rule 13 amended (no draft when nothing is billable) and rule 27 (billing state of a completed visit, system reasons `free_follow_up` / `covered_by_plan`, re-completion, charging anyway, *Mark no charge* (`waived`, Invoices Update), *Visits to invoice*), endpoints `POST /encounters/:id/no-charge` and `GET /billing/visits-to-invoice`; §17, §19, §20 and §21 Billing #14–#16 notes; credit due — rules 20, 22 and 24 notes: a credit note on a share already paid leaves a negative balance, listed as a credit due to the patient or insurer) (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is feature 020, front-desk intake, whose §9 rules are 17–19): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 20–22 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 23–24; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.15 — 2026-10-01, feature 020 (front-desk intake): §9 `VisitIntake` (vital signs and body measures recorded on the appointment or in the visit; body-mass index derived), rules 17–19 (who records and reads an intake and when; the follow-up list) and their endpoints; §19 `visit_intakes` and the follow-up index; §20 Encounters *Record intake* and Follow-ups *Read*; §21 *Front-Desk Intake*) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -572,7 +572,8 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     from existing data, each with a link and only from data the user may read — patients checked in and waiting for
     the user (providers), periodontal recalls due within 7 days (Perio Chart Read), encounter follow-ups due within 7
     days (Encounters Read), and coverages expired or expiring within 30 days for patients booked in the next 7 days
-    (Patients Read). Nothing is stored; stored notifications are §13's.
+    (Patients Read). Nothing is stored; stored notifications are §13's. *v1.18*: the same bell lists §13's stored
+    notifications (rule 23) after the alerts; its count is the alerts plus the unread notifications.
 13. *v1.16* — **Staff details**: `employee_number` is unique within the organisation when set; `default_room_id`
     must be a room of the user's branch; the photo (`avatar`) is uploaded as JPEG or PNG of at most 2 MB (content
     checked as in §16 rule 13), replacing the previous one, by Users Write or the user themself.
@@ -2558,6 +2559,134 @@ PUT    /api/v1/notifications/read-all                # Mark all as read
 - Rate limiting on message sending (prevent spam).
 - Cache notification count per user (TTL: 1 min).
 
+### Communication Amendment (*v1.18*, feature 023)
+
+Builds on v1.17 (invoices, patient balance), v1.16 (alerts bell §6 rule 12, hub tabs, own-patient definition §20
+notes), v1.15 (follow-up date), v1.5 (canonical phone numbers §7 rule 3). The §14 `MarketingConsent` record is
+introduced here (rules 1 and 13 need it); segments and campaigns stay in §14 / feature 024.
+
+**Field changes**
+
+| Entity | Change |
+|---|---|
+| MessageTemplate | + `whatsapp_template_name` (String, optional — the provider-approved WhatsApp template, rule 21), `is_default` (Boolean, default false — the template automation uses for its type, channel and language; at most one per combination), `updated_at`; `language` is `ar` or `en`; `variables` is derived from the body on save; templates are never deleted (`is_active = false`) |
+| Message | `status` + `skipped` (rule 17); `sent_by` optional (empty = automatic); + `trigger` (enum `appointment_confirmation` / `appointment_reminder_24h` / `appointment_reminder_2h` / `invoice_issued` / `invoice_overdue` / `follow_up_due`, empty for manual), `template_type` (snapshot of the template's type, or `general` for free text), `dedup_key` (String, unique when set — rule 16), `attempts` (SmallInt), `provider_message_id` (String), `failed_at`, `resend_of_id` (FK → Message), `updated_at`; `related_entity_type` is `appointment` / `invoice` / `encounter` |
+| Notification | + `organization_id`, `read_at`, `event_key` (String — unique per user when set, rule 23), `title_key` / `body_key` / `params` instead of fixed text (rendered in the reader's language); `type` stays `appointment` / `payment` / `system` / `alert` |
+| MessageAutomation (new) | `organization_id`, `trigger` (unique per organisation), `is_enabled`, `channels` (ordered list of channels), `offset_minutes` (the invoice-issued delay or the overdue delay; fixed for reminders), `enabled_at`, `created_at`, `updated_at` — one row per trigger (rule 14) |
+| Organization | + `message_window_start`, `message_window_end` (HH:mm, default 08:00–21:00, rule 15) |
+| MarketingConsent (§14) | as §14, + `updated_by` (FK → User), `created_at` |
+
+**Business rules (continued)**
+
+10. **Templates**: a body uses only the placeholders above; each type allows the common ones (`patient_name`,
+    `patient_first_name`, `clinic_name`, `branch_name`, `branch_phone`, `custom_message`) plus its own —
+    appointment types: `appointment_date`, `appointment_time`, `doctor_name`; `follow_up`: `follow_up_date`,
+    `doctor_name`; `payment_reminder`: `invoice_amount`, `outstanding_balance`; `general` and `report`: the common
+    ones only. Saving refuses any other placeholder, naming it; an e-mail template needs a subject. Every organisation
+    is seeded with default Arabic and English templates for each type and channel automation uses and a `general`
+    template (insert-only: a clinic's edits are never overwritten). Making a template the default clears the previous
+    default of its type, channel and language; deactivating a default leaves none (automation then skips, rule 17).
+11. **Rendering**: placeholders are filled when the message is created, from the patient, the branch, the
+    organisation and the related record — dates and times in the branch time zone, in the template's language,
+    amounts in the organisation's currency. `invoice_amount` is the related invoice's patient share, or, for a
+    message about several invoices (the overdue trigger, or a manual message without an invoice), the sum of their
+    unpaid patient balances; `outstanding_balance` is the patient's balance (§12 rule 24, positive part).
+    `custom_message` is the sender's text (empty for automatic messages). A manual message whose text still contains
+    a placeholder is refused. The stored subject and body are the rendered text; a later template edit never changes
+    them.
+12. **Recipient**: WhatsApp goes to `whatsapp_number` (else `phone`), SMS to `phone`, e-mail to `email`; numbers in
+    the canonical international form of §7 rule 3 (branch country's dialling code). A number that cannot be made
+    canonical fails the message at once, without retries (§21 #2).
+13. **Consent**: service messages (every trigger, and every manual message — rule 2 of §14) use the channel opt-ins;
+    a patient without a consent record has the defaults (WhatsApp, SMS, e-mail on; marketing off). The check is made
+    when the message is sent, not when it is queued. A manual message on an opted-out channel is refused; an
+    automatic one tries the next channel of its trigger (§21 #1). Marketing (feature 024) needs `marketing_opt_in`.
+    Consent is read with Patients Read and recorded with Patients Update; each change stores the date and the user.
+14. **Automation settings**: one `MessageAutomation` per trigger, created with the organisation (defaults:
+    confirmation on [WhatsApp, SMS]; 24-hour reminder on [WhatsApp, SMS]; 2-hour reminder off [WhatsApp, SMS];
+    invoice issued off [WhatsApp, e-mail], 60 minutes; invoice overdue on [WhatsApp, SMS], 7 days; follow-up on
+    [WhatsApp, SMS]). A channel whose provider is not set up on the server is unavailable and skipped. Switching a
+    trigger on sets `enabled_at`: only messages due at or after that moment are created, so enabling never floods
+    patients with past events.
+15. **Triggers** (evaluated by a background job every minute, per branch time zone):
+    - *Confirmation*: an appointment created scheduled or confirmed, for a future time; due when created; sent until
+      15 minutes before it starts. Not for an appointment created checked in, in progress or in the past.
+    - *24-hour reminder*: due 24 hours before the start, sent until 2 hours before; *2-hour reminder*: due 2 hours
+      before, sent until 15 minutes before. Only while the appointment is scheduled or confirmed (rule 2), and only
+      when the appointment existed at the due time (a booking made after the mark gets no late reminder).
+    - *Invoice issued*: due `offset_minutes` after the issue; sent only if the invoice still has a patient balance.
+    - *Invoice overdue*: on the day an invoice with a patient balance is `offset_minutes / 1440` days past its due
+      date; one message per patient per day, about all of that patient's invoices reaching the mark that day.
+    - *Follow-up due*: on the `follow_up_date` of a completed encounter with `follow_up_needed`, unless the patient
+      has a scheduled or confirmed appointment with the encounter's provider starting after the encounter.
+    Patients soft-deleted or inactive get no automatic messages. Messages of a day-based trigger are sent only on
+    their day.
+16. **Send window**: automatic messages are created only between `message_window_start` and `message_window_end`
+    (branch time); a message due outside it waits for the window and is dropped if its sending period (rule 15) ends
+    first. **Deduplication** (§21 #4): `dedup_key` = trigger + patient + the date the message is about (appointment
+    date for reminders, issue date, overdue day, follow-up date), and appointment id for confirmations (each booking,
+    including a rebooking, is confirmed once). The unique key makes two scheduler runs send one message.
+17. **Skipped**: when an automatic message cannot go out for a patient-level reason — every channel of its trigger
+    opted out, no usable number or e-mail, no active default template in either language — it is stored as
+    `skipped` with the reason in `error_message`, so staff can see why. Template language: the patient's
+    `preferred_language`, else the other language.
+18. **Sending and retries**: a message is created `queued` and sent in the background (Bull). A temporary failure
+    (provider rate limit, timeout, server error) is retried up to 3 times with exponential backoff (1, 2, 4 minutes —
+    rule 4, §21 #3); a permanent failure (invalid recipient, content refused) is not retried; the last error is kept.
+    A message is sent at most once: its state is checked before every attempt and its id is passed to providers that
+    accept an idempotency key. *Resend* (Messages Send) of a failed or skipped message creates a new queued message
+    with the same text to the patient's current recipient, `resend_of_id` set.
+19. **Rate limits** (Redis): a user may send at most 30 manual messages per minute; at most 10 manual messages per
+    patient per day. Body length: SMS ≤ 1 000 characters, WhatsApp ≤ 4 096, e-mail ≤ 10 000; subject ≤ 200.
+20. **Read scope**: Messages Read (b) for doctors = the history of their own patients (an appointment or an
+    encounter with them, as for clinical exports) with the text of `payment_reminder` messages withheld; the
+    branch-wide message list needs full Messages Read. Receptionists, Admins and Owners read the whole branch.
+21. **Channels** (§13 rules 7–9) are drivers chosen by environment variables (App. B): WhatsApp `meta` (WhatsApp
+    Business Cloud API — a template with `whatsapp_template_name` is sent as that approved template, its body
+    placeholders in order as the template's parameters; otherwise as text, which the provider may refuse outside
+    its 24-hour conversation window), SMS `http` (a JSON gateway: `SMS_API_URL`, `SMS_API_KEY`, `SMS_SENDER`), e-mail
+    `smtp` (the existing mailer); each also `log` (marks the message sent and writes it to the server log — §22
+    step 6 "or logs it") and `none` (not set up). Tests use an in-memory driver.
+22. **Delivery receipts**: `GET /webhooks/whatsapp` answers the provider's verification (`WHATSAPP_VERIFY_TOKEN`);
+    `POST /webhooks/whatsapp` accepts status reports signed with `WHATSAPP_APP_SECRET` (HMAC-SHA256 of the raw
+    body), matched by `provider_message_id`: sent → delivered → read, never backwards; a later `failed` report fails
+    the message with the provider's reason. An unsigned or wrongly signed report is refused. SMS and e-mail stay at
+    `sent`.
+23. **Notifications** (stored, beside §6 rule 12's derived alerts in the same bell): created for (a) an appointment
+    booked, rescheduled or cancelled for a provider by another user (type `appointment`, to the provider); (b) a
+    manual message that finally failed (type `alert`, to its sender); (c) once a day at the window's start, the
+    number of automatic messages that failed the day before (type `system`, to Message Templates Write holders,
+    `event_key` = date). Each has a link. The reader sees only their own; `read-all` marks every unread one.
+    The unread count is cached per user for one minute and cleared when the user's notifications change. Read
+    notifications older than 90 days are deleted by a daily job (they are not medical records).
+
+**Endpoints (continued)**
+
+```
+GET    /api/v1/message-templates                    # rule 10 — ?type&channel&language&active (Messages Send or Message Templates Write)
+GET    /api/v1/message-templates/:id                 # (same)
+POST   /api/v1/message-templates                    # Message Templates Write
+PUT    /api/v1/message-templates/:id                 # Message Templates Write (incl. is_active, is_default)
+GET    /api/v1/communication-settings               # rule 14 — automations, send window, channel availability (Message Templates Write)
+PUT    /api/v1/communication-settings               # Message Templates Write
+
+POST   /api/v1/messages/preview                     # rule 11 — render without sending (Messages Send)
+POST   /api/v1/messages/send                        # rules 11–13, 19 (Messages Send)
+POST   /api/v1/messages/:id/resend                  # rule 18 (Messages Send)
+GET    /api/v1/messages                              # ?date_from&date_to&status&channel&type&automatic&patient_id&page (Messages Read, full)
+GET    /api/v1/patients/:id/messages                 # rule 20 (Messages Read)
+
+GET    /api/v1/patients/:id/consent                  # §14 — Patients Read (defaults when none recorded)
+PUT    /api/v1/patients/:id/consent                  # §14 — Patients Update
+
+GET    /api/v1/notifications                         # ?unread&page — the caller's, with unread_count (self-service)
+PUT    /api/v1/notifications/:id/read                # self-service
+PUT    /api/v1/notifications/read-all                # self-service
+
+GET    /api/v1/webhooks/whatsapp                     # rule 22 — provider verification (public)
+POST   /api/v1/webhooks/whatsapp                     # rule 22 — signed status reports (public, signature-checked)
+```
+
 ---
 
 ## 14. Module 10 — Patient Segmentation & Marketing Consent
@@ -2627,6 +2756,8 @@ PUT    /api/v1/notifications/read-all                # Mark all as read
 1. `marketing_opt_in` defaults to `false` — must be explicitly set.
 2. Service communications (appointment reminders, payment reminders) use `whatsapp_opt_in`, `sms_opt_in`, `email_opt_in` — these default to `true`.
 3. Marketing campaigns can only target patients with `marketing_opt_in = true`.
+   *v1.18*: the consent record and its two endpoints are delivered with the communication center (feature 023,
+   §13 rule 13); segments, export and bulk sends follow in feature 024.
 4. Saved segments are re-evaluated on demand (not materialized).
 5. Segment results can be exported to CSV.
 6. Segment results can be used as an audience for bulk messaging.
@@ -2936,6 +3067,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 |                | Draft/Issued -> Cancelled; Issued -> Overdue                  |
 |                | *v1.17*: Overdue -> Partially Paid / Paid; Paid -> Partially Paid / Issued / Overdue after a refund; Paid -> Refunded (all money refunded, balance credited); Draft -> Paid when the total is 0 (§12 rules 17–18) |
 | Message        | Queued -> Sent -> Delivered -> Read; Queued -> Failed          |
+|                | *v1.18*: Queued -> Skipped (patient-level reason at sending time, §13 rule 17); Sent -> Read (no delivered report); Sent / Delivered -> Failed (later provider report, §13 rule 22) |
 | Waitlist       | Waiting -> Contacted -> Booked -> (Expired)                   |
 
 ---
@@ -3012,6 +3144,14 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | insurer_payment_allocations | (invoice_id)                       | B-Tree (*v1.17*) |
 | services        | (organization via branch, code)                 | Unique where set (*v1.17*) |
 | encounters      | (status, end_time)                              | B-Tree (*v1.17*, 2026-10-08 — *Visits to invoice*) |
+| messages        | (dedup_key)                                     | Unique where set (*v1.18*) |
+| messages        | (branch_id, created_at), (status, created_at)   | B-Tree (*v1.18*) |
+| messages        | (provider_message_id)                           | B-Tree (*v1.18*) |
+| message_templates | (organization_id, type, channel, language) where is_default | Unique (*v1.18*) |
+| message_automations | (organization_id, trigger)                  | Unique (*v1.18*) |
+| notifications   | (user_id, is_read, created_at)                  | B-Tree (*v1.18*) |
+| notifications   | (user_id, event_key)                            | Unique where set (*v1.18*) |
+| marketing_consents | (patient_id)                                 | Unique (*v1.18*, §14) |
 
 ### Migrations
 
@@ -3095,6 +3235,7 @@ migrations/
 | Documents         | Upload | ✅     | ✅     | ✅      | ✅         | ✅            | ❌          |
 | Messages          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ❌          |
 | Messages          | Send   | ✅     | ✅     | ✅      | ❌         | ✅            | ❌          |
+| Message Templates | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Segmentation      | Read   | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Segmentation      | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Reports           | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ❌            | ✅ (c)      |
@@ -3107,6 +3248,14 @@ migrations/
 - (d) = *v1.10*: in-progress encounters of the user's branch, symptoms and signs only (§9 rule 14)
 - (e) = *v1.15*: the intake of in-progress encounters of the user's branch (§9 rule 18)
 - (f) = *v1.15*: through the appointment only — the holder has no Encounters Read (§9 rule 18)
+- *v1.18* (communication): Messages Send covers preview, send and resend and lists active templates; Messages Read
+  covers a patient's history (doctors (b): their own patients — an appointment or an encounter with them — without
+  the text of payment messages, §13 rule 20) and, in full scope only, the branch's message list; *Message
+  Templates Write* (new row) covers creating and editing templates and the communication settings (automations,
+  send window). Consent is read with Patients Read and changed with Patients Update. Notifications are
+  self-service (a user reads and marks only their own). The WhatsApp webhook is public and authenticated by the
+  provider's signature (§13 rule 22). Automatic messages are created by the system without a grant. Existing
+  organisations' Owner and Admin roles receive Message Templates Write once, on upgrade; custom roles receive none.
 - *v1.17* (billing): billing settings and provider fees need Services Write (Owner, Admin); drafts from encounters
   and plans, editing a draft and issuing it need Invoices Create; cancelling, credit notes and insurer payments need
   Invoices Update;
@@ -3360,7 +3509,15 @@ migrations/
 | 1 | Patient opted out of WhatsApp | Skip WhatsApp, fall back to SMS or skip |
 | 2 | Invalid phone number | Mark message as failed, log error |
 | 3 | WhatsApp API rate limit | Queue with exponential backoff |
-| 4 | Duplicate reminder (edge in scheduler) | Deduplicate by (patient_id + template_type + date) |
+| 4 | Duplicate reminder (edge in scheduler) | Deduplicate by (patient_id + template_type + date) — *v1.18*: the trigger stands for the template type (the 24-hour and 2-hour reminders are two triggers), confirmations by appointment (§13 rule 16) |
+| 5 | *v1.18*: Appointment cancelled, no-show or checked in before its reminder | No reminder (the trigger re-checks the status when it is due) |
+| 6 | *v1.18*: Appointment rescheduled (cancel + rebooked appointment) | The old one gets no more reminders; the new one is confirmed and reminded |
+| 7 | *v1.18*: Patient's consent changed after a message was queued | The consent at sending time applies |
+| 8 | *v1.18*: Template edited after a message was queued | The message keeps the text it was rendered with |
+| 9 | *v1.18*: No active default template in the patient's language | The other language's default is used; with neither, *skipped — no template* |
+| 10 | *v1.18*: Automatic message due outside the send window | Waits for the window; dropped if its sending period ends first |
+| 11 | *v1.18*: Trigger switched on | Only messages due from that moment are created (no flood of past events) |
+| 12 | *v1.18*: Delivery report older than the message's status (read before delivered) | The status never goes backwards |
 
 ---
 
@@ -3652,14 +3809,22 @@ JWT_REFRESH_EXPIRES_IN=7d
 UPLOAD_DIR=./uploads
 MAX_FILE_SIZE=20971520
 
-# WhatsApp Business API
-WHATSAPP_API_URL=
+# WhatsApp Business API (v1.18: §13 rules 21–22)
+WHATSAPP_PROVIDER=none          # none | log | meta
+WHATSAPP_API_URL=               # default https://graph.facebook.com/v21.0
 WHATSAPP_API_TOKEN=
 WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_APP_SECRET=            # verifies delivery-report signatures
+WHATSAPP_VERIFY_TOKEN=          # answers the webhook verification
 
-# SMS Gateway
+# SMS Gateway (v1.18)
+SMS_PROVIDER=none               # none | log | http
 SMS_API_URL=
 SMS_API_KEY=
+SMS_SENDER=
+
+# Patient e-mail messages (v1.18; uses the SMTP settings below)
+EMAIL_PROVIDER=none             # none | log | smtp
 
 # Email (SMTP)
 SMTP_HOST=

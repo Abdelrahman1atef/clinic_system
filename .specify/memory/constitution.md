@@ -103,7 +103,10 @@ The server follows a strict Controller → Service → Repository layering (`doc
 Patient data is sensitive; security is not a later phase (`docs/rules.md` §8; spec §6, §17, §20).
 
 - Every route except `POST /api/v1/auth/login`, `/auth/refresh`, `/auth/forgot-password`,
-  `/auth/reset-password` and `GET /health` MUST require a valid JWT.
+  `/auth/reset-password` and `GET /health` MUST require a valid JWT. Provider callbacks under
+  `/api/v1/webhooks/*` (MVP v1.18, §13 rule 22) are the one other exception: each MUST verify the
+  provider's signature (or verification token) with a secret from the environment before reading
+  the payload, and MUST refuse the request otherwise.
 - Authorisation MUST be enforced by RBAC middleware implementing the spec §20 permission matrix,
   including the "(a) own records only" and "(b) limited view" qualifiers.
 - Every write operation (POST/PUT/PATCH/DELETE), login/logout and sensitive reads MUST produce an
@@ -234,4 +237,4 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.0.11 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-07
+**Version**: 1.1.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-08
