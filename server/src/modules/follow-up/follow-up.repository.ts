@@ -31,6 +31,8 @@ export interface CandidateFilters {
   provider_id?: string;
   /** Rows dated before this day (the follow-up date, or the visit date without one) are left out; omitted = no limit. */
   notBefore?: Date;
+  /** 023: only the follow-ups dated this day (the *Follow-up due* message). */
+  followUpDate?: Date;
 }
 
 /**
@@ -45,6 +47,7 @@ export const findCandidates = (f: CandidateFilters) =>
       status: 'completed',
       patient: { status: 'active' },
       ...(f.provider_id ? { provider_id: f.provider_id } : {}),
+      ...(f.followUpDate ? { follow_up_date: f.followUpDate } : {}),
       ...(f.notBefore
         ? { OR: [{ follow_up_date: { gte: f.notBefore } }, { follow_up_date: null, encounter_date: { gte: f.notBefore } }] }
         : {}),

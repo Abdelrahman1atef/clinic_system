@@ -51,3 +51,38 @@ export const isFixedOffset = (trigger: MessageTrigger) => OFFSET_RANGES[trigger]
 
 /** HH:mm, 24-hour (the window CHECK of the migration). */
 export const WINDOW_TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+// ---- the tick (research R5, MVP v1.18 §13 rules 15–16) ------------------------------------------------------------
+
+/** Rule 2 / rule 15: the appointment statuses that are still confirmed and reminded. */
+export const REMINDED_STATUSES = ['scheduled', 'confirmed'] as const;
+
+/**
+ * Rule 15: when each appointment message is due and until when it may be sent, in minutes before the start. The
+ * confirmation is due when the appointment is booked.
+ */
+export const REMINDER_TIMING: Readonly<Record<'appointment_reminder_24h' | 'appointment_reminder_2h', { due: number; until: number }>> = {
+  appointment_reminder_24h: { due: 24 * 60, until: 2 * 60 },
+  appointment_reminder_2h: { due: 2 * 60, until: 15 },
+};
+export const CONFIRMATION_UNTIL_MINUTES = 15;
+
+/** Research R5: a confirmation is looked for during the 2 days after the booking. */
+export const CONFIRMATION_LOOKBACK_MINUTES = 2 * MINUTES_PER_DAY;
+/** Research R5: reminders read the appointments dated today … today + 2 (the organisation's days). */
+export const REMINDER_DAYS_AHEAD = 2;
+/** Research R5: an invoice-issued message may be sent during the 24 hours after it is due. */
+export const ISSUED_SENDING_MINUTES = MINUTES_PER_DAY;
+
+/** Rule 16 / research R5: the dedup key prefix of each trigger. */
+export const DEDUP_PREFIX: Readonly<Record<MessageTrigger, string>> = {
+  appointment_confirmation: 'conf',
+  appointment_reminder_24h: 'r24',
+  appointment_reminder_2h: 'r2',
+  invoice_issued: 'inv',
+  invoice_overdue: 'od',
+  follow_up_due: 'fu',
+};
+
+/** `conf:<appointment>`, `r24:<patient>:<appointment date>`, `inv:<patient>:<issue date>`, `od:<patient>:<today>`, … */
+export const dedupKey = (trigger: MessageTrigger, ...parts: string[]) => [DEDUP_PREFIX[trigger], ...parts].join(':');

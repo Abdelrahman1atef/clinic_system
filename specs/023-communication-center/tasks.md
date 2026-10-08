@@ -214,12 +214,16 @@ comes after `20261008090000_no_charge_visits`.
 
 **Goal**: branch message log, resend, failure visibility. **Independent test**: US3 *Independent Test*.
 
-- [ ] T027 [P] [US3] `server/tests/communication/list-resend.test.ts`: `GET /messages` filters (date range, status,
+- [X] T027 [P] [US3] `server/tests/communication/list-resend.test.ts`: `GET /messages` filters (date range, status,
   channel, type, automatic, patient), branch scoping, paging, doctor (summary) 403, assistant/accountant 403;
   `POST /messages/:id/resend` only failed/skipped (409 `message.not_resendable`), new queued message to the
   patient's current recipient with `resend_of_id`, same text, rate limits apply, audited.
-- [ ] T028 [US3] `server/src/modules/message/` part 2: `listMessages`, `resend`; routes `GET /api/v1/messages`,
+- [X] T028 [US3] `server/src/modules/message/` part 2: `listMessages`, `resend`; routes `GET /api/v1/messages`,
   `POST /api/v1/messages/:id/resend` (validator: `id` UUID param; list query validators); CONTRACT + ROUTES entries.
+  As built (contracts/endpoints.md): dates are local days of the organisation, `date_to` ≥ `date_from` (422
+  `validation.date_order`), an empty filter is no filter; summary scope → 403 `message.log_full_scope`; an automatic
+  message skipped before it had a text is written again from its type's default template on resend (409
+  `message.resend_no_template` without one); a doctor's resend of a payment message comes back with the text withheld.
 - [ ] T029 [P] [US3] Client `client/src/pages/Messages.tsx` (FilterBar per contracts/ui.md, `MessageHistory` rows
   with patient link, *Resend*); `NavItem.fullScope` + `RequirePermission fullScope` (via `canFully`) in
   `client/src/layout/navigation.ts` and `client/src/components/RequirePermission.tsx`; nav *Messages* (patients
@@ -233,7 +237,7 @@ comes after `20261008090000_no_charge_visits`.
 
 **Goal**: appointment triggers with window, consent, fallback and dedup. **Independent test**: US2 *Independent Test*.
 
-- [ ] T030 [P] [US2] `server/tests/communication/appointment-triggers.test.ts` with a fixed clock and `runTick(now)`:
+- [X] T030 [P] [US2] `server/tests/communication/appointment-triggers.test.ts` with a fixed clock and `runTick(now)`:
   confirmation for a future scheduled/confirmed appointment created after `enabled_at` (not for checked-in walk-ins,
   past times, before `enabled_at`); 24 h reminder once at the mark (tick twice and two concurrent `runTick` →
   one row, SC-002), not when booked after the mark, not after cancel / no-show / check-in (§21 #5), reschedule →
@@ -243,14 +247,17 @@ comes after `20261008090000_no_charge_visits`.
   language → other language; neither → skipped no_template (§21 #9); same patient two appointments same day → one
   reminder per trigger naming the earlier (§21 #4); trigger switched on → nothing for marks before `enabled_at`
   (§21 #11); inactive patient → none; channel with driver `none` skipped.
-- [ ] T031 [US2] `server/src/modules/communication/communication.triggers.ts` (R5): candidate queries in the
+- [X] T031 [US2] `server/src/modules/communication/communication.triggers.ts` (R5): candidate queries in the
   communication repository (appointments of each branch dated today..today+2 local, statuses, created_at),
   instant math with `startOfDayInZone` + `start_time`, window check, channel choice, dedup keys
   (`conf:<appointment>`, `r24:<patient>:<date>`, `r2:<patient>:<date>`), insert via message repository with `P2002`
   treated as done, enqueue; `communication.queue.ts` (`communicationQueue()`, `startCommunicationJobs()` with
   schedulers `communication:tick` `* * * * *` and `communication:cleanup` `20 3 * * *`, `closeCommunication()`),
   started/closed in `server/src/server.ts`; `server/scripts/communication-tick.ts --at <ISO>` (runs one tick at a
-  given time, for the quickstart).
+  given time, for the quickstart). As built: the time zone is `Organization.timezone` (branches have none);
+  confirmations read the appointments booked in the last 2 days (any future date), reminders today..today+2; existing
+  dedup keys are skipped before rendering; the tick also re-enqueues stale queued messages (`recoverQueued`);
+  `runCleanup()` is the cleanup job's entry (empty until T036); run the script with `npx tsx`.
 
 ---
 
@@ -258,17 +265,19 @@ comes after `20261008090000_no_charge_visits`.
 
 **Goal**: invoice-issued, overdue and follow-up triggers. **Independent test**: US6 *Independent Test*.
 
-- [ ] T032 [P] [US6] `server/tests/communication/billing-followup-triggers.test.ts`: invoice issued (when enabled)
+- [X] T032 [P] [US6] `server/tests/communication/billing-followup-triggers.test.ts`: invoice issued (when enabled)
   after the delay only if the patient balance is still > 0, not when paid at the desk, dedup per patient + issue
   date; overdue on the exact day (due date + N days), one message per patient with the total outstanding balance and
   `invoice_amount` = sum of the reaching invoices' balances, patient share only, not again next tick or next day,
   paid before → none, inside the window only; follow-up on `follow_up_date` for completed visits with
   `follow_up_needed`, not when a scheduled/confirmed appointment with the same provider exists on/after the
   visit, inactive patient none.
-- [ ] T033 [US6] Extend `communication.triggers.ts` and the communication repository with the three triggers
+- [X] T033 [US6] Extend `communication.triggers.ts` and the communication repository with the three triggers
   (dedup `inv:<patient>:<issue date>`, `od:<patient>:<today>`, `fu:<patient>:<follow-up date>`), reusing invoice
   `OPEN_STATUSES` and the follow-up module's "booked" rule (no duplication — export from its repository/service if
-  needed).
+  needed). As built: `invoiceService.OPEN_STATUSES` (re-exported); `followUpService.dueFollowUps(org, day)` = the list's
+  *Not booked* rows of that day through the shared `rowsOf` (booked = a scheduled/confirmed appointment with the
+  visit's provider from the follow-up day on; done = a later completed visit with them).
 
 ---
 

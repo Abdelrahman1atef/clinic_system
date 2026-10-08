@@ -38,7 +38,7 @@ id, app secret and verify token, and point the app's webhook at `<public url>/ap
    SMS. Switch SMS off too → only e-mail (if any). Audit log shows the consent change.
 7. **Automatic confirmation** — book P2 for the day after tomorrow at 10:00. Within a minute P2's history shows a
    confirmation *Sent* (automatic). Book P3 checked in (walk-in) → no confirmation.
-8. **24-hour reminder** — for the agent: run `npx ts-node scripts/communication-tick.ts --at "<appointment − 24h>"`
+8. **24-hour reminder** — for the agent: run `cd server; npx tsx scripts/communication-tick.ts --at "<appointment − 24h>"`
    (runs the tick at a given time) → one reminder; run it again → still one (dedup, SC-002). Cancel P4's appointment,
    tick at its reminder time → none.
 9. **Opt-out fallback** — P5 with WhatsApp off, SMS on: book → confirmation by SMS. Both off → *Skipped — opted out*

@@ -7,6 +7,7 @@ import { provisionAllOrganizations } from './modules/permission/permission.servi
 import { auditQueue, closeAudit, startAuditWorker } from './modules/audit/audit.queue';
 import { closeBilling, startBillingJobs } from './modules/billing/billing.queue';
 import { closeMessages, startMessageWorker } from './modules/message/message.queue';
+import { closeCommunication, startCommunicationJobs } from './modules/communication/communication.queue';
 
 process.on('uncaughtException', (err) => {
   logger.error('Uncaught exception — shutting down', { error: err.message, stack: err.stack });
@@ -19,7 +20,7 @@ process.on('unhandledRejection', (err: unknown) => {
 
 const shutdown = async (signal: string) => {
   logger.info(`${signal} received — closing connections`);
-  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), prisma.$disconnect(), redisClient.quit()]);
+  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), prisma.$disconnect(), redisClient.quit()]);
   process.exit(0);
 };
 process.on('SIGINT', () => void shutdown('SIGINT'));
@@ -49,6 +50,10 @@ const startServer = async () => {
     // 023 (MVP v1.18 §13 rule 18): the patient-message send worker; queued messages a crash left behind are re-enqueued.
     await startMessageWorker();
     logger.info('Message worker started');
+
+    // 023 (MVP v1.18 §13 rules 15–16): the automatic messages, evaluated every minute; the daily communication cleanup.
+    await startCommunicationJobs();
+    logger.info('Communication jobs scheduled');
 
     app.listen(env.PORT, () => {
       logger.info(`Server is running on port ${env.PORT} (${env.NODE_ENV})`);
