@@ -302,7 +302,7 @@ export default function AdminCommunication() {
                         </div>
                         <Toggle
                           name={`enabled-${a.trigger}`}
-                          label={t('communication.enabled')}
+                          label={t(a.is_enabled ? 'communication.enabled' : 'communication.disabled')}
                           aria-label={t('communication.enabled_for', { trigger: title })}
                           checked={a.is_enabled}
                           onChange={(v) => setAutomation(index, { is_enabled: v })}

@@ -49,8 +49,9 @@ id, app secret and verify token, and point the app's webhook at `<public url>/ap
     the outstanding balance; tick again → none.
 12. **Follow-up** — complete a visit for P7 with follow-up today, no booking → tick → follow-up message; P8 with a
     booked follow-up → none.
-13. **Failures** — give P9 the phone `123` → send → *Failed — invalid number*, 1 attempt. Fix the number → *Resend* →
-    new message *Sent*, linked.
+13. **Failures** — give P9 the phone `123` → the send dialog disables SMS / WhatsApp (*Number or address not valid*;
+    a manual send is refused before it is queued). An automatic message to that number → *Failed — invalid number*,
+    1 attempt. Fix the number → *Resend* on the failed row → new message *Sent*, linked.
 14. **Messages page (Receptionist)** — filter *Failed* → P9's first message; filter *Automatic* → the confirmations.
     As the Doctor: no *Messages* page; on own patient's hub the tab shows history with payment texts hidden; on
     another doctor's patient → empty explained state. Assistant and Accountant: no *Message* button, no tab.

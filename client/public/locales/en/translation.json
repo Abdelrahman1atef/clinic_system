@@ -3542,6 +3542,7 @@
     "sample_preview": "Sample preview",
     "automatic_messages": "Automatic messages",
     "enabled": "On",
+    "disabled": "Off",
     "channel_order": "Channels, in order",
     "move_up": "Move up",
     "move_down": "Move down",

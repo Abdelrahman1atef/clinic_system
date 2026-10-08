@@ -2,6 +2,7 @@ import type { NotificationType, Prisma } from '@prisma/client';
 import { notFound } from '../../shared/errors';
 import { invalidatePrefix, remember } from '../../shared/cache';
 import { formatDate, formatTime, type MessageLanguage } from '../../shared/message-placeholders';
+import { arabicIndicDigits } from '../../shared/arabic';
 import * as auditService from '../audit/audit.service';
 import * as notificationRepository from './notification.repository';
 import {
@@ -153,14 +154,18 @@ const namesOf = (row: { first_name: string; last_name: string; first_name_ar: st
 const isNames = (value: unknown): value is Names =>
   !!value && typeof value === 'object' && typeof (value as Names).name === 'string';
 
-/** The stored values as this reader sees them: names, days and times in their language, the rest as stored. */
+/**
+ * The stored values as this reader sees them: names, days and times in their language (Arabic-Indic digits for an
+ * Arabic reader, like the rest of the Arabic interface), the rest as stored.
+ */
 const valuesFor = (params: unknown, language: MessageLanguage): Record<string, unknown> => {
   const values: Record<string, unknown> = {};
   if (!params || typeof params !== 'object' || Array.isArray(params)) return values;
+  const digits = (text: string) => (language === 'ar' ? arabicIndicDigits(text) : text);
   for (const [key, value] of Object.entries(params as Record<string, unknown>)) {
     if (isNames(value)) values[key] = language === 'ar' && value.name_ar ? value.name_ar : value.name;
-    else if (key === 'date' && typeof value === 'string') values[key] = formatDate(value, language);
-    else if (key === 'time' && typeof value === 'string') values[key] = formatTime(value, language);
+    else if (key === 'date' && typeof value === 'string') values[key] = digits(formatDate(value, language));
+    else if (key === 'time' && typeof value === 'string') values[key] = digits(formatTime(value, language));
     else values[key] = value;
   }
   return values;

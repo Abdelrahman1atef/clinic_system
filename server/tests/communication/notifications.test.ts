@@ -9,6 +9,7 @@ import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import { addDays } from '../../src/shared/time';
 import { formatDate, formatTime } from '../../src/shared/message-placeholders';
+import { arabicIndicDigits } from '../../src/shared/arabic';
 import { settleAppointmentEvents } from '../../src/shared/appointment-events';
 import { emitMessageFailure } from '../../src/shared/message-events';
 import { failNext, resetChannels } from '../../src/shared/channels';
@@ -125,7 +126,7 @@ describe('staff notifications', () => {
       const ar = await list(drA.token, '', 'ar');
       expect(ar.body.data.items[0]).toMatchObject({
         title: 'موعد جديد',
-        body: `حجز رنا مكتب موعدًا معك للمريض سارة علي يوم ${formatDate(day, 'ar')} الساعة ${formatTime(appointment.start_time, 'ar')}`,
+        body: `حجز رنا مكتب موعدًا معك للمريض سارة علي يوم ${arabicIndicDigits(formatDate(day, 'ar'))} الساعة ${arabicIndicDigits(formatTime(appointment.start_time, 'ar'))}`,
       });
 
       // Nobody else hears of it.
@@ -306,7 +307,7 @@ describe('staff notifications', () => {
         title: 'Automatic messages not sent', body: `2 automatic messages could not be sent on ${formatDate(day, 'en')}`,
       });
       expect((await list(admin.token, '', 'ar')).body.data.items[0]).toMatchObject({
-        title: 'رسائل تلقائية لم تُرسل', body: `تعذّر إرسال رسالتين تلقائيتين يوم ${formatDate(day, 'ar')}`,
+        title: 'رسائل تلقائية لم تُرسل', body: `تعذّر إرسال رسالتين تلقائيتين يوم ${arabicIndicDigits(formatDate(day, 'ar'))}`,
       });
 
       // Later ticks of the day add nothing — nor does one that lost its mark (the event key is unique per user).
