@@ -1,0 +1,232 @@
+# SECURITY_AND_COMPLIANCE — Threat model, controls, regulatory landscape
+
+> **As of**: 2026-10-08 · **Status**: Shipped controls are marked; everything else is **Proposed**. Every legal or
+> regulatory statement is **Uncertain** until confirmed by Saudi counsel — this document is an engineering checklist,
+> not legal advice. **Never claim compliance** with any law or standard on the site, in sales or in contracts until it
+> has been verified (LANDING §14).
+
+---
+
+## 1. Principles
+
+1. **Tenant isolation is the first security requirement.** One cross-tenant leak of health data is an existential event.
+2. **Server-side or it doesn't exist.** UI hiding is convenience; the API decides.
+3. **Least privilege everywhere** — clinic roles with scopes, platform roles, service credentials, database users.
+4. **Everything sensitive is audited**, immutably, with who / what / when / why.
+5. **Minimise data** — the platform sees metadata, analytics see no personal data, logs carry no clinical content.
+6. **Assume breach** — encrypted backups, short-lived tokens, revocable sessions, rotation, tested restores.
+7. **Secure by default, fast by design** — security controls must not add clicks to daily clinical work.
+
+## 2. Assets and data classification
+
+| Class | Examples | Where | Handling |
+|---|---|---|---|
+| **C4 — Health data** | Diagnoses, charts, perio exams, documents/X-rays, visit notes, medications, allergies | Postgres, object storage | Tenant-isolated; audited reads for sensitive views; never in logs/analytics; encrypted at rest and in transit; export controlled |
+| **C3 — Personal data** | Patient identity (names, national ID/Iqama, phone, DOB), staff accounts, lead contacts | Postgres | Tenant-isolated; minimal in platform views; erasable where law allows |
+| **C3 — Financial** | Invoices, payments, insurer receivables, subscription payments | Postgres, gateway | Tokenised cards only (never stored); audited |
+| **C3 — Secrets** | JWT secrets, tenant channel credentials, gateway keys, encryption keys | Secret manager, env | Never in git, logs or API responses; rotation plan |
+| **C2 — Operational** | Audit logs, usage, metrics | Postgres, monitoring | Immutable audit; retention policy |
+| **C1 — Public** | Marketing content, specialty registry, plans | CDN | Integrity only |
+
+## 3. Threat model
+
+### 3.1 Actors
+
+| Actor | Motivation / risk |
+|---|---|
+| Curious or malicious **clinic user** | Reads another tenant's data (IDOR), escalates role, exports data |
+| **Ex-employee** | Uses a live session or shared password after leaving |
+| **Anonymous attacker** | Credential stuffing, sign-up abuse, spam via demand forms, scraping, injection |
+| **Compromised platform admin** | Mass data access, tenant sabotage |
+| **Malicious tenant (trial)** | Uses platform messaging identity for spam/phishing, abuses storage, probes isolation |
+| **Provider / supply chain** | Compromised npm package, webhook spoofing, provider breach |
+| **Insider with infrastructure access** | Direct database or bucket access |
+
+### 3.2 Key threats and controls
+
+| # | Threat | Today | Control | Ref |
+|---|---|---|---|---|
+| T1 | IDOR via client-supplied `branch_id` / ids | **Vulnerable** (F1, F2) | Ownership check on every override; required org params; isolation suite | R1 |
+| T2 | Cross-tenant cache read | **Unverified** (F13) | Org-prefixed keys; two-tenant cache tests | R12 |
+| T3 | Number collisions reveal or block tenants | **Present** (F4, F5) | Per-org numbering | R2 |
+| T4 | Tenant self-elevates plan / un-suspends | **Present** (F6) | Remove fields from allow-list; platform-owned status | R3 |
+| T5 | Spam/phishing through shared WhatsApp/SMS identity | **Present** (F8) | Per-tenant credentials; trial limits; content templates only for automation | R5 |
+| T6 | Credential stuffing on `/auth/*` | Partial (per-account lockout) | IP rate limits, breached-password check (optional), MFA for Owners/Admins | R8 |
+| T7 | Bot abuse of public forms / sign-up | n/a yet | CAPTCHA, IP + contact rate limits, e-mail/phone verification, disposable-domain list | R14 |
+| T8 | SSRF via tenant-configurable gateway URLs | n/a yet (global today) | Provider allowlist or public-IP-only resolution; no redirects; timeouts | R15 |
+| T9 | XSS → token theft | React escaping (Shipped); token storage unverified | CSP, no `dangerouslySetInnerHTML` without sanitising, refresh token in `HttpOnly` cookie (D25) | R8 |
+| T10 | Platform admin compromise | n/a yet | Separate realm, TOTP, IP allowlist, step-up, no patient data by default, dual control for MFA resets | 027 |
+| T11 | Impersonation abuse | n/a yet | Reason, time box, read-only default, Owner approval for full, dual audit, banner | 027 P5 |
+| T12 | Webhook spoofing (WhatsApp, payments) | Signed WhatsApp webhook (Shipped) | Per-tenant secrets; signature + timestamp; idempotency | R5, 029 |
+| T13 | Malicious file upload | Content sniffing, size limit, allowed types (Shipped) | Object storage, no inline HTML/SVG serving, `Content-Disposition`, AV scan (optional) | R6, R16 |
+| T14 | Public file URLs leak | Local disk via API (verify) | Authorised download; pre-signed URLs ≤ 5 min; private bucket | R16 |
+| T15 | Data loss / ransomware | **No backups** (F10) | Managed Postgres PITR, encrypted off-site dumps, bucket versioning, quarterly restore drill | 026 |
+| T16 | Supply-chain compromise | Lockfiles | CI `npm audit`/advisory checks, pinned Node, minimal runtime deps, image scanning | 026 |
+| T17 | PHI in logs or analytics | winston stdout; no policy | Log redaction policy; analytics without PII | §5.10 |
+| T18 | Mass export by a legitimate user | Exports audited (Shipped) | Export permissions (Shipped), rate limits, alert on unusual volume | 025/027 |
+
+### 3.3 Platform realm specifics
+Separate table, secret, audience and origin; TOTP mandatory with recovery codes; IP allowlist or zero-trust gateway;
+10-min access / 8-h refresh; step-up for suspend, cancel, delete, export, full impersonation, plan price changes;
+platform audit of every request including reads; console never displays patient records; MFA reset and new platform
+owner require a second platform owner (dual control).
+
+## 4. Shipped controls (baseline)
+
+- bcrypt password hashing; password rules (spec §6 rule 7).
+- 15-min JWT + 7-day rotating opaque refresh tokens in Redis with reuse rejection; sign out of all devices.
+- Lockout after 5 failures for 15 min; single-use 60-min reset links.
+- RBAC re-resolved per request; 57 pairs; scopes; owner safety rails; matrix replayed by tests.
+- Immutable `audit_logs` (DB trigger refuses update/delete) for writes, sign-in/out, sensitive reads, exports, prints.
+- Validators on every write; Prisma (parameterised) only in repositories.
+- Foreign ids answer 404; many cross-tenant tests.
+- Uploads: content-type sniffing, size limit, allowed types, private documents.
+- Signed WhatsApp webhook; consent checked at send time; send window; dedup.
+- Errors without stack traces in production.
+
+## 5. Required controls by domain
+
+### 5.1 Authentication and sessions
+| Control | Phase |
+|---|---|
+| IP-based rate limits on login, refresh, forgot/reset, sign-up, verify | 026 (R8) |
+| MFA (TOTP) optional for all staff, **required for Owner and Admin** on paid plans | 027 P2 |
+| Refresh token transport: `HttpOnly; Secure; SameSite=Lax` cookie scoped to the API host, access token in memory; CSRF protection on the refresh endpoint (origin check + double-submit) — **D25** | 026/027 |
+| Session list per user (device, IP, last seen) with revoke | 027 |
+| Deactivation revokes all sessions immediately (verify) | 026 test |
+| Password reset and invitation tokens single-use, hashed at rest in Redis | 026 |
+
+### 5.2 Authorisation and tenant isolation — the checklist
+Every tenant-scoped endpoint must satisfy all of these; the isolation suite tests each:
+
+1. Tenant context comes only from the token.
+2. Every id in params, query or body that points to a tenant-owned row is resolved **with** the organisation
+   (`findOwn`-style) — or checked with an ownership helper — before use.
+3. Every `branch_id`, `room_id`, `provider_id`, `insurer_id`, `service_id` override is verified to belong to the
+   organisation.
+4. Repository functions for tenant data take `organization_id` as a **required** argument (architecture test).
+5. Lists and searches filter by organisation even when a branch is given.
+6. Writes that touch other rows (status sweeps, expiries) are scoped the same way (F2 lesson).
+7. Cache keys include the organisation.
+8. Jobs iterate organisations explicitly and pass the organisation down.
+9. File keys are organisation-prefixed and downloads check organisation + permission + private flag.
+10. Foreign ids answer **404**; no error message reveals existence.
+11. Exports, prints and imports are permission-checked, scoped and audited.
+12. Entitlements are intersected with role grants server-side.
+
+### 5.3 Input, output and web security
+CORS allowlist (`app.`, `admin.`, tenant domains later) · security headers (HSTS, CSP with no `unsafe-inline` for
+scripts, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'` except where embedding is required) ·
+request body size limits · JSON-only APIs · strict validators · output encoding by React · sanitise any rich text ·
+generated PDFs built from data, not HTML strings.
+
+### 5.4 Files
+Private object storage; server-side encryption; authorised download endpoint; pre-signed URLs ≤ 5 min; images
+re-encoded; DICOM/TIFF download-only; `Content-Disposition: attachment` for non-previewable types; optional malware
+scanning before availability; lifecycle rules tied to tenant deletion.
+
+### 5.5 Secrets and cryptography
+Secrets from a managed secret store (never `.env` in production images) · separate secrets per environment and per
+realm · envelope encryption for tenant credentials (data key per record, master key in KMS/secret manager, `key_id`
+stored for rotation) · TLS 1.2+ everywhere, including to Postgres and Redis · database encryption at rest (managed
+provider) · annual key rotation plan.
+
+### 5.6 Messaging and webhooks
+Per-tenant credentials (R5) · webhook signature + timestamp tolerance + idempotency key · tenant resolved from the
+endpoint/phone number id before payload matching · trial tenants send only approved templates through the platform
+identity with low daily caps · opt-out honoured at send time (Shipped).
+
+### 5.7 SSRF
+Any outbound URL configurable by a tenant: scheme `https` only, DNS resolved and checked against private/link-local/
+metadata ranges at connect time, no redirects, short timeouts, response size cap, egress allowlist where the platform
+permits.
+
+### 5.8 Abuse and rate limiting
+Per-IP and per-account limits on auth; per-IP, per-contact and global limits on public forms; CAPTCHA on public writes;
+per-user and per-patient manual-message limits (Shipped); per-tenant message caps by plan; export volume alerts.
+
+### 5.9 Audit
+Tenant `audit_logs` gains `impersonator_id` (R7); platform `platform_audit_logs` immutable; audit retention ≥ the
+medical-record retention decided in D10; audit exports are themselves audited; time synchronised (UTC storage).
+
+### 5.10 Logging, monitoring and alerting
+Structured JSON logs with request id, organisation id, user id — **no** request bodies, clinical text, national IDs,
+phone numbers or tokens (redaction middleware) · error tracking with PII scrubbing · deep health/readiness · uptime
+checks · alerts: 5xx rate, queue failure rate, webhook signature failures, login failure spikes, unusual export volume,
+cross-tenant 404 spikes on a single account (probing signal).
+
+### 5.11 Backups and disaster recovery
+| Item | Target |
+|---|---|
+| Postgres | Managed PITR (≥ 7 days) + daily encrypted logical dump to separate storage/account, 35-day retention |
+| Object storage | Versioning + cross-account/region replica (residency permitting, D3) |
+| Redis | Not a source of truth except sessions/queues; persistence on; loss = re-login and re-enqueue (boot re-enqueues stale messages — Shipped) |
+| RPO / RTO | ≤ 15 min / ≤ 4 h for the pilot; revisit for paid tiers |
+| Drill | Quarterly full restore into an isolated environment, documented |
+| Per-tenant restore | Through tenant export/import tooling (shared schema makes point restore of one tenant impractical) |
+
+### 5.12 Supply chain and CI
+Pinned Node (`engines`, `.nvmrc`), lockfiles, CI dependency audit failing on high/critical, container image scanning,
+minimal runtime image (`npm ci --omit=dev` verified), signed commits/protected `master`, secrets scanning in CI.
+
+### 5.13 Incident response
+Runbook: detect → contain (revoke sessions, rotate secrets, suspend tenant/features) → assess scope via audit logs →
+notify (tenants as controllers; regulator where the operator has obligations — PDPL timelines, reportedly 72 hours to
+SDAIA: **Uncertain, verify**) → recover → post-mortem. Named on-call owner from the pilot onward.
+
+## 6. Regulatory landscape (all **Uncertain** — legal review required)
+
+| Area | What to check | Product impact |
+|---|---|---|
+| **Saudi PDPL** (Personal Data Protection Law, regulator SDAIA) and its implementing regulations | Health data as sensitive data; lawful bases; controller vs processor duties; cross-border transfer rules; breach notification; data subject rights; records of processing; DPO requirement | DPA, privacy notice, transfer decisions (D3), export/erasure tooling (G12), breach runbook |
+| **Health-sector rules** (Ministry of Health, national health-information standards) | Medical-record retention periods; hosting/residency expectations for health data; licensing of health IT | Retention policy (D10), hosting region (D3) |
+| **NCA controls** (e.g. Essential Cybersecurity Controls, Cloud Cybersecurity Controls) | Whether they apply to a private SaaS serving private clinics, or only when serving government/critical entities | Control framework mapping for Enterprise/government sales |
+| **CST cloud regulatory framework** | Data classification and cloud-provider registration obligations | Provider choice, contracts |
+| **ZATCA e-invoicing (Fatoora)** | Phase 2 integration for the operator's own invoices; whether/when clinics' patient invoices must integrate | 029 scope (D15); never claim for patient invoices until built |
+| **VAT on private healthcare for citizens** | Current treatment of the "citizen exemption" implemented in 022 | Wording on the site; tax adviser |
+| **NPHIES** | Insurance eligibility/claims integration requirements | Not planned; never claimed |
+| **Other GCC / Egypt** (D24) | UAE PDPL and health-data laws, Egypt Law 151/2020 and its regulations, local e-invoicing | Per-market launch checklist |
+| **Messaging rules** | WhatsApp Business policy (templates, opt-in), local SMS sender registration | Per-tenant channels, consent records |
+
+## 7. Roles, contracts and data subject rights
+
+- **Clinic = controller** of patient data; **operator = processor** (DPA defines instructions, sub-processors,
+  security measures, breach notice, deletion/return at end of contract, audits).
+- **Operator = controller** of its own customer data (clinic accounts, leads, billing).
+- Sub-processors list published (hosting, storage, e-mail, SMS, WhatsApp BSP, payment gateway, error tracking,
+  analytics) with change notification.
+- Patient requests (access, correction, erasure) are handled **by the clinic** in the product (export per patient is
+  Shipped; correction via edit; erasure constrained by medical-record retention — D10); the operator assists.
+- Lead requests (access, erasure) handled by the operator in the console (SUPER_ADMIN §3.12 *erase*).
+
+## 8. Security testing programme
+
+| Test | When |
+|---|---|
+| Two-tenant **isolation suite**: for each tenant route, call with tenant B's token and tenant A's ids/overrides → expect 404 / no rows / no writes | 027 P0, then every feature |
+| RBAC matrix replay (Shipped) + platform matrix replay | Every CI run |
+| Realm separation tests (tenant token on platform routes and vice versa) | 027 P1 |
+| Lifecycle tests (suspended = read-only, cancelled = export-only) | 027 P2 |
+| Architecture tests: no optional `organization_id` in repositories; no direct Prisma outside repositories (Shipped); no `cors()` without allowlist | 027 P0 |
+| SSRF tests for configurable URLs | 027 (R15) |
+| Rate-limit and CAPTCHA tests on public routes | 028 |
+| External penetration test (app + API + console) | Before the first paying tenant |
+| Restore drill | Quarterly from pilot |
+
+## 9. Release security checklist (per feature)
+
+- [ ] Tenant isolation checklist §5.2 satisfied; isolation tests added for every new route.
+- [ ] Permission pairs added to the matrix and tests; entitlement/module key declared.
+- [ ] Audit entries for writes, sensitive reads, exports, prints.
+- [ ] Validators on every input; no client-trusted ids.
+- [ ] No PII/PHI in logs, analytics, error messages or URLs.
+- [ ] Secrets only from configuration; none returned by APIs.
+- [ ] Rate limits for any public or expensive endpoint.
+- [ ] Migration reviewed for data exposure (new columns default-safe; backfills scoped by organisation).
+- [ ] Bilingual error messages that reveal nothing about other tenants.
+- [ ] Docs updated (CURRENT_STATE, this file if a control changes).
+
+## 10. Known vulnerability register
+
+The live list is CURRENT_STATE §4 (F1–F14). Critical items **F1 and F2 must be fixed before a second organisation
+exists in any shared environment**, including staging and demo tenants.
