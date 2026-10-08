@@ -2383,6 +2383,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 25. **Summaries**: daily cash summary (`GET /billing/cash-summary`, Payments Read) by method and receiver for a day
     and branch; provider income (`GET /billing/provider-income`, Invoices Read — doctors only their own) billed by
     issue date and collected by payment date, by day and by service, for encounters of that provider.
+    *v1.20*: and for plan invoices of that provider's treatment plans (attribution, §15 *Reporting Amendment* rule 16).
 26. **Documents**: invoices, receipts, credit notes and statements print as bilingual PDFs through §10 X5's report
     pipeline (audited as `print`).
 27. **No-charge visits** (*revised 2026-10-08, owner decision* — invoice numbers are taken only on issue and an issued
@@ -2788,6 +2789,9 @@ POST   /api/v1/segments/:id/send-message              # Bulk send to segment
 > *v1.16*: for users with Appointments Read the home page is the **clinic dashboard** of §8 rule 19 (user card,
 > live today statistics, patient search, waiting list). The report metrics below are added above it by the
 > reporting feature (025); users without Appointments Read keep this dashboard.
+> *v1.20*: realised by the *Reporting Amendment* below (rules 1–4): Reports Read holders who read appointments see
+> these metrics in the clinic dashboard's *Today at a glance* card (replacing the §8 rule 19 statistics card for
+> them); Reports Read holders without Appointments Read get the finance dashboard; the placeholder figures are retired.
 
 | Metric                   | Source                         |
 | ------------------------ | ------------------------------ |
@@ -2846,6 +2850,138 @@ GET    /api/v1/reports/outstanding                   # Outstanding balances
 
 - Dashboard metrics cached (TTL: 5 min, invalidated on relevant changes).
 - Report results cached per unique filter combination (TTL: 10 min).
+
+### Reporting Amendment (*v1.20*, feature 025)
+
+Builds on v1.16 (clinic dashboard, Today board and statistics §8 rules 18–19, visit category §9 rule 23, report
+pipeline §10 X5), v1.17 (invoices, credit notes, payments and refunds, insurer payments, cash summary and provider
+income §12 rules 15–27) and v1.18 (appointment reminders §13 rule 15). No entity is added: every figure is computed
+from the records at read time and cached for minutes (rule 14); only indexes are added (§19).
+
+**Definitions** (every *day* is the organisation's local day in `Organization.timezone`; *today* is that day now)
+
+| Term | Definition |
+|---|---|
+| Reschedule move | An appointment in `cancelled` that another appointment names in `rescheduled_from` (§8 rule 11). Counted only as *rescheduled*; left out of every other appointment count and rate. |
+| Settled appointment | Not a reschedule move, and dated before today — or dated today in `completed`, `cancelled` or `no_show`. |
+| Not closed | A settled appointment dated before today still in `scheduled`, `confirmed`, `checked_in` or `in_progress`. |
+| Billed invoice | An invoice in `issued`, `partially_paid`, `paid`, `overdue` or `refunded` (never `draft` or `cancelled`), placed on the day of its `issued_at`. |
+| Billed | Σ `total` of billed invoices (VAT included); *VAT* = Σ `tax_amount` of the same invoices. |
+| Credit notes | Σ (`patient_amount` + `insurer_amount` + `patient_tax` + `insurer_tax`) of credit notes, placed on the day of their `created_at`. |
+| Net billed | Billed − Credit notes. |
+| Collected from patients | Σ `amount` of `payment` rows − Σ `amount` of `refund` rows, placed on their `payment_date`. |
+| Collected from insurers | Σ `amount` of insurer payments, placed on their `payment_date` (allocated or not). |
+| Collected | Collected from patients + Collected from insurers. *Today's revenue* is today's Collected. |
+| Collection ratio | Collected ÷ Net billed for the same period; *—* when Net billed ≤ 0. |
+| Attribution | An invoice belongs to the provider of its encounter; else (a plan invoice) to the provider of its treatment plan; else to nobody (*Not linked to a provider*). A payment, refund or credit note follows its invoice. Insurer payments belong to nobody. |
+| Patient outstanding | Per invoice in `issued`, `partially_paid` or `overdue`: `patient_balance` when > 0. A patient's outstanding is the sum over their invoices. *Credit due* (a billed invoice's `patient_balance` < 0, §12 rule 20, as a positive amount) is summed apart, never netted. |
+| Insurers owe | Σ `insurer_balance` > 0 over billed invoices (as §12 rule 22); an insurer credit due is left out. |
+| Overdue | The part of patient outstanding whose invoice's `due_date` is before today. |
+| Age bucket | Days past `due_date` at today: *not yet due* (≤ 0), *1–30*, *31–60*, *61–90*, *over 90*. |
+| Patient seen | A patient with an encounter in `completed` whose `encounter_date` is in the period. |
+| New patient | A patient seen whose first completed encounter in the organisation (any branch, any provider) is in the period; otherwise *returning*. |
+| Registration | A patient whose `registration_date` falls on a day of the period; *converted* when they now have a completed encounter. |
+| Reminded appointment | An appointment with a message of trigger `appointment_reminder_24h` or `appointment_reminder_2h` (§13) related to it that reached `sent`, `delivered` or `read`. |
+
+**Rules (v1.20)**
+
+1. **Dashboard** (`GET /reports/dashboard`, Reports Read): for a branch (the caller's by default) and a day (today by
+   default): `appointments` — `total` (every status, reschedule moves excluded), `upcoming_next_hour` (scheduled or
+   confirmed, `start_time` from now to now + 60 minutes; only for today), `waiting` (checked in), `in_chair` (in
+   progress), `completed`, `cancelled` (reschedule moves excluded), `no_show`, `rescheduled`, `new_consultations` and
+   `follow_ups` (counted exactly as §8 rule 19, from the same appointments); `patients.new_today` (registrations at
+   the branch that day); `money` — `revenue_today` (Collected at the branch that day, with its patient and insurer
+   parts; the patient part equals the cash summary's `net`, §12 rule 25), `outstanding` (patient outstanding of the
+   branch's invoices), `overdue`, `insurers_owe`, and `month_to_date` (net billed, collected and collection ratio
+   from the first of the month to the day). Every count is 0, never absent, on an empty day.
+2. **Home page**: Reports Read holders who also hold Appointments Read see rule 1's figures in the clinic dashboard's
+   *Today at a glance* card instead of §8 rule 19's statistics card (one set of figures; the waiting list and the
+   rest of the dashboard are unchanged); the card reloads with the waiting list. Users without Reports Read keep §8
+   rule 19's card. Reports Read holders without Appointments Read get the **finance dashboard** (today's revenue,
+   month-to-date, outstanding, overdue, insurers owe, links to the reports and billing pages they may open). Users with
+   neither see a greeting and their quick links — never placeholder figures. Each figure opens the report or page
+   behind it.
+3. **Scopes** (§20 Reports Read): `all` (Owner, Admin) — everything, any provider. `summary` (Doctor, note (b)) — the
+   caller's own practice: appointments whose provider is the caller, encounters of the caller, money attributed to the
+   caller (no insurer figures), new patients among the caller's appointments of the day; the provider filter is the
+   caller (another provider → 403); `/reports/outstanding` and the acquisition part of `/reports/patients` → 403.
+   `financial` (Accountant, note (c)) — the money parts of the dashboard (appointment and patient parts are `null`),
+   `/reports/revenue*` and `/reports/outstanding`; `/reports/appointments`, `/reports/no-shows` and
+   `/reports/patients` → 403. A user whose roles grant both `summary` and `financial` is `financial` (the merge ranks
+   `financial` above `summary`).
+4. **Periods**: reports take `from` and `to` (dates, `from` ≤ `to`, at most 366 days; default the current month to
+   today), `group_by` (`day` — at most 92 days —, `week` — Sunday to Saturday —, or `month`; by default `day` up to 31
+   days, `week` up to 92, else `month`) and `branch_id` (a branch of the organisation; all branches when omitted).
+   Headline totals carry the **comparison period**: a whole month → the previous whole month; month-to-date → the
+   same days of the previous month (capped at its last day); year-to-date or a whole year → the same days of the
+   previous year (29 February → 28); any other range → the equally long range ending the day before `from`.
+5. **Revenue** (`GET /reports/revenue`): per period row and in total — billed, VAT, credit notes, net billed,
+   collected from patients, collected from insurers, collected, collection ratio — and `by_method`: received,
+   refunded and net per patient payment method plus an *insurance companies* row (Σ insurer payments), adding up to
+   Collected. With `provider_id` (or `summary` scope) only attributed money is counted and the insurer figures are
+   left out.
+6. **Revenue by doctor** (`GET /reports/revenue/by-doctor`): per provider — completed encounters (`encounter_date` in
+   the period), billed, credit notes, net billed, collected from patients and net billed per completed encounter —
+   for every active provider and every provider with figures; plus *Not linked to a provider* (billed, credit notes,
+   collected from patients) and *Insurance companies* (collected from insurers) rows; the rows add up to rule 5's
+   totals. A provider's billed and collected from patients equal their provider income (§12 rule 25, as amended
+   below) for the same period.
+7. **Revenue by service** (`GET /reports/revenue/by-service`, `group` = `service` | `category`): over the lines of the
+   period's billed invoices — per service (current name in both languages) or per service category, `quantity` and
+   `amount` = Σ (`patient_share` + `insurer_share`) (before VAT and invoice-level discounts); `consultation` lines
+   without a service grouped by the encounter's visit category; other lines without a service by their description;
+   reconciling rows *Invoice discounts* (Σ shares − (Σ `total` − Σ `tax_amount`)), *VAT* and *Credit notes*, so the
+   table adds up to Net billed.
+8. **Appointments** (`GET /reports/appointments`, appointment `date` in the period): counts per status (reschedule
+   moves excluded) and `rescheduled`; `settled`, `not_closed`; `no_show_rate` = no-shows ÷ settled and
+   `cancellation_rate` = cancelled ÷ settled (*—* when nothing is settled); `reminders` — settled appointments
+   reminded, and the no-show rate of reminded and not reminded settled appointments; `by_provider` (total, completed,
+   cancelled, no-shows, both rates); a trend per `group_by` (total, completed, cancelled, no-shows).
+9. **No-shows** (`GET /reports/no-shows`): the period's `no_show` appointments, newest first, paged (patient, phone,
+   provider, date, time, the patient's `no_show_count`, the appointment that rebooked it via `rebooked_from` if any),
+   and the patients with a no-show in the period whose `no_show_count` ≥ 3 (§21 Appointment #4). A row not rebooked
+   offers *Rebook* (Appointments Create; §8 rule 17).
+10. **Patients** (`GET /reports/patients`): patients seen, new and returning (totals count each patient once; each
+    trend row counts the distinct patients of that row, new when their first completed encounter is in that row), with
+    the comparison period; `acquisition` — registrations by `referral_source` (the six values and `not_recorded`) with
+    count, share and converted (`all` scope only).
+11. **Outstanding** (`GET /reports/outstanding`, `min_balance` default 0.01, paged, largest first then oldest due
+    date): per patient with patient outstanding ≥ `min_balance` — number, names, phone, invoices owed, outstanding,
+    the five age buckets, oldest `due_date`, last payment date, credit due; totals over the whole filtered list;
+    `credit_due` (patients and Σ) and `insurers_owe` (Σ, linking to §12 rule 22's receivables).
+12. **Branch**: with `branch_id`, appointments, encounters and registrations are those of the branch, invoices (and the
+    payments, refunds and credit notes of those invoices) those of the branch, insurer payments those of the branch;
+    without it, the whole organisation. *New* is always decided across the organisation.
+13. **Validation**: dates as `YYYY-MM-DD`; a range over 366 days, `from` > `to`, `day` grouping over 92 days, an
+    unknown branch, provider or value → 422 with the field named.
+14. **Caching** (Redis, §15 strategy): the dashboard per branch, day and scope (`all`, `financial`, or `own` + user)
+    for 5 minutes, cleared at once by any write to that branch's appointments, patients, encounters, invoices, credit
+    notes, payments, refunds or insurer payments; each report per organisation, report, scope and canonical filter set
+    for 10 minutes (time-to-live only). `fresh=true` recomputes and replaces the cached answer. Every answer carries
+    `generated_at`. A cache failure never fails a request (the figures are computed directly).
+15. **Exports and prints**: every report route also answers `format=csv` (with `part` naming the table when a report
+    has several): UTF-8 with a byte-order mark, column names and labels in the `Accept-Language` language, amounts as
+    numbers with two decimals, dates `YYYY-MM-DD`, text cells beginning with `=`, `+`, `-`, `@`, tab or carriage
+    return prefixed with `'`; same scope and filters as the JSON answer; recorded in the audit log as `export`
+    (entity type `report`, the report, part and filters in the description). Printing a report tab builds a bilingual
+    PDF through §10 X5's report pipeline and is recorded through `POST /report-events` (kind `business_report`, no
+    patient) as `print`. Reading a report on screen is not recorded (like any list).
+16. **Provider income** (§12 rule 25, amended): billed and collected are attributed per the definition above — plan
+    invoices count for the plan's provider — so a doctor's provider income equals their row of rule 6.
+
+**Endpoints (v1.20)**
+
+```
+GET    /api/v1/reports/dashboard              # rule 1 — ?branch_id&date&fresh (Reports Read; scope per rule 3)
+GET    /api/v1/reports/revenue                # rule 5 — ?from&to&group_by&branch_id&provider_id&fresh&format&part (periods|methods)
+GET    /api/v1/reports/revenue/by-doctor      # rule 6 — ?from&to&branch_id&provider_id&fresh&format
+GET    /api/v1/reports/revenue/by-service     # rule 7 — ?from&to&branch_id&provider_id&group&fresh&format
+GET    /api/v1/reports/appointments           # rule 8 — ?from&to&group_by&branch_id&provider_id&fresh&format&part (status|providers|trend)
+GET    /api/v1/reports/patients               # rule 10 — ?from&to&group_by&branch_id&fresh&format&part (seen|acquisition)
+GET    /api/v1/reports/no-shows               # rule 9 — ?from&to&branch_id&provider_id&page&page_size&fresh&format
+GET    /api/v1/reports/outstanding            # rule 11 — ?branch_id&min_balance&page&page_size&fresh&format (all, financial)
+POST   /api/v1/report-events                  # rule 15 — + kind business_report { report, from, to } (Reports Read)
+```
 
 ---
 
@@ -3140,6 +3276,11 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | invoices        | (organization, year, invoice_number)            | Unique (*v1.17*) |
 | invoice_items   | (procedure_id), (planned_procedure_id)         | B-Tree (*v1.17*) |
 | payments        | (patient_id, payment_date)                     | B-Tree (*v1.17*) |
+| payments        | (organization_id, payment_date)                | B-Tree (*v1.20* — revenue reports, §15) |
+| invoices        | (organization_id, issued_at)                   | B-Tree (*v1.20* — billed by issue day, §15) |
+| credit_notes    | (organization_id, created_at)                  | B-Tree (*v1.20*) |
+| patients        | (branch_id, registration_date)                 | B-Tree (*v1.20* — registrations, §15) |
+| appointments    | (rescheduled_from)                             | B-Tree (*v1.20* — reschedule moves, §15) |
 | credit_notes    | (invoice_id)                                   | B-Tree (*v1.17*) |
 | insurer_payment_allocations | (invoice_id)                       | B-Tree (*v1.17*) |
 | services        | (organization via branch, code)                 | Unique where set (*v1.17*) |
@@ -3266,6 +3407,14 @@ migrations/
   is likewise set on completion without an Invoices grant; *Mark no charge* needs Invoices Update (Owner, Admin,
   Accountant — never the Receptionist or the Doctor); *Visits to invoice* needs Invoices Read (doctors (b) their own
   encounters); the Today board's billing state is filled only for Invoices Read holders.
+- *v1.20* (reporting, §15 *Reporting Amendment* rule 3): Reports Read covers the dashboard figures and every
+  `/reports` route. (b) for Reports = the doctor's **own practice** — their appointments, their encounters' patients
+  and the money attributed to them, as totals and breakdowns; no other provider's figures, no patient list with money
+  owed (`/reports/outstanding`), no acquisition by referral source. (c) = **financial reports only** — the dashboard's
+  money figures, `/reports/revenue*` and `/reports/outstanding`; no appointment, no-show or patient reports. A user
+  holding both (b) and (c) through several roles is (c). Report CSV downloads are recorded as `export` and prints as
+  `print`; on-screen reads are not recorded. *Rebook* and *Send payment reminder* from a report row still need
+  Appointments Create and Messages Send. No grant changes and no data step: the row exists since v1.0.
 - *v1.16* (clinic workspace): coverage is read with Patients Read and recorded with Patients Update; patient photos
   need Patients Update (upload) / Read (view); staff numbers, default rooms and photos need Users Write (a user may
   upload their own photo); the logo and the follow-up window need Organization Write; the dashboard statistics,
@@ -3501,6 +3650,29 @@ migrations/
 | 14 | *v1.17 (2026-10-08)*: Free follow-up, or a visit whose only work is already billed on a plan invoice | No draft; the visit is *no charge* (`free_follow_up` / `covered_by_plan`) — a later fee change never alters it |
 | 15 | *v1.17 (2026-10-08)*: A reopened visit's only procedure is cancelled and the visit completed again | Its draft (visit lines only) is cancelled as `invoice.nothing_to_bill`; a draft with hand-added lines is kept |
 | 16 | *v1.17 (2026-10-08)*: A no-charge visit is charged anyway, then that invoice is cancelled | The visit is *no charge* again with its stored reason |
+
+### Reporting (*v1.20*)
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Day or period with no activity | Every count and amount is 0; a rate with nothing settled (or a ratio with no net billed) is *—* |
+| 2 | Appointment rescheduled (cancel + linked new booking) | The old one counts only as *rescheduled*; the new one counts on its own day and status |
+| 3 | Past appointment never closed (still scheduled / checked in) | Counted as settled and listed as *Not closed* |
+| 4 | Invoice issued in one period, cancelled in a later one | Left out of Billed in every period (reports show records as they stand now) |
+| 5 | Credit note or refund in a later period than its invoice or payment | Reduces Net billed / Collected in its own period |
+| 6 | Insurer payment not fully allocated | Its whole amount is Collected on its payment date (*Insurance companies* row); no provider gets any of it |
+| 7 | Plan invoice (no encounter) | Attributed to the plan's provider, in the reports and in provider income |
+| 8 | Patient owing on one invoice with a credit due on another | Listed with the debt; the credit due is shown apart, never netted |
+| 9 | Patient whose only balance is the insurer's | Not listed as owing; counted in *Insurers owe* |
+| 10 | Patient seen at two branches in the period | Once organisation-wide; once per branch with a branch filter; *new* decided across the organisation |
+| 11 | Invoice issued at 00:30 local time | Belongs to that local day (organisation time zone), whatever the server's zone |
+| 12 | Range over 366 days, `from` after `to`, day grouping over 92 days | Refused (422) naming the field |
+| 13 | Doctor asks for another provider, the outstanding report or acquisition | Refused (403) |
+| 14 | Accountant asks for appointment, no-show or patient reports | Refused (403); the dashboard's appointment and patient parts are `null` |
+| 15 | User holding Reports Read (b) and (c) | Treated as (c) |
+| 16 | Cache unavailable | Figures computed directly; the request succeeds |
+| 17 | Text cell starting with `=`, `+`, `-` or `@` in a CSV | Prefixed with `'` so it cannot run as a formula |
+| 18 | Period before reminders existed (before v1.18) | Reminder figures *—* |
 
 ### Communication
 
