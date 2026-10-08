@@ -107,8 +107,8 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Background job processor (Bull) (004 queue + audit worker; 023: `messages` send queue with retries/backoff, `communication` tick every minute + daily cleanup)
 - [x] Automated appointment reminders (023: confirmation, 24 h and 2 h reminders, invoice issued, overdue, follow-up — send window, consent at sending time, deduplication)
 - [x] System notifications (023: stored notifications in the bell — appointment changes to the provider, failed manual messages to the sender, daily failed-automatic summary)
-- [ ] Marketing consent management — ⚠️ partial: the patient consent record (per-channel opt-ins + marketing opt-in on the hub's *Messages* tab, honoured by every message) is done in 023; campaigns and bulk sends arrive with 024
-- [ ] Patient segmentation engine
+- [ ] Marketing consent management — ⚠️ partial: the patient consent record (per-channel opt-ins + marketing opt-in on the hub's *Messages* tab, honoured by every message) is done in 023; campaigns and bulk sends arrive with 024. 🚧 **024 `segmentation-consent` in progress** (MVP v1.19, `specs/024-segmentation-consent/`, 2026-10-08 — specified, planned and tasked; implementation next): consent at registration, consent method and history, WhatsApp *STOP* replies, campaigns only to `marketing_opt_in = true`
+- [ ] Patient segmentation engine — 🚧 024 in progress: filter engine (17 fields, relative dates), live preview, saved segments, CSV export, one-off campaigns through the 023 pipeline (marketing window, 60 a minute, one marketing message per patient per day, opt-out line)
 - [ ] Daily dashboard
 - [ ] Revenue reports
 - [ ] Appointment reports

@@ -324,5 +324,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/023-communication-center/plan.md
+at specs/024-segmentation-consent/plan.md
 <!-- SPECKIT END -->
