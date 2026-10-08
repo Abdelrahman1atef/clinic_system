@@ -164,6 +164,25 @@ server/src/
                                      #   ConsentCard, MessageHistory + MessageTable, MessagesTab = hub tab, MessageTemplateDialog, channels.ts, placeholders.ts, send.ts,
                                      #   messages-refresh.ts, useResendMessage), AlertsBell merges notifications; NavItem / RequirePermission `fullScope`; entry points:
                                      #   hub header *Message*, AppointmentDialog *Send reminder*, Invoice + BillingTab *Send payment reminder*, FollowUps row
+  # 024 (segmentation + marketing consent, MVP v1.19 — see specs/024-segmentation-consent/tasks.md, decisions I1–I35 in spec.md): server modules
+                                     #   segment (POST /segments/preview, GET /segments/options, CRUD with soft delete + partial unique lower(name), POST /:id/export CSV;
+                                     #   segment.repository.ts = THE filter SQL compiler — Prisma.sql with every value bound, correlated subqueries only for the fields used;
+                                     #   segment.service eligibility(candidate, channel) / candidatesIn / reachOf reused by campaigns (SC-008: preview = export = campaign);
+                                     #   segment.export.ts 27 columns, SEGMENT_LIMITS read at call time), campaign (segmentCampaignRoutes /segments/:id/send-message[/preview]
+                                     #   mounted before the segment router, behind requirePermissions(segmentation:write, messages:send); /campaigns list/detail/recipients/cancel;
+                                     #   campaign.runner.ts runCampaignTick(now, { rate }) = start inside the marketing window → release ≤ CAMPAIGN_RATE_PER_MINUTE through
+                                     #   messageService.queueCampaignMessage (dedup_key mkt:<patient>:<local date> = one marketing message a day) → complete + notifyCampaign;
+                                     #   campaign.queue.ts scheduler `campaign:tick`; scripts/campaign-tick.ts --at <ISO>; CAMPAIGN_LIMITS read at call time);
+                                     #   message module: queueCampaignMessage, send/preview refuse marketing templates, resend refuses campaign messages, worker skips
+                                     #   withdrawn marketing / cancelled campaign, no failure notification for campaign messages; consent: marketing_method / _changed_at / _by,
+                                     #   optOutByWhatsApp; webhook: incoming STOP / إيقاف replies + the Stop promotions button; communication settings: marketing window;
+                                     #   shared/segment-filters.ts (17 fields, validateFilter — client mirror + fixture parity), campaign-status.ts (state machine), marketing.ts
+                                     #   (stop words, opt-out line keys), csv.ts (toCsv + formula guard, re-exported by clinical-exchange), lock.ts (Redis tryLock / unlock);
+                                     #   client: pages Segments / SegmentBuilder (/marketing/segments[/new|/:id]) / Campaigns / Campaign (/marketing/campaigns[/:id]) — nav.marketing,
+                                     #   components/segments/ (filters mirror, describe, presets, conditions, ConditionRow, SegmentPreview, SegmentPatients, ExportSegmentButton,
+                                     #   exportFile), components/campaigns/ (campaignStatus mirror, campaignForm, CampaignDialog, CampaignStatusBadge, RecipientsTable),
+                                     #   components/patients/ConsentChoices (registration), components/messages/consent.ts (consent line rules), utils/download.ts saveBlob;
+                                     #   kit Select takes option `group` (<optgroup>)
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -181,7 +200,7 @@ server/src/
   shared/phone.ts                    # 013: canonicalPhone(raw, country) → E.164 with the branch country's dialling code (SA/AE/KW/QA/BH/OM/EG/JO),
                                      # phoneSearchNeedle (≥ 6 digits); the SQL twin canonical_phone() lives in the phone_normalized migration (parity-tested)
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
-server/prisma/schema.prisma          # 51 models (snake_case plural via @@map) + 76 enums (023 added the communication + message_send_params migrations); migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
+server/prisma/schema.prisma          # 54 models (snake_case plural via @@map) + 81 enums (023 added the communication + message_send_params migrations; 024 the segmentation migration); migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
                                      # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, perio_charting — 019: exam/tooth/site tables + perio_chart permission data step, visit_intake — 020: visit_intakes + GlucoseTiming, three hand-written CHECKs, the encounters follow-up index, encounters:record_intake / follow_ups:read permission data step, etc.)
 server/scripts/{seed.ts,copy-locales.cjs}
@@ -205,7 +224,7 @@ client/src/
                                      # setPreference (coalesced PATCH, failures keep the value), one-time migration of the old per-browser keys
   styles/{tokens,fonts,base,effects}.css   # DESIGN TOKENS (@theme), self-hosted Cairo, base styles, effect utilities
   api/client.ts                      # THE axios instance: VITE_API_URL, Accept-Language/Authorization, envelope → ApiError, single-flight refresh on 401
-  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents,clinical-catalog,perio,intake,follow-ups,exchange,microbiology,research}.ts   # endpoint helpers — pages never import axios;
+  api/{auth,patients,users,organizations,branches,roles,permissions,audit-logs,appointments,waitlist,providers,encounters,services,dental,treatment-plans,documents,clinical-catalog,perio,intake,follow-ups,exchange,microbiology,research,segments,campaigns}.ts   # endpoint helpers — pages never import axios;
                                      # intake.ts / follow-ups.ts (020) also export the objects `intakeApi` / `followUpsApi`;
                                      # documents.ts: FormData upload with progress, fetchFile (blob, for preview/download);
                                      # exchange.ts / microbiology.ts / research.ts (021 US14/US15)

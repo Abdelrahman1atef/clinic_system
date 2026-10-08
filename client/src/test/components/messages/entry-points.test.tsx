@@ -62,7 +62,7 @@ beforeEach(async () => {
   vi.mocked(messagesApi.send).mockReset().mockResolvedValue(messageRow({ id: 'm9', status: 'queued' }));
   vi.mocked(messagesApi.forPatient).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10 });
   vi.mocked(consentApi.get).mockReset().mockResolvedValue({
-    whatsapp_opt_in: true, sms_opt_in: true, email_opt_in: true, marketing_opt_in: false, consent_date: null, updated_by: null, recorded: false,
+    whatsapp_opt_in: true, sms_opt_in: true, email_opt_in: true, marketing_opt_in: false, consent_date: null, updated_by: null, marketing_method: null, marketing_changed_at: null, marketing_changed_by: null, recorded: false,
   });
 });
 

@@ -267,7 +267,9 @@
     "visit_no_charge": "Visit marked as no charge",
     "message_template_saved": "Template saved",
     "communication_settings_saved": "Communication settings saved",
-    "consent_saved": "Communication preferences saved"
+    "consent_saved": "Communication preferences saved",
+    "segment_saved": "Segment saved",
+    "segment_deleted": "Segment deleted"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -286,7 +288,8 @@
     "out_of_range": "{{field}} must be between {{min}} and {{max}}",
     "diastolic_below_systolic": "{{field}} must be lower than the systolic pressure",
     "invalid_tooth_number": "{{field}} must be a tooth: 1–32 for a permanent tooth or 51–55, 61–65, 71–75, 81–85 for a primary one",
-    "no_body": "This request takes no data"
+    "no_body": "This request takes no data",
+    "unknown_fields": "This request does not take some of the data sent"
   },
   "fields": {
     "id": "Identifier",
@@ -490,7 +493,14 @@
     "sms_opt_in": "SMS messages",
     "email_opt_in": "E-mail messages",
     "marketing_opt_in": "Marketing messages",
-    "consent": "Communication preferences"
+    "consent": "Communication preferences",
+    "marketing_method": "How the patient agreed",
+    "filters": "Conditions",
+    "marketing_only": "Only patients who agreed to marketing",
+    "marketing_window_start": "Marketing window start",
+    "marketing_window_end": "Marketing window end",
+    "content": "Message",
+    "start_at": "Start"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -658,13 +668,17 @@
       "opted_out": "The patient has opted out of these messages",
       "no_recipient": "No usable number or e-mail address",
       "no_template": "No active default template in either language",
-      "patient_inactive": "The patient is inactive or deceased"
+      "patient_inactive": "The patient is inactive or deceased",
+      "marketing_opted_out": "The patient no longer agrees to marketing messages",
+      "campaign_cancelled": "The campaign was cancelled before this message was sent"
     },
     "fail": {
       "invalid_recipient": "The number or e-mail address is not valid",
       "provider": "The provider did not accept the message",
       "channel_unavailable": "This channel is not set up on the server"
-    }
+    },
+    "marketing_campaign_only": "Marketing templates are sent only in campaigns; choose another template",
+    "campaign_not_resendable": "A campaign message cannot be sent again; send a new campaign instead"
   },
   "message_template": {
     "not_found": "Template not found",
@@ -681,10 +695,12 @@
     "channels_invalid": "Choose one to three different channels",
     "offset_minutes_range": "Choose a delay from 0 to 1,440 minutes",
     "offset_days_range": "Choose 1 to 90 whole days",
-    "duplicate_trigger": "Each automatic message can be listed only once"
+    "duplicate_trigger": "Each automatic message can be listed only once",
+    "marketing_window_order": "The marketing window must start before it ends"
   },
   "consent": {
-    "nothing_to_change": "Send at least one preference"
+    "nothing_to_change": "Send at least one preference",
+    "method_invalid": "Choose in person, by phone or a signed form"
   },
   "notification": {
     "not_found": "Notification not found",
@@ -712,11 +728,119 @@
       "title": "Automatic messages not sent",
       "body_one": "{{count}} automatic message could not be sent on {{date}}",
       "body_other": "{{count}} automatic messages could not be sent on {{date}}"
+    },
+    "campaign_completed": {
+      "title": "Campaign finished",
+      "body_one": "{{campaign}} has finished: {{count}} message released for sending, {{failed}} excluded",
+      "body_other": "{{campaign}} has finished: {{count}} messages released for sending, {{failed}} excluded"
+    },
+    "campaign_cancelled": {
+      "title": "Campaign cancelled",
+      "body": "{{campaign}} was cancelled: $t(campaign.cancel_reasons.{{reason}})"
     }
   },
   "webhook": {
     "invalid_signature": "The report's signature does not match",
     "verification_failed": "The webhook verification failed",
     "invalid_payload": "The report is not valid JSON"
+  },
+  "segment": {
+    "not_found": "Segment not found",
+    "name_taken": "A segment with this name already exists",
+    "export_too_large": "A segment export is limited to {{max}} patients; narrow the conditions and try again",
+    "filter": {
+      "unknown_field": "This condition uses a field that cannot be used to find patients",
+      "operator_not_allowed": "This comparison is not available for the condition's field",
+      "invalid_value": "A value is missing or not valid",
+      "empty_list": "Choose at least one value for this condition",
+      "list_too_long": "Choose at most {{max}} values for a condition",
+      "range_order": "The start of the range must not be after its end",
+      "too_many_conditions": "A segment can have at most {{max}} conditions",
+      "invalid_logic": "Choose whether patients must match all the conditions or any of them"
+    },
+    "export": {
+      "columns": {
+        "patient_number": "Patient number",
+        "first_name": "First name",
+        "middle_name": "Second name",
+        "last_name": "Last name",
+        "first_name_ar": "First name (Arabic)",
+        "middle_name_ar": "Second name (Arabic)",
+        "last_name_ar": "Last name (Arabic)",
+        "gender": "Gender",
+        "age": "Age",
+        "date_of_birth": "Date of birth",
+        "phone": "Phone",
+        "whatsapp_number": "WhatsApp number",
+        "email": "E-mail",
+        "city": "City",
+        "country": "Country",
+        "nationality": "Nationality",
+        "preferred_language": "Preferred language",
+        "tags": "Tags",
+        "referral_source": "Referral source",
+        "registration_date": "Registration date",
+        "last_visit_date": "Last visit date",
+        "total_visits": "Total visits",
+        "outstanding_balance": "Outstanding balance",
+        "whatsapp_opt_in": "WhatsApp messages",
+        "sms_opt_in": "SMS messages",
+        "email_opt_in": "E-mail messages",
+        "marketing_opt_in": "Marketing messages"
+      }
+    },
+    "values": {
+      "gender": {
+        "male": "Male",
+        "female": "Female",
+        "other": "Other"
+      },
+      "language": {
+        "ar": "Arabic",
+        "en": "English"
+      },
+      "referral_source": {
+        "walk_in": "Walk-in",
+        "social_media": "Social media",
+        "referral": "Referral",
+        "insurance": "Insurance",
+        "advertising": "Advertising",
+        "other": "Other"
+      },
+      "yes": "Yes",
+      "no": "No"
+    }
+  },
+  "campaign": {
+    "not_found": "Campaign not found",
+    "not_cancellable": "Only a scheduled or sending campaign can be cancelled",
+    "created": "Campaign scheduled",
+    "cancelled": "Campaign cancelled",
+    "content_required": "Write the message in Arabic, English or both",
+    "part_required": "Choose a template or write the message for each language you send in",
+    "template_invalid": "Choose an active marketing template of this channel and language",
+    "placeholder_not_allowed": "{{placeholder}} cannot be used in a campaign; use the patient's name, the clinic, the branch or your own text",
+    "subject_required": "An e-mail campaign needs a subject",
+    "start_invalid": "Choose a start time from now up to 30 days ahead",
+    "body_too_long": "The $t(campaign.languages.{{language}}) message, with the opt-out line, is longer than the {{limit}} characters this channel allows",
+    "no_eligible_recipients": "No patient of this segment can receive marketing messages on this channel",
+    "audience_too_large": "A campaign can reach at most {{max}} patients; narrow the segment and try again",
+    "languages": {
+      "ar": "Arabic",
+      "en": "English"
+    },
+    "cancel_reasons": {
+      "user": "cancelled by a user",
+      "audience_too_large": "more patients could receive it than a campaign may reach",
+      "no_eligible_recipients": "no patient could receive it",
+      "channel_unavailable": "its channel is no longer set up"
+    },
+    "opt_out": {
+      "whatsapp": "Reply STOP to stop our offers.",
+      "sms": "To stop our offers, call {{phone}}.",
+      "sms_no_phone": "To stop our offers, contact {{clinic}}.",
+      "email": "To stop our offers, call us on {{phone}}.",
+      "email_no_phone": "To stop our offers, contact {{clinic}}."
+    }
   }
 }

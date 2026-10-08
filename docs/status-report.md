@@ -51,7 +51,7 @@ cd client; npm install; npm run dev                                          # h
 | **2 Patient & Scheduling** | 🟢 11/11 | Patient CRUD + search, registration page (duplicate warning, emergency contact, medical fields), profile page (alerts, financial card, quick actions, filterable timeline), sequence-safe per-organisation numbering, advanced search **(008)**, **appointments: booking rules, slots, conflicts, state machine, calendar day/week, check-in, waitlist, provider schedules (007)** | — |
 | **3 Clinical** | 🟢 13/13 | **Encounter/diagnosis/procedure CRUD, clinical visit UI, follow-up scheduling (009)**, **Dental Chart backend, Dental Chart UI (Odontogram), Tooth conditions & procedures (010)**, **Treatment Plan CRUD, phases & planned procedures, state machine (incl. amendment), link to procedures (011)**, **Document upload — upload/list/detail/download, edit/archive/restore, privacy, encounter link, patient timeline, dental-chart tooth documents (012)** | — |
 | **4 Finance** | 🟢 12/12 | **Services, invoices, payments, insurance, receivables, cash summary (022, MVP v1.17)** | — |
-| **5 Communication & Reports** | 🟡 7/13 | **Templates, manual and automatic messages, history, WhatsApp, Bull jobs, reminders, notifications; the consent record (023, MVP v1.18)** | Campaigns/segments (024), dashboard and reports (025) |
+| **5 Communication & Reports** | 🟡 9/13 | **Templates, manual and automatic messages, history, WhatsApp, Bull jobs, reminders, notifications; the consent record (023, MVP v1.18)**; **marketing consent management and the patient segmentation engine — segments, export, campaigns, consent method, WhatsApp STOP replies (024, MVP v1.19)** | Dashboard and reports (025) |
 | **6 Polish & Pilot** | 🟡 1/11 | **Front-desk intake: visit intake on the appointment and in the visit, follow-up list (020, MVP v1.15 — owner walk pending)** | E2E, caching, security audit, deployment, pilot |
 
 Features shipped: **001 foundation-hardening** (89 tasks), **002 design-system-adoption** (67 tasks), **003 rbac-permissions** (32 tasks), **004 audit-log** (22 tasks), **005 auth-refresh-tokens** (16 tasks), **006 branch-rooms-hours-holidays** (16 tasks), **007 appointments** (15 tasks), **008 patient-timeline-duplicates** (10 tasks), **009 encounters** (37 tasks), **010 dental-chart** (117 tasks incl. the surface-picker amendment and amendments A–B), **011 treatment-plans** (72 tasks — plans/phases/planned procedures, state machine incl. amendment, clinical-hooks v2 link/complete/revert, odontogram planned layer, bulk tooth planning), **012 documents** (71 tasks — upload with signature-based type detection, local storage abstraction, privacy, metadata edit, archive/restore, encounter link, patient timeline, dental-chart tooth documents).
@@ -214,6 +214,42 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
   drivers; SMTP e-mail with a real mailbox; the 2-hour reminder and invoice-issued messages (off by default) after
   switching them on; the daily failed-message summary (needs a failed automatic message, the morning after).
 
+### 024 segmentation and marketing consent (MVP v1.19, 2026-10-08)
+
+- **What was built**: *Marketing → Segments*: a segment builder (17 filter fields incl. birth month, nationality,
+  language, branch, upcoming appointment, open treatment plan; relative dates *more than N days ago* / *within N days*;
+  all / any; presets *Recall due*, *Owes money*, *Birthdays this month*, *Agreed to marketing*; known values) with a live
+  preview (count, marketing reach per channel, first 20 patients); saved organisation-wide segments (name unique ignoring
+  capitals, soft delete, re-counted on open); a 27-column CSV export (BOM, headers in the user's language, formula
+  guard, audited, ≤ 50 000 rows). *Send campaign* from a segment: one channel, Arabic and English parts (default marketing
+  templates pre-selected, own text possible), now or up to 30 days ahead, a dry run with the audience and samples ending
+  with the opt-out line; a one-minute runner (`campaign:tick`) starts it inside the **marketing window** (new setting,
+  default 09:00–21:00, on *Administration → Communication*), releases at most `CAMPAIGN_RATE_PER_MINUTE` (60) a minute
+  through the 023 send worker, one marketing message per patient per day, consent re-checked at start, release and
+  sending; *Marketing → Campaigns* list and page (counts by state and reason, recipients, cancel, polling) and one
+  *Campaign finished* notification. Consent: the four choices at registration, the marketing method (*in person / by
+  phone / signed form*) and who / when on the hub's *Messages* tab, and WhatsApp *STOP* / *إيقاف* replies (and the *Stop
+  promotions* button) switching marketing off. The one-patient send refuses marketing templates; campaign messages are
+  never resent. Migration `20261008130000_segmentation` (no permission data step); env `CAMPAIGN_RATE_PER_MINUTE`,
+  `SMS_MARKETING_SENDER`. Decisions I1–I35 in `specs/024-segmentation-consent/spec.md`.
+- **Verified by the agent**: server 208 suites / 4133 tests (+1 suite skipped: the performance test, 3 tests), client
+  224 files / 2253 tests (1 pre-existing skip; the walk fix added one), lint (0 errors; client warnings all pre-existing) and build clean; every
+  §21 Segmentation case mapped to a named test in `server/tests/segmentation/README.md`. **Performance (SC-001 / SC-005,
+  `PERF=1`, 20 000 patients)**: preview with three conditions 80 ms, no condition 93 ms, the computed-fields worst case
+  1 853 ms (limit 2 s); export of 10 000 rows 1 404 ms (limit 10 s). **Browser walk (Brave, EN + AR, log drivers, built
+  server + `vite preview`)**: doctor has no *Marketing* section and the URL returns to the dashboard; recall-style segment
+  saved in 3 clicks; preview 12 / 3 agreed / WhatsApp 2 / SMS 3 / e-mail 0; export (API) BOM + 27 columns + rows = count,
+  Arabic headers; campaign sent in 2 clicks + typing, completed by the runner within a minute (3 matched, 2 sent, 1
+  excluded *opted out of this channel*), one bell notification; a second same-day campaign excluded the two patients
+  already contacted; the hub shows *Campaign: …* without *Resend* and *Agreed by phone on … — Admin User*; registration
+  shows the four choices. Fixed from the walk: the campaign page now also refreshes while *Scheduled* (I35).
+- **For the owner**: a real WhatsApp **approved MARKETING template** (Meta) with the *Stop promotions* button, set as
+  the marketing template's approved name — free-text marketing on WhatsApp is refused by Meta outside a 24-hour
+  conversation; a STOP reply from a real phone through the signed webhook (needs `WHATSAPP_PROVIDER=meta`); a
+  **promotional SMS sender** (`SMS_MARKETING_SENDER`, Saudi "-AD" name) with the SMS gateway; the **Ramadan** marketing
+  window (change it on *Communication* for the month); opening an export in Excel (Arabic names, the `'` before
+  `+966…` phone cells is the formula guard); a campaign scheduled for *Later* across midnight.
+
 ## 5. Known limitations / follow-ups
 
 - **bugfix/tenant-isolation (2026-10-08, hotfix — `docs/saas-product-overview.md` Appendix B findings 1, 4 and 6)**:
@@ -247,6 +283,7 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
     `status` and `subscription_plan` through `PUT /organizations/:id` (nothing reads them for access yet); `POST
     /organizations` still creates an organisation without a branch or user; channel identities are global environment
     variables; the production-hardening baseline (CORS allow-list, security headers, deep `/health`, IP rate limiting).
+- **024 segmentation and marketing consent** — design notes: the marketing window, the daily limit (`mkt:<patient>:<local date>`) and every date condition use the organisation's time zone; `last_visit_date` is compared as its stored day (I10); the dry run's eligible count never subtracts *already contacted today* (that is decided at release, I18); the runner holds a Redis lock per organisation but correctness rests on the conditional status moves and the unique keys; campaign runner actions, campaign messages and patient STOP replies are not audit entries (the campaign, recipients, messages and consent row are the trail); phone cells in the export start with `'` (formula guard on `+`); withdrawing marketing by phone after an in-person agreement takes two changes (method, then the switch — I29); the campaign page polls every 15 s while scheduled or sending.
 - **023 communication center** — design notes: the send window and every day count use the organisation's time zone (branches carry none); confirmations look at appointments booked in the last 2 days whatever their date; an overdue reminder covers all the invoices reaching the mark that day (linked to the invoice when there is one); a resend is a new manual message to the patient's current number; automatic messages and webhook reports are not in the audit log (the message row is the trail); read notifications are deleted after 90 days; notification times are written 12-hour (the user's 24-hour preference is not applied to that text); the `messages-changed` / notification poll is 30 s. The consent record is done, campaigns and bulk sends are 024.
 - **021 clinical depth and patient hub** — ⚠ several items need owner follow-up before this feature is fully closed:
   - ~~`QrExportModal`/`buildXlsx`/`ExportMenu` exist and are unit-tested but aren't mounted on any real page~~ — **fixed 2026-10-06**: `ExportMenu` is now in the hub's Chart tab and the perio exam page; a QR-code button and `ImportMenu` (one-click file picker → preview → apply/discard) were added to the perio exam page and chart tab respectively; XLSX is wired as a client-built export format in both `ExportMenu` and the admin cohort page. Verified live: `qrcode-generator` and `write-excel-file` now load as real lazy chunks, and a full export and a full FHIR import round-trip both work end to end.
@@ -367,3 +404,4 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-08 | bugfix/no-charge-visits (owner decision: no empty drafts; no-charge visits; visits to invoice; MVP v1.17 §12 rule 27; migration `20261008090000_no_charge_visits`) | yes (2026-10-08, after the browser walk) | server 165 suites / 3203 tests (full run) + `tests/shared/time-zone-day.test.ts` (2, run alone); client 202 files / 1868 tests (1 pre-existing skip) |
 | 2026-10-08 | 023 communication-center (MVP v1.18; migrations `communication` + `message_send_params`; templates, automations, manual/automatic messages, send worker, consent, Messages page, notifications, WhatsApp webhook) | yes (2026-10-08, after the browser walk) | server 187 suites / 3670 tests, client 211 files / 2057 tests (1 pre-existing skip) |
 | 2026-10-08 | bugfix/tenant-isolation (hotfix, SaaS overview Appendix B 1/4/6: client-supplied branch ids scoped to the caller's organisation; per-organisation uniqueness of patient / appointment / visit / plan numbers, migration `20261008120000_tenant_numbering`; Cairo fonts tracked in git) | not yet — on branch `bugfix/tenant-isolation`, awaiting the controller's merge | server +2 suites (189 / 3727 tests, full run); client unchanged (build checked: the fonts ship in `dist/fonts/cairo`) |
+| 2026-10-08 | 024 segmentation-consent (MVP v1.19; migration `20261008130000_segmentation`; segment builder + preview, saved segments, CSV export, campaigns with runner / tracking / cancel, marketing window, consent method + registration choices, WhatsApp STOP replies) | yes (2026-10-08, after the browser walk) | server 208 suites / 4133 tests (+1 skipped perf suite), client 224 files / 2253 tests (1 pre-existing skip) |

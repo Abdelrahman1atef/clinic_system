@@ -105,3 +105,55 @@ describe('message channel providers (023 T001)', () => {
     expect(load().EMAIL_PROVIDER).toBe('smtp');
   });
 });
+
+/** 024 (MVP v1.19 §14 rule 16, App. B): campaign release rate and the promotional SMS sender. */
+describe('campaign settings (024 T001)', () => {
+  const NAMES = ['CAMPAIGN_RATE_PER_MINUTE', 'SMS_MARKETING_SENDER'];
+  const saved: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    for (const name of NAMES) {
+      saved[name] = process.env[name];
+      delete process.env[name];
+    }
+  });
+  afterEach(() => {
+    for (const name of NAMES) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+  });
+
+  const load = () => {
+    let loaded: { env: Record<string, unknown> } | undefined;
+    jest.isolateModules(() => {
+      jest.doMock('dotenv', () => ({ config: () => ({}) }));
+      loaded = require('../../src/config/env');
+    });
+    return loaded!.env;
+  };
+
+  it('defaults the rate to 60 a minute and the marketing sender to none', () => {
+    const env = load();
+    expect(env.CAMPAIGN_RATE_PER_MINUTE).toBe(60);
+    expect(env.SMS_MARKETING_SENDER).toBeUndefined();
+  });
+
+  it('accepts a rate from 1 to 600 and refuses anything else', () => {
+    process.env.CAMPAIGN_RATE_PER_MINUTE = '1';
+    expect(load().CAMPAIGN_RATE_PER_MINUTE).toBe(1);
+    process.env.CAMPAIGN_RATE_PER_MINUTE = '600';
+    expect(load().CAMPAIGN_RATE_PER_MINUTE).toBe(600);
+    for (const bad of ['0', '601', 'fast', '2.5', '-1']) {
+      process.env.CAMPAIGN_RATE_PER_MINUTE = bad;
+      expect(load).toThrow('CAMPAIGN_RATE_PER_MINUTE');
+    }
+  });
+
+  it('accepts a marketing sender of at most 20 characters', () => {
+    process.env.SMS_MARKETING_SENDER = 'Clinic-AD';
+    expect(load().SMS_MARKETING_SENDER).toBe('Clinic-AD');
+    process.env.SMS_MARKETING_SENDER = 'x'.repeat(21);
+    expect(load).toThrow('SMS_MARKETING_SENDER');
+  });
+});

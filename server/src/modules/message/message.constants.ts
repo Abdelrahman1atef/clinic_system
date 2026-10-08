@@ -39,6 +39,10 @@ export const SKIP = {
   no_recipient: 'message.skip.no_recipient',
   no_template: 'message.skip.no_template',
   patient_inactive: 'message.skip.patient_inactive',
+  /** 024 (MVP v1.19 §14 rule 17): a campaign message whose patient withdrew marketing consent before it was sent. */
+  marketing_opted_out: 'message.skip.marketing_opted_out',
+  /** 024 (§14 rules 17–18): a campaign message whose campaign was cancelled before it was sent. */
+  campaign_cancelled: 'message.skip.campaign_cancelled',
 } as const;
 export const FAIL = {
   invalid_recipient: 'message.fail.invalid_recipient',

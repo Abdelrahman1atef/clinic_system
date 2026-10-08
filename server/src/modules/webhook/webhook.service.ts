@@ -6,9 +6,13 @@ import { errorText } from '../../shared/channels';
 import { canMove } from '../../shared/message-status';
 import { emitMessageFailure } from '../../shared/message-events';
 import { personRef } from '../../shared/person';
+import { isStopButton, isStopReply } from '../../shared/marketing';
 import { FAIL } from '../message/message.constants';
+import * as consentService from '../consent/consent.service';
 import * as webhookRepository from './webhook.repository';
-import { CHALLENGE_MAX, PROVIDER_ID_MAX, REPORT_STATUSES, VERIFY_MODE, type ReportStatus } from './webhook.constants';
+import {
+  CHALLENGE_MAX, INCOMING_TYPES, PROVIDER_ID_MAX, REPORT_STATUSES, VERIFY_MODE, type IncomingType, type ReportStatus,
+} from './webhook.constants';
 
 /**
  * 023 US8 (MVP v1.18 §13 rule 22, FR-034, research R13): WhatsApp delivery and read receipts. Public routes (no JWT —
@@ -19,6 +23,9 @@ import { CHALLENGE_MAX, PROVIDER_ID_MAX, REPORT_STATUSES, VERIFY_MODE, type Repo
  * `failed` with the provider's reason; a report older than the message's status (read before delivered) changes nothing
  * (§21 Communication #12); an id that is not ours is ignored. Reports are not audited (the message row is the trail —
  * research R14); a manual message the provider reports failed is told to its sender like a send failure (rule 23 (b)).
+ * 024 (MVP v1.19 §14 rule 20, research R16): the same signed payload's incoming messages (`value.messages[]`) are read
+ * too — a stop reply (text, template button or interactive reply) switches marketing consent off for the patients of
+ * that number (`consentService.optOutByWhatsApp`); anything else a patient writes is ignored.
  */
 
 /** 404 (as an unknown route) unless `WHATSAPP_PROVIDER=meta` — read at call time, so a test may switch it. */
@@ -63,6 +70,11 @@ const objectOf = (value: unknown): Record<string, unknown> | null =>
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
 const isReportStatus = (value: unknown): value is ReportStatus => typeof value === 'string' && (REPORT_STATUSES as readonly string[]).includes(value);
+
+const isIncomingType = (value: unknown): value is IncomingType => typeof value === 'string' && (INCOMING_TYPES as readonly string[]).includes(value);
+
+/** E.164: `+`, a country code that does not start with 0, 8–15 digits in all (as `message.recipient.ts`). */
+const E164 = /^\+[1-9]\d{7,14}$/;
 
 const timeOf = (value: unknown): Date | null => {
   const seconds = typeof value === 'string' && /^\d{1,12}$/.test(value) ? Number(value) : typeof value === 'number' ? value : NaN;
@@ -151,13 +163,83 @@ const reportFailure = async (message: webhookRepository.ReportedMessage, error_m
   });
 };
 
-/** `POST /webhooks/whatsapp`: applies every report of the (signed) payload; `processed` = the reports that changed a message. */
-export const receive = async (payload: unknown, now: Date = new Date()): Promise<{ processed: number }> => {
+/** 024 rule 20 (research R16): one incoming message of a payload — its sender and what it says. */
+export interface IncomingMessage {
+  /** The sender in canonical form (`+` and the digits Meta sends as `from`). */
+  from: string;
+  type: IncomingType;
+  /** A text's body; a quick-reply button's payload and label; an interactive reply's id and title (strings only). */
+  values: string[];
+}
+
+const textsOf = (...values: unknown[]): string[] => values.filter((v): v is string => typeof v === 'string');
+
+/** What an incoming message says, by its type; `[]` for anything else (images, locations, reactions …). */
+const valuesOf = (message: Record<string, unknown>, type: IncomingType): string[] => {
+  switch (type) {
+    case 'text':
+      return textsOf(objectOf(message.text)?.body);
+    case 'button': {
+      const button = objectOf(message.button);
+      return textsOf(button?.payload, button?.text);
+    }
+    case 'interactive': {
+      const reply = objectOf(objectOf(message.interactive)?.button_reply);
+      return textsOf(reply?.id, reply?.title);
+    }
+  }
+};
+
+/** Meta's `from` is the sender's number in digits; anything that is not an E.164 number once its digits are kept is not ours. */
+const senderOf = (from: unknown): string | null => {
+  if (typeof from !== 'string') return null;
+  const e164 = `+${from.replace(/\D/g, '')}`;
+  return E164.test(e164) ? e164 : null;
+};
+
+/**
+ * Every incoming text, quick-reply button and interactive button reply of a payload (`entry[].changes[].value.messages[]`),
+ * in order, with its sender; other types and malformed items are skipped.
+ */
+export const incomingOf = (payload: unknown): IncomingMessage[] => {
+  const incoming: IncomingMessage[] = [];
+  for (const entry of listOf(objectOf(payload)?.entry)) {
+    for (const change of listOf(objectOf(entry)?.changes)) {
+      for (const item of listOf(objectOf(objectOf(change)?.value)?.messages)) {
+        const message = objectOf(item);
+        const type = message?.type;
+        if (!message || !isIncomingType(type)) continue;
+        const from = senderOf(message.from);
+        const values = valuesOf(message, type);
+        if (from && values.length) incoming.push({ from, type, values });
+      }
+    }
+  }
+  return incoming;
+};
+
+/**
+ * Rule 20: a text is a stop when its whole text is a stop word (folded: case, spaces, Arabic letter forms); a button when
+ * its payload or label is the template's stop button (or a stop word). No reply is sent.
+ */
+export const isStop = (message: IncomingMessage): boolean =>
+  message.type === 'text' ? isStopReply(message.values[0]) : message.values.some((value) => isStopButton(value) || isStopReply(value));
+
+/**
+ * `POST /webhooks/whatsapp`: applies every report of the (signed) payload — `processed` = the reports that changed a
+ * message — and (024 rule 20) every stop reply: marketing consent off for the patients of that number (`opted_out` = how
+ * many). Other incoming messages are ignored.
+ */
+export const receive = async (payload: unknown, now: Date = new Date()): Promise<{ processed: number; opted_out: number }> => {
   let processed = 0;
   for (const report of reportsOf(payload)) {
     for (const message of await webhookRepository.findReportedMessages(report.id)) {
       if (await apply(message, report, now)) processed += 1;
     }
   }
-  return { processed };
+  let opted_out = 0;
+  for (const message of incomingOf(payload)) {
+    if (isStop(message)) opted_out += await consentService.optOutByWhatsApp(message.from, now);
+  }
+  return { processed, opted_out };
 };

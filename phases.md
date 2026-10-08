@@ -100,6 +100,8 @@ This document tracks the progress of the Clinic Management System project based 
 
 > **Feature 023 `communication-center`** (MVP v1.18) implemented 2026-10-08 on branch `023-communication-center` and merged into `master`: templates, manual and automatic messages (WhatsApp / SMS / e-mail drivers), reminders, communication history, staff notifications, and the patient consent record brought forward from 024.
 
+> **Feature 024 `segmentation-consent`** (MVP v1.19) implemented 2026-10-08 on branch `024-segmentation-consent` and merged into `master`: the segment builder (17 filter fields, relative dates, live preview with marketing reach), saved segments, CSV export, one-off marketing campaigns through the 023 pipeline (marketing window, 60 a minute, one marketing message per patient per day, opt-out line), campaign tracking and cancel, consent at registration with its method and history, and WhatsApp *STOP* replies.
+
 - [x] Message templates CRUD (023: bilingual defaults per organisation, placeholders checked per type, *Communication* admin page)
 - [x] Message sending (manual) (023: send dialog with live preview from the hub, appointment, invoice, Billing tab and follow-up list; consent, recipient, rate limits)
 - [x] Patient communication history (023: hub *Messages* tab, branch *Messages* log with filters and *Resend*)
@@ -107,8 +109,8 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Background job processor (Bull) (004 queue + audit worker; 023: `messages` send queue with retries/backoff, `communication` tick every minute + daily cleanup)
 - [x] Automated appointment reminders (023: confirmation, 24 h and 2 h reminders, invoice issued, overdue, follow-up — send window, consent at sending time, deduplication)
 - [x] System notifications (023: stored notifications in the bell — appointment changes to the provider, failed manual messages to the sender, daily failed-automatic summary)
-- [ ] Marketing consent management — ⚠️ partial: the patient consent record (per-channel opt-ins + marketing opt-in on the hub's *Messages* tab, honoured by every message) is done in 023; campaigns and bulk sends arrive with 024. 🚧 **024 `segmentation-consent` in progress** (MVP v1.19, `specs/024-segmentation-consent/`, 2026-10-08 — specified, planned and tasked; implementation next): consent at registration, consent method and history, WhatsApp *STOP* replies, campaigns only to `marketing_opt_in = true`
-- [ ] Patient segmentation engine — 🚧 024 in progress: filter engine (17 fields, relative dates), live preview, saved segments, CSV export, one-off campaigns through the 023 pipeline (marketing window, 60 a minute, one marketing message per patient per day, opt-out line)
+- [x] Marketing consent management (023: the consent record on the hub's *Messages* tab, honoured by every message; 024: the four choices at registration, how and when marketing consent was given or withdrawn and by whom, WhatsApp *STOP* / *إيقاف* replies, campaigns only to `marketing_opt_in = true`)
+- [x] Patient segmentation engine (024: one parameterised SQL query over 17 fields with AND / OR, relative dates, live preview and known values, saved organisation-wide segments, CSV export with formula guard (audited), campaigns with dry run, runner, tracking, cancel and a completion notification)
 - [ ] Daily dashboard
 - [ ] Revenue reports
 - [ ] Appointment reports

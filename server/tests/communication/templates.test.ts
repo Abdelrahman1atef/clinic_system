@@ -141,6 +141,17 @@ describe('message templates', () => {
       expect((await create(owner, base({ type: 'follow_up', body: 'Time for {{follow_up_date}} with {{doctor_name}}' }))).status).toBe(201);
     });
 
+    // 024 T008 (MVP v1.19 §14 rule 13): a marketing template (campaigns only) takes the common placeholders only.
+    it('accepts a marketing template with the common placeholders and refuses any other, naming it', async () => {
+      const amount = await create(owner, base({ type: 'marketing', body: 'Offer for {{patient_first_name}}: {{invoice_amount}} off' }));
+      expect(amount.status).toBe(422);
+      expect(amount.body.message).toBe(msgWith('message_template.placeholder_not_allowed', { placeholder: '{{invoice_amount}}' }));
+      expect(fieldError(amount, 'body')).toBe(msgWith('message_template.placeholder_not_allowed', { placeholder: '{{invoice_amount}}' }));
+      const ok = await create(owner, base({ type: 'marketing', name: 'Spring offer', body: 'Hello {{patient_first_name}}, {{custom_message}} — {{clinic_name}}, {{branch_name}} {{branch_phone}}' }));
+      expect(ok.status).toBe(201);
+      expect(ok.body.data).toMatchObject({ type: 'marketing', variables: ['patient_first_name', 'custom_message', 'clinic_name', 'branch_name', 'branch_phone'] });
+    });
+
     it('accepts an approved WhatsApp template name for WhatsApp only, in lower case, digits and underscores', async () => {
       const ok = await create(owner, base({ whatsapp_template_name: 'appointment_reminder_v2' }));
       expect(ok.status).toBe(201);

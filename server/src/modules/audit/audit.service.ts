@@ -37,7 +37,32 @@ const DATE_STRING = /^\d{4}-\d{2}-\d{2}/;
  * only the date part — both would otherwise report an unchanged value as a spurious change. The
  * stored `before`/`after` values are unaffected (only used for the equality check).
  */
+/** The `id` of a reference object (`{ id, name, … }` — e.g. a `PersonRef`), or `undefined`. */
+const refId = (value: unknown): string | undefined =>
+  value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date) && typeof (value as { id?: unknown }).id === 'string'
+    ? (value as { id: string }).id
+    : undefined;
+
+/**
+ * 024: a JSON object's keys in one order (recursively; arrays keep theirs), so a JSONB column — whose keys Postgres
+ * stores in its own order — compared with the same object the API returns in another order is not a change (e.g. a
+ * campaign's `excluded_counts`, listed by the API most telling reason first).
+ */
+const canonical = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (!value || typeof value !== 'object' || value instanceof Date || isDecimalLike(value)) return value;
+  return Object.fromEntries(
+    Object.keys(value as Record<string, unknown>)
+      .sort()
+      .map((key) => [key, canonical((value as Record<string, unknown>)[key])])
+  );
+};
+
 const same = (a: unknown, b: unknown): boolean => {
+  // 024: a foreign-key column (`created_by` = a uuid) against the reference the API returns for it (`created_by: { id,
+  // name, name_ar }`) is the same person — not a change.
+  if (typeof a === 'string' && refId(b) !== undefined) return a === refId(b);
+  if (typeof b === 'string' && refId(a) !== undefined) return b === refId(a);
   if (isDecimalLike(a) || isDecimalLike(b)) {
     const an = Number(isDecimalLike(a) ? a.toString() : a);
     const bn = Number(isDecimalLike(b) ? b.toString() : b);
@@ -48,7 +73,7 @@ const same = (a: unknown, b: unknown): boolean => {
   if ((a instanceof Date && bDateStr) || (b instanceof Date && aDateStr)) {
     return aDateStr === bDateStr;
   }
-  return JSON.stringify(normalise(a)) === JSON.stringify(normalise(b));
+  return JSON.stringify(canonical(normalise(a))) === JSON.stringify(canonical(normalise(b)));
 };
 
 /**

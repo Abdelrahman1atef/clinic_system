@@ -105,7 +105,7 @@ describe('patient message history', () => {
       patient: { id: patientId, name: 'Nada Fahad', name_ar: 'ندى فهد', patient_number: 'P-HIST-1' },
       channel: 'sms', recipient: '+966501234567', subject: null, body: 'Message at 1', body_withheld: false, status: 'sent', template: null,
       template_type: 'general', trigger: null, automatic: false, sent_by: { id: receptionistId }, attempts: 0, error_message: null, related: null,
-      resend_of_id: null, delivered_at: null, read_at: null, failed_at: null,
+      resend_of_id: null, campaign: null, delivered_at: null, read_at: null, failed_at: null,
     });
     expect(payment).toMatchObject({
       template: { name: 'Pay up' }, template_type: 'payment_reminder', trigger: 'invoice_overdue', automatic: true, sent_by: null, status: 'failed',
@@ -114,7 +114,7 @@ describe('patient message history', () => {
     expect(reminder.related).toEqual({ type: 'appointment', id: '00000000-0000-4000-8000-000000000009' });
     expect(Object.keys(manual).sort()).toEqual(
       ['id', 'patient', 'channel', 'recipient', 'subject', 'body', 'body_withheld', 'status', 'template', 'template_type', 'trigger', 'automatic', 'sent_by',
-        'attempts', 'error_message', 'related', 'resend_of_id', 'sent_at', 'delivered_at', 'read_at', 'failed_at', 'created_at'].sort()
+        'attempts', 'error_message', 'related', 'resend_of_id', 'campaign', 'sent_at', 'delivered_at', 'read_at', 'failed_at', 'created_at'].sort()
     );
   });
 

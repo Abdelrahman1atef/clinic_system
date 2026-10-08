@@ -16,6 +16,8 @@ import { signatureMatches, signatureOf } from '../../src/modules/webhook/webhook
  * backwards (read before delivered: the later delivered is ignored), failed with the provider's reason (its sender told);
  * a missing or wrong signature refused (401) with nothing changed; ids that are not ours ignored; nothing at all (404)
  * unless the WhatsApp provider is Meta's. Reports are not audited.
+ * 024 (research R16): the answer also counts `opted_out` — patients a stop reply switched off (none here; the stop
+ * replies are tested in tests/segmentation/stop-replies.test.ts).
  */
 
 const SECRET = 'test-app-secret';
@@ -118,34 +120,34 @@ describe('WhatsApp delivery receipts webhook', () => {
       expect(await rowOf(message.id)).toMatchObject({ status: 'delivered', delivered_at: new Date(TS * 1000), read_at: null });
 
       const read = await post(report(statusOf(message.provider_message_id!, 'read', { timestamp: String(TS + 60) })));
-      expect(read.body.data).toEqual({ processed: 1 });
+      expect(read.body.data).toEqual({ processed: 1, opted_out: 0 });
       expect(await rowOf(message.id)).toMatchObject({ status: 'read', delivered_at: new Date(TS * 1000), read_at: new Date((TS + 60) * 1000) });
     });
 
     it('never goes backwards: read before delivered → read, the later delivered ignored (§21 Communication #12)', async () => {
       const message = await sentMessage();
-      expect((await post(report(statusOf(message.provider_message_id!, 'read')))).body.data).toEqual({ processed: 1 });
+      expect((await post(report(statusOf(message.provider_message_id!, 'read')))).body.data).toEqual({ processed: 1, opted_out: 0 });
       const late = await post(report(statusOf(message.provider_message_id!, 'delivered')));
       expect(late.status).toBe(200);
-      expect(late.body.data).toEqual({ processed: 0 });
+      expect(late.body.data).toEqual({ processed: 0, opted_out: 0 });
       expect(await rowOf(message.id)).toMatchObject({ status: 'read', delivered_at: null, read_at: new Date(TS * 1000) });
       // A repeated report and a `sent` report change nothing either; a failure after the read is ignored.
-      expect((await post(report(statusOf(message.provider_message_id!, 'read'), statusOf(message.provider_message_id!, 'sent')))).body.data).toEqual({ processed: 0 });
-      expect((await post(report(statusOf(message.provider_message_id!, 'failed')))).body.data).toEqual({ processed: 0 });
+      expect((await post(report(statusOf(message.provider_message_id!, 'read'), statusOf(message.provider_message_id!, 'sent')))).body.data).toEqual({ processed: 0, opted_out: 0 });
+      expect((await post(report(statusOf(message.provider_message_id!, 'failed')))).body.data).toEqual({ processed: 0, opted_out: 0 });
       expect((await rowOf(message.id)).status).toBe('read');
     });
 
     it('applies several reports of one payload in order', async () => {
       const message = await sentMessage();
       const res = await post(report(statusOf(message.provider_message_id!, 'delivered'), statusOf(message.provider_message_id!, 'read', { timestamp: String(TS + 5) })));
-      expect(res.body.data).toEqual({ processed: 2 });
+      expect(res.body.data).toEqual({ processed: 2, opted_out: 0 });
       expect(await rowOf(message.id)).toMatchObject({ status: 'read', delivered_at: new Date(TS * 1000), read_at: new Date((TS + 5) * 1000) });
     });
 
     it('fails a sent or delivered message with the provider’s reason, and tells the sender of a manual one', async () => {
       const manual = await sentMessage({ sent_by: senderId });
       const res = await post(report(statusOf(manual.provider_message_id!, 'failed', { errors: [{ code: 131026, title: 'Message undeliverable', message: 'Message undeliverable' }] })));
-      expect(res.body.data).toEqual({ processed: 1 });
+      expect(res.body.data).toEqual({ processed: 1, opted_out: 0 });
       expect(await rowOf(manual.id)).toMatchObject({
         status: 'failed', failed_at: new Date(TS * 1000), error_message: 'message.fail.provider: WhatsApp 131026: Message undeliverable',
       });
@@ -154,7 +156,7 @@ describe('WhatsApp delivery receipts webhook', () => {
       expect(notifications[0]).toMatchObject({ type: 'alert', event_key: `message-failed:${manual.id}`, action_url: `/patients/${patientId}?tab=messages` });
 
       const automatic = await sentMessage({ status: 'delivered', delivered_at: new Date(TS * 1000), trigger: 'appointment_reminder_24h', template_type: 'appointment_reminder' });
-      expect((await post(report(statusOf(automatic.provider_message_id!, 'failed')))).body.data).toEqual({ processed: 1 });
+      expect((await post(report(statusOf(automatic.provider_message_id!, 'failed')))).body.data).toEqual({ processed: 1, opted_out: 0 });
       expect(await rowOf(automatic.id)).toMatchObject({ status: 'failed', error_message: 'message.fail.provider: WhatsApp' });
       expect(await prisma.notification.count()).toBe(1);
     });
@@ -181,9 +183,9 @@ describe('WhatsApp delivery receipts webhook', () => {
         ],
       });
       expect(res.status).toBe(200);
-      expect(res.body.data).toEqual({ processed: 0 });
+      expect(res.body.data).toEqual({ processed: 0, opted_out: 0 });
       expect((await rowOf(sms.id)).status).toBe('sent');
-      expect((await post({ entry: 'nope' })).body.data).toEqual({ processed: 0 });
+      expect((await post({ entry: 'nope' })).body.data).toEqual({ processed: 0, opted_out: 0 });
     });
 
     it('refuses a signed body that is not a JSON object (400)', async () => {

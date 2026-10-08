@@ -49,6 +49,16 @@ describe('<MessageTemplateDialog>', () => {
     expect(chips()).not.toContain('Invoice amount');
   });
 
+  it('offers the Marketing type for campaigns: the common placeholders and its hints (024)', async () => {
+    renderDialog();
+    expect(within(screen.getByLabelText('Type')).getByRole('option', { name: 'Marketing — used by campaigns' })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Type'), 'marketing');
+    expect(chips()).toEqual(['Patient name', 'Patient first name', 'Clinic name', 'Branch name', 'Branch phone', 'Your text']);
+    expect(screen.getByText('Campaigns only: the common placeholders, and an opt-out line is added to every message.')).toBeInTheDocument();
+    // WhatsApp: an approved MARKETING template with the stop button.
+    expect(screen.getByText('Use an approved MARKETING template with the Stop promotions button.')).toBeInTheDocument();
+  });
+
   it('inserts a placeholder at the cursor, replacing a selection, and keeps typing after it', async () => {
     renderDialog();
     const box = bodyBox();

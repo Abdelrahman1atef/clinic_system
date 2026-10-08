@@ -1,10 +1,12 @@
-import type { MessageChannel, MessageRelatedType, MessageStatus, MessageTemplateType, MessageTrigger } from '@prisma/client';
+import type { CampaignExclusion, MessageChannel, MessageRelatedType, MessageStatus, MessageTemplateType, MessageTrigger } from '@prisma/client';
+import i18next from '../../config/i18n';
 import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
-import { SUBJECT_LIMIT, bodyLimit, type MessageLanguage } from '../../shared/message-placeholders';
+import { SUBJECT_LIMIT, bodyLimit, type MessageLanguage, type PlaceholderValues } from '../../shared/message-placeholders';
+import { optOutLineKey } from '../../shared/marketing';
 import { isResendable } from '../../shared/message-status';
 import { CHANNELS, isChannelAvailable } from '../../shared/channels';
 import { hit } from '../../shared/rate-limit';
-import { personRef } from '../../shared/person';
+import { personRef, type PersonRef } from '../../shared/person';
 import { addDays, isoDate, parseDate, startOfDayInZone, toMinutes, zonedDateTime } from '../../shared/time';
 import * as auditService from '../audit/audit.service';
 import * as consentService from '../consent/consent.service';
@@ -217,10 +219,15 @@ interface Composed {
 const refuse = (status: number, key: string, field: string, params?: Record<string, string | number>) =>
   new AppError(status, key, [{ field, key, ...(params ? { params } : {}) }], params);
 
-/** The template a manual message names: the organisation's (404), active, on the message's channel (422). */
+/**
+ * The template a manual message names: the organisation's (404), not a marketing one (422 — 024 MVP v1.19 §14 rule 13:
+ * marketing templates are sent only by campaigns, checked before anything else of the template), active, on the
+ * message's channel (422).
+ */
 const templateFor = async (template_id: string | null | undefined, channel: MessageChannel, organization_id: string): Promise<Template | null> => {
   if (!template_id) return null;
   const template = await templateService.getTemplate(template_id, organization_id);
+  if (template.type === 'marketing') throw refuse(422, 'message.marketing_campaign_only', 'template_id');
   if (!template.is_active) throw refuse(422, 'message.template_inactive', 'template_id');
   if (template.channel !== channel) throw refuse(422, 'message.template_channel_mismatch', 'template_id');
   return template;
@@ -303,6 +310,8 @@ export const presentMessage = (m: messageRepository.MessageRow, withheld = false
   error_message: m.error_message,
   related: m.related_entity_type && m.related_entity_id ? { type: m.related_entity_type, id: m.related_entity_id } : null,
   resend_of_id: m.resend_of_id,
+  /** 024 research R10: the campaign a marketing message belongs to (`null` for every other message). */
+  campaign: m.campaign ? { id: m.campaign.id, name: m.campaign.name } : null,
   sent_at: m.sent_at,
   delivered_at: m.delivered_at,
   read_at: m.read_at,
@@ -434,6 +443,9 @@ export const resend = async (id: string, actor: Actor, meta: RequestMeta, now: D
   const original = await messageRepository.findInOrganization(id, actor.organization_id);
   if (!original) throw notFound('message.not_found');
   if (!isResendable(original.status)) throw conflict('message.not_resendable');
+  // 024 FR-033 (MVP v1.19 §14 rule 17): a resend would copy a marketing text past the consent, daily-limit, window and
+  // cancel rules of campaigns — the owner sends a new campaign instead.
+  if (original.campaign_id !== null) throw conflict('message.campaign_not_resendable');
   const patient = await patientOrThrow(original.patient_id, actor.organization_id);
   const channel = original.channel;
   if (patient.status !== 'active') throw conflict('message.patient_inactive');
@@ -662,4 +674,181 @@ export const queueAutomatic = async (input: AutomaticInput, now: Date = new Date
   });
   if (!row) return { status: 'duplicate' };
   return { status: 'skipped', message_id: row.id, reason };
+};
+
+// ---- campaign messages (024, MVP v1.19 §14 rules 14–17, research R10–R11) ------------------------------------------
+// The campaign module (`campaign.runner.ts`, its dry run) calls in here; this module never imports it — the worker reads
+// a campaign's status through its own message select (research R1).
+
+/**
+ * data-model.md `ContentPart`: one language of a campaign's text as the campaign copied it when it was created — a
+ * marketing template's subject, body, variables and approved WhatsApp name (`template_id` kept as a snapshot reference,
+ * even if the template changes later), or the sender's own text (`template_id` null) — and the custom message.
+ */
+export interface CampaignText {
+  template_id: string | null;
+  template_name: string | null;
+  subject: string | null;
+  body: string;
+  variables: string[];
+  whatsapp_template_name: string | null;
+  custom_message: string | null;
+}
+
+/** A campaign's text per language (at least one). */
+export type CampaignContent = Partial<Record<MessageLanguage, CampaignText>>;
+
+const otherLanguage = (language: MessageLanguage): MessageLanguage => (language === 'ar' ? 'en' : 'ar');
+
+/** Rule 16: the part a patient receives — their preferred language, else the other (null only for empty content). */
+export const partLanguageFor = (preferred_language: string | null | undefined, content: CampaignContent): MessageLanguage | null => {
+  const wanted = languageOf(preferred_language);
+  if (content[wanted]) return wanted;
+  return content[otherLanguage(wanted)] ? otherLanguage(wanted) : null;
+};
+
+/** Rule 16: an approved WhatsApp marketing template carries WhatsApp's own *Stop promotions* button — no line is added. */
+const sentAsApprovedTemplate = (channel: MessageChannel, part: CampaignText) => channel === 'whatsapp' && !!part.whatsapp_template_name;
+
+/**
+ * Research R11: the opt-out line in the message's own language (not the request's) — WhatsApp: reply STOP; SMS and
+ * e-mail: call the branch on its phone (else the organisation's — the `{{branch_phone}}` rule), or contact the clinic when
+ * neither has one. The values are text, not HTML: i18next must not escape them (a clinic named "A & B").
+ */
+const optOutLine = (channel: MessageChannel, language: MessageLanguage, values: PlaceholderValues): string => {
+  const phone = values.branch_phone ?? null;
+  return i18next.getFixedT(language)(optOutLineKey(channel, !!phone), { phone, clinic: values.clinic_name ?? '', interpolation: { escapeValue: false } });
+};
+
+/** One campaign text written for one patient. */
+export interface CampaignRendered {
+  patient: PersonRef;
+  language: MessageLanguage;
+  subject: string | null;
+  /** As it is sent: the rendered text (a value that does not exist written as empty text), a blank line, the opt-out line. */
+  body: string;
+  /** Placeholders without a value (written as empty text) — the dry run warns about them (FR-011). */
+  unfilled: string[];
+  /** The values of the part's `variables`, in order (an approved WhatsApp template's parameters). */
+  params: string[];
+  /** The rendered text alone and the line, so a release can keep the line when a long name passes the channel's limit. */
+  main: string;
+  line: string | null;
+}
+
+const renderCampaignText = async (
+  patient: PatientRow, channel: MessageChannel, part: CampaignText, language: MessageLanguage, now: Date
+): Promise<CampaignRendered> => {
+  const source: Source = {
+    template: null,
+    type: 'marketing',
+    language,
+    subject: channel === 'email' ? part.subject : null,
+    body: part.body,
+    variables: part.variables,
+  };
+  const data = await renderData({ patient, branch: patient.branch, related: null, source, custom_message: part.custom_message, now });
+  const values = placeholderValues(data);
+  const rendered = renderMessage(source, values, true);
+  const line = sentAsApprovedTemplate(channel, part) ? null : optOutLine(channel, language, values);
+  return {
+    patient: personRef(patient),
+    language,
+    subject: rendered.subject,
+    body: line ? `${rendered.body}\n\n${line}` : rendered.body,
+    unfilled: renderMessage(source, values).unfilled,
+    params: rendered.params,
+    main: rendered.body,
+    line,
+  };
+};
+
+/**
+ * FR-011 (the dry run's samples): a campaign part written for one patient of the organisation in `language`, with the
+ * opt-out line — exactly what a release would store before the limit is applied. `null` when the patient does not exist.
+ */
+export const previewCampaignText = async (
+  input: { organization_id: string; patient_id: string; channel: MessageChannel; part: CampaignText; language: MessageLanguage },
+  now: Date = new Date()
+): Promise<CampaignRendered | null> => {
+  const patient = await messageRepository.findPatient(input.patient_id, input.organization_id);
+  return patient ? renderCampaignText(patient, input.channel, input.part, input.language, now) : null;
+};
+
+/** Rule 16: one marketing message per patient per local day — the 023 unique `dedup_key` enforces it. */
+export const campaignDedupKey = (patient_id: string, localDate: string) => `mkt:${patient_id}:${localDate}`;
+
+/**
+ * The text within the channel's limit. The dry run refuses a text that does not fit for its sample patient; a longer
+ * name at release could still pass the limit — the text is then shortened, never the opt-out line.
+ */
+const fitted = (text: CampaignRendered, limit: number): string => {
+  if (text.body.length <= limit) return text.body;
+  if (!text.line) return text.body.slice(0, limit);
+  return `${text.main.slice(0, Math.max(0, limit - text.line.length - 2))}\n\n${text.line}`;
+};
+
+/** What `campaign.runner.ts` releases. */
+export interface CampaignMessageInput {
+  organization_id: string;
+  campaign_id: string;
+  patient_id: string;
+  channel: MessageChannel;
+  content: CampaignContent;
+  /** The campaign's creator (D18: sent in their name). */
+  sent_by: string;
+}
+
+export type CampaignMessageResult = { status: 'queued'; message_id: string } | { status: 'excluded'; exclusion: CampaignExclusion };
+
+/**
+ * Rule 16 (research R10): releases one campaign recipient as a message. The patient is checked again — active, marketing
+ * consent, the channel's opt-in, a usable recipient (the reason otherwise, and no row: nothing enters their history) —
+ * the part of their language (else the other) is rendered with values that do not exist as empty text, the opt-out line
+ * added (unless an approved WhatsApp template), and the message stored `queued` with the campaign, type `marketing`, no
+ * trigger, the creator as sender and the daily key `mkt:<patient>:<local date>`. That key is unique: if it exists
+ * already, the message is this campaign's for this patient (another runner wrote it — returned as queued, idempotent) or
+ * the patient had another marketing message today (`already_contacted_today`). Not enqueued (the runner enqueues its
+ * batch), not rate-limited (rule 16 — the manual limits are for one-patient sends), not audited (R18).
+ */
+export const queueCampaignMessage = async (input: CampaignMessageInput, now: Date = new Date()): Promise<CampaignMessageResult> => {
+  const excluded = (exclusion: CampaignExclusion): CampaignMessageResult => ({ status: 'excluded', exclusion });
+  const patient = await messageRepository.findPatient(input.patient_id, input.organization_id);
+  if (!patient || patient.status !== 'active') return excluded('patient_inactive');
+  const consent = await consentService.forPatient(patient.id);
+  if (!consent.marketing_opt_in) return excluded('no_marketing_consent');
+  if (!consentService.allowsChannel(consent, input.channel)) return excluded('channel_opted_out');
+  const recipient = recipientFor(input.channel, patient, patient.branch.country);
+  if (!recipient.valid || !recipient.recipient) return excluded('no_recipient');
+  const language = partLanguageFor(patient.preferred_language, input.content);
+  if (!language) throw new Error(`campaign ${input.campaign_id} has no text`);
+  const part = input.content[language] as CampaignText;
+
+  const text = await renderCampaignText(patient, input.channel, part, language, now);
+  const dedup_key = campaignDedupKey(patient.id, zonedDateTime(now, patient.branch.organization.timezone).date);
+  try {
+    const row = await messageRepository.create({
+      branch_id: patient.branch_id,
+      patient_id: patient.id,
+      campaign_id: input.campaign_id,
+      template_id: part.template_id,
+      template_type: 'marketing',
+      sent_by: input.sent_by,
+      trigger: null,
+      dedup_key,
+      channel: input.channel,
+      recipient: recipient.recipient,
+      subject: text.subject?.slice(0, SUBJECT_LIMIT) ?? null,
+      body: fitted(text, bodyLimit(input.channel)),
+      status: 'queued',
+      language,
+      template_params: text.params,
+    });
+    return { status: 'queued', message_id: row.id };
+  } catch (err) {
+    if (!messageRepository.isDuplicateKey(err)) throw err;
+    const existing = await messageRepository.findByDedupKey(dedup_key);
+    if (existing && existing.campaign_id === input.campaign_id && existing.patient_id === patient.id) return { status: 'queued', message_id: existing.id };
+    return excluded('already_contacted_today');
+  }
 };

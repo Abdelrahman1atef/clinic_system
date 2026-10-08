@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Inbox, RotateCcw } from 'lucide-react';
+import { Inbox, Megaphone, RotateCcw } from 'lucide-react';
 import * as messagesApi from '../../api/messages';
 import { isApiError } from '../../api/client';
 import { useFormatTime } from '../../utils/time';
@@ -9,7 +9,7 @@ import { namePair } from '../../utils/names';
 import { usePermissions } from '../../hooks/usePermissions';
 import { hubPath } from '../patients/hub/hubTabs';
 import {
-  Alert, Badge, Button, Pagination, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
+  Alert, Badge, Button, Chip, Pagination, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
 } from '../ui';
 import { CHANNEL_ICONS, STATUS_VARIANTS, channelLabelKey, isResendable, reasonOf, statusLabelKey } from './channels';
 import { useMessagesRefresh } from './messages-refresh';
@@ -32,10 +32,14 @@ export interface MessageTableProps {
 /**
  * 023 contracts/ui.md *MessageHistory* — the rows: date, channel, type, template, sender (or *Automatic*), recipient,
  * status with the skip / failure reason, and the text behind *Show text* (a doctor's payment message says it is
- * hidden instead). The *Messages* page reuses it with the patient column and *Resend*.
+ * hidden instead). The *Messages* page reuses it with the patient column and *Resend*. 024 (FR-022, FR-033): a campaign
+ * message carries a *Campaign: <name>* chip (opening the campaign for Segmentation Read holders) and never *Resend*.
  */
 export function MessageTable({ items, emptyMessage, showPatient = false, onResend, resending = null }: MessageTableProps) {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const { can } = usePermissions();
+  const canOpenCampaign = can('segmentation', 'read');
   const fmt = useFormatTime();
   const [open, setOpen] = useState<string | null>(null);
   const locale = i18n.language === 'ar' ? 'ar-SA' : 'en-GB';
@@ -92,7 +96,21 @@ export function MessageTable({ items, emptyMessage, showPatient = false, onResen
                       {t(channelLabelKey(m.channel))}
                     </span>
                   </TableCell>
-                  <TableCell>{t(`messages.types.${m.template_type}`)}</TableCell>
+                  <TableCell>
+                    {t(`messages.types.${m.template_type}`)}
+                    {m.campaign && (
+                      <span className="mt-ds-1 block">
+                        {canOpenCampaign ? (
+                          <Chip onClick={() => navigate(`/marketing/campaigns/${m.campaign?.id}`)}>
+                            <Megaphone className="h-3 w-3" aria-hidden="true" />
+                            {t('messages.campaign_chip', { name: m.campaign.name })}
+                          </Chip>
+                        ) : (
+                          <Badge variant="neutral">{t('messages.campaign_chip', { name: m.campaign.name })}</Badge>
+                        )}
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell>{m.template?.name ?? t('messages.free_text')}</TableCell>
                   <TableCell>{m.automatic ? <Badge variant="neutral">{t('messages.automatic')}</Badge> : m.sent_by ? person(m.sent_by) : '—'}</TableCell>
                   <TableCell><span dir="ltr" className="tabular-nums">{m.recipient}</span></TableCell>

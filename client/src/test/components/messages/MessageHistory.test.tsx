@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
+import { Route } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { MessageHistory } from '../../../components/messages/MessageHistory';
 import { MessagesTab } from '../../../components/messages/MessagesTab';
@@ -148,7 +149,7 @@ describe('<MessagesTab>', () => {
     await switchLanguage('en');
     vi.mocked(messagesApi.forPatient).mockReset().mockResolvedValue(page([messageRow()]));
     vi.mocked(consentApi.get).mockReset().mockResolvedValue({
-      whatsapp_opt_in: true, sms_opt_in: true, email_opt_in: true, marketing_opt_in: false, consent_date: null, updated_by: null, recorded: false,
+      whatsapp_opt_in: true, sms_opt_in: true, email_opt_in: true, marketing_opt_in: false, consent_date: null, updated_by: null, marketing_method: null, marketing_changed_at: null, marketing_changed_by: null, recorded: false,
     });
     vi.mocked(templatesApi.list).mockReset().mockResolvedValue(TEMPLATES);
     vi.mocked(messagesApi.preview).mockReset().mockImplementation(fakePreview());
@@ -183,5 +184,53 @@ describe('<MessagesTab>', () => {
     renderTab(frontDesk, { ...PATIENT, status: 'inactive' });
     await screen.findByTestId('message-m1');
     expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull();
+  });
+});
+
+/** 024 T032 (contracts/ui.md *Changed pieces* — `MessageHistory` + `channels.ts`; FR-022, FR-033): campaign messages. */
+describe('<MessageHistory> — campaign messages (024)', () => {
+  const CAMPAIGN_ROWS = [
+    messageRow({ id: 'c1', status: 'delivered', template_type: 'marketing', template: { id: 'mk-wa-en', name: 'Marketing message — WhatsApp' }, campaign: { id: 'cmp-1', name: 'Autumn offer' } }),
+    messageRow({ id: 'c2', status: 'skipped', template_type: 'marketing', error_message: 'message.skip.marketing_opted_out', campaign: { id: 'cmp-1', name: 'Autumn offer' } }),
+    messageRow({ id: 'c3', status: 'failed', template_type: 'marketing', error_message: 'message.fail.provider', campaign: { id: 'cmp-2', name: 'Winter offer' } }),
+    messageRow({ id: 'c4', status: 'failed', error_message: 'message.fail.provider' }),
+  ];
+  /** The owner: reads segments and campaigns as well as messages. */
+  const marketer = { ...frontDesk, permissions: [...frontDesk.permissions, 'segmentation:read'] };
+  marketer.scopes = Object.fromEntries(marketer.permissions.map((p) => [p, 'all']));
+
+  const renderWithCampaigns = (user: typeof frontDesk) =>
+    renderPage(<MessageHistory patientId="p1" />, {
+      route: '/patients/p1', path: '/patients/:id', user, extraRoutes: <Route path="/marketing/campaigns/:id" element={<p>campaign page</p>} />,
+    });
+
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(messagesApi.forPatient).mockReset().mockResolvedValue(page(CAMPAIGN_ROWS));
+  });
+
+  it('labels a campaign message Marketing with its campaign, which opens the campaign (Segmentation Read)', async () => {
+    renderWithCampaigns(marketer);
+    await screen.findByTestId('message-c1');
+    expect(row('c1').getByText('Marketing')).toBeInTheDocument();
+    await userEvent.click(row('c1').getByRole('button', { name: 'Campaign: Autumn offer' }));
+    expect(await screen.findByText('campaign page')).toBeInTheDocument();
+  });
+
+  it('names the campaign without a link for whoever cannot read campaigns', async () => {
+    renderWithCampaigns(frontDesk);
+    await screen.findByTestId('message-c1');
+    expect(row('c1').getByText('Campaign: Autumn offer')).toBeInTheDocument();
+    expect(row('c1').queryByRole('button', { name: 'Campaign: Autumn offer' })).toBeNull();
+  });
+
+  it('gives the campaign skip reasons and offers no Resend on a campaign message (FR-033)', async () => {
+    renderWithCampaigns(marketer);
+    await screen.findByTestId('message-c2');
+    expect(row('c2').getByText('The patient no longer agrees to marketing messages', { selector: 'span:not([title])' })).toBeInTheDocument();
+    expect(row('c2').queryByRole('button', { name: 'Resend' })).toBeNull();
+    expect(row('c3').queryByRole('button', { name: 'Resend' })).toBeNull();
+    // Any other failed message still can be.
+    expect(row('c4').getByRole('button', { name: 'Resend' })).toBeInTheDocument();
   });
 });

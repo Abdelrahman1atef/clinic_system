@@ -5,19 +5,11 @@ import { Alert, Button, Checkbox, Popover, Select } from '../ui';
 import { usePermissions } from '../../hooks/usePermissions';
 import { exportPatientData, type ExchangeFormat } from '../../api/exchange';
 import { isApiError } from '../../api/client';
+import { saveBlob } from '../../utils/download';
 
 export interface ExportMenuProps {
   patientId: string;
 }
-
-const triggerDownload = (blob: Blob, fileName: string) => {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  URL.revokeObjectURL(url);
-};
 
 /**
  * 021 US14 (clinical_exchange) FR-088/FR-089: the entry point to exporting one patient's chart/perio data.
@@ -52,7 +44,7 @@ export const ExportMenu = ({ patientId }: ExportMenuProps) => {
       } else {
         const result = await exportPatientData(patientId, { format, anonymise: anonymiseLocked ? true : anonymise });
         if (format === 'csv' && result instanceof Blob) {
-          triggerDownload(result, `clinical-export.${format}`);
+          saveBlob(result, `clinical-export.${format}`);
         }
       }
       setOpen(false);

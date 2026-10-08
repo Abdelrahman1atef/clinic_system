@@ -13,7 +13,7 @@ export interface AuditedResource {
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
-    | 'messageTemplate';
+    | 'messageTemplate' | 'savedSegment' | 'campaign';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -153,6 +153,22 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // PUT /users/:id/fees is the generic `user` update (the fee fields before and after).
   // 023 (R8, R14): a template is never deleted — add = create, edit / (de)activate / default = update with a before-snapshot.
   { route: 'message-templates', entityType: 'message_template', model: 'messageTemplate', sensitiveRead: false },
+  // 024 (R5, R18): a saved segment — add = create, edit = update with a before-snapshot and diff, DELETE = soft delete (the
+  // before-snapshot kept). POST /segments/preview reads (never recorded); the export (`POST /:id/export`, action `export`) and
+  // the campaign created by `POST /:id/send-message` are recorded by their services (their dry run `/:id/send-message/preview`
+  // lies deeper than the middleware's paths and is not recorded).
+  {
+    route: 'segments',
+    entityType: 'segment',
+    model: 'savedSegment',
+    sensitiveRead: false,
+    softDelete: true,
+    unaudited: ['preview'],
+    selfAudited: ['export', 'send-message'],
+  },
+  // 024 (R13): POST /campaigns/:id/cancel is the generic update of the campaign (status, cancelled_at / _by, reason); the
+  // runner's start, release, completion and system cancel are not audited — the campaign and its recipients are the trail.
+  { route: 'campaigns', entityType: 'campaign', model: 'campaign', sensitiveRead: false },
 ];
 
 export const findResource = (route: string) => AUDITED_RESOURCES.find((r) => r.route === route);

@@ -2,7 +2,8 @@
  * 023 research R9 (MVP v1.18 §13 rule 10, data-model.md *Seeds*): the templates every organisation starts with, in
  * Arabic and English — the confirmation, the reminder and the follow-up on WhatsApp and SMS, the payment reminder on
  * WhatsApp, SMS and e-mail (the invoice-issued trigger's default order is WhatsApp then e-mail), and a *general*
- * template with `{{custom_message}}` on every channel. Each is the default of its type, channel and language.
+ * template with `{{custom_message}}` on every channel, and (024) a *marketing* template with `{{custom_message}}` on every
+ * channel for campaigns. Each is the default of its type, channel and language.
  *
  * `seed_key` is `<type>.<channel>.<language>`. Seeding is insert-only per organisation (`seedOrganization` in the
  * communication module): a template the clinic edited, deactivated or replaced as the default is never touched again.
@@ -93,6 +94,24 @@ const GENERAL: Texts = {
   },
 };
 
+/**
+ * 024 (MVP v1.19 §14 rule 13): the default campaign text — the clinic's offer goes into `{{custom_message}}`. The
+ * opt-out line (rule 16) is not part of the template: every campaign message gets it appended in its own language and
+ * channel.
+ */
+const MARKETING: Texts = {
+  en: {
+    name: 'Marketing message',
+    subject: '{{clinic_name}}',
+    body: 'Hello {{patient_first_name}}, news from {{clinic_name}}:\n{{custom_message}}',
+  },
+  ar: {
+    name: 'رسالة تسويقية',
+    subject: '{{clinic_name}}',
+    body: 'مرحباً {{patient_first_name}}، إليك جديد {{clinic_name}}:\n{{custom_message}}',
+  },
+};
+
 /** An e-mail opens with the full name and closes with the clinic; the WhatsApp and SMS texts are the short wording. */
 const EMAIL_BODY: Record<'ar' | 'en', (body: string) => string> = {
   en: (body) => `${body.replace('Hello {{patient_first_name}},', 'Dear {{patient_name}},')}\n\nKind regards,\n{{clinic_name}}`,
@@ -105,6 +124,7 @@ const SETS: { type: MessageTemplateType; channels: MessageChannel[]; texts: Text
   { type: 'follow_up', channels: ['whatsapp', 'sms'], texts: FOLLOW_UP },
   { type: 'payment_reminder', channels: ['whatsapp', 'sms', 'email'], texts: PAYMENT },
   { type: 'general', channels: ['whatsapp', 'sms', 'email'], texts: GENERAL },
+  { type: 'marketing', channels: ['whatsapp', 'sms', 'email'], texts: MARKETING },
 ];
 
 export const MESSAGE_TEMPLATE_SEED: readonly TemplateSeed[] = SETS.flatMap(({ type, channels, texts }) =>

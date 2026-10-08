@@ -32,8 +32,13 @@ export const statusLabelKey = (status: MessageStatus) => `messages.statuses.${st
 /** The statuses in their lifecycle order (the *Messages* page filter). */
 export const MESSAGE_STATUSES: readonly MessageStatus[] = ['queued', 'sent', 'delivered', 'read', 'failed', 'skipped'];
 
-/** contracts/endpoints.md `POST /messages/:id/resend`: only a failed or skipped message is sent again (409 `message.not_resendable` otherwise). */
-export const isResendable = (message: { status: MessageStatus }) => message.status === 'failed' || message.status === 'skipped';
+/**
+ * contracts/endpoints.md `POST /messages/:id/resend`: only a failed or skipped message is sent again (409
+ * `message.not_resendable` otherwise) — and never a campaign message (024 FR-033: a resend would bypass the marketing
+ * consent, daily-limit, window and cancel rules; 409 `message.campaign_not_resendable`).
+ */
+export const isResendable = (message: { status: MessageStatus; campaign?: { id: string } | null }) =>
+  (message.status === 'failed' || message.status === 'skipped') && !message.campaign;
 
 /** The server's channel modes (rule 21): a provider, the development log, or not set up. */
 export type ChannelMode = 'meta' | 'http' | 'smtp' | 'log' | 'none';

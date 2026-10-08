@@ -4,10 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { Route, useLocation } from 'react-router-dom';
 import AddPatient from '../../pages/AddPatient';
 import * as patientsApi from '../../api/patients';
+import * as consentApi from '../../api/consent';
 import { renderPage } from '../render';
+import { switchLanguage } from '../setup';
 import { adminUser, makeApiError } from '../mocks/api';
 
 vi.mock('../../api/patients');
+vi.mock('../../api/consent');
 
 const BookingProbe = () => {
   const state = useLocation().state as { bookPatient?: { patient_number: string } } | null;
@@ -151,5 +154,94 @@ describe('<AddPatient>', () => {
     await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
     await screen.findByText(/P-00002/, {}, { timeout: 2000 });
     expect(screen.queryByRole('button', { name: 'Book for this patient' })).toBeNull();
+  });
+
+  // ---- 024 US6 T038 (FR-027, MVP v1.19 §14 rules 1–2 and 19): the communication choices at registration -------------
+  describe('communication choices', () => {
+    const created = { id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active' as const };
+    const TabProbe = () => {
+      const location = useLocation();
+      return <p>{`profile ${location.pathname}${location.search}`}</p>;
+    };
+    const profileRoute = <Route path="/patients/:id" element={<TabProbe />} />;
+    const fillRequired = async () => {
+      await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
+      await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
+      await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    };
+
+    beforeEach(async () => {
+      await switchLanguage('en');
+      vi.mocked(consentApi.update).mockReset().mockResolvedValue({} as consentApi.Consent);
+      vi.mocked(patientsApi.create).mockResolvedValue(created);
+    });
+
+    it('shows the defaults and sends no consent request when they are left alone (US6 scenario 1)', async () => {
+      renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new', extraRoutes: profileRoute });
+      const choices = screen.getByRole('group', { name: 'Communication preferences' });
+      expect(within(choices).getByRole('checkbox', { name: 'WhatsApp messages' })).toBeChecked();
+      expect(within(choices).getByRole('checkbox', { name: 'SMS messages' })).toBeChecked();
+      expect(within(choices).getByRole('checkbox', { name: 'E-mail messages' })).toBeChecked();
+      expect(within(choices).getByRole('checkbox', { name: 'Marketing messages' })).not.toBeChecked();
+      await fillRequired();
+      await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
+      expect(await screen.findByText('profile /patients/p1')).toBeInTheDocument();
+      expect(consentApi.update).not.toHaveBeenCalled();
+    });
+
+    it('marketing ticked (1 click, In person pre-set) is recorded for the new patient', async () => {
+      renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new', extraRoutes: profileRoute });
+      await fillRequired();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Marketing messages' }));
+      expect(screen.getByRole('radio', { name: 'In person' })).toHaveAttribute('aria-checked', 'true');
+      await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
+      await waitFor(() => expect(consentApi.update).toHaveBeenCalledWith('p1', { marketing_opt_in: true, marketing_method: 'in_person' }));
+      expect(vi.mocked(patientsApi.create).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(consentApi.update).mock.invocationCallOrder[0]);
+      expect(await screen.findByText('profile /patients/p1')).toBeInTheDocument();
+    });
+
+    it('records the choices on the Register and book path too', async () => {
+      renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new', extraRoutes: <Route path="/appointments" element={<BookingProbe />} /> });
+      await fillRequired();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'SMS messages' }));
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Marketing messages' }));
+      await userEvent.click(screen.getByRole('radio', { name: 'By phone' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Register and book' }));
+      expect(await screen.findByText('booking for P-00001')).toBeInTheDocument();
+      expect(consentApi.update).toHaveBeenCalledWith('p1', { sms_opt_in: false, marketing_opt_in: true, marketing_method: 'phone' });
+    });
+
+    it('a refused consent save keeps the patient registered and warns with a link to the Messages tab', async () => {
+      vi.mocked(consentApi.update).mockRejectedValue(makeApiError(403, 'You do not have permission'));
+      renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new', extraRoutes: profileRoute });
+      await fillRequired();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Marketing messages' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
+      expect(await screen.findByText('profile /patients/p1')).toBeInTheDocument();
+      expect(screen.getByText('The patient is registered, but the communication preferences were not saved: You do not have permission')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Open Messages' }));
+      expect(await screen.findByText('profile /patients/p1?tab=messages')).toBeInTheDocument();
+      expect(patientsApi.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the choices read-only without Patients Update and sends nothing (US6 scenario 3)', async () => {
+      renderPage(<AddPatient />, {
+        route: '/patients/new', path: '/patients/new', extraRoutes: profileRoute, user: { ...adminUser, permissions: ['patients:read', 'patients:create'] },
+      });
+      expect(screen.getByRole('checkbox', { name: 'Marketing messages' })).toBeDisabled();
+      expect(screen.getByText('You can view these preferences but not change them')).toBeInTheDocument();
+      await fillRequired();
+      await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
+      expect(await screen.findByText('profile /patients/p1')).toBeInTheDocument();
+      expect(consentApi.update).not.toHaveBeenCalled();
+    });
+
+    it('offers the choices in Arabic', async () => {
+      await switchLanguage('ar');
+      renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new' });
+      const choices = screen.getByRole('group', { name: 'تفضيلات التواصل' });
+      await userEvent.click(within(choices).getByRole('checkbox', { name: 'الرسائل التسويقية' }));
+      expect(within(choices).getByRole('radio', { name: 'حضوريًا' })).toHaveAttribute('aria-checked', 'true');
+    });
   });
 });

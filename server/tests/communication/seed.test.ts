@@ -13,6 +13,8 @@ const SEEDED: Record<string, string[]> = {
   follow_up: ['whatsapp', 'sms'],
   payment_reminder: ['whatsapp', 'sms', 'email'],
   general: ['whatsapp', 'sms', 'email'],
+  // 024 T008 (MVP v1.19 §14 rule 13): six default marketing templates for campaigns.
+  marketing: ['whatsapp', 'sms', 'email'],
 };
 const SEED_KEYS = Object.entries(SEEDED).flatMap(([type, channels]) => channels.flatMap((channel) => ['ar', 'en'].map((language) => `${type}.${channel}.${language}`))).sort();
 
@@ -73,6 +75,16 @@ describe('communication seeding', () => {
       expect(body(key)).toContain('{{outstanding_balance}}');
     }
     for (const channel of SEEDED.general) for (const lang of ['ar', 'en']) expect(body(`general.${channel}.${lang}`)).toContain('{{custom_message}}');
+    // 024 T008: the marketing defaults carry the offer and name the clinic; the e-mail's subject is the clinic.
+    expect(templates.filter((t) => t.type === 'marketing')).toHaveLength(6);
+    for (const channel of SEEDED.marketing) {
+      for (const lang of ['ar', 'en']) {
+        for (const p of ['custom_message', 'clinic_name']) expect(body(`marketing.${channel}.${lang}`)).toContain(`{{${p}}}`);
+        expect(body(`marketing.${channel}.${lang}`)).toContain(channel === 'email' ? '{{patient_name}}' : '{{patient_first_name}}');
+      }
+    }
+    for (const lang of ['ar', 'en']) expect(templates.find((t) => t.seed_key === `marketing.email.${lang}`)?.subject).toBe('{{clinic_name}}');
+    expect(body('marketing.sms.ar')).toMatch(/[؀-ۿ]/);
     // The Arabic wording is Arabic.
     expect(body('appointment_reminder.whatsapp.ar')).toMatch(/[؀-ۿ]/);
     expect(body('appointment_reminder.whatsapp.en')).not.toMatch(/[؀-ۿ]/);
@@ -120,6 +132,18 @@ describe('communication seeding', () => {
     expect(await prisma.messageTemplate.findFirstOrThrow({ where: { organization_id: ctx.organizationId, name: 'Our reminder' } })).toMatchObject({ is_default: true });
     expect(await prisma.messageTemplate.findFirstOrThrow({ where: { organization_id: ctx.organizationId, seed_key: 'follow_up.sms.ar' } })).toMatchObject({ is_default: true });
     expect(await prisma.messageAutomation.findFirstOrThrow({ where: { organization_id: ctx.organizationId, trigger: 'invoice_issued' } })).toMatchObject({ is_enabled: false, enabled_at: null });
+  });
+
+  it('gives an organisation seeded before 024 the six marketing templates, touching nothing else (insert-only)', async () => {
+    await prisma.messageTemplate.deleteMany({ where: { organization_id: ctx.organizationId, type: 'marketing' } });
+    const before = await templatesOf(ctx.organizationId);
+
+    expect(await seedOrganization(ctx.organizationId)).toEqual({ templates: 6, automations: 0 });
+    const after = await templatesOf(ctx.organizationId);
+    expect(after.filter((t) => t.type !== 'marketing')).toEqual(before);
+    expect(after.filter((t) => t.type === 'marketing').map((t) => t.seed_key)).toEqual(SEED_KEYS.filter((k) => k.startsWith('marketing.')));
+    expect(after.filter((t) => t.type === 'marketing').every((t) => t.is_default && t.is_active)).toBe(true);
+    expect(await seedOrganization(ctx.organizationId)).toEqual({ templates: 0, automations: 0 });
   });
 
   it('runs when an organisation is created through the API', async () => {

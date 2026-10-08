@@ -30,6 +30,9 @@ export interface Automation {
 export interface CommunicationSettings {
   window_start: string;
   window_end: string;
+  /** 024 (MVP v1.19 §14 rule 21): campaign messages are released only in this period (HH:mm, the clinic's time). */
+  marketing_window_start: string;
+  marketing_window_end: string;
   automations: Automation[];
   channels: ChannelModes;
 }
@@ -44,6 +47,9 @@ export interface AutomationInput {
 export interface CommunicationSettingsInput {
   window_start?: string;
   window_end?: string;
+  /** 024: start before end (422 `communication.marketing_window_order` on `marketing_window_end` otherwise). */
+  marketing_window_start?: string;
+  marketing_window_end?: string;
   automations?: AutomationInput[];
 }
 
