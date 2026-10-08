@@ -179,7 +179,8 @@ comes after `20261008090000_no_charge_visits`.
   paged `{ items, total, skip, take }`; doctor `summary` scope → own patients only (appointment or encounter with
   `provider_id = actor.id`, new repository query) else 403 `message.not_own_patient`, `payment_reminder` bodies
   withheld (`body: null, body_withheld: true`); tests in `server/tests/communication/history.test.ts`; CONTRACT +
-  ROUTES entries.
+  ROUTES entries (the matrix fixture's doctor must have an encounter or appointment with the route's patient so the
+  allowed doctor is not refused as *not own*).
 - [ ] T025 [P] [US1] Client `client/src/api/{messages,consent}.ts`; `client/src/components/messages/SendMessageDialog.tsx`
   (contracts/ui.md: channel SegmentedControl with opted-out/missing reasons, template Select with the patient's
   language first and the preset type's default pre-selected, free text, custom text, debounced live preview,
@@ -208,7 +209,7 @@ comes after `20261008090000_no_charge_visits`.
   `POST /messages/:id/resend` only failed/skipped (409 `message.not_resendable`), new queued message to the
   patient's current recipient with `resend_of_id`, same text, rate limits apply, audited.
 - [ ] T028 [US3] `server/src/modules/message/` part 2: `listMessages`, `resend`; routes `GET /api/v1/messages`,
-  `POST /api/v1/messages/:id/resend`; CONTRACT + ROUTES entries.
+  `POST /api/v1/messages/:id/resend` (validator: `id` UUID param; list query validators); CONTRACT + ROUTES entries.
 - [ ] T029 [P] [US3] Client `client/src/pages/Messages.tsx` (FilterBar per contracts/ui.md, `MessageHistory` rows
   with patient link, *Resend*); `NavItem.fullScope` + `RequirePermission fullScope` (via `canFully`) in
   `client/src/layout/navigation.ts` and `client/src/components/RequirePermission.tsx`; nav *Messages* (patients
@@ -277,8 +278,8 @@ comes after `20261008090000_no_charge_visits`.
 - [ ] T036 [US7] Module `server/src/modules/notification/` (routes `GET /api/v1/notifications`, `PUT
   /:id/read`, `PUT /read-all`; `create`, `createForUsers`; count cache `remember('notif:count:<user>', 60, …)` +
   `invalidatePrefix`; `notification.listeners.ts` registering the appointment listener, imported by
-  `notification.routes.ts`; daily summary called from `runTick`; cleanup job); CONTRACT + ROUTES (self-service
-  `[]`) entries.
+  `notification.routes.ts`; daily summary called from `runTick`; cleanup job; validators: `id` UUID param, list
+  query `unread`/`skip`/`take`, an empty-body check on `read-all`); CONTRACT + ROUTES (self-service `[]`) entries.
 - [ ] T037 [P] [US7] Client `client/src/api/notifications.ts`; `client/src/layout/AlertsBell.tsx`: one count (alerts +
   unread), notifications section above alerts, click marks read and navigates, *Mark all as read*, same 30 s poll;
   test `client/src/test/layout/AlertsBell.test.tsx` updated (counts, mark read, read-all, EN + AR).
@@ -304,7 +305,8 @@ comes after `20261008090000_no_charge_visits`.
 ## Phase 10: Polish & cross-cutting
 
 - [ ] T040 §21 Communication coverage check: every case #1–#12 has a named test (list in
-  `server/tests/communication/README.md` mapping case → test); SC-002 concurrency test (two parallel `runTick`).
+  `server/tests/communication/README.md` mapping case → test); SC-002 concurrency test (two parallel `runTick`);
+  SC-003 noted as met by the one-minute tick (a reminder is created by the first tick after its due time).
 - [ ] T041 Full server suite (`npm test`), lint, build; full client suite, lint, build — one run at a time; fix
   everything.
 - [ ] T042 Quickstart walk in the browser (Chrome extension, Brave) EN and AR per quickstart.md with the log drivers;

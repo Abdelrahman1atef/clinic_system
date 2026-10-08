@@ -67,8 +67,9 @@ Each is the default a clinic of this kind expects; the owner can change any of t
 - **D7 — Skipped is recorded.** When an automated message cannot go out for a patient-level reason (every channel
   opted out, no number or e-mail, no active template), the message is stored as *skipped* with the reason, so the
   front desk can see why a patient got nothing.
-- **D8 — Deduplication** key = patient + trigger + the date the message is about (appointment date, due date,
-  follow-up date). The 24-hour and the 2-hour reminders are two triggers; a scheduler running twice sends once.
+- **D8 — Deduplication** key = patient + trigger + the date the message is about (appointment date, issue date,
+  overdue day, follow-up date); confirmations are keyed by appointment, so a rebooking is confirmed again. The
+  24-hour and the 2-hour reminders are two triggers; a scheduler running twice sends once.
 - **D9 — WhatsApp approved templates.** A message template may carry the name of its approved WhatsApp template;
   automated WhatsApp messages use it, so they can be delivered outside WhatsApp's 24-hour conversation window.
 - **D10 — Rate limits**: a user may send at most 30 manual messages a minute, and at most 10 manual messages go to
@@ -242,7 +243,7 @@ message; book the follow-up for another patient — none.
    delay (default 60 minutes), **Then** no message is sent.
 4. **Given** a follow-up date reached, **When** the patient already has a scheduled or confirmed appointment with the
    same doctor on or after the visit, **Then** no follow-up message is sent.
-5. **Given** payment reminders, **Then** they are only sent in the send window, once per patient per due date.
+5. **Given** payment reminders, **Then** they are only sent in the send window, once per patient per day.
 
 ---
 
@@ -363,15 +364,15 @@ rejected.
   scheduled or confirmed; reminders whose time had already passed when the appointment was booked are not sent.
 - **FR-017**: *Invoice issued* MUST send, after the delay, a message with the invoice amount and outstanding balance
   only if the patient's share is still unpaid.
-- **FR-018**: *Invoice overdue* MUST send, once per patient per due date, a payment reminder with the patient's total
+- **FR-018**: *Invoice overdue* MUST send, once per patient per day, a payment reminder with the patient's total
   outstanding balance when an invoice with a patient balance is the set number of days past its due date.
 - **FR-019**: *Follow-up date reached* MUST send a follow-up message on the follow-up date of a completed visit with
   a follow-up needed, unless the patient has a scheduled or confirmed appointment with that doctor on or after the
   visit.
 - **FR-020**: Each automated message MUST check, at sending time, the patient's consent per channel and try the
   trigger's channels in order; with none available it is recorded *skipped* with the reason (D7).
-- **FR-021**: Automated messages MUST be deduplicated by patient + trigger + the date the message is about (D8),
-  enforced by the database so concurrent schedulers cannot duplicate.
+- **FR-021**: Automated messages MUST be deduplicated by patient + trigger + the date the message is about, and
+  confirmations by appointment (D8), enforced by the database so concurrent schedulers cannot duplicate.
 - **FR-022**: Automated messages due outside the send window MUST wait for the window if it opens before the event,
   else be skipped (D6).
 - **FR-023**: The template MUST be chosen by type, channel and the patient's preferred language, falling back to the
