@@ -78,7 +78,10 @@ export const validateUpdatePatient = [
   ...optionalFields,
 ];
 
-export const validateListPatients = [...pagination()];
+/** The optional branch filter of the list and the quick search (the service refuses another organisation's branch). */
+const branchFilter = () => query('branch_id').optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'branch_id'));
+
+export const validateListPatients = [branchFilter(), ...pagination()];
 
 export const validateDuplicates = [
   query('phone').trim().notEmpty().withMessage(msg('validation.required', 'phone')),
@@ -149,6 +152,7 @@ export const validateAdvancedSearch = [
 ];
 
 export const validateSearchPatient = [
+  branchFilter(),
   query('q').trim().notEmpty().withMessage(msg('validation.required', 'q')).bail()
     .isLength({ max: 100 }).withMessage(msg('validation.max_length', 'q', { max: 100 })),
 ];
