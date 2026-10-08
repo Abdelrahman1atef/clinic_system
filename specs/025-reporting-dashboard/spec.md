@@ -598,6 +598,7 @@ No new records are stored. The reports read existing entities:
   tax (`patient_tax` / `insurer_tax` are the tax parts inside them — a full credit of a 115.00 invoice is
   `patient_amount` 115.00 with `patient_tax` 15.00), so the amendment's "+ `patient_tax` + `insurer_tax`" would count the
   tax twice. *Net billed*, the by-doctor rows and the by-service `credit_notes` row all use this one amount.
+  **Owner-confirmed 2026-10-09**: amounts-only is correct, no change needed.
 - **I11 (T014)** — dashboard: `total` = 021's `booked` + the cancellations that are not reschedule moves (a move is a
   `cancelled` appointment named in another's `rescheduled_from`); `upcoming_next_hour` = scheduled/confirmed with
   `start_time` in [now, now + 60 min) by `HH:mm` on the reports' clock (the window ends at midnight), `null` for any
