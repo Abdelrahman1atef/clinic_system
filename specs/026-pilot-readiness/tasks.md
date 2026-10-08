@@ -1,0 +1,610 @@
+---
+description: "Task list for 026 pilot readiness"
+---
+
+# Tasks: Pilot Readiness
+
+**Input**: `specs/026-pilot-readiness/` — plan.md, spec.md (D1–D23, clarifications 2026-10-09), research.md
+(R1–R32), data-model.md, contracts/{endpoints,ui,operations}.md, quickstart.md. MVP **v1.21** (`653275a`),
+constitution **1.2.0** (`458e75a`).
+
+**Tests**: required (constitution IX); write each story's tests first and see them fail.
+
+**Constraints**:
+- One server Jest process at a time: full run `cd server; npx jest --maxWorkers=1 --workerIdleMemoryLimit=1200MB
+  --forceExit` (≈ 12–15 min; `npm test` = `--runInBand` runs out of memory); single files with `npx jest <path>`. Never
+  run server and client suites together. Client full suite in 4 foreground shards (`npx vitest run --shard=n/4
+  --maxWorkers=2`).
+- Every string in `en` + `ar` (server `src/config/locales`, client `public/locales`) in the same commit; kit components
+  and tokens only; logical utilities.
+- Every new route is added to `CONTRACT` (`server/tests/architecture/auth-matrix.test.ts`) and `ROUTES`
+  (`server/tests/rbac/matrix.test.ts`) in the task that creates it; public routes in the auth-matrix public list.
+- Prisma only in `*.repository.ts` and `config/`; validators (`.withMessage()` with keys) on every write; responses
+  through `utils/response.ts`.
+- Tests creating patients through `POST /patients` still send `gender` and `date_of_birth`.
+- The migration follows `20261008140000_reporting_indexes` (latest on `master`). Create it with
+  `npm run prisma:migrate -- --name pilot_readiness`; if `migrate dev` refuses in this shell, use `prisma migrate diff
+  --from-url <dev DB> --to-schema-datamodel prisma/schema.prisma --script` + hand-written data step + `migrate deploy`
+  (memory note) — never `db push`.
+- Never stage `docs/saas-docs/` drafts you did not change, `hosting_guide.md` or other untracked owner files; stage files
+  by name.
+
+## Format: `[ID] [P?] [Story] Description`
+
+---
+
+## Phase 1: Setup
+
+- [ ] T001 Record the baseline instead of re-running: `master` `aa23958` was green at the 025 merge (server 225 suites /
+  4 476 tests + perf suite skipped; client 244 files / 2 526 tests; lint and builds green). Note it in the scratchpad.
+- [ ] T002 [P] Pin Node 24: `.nvmrc` = `24`; `"engines": { "node": ">=24 <25" }` in `server/package.json` and
+  `client/package.json`; add scripts `"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"`
+  (server) and `"typecheck": "tsc -b"` (client).
+- [ ] T003 [P] Dependencies: server `dependencies` += `helmet`, `@aws-sdk/client-s3`, `@sentry/node`; client
+  `dependencies` += `read-excel-file`; `npm install` in each workspace (lockfiles committed). No other change.
+- [ ] T004 `server/src/config/env.ts` (R10, R12, R18, App. B v1.21): add `APP_ENV` (`production|staging|development`,
+  default `production` when `NODE_ENV=production`, else `development`), `CORS_ORIGINS` (comma list), `TRUST_PROXY`
+  (int ≥ 0, default 0), `COOKIE_SECURE` (flag, default true in production, false otherwise), `MAX_JSON_BODY` (default
+  `1mb`), `RATE_LIMIT_SIGNIN|FORGOT|RESET|REFRESH|API` (defaults 20/5/10/60/1200), `ERROR_TRACKING_DSN`,
+  `SUPPORT_PHONE|WHATSAPP|EMAIL`, `S3_ENDPOINT|REGION|BUCKET|ACCESS_KEY_ID|SECRET_ACCESS_KEY|FORCE_PATH_STYLE|
+  SERVER_SIDE_ENCRYPTION` (required when `STORAGE_DRIVER=s3`; accept `s3`), `CACHE_BYPASS` (honoured only when
+  `APP_ENV=development`); production refusals (FR-034): `JWT_SECRET` < 32 chars or in a known-examples list (`secret`,
+  `change-me`, `test-secret…`, the `.env.example` value), `CLIENT_URL` missing, `COOKIE_SECURE` false,
+  `REDIS_PASSWORD` empty — throw naming the variable. Update `server/.env.example` and `server/.env.test`
+  (`COOKIE_SECURE=false`, `TRUST_PROXY=0`, `RATE_LIMIT_*` = 100000, `APP_ENV=development`). Test
+  `server/tests/config/env-production.test.ts` (each refusal; staging accepted).
+- [ ] T005 [P] `server/tests/setup/env.ts` and `global-setup.ts`: honour `DATABASE_URL` and `REDIS_DB` already set in
+  the environment (CI shards), still refusing a database whose name does not end in `_test`; create/migrate that
+  database.
+- [ ] T006 `.github/workflows/ci.yml` skeleton (R23 jobs 1–5): `lint-types`, `server-test` (matrix 3 shards; services
+  `postgres:15-alpine`, `redis:7-alpine`; `DATABASE_URL=…/clinic_system_s${n}_test`, `REDIS_DB=${n}`;
+  `npx jest --shard=${n}/3 --maxWorkers=2 --workerIdleMemoryLimit=1200MB --forceExit`), `client-test` (4 shards),
+  `migrations` (`prisma migrate deploy` on an empty DB + `prisma migrate diff --from-migrations prisma/migrations
+  --to-schema-datamodel prisma/schema.prisma --shadow-database-url … --exit-code`), `audit` (`npm audit --omit=dev
+  --audit-level=high` per workspace; full audit printed). `node-version-file: .nvmrc`, npm cache, `concurrency` per ref.
+
+---
+
+## Phase 2: Foundational (blocks every story)
+
+- [ ] T007 Request reference (R13, FR-018): `server/src/shared/request-context.ts` (`AsyncLocalStorage`; `newReference()`
+  = 8 Crockford-base32 chars from `crypto.randomBytes(5)`; `runWithContext`, `currentContext`, `setContextActor`),
+  `server/src/middleware/request-context.middleware.ts` (first middleware; `X-Request-Id` on every response),
+  `authenticate` calls `setContextActor(org, user)`; `server/src/utils/response.ts` `errorResponse` adds `reference`;
+  BullMQ processors wrap jobs in `runWithContext({ requestId: job.id, organizationId })`. Tests
+  `server/tests/observability/reference.test.ts` (header on 200/404/500; envelope `reference` equals header; unique).
+  Update any envelope-shape assertions in `server/tests/architecture/envelope.test.ts`.
+- [ ] T008 Logs and redaction (R14, FR-019): `server/src/shared/redact.ts` (pure deep redactor: key pattern of R14,
+  strings > 500 chars truncated, query strings stripped from `url`/`path`) + `server/tests/observability/redact.test.ts`;
+  `server/src/config/logger.ts` formats (context fields `reference`, `organization_id`, `user_id`; redaction) ;
+  `server/src/middleware/access-log.middleware.ts` (on `finish`: method, path without query, status, ms, bytes); errors
+  in `error.middleware.ts` and worker `failed` handlers go through the redactor. Test
+  `server/tests/observability/redaction.test.ts`: a request carrying a password, token, cookie, authorization header,
+  phone, national id, e-mail and clinical note (body, query, headers) to a failing route leaves none of them in the
+  captured log output (in-memory transport).
+- [ ] T009 Client address (R9, FR-013): `server/src/shared/request-meta.ts` (`clientIp(req)` = `req.ip`,
+  `userAgent(req)`); `app.set('trust proxy', env.TRUST_PROXY)` in `server/src/app.ts`; replace every inline
+  `x-forwarded-for` reader (`middleware/audit.middleware.ts` `clientIp` and the controllers of auth, appointment,
+  billing-settings, campaign, communication, consent, dental, dev, encounter, holiday — grep `x-forwarded-for` in
+  `server/src`). Tests: `server/tests/security/client-ip.test.ts` (forged header ignored with `TRUST_PROXY=0`; honoured
+  for one hop with `TRUST_PROXY=1`); `server/tests/architecture/security.test.ts` (NEW) rule 1: no `x-forwarded-for`
+  string outside `shared/request-meta.ts`.
+- [ ] T010 Organisation-first cache keys (R17, FR-014): in `server/src/shared/cache.ts` add `cacheKey(org, …parts)` and
+  builders `availabilityPrefixes(org, branch)`, `appointmentsTodayKey`, `slotsKey`, `patientProfileKey(org, id)`,
+  `patientSearchPrefix(org, branch)`/`patientSearchKey`, `dashboardPrefix(org, branch)`, `reportKey(org, …)`,
+  `notificationCountKey(org, user)`; `invalidateAvailability(org, branch)`, `invalidateDashboard(org, branch)`;
+  `remember` skips the read when `env.CACHE_BYPASS` (development only). Move the key formats out of
+  `appointment.constants.ts`, `patient.service.ts`, `report.service.ts`, `notification.constants.ts`; update every
+  caller (appointment, holiday, working-hours, patient, invoice, invoice.credit, payment, insurer-payment, report,
+  notification); `organization_id` required (no `'any'`). Tests: `server/tests/isolation/cache-tenancy.test.ts` (two
+  organisations; warm patient profile, search, calendar day, today, slots, dashboard, a report for A; B's reads never
+  return A's data; each write path clears its keys) and `security.test.ts` rule 2: `remember(` / `invalidatePrefix(`
+  in `server/src/modules` never receive a template literal or string literal (builders only).
+- [ ] T011 [P] Production guard (R10, FR-009): `server/src/shared/deployment.ts` (`isProductionDeployment()`,
+  `assertNotProduction(command)` → prints a bilingual-free operator message and `process.exit(1)`); call it first in
+  `server/scripts/seed.ts` and `server/scripts/seed-report-demo.ts` (replacing its own NODE_ENV check, keeping the
+  `_test` refusal). `security.test.ts` rule 3: every `server/scripts/seed*.ts`, `server/scripts/perf-*.ts` and
+  `server/src/cli/demo*.ts` imports and calls `assertNotProduction`. Test `server/tests/cli/production-guard.test.ts`.
+- [ ] T012 Migration `server/prisma/migrations/20261009120000_pilot_readiness/migration.sql` + `schema.prisma`
+  (data-model.md): enum `PatientImportStatus { previewed applying applied discarded undone failed }`; model
+  `PatientImport` `@@map("patient_imports")` with every column of data-model.md (`file_name` VarChar(255),
+  counts `Int @default(0)`, `ignored_columns String[]`, `rows Json?`, `created_by`/`applied_by`/`undone_by` → User,
+  `expires_at DateTime?`, `@@index([organization_id, created_at])`, `@@index([status, expires_at])`); `Patient`
+  += `previous_file_number String? @db.VarChar(50)`, `import_id String? @db.Uuid` (FK Restrict, `@@index([import_id])`);
+  raw SQL expression index `patients_org_previous_file_number_idx ON patients (organization_id,
+  lower(previous_file_number))`; permission data step for `patients:import` granted to every organisation's system
+  `owner` and `admin` roles (copy the `20261001113728_visit_intake` pattern exactly). `server/src/config/permissions.ts`
+  `row('patients','import', true, true, false, false, false, false)`. Tests
+  `server/tests/migrations/patient-import-grants.test.ts` (replay); update permission-count assertions.
+- [ ] T013 [P] `server/src/modules/patient/patient.rules.ts` (R31): pure field checks extracted from
+  `patient.validator.ts` (names ≤ lengths, e-mail, nationality ISO-2 list, gender values, blood type, preferred language,
+  referral source, date of birth = valid past date, phones via `canonicalPhone`) returning translation keys; the
+  validator uses them — no behaviour change. Test `server/tests/patients/rules.test.ts`.
+- [ ] T014 [P] Client `client/src/api/client.ts` `ApiError` gains `reference?: string` and `retryAfterSeconds?: number`
+  (from the envelope / `Retry-After`); `client/src/utils/reference.ts` `formatReference('7F3KQ92M') → '7F3K-Q92M'`. Tests
+  `client/src/test/api/api-error.test.ts`.
+
+**Checkpoint**: foundation green (targeted tests + lint) — stories can start.
+
+---
+
+## Phase 3: User Story 1 — Sessions that cannot be stolen (P1) 🎯 MVP
+
+**Goal**: cookie refresh token, cross-site protection, grace and reuse, immediate revocation, per-address limits,
+change password, no default credentials. **Independent test**: spec US1 + quickstart §1–§3.
+
+### Tests (write first)
+
+- [ ] T015 [P] [US1] Server tests: `server/tests/auth/cookie-session.test.ts` (login sets `clinic_rt` with `HttpOnly`,
+  `SameSite=Strict`, `Path=/api/v1/auth`, Max-Age, `Secure` per env; no `refresh_token` in any body; refresh from the
+  cookie with `Origin` + `X-Requested-With: clinic-web` returns the session payload incl. `support`; 403
+  `cross_site_request` without either; logout clears the cookie, `all` revokes every session; logout without a cookie
+  answers 200); `rotation-grace.test.ts` (second refresh with the old cookie within 20 s → payload without
+  `Set-Cookie`; after the grace → 401 `session_reused` and every session revoked); `revocation.test.ts` (deactivate,
+  delete, admin password set, reset, change-password → the old access token gets 401 `session_revoked` on
+  `/users/me/preferences` and on a `requirePermission` route; other users unaffected; Redis down → 503);
+  `hashed-tokens.test.ts` (Redis holds no raw refresh or reset token); `rate-limits.test.ts` (each bucket of MVP §6
+  rule 17 with lowered limits through a test setter; 429 shape with `Retry-After` and `retry_after_seconds`; forgot per
+  e-mail; sign-in fails closed and general limit fails open with Redis mocked down; staff of one address under the
+  limit unaffected); `change-password.test.ts` (wrong current → field error and counted towards lockout; weak/same
+  password → 422; success keeps the caller signed in with a new cookie, others revoked, audit without values). Update
+  the existing tests that read `refresh_token` from bodies: `server/tests/auth/refresh.test.ts`, `reset.test.ts`,
+  `server/tests/modules/auth.test.ts`, `server/tests/architecture/auth-matrix.test.ts`,
+  `server/tests/audit/middleware.test.ts`.
+- [ ] T016 [P] [US1] Server tests `server/tests/cli/bootstrap.test.ts` (creates organisation, branch, provisioning and
+  Owner; refuses an existing active Owner, a well-known password, a password containing the e-mail name, missing
+  arguments; audit *bootstrap*) and `server/tests/cli/production-guard.test.ts` cases for `seed.ts`.
+- [ ] T017 [P] [US1] Client tests: `client/src/test/api/session.test.ts` (token only in memory; refresh with
+  `withCredentials` and the header; Web Locks + BroadcastChannel reuse — second tab uses the broadcast token; fallback
+  without locks; legacy `token`/`refresh_token`/`user` keys erased on start), `client/src/test/context/AuthRestore.test.tsx`
+  (restoring skeleton → signed in / signed out with `returnPath`), `client/src/test/components/auth/ChangePasswordDialog.test.tsx`,
+  `CookieNotice.test.tsx`; update `client/src/test/api/refresh.test.ts`, `pages/Login.test.tsx`,
+  `pages/PasswordReset.test.tsx`, `components/auth/DevQuickLogin.test.tsx`, `layout/AppShell.test.tsx`,
+  `layout/TopHeader.021.test.tsx`, `layout/Sidebar.021.test.tsx`, `client/src/test/render.tsx`.
+
+### Server
+
+- [ ] T018 [US1] `server/src/modules/auth/auth.constants.ts` + `auth.repository.ts` (R3): keys by `sha256` —
+  `refresh:<h>` (session JSON + `family`), `refresh:user:<id>`, `refresh:grace:<h>` (20 s), `refresh:used:<h>`
+  (remaining lifetime), `auth:revoked-before:<id>` (access lifetime, epoch ms), `reset:<h>`; functions `saveRefresh`,
+  `consumeRefresh` (GETDEL + grace + used in one MULTI), `findGrace`, `isUsed`, `revokeAllRefreshTokens`,
+  `markRevokedBefore`, `revokedBefore`, `saveReset`/`consumeReset` hashed.
+- [ ] T019 [US1] `server/src/modules/auth/auth.service.ts` (R3, R6, R7): access tokens carry `iat_ms`; `refreshSession`
+  (rotate / grace → access only / used → `revokeUser` + 401 `errors.session_reused` / else 401
+  `errors.invalid_refresh_token`) returning the full session payload (`user`, `support` from `SUPPORT_*`);
+  `revokeUser(userId)`; `changePassword(actor, current, next)` (bcrypt compare, lockout counting, rule 7 + not same,
+  revoke, new pair, audit `update` `{ password_changed: true }`); reset uses hashed keys.
+- [ ] T020 [US1] `server/src/shared/cookies.ts` (`readCookie(req, name)`, `setSessionCookie(res, token)`,
+  `clearSessionCookie(res)` with R1 attributes); `server/src/middleware/security.middleware.ts`
+  `requireSameSiteRequest` (R2: allowed `Origin`/`Referer` + `X-Requested-With: clinic-web`, else 403
+  `errors.cross_site_request`); `auth.controller.ts`, `auth.routes.ts`, `auth.validator.ts`: login / reset / refresh /
+  change-password set the cookie, no `refresh_token` in bodies or validators, refresh + logout read the cookie behind
+  `requireSameSiteRequest` (logout no longer behind `authenticate`), `POST /auth/change-password` (JWT, validator
+  `current_password` required, `new_password` rule 7) with `selfAudited`; `server/src/modules/dev/*` quick login sets
+  the cookie. Update `CONTRACT` (public: refresh, logout) and `ROUTES`.
+- [ ] T021 [US1] `server/src/middleware/auth.middleware.ts` `authenticate` (R6): after JWT verify (pin
+  `algorithms: ['HS256']`), read `auth:revoked-before:<user>`; `iat_ms` earlier → 401 `errors.session_revoked`; Redis
+  error → 503 `errors.service_unavailable`.
+- [ ] T022 [US1] `server/src/modules/user/user.service.ts`: after `updateUser` commits a `password` or a `status` leaving
+  `active`, and after `deleteUser`, call `authService.revokeUser(id)`.
+- [ ] T023 [US1] Rate limits (R8): `server/src/shared/rate-limit.ts` `hitWindow(key, limit, windowSeconds) → { allowed,
+  remaining, resetSeconds }`; `server/src/middleware/rate-limit.middleware.ts` `rateLimit({ bucket, limit, window, key,
+  failOpen })` → 429 `errors.too_many_attempts` (`{{minutes}}`), `Retry-After`, `error.retry_after_seconds`; buckets on
+  `auth.routes.ts` (signin, forgot by address + by hashed e-mail, reset, refresh) and the general `api` bucket in
+  `app.ts` after the webhook router (fail open); a test-only setter for limits. Locale keys in
+  `server/src/config/locales/{en,ar}/translation.json`.
+- [ ] T024 [US1] `server/src/shared/weak-passwords.ts` (≈ 200 entries) and `server/src/cli/bootstrap.ts` (R10,
+  contracts/operations.md `bootstrap`): arguments, password from `OWNER_PASSWORD_FILE` or hidden TTY prompt, organisation
+  + main branch + `provisionAllOrganizations`-equivalent provisioning for the new organisation + Owner through the
+  organisation/branch/user services, audit `create` (*bootstrap*); refusals of T016. Ensure `server/tsconfig.json`
+  compiles `src/cli/**`.
+
+### Client
+
+- [ ] T025 [US1] `client/src/api/client.ts` + `client/src/api/auth.ts` (R4): access token in a module variable;
+  `refresh()` = `POST /auth/refresh` with `withCredentials: true` and `X-Requested-With: clinic-web` inside
+  `navigator.locks.request('clinic-auth-refresh')`, reusing a token broadcast on `BroadcastChannel('clinic-auth')`;
+  proactive refresh 60 s before expiry while visible; `signed-out` broadcast; no `REFRESH_TOKEN_KEY`; logout and
+  change-password calls; `VITE_API_URL` default `/api/v1`.
+- [ ] T026 [US1] `client/src/context/AuthContext.tsx` (R5): status `restoring | signed-in | signed-out`, erase legacy
+  keys, bootstrap refresh, payload incl. `support`, protected routes show the skeleton while restoring;
+  `client/src/preferences/store.ts` stops writing the user to `localStorage`; `pages/Login.tsx`,
+  `pages/ResetPassword.tsx`, `components/auth/DevQuickLogin.tsx` adapt; `components/auth/CookieNotice.tsx`
+  (`navigator.cookieEnabled` false → `Alert`).
+- [ ] T027 [P] [US1] `client/src/components/auth/ChangePasswordDialog.tsx` (kit `Modal`, three `FormField`s, rule-7 hint,
+  server field errors via `useFieldErrors`) + *Change password* item in `client/src/layout/UserMenu.tsx`; locales
+  `auth.change_password*`, `auth.cookies_blocked`, `auth.session_ended` in `client/public/locales/{en,ar}`.
+- [ ] T028 [P] [US1] `client/vite.config.ts` dev proxy `'/api' → 'http://localhost:5000'` (same-origin cookies in
+  development); `client/.env.example`; adjust `client/src/test/architecture.test.ts` if it asserts the old default URL.
+
+**Checkpoint**: US1 tests green; manual: quickstart §1–§3.
+
+---
+
+## Phase 4: User Story 2 — A hardened front door (P1)
+
+**Goal**: allowed origins, headers, body limits, guards, security review. **Independent test**: spec US2 + quickstart
+§2 and §12.
+
+- [ ] T029 [P] [US2] Tests: `server/tests/security/headers-cors.test.ts` (allowed origin gets CORS headers +
+  credentials, another origin none; every header of contracts/endpoints.md on JSON, error and file responses; 1.5 MB
+  JSON → 413 `payload_too_large` bilingual; the import route accepts 8 MB); `security.test.ts` rules 4–6: no
+  `$queryRawUnsafe`/`$executeRawUnsafe`/`Prisma.raw(` in `server/src` (allowlist with reasons if any exists), `cors(`
+  always with an `origin` option, `jwt.verify` always with `algorithms`; client
+  `client/src/test/architecture.test.ts` rule: `dangerouslySetInnerHTML` only in an allowlist
+  (`components/exchange/QrExportModal.tsx` — generated SVG; document the reason in the test).
+- [ ] T030 [US2] `server/src/middleware/security.middleware.ts` `securityHeaders` (helmet per R11 + `Permissions-Policy`
+  of the contract, HSTS only in production) and `corsPolicy` (allowlist = `CLIENT_URL` origin + `CORS_ORIGINS`,
+  `credentials: true`); `server/src/app.ts` order (plan *Source Code*): requestContext → securityHeaders → corsPolicy →
+  i18n → webhooks → `api` rate limit → patient-import 8 MB parser → `express.json({ limit: MAX_JSON_BODY })` /
+  urlencoded → access log → audit → health → routes; `error.middleware.ts` 413 → `errors.payload_too_large`;
+  locales.
+- [ ] T031 [US2] Security review (D20, FR-016): review authentication and sessions (incl. constant-time unknown-e-mail
+  sign-in, uniform forgot-password answer), access control (§20 replay + two-organisation spot checks on every route
+  added since 021), injection (SQL, CSV/formula, headers), uploads/downloads (type sniffing, `Content-Disposition`,
+  private documents), exports/prints, headers/CSP, dependencies (`npm audit` both workspaces), logging; write
+  `docs/audits/2026-10-security-review.md` (OWASP Top 10 table: area, checks, findings with severity, fix commit / owner
+  feature).
+- [ ] T032 [US2] Fix every Critical and High finding of T031 with a failing test first (each test under
+  `server/tests/security/` or the module's folder; client under `client/src/test/`); list Medium/Low with their target
+  feature in the review document.
+
+**Checkpoint**: US2 tests green; review has no open Critical/High.
+
+---
+
+## Phase 5: User Story 3 — Deploy and see that it is healthy (P1)
+
+**Goal**: readiness, error tracking, client error reports, images, topology, release/rollback. **Independent test**:
+spec US3 + quickstart §4 and §6.
+
+- [ ] T033 [P] [US3] Tests: `server/tests/observability/health-ready.test.ts` (ready; database / Redis / storage each
+  mocked failing or slow > 2 s → 503 naming only it; public; not audited), `client-errors.test.ts` (204; validation
+  caps; 21st in a minute → 429; logged redacted with the caller's ids; no audit row; forwarded when a fake tracker is
+  installed), `error-tracking.test.ts` (no SDK import without DSN; `beforeSend` scrubs request data and personal
+  fields), `server/tests/observability/shutdown.test.ts` (server closes before workers); client
+  `client/src/test/components/ErrorBoundary.test.tsx` (reference + report call).
+- [ ] T034 [US3] `FileStorage.ready()` in `server/src/shared/storage.ts` (local: `fs.access(UPLOAD_DIR, W_OK)`);
+  `server/src/config/db.ts` `pingDatabase()`; `GET /health/ready` in `server/src/app.ts` (parallel checks, 2 s timeout
+  each, contract shape); `server/src/server.ts` graceful shutdown (`server.close()` with 10 s drain first). Add
+  `/health/ready` to the auth-matrix public list.
+- [ ] T035 [US3] `server/src/shared/error-tracking.ts` (lazy `await import('@sentry/node')` when `ERROR_TRACKING_DSN`,
+  `beforeSend` scrub with `shared/redact.ts`, tag `reference`) wired into `error.middleware.ts` (5xx) and worker
+  `failed` handlers; module `server/src/modules/client-error/` (routes, controller, service, validator, constants and the
+  repository the layering test requires — it writes through the logger and the tracker, no Prisma) mounted at
+  `/api/v1/client-errors` (JWT, 20/min per user via `rateLimit` keyed by user, not audited — audit registry skip);
+  `CONTRACT`/`ROUTES`.
+- [ ] T036 [US3] Client: `client/src/api/client-errors.ts`; `client/src/components/ErrorBoundary.tsx` shows the
+  reference (`formatReference`) and posts a report (once per crash); the API client's unexpected-error path reports
+  too (de-duplicated per reference); locales `errors.unexpected_with_reference`.
+- [ ] T037 [P] [US3] Move `server/scripts/communication-tick.ts` and `campaign-tick.ts` logic into
+  `server/src/cli/communication-tick.ts` / `campaign-tick.ts` (compiled), leaving thin `scripts/` wrappers; existing
+  tick tests updated to the new paths.
+- [ ] T038 [P] [US3] `server/Dockerfile` + `server/.dockerignore` (R21: `node:24-alpine` build → runtime with
+  `npm ci --omit=dev`, `dist/`, `prisma/`, locales, `USER node`, `CMD ["node","dist/server.js"]`); `client/Dockerfile` +
+  `client/.dockerignore` (build with `VITE_API_URL=/api/v1` → `caddy:2-alpine`, `/srv`, `/etc/caddy/Caddyfile`,
+  maintenance page); `client/vite.config.ts` `build.modulePreload.polyfill = false` (no inline script).
+- [ ] T039 [P] [US3] `deploy/Caddyfile` (contracts/operations.md row: TLS for `{$SITE_ADDRESS}`, `/api/*` →
+  `api:5000`, SPA fallback, app CSP of R11 + HSTS + nosniff + referrer + frame-ancestors, `handle_errors 502 503 504` →
+  `/maintenance/index.html` for navigations and JSON 503 envelope for `/api/*`, `encode zstd gzip`, immutable cache for
+  `/assets/*`) and `deploy/maintenance/index.html` (bilingual, self-contained, 15 s refresh).
+- [ ] T040 [US3] `deploy/compose.yaml` (services `web`, `migrate` one-shot `npx prisma migrate deploy`, `api`
+  depending on `migrate` completed + healthcheck `/health/ready`, `backup`; profiles `local-services` (`postgres:15-alpine`,
+  `redis:7-alpine` with `--appendonly yes --requirepass`) and `local-s3` (`minio`); volumes) and
+  `deploy/env.production.example` (every App. B v1.21 variable with a comment, no real values).
+- [ ] T041 [P] [US3] `deploy/scripts/deploy.sh <tag>` (records the running tag in `deploy/.release-previous`, pulls,
+  `docker compose up -d` — `migrate` runs first; aborts leaving the old release when it fails) and
+  `deploy/scripts/rollback.sh`; `.gitignore` `deploy/.release-previous`, `deploy/.env*` except the example.
+- [ ] T042 [US3] Local production-like smoke: build both images, `docker compose -f deploy/compose.yaml --profile
+  local-services --profile local-s3 up` with a staging env file and `SITE_ADDRESS=localhost` (Caddy internal CA),
+  run `bootstrap`, sign in over HTTPS, stop/start Redis and the API to see readiness 503 and the maintenance page,
+  deploy a second tag and roll back (quickstart §4 and §6.2–6.3); note results in the scratchpad.
+
+**Checkpoint**: US3 tests green; the stack runs locally from images.
+
+---
+
+## Phase 6: User Story 4 — Nothing is lost (P1)
+
+**Goal**: S3 driver, file copy, encrypted backups, verified restore. **Independent test**: spec US4 + quickstart §5.
+
+- [ ] T043 [P] [US4] Tests: `server/tests/storage/s3-storage.test.ts` (against MinIO when `S3_TEST_ENDPOINT` is set,
+  skipped otherwise: put/open/remove/ready, missing key → null, size, `sha256` metadata, server-side encryption
+  parameter) and `s3-storage.unit.test.ts` (in-memory fake client: driver selection, errors mapped);
+  `server/tests/cli/storage-copy.test.ts` (dry run lists; copy verifies; re-run skips; a corrupted upload is reported
+  failed; source never deleted); `server/tests/cli/verify-restore.test.ts` (equal counts pass; a missing table row /
+  migration fails; missing files listed); add the MinIO service + `S3_TEST_ENDPOINT` to the `server-test` CI job.
+- [ ] T044 [US4] `S3FileStorage` in `server/src/shared/storage.ts` (R18: PutObject with `ContentType`, optional
+  `ServerSideEncryption`, metadata `sha256`; GetObject stream + `ContentLength`; DeleteObject; HeadBucket for `ready`);
+  `storage()` selects by `STORAGE_DRIVER`; keys unchanged; downloads still stream through `fileResponse`.
+- [ ] T045 [US4] `server/src/cli/storage-copy.ts` (R19, contract row) and `server/src/cli/verify-restore.ts` (R20:
+  manifest JSON `{ tables: { name: count }, migrations: [...] }`; reads counts with a repository-free query helper in
+  `config/db.ts`; storage check of document and image keys; elapsed time; exit codes).
+- [ ] T046 [US4] `deploy/backup/Dockerfile` (`postgres:15-alpine` + `age` + `rclone` + `curl`), `backup.sh` (hourly
+  dump `pg_dump -Fc`, manifest via `psql`, `age -r $BACKUP_AGE_RECIPIENT`, `rclone copyto` to
+  `$BACKUP_REMOTE/hourly/<UTC>.dump.age` and `.manifest.json.age`, daily copy at 02:00 UTC, retention 48 h / 35 d only
+  after a successful upload, `rclone copy $UPLOAD_DIR $BACKUP_REMOTE/files/` when the driver is local, heartbeat
+  `curl -fsS $BACKUP_HEARTBEAT_URL` on success, JSON `event=backup_failed` line and non-zero exit on failure),
+  `restore.sh <dump> --key <file> --target <url>` (download, decrypt, `pg_restore --clean --if-exists --no-owner`, run
+  `verify-restore`, print elapsed), `crontab`.
+- [ ] T047 [US4] Local drill (quickstart §5): throwaway `age` key, local rclone remote, backup → restore into an empty
+  database → `verify-restore` passes; remote unreachable → failure, no heartbeat, nothing deleted; note timings.
+
+**Checkpoint**: US4 tests green; drill passes locally.
+
+---
+
+## Phase 7: User Story 5 — Bring the clinic's existing patients (P1)
+
+**Goal**: preview/apply/discard/undo import, previous file number, incomplete patients, report counting.
+**Independent test**: spec US5 + quickstart §8.
+
+### Tests (write first)
+
+- [ ] T048 [P] [US5] Server tests in `server/tests/patient-imports/`: `state-machine.test.ts` (every valid transition
+  of data-model.md, every other refused with 409 `patient_import.invalid_status`); `preview.test.ts` (EN and AR
+  headings recognised, unknown columns listed, missing first name / last name / phone column → 422
+  `patient_import.missing_columns`; per row: missing DOB or gender → ready + incomplete, future DOB / unknown gender /
+  bad e-mail / unknown nationality / bad phone / Arabic-only name → refused with the key; Arabic-Indic digits and
+  `DD/MM/YYYY` accepted; `=SUM(A1)` kept as text; duplicates: existing patient by canonical phone + same names, by
+  national id, by names + DOB; earlier row of the file; 10 001 rows → 422; body > 8 MB → 413; branch of another
+  organisation → 404; `expires_at` = +24 h); `rows.test.ts` (paging by group; `format=csv` refused rows with reason
+  column in the caller's language, formula guard, BOM; 409 `rows_gone` after apply); `apply.test.ts` (ready + ticked
+  rows created with consecutive new numbers, `previous_file_number`, `import_id`, file `registration_date` or now, no
+  `marketing_consents` row; unticked duplicates skipped; a patient registered after the preview that now matches →
+  `duplicate_since_preview`; `include_rows` with a non-duplicate row → 422; audit `create` per patient (description
+  *import*) and one on the import; `rows` cleared; a job failing mid-way resumes without duplicates; final failure →
+  `failed`; two imports applied concurrently keep numbers unique); `undo.test.ts` (untouched removed with a `delete`
+  audit snapshot; kept with reasons for an appointment, waitlist entry, encounter, dental chart, plan, document, invoice,
+  payment, coverage, consent record, message, intake and an edit; after 30 days or a second undo → 409
+  `undo_not_allowed`); `cleanup.test.ts` (expired preview discarded by the scheduler); `access.test.ts` (§20: only
+  Owner/Admin; foreign import id → 404).
+- [ ] T049 [P] [US5] Server tests: `server/tests/patients/incomplete.test.ts` (`details_incomplete` in the profile,
+  list, search/card results and the appointment's patient; `PUT /patients/:id` without DOB/gender succeeds for an
+  incomplete patient; `POST /patients` still requires both), `previous-file-number.test.ts` (create/update ≤ 50 trimmed;
+  `q` matches exactly, case-insensitive), `server/tests/reports/imported-patients.test.ts` (registrations exclude
+  imported; `imported` totals/rows by apply day; imported patient's first visit counts as returning; dashboard
+  `new_today` excludes imported; CSV `part=imported`).
+- [ ] T050 [P] [US5] Client tests: `client/src/test/utils/csv-parse.test.ts` (quotes, embedded newlines, `;`/`,`
+  separators, BOM), `client/src/test/components/patient-import/readFile.test.ts` (UTF-8 with/without BOM;
+  Windows-1256 bytes → `patient_import.not_utf8`; `.xlsx` through a mocked `read-excel-file`; > 5 MB; > 10 000 rows),
+  `client/src/test/pages/PatientImport.test.tsx` (template menu; pick → preview counts and groups; tick a duplicate →
+  button count; apply → polling progress → result; history + undo confirm → kept list; reading errors), 
+  `client/src/test/components/patients/IncompleteBadge.test.tsx` and updates to the PatientForm, hub header,
+  PatientStrip, PatientCard, PatientPicker, PatientsList and AppointmentDialog tests (badge, *Complete details* link,
+  edit form not requiring the missing fields).
+
+### Server
+
+- [ ] T051 [US5] `server/src/modules/patient-import/patient-import.constants.ts` (columns: key, English and Arabic
+  headings + aliases, required for `first_name`, `last_name`, `phone`, example, format; limits 10 000 rows, 60
+  columns, 1 000 chars per cell; reason keys) and `patient-import.rows.ts` (pure: heading recognition, normalisation —
+  trim, Arabic-Indic digits, `;` lists, `YYYY-MM-DD` / `DD/MM/YYYY` dates — checks with `patient.rules.ts`, incomplete
+  flag, in-file duplicate keys) + `server/tests/patient-imports/rows.unit.test.ts`.
+- [ ] T052 [US5] `patient-import.repository.ts` (create/find/list/updateCounts/setRows/clearRows; duplicate queries
+  `phone_normalized = ANY`, `national_id = ANY`, `(lower(first_name), lower(last_name), date_of_birth) IN (…)` scoped by
+  organisation; per-child existence checks for undo; delete) and `patient-import.service.ts` (`list` with `columns`,
+  `preview`, `get`, `rows` + CSV via `shared/csv.ts` `toCsv`, `discard`, `apply` → enqueue, `undo` in one transaction
+  with audit before deletion, `invalidatePatient`/dashboard for the branch after apply and undo), `.validator.ts`,
+  `.controller.ts`, `.routes.ts` (all `requirePermission('patients','import')`); mount at `/api/v1/patient-imports` in
+  `app.ts` with the 8 MB parser before the global one; `audit.registry.ts` `selfAudited: ['patient-imports']`;
+  `CONTRACT` + `ROUTES` for the seven routes; locales `patient_import.*`.
+- [ ] T053 [US5] `server/src/modules/patient-import/patient-import.queue.ts` (R32): queue `patient-imports`
+  (`queueName` suffix), worker `apply` (jobId = import id, 3 attempts, chunks of 250 in one transaction each with
+  `nextSequenceTx`, re-check duplicates per chunk, `created_count` progress, row `result`/`patient_id`, audit batch per
+  chunk, resume skips created rows, final `applied` with `rows = NULL` or `failed`), scheduler `cleanup` hourly
+  (discard previews past `expires_at`); start/close in `server/src/server.ts`.
+- [ ] T054 [US5] Patient module: `previous_file_number` in `PATIENT_CREATE_FIELDS` / `PATIENT_UPDATABLE_FIELDS` and the
+  validator (optional, trimmed, ≤ 50); `serialize` adds `details_incomplete` and `previous_file_number`; search
+  `matchArms` gains the exact case-insensitive `previous_file_number` arm (`patient.repository.ts`); appointment patient
+  select (`appointment.repository.ts` `NAME_SELECT`) adds `date_of_birth` + `gender` → `details_incomplete` in its
+  serialiser.
+- [ ] T055 [US5] Reports (§15 v1.21 notes): `report.repository.ts` `registrationRows` / `registrationsOn`
+  `AND p.import_id IS NULL`, new `importedRows` (by `patient_imports.applied_at` local day), `seenRows` treats
+  `import_id IS NOT NULL` as returning; `report.patients.ts` `imported`; `report.dashboard.ts` `new_today`;
+  `report.csv.ts` `part=imported`; locales `reports.csv.*`.
+
+### Client
+
+- [ ] T056 [US5] `client/src/utils/csv-parse.ts` (RFC 4180, `;` or `,` detected from the header line) and
+  `client/src/components/patient-import/readFile.ts` (size ≤ 5 MB; `.csv` → `TextDecoder('utf-8', { fatal: true })`,
+  BOM stripped; `.xlsx` → lazy `import('read-excel-file')`; ≤ 10 000 data rows; returns `{ header, rows }` or an error
+  key) and `template.ts` (Excel via lazy `write-excel-file`, CSV via the client `toCsv` mirror or a minimal writer with
+  the formula guard — headings in both languages from `columns`).
+- [ ] T057 [US5] `client/src/api/patient-imports.ts`; `client/src/pages/PatientImport.tsx` with
+  `components/patient-import/{PreviewTable,ImportHistory,UndoDialog}.tsx` (contracts/ui.md: branch select, template
+  menu, `FilePicker`, `StatsGrid`, `SegmentedControl` groups, `Table` + `Pagination`, duplicate `Checkbox` + match
+  link, refused CSV download via `utils/download.ts` `saveBlob`, *Import N patients* / *Discard*, progress card polling
+  every 2 s, result actions, history with *Undo*); lazy route `/patients/import` in `client/src/App.tsx` behind
+  `RequirePermission` `patients:import`; *Import* button in `client/src/pages/PatientsList.tsx` header (`can('patients',
+  'import')`); locales `patient_import.*`.
+- [ ] T058 [US5] `client/src/components/patients/IncompleteBadge.tsx` (kit `Badge`, tooltip of missing fields) shown in
+  `components/patients/hub/PatientHubHeader.tsx`, `PatientStrip.tsx`, `PatientCard.tsx`, `PatientPicker.tsx` options,
+  `pages/PatientsList.tsx` rows, the booking dialog's patient chip and `components/appointments/AppointmentDialog.tsx`;
+  *Complete details* link (Patients Update) → `/patients/:id/edit?complete=1`; `pages/EditPatient.tsx` focuses the first
+  missing field; `components/patients/PatientForm.tsx` requires DOB/gender only on create or when the patient already
+  had a value; *Previous file number* field in the form and in the profile's identity details; `api/patients.ts` types;
+  locales `patients.incomplete*`, `patients.previous_file_number`.
+- [ ] T059 [P] [US5] `client/src/components/reports/PatientsTab.tsx` *Imported* figure and rows (all scope) + CSV part;
+  locales `reports.imported*`.
+- [ ] T060 [P] [US5] `e2e/fixtures/make-import-fixtures.mjs` generating `patients-1000.xlsx` (quickstart §8 mix: 3
+  without DOB, 1 future DOB, 2 bad phones, 2 sharing phone + name, 1 matching a seeded patient's national id, 1 Arabic-only
+  name, 1 `=SUM(A1)` note) and `patients-1256.csv` (Windows-1256 bytes); commit the generated files.
+
+**Checkpoint**: US5 tests green; quickstart §8 passes locally.
+
+---
+
+## Phase 8: User Story 6 — Every change is proven before it ships (P1)
+
+**Goal**: complete pipeline with migration safety, bundle budget, E2E journey, backup round trip. **Independent
+test**: spec US6 + quickstart §7.
+
+- [ ] T061 [P] [US6] `server/scripts/check-migration-safety.mjs` (R22; compares with `--base` default `origin/master`)
+  + `server/tests/architecture/migration-safety.test.ts` (fixture folders: additive passes; `DROP COLUMN` fails;
+  with `-- rollback-safe: reason` passes); wire into the `migrations` CI job.
+- [ ] T062 [P] [US6] `client/vite.config.ts` `build.manifest = true`; `client/scripts/check-bundle-size.mjs` (gzip of
+  the entry + static imports from `dist/.vite/manifest.json`, `--budget-kb`, default 380 until T066 lowers it; prints
+  the size) + `client/src/test/scripts/check-bundle-size.test.ts` on a fixture manifest; `npm run build:check` script.
+- [ ] T063 [US6] `e2e/` package (R24): `package.json` (`@playwright/test` devDependency, scripts), `playwright.config.ts`
+  (Chromium, `baseURL` `http://localhost`, `trace: 'retain-on-failure'`, HTML report), `global-setup.ts` (compose up
+  with `deploy/compose.e2e.yaml`, wait for `/health/ready`, `bootstrap` via `docker compose exec`), `helpers/`
+  (sign-in, console guard failing on CSP violations, uncaught errors and i18next `missingKey`), and
+  `deploy/compose.e2e.yaml` (HTTP `:80`, log channels, MinIO, limits raised).
+- [ ] T064 [US6] `e2e/critical-path.spec.ts`: the 23 steps of MVP §22 as `test.step`s exactly as research R24 lists
+  (rooms + hours, users, services, register, book, confirmation in history, `communication-tick --at` for the 24 h
+  reminder, check-in, the visit with complaint/notes/finding/chart/plan/linked procedure/X-ray upload/complete,
+  follow-up, invoice, partial payment, balance, payment reminder, dashboard, audit log).
+- [ ] T065 [US6] `e2e/arabic.spec.ts` (switch to Arabic; sign-in, registration, booking, visit, invoice, dashboard:
+  `dir="rtl"`, no visible untranslated key, no `missingKey`); complete `.github/workflows/ci.yml` with `build` (both
+  builds + bundle check + `docker buildx build` both images), `e2e` (needs `build`; artifacts on failure),
+  `backup-restore` (master + nightly schedule; R20 round trip), `publish` (master only, GHCR `clinic-api:<sha>` /
+  `clinic-web:<sha>`, `permissions: packages: write`). Push the branch and get every job green (fix what fails).
+
+**Checkpoint**: CI green on `026-pilot-readiness`.
+
+---
+
+## Phase 9: User Story 7 — Fast at a real clinic's size (P2)
+
+**Goal**: budgets met on pilot-plus data. **Independent test**: spec US7 + quickstart §9.
+
+- [ ] T066 [US7] Lazy-load the eagerly imported heavy pages in `client/src/App.tsx` (`PatientHub`, `Encounter`,
+  `TreatmentPlan`, `Appointments`, admin pages — existing `lazy()` + `Suspense` + Skeleton pattern); measure the
+  initial JS; set the `check-bundle-size` budget to min(330, measured + 10 %) in `client/package.json` and CI; client
+  tests for the routes still pass.
+- [ ] T067 [P] [US7] `server/scripts/perf-data.ts` (R25: development only via `assertNotProduction`, refuses `*_test`
+  databases and foreign organisations, deterministic PRNG, `createMany` chunks of 2 000, D15 volumes in organisation
+  *Pilot Plus (026)*, `--dry-run`), reusing the generators of `seed-report-demo.ts` and
+  `tests/segmentation/performance.test.ts` (extract shared generators into `server/scripts/lib/generators.ts`).
+- [ ] T068 [P] [US7] `server/scripts/perf-timing.ts` (R26: sign in, 50 uncached calls per busiest read —
+  `GET /patients/search`, calendar day `GET /appointments`, `GET /appointments/today`, `GET /patients/:id/summary`,
+  `GET /invoices`, `GET /audit-logs`, `GET /reports/dashboard` — p50/p95 table vs D14 budgets, exit 1 when over).
+- [ ] T069 [US7] Generate the dataset, run the timing with `CACHE_BYPASS=true`, and fix every read over budget (index
+  in a new migration `<ts>_perf_indexes` per §19 practice, query shape, or a cache with invalidation through the T010
+  builders) with the existing tests green; record the before/after table for `docs/status-report.md`.
+
+---
+
+## Phase 10: User Story 8 — Clear messages when something goes wrong (P2)
+
+**Goal**: offline, restarting, rate-limited and unexpected states; forms keep values. **Independent test**: spec US8 +
+quickstart §10.
+
+- [ ] T070 [P] [US8] Tests: `client/src/test/api/connection.test.ts` (fake timers: GET retried at 1/2/4/8/15 s then
+  `service_unavailable`; POST not retried; 429 → `retryAfterSeconds`; offline/online events; first success resets),
+  `client/src/test/layout/ConnectionBanner.test.tsx`, and value-kept tests for `PatientForm` (register) and
+  `BookAppointmentDialog` under offline, 503 and 429.
+- [ ] T071 [US8] `client/src/api/connection.ts` (external store: `online`, `service`) + interceptor changes in
+  `client/src/api/client.ts` (R28); toasts: 429 `errors.too_many_attempts` with minutes (inline `Alert` on the sign-in
+  page), unexpected `errors.unexpected_with_reference` + `support.contact_line` from the session.
+- [ ] T072 [US8] `client/src/layout/ConnectionBanner.tsx` (kit `Alert`) mounted in `client/src/layout/AppShell.tsx`
+  above the page; locales `connection.*`, `support.*`.
+
+---
+
+## Phase 11: User Story 9 — Learn the system (P2)
+
+**Goal**: in-app Help per role, support contact, demo clinic. **Independent test**: spec US9 + quickstart §11.
+
+- [ ] T073 [US9] Help content `client/public/help/en.json` and `ar.json` (R29 shape): a task topic for every §22 step
+  each system role performs (Owner/Admin: set-up steps 1–3, dashboard, audit log; Receptionist: register, book,
+  confirm/remind, check-in, follow-up booking, invoice, payment, payment reminder; Doctor: open visit, complaint/notes,
+  findings, chart, plan, procedures, X-ray, complete, follow-up; Assistant: intake, symptoms/signs, chart help;
+  Accountant: invoices, payments, cash summary, reports), plus *Change password*, *Import patients*, *Report a problem*;
+  `screens` route patterns per topic.
+- [ ] T074 [P] [US9] Tests: `client/src/test/help/content.test.ts` (en/ar same ids and step counts; the coverage table
+  of T073 satisfied per role; every `screens` pattern matches a route in `App.tsx`), `client/src/test/pages/Help.test.tsx`
+  (from-screen topic first, role filter, search, support line hidden when null), `client/src/test/layout/HelpButton.test.tsx`.
+- [ ] T075 [US9] `client/src/components/help/{helpContent.ts,HelpTopic.tsx,HelpButton.tsx}`, `client/src/pages/Help.tsx`
+  (lazy routes `/help`, `/help/:topicId`, any signed-in user), Help button before the user menu in
+  `client/src/layout/TopHeader.tsx` (`/help?from=<pathname>`), support contact links (`wa.me`, `tel:`, `mailto:`);
+  locales `help.*`.
+- [ ] T076 [US9] `server/src/cli/demo-clinic.ts` (R30) with fictional bilingual name lists in
+  `server/src/cli/demo/names.ts`, built through the services; `--reset`; `--size small` for tests; refusals; and
+  `server/tests/cli/demo-clinic.test.ts` (small size: every system role present, data kinds of D18 present, re-run
+  refuses without `--reset`, `--reset` touches only the demo organisation, messages only on the log channel,
+  production refused).
+
+---
+
+## Phase 12: User Story 10 — Run the pilot (P3)
+
+- [ ] T077 [US10] `docs/operations/{deployment,go-live-checklist,first-day-setup,support,incident-response,
+  backup-restore,release-rollback,pilot-exit}.md` per contracts/operations.md (go-live checklist with every item of spec
+  US10 scenario 1 incl. hosting decision D3 and branch protection on `master`; incident runbook steps; restore-drill log
+  table; pilot exit sign-off table of D23).
+
+---
+
+## Phase 13: Polish & cross-cutting
+
+- [ ] T078 Full server suite (one process), client suite (4 shards), `lint` + `typecheck` + `build` in both
+  workspaces, `check-bundle-size`; fix every failure; no test skipped except the opt-in perf and S3 suites.
+- [ ] T079 E2E locally (`cd e2e; npx playwright test`) and CI fully green on the branch (including `backup-restore`
+  via `workflow_dispatch`).
+- [ ] T080 Quickstart walk, agent steps 1–12, in English and Arabic (built images + `vite preview` where a dev server is
+  needed; Brave + Chrome extension), recording click counts against contracts/ui.md and the timings of §5, §6 and §9.
+- [ ] T081 Merge-time doc edits listed in plan.md (*Merge-time doc edits*): `phases.md`, `specs/README.md`,
+  `CLAUDE.md`, `docs/rules.md`, `docs/status-report.md`, `docs/saas-docs/CURRENT_STATE.md` +
+  `SECURITY_AND_COMPLIANCE.md` (only the F9/F10/F13 and shipped-control lines).
+- [ ] T082 Commit, merge `026-pilot-readiness` into `master` with `git merge --no-ff` **after CI is green**, push
+  `master` and the branch (CLAUDE.md finish rule; constitution 1.2.0 workflow).
+
+---
+
+## Dependencies & execution order
+
+- Phase 1 → Phase 2 → stories. T006 (CI skeleton) early so every later push is checked.
+- **US1** needs T004, T007–T011, T014. **US2** needs T004, T007, T009 (and the auth routes of US1 for header tests on
+  auth). **US3** needs T007–T008 (references, logs) and is independent of US1/US2 otherwise; T042 needs T038–T041.
+  **US4** needs T034 (`ready()`); T047 needs T046. **US5** needs T012, T013, T010 (cache builders) and T014. **US6**
+  E2E (T063–T065) needs US1 (cookie sessions), US3 (images, compose) and US5 fixtures (T060) — run it last among P1.
+  **US7** T066 adjusts the T062 budget; T069 needs T067–T068. **US8** needs T014 and US1's client (T025). **US9** help
+  needs US1 (session `support`); demo (T076) needs US1 guards (T011). **US10** documents what US3/US4 built.
+- Polish after all stories.
+
+## Parallel opportunities
+
+- Setup: T002, T003, T005 together; Foundational: T011, T013, T014 alongside T007–T010.
+- Within stories, the `[P]` test tasks run together (different files); server and client implementation of a story can
+  proceed in parallel by two agents (only one runs a test process at a time).
+- Across stories after Phase 2: US2, US3 (T037–T041), US4 (T043–T046), US5 (T051–T060) and US9 content (T073) touch
+  disjoint files.
+
+## Implementation strategy
+
+1. MVP = Phases 1–3 (US1): sessions are the largest security gap and change the auth contract every other story's
+   tests use.
+2. Then US2 → US3 → US4 → US5 (each independently testable), then US6 proves them all end to end in CI.
+3. P2 stories (US7–US9) and US10 docs; Polish; merge only on green CI.
+
+## Requirement coverage (spec FR / SC → tasks)
+
+| Requirement | Tasks |
+|---|---|
+| FR-001–FR-004 (cookie, memory token, cross-site, tabs) | T015, T017, T018–T020, T025–T026 |
+| FR-005, FR-005a (revocation, change password) | T015, T019, T021–T022, T027 |
+| FR-006 (hashed reset) | T015, T018 |
+| FR-007–FR-008 (per-address limits, lockout unchanged) | T015, T023 |
+| FR-009 (no default credentials, guards) | T011, T016, T024, T076 |
+| FR-010–FR-013 (origins, headers, body, proxy) | T009, T029–T030 |
+| FR-014 (cache tenancy) | T010 |
+| FR-015–FR-016 (guards, security review) | T009–T011, T029, T031–T032 |
+| FR-017 (readiness) | T033–T034 |
+| FR-018–FR-019 (reference, logs) | T007–T008, T014, T036 |
+| FR-020 (error tracking) | T033, T035–T036 |
+| FR-021–FR-023 (storage, copy) | T043–T045 |
+| FR-024–FR-028 (backups, restore, CI rehearsal) | T045–T047, T065 |
+| FR-029–FR-034 (images, topology, pin, deploy, rollback, maintenance, secrets) | T002, T004, T037–T042, T061 |
+| FR-035–FR-037 (CI, E2E, traces) | T006, T061–T065, T079 |
+| FR-038–FR-040 (dataset, timing, bundle) | T062, T066–T069 |
+| FR-041–FR-042 (client states) | T070–T072, T036 |
+| FR-043–FR-052, FR-048a (import, incomplete, reports) | T012–T013, T048–T060 |
+| FR-053 (demo) | T076 |
+| FR-054–FR-056 (help, support) | T019, T073–T075 |
+| FR-057 (operations documents) | T077 |
+| FR-058 (bilingual) | every story's locale tasks; T065 Arabic pass |
+| FR-059 (no other behaviour change) | T078 full suites |
+| §21 *Pilot Readiness* #1–#20 | #1–#4, #7 T015; #5 T009; #6 T017, T026; #8 T033, T043; #9 T046–T047; #10 T061; #11 T050; #12–#18 T048–T049; #19 T011, T016, T076; #20 T074 |
+| SC-001 | T064–T065, T079 · SC-002 T031–T032 · SC-003 T015, T017 · SC-004 T015 · SC-005 T015 · SC-006 T010 · SC-007 T066–T069 · SC-008 T042, T077, T080 · SC-009 T046–T047 · SC-010 T048, T080 · SC-011 T074 · SC-012 T070 · SC-013 owner pilot (T077 sign-off) |
