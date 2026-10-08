@@ -16,5 +16,8 @@ const scopeOf = (req: Request): billingService.Scope => (resolvedPermission(req)
 export const getCashSummary = async (req: Request, res: Response) =>
   successResponse(res, await billingService.cashSummary(matchedData(req, { locations: ['query'] }), actorOf(req)));
 
+export const getVisitsToInvoice = async (req: Request, res: Response) =>
+  successResponse(res, await billingService.visitsToInvoice(matchedData(req, { locations: ['query'] }) as billingService.VisitsQuery, actorOf(req), scopeOf(req)));
+
 export const getProviderIncome = async (req: Request, res: Response) =>
   successResponse(res, await billingService.providerIncome(matchedData(req, { locations: ['query'] }) as billingService.IncomeQuery, actorOf(req), scopeOf(req)));

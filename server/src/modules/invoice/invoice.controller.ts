@@ -33,6 +33,10 @@ export const invoiceForEncounter = async (req: Request, res: Response) => {
   return created ? createdResponse(res, invoice, 'messages.invoice_created') : successResponse(res, invoice);
 };
 
+/** MVP v1.17 §12 rule 27: a person waives a completed visit with no live invoice (Invoices Update). */
+export const waiveVisit = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.waiveVisit(req.params.encounterId as string, req.body.note as string, actorOf(req)), 'messages.visit_no_charge');
+
 export const updateInvoice = async (req: Request, res: Response) =>
   successResponse(res, await invoiceService.updateInvoice(req.params.id as string, req.body, actorOf(req)), 'messages.invoice_saved');
 

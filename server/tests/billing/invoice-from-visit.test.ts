@@ -89,6 +89,11 @@ describe('billing: invoice from a visit', () => {
     it('a follow-up visit at the free follow-up fee has no consultation line; a follow-up fee of the doctor adds one', async () => {
       const free = await completeVisit({ provider: ctx.otherDoctor, category: 'follow_up' });
       expect((await invoiceOf(free.done?.body.data.invoice_id)).items.map((i) => i.line_kind)).toEqual(['procedure']);
+      // MVP v1.17 §12 rule 27 (owner decision 2026-10-08): with no procedure either there is nothing to bill — no (empty) draft.
+      const nothing = await completeVisit({ provider: ctx.otherDoctor, category: 'follow_up', procedures: [] });
+      expect(nothing.done?.body.data.invoice_id).toBeUndefined();
+      expect(nothing.done?.body.data.no_charge_reason).toBe('free_follow_up');
+      expect(await prisma.invoice.count({ where: { encounter_id: nothing.id } })).toBe(0);
 
       await prisma.user.update({ where: { id: ctx.doctor.id }, data: { follow_up_fee: 40 } });
       const paid = await completeVisit({ category: 'follow_up', procedures: [{ name: 'Review', unit_price: '10' }] });

@@ -1,6 +1,7 @@
 import api from './client';
 import type { DentalMaterial, DentalProcedureKind, ToothConditionType, ToothStatus } from './dental';
 import type { VisitCategory } from './appointments';
+import type { NoChargeReason, VisitBillingState } from './invoices';
 
 export type EncounterStatus = 'in_progress' | 'completed' | 'cancelled';
 export type DiagnosisType = 'primary' | 'secondary';
@@ -145,6 +146,16 @@ export interface EncounterDetail {
   warnings?: string[];
   /** 022: the draft invoice the completion made (only in the completion response, when billing created or found one). */
   invoice_id?: string;
+  /**
+   * MVP v1.17 §12 rule 27 (revised 2026-10-08): why the completed visit has no invoice (`free_follow_up`, `covered_by_plan` —
+   * set by billing — or `waived`, with its note). Absent on answers from before the change.
+   */
+  no_charge_reason?: NoChargeReason | null;
+  no_charge_note?: string | null;
+  no_charge_by?: string | null;
+  no_charge_at?: string | null;
+  /** Rule 27: only in the completion response — the billing state the completion left. */
+  billing_state?: VisitBillingState;
 }
 
 export interface ListResult {

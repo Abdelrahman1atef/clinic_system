@@ -147,6 +147,11 @@ const ENCOUNTER_SELECT = {
   encounter_date: true,
   visit_category: true,
   provider_id: true,
+  // MVP v1.17 §12 rule 27 (revised 2026-10-08): why the visit has no invoice, when it has none.
+  no_charge_reason: true,
+  no_charge_note: true,
+  no_charge_by: true,
+  no_charge_at: true,
   provider: { select: { new_consultation_fee: true, follow_up_fee: true, is_provider: true } },
   procedures: {
     where: { status: 'completed' as const },
@@ -163,6 +168,52 @@ export type BillingEncounter = Prisma.EncounterGetPayload<{ select: typeof ENCOU
 /** The visit as billing reads it; `null` when it is not one of the organisation's. */
 export const findEncounter = (id: string, organization_id: string) =>
   prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, select: ENCOUNTER_SELECT });
+
+/** MVP v1.17 §12 rule 27: the no-charge columns of a visit, as billing writes and returns them. */
+export const NO_CHARGE_SELECT = { id: true, encounter_number: true, status: true, no_charge_reason: true, no_charge_note: true, no_charge_by: true, no_charge_at: true } as const;
+
+export type NoChargeRow = Prisma.EncounterGetPayload<{ select: typeof NO_CHARGE_SELECT }>;
+
+export interface NoChargeData {
+  no_charge_reason: Prisma.EncounterUncheckedUpdateInput['no_charge_reason'];
+  no_charge_note: string | null;
+  no_charge_by: string | null;
+  no_charge_at: Date | null;
+}
+
+/**
+ * Rule 27 (R4 of the owner decision): billing writes a visit's no-charge columns through its own repository — the encounter module
+ * never imports billing and never writes them.
+ */
+export const setNoCharge = (tx: Tx, encounter_id: string, data: NoChargeData) =>
+  tx.encounter.update({ where: { id: encounter_id }, data, select: NO_CHARGE_SELECT });
+
+/**
+ * Rule 27: the first live invoice that bills any of these procedures, directly or through a plan invoice of any item along their
+ * planned chains — the *Covered by plan* chip links to it.
+ */
+export const findCoveringInvoiceId = async (procedure_ids: string[], planned_ids: string[]) => {
+  if (procedure_ids.length === 0 && planned_ids.length === 0) return null;
+  const row = await prisma.invoiceItem.findFirst({
+    where: {
+      OR: [...(procedure_ids.length ? [{ procedure_id: { in: procedure_ids } }] : []), ...(planned_ids.length ? [{ planned_procedure_id: { in: planned_ids } }] : [])],
+      invoice: { status: { not: 'cancelled' } },
+    },
+    orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+    select: { invoice_id: true },
+  });
+  return row?.invoice_id ?? null;
+};
+
+/** Rule 27 (Today board): the no-charge columns and the completed procedures (with their planned links) of these visits. */
+export const findBillingStates = (encounter_ids: string[]) =>
+  prisma.encounter.findMany({
+    where: { id: { in: encounter_ids } },
+    select: {
+      id: true, status: true, no_charge_reason: true,
+      procedures: { where: { status: 'completed' }, select: { id: true, planned_procedure_id: true } },
+    },
+  });
 
 export const findPatient = (id: string, organization_id: string) =>
   prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true, nationality: true } });

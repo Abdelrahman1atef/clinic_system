@@ -2579,7 +2579,8 @@
       "back_to_today": "Back to Today",
       "print": "Print visit summary",
       "dismiss": "Dismiss next steps",
-      "open_invoice": "Open invoice"
+      "open_invoice": "Open invoice",
+      "create_invoice": "Create invoice"
     },
     "back": {
       "patient": "Back to patient",
@@ -3000,7 +3001,31 @@
     "statement": "Statement",
     "credits_hint": "Credit notes {{amount}}",
     "no_invoices": "No invoices yet",
-    "open_invoices": "Open invoices"
+    "open_invoices": "Open invoices",
+    "no_charge": {
+      "chip": "No charge",
+      "covered_chip": "Covered by plan",
+      "not_invoiced": "Not invoiced",
+      "visit_chip": "No charge — {{reason}}",
+      "reasons": {
+        "free_follow_up": "free follow-up",
+        "covered_by_plan": "covered by plan",
+        "waived": "waived"
+      },
+      "reason_names": {
+        "free_follow_up": "Free follow-up",
+        "covered_by_plan": "Covered by plan",
+        "waived": "Waived"
+      },
+      "hint": "Did a procedure? Add it before leaving.",
+      "mark": "Mark no charge",
+      "dialog_title": "Mark this visit as no charge",
+      "dialog_intro": "Visit {{visit}} of {{patient}} will be listed as no charge, with your reason.",
+      "note": "Reason",
+      "note_hint": "Kept with the visit for the accounts desk (3–500 characters).",
+      "saved": "Visit marked as no charge",
+      "open_plan_invoice": "Open the invoice that covers this visit"
+    }
   },
   "invoice": {
     "title": "Invoices",
@@ -3109,7 +3134,8 @@
     "cancel_title": "Cancel invoice",
     "cancel_reason": "Reason for cancelling",
     "cancel_confirm": "Cancel invoice",
-    "subtitle": "{{count}} invoices match"
+    "subtitle": "{{count}} invoices match",
+    "nothing_to_bill": "Nothing to bill: the visit was completed again with nothing to charge"
   },
   "payment": {
     "title": "Payments",
@@ -3315,5 +3341,36 @@
       "already_invoiced": "Left out, already invoiced: {{names}}",
       "cancelled": "Left out, cancelled: {{names}}"
     }
+  },
+  "visitsToInvoice": {
+    "view": "Show",
+    "tab_invoices": "Invoices",
+    "tab_visits": "Visits to invoice",
+    "list": "List",
+    "states": {
+      "not_invoiced": "Not invoiced",
+      "no_charge": "No charge",
+      "stale_draft": "Drafts not issued"
+    },
+    "reason": "Reason",
+    "all_reasons": "All reasons",
+    "visit": "Visit",
+    "date": "Date",
+    "patient": "Patient",
+    "provider": "Doctor",
+    "billing": "Billing",
+    "note": "Note",
+    "draft_since": "Draft since {{date}}",
+    "waived_by": "by {{name}}",
+    "empty": {
+      "not_invoiced": "Every completed visit is invoiced or marked no charge.",
+      "no_charge": "No visit is marked no charge.",
+      "stale_draft": "No draft has waited more than two days."
+    },
+    "create_named": "Create invoice for visit {{visit}}",
+    "mark_named": "Mark visit {{visit}} as no charge",
+    "open_named": "Open the draft of visit {{visit}}",
+    "subtitle_one": "{{count}} visit",
+    "subtitle_other": "{{count}} visits"
   }
 }

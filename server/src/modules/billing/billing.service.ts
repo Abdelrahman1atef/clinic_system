@@ -1,8 +1,9 @@
 import { AppError, forbidden, notFound } from '../../shared/errors';
 import { fromCents, toCents } from '../../shared/billing-math';
 import { personRef } from '../../shared/person';
-import { addDays, dateInZone, isoDate, nowInZone, parseDate } from '../../shared/time';
+import { addDays, dateInZone, isoDate, nowInZone, parseDate, startOfDayInZone } from '../../shared/time';
 import * as invoiceRepo from '../invoice/invoice.repository';
+import { BILLING_MIGRATION, BILLING_MIGRATION_FALLBACK, STALE_DRAFT_DAYS, type NoChargeReason, type VisitListState } from '../invoice/invoice.constants';
 import * as repo from './billing.repository';
 
 /**
@@ -179,4 +180,73 @@ export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope)
     by_day: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, billed: fromCents(v.billed), collected: fromCents(v.collected) })),
     by_service: [...services.values()].sort((a, b) => b.amount - a.amount || a.description.localeCompare(b.description)).map((s) => ({ ...s, amount: fromCents(s.amount) })),
   };
+};
+
+// ---- visits to invoice (MVP v1.17 §12 rule 27, revised 2026-10-08) --------------------------------------------------
+
+let billingSince: Date | undefined;
+
+/**
+ * The *Not invoiced* cut-off: when this database received the billing migration (Prisma's record), else the migration's own time.
+ * Visits completed before it were never meant to be invoiced by the system and are not flagged. Read once per process.
+ */
+export const billingStartedAt = async (): Promise<Date> => {
+  if (!billingSince) billingSince = (await repo.migrationFinishedAt(BILLING_MIGRATION)) ?? BILLING_MIGRATION_FALLBACK;
+  return billingSince;
+};
+
+export interface VisitsQuery {
+  state?: VisitListState;
+  reason?: NoChargeReason;
+  provider_id?: string;
+  from?: string;
+  to?: string;
+  skip?: number;
+  take?: number;
+}
+
+const presentVisit = (state: VisitListState) => (r: repo.VisitRow) => {
+  const invoice = r.invoices[0] ?? null;
+  return {
+    encounter_id: r.id,
+    encounter_number: r.encounter_number,
+    encounter_date: isoDate(r.encounter_date),
+    completed_at: r.end_time,
+    visit_category: r.visit_category,
+    patient: { ...personRef(r.patient), patient_number: r.patient.patient_number, status: r.patient.status },
+    provider: personRef(r.provider),
+    state,
+    reason: state === 'stale_draft' ? null : r.no_charge_reason,
+    note: state === 'stale_draft' ? null : r.no_charge_note,
+    no_charge_by: state === 'no_charge' && r.no_charge_setter ? personRef(r.no_charge_setter) : null,
+    no_charge_at: state === 'no_charge' ? r.no_charge_at : null,
+    invoice: invoice ? { id: invoice.id, invoice_number: invoice.invoice_number, status: invoice.status, created_at: invoice.created_at, total: invoice.total.toFixed(2) } : null,
+  };
+};
+
+/**
+ * `GET /billing/visits-to-invoice` (rule 27, R8): the missed-charge control — completed visits that are *Not invoiced* (the
+ * default), *No charge* (by reason) or whose draft was left unissued for more than two days of the organisation's calendar.
+ * Organisation-wide like the invoice list; a doctor (Invoices Read `summary`) sees only their own visits.
+ */
+export const visitsToInvoice = async (q: VisitsQuery, actor: Actor, scope: Scope) => {
+  const state = q.state ?? 'not_invoiced';
+  const timezone = (await repo.organizations(actor.organization_id))[0]?.timezone ?? 'Asia/Riyadh';
+  const today = nowInZone(timezone).date;
+  const filters: repo.VisitListFilters = {
+    organization_id: actor.organization_id,
+    state,
+    completed_since: await billingStartedAt(),
+    // Stale: prepared on a local day more than STALE_DRAFT_DAYS before today.
+    draft_before: startOfDayInZone(addDays(today, -STALE_DRAFT_DAYS), timezone),
+    reason: state === 'no_charge' ? q.reason : undefined,
+    provider_id: scope === 'summary' ? actor.id : q.provider_id,
+    from: q.from ? parseDate(q.from) : undefined,
+    to: q.to ? parseDate(q.to) : undefined,
+  };
+  if (filters.from && filters.to && filters.from > filters.to) throw fieldError('to', 'validation.invalid_value');
+  const skip = q.skip ?? 0;
+  const take = q.take ?? 20;
+  const [rows, total] = await Promise.all([repo.findVisits(filters, skip, take), repo.countVisits(filters)]);
+  return { state, items: rows.map(presentVisit(state)), total, skip, take };
 };

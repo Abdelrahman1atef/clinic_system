@@ -4,7 +4,7 @@
 > and what the owner must still test by hand. Read it right after `phases.md` at the start of every
 > session and **update it at the end of every feature** (same discipline as `phases.md`).
 >
-> **Last updated**: 2026-10-07 · **Branch policy**: features are built on `NNN-short-name` branches and
+> **Last updated**: 2026-10-08 · **Branch policy**: features are built on `NNN-short-name` branches and
 > merged straight into `master` (no pull requests — owner decision 2026-09-21).
 
 ## 0. Remaining backlog after 015 (prompts in `specs/README.md`)
@@ -154,6 +154,24 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 
 **Still for the owner**: the print/PDF actions (the receipt after *Save*, invoice, credit note, statement, cash summary) and SC-005 timing — the browser's print dialog blocks automation; the *Create credit note* prompt as seen in the visit page (checked through the API only).
 
+### No-charge visits (bugfix/no-charge-visits, 2026-10-08 — owner decision; MVP v1.17 §12 rule 27)
+
+- **What changed**: completing a visit with nothing billable (fee 0 and no priced procedure left after work billed
+  elsewhere) no longer creates an empty draft. The visit stores `no_charge_reason` — `free_follow_up`, `covered_by_plan`
+  (set by billing), or `waived` (*Mark no charge*, Invoices Update, with a note); a new consultation at fee 0 is *Not
+  invoiced*. Re-completion recomputes (a visit-only draft left with nothing to bill is cancelled as
+  `invoice.nothing_to_bill`). *Create invoice* still charges a no-charge visit. New: `POST /encounters/:id/no-charge`,
+  `GET /billing/visits-to-invoice` (not invoiced since the billing migration / no charge / drafts older than 2 days),
+  Today card `billing_state`, the Invoices page's *Visits to invoice* view, the visit header chip and the *Next steps*
+  hint. Migration `20261008090000_no_charge_visits` (enum, four nullable columns, waiver-note CHECK, `(status, end_time)`
+  index).
+- **Verified by the agent**: `tests/billing/no-charge.test.ts` (the nine acceptance cases, re-completion, waiver, list
+  states and scope, Today field, audit counting), the §20 replay and the auth matrix for both routes; client tests for the
+  visit page, Today card, *Visits to invoice*, the cancelled-draft reason and the helpers. See the feature log row for
+  the totals.
+- **For the owner**: quickstart step 4 (022) in the browser, English and Arabic. Drafts that the old behaviour already
+  made empty for free visits stay as drafts (they show under *Drafts not issued* after two days; cancel them by hand).
+
 ## 5. Known limitations / follow-ups
 
 - **021 clinical depth and patient hub** — ⚠ several items need owner follow-up before this feature is fully closed:
@@ -272,3 +290,4 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-06 | 021 US15 (research analytics: `shared/perio-research.ts` — surface areas, ICC(2,1), Bland-Altman, Pearson, chi-square; calibration/change/surface-area routes; `microbiology` module on the existing `microbiology_samples` table; `MicrobiologyCard`, `PerioResearch` page, lazy `Perio3DView` with `three`) | not yet — same branch | server +3 suites (54 tests); client +3 files (9 tests) |
 | 2026-10-06 | 021 T145-T148 cross-cutting pass: fixed a real FHIR R4 bug (`Condition.bodySite` must be an array, not a single `CodeableConcept`); added 021's new permission pairs to the §20 auth-matrix replay (`server/tests/rbac/matrix.test.ts`); full server suite (~140 suites / ~2700 tests) and client suite confirmed green in batches; migration rehearsal on a scratch DB confirmed idempotent, system-roles-only grants | — (verification only) | — |
 | 2026-10-07 | 022 services-billing-payments | yes (2026-10-08) | server 161 suites / 3105 tests, client 199 files / 1819 tests |
+| 2026-10-08 | bugfix/no-charge-visits (owner decision: no empty drafts; no-charge visits; visits to invoice; MVP v1.17 §12 rule 27; migration `20261008090000_no_charge_visits`) | not yet — on branch `bugfix/no-charge-visits`, uncommitted, awaiting review | server 165 suites / 3203 tests (full run) + `tests/shared/time-zone-day.test.ts` (2, run alone); client 202 files / 1868 tests (1 pre-existing skip) |

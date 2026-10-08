@@ -76,3 +76,11 @@ export const dateInZone = (instant: Date, timeZone: string): string => zonedDate
 
 /** Current wall-clock date and minutes in an IANA time zone (organisation timezone, spec §5). */
 export const nowInZone = (timeZone: string): { date: string; minutes: number } => zonedDateTime(new Date(), timeZone);
+
+/** The instant a calendar day ("YYYY-MM-DD") starts in an IANA time zone — local midnight (minute precision). */
+export const startOfDayInZone = (day: string, timeZone: string): Date => {
+  const utcMidnight = parseDate(day);
+  const local = zonedDateTime(utcMidnight, timeZone);
+  const offsetMinutes = daysBetween(day, local.date) * 1440 + local.minutes;
+  return new Date(utcMidnight.getTime() - offsetMinutes * 60_000);
+};

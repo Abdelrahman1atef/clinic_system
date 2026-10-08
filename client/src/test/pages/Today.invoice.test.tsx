@@ -93,3 +93,49 @@ describe('<TodayCard> — 022 invoice chip and actions', () => {
     expect((await cardOf('Patient a6')).queryByRole('button', { name: /invoice/i })).toBeNull();
   });
 });
+
+/** MVP v1.17 §12 rule 27 (revised 2026-10-08, R9): the billing state of completed cards without an invoice. */
+describe('<TodayCard> — rule 27: no charge and not invoiced', () => {
+  const withState = (id: string, billing_state: Card['billing_state']): Card => ({ ...done(id, null), billing_state });
+
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(appointmentsApi.today).mockReset();
+    vi.mocked(invoicesApi.forEncounter).mockReset();
+  });
+
+  it('a free follow-up: a neutral "No charge" chip and no Create invoice', async () => {
+    vi.mocked(appointmentsApi.today).mockResolvedValue(board([withState('b1', { state: 'no_charge', reason: 'free_follow_up' })]));
+    renderToday(accounts);
+    const card = await cardOf('Patient b1');
+    expect(card.getByText('No charge')).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: 'Create invoice' })).toBeNull();
+  });
+
+  it('a covered visit: "Covered by plan" links to the invoice that bills its work', async () => {
+    const user = userEvent.setup();
+    vi.mocked(appointmentsApi.today).mockResolvedValue(board([withState('b2', { state: 'no_charge', reason: 'covered_by_plan', plan_invoice_id: 'plan-inv' })]));
+    renderToday(accounts);
+    const card = await cardOf('Patient b2');
+    expect(card.getByText('Covered by plan')).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: 'Create invoice' })).toBeNull();
+    await user.click(card.getByRole('button', { name: 'Open the invoice that covers this visit' }));
+    expect(await screen.findByText('target /billing/invoices/plan-inv')).toBeInTheDocument();
+  });
+
+  it('a visit not invoiced: a warning "Not invoiced" chip and Create invoice (Invoices Create)', async () => {
+    vi.mocked(appointmentsApi.today).mockResolvedValue(board([withState('b3', { state: 'not_invoiced', reason: null })]));
+    renderToday(accounts);
+    const card = await cardOf('Patient b3');
+    expect(card.getByText('Not invoiced')).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Create invoice' })).toBeInTheDocument();
+  });
+
+  it('names the chips in Arabic', async () => {
+    vi.mocked(appointmentsApi.today).mockResolvedValue(board([withState('b4', { state: 'no_charge', reason: 'waived' }), withState('b5', { state: 'not_invoiced', reason: null })]));
+    await switchLanguage('ar');
+    renderToday(accounts);
+    expect(await screen.findByText('بدون رسوم')).toBeInTheDocument();
+    expect(screen.getByText('غير مفوترة')).toBeInTheDocument();
+  });
+});

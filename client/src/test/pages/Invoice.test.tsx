@@ -136,6 +136,12 @@ describe('<Invoice>', () => {
     expect(await screen.findByText('This invoice was cancelled. Reason: Entered twice')).toBeInTheDocument();
   });
 
+  it('names the reason of a draft the system cancelled (MVP v1.17 §12 rule 27: nothing to bill) in the interface language', async () => {
+    vi.mocked(invoicesApi.get).mockResolvedValue(invoice({ status: 'cancelled', cancellation_reason: 'invoice.nothing_to_bill' }));
+    renderInvoice();
+    expect(await screen.findByText('This invoice was cancelled. Reason: Nothing to bill: the visit was completed again with nothing to charge')).toBeInTheDocument();
+  });
+
   it('adds a line from the price list: the service fills the description, price and kind', async () => {
     const user = userEvent.setup();
     vi.mocked(servicesApi.list).mockResolvedValue({

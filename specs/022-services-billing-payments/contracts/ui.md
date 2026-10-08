@@ -8,7 +8,7 @@ payload (`user.organization.currency`), digits per interface language. Actions s
 
 | Page | Route | Content |
 |---|---|---|
-| `Invoices.tsx` | `/billing/invoices` | `FilterBar` (status, dates, patient, provider, insurer, overdue), `Table` (number, date, patient, provider, total, patient balance, insurer balance, status `Badge`), `Pagination` |
+| `Invoices.tsx` | `/billing/invoices` | `FilterBar` (status, dates, patient, provider, insurer, overdue), `Table` (number, date, patient, provider, total, patient balance, insurer balance, status `Badge`), `Pagination`; (*2026-10-08*) a `SegmentedControl` *Invoices* / *Visits to invoice* (`?view=visits`) — the second view is `components/billing/VisitsToInvoicePanel.tsx`: list `SegmentedControl` (*Not invoiced* default, *No charge* + reason `Select`, *Drafts not issued*), the page's doctor filter, `Table` (visit, date, patient, doctor, billing chip, note + who waived), per row *Create invoice* (`invoices:create`, opens the draft), *Mark no charge* on not-invoiced rows (`invoices:update`, `NoChargeDialog`), *Open* on a stale draft |
 | `Invoice.tsx` | `/billing/invoices/:id` | header (number or *Draft*, status, patient link, visit/plan links), coverage banner (file type, company, %s, expired warning, citizen exemption note), lines `Table` (kind, description, tooth, qty, unit, discount, net, patient share, insurer share, VAT), totals card per share, actions *Add line*, *Refresh*, *Issue*, *Cancel*, *Record payment*, *Credit note*, *Print*; payments and credit notes lists. Draft actions (*Add line*, line edit / remove, *Edit details*, *Refresh*, *Issue*) need `invoices:create`; *Cancel* and *Credit note* `invoices:update`. A consultation line (no service) is named from the visit category in the interface language (`invoice.consultation_line.*`, the stored text as fallback), here, on the PDF and in *My income* |
 | `Payments.tsx` | `/billing/payments` | list + filters; refund action |
 | `InsurerReceivables.tsx` | `/billing/receivables` | company `Select`, ageing `StatsGrid`, invoices table, *Record insurer payment* |
@@ -39,9 +39,17 @@ with per-invoice amounts and remaining), `PlanInvoiceDialog` (scope `SegmentedCo
   `GET /patients/:id/balance` when `can('invoices','read')`.
 - Visit: `encounters/NextStepsPanel.tsx` (slot `:56`, shown only right after completion) → *Open invoice* from the
   completion response's `invoice_id`; visit `PageHeader` actions (`pages/Encounter.tsx`) → *Open invoice* / *Create
-  invoice* on any completed visit (older visits included).
+  invoice* on any completed visit (older visits included). (*2026-10-08*, rule 27) No `invoice_id` → no *Open invoice*:
+  a no-charge visit gets the neutral header chip "No charge — free follow-up / covered by plan / waived" and, in *Next
+  steps*, the hint "Did a procedure? Add it before leaving." with no invoice button (the header keeps a secondary *Create
+  invoice*); a visit left not invoiced gets a warning chip *Not invoiced*, *Create invoice* in *Next steps* and, with
+  `invoices:update`, *Mark no charge* in the header (`components/billing/NoChargeDialog.tsx`: a required reason, one
+  dialog). The state is the completion's `billing_state`, else derived from the visit's live invoice and stored reason
+  (`components/billing/visitBilling.ts`).
 - Today board: `appointments/TodayCard.tsx`, completed cards (the *Done* group of `TodayBoard.tsx`): invoice status
-  chip, *Open invoice* / *Create invoice*, *Record payment*.
+  chip, *Open invoice* / *Create invoice*, *Record payment*. (*2026-10-08*) Without an invoice, `billing_state` decides:
+  *No charge* / *Covered by plan* (neutral; *Covered by plan* links to `plan_invoice_id`) and no *Create invoice*; *Not
+  invoiced* (warning) with *Create invoice*.
 - Doctor card: `dashboard/MyCard.tsx` (not `patients/DoctorCard.tsx`): *My income* → `/billing/income`.
 - Booking dialog (`appointments/BookAppointmentDialog.tsx`): `Alert` (warning) beside the existing warnings when the
   picked patient owes money.
@@ -76,6 +84,9 @@ with per-invoice amounts and remaining), `PlanInvoiceDialog` (scope `SegmentedCo
 | Credit note for a cancelled procedure | 2 clicks | prompt *Create credit note* → *Save* (procedure and amounts pre-filled) |
 | Invoice one plan phase | 3 clicks | plan page *Invoice plan…* → scope *Phase* + phase `Select` → *Create* |
 | My income | 1 click | `MyCard` *My income* (or the sidebar item) |
+| (*2026-10-08*) Find the visits not invoiced | 1 click | Invoices page *Visits to invoice* (the list opens on *Not invoiced*) |
+| (*2026-10-08*) Invoice a visit from that list | 1 click | row *Create invoice* (the draft opens) |
+| (*2026-10-08*) Waive a visit | 3 clicks + the reason | row (or visit header) *Mark no charge* → type the reason → *Mark no charge* |
 
 ## PDFs
 

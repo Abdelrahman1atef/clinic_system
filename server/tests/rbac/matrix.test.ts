@@ -165,6 +165,10 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}`, permission: 'invoices:read' },
   { method: 'post', path: () => '/api/v1/invoices', permission: 'invoices:create', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, items: [{ description: 'Probe line', unit_price: 10 }] }) },
   { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/invoice`, permission: 'invoices:create' },
+  // MVP v1.17 §12 rule 27 (revised 2026-10-08): *Mark no charge* — the probe visit is in progress, so an allowed role gets 409, never 403
+  { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/no-charge`, permission: 'invoices:update', body: () => ({ note: 'matrix probe' }) },
+  { method: 'get', path: () => '/api/v1/billing/visits-to-invoice', permission: 'invoices:read' },
+  { method: 'get', path: () => '/api/v1/billing/visits-to-invoice?state=stale_draft', permission: 'invoices:read' },
   { method: 'put', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}`, permission: 'invoices:create', body: () => ({ notes: 'probe' }) },
   { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/items`, permission: 'invoices:create', body: () => ({ description: 'Probe', unit_price: 5 }) },
   { method: 'put', path: (c) => `/api/v1/invoice-items/${(c as MatrixCtx).invoiceItemId}`, permission: 'invoices:create', body: () => ({ description: 'Probe edit' }) },

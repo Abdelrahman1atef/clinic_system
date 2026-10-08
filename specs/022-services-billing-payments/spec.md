@@ -105,7 +105,8 @@ check the lines and totals with VAT, issue it, and try to invoice the visit agai
    doctor's new-consultation fee and both procedures at their recorded prices, the subtotal, discount, VAT and total.
 2. **Given** a follow-up visit and no follow-up fee set, **When** the draft is prepared, **Then** there is no
    consultation line (FR-005: omitted when the fee is 0) and procedures are still charged; **Given** the clinic set a
-   follow-up fee of 50, **Then** the line is 50.
+   follow-up fee of 50, **Then** the line is 50. **Given** (*2026-10-08*) no procedure either, **When** the visit is
+   completed, **Then** no draft is made and the visit is *No charge — free follow-up* (FR-005b).
 3. **Given** a Saudi patient in a Saudi clinic with the citizen exemption on, **When** the draft is prepared,
    **Then** VAT is 0; for a non-Saudi patient VAT is 15 %.
 4. **Given** a draft, **When** a line is added, changed or removed, **Then** totals update; **When** it is issued,
@@ -310,6 +311,12 @@ view of both.
 - Plan amendment after part was invoiced: invoiced items stay on their invoices; the amended plan's new items are
   invoiceable.
 - Refund on an invoice with an insurance share: refunds return only the patient's money.
+- (*2026-10-08*) A free follow-up with no procedure: no draft — the visit is *No charge — free follow-up*; a follow-up with
+  a 300 filling gets a draft with one 300 line; a follow-up whose only procedure is already on a plan invoice is *No
+  charge — covered by plan*; a new consultation at a fee of 0 with no procedure is listed as *Not invoiced*.
+- (*2026-10-08*) A follow-up fee set later: past free follow-ups stay *No charge*.
+- (*2026-10-08*) Reopened, procedure cancelled, completed again: the draft that held only that procedure is cancelled
+  (`invoice.nothing_to_bill`, no number used); one with a line added by hand is kept.
 
 ## Requirements *(mandatory)*
 
@@ -334,6 +341,24 @@ view of both.
 - **FR-005a**: Completing a visit MUST create its draft invoice automatically in the same step (never blocking
   completion; a failure is logged and *Create invoice* stays available); reopening the visit MUST keep the draft and
   re-completing it MUST refresh the draft's lines from the visit while it is still a draft.
+- **FR-005b** (*owner decision 2026-10-08*, MVP v1.17 §12 rule 27): a visit completed with **nothing billable** — a
+  consultation fee of 0 and no completed procedure line with unit price × quantity above 0 once work billed elsewhere is
+  left out (a priced line fully discounted is still billable) — MUST NOT get a draft; the completion response carries no
+  invoice id. The visit MUST store a system reason: `covered_by_plan` when it had completed procedures all billed
+  elsewhere, else `free_follow_up` for a follow-up; otherwise none (it is *Not invoiced*). Later fee changes MUST NOT
+  change a stored reason.
+- **FR-005c**: Re-completing a reopened visit MUST recompute: billable without a live invoice → create the draft and
+  clear the reason; a live draft holding only the visit's own lines that would bill nothing → cancel it with the
+  reason `invoice.nothing_to_bill` and store the reason as in FR-005b; a draft with hand-added lines → refresh and keep;
+  an issued invoice → untouched. A waiver MUST stay while there is still nothing to bill.
+- **FR-005d**: A completed visit's billing state MUST be derived as: live invoice → *invoiced*; else a reason → *no
+  charge*; else *not invoiced*. *Create invoice* MUST still create a draft for a no-charge visit (the invoice then wins;
+  cancelling it returns the visit to its reason). *Mark no charge* (Invoices Update) MUST waive a completed visit
+  without a live invoice with a required note (3–500 characters).
+- **FR-005e**: *Visits to invoice* (Invoices Read; a doctor their own visits) MUST list completed visits *not invoiced*
+  (since billing was installed), *no charge* (by reason) and those whose draft has waited more than two days, with
+  *Create invoice* and *Mark no charge* per row; the Today board MUST show the billing state of completed cards and
+  MUST NOT offer *Create invoice* on a no-charge card.
 - **FR-006**: A visit MUST have at most one invoice that is not cancelled; a second request MUST return the existing
   one.
 - **FR-007**: Lines MUST be editable only while the invoice is a draft; issuing MUST assign the next number of the

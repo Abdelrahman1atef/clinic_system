@@ -263,7 +263,8 @@
     "credit_note_created": "تم إنشاء إشعار دائن",
     "insurer_payment_recorded": "تم تسجيل دفعة شركة التأمين",
     "payment_recorded": "تم تسجيل الدفعة",
-    "invoice_item_deleted": "تم حذف البند"
+    "invoice_item_deleted": "تم حذف البند",
+    "visit_no_charge": "سُجّلت الزيارة بدون رسوم"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -454,7 +455,8 @@
     "medication_copay_pct": "نسبة التحمّل للأدوية (%)",
     "employee_number": "الرقم الوظيفي",
     "default_room_id": "الغرفة الافتراضية",
-    "nationality": "الجنسية"
+    "nationality": "الجنسية",
+    "note": "السبب"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -583,6 +585,8 @@
     "discount_too_high": "الخصم أكبر من مبلغ البند",
     "plan_not_billable": "يمكن إصدار فاتورة لخطة علاج مقبولة فقط",
     "nothing_to_invoice": "لا يوجد ما يمكن إصدار فاتورة به",
-    "encounter_cancelled": "أُلغيت زيارة هذه الفاتورة"
+    "encounter_cancelled": "أُلغيت زيارة هذه الفاتورة",
+    "nothing_to_bill": "لا يوجد ما يُفوتر: أُكملت الزيارة مجددًا دون أي رسوم",
+    "visit_has_invoice": "لهذه الزيارة فاتورة بالفعل؛ ألغِها أولًا"
   }
 }

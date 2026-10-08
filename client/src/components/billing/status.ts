@@ -28,6 +28,13 @@ export const invoicePath = (id: string): string => `/billing/invoices/${id}`;
 /** A translate function that takes interpolation options (i18next's `t`, or a test double). */
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
 
+/**
+ * MVP v1.17 §12 rule 27: the reasons the system writes when it cancels a draft itself are translation keys (`invoice.nothing_to_bill`);
+ * a person's reason is shown as typed.
+ */
+export const cancellationReasonText = (reason: string | null, t: Translate): string =>
+  reason && /^invoice\.[a-z_]+$/.test(reason) ? t(reason, { defaultValue: reason }) : (reason ?? '');
+
 export type VisitCategory = 'new_consultation' | 'follow_up';
 
 /**

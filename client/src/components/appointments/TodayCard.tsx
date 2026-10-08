@@ -19,6 +19,7 @@ import { startVisitFromAppointment } from '../encounters/startVisit';
 import { CATEGORY_TONE, rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
+import { billingChip } from '../billing/visitBilling';
 import { cardPatientName, cardProviderName, timerOf } from './todayGroups';
 
 export interface TodayCardProps {
@@ -79,7 +80,11 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
   // 022 US2: a completed visit's invoice — the chip and *Open invoice*, or *Create invoice* when it has none (`null`; absent = unknown).
   const canReadInvoices = can('invoices', 'read');
   const showOpenInvoice = status === 'completed' && !!encounter && canReadInvoices && !!card.invoice;
-  const showCreateInvoice = status === 'completed' && !!encounter && canReadInvoices && can('invoices', 'create') && card.invoice === null;
+  // MVP v1.17 §12 rule 27 (revised 2026-10-08): a visit with no invoice is *No charge* (a neutral chip, no *Create invoice* — the
+  // visit page keeps that for charging anyway) or *Not invoiced* (a warning chip and *Create invoice*).
+  const billing = status === 'completed' && !!encounter && canReadInvoices && !card.invoice ? (card.billing_state ?? null) : null;
+  const chip = billing ? billingChip(billing, t) : null;
+  const showCreateInvoice = status === 'completed' && !!encounter && canReadInvoices && can('invoices', 'create') && card.invoice === null && billing?.state !== 'no_charge';
   // 022 US3: *Record payment* on a completed card whose invoice is issued and still has a balance — two clicks with *Save*.
   const showPay =
     showOpenInvoice && can('payments', 'create') && !!card.invoice && ['issued', 'partially_paid', 'overdue'].includes(card.invoice.status) && Number(card.invoice.patient_balance) > 0;
@@ -176,6 +181,18 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
             {t('today.invoice_chip', { status: t(`invoice.status.${card.invoice.status}`) })}
           </Badge>
         )}
+        {chip && billing?.plan_invoice_id && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-auto p-0"
+            aria-label={t('billing.no_charge.open_plan_invoice')}
+            onClick={() => navigate(invoicePath(billing.plan_invoice_id!))}
+          >
+            <Badge variant={chip.variant}>{chip.label}</Badge>
+          </Button>
+        )}
+        {chip && !billing?.plan_invoice_id && <Badge variant={chip.variant}>{chip.label}</Badge>}
       </div>
 
       {timer && (

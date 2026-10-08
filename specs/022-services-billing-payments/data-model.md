@@ -25,6 +25,7 @@ citizen exemption compares with the branch); `patients.nationality` (`CHAR(2)`, 
 | `PaymentKind` (NEW) | `payment, refund` |
 | `VatExemptReason` (NEW) | `none, citizen` |
 | `InsurerPaymentMethod` (NEW) | `bank_transfer, cheque, other` |
+| `NoChargeReason` (NEW, *2026-10-08*) | `free_follow_up, covered_by_plan, waived` — the first two set by billing on completion, `waived` by *Mark no charge* (TS `NO_CHARGE_REASONS`) |
 
 ## Changed tables
 
@@ -33,6 +34,7 @@ citizen exemption compares with the branch); `patients.nationality` (`CHAR(2)`, 
 | `services` | rename `price DECIMAL(10,2)` → `default_price DECIMAL(12,2)`; `status` → `ServiceStatus` (seeded rows from `service.seed.ts` included); + `organization_id` (denormalised from branch, for code uniqueness), `category_id NULL FK`, `code VARCHAR(30) NULL` (partial UNIQUE `(organization_id, code)`), `name_ar VARCHAR(255) NULL`, `description TEXT NULL`, `specialty VARCHAR(50) NULL`, `line_kind LineKind DEFAULT procedure`, `vat_exempt BOOLEAN DEFAULT false`, `updated_at` |
 | `organizations` | + `vat_rate DECIMAL(5,2) DEFAULT 15`, `vat_exempt_citizens BOOLEAN DEFAULT true`, `default_new_consultation_fee DECIMAL(12,2) DEFAULT 0`, `default_follow_up_fee DECIMAL(12,2) DEFAULT 0`, `payment_terms_days SMALLINT DEFAULT 0 CHECK 0–365` |
 | `users` | + `new_consultation_fee DECIMAL(12,2) NULL`, `follow_up_fee DECIMAL(12,2) NULL` (providers only — service check) |
+| `encounters` (*2026-10-08*, migration `20261008090000_no_charge_visits`) | + `no_charge_reason NoChargeReason NULL`, `no_charge_note VARCHAR(500) NULL` (CHECK: required with `waived`), `no_charge_by UUID NULL FK users`, `no_charge_at TIMESTAMP NULL`; index `(status, end_time)` — written by billing only (`invoice.repository.setNoCharge`), MVP §12 rule 27 |
 
 ## New tables
 
@@ -93,6 +95,11 @@ amount and each ≤ the invoice's `insurer_balance`.
 
 - Patient balance (§12 rule 24), provider income and cash summary (rule 25), receivables ageing (rule 22) — queries,
   not tables.
+- (*2026-10-08*, rule 27) A completed visit's billing state: live invoice → `invoiced`; else `no_charge_reason` →
+  `no_charge`; else `not_invoiced`. *Not invoiced* counts only visits whose `end_time` is at or after the billing
+  migration's `finished_at` in `_prisma_migrations` (fallback: the migration's own time, 2026-10-06 20:00 UTC) — visits
+  completed before billing existed are never flagged. A *stale draft* is a live visit draft whose `created_at` falls on a
+  local day (organisation time zone) more than 2 days before today.
 
 ## Reference fixture
 

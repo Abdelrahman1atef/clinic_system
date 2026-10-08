@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, CheckCircle2, ClipboardList, FileText, Paperclip, Plus, Receipt, RotateCcw, Stethoscope, XCircle } from 'lucide-react';
+import { ArrowLeft, Ban, CheckCircle2, ClipboardList, FileText, Paperclip, Plus, Receipt, RotateCcw, Stethoscope, XCircle } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import * as patientsApi from '../api/patients';
@@ -29,6 +29,8 @@ import { canRecordInVisit, summaryLine as intakeSummaryLine } from '../component
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { backLink } from '../components/patients/backLink';
 import { invoicePath } from '../components/billing/status';
+import { noChargeLabel, visitBillingState } from '../components/billing/visitBilling';
+import { NoChargeDialog } from '../components/billing/NoChargeDialog';
 import { EncounterPerioCard } from '../components/perio/EncounterPerioCard';
 import { AppointmentDialog } from '../components/appointments/AppointmentDialog';
 import { visitSteps, type StepId } from '../components/encounters/visitSteps';
@@ -106,6 +108,9 @@ export default function Encounter() {
   // 022 US2: the visit's live invoice on a completed visit (`null` = none, `undefined` = not known / not readable) and the id the completion just returned.
   const [visitInvoice, setVisitInvoice] = useState<invoicesApi.InvoiceSummary | null | undefined>(undefined);
   const [completionInvoiceId, setCompletionInvoiceId] = useState<string | null>(null);
+  // MVP v1.17 §12 rule 27: the billing state the completion (or a waiver) just answered, ahead of the visit's own invoice lookup.
+  const [answeredBilling, setAnsweredBilling] = useState<invoicesApi.VisitBillingState | null>(null);
+  const [noChargeOpen, setNoChargeOpen] = useState(false);
   const [invoiceBusy, setInvoiceBusy] = useState(false);
   const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -183,6 +188,7 @@ export default function Encounter() {
     setIntakeLoaded(false);
     setLinkedExams([]);
     setCompletionInvoiceId(null);
+    setAnsweredBilling(null);
   }, [id]);
 
   // 021 FR-030: the mark lives while this visit is on screen; leaving it (or opening another visit) clears it.
@@ -358,7 +364,9 @@ export default function Encounter() {
       // 021 FR-030: *Next steps* until the user leaves this visit.
       markJustCompleted(updated.id);
       setCompletedId(updated.id);
+      // Rule 27: no `invoice_id` means no draft (nothing to bill) — never a dead *Open invoice*.
       setCompletionInvoiceId(updated.invoice_id ?? null);
+      setAnsweredBilling(updated.billing_state ?? null);
       if (updated.warnings?.length) toast.show({ variant: 'warning', message: t(`encounter.warning_${updated.warnings[0]}`) });
       else toast.show({ variant: 'success', message: t('encounter.completed') });
     } catch (err) {
@@ -390,6 +398,8 @@ export default function Encounter() {
     try {
       const updated = await encountersApi.reopen(encounter.id);
       setEncounter(updated);
+      setCompletionInvoiceId(null);
+      setAnsweredBilling(null);
       toast.show({ variant: 'success', message: t('encounter.reopened') });
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
@@ -464,6 +474,15 @@ export default function Encounter() {
   // 022 US2: *Open invoice* when the visit's invoice is known, *Create invoice* when it has none (Invoices Create).
   const invoiceTarget = completionInvoiceId ?? visitInvoice?.id ?? null;
   const canCreateInvoice = can('invoices', 'create') && canReadInvoices;
+  // MVP v1.17 §12 rule 27 (R3): invoiced, no charge (with its reason) or not invoiced — the answer just received, else derived from
+  // the visit's live invoice and its stored reason (unknown until the invoice lookup answers).
+  const billingState =
+    isCompleted && canReadInvoices
+      ? (answeredBilling ?? visitBillingState(visitInvoice === undefined ? undefined : visitInvoice && { id: visitInvoice.id, status: visitInvoice.status }, encounter.no_charge_reason))
+      : undefined;
+  const noChargeReason = billingState?.state === 'no_charge' ? billingState.reason : null;
+  const notInvoiced = billingState?.state === 'not_invoiced' && !invoiceTarget;
+  const canWaive = notInvoiced && can('invoices', 'update');
   const openInvoice = () => {
     if (invoiceTarget) navigate(invoicePath(invoiceTarget));
   };
@@ -571,16 +590,26 @@ export default function Encounter() {
                 {t('encounter.actions.complete')}
               </Button>
             )}
+            {/* MVP v1.17 §12 rule 27: why the visit has no invoice — a neutral chip with its reason, or a warning when it was not invoiced. */}
+            {noChargeReason && <Badge variant="neutral" size="lg">{noChargeLabel(noChargeReason, t)}</Badge>}
+            {notInvoiced && <Badge variant="warning" size="lg">{t('billing.no_charge.not_invoiced')}</Badge>}
             {isCompleted && canReadInvoices && invoiceTarget && (
               <Button variant="secondary" size="sm" onClick={openInvoice}>
                 <Receipt className="h-4 w-4" aria-hidden="true" />
                 {t('encounter.actions.open_invoice')}
               </Button>
             )}
+            {/* Kept on a no-charge visit too: charging anyway creates the draft (rule 27, R6). */}
             {isCompleted && canCreateInvoice && !invoiceTarget && visitInvoice === null && (
               <Button variant="secondary" size="sm" isLoading={invoiceBusy} onClick={() => void createInvoice()}>
                 <Receipt className="h-4 w-4" aria-hidden="true" />
                 {t('encounter.actions.create_invoice')}
+              </Button>
+            )}
+            {canWaive && (
+              <Button variant="secondary" size="sm" onClick={() => setNoChargeOpen(true)}>
+                <Ban className="h-4 w-4" aria-hidden="true" />
+                {t('billing.no_charge.mark')}
               </Button>
             )}
             {can('documents', 'upload') && encounter.status !== 'cancelled' && (
@@ -626,10 +655,13 @@ export default function Encounter() {
         <NextStepsPanel
           onBookFollowUp={followUpOpen && canBookFollowUp ? () => void bookFollowUp() : undefined}
           onBackToToday={canReadAppointments ? () => navigate('/today') : undefined}
-          onOpenInvoice={canReadInvoices && invoiceTarget ? openInvoice : canCreateInvoice && visitInvoice === null ? () => void createInvoice() : undefined}
+          onOpenInvoice={canReadInvoices && invoiceTarget ? openInvoice : undefined}
+          onCreateInvoice={canCreateInvoice && notInvoiced ? () => void createInvoice() : undefined}
+          noCharge={!!noChargeReason}
           reportMenu={visitReportMenu}
           onDismiss={() => setCompletedId(null)}
           busy={busy}
+          invoiceBusy={invoiceBusy}
         />
       )}
 
@@ -902,6 +934,22 @@ export default function Encounter() {
           toast.show({ variant: 'success', message: t('creditNote.created', { number: note.credit_number }) });
         }}
       />
+
+      {canWaive && (
+        <NoChargeDialog
+          open={noChargeOpen}
+          visit={{ id: encounter.id, encounter_number: encounter.encounter_number, patient: patientName }}
+          onClose={() => setNoChargeOpen(false)}
+          onSaved={(result) => {
+            setNoChargeOpen(false);
+            setEncounter(
+              (e) => e && { ...e, no_charge_reason: result.no_charge_reason, no_charge_note: result.no_charge_note, no_charge_by: result.no_charge_by, no_charge_at: result.no_charge_at }
+            );
+            setAnsweredBilling(result.billing_state);
+            toast.show({ variant: 'success', message: t('billing.no_charge.saved') });
+          }}
+        />
+      )}
 
       <ProcedureDialog
         open={procedureDialog.open}

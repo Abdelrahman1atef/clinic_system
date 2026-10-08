@@ -1,4 +1,5 @@
 import api from './client';
+import type { InvoiceStatus, NoChargeReason } from './invoices';
 
 /** 022 US9-US10 (contracts/endpoints.md *Billing*): the daily cash summary and a provider's income. Money as 2-decimal strings. */
 export interface PersonRef {
@@ -53,6 +54,48 @@ export interface ProviderIncome {
   /** `visit_category` is set on the consultation rows (no service): the row is named in the interface language from it. */
   by_service: { description: string; quantity: number; amount: string; visit_category?: 'new_consultation' | 'follow_up' | null }[];
 }
+
+/** MVP v1.17 §12 rule 27 (revised 2026-10-08): the three lists of *Visits to invoice*. */
+export type VisitListState = 'not_invoiced' | 'no_charge' | 'stale_draft';
+
+/** One completed visit of *Visits to invoice*. */
+export interface VisitToInvoice {
+  encounter_id: string;
+  encounter_number: string;
+  encounter_date: string;
+  completed_at: string | null;
+  visit_category: 'new_consultation' | 'follow_up';
+  patient: PersonRef & { patient_number: string; status: string };
+  provider: PersonRef;
+  state: VisitListState;
+  reason: NoChargeReason | null;
+  note: string | null;
+  no_charge_by: PersonRef | null;
+  no_charge_at: string | null;
+  invoice: { id: string; invoice_number: string | null; status: InvoiceStatus; created_at: string; total: string } | null;
+}
+
+export interface VisitsToInvoiceQuery {
+  state?: VisitListState;
+  reason?: NoChargeReason;
+  provider_id?: string;
+  from?: string;
+  to?: string;
+  skip?: number;
+  take?: number;
+}
+
+export interface VisitsToInvoicePage {
+  state: VisitListState;
+  items: VisitToInvoice[];
+  total: number;
+  skip: number;
+  take: number;
+}
+
+/** Invoices Read (rule 27): completed visits not invoiced, with no charge, or whose draft was left unissued (a doctor: their own). */
+export const visitsToInvoice = async (query: VisitsToInvoiceQuery = {}): Promise<VisitsToInvoicePage> =>
+  (await api.get<VisitsToInvoicePage>('/billing/visits-to-invoice', { params: Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== '')) })).data;
 
 /** Payments Read: the day's payments by method and receiver, refunds apart. */
 export const cashSummary = async (params: { date?: string; branch_id?: string } = {}): Promise<CashSummary> =>

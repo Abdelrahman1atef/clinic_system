@@ -19,7 +19,8 @@ decimals. 422 field errors, 403 permission, 409 state.
 
 | Route | Permission | Notes |
 |---|---|---|
-| `POST /encounters/:id/invoice` | invoices:create | completed encounter; returns the existing non-cancelled invoice (200) or a new draft (201); 409 `invoice.encounter_not_completed` |
+| `POST /encounters/:id/invoice` | invoices:create | completed encounter; returns the existing non-cancelled invoice (200) or a new draft (201); 409 `invoice.encounter_not_completed`; (*2026-10-08*) also for a no-charge visit — the draft may be empty (charging anyway, rule 27), the stored reason stays |
+| `POST /encounters/:id/no-charge` (*2026-10-08*) | invoices:update | *Mark no charge* `{ note }` (`reasonText`, 3–500, 422); completed encounter without a live invoice (409 `invoice.encounter_not_completed` / `invoice.visit_has_invoice`); answers `{ id, encounter_number, no_charge_reason: 'waived', no_charge_note, no_charge_by, no_charge_at, billing_state }` (`messages.visit_no_charge`); one audit entry — the generic encounter update (before/after of the four columns); mounted before the encounter router |
 | `POST /treatment-plans/:id/invoices` | invoices:create | `{ scope: 'plan'\|'phase'\|'items', phase_id?, planned_procedure_ids? }`; plan accepted / in_progress / completed (409 otherwise); already-invoiced items skipped and listed in `skipped[]` |
 | `GET /treatment-plans/:id/invoices` | invoices:read | `{ invoices[], billed, paid, remaining, currency, invoiced_item_ids[] }` for the plan page (doctors: summary figures only); `invoiced_item_ids` = the plan's items already on a live invoice (directly, through the items they were amended from, or through their visit procedure) — the *Invoice plan…* dialog disables them; billing router mounted before the treatment-plan router |
 | `POST /invoices` | invoices:create | manual draft `{ patient_id, items[] }` |
@@ -71,6 +72,7 @@ cancels its draft (`cancellation_reason` `visit cancelled`, audited as an update
 | `GET /patients/:id/outstanding` | invoices:read | issued/partially_paid/overdue invoices with balance (new — no route existed) |
 | `GET /patients/:id/credit-notes` | invoices:read | `{ items[], total }` — the credit notes of the patient's invoices, newest first, each with `invoice_id` and `invoice_number` (the hub's *Billing* tab); doctors (summary) get none. Balance, outstanding and credit notes are recorded as sensitive reads of the patient (§17) |
 | `GET /billing/cash-summary?date&branch_id` | payments:read | totals by method and receiver; refunds listed separately |
+| `GET /billing/visits-to-invoice?state&reason&provider_id&from&to&skip&take` (*2026-10-08*) | invoices:read | rule 27: `state` = `not_invoiced` (default; completed, no live invoice, no reason, completed since the billing migration) / `no_charge` (a reason, no live invoice; `reason` filter) / `stale_draft` (live draft created on a local day more than 2 days ago); `from`/`to` on the encounter date; organisation-wide, doctors (summary) their own visits whatever `provider_id` says; `{ state, items[], total, skip, take }`, each item `{ encounter_id, encounter_number, encounter_date, completed_at, visit_category, patient{…, status}, provider, state, reason, note, no_charge_by, no_charge_at, invoice: { id, invoice_number, status, created_at, total } \| null }`; a list — not recorded as a read (like `GET /invoices`) |
 | `GET /billing/provider-income?provider_id&from&to` | invoices:read | doctors: own only (403 others); `{ provider, providers[], from, to, currency, billed, collected, by_day[], by_service[] }`; no `provider_id` = the caller when a provider, else `provider: null` with the picker's `providers[]` and zero figures; a `by_service` row of consultation lines carries `visit_category` (the client names it in its language); `providers[]` also feeds the invoice list's doctor filter (the accounts desk has no Appointments Read) |
 | `POST /report-events` (021, clinical-exchange module) | read of subject | kinds `invoice`, `receipt`, `credit_note`, `statement` added to `REPORT_KINDS` / `REPORT_KIND_PERMISSION` (`invoices:read`; `receipt` → `payments:read`); `patient_id` stays required |
 
@@ -82,7 +84,15 @@ cancels its draft (`cancellation_reason` `visit cancelled`, audited as an update
   billing (`registerTodayCardField`); the seam has no permission field, so `load` returns nothing without
   `invoices:read` and the card keeps `null`.
 - `POST /encounters/:id/complete` response adds `invoice_id` (the automatic draft) when created — the merged result
-  of the `onEncounterCompleted` hooks.
+  of the `onEncounterCompleted` hooks. (*2026-10-08*, rule 27) `invoice_id` only when a live invoice stands for the visit
+  (no empty draft when nothing is billable); the response also carries the visit's `no_charge_reason`, `no_charge_note`,
+  `no_charge_by`, `no_charge_at` as billing left them and `billing_state: { state, reason, invoice_id?, invoice_status? }`.
+  The columns sit at the top level so the completion's own audit entry records a reason set or cleared (one entry).
+  A re-completion that leaves a visit-only draft with nothing to bill cancels it (`cancellation_reason`
+  `invoice.nothing_to_bill`, one invoice update entry).
+- `GET /appointments/today` cards add (*2026-10-08*) `billing_state: { state, reason, plan_invoice_id? } | null` for
+  completed visits — `plan_invoice_id` is the live invoice that already bills a `covered_by_plan` visit's work; filled
+  only with `invoices:read`, like `invoice`.
 - Procedure save responses add `billing.credit_note_suggested` to their existing `warnings` array (a billing
   `beforeProcedureSave` handler) when the save cancels a procedure that is on an issued invoice.
 - Login / session restore: `user.organization` adds `currency` (the client's money formatter).

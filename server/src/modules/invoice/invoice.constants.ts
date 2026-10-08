@@ -1,3 +1,5 @@
+import { $Enums } from '@prisma/client';
+
 /**
  * 022 research R7 (data-model §State machine): the statuses a user action may start from. Money-driven changes
  * (payment, refund, credit, overdue) go through `statusOf()` in `shared/billing-math.ts`, not through this table.
@@ -34,6 +36,35 @@ export const CONSULTATION_DESCRIPTION = { new_consultation: 'New consultation', 
 
 /** The cancellation reason of a draft whose visit was cancelled after a reopen (review fix 4). */
 export const VISIT_CANCELLED_REASON = 'visit cancelled';
+
+/**
+ * MVP v1.17 §12 rule 27 (revised 2026-10-08): the cancellation reason of a visit's draft that a re-completion left with nothing to
+ * bill — a translation key the client names in its language (the draft never had a number, so none is lost).
+ */
+export const NOTHING_TO_BILL_REASON = 'invoice.nothing_to_bill';
+
+/** Rule 27: why a completed visit has no invoice. The first two are set by billing on completion; `waived` by a person, with a note. */
+export const NO_CHARGE_REASONS = Object.values($Enums.NoChargeReason) as readonly $Enums.NoChargeReason[];
+export type NoChargeReason = $Enums.NoChargeReason;
+export const SYSTEM_NO_CHARGE_REASONS: readonly NoChargeReason[] = ['free_follow_up', 'covered_by_plan'];
+
+/** Rule 27: the billing state of a completed visit — its live invoice first, then a stored reason, otherwise *Not invoiced*. */
+export const BILLING_STATES = ['invoiced', 'no_charge', 'not_invoiced'] as const;
+export type BillingState = (typeof BILLING_STATES)[number];
+
+/** Rule 27 *Visits to invoice*: the three lists — not invoiced, no charge, and drafts left unissued. */
+export const VISIT_LIST_STATES = ['not_invoiced', 'no_charge', 'stale_draft'] as const;
+export type VisitListState = (typeof VISIT_LIST_STATES)[number];
+
+/** Rule 27: a visit's draft is *stale* when it was prepared more than this many days ago (organisation time zone). */
+export const STALE_DRAFT_DAYS = 2;
+
+/**
+ * Rule 27: visits completed before billing existed are never listed as *Not invoiced*. The cut-off is when this database received
+ * the billing migration (Prisma's record of it); this is the migration's own time, used when that record cannot be read.
+ */
+export const BILLING_MIGRATION = '20261006200000_billing';
+export const BILLING_MIGRATION_FALLBACK = new Date('2026-10-06T20:00:00.000Z');
 
 /** 022 US6 (rule 13): the plan statuses a plan invoice may be raised from. */
 export const BILLABLE_PLAN_STATUSES: readonly string[] = ['accepted', 'in_progress', 'completed'];

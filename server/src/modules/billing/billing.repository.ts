@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
 import { parseDate } from '../../shared/time';
@@ -61,3 +62,72 @@ export const findCollected = (organization_id: string, provider_id: string, from
     where: { organization_id, payment_date: { gte: parseDate(from), lte: parseDate(to) }, invoice: { encounter: { provider_id } } },
     select: { kind: true, amount: true, payment_date: true },
   });
+
+// ---- visits to invoice (MVP v1.17 §12 rule 27, revised 2026-10-08) --------------------------------------------------
+
+/**
+ * When this database received a migration (Prisma's own record of it), or `null` when it cannot be read. Billing uses the billing
+ * migration's time as the cut-off of *Not invoiced*: visits completed before billing existed are never flagged.
+ */
+export const migrationFinishedAt = async (migration_name: string): Promise<Date | null> => {
+  try {
+    const rows = await prisma.$queryRaw<{ finished_at: Date | null }[]>`
+      SELECT "finished_at" FROM "_prisma_migrations" WHERE "migration_name" = ${migration_name} AND "rolled_back_at" IS NULL ORDER BY "finished_at" DESC LIMIT 1`;
+    return rows[0]?.finished_at ?? null;
+  } catch {
+    return null;
+  }
+};
+
+export interface VisitListFilters {
+  organization_id: string;
+  state: 'not_invoiced' | 'no_charge' | 'stale_draft';
+  /** Not invoiced: completed at or after this instant. */
+  completed_since: Date;
+  /** Stale drafts: prepared before this instant. */
+  draft_before: Date;
+  reason?: 'free_follow_up' | 'covered_by_plan' | 'waived';
+  provider_id?: string;
+  from?: Date;
+  to?: Date;
+}
+
+const LIVE_INVOICE = { status: { not: 'cancelled' as const } };
+
+/**
+ * Rule 27 (R3, R8): the completed visits of one list — *Not invoiced* (no live invoice, no reason, completed since billing), *No
+ * charge* (a reason and no live invoice) or *Stale draft* (the live invoice is a draft prepared before the cut-off).
+ */
+const visitWhere = (f: VisitListFilters): Prisma.EncounterWhereInput => {
+  const base: Prisma.EncounterWhereInput = {
+    branch: { organization_id: f.organization_id },
+    status: 'completed',
+    ...(f.provider_id ? { provider_id: f.provider_id } : {}),
+    ...(f.from || f.to ? { encounter_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
+  };
+  if (f.state === 'not_invoiced') return { ...base, end_time: { gte: f.completed_since }, no_charge_reason: null, invoices: { none: LIVE_INVOICE } };
+  if (f.state === 'no_charge') return { ...base, no_charge_reason: f.reason ?? { not: null }, invoices: { none: LIVE_INVOICE } };
+  return { ...base, invoices: { some: { status: 'draft', created_at: { lt: f.draft_before } } } };
+};
+
+const VISIT_ROW_SELECT = {
+  id: true,
+  encounter_number: true,
+  encounter_date: true,
+  end_time: true,
+  visit_category: true,
+  no_charge_reason: true,
+  no_charge_note: true,
+  no_charge_at: true,
+  patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, status: true } },
+  provider: { select: PERSON_SELECT },
+  no_charge_setter: { select: PERSON_SELECT },
+  invoices: { where: LIVE_INVOICE, select: { id: true, invoice_number: true, status: true, created_at: true, total: true }, take: 1 },
+} satisfies Prisma.EncounterSelect;
+
+export type VisitRow = Prisma.EncounterGetPayload<{ select: typeof VISIT_ROW_SELECT }>;
+
+export const findVisits = (f: VisitListFilters, skip: number, take: number) =>
+  prisma.encounter.findMany({ where: visitWhere(f), select: VISIT_ROW_SELECT, orderBy: [{ encounter_date: 'desc' }, { end_time: 'desc' }, { id: 'desc' }], skip, take });
+
+export const countVisits = (f: VisitListFilters) => prisma.encounter.count({ where: visitWhere(f) });

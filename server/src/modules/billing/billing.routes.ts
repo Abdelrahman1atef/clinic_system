@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { getCashSummary, getProviderIncome } from './billing.controller';
-import { validateCashSummary, validateProviderIncome } from './billing.validator';
+import { getCashSummary, getProviderIncome, getVisitsToInvoice } from './billing.controller';
+import { validateCashSummary, validateProviderIncome, validateVisitsToInvoice } from './billing.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
@@ -13,5 +13,7 @@ const router = Router();
 router.use(authenticate);
 router.get('/cash-summary', requirePermission('payments', 'read'), validateCashSummary, validate422, getCashSummary);
 router.get('/provider-income', requirePermission('invoices', 'read'), validateProviderIncome, validate422, getProviderIncome);
+// MVP v1.17 §12 rule 27 (revised 2026-10-08): the missed-charge control — a list like the invoice list (not recorded as a read).
+router.get('/visits-to-invoice', requirePermission('invoices', 'read'), validateVisitsToInvoice, validate422, getVisitsToInvoice);
 
 export default router;

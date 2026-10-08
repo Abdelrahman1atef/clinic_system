@@ -1,5 +1,6 @@
 import api from './client';
 import type { CoverageBrief } from './coverage';
+import type { VisitBillingState } from './invoices';
 
 export type AppointmentStatus = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 export type AppointmentType = 'new' | 'follow_up' | 'emergency' | 'consultation';
@@ -230,6 +231,11 @@ export interface TodayCard {
   follow_ups_since_consultation?: number;
   /** 022: the visit's live invoice (`null` = none yet or no Invoices Read; absent on answers from before 022). */
   invoice?: { id: string; status: string; patient_balance: string } | null;
+  /**
+   * MVP v1.17 §12 rule 27 (revised 2026-10-08): a completed visit's billing state — invoiced, no charge (with its reason) or not
+   * invoiced (`null` = not completed or no Invoices Read; absent on answers from before the change).
+   */
+  billing_state?: VisitBillingState | null;
 }
 
 export interface TodayData {

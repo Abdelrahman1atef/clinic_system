@@ -184,5 +184,104 @@ describe('<Encounter> — 022 US2: invoice entry points', () => {
     await screen.findByText('Visit ENC-00001');
     expect(invoicesApi.list).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /invoice/i })).toBeNull();
+    expect(screen.queryByText(/No charge|Not invoiced/)).toBeNull();
+  });
+});
+
+/** MVP v1.17 §12 rule 27 (revised 2026-10-08, R10): a visit completed with nothing to bill — no dead *Open invoice*. */
+describe('<Encounter> — rule 27: no-charge visits', () => {
+  const desk = {
+    ...doctorUser,
+    permissions: [...doctorUser.permissions, 'invoices:read', 'invoices:create', 'invoices:update'],
+    scopes: { ...doctorUser.scopes, 'invoices:read': 'all', 'invoices:create': 'all', 'invoices:update': 'all' },
+  };
+
+  beforeEach(async () => {
+    await switchLanguage('en');
+    sessionStorage.clear();
+    vi.mocked(encountersApi.get).mockReset().mockResolvedValue(detail());
+    vi.mocked(encountersApi.complete).mockReset();
+    vi.mocked(patientsApi.appointments).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);
+    vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
+    vi.mocked(dentalApi.getChart).mockReset().mockResolvedValue(null);
+    vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [] } as never);
+    vi.mocked(catalogApi.mostUsed).mockReset().mockResolvedValue([]);
+    vi.mocked(catalogApi.search).mockReset().mockResolvedValue([]);
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [] });
+    vi.mocked(providersApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(intakeApi.getForEncounter).mockReset().mockResolvedValue(null);
+    vi.mocked(intakeApi.getForAppointment).mockReset().mockResolvedValue(null);
+    vi.mocked(invoicesApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 5 });
+    vi.mocked(invoicesApi.forEncounter).mockReset();
+    vi.mocked(invoicesApi.markNoCharge).mockReset();
+  });
+  afterEach(() => sessionStorage.clear());
+
+  const completeNow = async (user: ReturnType<typeof userEvent.setup>) => {
+    await screen.findByText('Visit ENC-00001');
+    await user.click(screen.getAllByRole('button', { name: 'Complete visit' })[0]);
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    return within(await screen.findByRole('region', { name: 'Next steps' }));
+  };
+
+  it('a free follow-up: the chip names the reason, Next steps has the hint and no invoice button; the header keeps Create invoice', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.complete).mockResolvedValue(
+      completed({ no_charge_reason: 'free_follow_up', billing_state: { state: 'no_charge', reason: 'free_follow_up' } })
+    );
+    renderVisit(desk);
+    const panel = await completeNow(user);
+    expect(panel.getByText('Did a procedure? Add it before leaving.')).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: /invoice/i })).toBeNull();
+    expect(await screen.findByText('No charge — free follow-up')).toBeInTheDocument();
+    // Charging anyway stays one click away in the header; a no-charge visit is not waived again.
+    expect(await screen.findByRole('button', { name: 'Create invoice' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark no charge' })).toBeNull();
+  });
+
+  it('a covered visit opened later shows "No charge — covered by plan" from its stored reason', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(completed({ no_charge_reason: 'covered_by_plan' }));
+    renderVisit(desk);
+    expect(await screen.findByText('No charge — covered by plan')).toBeInTheDocument();
+    expect(screen.queryByTestId('next-steps')).toBeNull();
+  });
+
+  it('a visit left not invoiced: Next steps offers Create invoice; Mark no charge waives it with a required reason', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.complete).mockResolvedValue(completed({ no_charge_reason: null, billing_state: { state: 'not_invoiced', reason: null } }));
+    vi.mocked(invoicesApi.markNoCharge).mockResolvedValue({
+      id: 'e1', encounter_number: 'ENC-00001', no_charge_reason: 'waived', no_charge_note: 'Staff family', no_charge_by: 'u2', no_charge_at: '2026-10-08T09:00:00.000Z',
+      billing_state: { state: 'no_charge', reason: 'waived' },
+    });
+    renderVisit(desk);
+    const panel = await completeNow(user);
+    expect(panel.getByRole('button', { name: 'Create invoice' })).toBeInTheDocument();
+    expect(panel.queryByText('Did a procedure? Add it before leaving.')).toBeNull();
+    expect(screen.getByText('Not invoiced')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Mark no charge' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Mark this visit as no charge' }));
+    await user.type(dialog.getByRole('textbox', { name: /Reason/ }), 'Staff family');
+    await user.click(dialog.getByRole('button', { name: 'Mark no charge' }));
+    await waitFor(() => expect(invoicesApi.markNoCharge).toHaveBeenCalledWith('e1', 'Staff family'));
+    expect(await screen.findByText('No charge — waived')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark no charge' })).toBeNull();
+  });
+
+  it('Mark no charge needs Invoices Update', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(completed());
+    renderVisit(creator);
+    await screen.findByText('Visit ENC-00001');
+    expect(await screen.findByText('Not invoiced')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark no charge' })).toBeNull();
+  });
+
+  it('names the reason in Arabic', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(completed({ no_charge_reason: 'free_follow_up' }));
+    await switchLanguage('ar');
+    renderVisit(desk);
+    expect(await screen.findByText('بدون رسوم — متابعة مجانية')).toBeInTheDocument();
   });
 });

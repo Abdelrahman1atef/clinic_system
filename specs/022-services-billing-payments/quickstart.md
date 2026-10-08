@@ -28,7 +28,14 @@ numbering under concurrency (20 parallel issues), §20 replay for every new rout
    *Open invoice*; draft: consultation 200 + procedures, VAT 0 (Saudi, exemption on).
 4. **Follow-up** — the visit category is per patient *and* provider (MVP §9 rule 23): doctor A's next visit for P1 is a
    follow-up: 50. Doctor B's first visit for P1 is a new consultation (default 150); B's next visit for P1 is a
-   follow-up with no consultation line (no fee of B's own, default 0).
+   follow-up with no consultation line (no fee of B's own, default 0). (*2026-10-08*, rule 27) If that follow-up of B
+   has no procedure either, completing it makes **no draft**: *Next steps* shows "Did a procedure? Add it before leaving."
+   and no invoice button, the header chip says *No charge — free follow-up* (a secondary *Create invoice* stays), the
+   Today *Done* card shows *No charge* without *Create invoice*. With a 300 filling it gets a draft with one 300 line. A
+   new consultation at a fee of 0 with no procedure is listed under Invoices → *Visits to invoice* → *Not invoiced*
+   (1 click); as the accountant, *Mark no charge* with a reason (3 clicks + the reason) moves it to *No charge*; the
+   receptionist sees no *Mark no charge*. Reopen a visit with a draft holding one procedure, cancel the procedure and
+   complete again → the draft is cancelled ("Nothing to bill…") and the visit is no charge / not invoiced.
 5. **Coverage** — P2 visit: shares 20 % / 80 %, medication line 30 %; P3: billed as cash with the expired warning;
    P4: 10 % discount, VAT 15 %.
 6. **Issue and pay** — issue P1's invoice (INV-2026-00001), pay part then the rest from the dashboard *Done* card;

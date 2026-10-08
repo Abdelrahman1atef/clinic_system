@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarPlus, CheckCircle2, LayoutList, Receipt, X } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, Info, LayoutList, Receipt, X } from 'lucide-react';
 import { Button } from '../ui';
 
 export interface NextStepsPanelProps {
@@ -8,19 +8,28 @@ export interface NextStepsPanelProps {
   onBookFollowUp?: () => void;
   /** *Back to Today* — given when the user may open the Today board. */
   onBackToToday?: () => void;
-  /** 022 US2: *Open invoice* — given when the visit's draft invoice exists (or can be made) and the user may read invoices. */
+  /** 022 US2: *Open invoice* — given when the visit's invoice exists and the user may read invoices. */
   onOpenInvoice?: () => void;
+  /**
+   * MVP v1.17 §12 rule 27 (revised 2026-10-08): *Create invoice* — given for a visit left *Not invoiced* (no invoice, no
+   * no-charge reason) when the user may create one.
+   */
+  onCreateInvoice?: () => void;
+  /** Rule 27: the visit was completed with no charge — the panel offers no invoice and reminds the doctor of unrecorded work. */
+  noCharge?: boolean;
   /** 021 US13 (T123): the visit report's `<ReportMenu>` (Print / Save PDF / Save to documents). */
   reportMenu: ReactNode;
   onDismiss: () => void;
   busy?: boolean;
+  invoiceBusy?: boolean;
 }
 
 /**
  * 021 contracts/ui.md §5 (FR-030; MVP v1.16 §9 rule 21): what to do once the visit is completed — *Book follow-up*,
- * *Back to Today*, *Open invoice* (022: the draft the completion made), *Print visit summary*.
+ * *Back to Today*, *Open invoice* (022: the draft the completion made) or *Create invoice*, *Print visit summary*. A visit
+ * completed with nothing to bill (v1.17 rule 27) gets no invoice button but the hint to add a procedure that was done.
  */
-export function NextStepsPanel({ onBookFollowUp, onBackToToday, onOpenInvoice, reportMenu, onDismiss, busy = false }: NextStepsPanelProps) {
+export function NextStepsPanel({ onBookFollowUp, onBackToToday, onOpenInvoice, onCreateInvoice, noCharge = false, reportMenu, onDismiss, busy = false, invoiceBusy = false }: NextStepsPanelProps) {
   const { t } = useTranslation();
   return (
     <section
@@ -41,6 +50,12 @@ export function NextStepsPanel({ onBookFollowUp, onBackToToday, onOpenInvoice, r
           <X className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
+      {noCharge && (
+        <p className="mt-ds-3 flex items-center gap-ds-2 text-sm text-text" data-testid="no-charge-hint">
+          <Info className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
+          {t('billing.no_charge.hint')}
+        </p>
+      )}
       <div className="mt-ds-3 flex flex-wrap gap-ds-2">
         {onBookFollowUp && (
           <Button size="sm" isLoading={busy} onClick={onBookFollowUp}>
@@ -58,6 +73,12 @@ export function NextStepsPanel({ onBookFollowUp, onBackToToday, onOpenInvoice, r
           <Button size="sm" variant="secondary" onClick={onOpenInvoice}>
             <Receipt className="h-4 w-4" aria-hidden="true" />
             {t('visit.nextSteps.open_invoice')}
+          </Button>
+        )}
+        {!onOpenInvoice && !noCharge && onCreateInvoice && (
+          <Button size="sm" variant="secondary" isLoading={invoiceBusy} onClick={onCreateInvoice}>
+            <Receipt className="h-4 w-4" aria-hidden="true" />
+            {t('visit.nextSteps.create_invoice')}
           </Button>
         )}
         {reportMenu}
