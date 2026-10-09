@@ -299,10 +299,28 @@ spec US3 + quickstart §4 and §6.
 - [X] T041 [P] [US3] `deploy/scripts/deploy.sh <tag>` (records the running tag in `deploy/.release-previous`, pulls,
   `docker compose up -d` — `migrate` runs first; aborts leaving the old release when it fails) and
   `deploy/scripts/rollback.sh`; `.gitignore` `deploy/.release-previous`, `deploy/.env*` except the example.
-- [ ] T042 [US3] Local production-like smoke: build both images, `docker compose -f deploy/compose.yaml --profile
+- [X] T042 [US3] Local production-like smoke: build both images, `docker compose -f deploy/compose.yaml --profile
   local-services --profile local-s3 up` with a staging env file and `SITE_ADDRESS=localhost` (Caddy internal CA),
   run `bootstrap`, sign in over HTTPS, stop/start Redis and the API to see readiness 503 and the maintenance page,
   deploy a second tag and roll back (quickstart §4 and §6.2–6.3); note results in the scratchpad.
+  Ran 2026-10-09 with `local-services` (postgres, redis); `local-s3` (MinIO) could not run — Docker Hub and
+  quay.io both now refuse anonymous pulls of `minio/minio` (a 2024/2025 licensing change upstream, unrelated to
+  this feature) — noted for whoever picks up US4/T043-046. Found and fixed two real bugs along the way:
+  (1) the `uploads` named volume mounted root-owned over `/app/uploads`, so `storage().ready()` failed as the
+  unprivileged `node` user — `server/Dockerfile` now `chown`s it before `USER node` so a fresh volume inherits
+  the right owner; (2) `deploy/scripts/deploy.sh` originally ran `migrate` through `api`'s own
+  `depends_on: condition: service_completed_successfully`, but `docker compose up` recreates (replaces) every
+  named service's container up front, before honouring any start-order condition — a failed migration still
+  destroyed the previous release's `api` container. Fixed by running `migrate` as its own
+  `docker compose run --rm --no-deps` step, checked before `api` is ever named; verified by killing `postgres`
+  mid-deploy and confirming the old `api` container's uptime never reset. Also verified: both images build;
+  bootstrap creates the Owner and refuses a second run; sign-in over HTTPS returns the `clinic_rt` cookie with
+  every required attribute; the app CSP/HSTS/nosniff/referrer headers are present; `GET /health/ready` through
+  the public proxy is 200, then 503 `failing:["redis"]` with Redis stopped and recovers without any restart once
+  it's back; with the API stopped, `/api/*` and `/health/ready` answer the JSON 503 for an API-style `Accept`
+  header and the bilingual maintenance page for an HTML-style one; `deploy.sh v2` then `rollback.sh` round-tripped
+  cleanly, each updating `IMAGE_TAG` and `.release-previous` correctly. `backup` has no image yet (T043-046,
+  unmounted empty `deploy/backup/`) — `deploy.sh` treats its failure to start as a warning, not a deploy failure.
 
 **Checkpoint**: US3 tests green; the stack runs locally from images.
 
