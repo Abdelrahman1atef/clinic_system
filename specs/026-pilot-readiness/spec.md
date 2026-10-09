@@ -26,7 +26,8 @@ is the exit of this feature, together with the owner's pilot week.
 - §15 Reporting: how imported patients are counted (not new registrations, not new patients); amended (v1.21).
 - §16 Documents: storage drivers (local disk or S3-compatible object storage); amended (v1.21).
 - §2 / §3: deployment, operations, health and logging; amended (v1.21) with *Deployment & Operations*.
-- §17 Audit: patient imports and the first-Owner bootstrap are recorded. §19: import table and indexes.
+- §17 Audit: patient imports and the first-Owner bootstrap are recorded. §18: Patient Import transitions. §19: import
+  table and indexes.
   §20: new *Patients Import* row. §21: Pilot-readiness edge cases. Appendix B: new environment variables.
 
 **phases.md items covered**: Phase 6 — End-to-end workflow testing, Performance optimization, Redis caching
@@ -93,7 +94,8 @@ the plan review or the quickstart walk.
   A deactivated user's access token stops working on their next request.
 - **D5 — Sign-in protection that fits a clinic.** A clinic's staff usually share one internet address, so limits per
   address are generous and the per-account lockout (5 failures → 15 minutes, §6 rule 8) stays the main guard.
-  Defaults, all configurable: sign-in 20 attempts per address per 15 minutes; forgot-password 5 per address per hour
+  Defaults, all configurable: 20 **failed** sign-ins per address per 15 minutes (successful sign-ins are not counted,
+  so the whole clinic can sign in at the start of a shift); forgot-password 5 per address per hour
   and 3 per e-mail address per hour; reset-password 10 per address per hour; refresh 60 per address per minute; every
   other API call 1,200 per address per minute. A refused request gets a bilingual "Too many attempts — try again in
   N minutes" and the waiting time. Limits are shared by every server instance.
@@ -125,8 +127,9 @@ the plan review or the quickstart walk.
 - **D11 — Releases and rollback.** Each release is a pair of images labelled with its commit. Deploying applies the
   database migrations, then starts the new release; rolling back starts the previous images. From 026 on, a migration
   must keep working with the previous release (add first, remove in a later release) so a rollback never needs a
-  database restore; the plan template and the CI check enforce it. While the API restarts, the proxy shows a bilingual
-  maintenance page and the open application waits and retries instead of failing.
+  database restore; the constitution's plan gate and the CI check enforce it. While the API restarts, the proxy shows a
+  bilingual maintenance page to a page that is loaded, and the open application shows *Service restarting* and retries
+  its reads instead of failing.
 - **D12 — Continuous integration.** Every push and pull request runs lint, type checks, both test suites against a
   real database and Redis, both builds, the migration check (fresh database + no drift between the schema and the
   migrations), the dependency audit (fails on high or critical advisories in runtime dependencies; development-only
@@ -148,8 +151,9 @@ the plan review or the quickstart walk.
 - **D16 — Cache keys carry the organisation.** Every cached answer is stored under a key that starts with its
   organisation, and a test with two organisations proves a cached answer is never served across them (F13).
 - **D17 — Clear states instead of generic failures.** The application shows, in the user's language: *too many
-  attempts* with the waiting time; a *no connection* bar that disappears when the connection returns; *the service is
-  restarting / under maintenance* with automatic retry; the existing *session expired* return (014); and for anything
+  attempts* with the waiting time; a *no connection* bar that disappears when the connection returns; *Service
+  restarting* — reads are retried automatically, a save is never repeated automatically (it may already have gone
+  through) and the user retries it; the existing *session expired* return (014); and for anything
   unexpected a message with the reference (D7). What the user typed in an open form is never lost in any of these.
 - **D18 — A demo clinic for training and screenshots.** One command creates a separate demo organisation (*Demo Dental
   Clinic / عيادة الأسنان التجريبية*) with fictional bilingual people, phone numbers from a reserved test range and the
@@ -174,12 +178,13 @@ the plan review or the quickstart walk.
   completed at the next visit; a date of birth or gender that is present but invalid still refuses the row. National
   id, nationality, preferred language, Arabic names, middle names, secondary/WhatsApp numbers, e-mail, address, city,
   blood type, emergency contact, allergies, chronic conditions, medications, notes and the previous file number are
-  optional. A preview sorts every row into *Ready*, *Possible duplicate* (matching an
-  existing patient or another row by phone with the same name, by national id, or by name and date of birth — skipped unless ticked) and
-  *Refused* (with the reason per row, downloadable). Applying creates the patients in the chosen branch with new
-  patient numbers and keeps the clinic's old file number (searchable). Imported patients never receive marketing
-  consent from a file. An import can be undone within 30 days for the patients nobody has touched since. The uploaded
-  file is deleted once the import is applied or discarded.
+  optional. A preview sorts every row into *Ready*, *Possible duplicate* (matching an existing patient or another row
+  by phone with the same name, by national id, or by name and date of birth — skipped unless ticked) and *Refused*
+  (with the reason per row, downloadable). Applying creates the patients in the chosen branch with new patient numbers
+  and keeps the clinic's old file number (searchable). Imported patients never receive marketing consent from a file.
+  An import can be undone within 30 days for the patients nobody has touched since. The file is read in the browser
+  and never stored; the checked rows are kept on the import only until it is applied or discarded (24 hours at most
+  for an unapplied preview), then only the counts remain. A holder may send at most 10 previews an hour.
 - **D22 — Imported patients in reports.** Imported patients were already the clinic's patients: they are not counted
   as new registrations (they appear as *Imported* in the patient report) and their first visit after go-live counts
   as *returning*, not *new* (§15, 025 D10).
@@ -204,8 +209,8 @@ session exposes health data. Nothing goes on the internet without it.
 
 **Independent Test**: sign in, reload, open a second tab, wait past the access-token lifetime with both tabs open and
 check both stay signed in; check page storage holds no session token; deactivate the user from another account and
-check the next request of the first session fails; make 21 sign-in attempts from one address and check the 21st is
-refused with the bilingual waiting message; run the production bootstrap with a weak password and check it refuses;
+check the next request of the first session fails; make 21 failed sign-ins from one address and check the 21st is
+refused with the bilingual waiting message while 20 successful sign-ins from that address are not; run the production bootstrap with a weak password and check it refuses;
 run the development seed with a production environment and check it refuses.
 
 **Acceptance Scenarios**:
@@ -220,9 +225,9 @@ run the development seed with a production environment and check it refuses.
    **Then** the doctor's next request is refused and every one of their sessions is gone.
 5. **Given** a user who resets or changes their own password, **When** the change is saved, **Then** every other
    session of theirs ends.
-6. **Given** one address that has made 20 sign-in attempts in 15 minutes, **When** it tries again, **Then** it is
+6. **Given** one address that has made 20 failed sign-ins in 15 minutes, **When** it tries again, **Then** it is
    refused with "Too many attempts — try again in N minutes" in the user's language, while staff signing in from
-   another address are unaffected.
+   another address are unaffected; successful sign-ins from the clinic's address never count towards the limit.
 7. **Given** a request to refresh or sign out that does not come from the application's own address, **When** it
    arrives, **Then** it is refused and no session changes.
 8. **Given** a fresh production database, **When** the operator runs the first-Owner command with a password that
@@ -278,7 +283,7 @@ carries a reference that leads to its log line. A bad release is rolled back by 
 
 **Independent Test**: on an empty server, follow the deployment guide; check the application opens over HTTPS, sign
 in with the bootstrapped Owner, run one critical-path step; stop Redis and check `/health/ready` answers 503 naming
-Redis and the open application shows the maintenance state, start it again and check recovery; provoke a server error
+Redis and the open application shows *Service restarting*, start it again and check recovery; provoke a server error
 and check the user sees a reference that matches exactly one log line with no personal data; deploy a newer image and
 roll back to the previous one without losing data.
 
@@ -297,8 +302,9 @@ roll back to the previous one without losing data.
    data).
 5. **Given** a release that misbehaves, **When** the operator rolls back, **Then** the previous release runs against
    the same database without a restore.
-6. **Given** the API restarting during a deploy, **When** a user is working, **Then** they see the bilingual
-   maintenance state, their form is kept, and the application resumes by itself when the API is back.
+6. **Given** the API restarting during a deploy, **When** a user is working, **Then** the open application shows
+   *Service restarting* (a page loaded meanwhile gets the proxy's bilingual maintenance page), their form is kept, and
+   the application resumes by itself when the API is back.
 
 ---
 
@@ -325,8 +331,8 @@ and the second run copies nothing; check old backups beyond retention are remove
 3. **Given** the latest backup and the owner's key, **When** the operator follows the restore procedure into a fresh
    database, **Then** the system starts on it, the verification reports matching record counts per table and the
    migration state, and the drill's duration is recorded.
-4. **Given** a backup job that fails, **When** it fails, **Then** the operator is alerted (log alert and the readiness
-   monitor's channel) and the next run is not blocked.
+4. **Given** a backup job that fails, **When** it fails, **Then** an alert line is logged, the heartbeat monitor
+   receives no success ping and alerts the operator, nothing is deleted, and the next run is not blocked.
 5. **Given** documents on the local disk, **When** the operator switches to a bucket and runs the copy command,
    **Then** every file is copied and verified by checksum, a re-run copies nothing new, and a dry run lists what would
    be copied.
@@ -372,8 +378,9 @@ the untouched patients are removed; check the audit log and the patient report.
 7. **Given** an applied import less than 30 days old, **When** the Admin undoes it, **Then** the patients nobody has
    touched since (no appointment, visit, invoice, payment, document, message or edit) are removed, the others are
    kept and listed, and the undo is audited.
-8. **Given** an import, **When** it is applied or discarded, **Then** the uploaded file is deleted from storage; a
-   preview never applied is discarded automatically after 24 hours.
+8. **Given** an import, **When** it is applied or discarded, **Then** its rows are removed and only the counts remain
+   (the file itself is read in the browser and never stored); a preview never applied is discarded automatically
+   after 24 hours.
 9. **Given** imported patients, **When** the owner opens the patient report, **Then** they are counted as *Imported*,
    not as new registrations, and their first visit after the import counts as *returning*.
 
@@ -452,8 +459,10 @@ survives.
 
 1. **Given** the browser loses its connection, **When** the user acts, **Then** a *No connection* bar appears, nothing
    is lost, and the bar disappears when the connection returns.
-2. **Given** the API answers 503 or does not answer, **When** the user acts, **Then** a *Service restarting* state
-   shows, the request is retried automatically with increasing waits, and the screen recovers without a reload.
+2. **Given** the API answers 502/503/504 or does not answer, **When** the user acts, **Then** a *Service restarting*
+   state shows; a read is retried automatically with increasing waits and the screen recovers without a reload; a
+   save is not repeated automatically — the dialog stays open with its values and the user saves again once the
+   service is back.
 3. **Given** a 429 answer, **When** it arrives, **Then** the message says how long to wait, in the user's language.
 4. **Given** an unexpected error, **When** it arrives, **Then** the message shows the reference and the support
    contact (D19).
@@ -520,12 +529,12 @@ staging server and reaches a working clinic with a restore drill done, using onl
 - **Clock skew** between the browser and the server: session restoration and expiry never depend on the browser's
   clock.
 - **A user signed in on two computers** and deactivated: both sessions end at once.
-- **The whole clinic behind one address** during a busy morning: per-address limits (D5) are high enough for 20 staff;
-  only per-account lockout stops one person's repeated wrong passwords.
+- **The whole clinic behind one address** during a busy morning: successful sign-ins never count towards the address limit (D5);
+  per-account lockout stops one person's repeated wrong passwords, and 20 failures from the address pause it.
 - **The proxy's address header is forged** by a client calling the server directly: it is ignored; only the configured
   proxy is trusted.
 - **Redis is down**: no session can be issued or refreshed (005 rule kept), rate limits fail closed for sign-in and
-  open for other reads (logged), readiness answers 503 and the application shows the maintenance state.
+  open for other reads (logged), readiness answers 503 and the application shows *Service restarting*.
 - **Object storage is down**: uploads and downloads fail with a bilingual message, the rest of the system works,
   readiness answers 503 naming storage.
 - **A backup runs while a migration runs**: the dump is consistent (a single snapshot); the restore of such a dump
@@ -543,13 +552,14 @@ staging server and reaches a working clinic with a restore drill done, using onl
   are normalised; the template states the expected date format; an ambiguous date is refused with the reason.
 - **Import rows with only an Arabic name**: refused (the English first and last name are required, §7); the reason
   says so.
-- **An incomplete patient** (no date of birth or gender) appears in age groups, age-based segment filters and the
-  age shown on the profile as *Unknown* — never as age 0; the visit, billing and messaging flows work as for any
+- **An incomplete patient** (no date of birth or gender) has an age shown as *Unknown* everywhere — never as age 0 —
+  and matches no age or birth-month segment condition; the visit, billing and messaging flows work as for any
   patient.
 - **Import file with formulas or values starting with `=`, `+`, `-`, `@`**: stored as plain text, never evaluated; the
   refused-rows file is written with the formula guard (024).
-- **Two Admins import at once** into the same organisation: patient numbers stay unique and gap-free per organisation;
-  duplicates between the two files are detected at apply time.
+- **Two Admins import at once** into the same organisation: patient numbers stay unique per organisation (consecutive
+  within each chunk; none lost to a chunk that fails and is retried); duplicates between the two files are detected at
+  apply time.
 - **An import is undone after some of its patients were merged or edited**: those are kept and listed as *Kept —
   changed since import*.
 - **The 30-day undo window passes**: the undo action disappears; the import stays listed for audit.
@@ -644,8 +654,8 @@ staging server and reaches a working clinic with a restore drill done, using onl
   configured storage; it MUST delete only backups beyond retention and only after a newer backup succeeded.
 - **FR-025**: When documents are on the local disk, the backup job MUST also copy new and changed files to the backup
   storage; when they are in a bucket, the deployment guide MUST require bucket versioning.
-- **FR-026**: A failed backup MUST be logged as an alert and reported by the readiness monitor's alert channel, and MUST
-  NOT stop the next run.
+- **FR-026**: Each successful backup MUST ping a configured heartbeat monitor, so a failed or missing backup alerts the
+  operator through that monitor; a failure MUST also be logged as an alert line and MUST NOT stop the next run.
 - **FR-027**: A restore procedure MUST rebuild the system from a chosen backup into a fresh database and verify it
   (record counts per table, migration state, documents whose files are missing), recording how long it took.
 - **FR-028**: The pipeline MUST rehearse a backup and restore round trip on a seeded database on every run of the
@@ -691,8 +701,9 @@ staging server and reaches a working clinic with a restore drill done, using onl
 **Client error states (D17)**
 
 - **FR-041**: The client MUST show, in the user's language: a *No connection* bar while offline; a *Service restarting*
-  state on 503 or no answer, retrying automatically with increasing waits; the waiting time on 429; the reference and
-  the support contact on unexpected errors.
+  state on 502/503/504 or no answer, retrying **reads** automatically with increasing waits and never repeating a
+  **save** automatically (the user saves again); the waiting time on 429; the reference and the support contact on
+  unexpected errors.
 - **FR-042**: In every state of FR-041 the values typed into an open form MUST be kept.
 
 **Patient import (§7, §15, §20, D21, D22)**
@@ -702,13 +713,14 @@ staging server and reaches a working clinic with a restore drill done, using onl
 - **FR-044**: Holders MUST be able to download an import template (CSV and Excel) with bilingual column headings, an
   example row and the expected formats.
 - **FR-045**: Holders MUST be able to upload a CSV (UTF-8, with or without byte-order mark) or Excel file of up to
-  10,000 rows and 5 MB into a chosen branch; other encodings MUST be refused with a bilingual message.
+  10,000 rows and 5 MB into a chosen branch; other encodings MUST be refused with a bilingual message; a holder MUST
+  be limited to 10 previews an hour.
 - **FR-046**: The preview MUST validate every row with the registration rules of §7 (required: English first and last
   name, phone; phone canonicalised with the branch country; the optional fields of D21; a date of birth or gender that
-  is present must be valid, one that is missing marks the row *Ready — incomplete*), and
-  sort every row into exactly one of *Ready*, *Possible duplicate* (matching an existing patient or another row of the
-  file by canonical phone with the same first and last name, by national id, or by name with date of birth — showing the match) or *Refused* (with a reason per
-  row), with counts; refused rows MUST be downloadable with a reason column.
+  is present must be valid, one that is missing marks the row *Ready — incomplete*), and sort every row into exactly
+  one of *Ready*, *Possible duplicate* (matching an existing patient or another row of the file by canonical phone
+  with the same first and last name, by national id, or by name with date of birth — showing the match) or *Refused*
+  (with a reason per row), with counts; refused rows MUST be downloadable with a reason column.
 - **FR-047**: Applying MUST create the *Ready* rows and the possible duplicates the holder ticked, as patients of the
   chosen branch with new patient numbers, the previous file number kept, no marketing consent, and an audit entry per
   patient plus one for the import; it MUST re-check duplicates at apply time and report created, skipped and refused
@@ -717,13 +729,14 @@ staging server and reaches a working clinic with a restore drill done, using onl
   (§7 rule 14).
 - **FR-048a**: A patient without a date of birth or gender MUST be shown as *Incomplete* (profile header, patient list,
   booking and check-in) with a one-click *Complete details* action; the edit form MUST ask for the missing fields
-  without blocking the save of other changes; once both are filled the mark disappears. Age-based figures and segment
-  filters MUST leave such patients out rather than guess an age.
+  without blocking the save of other changes; once both are filled the mark disappears. Their age MUST be shown as
+  *Unknown* (never guessed) and age or birth-month segment conditions MUST NOT match them.
 - **FR-049**: An applied import MUST be undoable by a holder within 30 days: patients with no appointment, visit,
   invoice, payment, document, message or edit since the import are removed; the others are kept and listed with the
   reason; the undo is audited.
-- **FR-050**: The uploaded file MUST be deleted from storage when the import is applied or discarded; a preview not
-  applied within 24 hours MUST be discarded automatically.
+- **FR-050**: The file MUST be read in the browser and never stored; the checked rows kept on the import MUST be
+  removed when the import is applied or discarded (only counts remain), and a preview not applied within 24 hours
+  MUST be discarded automatically.
 - **FR-051**: Imported patients MUST NOT be counted as new registrations in the dashboard and reports (they are counted
   as *Imported* in the patient report), and their first completed visit after the import MUST count as *returning*.
 - **FR-052**: Imported text MUST be stored as plain text: values starting with `=`, `+`, `-` or `@` are never evaluated
@@ -762,7 +775,7 @@ staging server and reaches a working clinic with a restore drill done, using onl
 
 - **Patient import**: one upload by a holder of *Patients Import* — organisation, branch, file name, row counts by
   group (ready, possible duplicate, refused, created, skipped), status (*previewed*, *applied*, *discarded*, *undone*),
-  who uploaded, applied and undid it, and when; the uploaded file is kept only until applied or discarded.
+  who uploaded, applied and undid it, and when; the checked rows are kept only until it is applied or discarded (the file itself is never stored).
 - **Patient** (extended): *previous file number* (the clinic's old number, searchable) and a link to the import that
   created it (drives the undo and the report counts). *Incomplete* is not stored: it is shown whenever the date of
   birth or gender is missing.
@@ -781,8 +794,8 @@ staging server and reaches a working clinic with a restore drill done, using onl
 - **SC-002**: Zero Critical or High findings remain open in the security review at the end of the feature.
 - **SC-003**: No session token is readable by page scripts in any browser storage after sign-in, reload or refresh.
 - **SC-004**: A deactivated user loses access on their very next request, on every device.
-- **SC-005**: From one address, the 21st sign-in attempt within 15 minutes is refused, while 20 staff behind one address
-  can all sign in during the same minute.
+- **SC-005**: From one address, the 21st failed sign-in within 15 minutes is refused, while every staff member behind one address
+  can sign in during the same minute (successful sign-ins never count).
 - **SC-006**: Across two organisations, zero cached answers are ever served to the wrong organisation in the isolation
   tests.
 - **SC-007**: On the pilot-plus dataset and the reference server, 95% of calls of every busiest read meet its budget

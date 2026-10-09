@@ -63,7 +63,8 @@ users; spec assumption).
 published a token on `BroadcastChannel('clinic-auth')` (message `{type:'token', token, expires_at}`) and uses it,
 otherwise calls `/auth/refresh` and broadcasts the result. Sign-out broadcasts `{type:'signed-out'}`. Fallback when
 Web Locks are missing: today's per-tab single-flight (the server grace covers the race). Proactive refresh 60 s before
-expiry while the tab is visible.
+expiry while the tab is visible; the expiry moment is computed from `expires_in` at receipt with `performance.now()`
+(monotonic) — never from the JWT `exp` against the browser clock, so clock skew cannot sign anyone out early.
 **Why**: D3; server grace remains the safety net.
 
 ### R5 — Session bootstrap on load
@@ -94,9 +95,13 @@ Success: hash, `revokeUser`, new pair (cookie) + login payload; audit `update` o
 ### R8 — Rate limiting
 **Decision**: extend `shared/rate-limit.ts` with `hitWindow(key, limit, windowSeconds) → {allowed, remaining,
 resetSeconds}` (MULTI `INCR` + `EXPIRE NX` + `TTL`) and a middleware factory `rateLimit({ bucket, limit, window,
-key: req => string, failOpen })` in `middleware/rate-limit.middleware.ts`. Buckets: `signin` (ip, 20/900 s, closed),
-`forgot` (ip 5/3600 s and e-mail 3/3600 s, closed), `reset` (ip 10/3600 s, closed), `refresh` (ip 60/60 s, closed),
-`api` (ip 1 200/60 s, open; mounted after the webhook router, before every `/api/v1` router). Keys
+key: req => string, failOpen, countOnly? })` in `middleware/rate-limit.middleware.ts`. Buckets: `signin` (ip, 20/900 s,
+closed — **failures only**: the middleware refuses when the address's failure counter has reached the limit
+(`peekWindow`, a GET + TTL), and `auth.service` increments it only on a failed sign-in, so a clinic's staff behind one
+address can all sign in), `forgot` (ip 5/3600 s and e-mail 3/3600 s, closed), `reset` (ip 10/3600 s, closed),
+`refresh` (ip 60/60 s, closed), `import-preview` (user 10/3600 s on `POST /patient-imports`, closed — an expensive
+write), `client-errors` (user 20/60 s, open), `api` (ip 1 200/60 s, open; mounted after the webhook router, before
+every `/api/v1` router). Keys
 `rl:<bucket>:<ip|email-hash>:<window-start>`. Refusal: 429 via `errorResponse` with `errors.too_many_attempts`
 (interpolated minutes), `Retry-After` header, `error.retry_after_seconds`. Values from env (App. B); `.env.test` sets
 them very high except where a test lowers them through a test-only setter.
@@ -320,16 +325,21 @@ are **not** retried (a timed-out POST may have succeeded) — rejected with `Api
 (they stay open); a test per state proves it for the patient form and the booking dialog.
 
 ### R29 — Help guide
-**Decision**: content as data, not code: `client/public/help/en.json` and `ar.json` —
-`{ topics: [{ id, roles: [...slugs], screens: [route patterns], title, summary, steps: [string], related: [ids] }] }`,
-fetched when *Help* opens (not in the initial download). Page `pages/Help.tsx` (lazy route `/help`, `/help/:topicId`,
+**Decision**: the guide is an i18next **namespace** `help` — `client/public/locales/en/help.json` and
+`ar/help.json` — so every guide string goes through `t()` (constitution III) yet is loaded only when *Help* opens
+(`i18n.loadNamespaces('help')` in the page; `useTranslation('help')`; not in the initial download). Shape:
+`{ "topics": { "<id>": { "title", "summary", "steps": [string], "related": [ids] } }, "ui": {…} }` read with
+`t('topics', { returnObjects: true })`; the non-text metadata (`roles: [...slugs]`, `screens: [route patterns]`) lives in
+code, `components/help/helpTopics.ts`, keyed by the same ids. Under Vitest the namespace is added to the test i18n
+resources (the HTTP backend is skipped there). Page `pages/Help.tsx` (lazy route `/help`, `/help/:topicId`,
 any signed-in user): role filter (the user's roles first), search box, topic list, topic page with numbered steps,
 *How to report a problem* topic, support contact from the session. Header button (kit `Button` icon `CircleHelp`,
 before `UserMenu`) links to `/help?from=<pathname>`; the topic whose `screens` match `from` opens first. Tests: en/ar
-parity (same ids, same step counts), every §22 step of each system role covered (a coverage table in the test), every
-`screens` pattern matches a route in `App.tsx`.
-**Rejected**: Markdown files + a renderer dependency; guide text in `translation.json` (would ship in the initial
-download).
+parity of `help.json` (same keys, same step counts — the existing locale parity test extended to every namespace),
+every id in `helpTopics.ts` has text in both languages and vice versa, every §22 step of each system role covered (a
+coverage table in the test), every `screens` pattern matches a route in `App.tsx`.
+**Rejected**: a separate `public/help/*.json` rendered without `t()` (breaks constitution III); Markdown files + a
+renderer dependency; guide text in `translation.json` (would ship in the initial download).
 
 ### R30 — Demo clinic
 **Decision**: `server/src/cli/demo-clinic.ts [--reset]` (compiled; runs on staging from the image) — refuses
@@ -376,3 +386,6 @@ any child table listed in §7 rule 18 and `updated_at` ≤ `created_at` + 2 s; u
 **Why the hard delete**: a soft delete (`inactive`) would leave the mistaken rows matching every re-import as
 duplicates and cluttering searches; nothing clinical exists for them and the audit log keeps the full record —
 recorded in Complexity Tracking against constitution VIII.
+**Progress display**: the import page shows apply progress with a new kit primitive `components/ui/ProgressBar.tsx`
+(`role="progressbar"`, `aria-valuenow/min/max`, token colours, logical direction) — constitution IV: added to the kit,
+index and gallery first, then used by the page.

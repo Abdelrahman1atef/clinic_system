@@ -37,7 +37,7 @@ Every other transition is refused with 409 `patient_import.invalid_status` (stat
 | removed_count | int | no | 0 | undo |
 | kept_count | int | no | 0 | undo |
 | ignored_columns | text[] | no | `{}` | headings not recognised |
-| rows | jsonb | yes | | checked rows (shape below); set to NULL when applied, failed-and-undone, discarded |
+| rows | jsonb | yes | | checked rows (shape below); set to NULL when the import becomes applied, failed or discarded |
 | created_by | uuid | no | | FK → users |
 | applied_by | uuid | yes | | FK → users |
 | undone_by | uuid | yes | | FK → users |
@@ -118,7 +118,8 @@ INSERT INTO role_permissions (role_id, permission_id, scope) SELECT r.id, p.id, 
   — identical on disk and in the bucket (R18).
 - Backups (outside the database): `hourly/<UTC>.dump.age`, `hourly/<UTC>.manifest.json.age`, `daily/…`, `files/…`
   in `BACKUP_REMOTE` (R20).
-- Help content: `client/public/help/{en,ar}.json` (R29).
+- Help content: i18next namespace `help` in `client/public/locales/{en,ar}/help.json`; topic metadata in
+  `client/src/components/help/helpTopics.ts` (R29).
 - New environment variables: MVP App. B v1.21 (`APP_ENV`, `CORS_ORIGINS`, `TRUST_PROXY`, `COOKIE_SECURE`,
   `MAX_JSON_BODY`, `RATE_LIMIT_*`, `ERROR_TRACKING_DSN`, `SUPPORT_*`, `S3_*`, `BACKUP_*`) plus development-only
   `CACHE_BYPASS` and test-only `S3_TEST_ENDPOINT`.

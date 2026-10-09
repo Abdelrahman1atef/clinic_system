@@ -34,7 +34,7 @@ default_room, organization, preferences, roles, permissions, scopes}, support: {
 
 | Route | Auth | Request | Success | Errors |
 |---|---|---|---|---|
-| `POST /auth/login` | public, `signin` limit | `{ email, password }` | 200 `SessionPayload` + `Set-Cookie: clinic_rt` | 401 `errors.invalid_credentials`, 423 lockout (unchanged), 429 |
+| `POST /auth/login` | public, `signin` limit (counts failed sign-ins only) | `{ email, password }` | 200 `SessionPayload` + `Set-Cookie: clinic_rt` | 401 `errors.invalid_credentials`, 423 lockout (unchanged), 429 |
 | `POST /auth/refresh` | cookie + cross-site check, `refresh` limit | no body; headers `Origin`, `X-Requested-With: clinic-web` | 200 `SessionPayload` + rotated `Set-Cookie` — or, inside the 20 s grace, 200 `SessionPayload` **without** `Set-Cookie` | 401 `errors.invalid_refresh_token` (+ cookie cleared), 401 `errors.session_reused` (all sessions revoked, cookie cleared), 403 `errors.cross_site_request`, 429, 503 |
 | `POST /auth/logout` | cookie + cross-site check (no JWT needed) | `{ all?: boolean }` | 200 `null` + cookie cleared; `all` revokes every session of the cookie's user | 403 `errors.cross_site_request`; a missing/unknown cookie still answers 200 (idempotent) |
 | `POST /auth/forgot-password` | public, `forgot` limits (address and e-mail) | `{ email }` | 200 `null` (always, as today) | 429 |
@@ -87,6 +87,7 @@ cells, each cell ≤ 1 000 chars) }`.
 - 201 `PatientImportSummary` (status `previewed`, `expires_at` = +24 h).
 - 422 field `rows` `patient_import.too_many_rows` / `patient_import.empty`; field `header`
   `patient_import.missing_columns` with `{ columns: [...] }`; field `branch_id` 404 `errors.branch_not_found`.
+- 429 `errors.too_many_attempts` after 10 previews in an hour by the same user (`import-preview` bucket, R8).
 
 ### `GET /patient-imports/:id`
 `200 PatientImportSummary` (poll every 2 s while `applying`).

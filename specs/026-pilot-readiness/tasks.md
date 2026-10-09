@@ -144,9 +144,9 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
   delete, admin password set, reset, change-password → the old access token gets 401 `session_revoked` on
   `/users/me/preferences` and on a `requirePermission` route; other users unaffected; Redis down → 503);
   `hashed-tokens.test.ts` (Redis holds no raw refresh or reset token); `rate-limits.test.ts` (each bucket of MVP §6
-  rule 17 with lowered limits through a test setter; 429 shape with `Retry-After` and `retry_after_seconds`; forgot per
-  e-mail; sign-in fails closed and general limit fails open with Redis mocked down; staff of one address under the
-  limit unaffected); `change-password.test.ts` (wrong current → field error and counted towards lockout; weak/same
+  rule 17 with lowered limits through a test setter; 429 shape with `Retry-After` and `retry_after_seconds`; sign-in
+  counts **failures only** — 25 successful sign-ins from one address all pass, the 21st failure (across several
+  accounts) is refused; forgot per e-mail; sign-in fails closed and general limit fails open with Redis mocked down); `change-password.test.ts` (wrong current → field error and counted towards lockout; weak/same
   password → 422; success keeps the caller signed in with a new cookie, others revoked, audit without values). Update
   the existing tests that read `refresh_token` from bodies: `server/tests/auth/refresh.test.ts`, `reset.test.ts`,
   `server/tests/modules/auth.test.ts`, `server/tests/architecture/auth-matrix.test.ts`,
@@ -156,7 +156,9 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
   arguments; audit *bootstrap*) and `server/tests/cli/production-guard.test.ts` cases for `seed.ts`.
 - [ ] T017 [P] [US1] Client tests: `client/src/test/api/session.test.ts` (token only in memory; refresh with
   `withCredentials` and the header; Web Locks + BroadcastChannel reuse — second tab uses the broadcast token; fallback
-  without locks; legacy `token`/`refresh_token`/`user` keys erased on start), `client/src/test/context/AuthRestore.test.tsx`
+  without locks; legacy `token`/`refresh_token`/`user` keys erased on start; the expiry moment comes from
+  `expires_in` at receipt — a browser clock set hours ahead or behind neither signs out early nor skips the proactive
+  refresh), `client/src/test/context/AuthRestore.test.tsx`
   (restoring skeleton → signed in / signed out with `returnPath`), `client/src/test/components/auth/ChangePasswordDialog.test.tsx`,
   `CookieNotice.test.tsx`; update `client/src/test/api/refresh.test.ts`, `pages/Login.test.tsx`,
   `pages/PasswordReset.test.tsx`, `components/auth/DevQuickLogin.test.tsx`, `layout/AppShell.test.tsx`,
@@ -188,11 +190,13 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
 - [ ] T022 [US1] `server/src/modules/user/user.service.ts`: after `updateUser` commits a `password` or a `status` leaving
   `active`, and after `deleteUser`, call `authService.revokeUser(id)`.
 - [ ] T023 [US1] Rate limits (R8): `server/src/shared/rate-limit.ts` `hitWindow(key, limit, windowSeconds) → { allowed,
-  remaining, resetSeconds }`; `server/src/middleware/rate-limit.middleware.ts` `rateLimit({ bucket, limit, window, key,
-  failOpen })` → 429 `errors.too_many_attempts` (`{{minutes}}`), `Retry-After`, `error.retry_after_seconds`; buckets on
-  `auth.routes.ts` (signin, forgot by address + by hashed e-mail, reset, refresh) and the general `api` bucket in
-  `app.ts` after the webhook router (fail open); a test-only setter for limits. Locale keys in
-  `server/src/config/locales/{en,ar}/translation.json`.
+  remaining, resetSeconds }` and `peekWindow(key, limit)` (GET + TTL, no increment); `server/src/middleware/
+  rate-limit.middleware.ts` `rateLimit({ bucket, limit, window, key, failOpen, countOnly })` → 429
+  `errors.too_many_attempts` (`{{minutes}}`), `Retry-After`, `error.retry_after_seconds`; buckets on `auth.routes.ts`:
+  `signin` checks with `peekWindow` and `auth.service` increments the address's counter **only on a failed sign-in**
+  (`countOnly`), `forgot` by address + by hashed e-mail, `reset`, `refresh`; the general `api` bucket in `app.ts`
+  after the webhook router (fail open); the `import-preview` (T052) and `client-errors` (T035) buckets use the same
+  factory keyed by user; a test-only setter for limits. Locale keys in `server/src/config/locales/{en,ar}/translation.json`.
 - [ ] T024 [US1] `server/src/shared/weak-passwords.ts` (≈ 200 entries) and `server/src/cli/bootstrap.ts` (R10,
   contracts/operations.md `bootstrap`): arguments, password from `OWNER_PASSWORD_FILE` or hidden TTY prompt, organisation
   + main branch + `provisionAllOrganizations`-equivalent provisioning for the new organisation + Owner through the
@@ -348,7 +352,7 @@ spec US3 + quickstart §4 and §6.
   bad e-mail / unknown nationality / bad phone / Arabic-only name → refused with the key; Arabic-Indic digits and
   `DD/MM/YYYY` accepted; `=SUM(A1)` kept as text; duplicates: existing patient by canonical phone + same names, by
   national id, by names + DOB; earlier row of the file; 10 001 rows → 422; body > 8 MB → 413; branch of another
-  organisation → 404; `expires_at` = +24 h); `rows.test.ts` (paging by group; `format=csv` refused rows with reason
+  organisation → 404; `expires_at` = +24 h; the 11th preview by one user within an hour → 429); `rows.test.ts` (paging by group; `format=csv` refused rows with reason
   column in the caller's language, formula guard, BOM; 409 `rows_gone` after apply); `apply.test.ts` (ready + ticked
   rows created with consecutive new numbers, `previous_file_number`, `import_id`, file `registration_date` or now, no
   `marketing_consents` row; unticked duplicates skipped; a patient registered after the preview that now matches →
@@ -368,8 +372,10 @@ spec US3 + quickstart §4 and §6.
 - [ ] T050 [P] [US5] Client tests: `client/src/test/utils/csv-parse.test.ts` (quotes, embedded newlines, `;`/`,`
   separators, BOM), `client/src/test/components/patient-import/readFile.test.ts` (UTF-8 with/without BOM;
   Windows-1256 bytes → `patient_import.not_utf8`; `.xlsx` through a mocked `read-excel-file`; > 5 MB; > 10 000 rows),
-  `client/src/test/pages/PatientImport.test.tsx` (template menu; pick → preview counts and groups; tick a duplicate →
-  button count; apply → polling progress → result; history + undo confirm → kept list; reading errors), 
+  `client/src/test/ui/ProgressBar.test.tsx` (role, `aria-valuenow`/`min`/`max`, clamping, RTL fill direction),
+  `client/src/test/pages/PatientImport.test.tsx` (two template buttons; pick → preview counts and groups; tick a
+  duplicate → button count; apply → polling `ProgressBar` → result; history + undo confirm → kept list; reading
+  errors),
   `client/src/test/components/patients/IncompleteBadge.test.tsx` and updates to the PatientForm, hub header,
   PatientStrip, PatientCard, PatientPicker, PatientsList and AppointmentDialog tests (badge, *Complete details* link,
   edit form not requiring the missing fields).
@@ -386,13 +392,14 @@ spec US3 + quickstart §4 and §6.
   organisation; per-child existence checks for undo; delete) and `patient-import.service.ts` (`list` with `columns`,
   `preview`, `get`, `rows` + CSV via `shared/csv.ts` `toCsv`, `discard`, `apply` → enqueue, `undo` in one transaction
   with audit before deletion, `invalidatePatient`/dashboard for the branch after apply and undo), `.validator.ts`,
-  `.controller.ts`, `.routes.ts` (all `requirePermission('patients','import')`); mount at `/api/v1/patient-imports` in
+  `.controller.ts`, `.routes.ts` (all `requirePermission('patients','import')`; `POST /` also behind the T023
+  `import-preview` bucket — 10 per hour per user); mount at `/api/v1/patient-imports` in
   `app.ts` with the 8 MB parser before the global one; `audit.registry.ts` `selfAudited: ['patient-imports']`;
   `CONTRACT` + `ROUTES` for the seven routes; locales `patient_import.*`.
 - [ ] T053 [US5] `server/src/modules/patient-import/patient-import.queue.ts` (R32): queue `patient-imports`
   (`queueName` suffix), worker `apply` (jobId = import id, 3 attempts, chunks of 250 in one transaction each with
   `nextSequenceTx`, re-check duplicates per chunk, `created_count` progress, row `result`/`patient_id`, audit batch per
-  chunk, resume skips created rows, final `applied` with `rows = NULL` or `failed`), scheduler `cleanup` hourly
+  chunk, resume skips created rows, final `applied` or `failed` — `rows = NULL` in both), scheduler `cleanup` hourly
   (discard previews past `expires_at`); start/close in `server/src/server.ts`.
 - [ ] T054 [US5] Patient module: `previous_file_number` in `PATIENT_CREATE_FIELDS` / `PATIENT_UPDATABLE_FIELDS` and the
   validator (optional, trimmed, ≤ 50); `serialize` adds `details_incomplete` and `previous_file_number`; search
@@ -411,11 +418,14 @@ spec US3 + quickstart §4 and §6.
   BOM stripped; `.xlsx` → lazy `import('read-excel-file')`; ≤ 10 000 data rows; returns `{ header, rows }` or an error
   key) and `template.ts` (Excel via lazy `write-excel-file`, CSV via the client `toCsv` mirror or a minimal writer with
   the formula guard — headings in both languages from `columns`).
-- [ ] T057 [US5] `client/src/api/patient-imports.ts`; `client/src/pages/PatientImport.tsx` with
-  `components/patient-import/{PreviewTable,ImportHistory,UndoDialog}.tsx` (contracts/ui.md: branch select, template
-  menu, `FilePicker`, `StatsGrid`, `SegmentedControl` groups, `Table` + `Pagination`, duplicate `Checkbox` + match
-  link, refused CSV download via `utils/download.ts` `saveBlob`, *Import N patients* / *Discard*, progress card polling
-  every 2 s, result actions, history with *Undo*); lazy route `/patients/import` in `client/src/App.tsx` behind
+- [ ] T057 [US5] First the kit primitive `client/src/components/ui/ProgressBar.tsx` (constitution IV: `role="progressbar"`,
+  `aria-valuenow`/`aria-valuemin`/`aria-valuemax`, optional label, token colours only, fills from the logical start),
+  exported from `components/ui/index.ts` and shown in `pages/dev/Gallery.tsx` (en/ar); then
+  `client/src/api/patient-imports.ts`; `client/src/pages/PatientImport.tsx` with
+  `components/patient-import/{PreviewTable,ImportHistory,UndoDialog}.tsx` (contracts/ui.md: branch select, two buttons
+  *Excel template* / *CSV template*, `FilePicker`, `StatsGrid`, `SegmentedControl` groups, `Table` + `Pagination`,
+  duplicate `Checkbox` + match link, refused CSV download via `utils/download.ts` `saveBlob`, *Import N patients* /
+  *Discard*, progress `Card` with `ProgressBar` polling every 2 s, result actions, history with *Undo*); lazy route `/patients/import` in `client/src/App.tsx` behind
   `RequirePermission` `patients:import`; *Import* button in `client/src/pages/PatientsList.tsx` header (`can('patients',
   'import')`); locales `patient_import.*`.
 - [ ] T058 [US5] `client/src/components/patients/IncompleteBadge.tsx` (kit `Badge`, tooltip of missing fields) shown in
@@ -507,19 +517,24 @@ quickstart §10.
 
 **Goal**: in-app Help per role, support contact, demo clinic. **Independent test**: spec US9 + quickstart §11.
 
-- [ ] T073 [US9] Help content `client/public/help/en.json` and `ar.json` (R29 shape): a task topic for every §22 step
-  each system role performs (Owner/Admin: set-up steps 1–3, dashboard, audit log; Receptionist: register, book,
-  confirm/remind, check-in, follow-up booking, invoice, payment, payment reminder; Doctor: open visit, complaint/notes,
-  findings, chart, plan, procedures, X-ray, complete, follow-up; Assistant: intake, symptoms/signs, chart help;
-  Accountant: invoices, payments, cash summary, reports), plus *Change password*, *Import patients*, *Report a problem*;
-  `screens` route patterns per topic.
-- [ ] T074 [P] [US9] Tests: `client/src/test/help/content.test.ts` (en/ar same ids and step counts; the coverage table
-  of T073 satisfied per role; every `screens` pattern matches a route in `App.tsx`), `client/src/test/pages/Help.test.tsx`
-  (from-screen topic first, role filter, search, support line hidden when null), `client/src/test/layout/HelpButton.test.tsx`.
-- [ ] T075 [US9] `client/src/components/help/{helpContent.ts,HelpTopic.tsx,HelpButton.tsx}`, `client/src/pages/Help.tsx`
-  (lazy routes `/help`, `/help/:topicId`, any signed-in user), Help button before the user menu in
-  `client/src/layout/TopHeader.tsx` (`/help?from=<pathname>`), support contact links (`wa.me`, `tel:`, `mailto:`);
-  locales `help.*`.
+- [ ] T073 [US9] Help guide as the i18next namespace `help` (R29, constitution III): `client/public/locales/en/help.json`
+  and `ar/help.json` (`topics.<id>.{title,summary,steps[],related[]}` + `ui.*`) and the topic metadata
+  `client/src/components/help/helpTopics.ts` (`id`, `roles`, `screens` route patterns): a task topic for every §22
+  step each system role performs (Owner/Admin: set-up steps 1–3, dashboard, audit log; Receptionist: register, book,
+  confirm/remind, check-in, follow-up booking, invoice, payment, payment reminder; Doctor: open visit,
+  complaint/notes, findings, chart, plan, procedures, X-ray, complete, follow-up; Assistant: intake, symptoms/signs,
+  chart help; Accountant: invoices, payments, cash summary, reports), plus *Change password*, *Import patients*,
+  *Report a problem*. `client/src/i18n.ts`: `ns: ['translation']` stays the default; `help` is loaded on demand.
+- [ ] T074 [P] [US9] Tests: extend the locale parity test (`client/src/test/locales*`) to every namespace file in
+  `public/locales/{en,ar}/` (same keys, same array lengths); `client/src/test/help/content.test.ts` (every id in
+  `helpTopics.ts` has text in both languages and no text lacks metadata; the coverage table of T073 satisfied per role;
+  every `screens` pattern matches a route in `App.tsx`; the test i18n instance gets the `help` resources),
+  `client/src/test/pages/Help.test.tsx` (from-screen topic first, role filter, search, support line hidden when null,
+  text rendered through `t()`), `client/src/test/layout/HelpButton.test.tsx`.
+- [ ] T075 [US9] `client/src/components/help/{HelpTopic.tsx,HelpButton.tsx}`, `client/src/pages/Help.tsx` (lazy routes
+  `/help`, `/help/:topicId`, any signed-in user; `useTranslation('help')` after `i18n.loadNamespaces('help')`, Skeleton
+  while loading), Help button before the user menu in `client/src/layout/TopHeader.tsx` (`/help?from=<pathname>`),
+  support contact links (`wa.me`, `tel:`, `mailto:`); `translation.json` keys `help.open`, `help.this_screen`.
 - [ ] T076 [US9] `server/src/cli/demo-clinic.ts` (R30) with fictional bilingual name lists in
   `server/src/cli/demo/names.ts`, built through the services; `--reset`; `--size small` for tests; refusals; and
   `server/tests/cli/demo-clinic.test.ts` (small size: every system role present, data kinds of D18 present, re-run

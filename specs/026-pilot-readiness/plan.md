@@ -67,8 +67,8 @@ runbook. Decisions R1–R32 in [research.md](./research.md).
 |---|---|---|---|
 | I | Spec §§ cited; matches MVP | ✅ | MVP v1.21: §3 O1–O14, §6 rules 14–19 + endpoints, §7 rules 15–19 + `PatientImport` + endpoints, §15 notes, §16 rule 16, §17 rule 7, §19 indexes, §20 row + notes, §21 *Pilot Readiness*, §22 *Pilot Acceptance*, §24 note, App. B — amended before this plan. Endpoint paths match the amendment. |
 | II | `phases.md` items | ✅ | Phase 6: End-to-end workflow testing, Performance optimization, Redis caching implementation, Security audit, Error handling & edge cases (rest), Data seeding for demo, User documentation / guide, Deployment configuration, preparation of Real clinic pilot test. Ticked at merge (see *Merge-time doc edits*); *Real clinic pilot test* stays open for the owner. |
-| III | i18n | ✅ | Server keys `errors.{payload_too_large,too_many_attempts,cross_site_request,session_reused,session_revoked,service_unavailable,current_password_wrong}`, `patient_import.*` (reasons, statuses, columns' headings); client `auth.*`, `connection.*`, `help.*`, `patient_import.*`, `patients.incomplete*`, `support.*`, `reports.imported*`; help content `public/help/{en,ar}.json` with a parity test; maintenance page bilingual. |
-| IV | Kit only | ✅ | Pages use `components/ui` (`Modal`, `FormField`, `Input`, `Select`, `Checkbox`, `FilePicker`, `SegmentedControl`, `Table`, `Pagination`, `StatsGrid`, `Alert`, `Badge`, `Button`, `Card`, `PageHeader`, `Timeline`). No new primitive needed; a progress bar is a `Card` with a token-styled bar inside the import page (added to the kit as `ProgressBar` if a second use appears — not now). |
+| III | i18n | ✅ | Server keys `errors.{payload_too_large,too_many_attempts,cross_site_request,session_reused,session_revoked,service_unavailable,current_password_wrong}`, `patient_import.*` (reasons, statuses, columns' headings); client `auth.*`, `connection.*`, `help.*`, `patient_import.*`, `patients.incomplete*`, `support.*`, `reports.imported*`; the guide is the i18next namespace `help` (`public/locales/{en,ar}/help.json`, loaded on demand, rendered through `t()`, parity-tested like `translation.json` — R29); the proxy's maintenance page is static bilingual HTML outside React (Complexity Tracking). |
+| IV | Kit only | ✅ | Pages use `components/ui` (`Modal`, `FormField`, `Input`, `Select`, `Checkbox`, `FilePicker`, `SegmentedControl`, `Table`, `Pagination`, `StatsGrid`, `Alert`, `Badge`, `Button`, `Card`, `PageHeader`, `Timeline`, `Popover`). One new primitive, `ProgressBar` (import progress), is added to `components/ui/` + `index.ts` + the gallery with its own test **before** the import page uses it (T057). The template download is two buttons (no menu primitive needed). |
 | V | Envelope | ✅ | Every new response through `successResponse`/`createdResponse`/`errorResponse`/`fileResponse`; `errorResponse` gains `reference` (one place); 204 via `noContentResponse`. |
 | VI | Layering, validators, migration, enums | ✅ | New module `patient-import` (routes, controller, service, repository, validator, constants + `patient-import.queue.ts`, `patient-import.rows.ts` pure checks); patient rules extracted to `modules/patient/patient.rules.ts` and reused; validators on every write (`change-password`, `client-errors`, imports); one migration (`prisma migrate dev`); new enum typed; `/health/ready` DB check lives in `config/db.ts` (config may use Prisma); CLIs in `src/cli/` call services, not Prisma. |
 | VII | JWT, RBAC, audit, security | ✅ (justified items) | JWT on every new route except the amended public ones (`logout` cookie-auth, `health/ready`); `requirePermission('patients','import')`; §20 matrix replay + auth `CONTRACT` updated; audit: imports, undo deletions with snapshots, change-password, bootstrap (service-recorded, `selfAudited`); client errors not audited (Complexity Tracking); secrets only from env with production refusal; hashed cookie-only refresh tokens; rate limits on public routes; redaction. |
@@ -141,7 +141,7 @@ client/
   package.json                                              # engines, read-excel-file
   vite.config.ts                                            # dev proxy /api → :5000, build.manifest, modulePreload.polyfill false
   scripts/check-bundle-size.mjs                             # NEW
-  public/help/{en,ar}.json                                  # NEW
+  public/locales/{en,ar}/help.json                          # NEW i18next namespace `help` (R29)
   src/api/client.ts                                         # memory token, cookie refresh, Web Locks + BroadcastChannel,
                                                             #   connection store hooks, 429/503/reference handling
   src/api/{connection.ts NEW, auth.ts, patient-imports.ts NEW, client-errors.ts NEW, patients.ts}
@@ -150,7 +150,8 @@ client/
   src/components/auth/{ChangePasswordDialog.tsx NEW, CookieNotice.tsx NEW}
   src/components/ErrorBoundary.tsx                          # reference + report
   src/pages/{Help.tsx NEW, PatientImport.tsx NEW, PatientsList.tsx, EditPatient.tsx}
-  src/components/help/{helpContent.ts,HelpTopic.tsx,HelpButton.tsx}   # NEW
+  src/components/help/{helpTopics.ts,HelpTopic.tsx,HelpButton.tsx}    # NEW (topic metadata: roles, screens)
+  src/components/ui/ProgressBar.tsx (+ index.ts, pages/dev/Gallery.tsx)   # NEW kit primitive (import progress)
   src/components/patient-import/{readFile.ts,template.ts,PreviewTable.tsx,ImportHistory.tsx,UndoDialog.tsx}   # NEW
   src/utils/csv-parse.ts                                    # NEW
   src/components/patients/{PatientForm.tsx, form-values.ts, IncompleteBadge.tsx NEW, PatientPicker.tsx, PatientStrip.tsx,
@@ -192,7 +193,7 @@ are not application code: `deploy/` (runtime topology), `e2e/` (browser journey,
 9. **US7 Performance** (P2): lazy pages + bundle budget; `perf-data`, `perf-timing`, `CACHE_BYPASS`; measure; fix
    every read over budget.
 10. **US8 Connection states** (P2): connection store, interceptor retries, banner, 429/503/reference messages.
-11. **US9 Help & demo** (P2): help content + page + button + coverage tests; `demo-clinic` CLI.
+11. **US9 Help & demo** (P2): `help` namespace content + topic metadata + page + button + coverage tests; `demo-clinic` CLI.
 12. **US10 Runbook** (P3): `docs/operations/*`.
 13. **Polish**: full suites, lint, builds, E2E green in CI, quickstart walk (EN/AR), docs, merge `--no-ff`, push.
 
@@ -211,6 +212,7 @@ are not application code: `deploy/` (runtime topology), `e2e/` (browser journey,
 | Public routes widened (`logout` by cookie, `health/ready`) | Logout must work with an expired access token; the hosting monitor polls readiness unauthenticated | Amended in constitution 1.2.0 VII; both protected (cross-site check / reveals only dependency names) |
 | General per-address limit fails open when Redis is down | Redis outage already blocks sessions; failing closed on every read would turn a cache outage into a total outage for signed-in users | Auth buckets fail closed (they guard credentials) |
 | `perf-data.ts` writes `audit_logs` and other tables with `createMany` directly | 1 000 000 audit rows through services would take hours; scripts are outside the layering rule (dev-only, refused in production) | Services for the demo clinic (R30) where realism matters |
+| Maintenance page text is static bilingual HTML, not `t()` (constitution III) | The proxy serves it exactly when the API — and often the web application — cannot run; it must not depend on JavaScript or the locale loader | A React page cannot render while the bundle or the API is down; both languages are shown side by side so no language switch is needed; reviewed with the Arabic copy in T080 |
 | Branch protection on `master` is an owner setting | GitHub settings are outside the repository | Documented in `docs/operations/release-rollback.md` and the go-live checklist |
 
 ## Merge-time doc edits (applied in the final docs commit just before the merge)

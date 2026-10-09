@@ -36,11 +36,11 @@ Click counts follow `docs/rules.md` §6a (counted from the screen where the user
 | Element | Behaviour | Clicks |
 |---|---|---|
 | Patients list header | `Button` *Import* (only with `patients:import`) next to the existing actions | **1** to the import page |
-| Step 1 — *Choose file* | `Select` branch (default the user's branch; hidden when one branch); *Download template* `Button` with a two-item menu (Excel, CSV); `FilePicker` (`.csv,.xlsx`, ≤ 5 MB) — reading starts on pick | 1 pick |
+| Step 1 — *Choose file* | `Select` branch (default the user's branch; hidden when one branch); two `Button`s *Excel template* and *CSV template*; `FilePicker` (`.csv,.xlsx`, ≤ 5 MB) — reading starts on pick | 1 pick |
 | Reading errors | `Alert` danger: `patient_import.not_utf8`, `.too_large`, `.too_many_rows`, `.missing_columns` (lists them), `.unreadable` | |
 | Step 2 — *Preview* | `StatsGrid` (ready, incomplete, possible duplicates, refused, ignored columns); `SegmentedControl` Ready / Possible duplicates / Refused; `Table` + `Pagination` of the group; duplicate rows have a `Checkbox` *Import anyway* and the match (*Matches P-00012 by phone and name* — link opens the patient in a new tab); refused rows show reasons; *Download refused rows* (CSV) | 0 after the pick |
 | Actions | *Import N patients* (primary; N = ready + ticked), *Discard* (secondary) | 1 |
-| Step 3 — *Importing* | `Card` with a progress bar (`created_count / total to create`), polling every 2 s; leaving the page is safe | 0 |
+| Step 3 — *Importing* | `Card` with the kit `ProgressBar` (new primitive; `created_count / total to create`), polling every 2 s; leaving the page is safe | 0 |
 | Result | `Alert` success *N created, M skipped, K refused*; buttons *Open patients* (list filtered `import=<id>`) and *Import another file* | 1 |
 | History | `Table` of imports (date, file, branch, status `Badge`, counts, by); row action *Undo* while allowed → confirm `Modal` (*Removes untouched patients; patients with activity are kept*) → result list of kept patients with reasons | 2 (Undo, Confirm) |
 

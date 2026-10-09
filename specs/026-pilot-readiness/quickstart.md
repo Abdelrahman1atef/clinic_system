@@ -27,13 +27,15 @@ Contracts: [endpoints](./contracts/endpoints.md), [UI](./contracts/ui.md), [oper
 
 ## 2. Sign-in protection and front door (US1, US2)
 
-1. 21 wrong sign-ins from one address within 15 minutes → the 21st shows "Too many attempts — try again in N minutes"
-   (EN and AR); another address still signs in.
-2. `curl -H "Origin: https://evil.example" …/api/v1/patients` → no `Access-Control-Allow-Origin` in the answer.
-3. Any API response carries the headers of the contract; the web app's HTML carries the app CSP; no CSP violation in
+1. 21 wrong sign-ins (spread over several accounts so the per-account lockout does not trigger first) from one address
+   within 15 minutes → the 21st shows "Too many attempts — try again in N minutes" (EN and AR); another address still
+   signs in. Before that, 25 successful sign-ins from the same address all pass (successes never count).
+2. Send 11 import previews within an hour as one Admin → the 11th answers 429.
+3. `curl -H "Origin: https://evil.example" …/api/v1/patients` → no `Access-Control-Allow-Origin` in the answer.
+4. Any API response carries the headers of the contract; the web app's HTML carries the app CSP; no CSP violation in
    the console while walking.
-4. POST a 2 MB JSON body → 413 `payload_too_large` (bilingual).
-5. `curl -H "X-Forwarded-For: 1.2.3.4"` straight to the API container → the audit entry's IP is not `1.2.3.4`.
+5. POST a 2 MB JSON body → 413 `payload_too_large` (bilingual).
+6. `curl -H "X-Forwarded-For: 1.2.3.4"` straight to the API container → the audit entry's IP is not `1.2.3.4`.
 
 ## 3. Production bootstrap (US1)
 
@@ -79,7 +81,8 @@ in `main.tsx` → each run fails at the named job; a clean push is all green; a 
 
 ## 8. Patient import (US5)
 
-1. Patients → *Import* (1 click). Download the Excel and CSV templates; headings in both languages.
+1. Patients → *Import* (1 click). *Excel template* and *CSV template* buttons; headings in both languages; the progress
+   uses the kit `ProgressBar`.
 2. Pick `e2e/fixtures/patients-1000.xlsx` (1 000 rows incl.: 3 without date of birth, 1 future date of birth, 2 bad
    phones, 2 rows sharing phone+name, 1 matching an existing patient's national id, 1 Arabic-only name, 1 `=SUM(A1)`
    note) → preview counts: ready 994 (3 incomplete), duplicates 2, refused 4 (+ reasons); *Download refused rows* opens
