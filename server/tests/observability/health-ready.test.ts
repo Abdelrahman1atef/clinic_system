@@ -1,0 +1,88 @@
+import request from 'supertest';
+import app from '../../src/app';
+import { disconnectDb } from '../setup/db';
+import { prisma } from '../setup/db';
+import * as db from '../../src/config/db';
+import redis from '../../src/config/redis';
+import { setStorage, type FileStorage } from '../../src/shared/storage';
+import { setHealthCheckTimeout } from '../../src/shared/health';
+
+/**
+ * 026 (FR-017, contracts/endpoints.md *Health*): `GET /health/ready` — public, not rate-limited, not audited.
+ * Answers ready only when the database, Redis and file storage all respond within the timeout; otherwise 503,
+ * naming only the failing dependency (never more than it has to).
+ */
+describe('GET /health/ready (FR-017)', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    setStorage(null);
+    setHealthCheckTimeout(2000);
+  });
+
+  afterAll(disconnectDb);
+
+  it('answers ready when every dependency responds', async () => {
+    const res = await request(app).get('/health/ready');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: 'success', data: { status: 'ready' } });
+  });
+
+  it('is public — no Authorization header needed', async () => {
+    const res = await request(app).get('/health/ready');
+    expect(res.status).not.toBe(401);
+  });
+
+  it('is not audited (no audit_logs row is written)', async () => {
+    const before = await prisma.auditLog.count();
+    await request(app).get('/health/ready');
+    const after = await prisma.auditLog.count();
+    expect(after).toBe(before);
+  });
+
+  it('503s naming only the database when it fails', async () => {
+    jest.spyOn(db, 'pingDatabase').mockResolvedValue(false);
+    const res = await request(app).get('/health/ready');
+    expect(res.status).toBe(503);
+    expect(res.body.status).toBe('error');
+    expect(res.body.error).toMatchObject({ status: 'not_ready', failing: ['database'] });
+    expect(res.body.reference).toMatch(/^[0-9A-Z]{8}$/);
+  });
+
+  it('503s naming only redis when it fails', async () => {
+    jest.spyOn(redis, 'ping').mockRejectedValue(new Error('ECONNREFUSED'));
+    const res = await request(app).get('/health/ready');
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatchObject({ status: 'not_ready', failing: ['redis'] });
+  });
+
+  it('503s naming only storage when it is not writable', async () => {
+    const fake: FileStorage = { put: async () => undefined, open: async () => null, remove: async () => undefined, ready: async () => false };
+    setStorage(fake);
+    const res = await request(app).get('/health/ready');
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatchObject({ status: 'not_ready', failing: ['storage'] });
+  });
+
+  it('503s naming every failing dependency, never the healthy ones', async () => {
+    jest.spyOn(db, 'pingDatabase').mockResolvedValue(false);
+    jest.spyOn(redis, 'ping').mockRejectedValue(new Error('ECONNREFUSED'));
+    const res = await request(app).get('/health/ready');
+    expect(res.status).toBe(503);
+    expect(res.body.error.failing.sort()).toEqual(['database', 'redis']);
+  });
+
+  it('503s when a dependency is slower than the timeout, instead of hanging', async () => {
+    setHealthCheckTimeout(50);
+    jest.spyOn(db, 'pingDatabase').mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(true), 1000)));
+    const res = await request(app).get('/health/ready');
+    expect(res.status).toBe(503);
+    expect(res.body.error.failing).toContain('database');
+  });
+
+  it('is never rate-limited, even many calls in a row', async () => {
+    for (let i = 0; i < 10; i++) {
+      const res = await request(app).get('/health/ready');
+      expect(res.status).not.toBe(429);
+    }
+  });
+});

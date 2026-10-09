@@ -19,6 +19,8 @@ const PUBLIC: Route[] = [
   { method: 'post', path: '/api/v1/auth/forgot-password' },
   { method: 'post', path: '/api/v1/auth/reset-password' },
   { method: 'get', path: '/health' },
+  // 026 (FR-017): the hosting monitor polls readiness unauthenticated.
+  { method: 'get', path: '/health/ready' },
   // 023 US8 (MVP v1.18 §13 rule 22, constitution 1.1.0 VII exception): the WhatsApp provider's handshake and signed
   // delivery reports — no JWT; the verify token / the HMAC signature is the check (404 unless the provider is Meta's).
   { method: 'get', path: '/api/v1/webhooks/whatsapp' },
@@ -30,6 +32,8 @@ const CONTRACT: Route[] = [
   ...PUBLIC,
   // 026 (FR-005a): the signed-in user's own password change — still behind a JWT.
   { method: 'post', path: '/api/v1/auth/change-password' },
+  // 026 (D7, FR-020): the client's own crash reports — still behind a JWT (20/min/user, never audited).
+  { method: 'post', path: '/api/v1/client-errors' },
   { method: 'post', path: '/api/v1/organizations' },
   { method: 'get', path: '/api/v1/organizations/:id' },
   { method: 'put', path: '/api/v1/organizations/:id' },

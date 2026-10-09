@@ -2,6 +2,7 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
 import { runWithContext } from '../../shared/request-context';
+import { reportError } from '../../shared/error-tracking';
 import { runCampaignTick } from './campaign.runner';
 
 /**
@@ -43,7 +44,10 @@ export const startCampaignJobs = async (): Promise<Worker> => {
   await scheduleCampaignJobs();
   if (!worker) {
     worker = new Worker(CAMPAIGNS_QUEUE, run, { connection: queueConnection(), concurrency: 1 });
-    worker.on('failed', (job, err) => logger.error('Campaign job failed', { jobId: job?.id, name: job?.name, error: err.message }));
+    worker.on('failed', (job, err) => {
+      logger.error('Campaign job failed', { jobId: job?.id, name: job?.name, error: err.message });
+      void reportError(err, { extra: { queue: 'campaign', jobId: job?.id, name: job?.name } });
+    });
     worker.on('error', (err) => logger.warn('Campaign worker error', { error: err.message }));
   }
   return worker;

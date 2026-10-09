@@ -2,6 +2,7 @@ import { Queue, Worker } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
 import { runWithContext } from '../../shared/request-context';
+import { reportError } from '../../shared/error-tracking';
 import { markOverdue } from './billing.service';
 
 /**
@@ -39,7 +40,10 @@ export const startBillingJobs = async (): Promise<Worker> => {
         }),
       { connection: queueConnection(), concurrency: 1 }
     );
-    worker.on('failed', (job, err) => logger.error('Billing job failed', { jobId: job?.id, error: err.message }));
+    worker.on('failed', (job, err) => {
+      logger.error('Billing job failed', { jobId: job?.id, error: err.message });
+      void reportError(err, { extra: { queue: 'billing', jobId: job?.id } });
+    });
     worker.on('error', (err) => logger.warn('Billing worker error', { error: err.message }));
   }
   return worker;

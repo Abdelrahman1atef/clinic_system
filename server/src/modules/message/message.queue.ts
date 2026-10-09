@@ -2,6 +2,7 @@ import { Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
 import { runWithContext } from '../../shared/request-context';
+import { reportError } from '../../shared/error-tracking';
 import { CHANNEL_UNAVAILABLE, driverFor, errorText } from '../../shared/channels';
 import { emitMessageFailure } from '../../shared/message-events';
 import { personRef } from '../../shared/person';
@@ -197,7 +198,14 @@ const run = (job: Job<SendJobData>) => runWithContext({ requestId: job.id ?? 'me
 export const startMessageWorker = async (): Promise<Worker<SendJobData>> => {
   if (!worker) {
     worker = new Worker<SendJobData>(MESSAGES_QUEUE, run, { connection: queueConnection(), concurrency: WORKER_CONCURRENCY, limiter: { ...WORKER_LIMITER } });
-    worker.on('failed', (job, err) => logger.warn('Message send attempt failed', { jobId: job?.id, attempts: job?.attemptsMade, error: err.message }));
+    worker.on('failed', (job, err) => {
+      logger.warn('Message send attempt failed', { jobId: job?.id, attempts: job?.attemptsMade, error: err.message });
+      // Only the final attempt (no retries left) is forwarded — every earlier retry is expected noise.
+      const maxAttempts = job?.opts?.attempts ?? 1;
+      if ((job?.attemptsMade ?? 0) >= maxAttempts) {
+        void reportError(err, { extra: { queue: 'message', jobId: job?.id } });
+      }
+    });
     worker.on('error', (err) => logger.warn('Message worker error', { error: err.message }));
   }
   const recovered = await recoverQueued();

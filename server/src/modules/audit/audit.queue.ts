@@ -3,6 +3,7 @@ import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
 import { runWithContext } from '../../shared/request-context';
+import { reportError } from '../../shared/error-tracking';
 import * as auditRepository from './audit.repository';
 import type { AuditEntry } from './audit.service';
 
@@ -30,7 +31,10 @@ const persist = (job: Job<AuditEntry>) =>
 export const startAuditWorker = (): Worker<AuditEntry> => {
   if (!worker) {
     worker = new Worker<AuditEntry>(AUDIT_QUEUE, persist, { connection: queueConnection(), concurrency: env.AUDIT_QUEUE_CONCURRENCY });
-    worker.on('failed', (job, err) => logger.error('Audit job failed', { jobId: job?.id, error: err.message }));
+    worker.on('failed', (job, err) => {
+      logger.error('Audit job failed', { jobId: job?.id, error: err.message });
+      void reportError(err, { extra: { queue: 'audit', jobId: job?.id } });
+    });
     worker.on('error', (err) => logger.warn('Audit worker error', { error: err.message }));
   }
   return worker;

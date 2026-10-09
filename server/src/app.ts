@@ -8,7 +8,8 @@ import { requestContext } from './middleware/request-context.middleware';
 import { rateLimit } from './middleware/rate-limit.middleware';
 import { securityHeaders, corsPolicy } from './middleware/security.middleware';
 import { clientIp } from './shared/request-meta';
-import { successResponse } from './utils/response';
+import { successResponse, errorResponse } from './utils/response';
+import { checkReadiness } from './shared/health';
 
 import authRoutes from './modules/auth/auth.routes';
 import orgRoutes from './modules/organization/organization.routes';
@@ -54,6 +55,7 @@ import notificationRoutes from './modules/notification/notification.routes';
 import segmentRoutes from './modules/segment/segment.routes';
 import { campaignRoutes, segmentCampaignRoutes } from './modules/campaign/campaign.routes';
 import webhookRoutes, { webhookRawBody } from './modules/webhook/webhook.routes';
+import clientErrorRoutes from './modules/client-error/client-error.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
 
 const app = express();
@@ -87,6 +89,15 @@ app.use(auditLog);
 // Health check (public)
 app.get('/health', (_req, res) => {
   return successResponse(res, { status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// 026 (FR-017, contracts/endpoints.md *Health*): deep readiness — database, Redis and file storage, each capped
+// at 2 s. Mounted outside /api/v1 so it is never behind the general rate limiter, and the audit middleware (which
+// only acts on registered resources) never records it. Public: the hosting monitor polls it unauthenticated.
+app.get('/health/ready', async (_req, res) => {
+  const failing = await checkReadiness();
+  if (failing.length === 0) return successResponse(res, { status: 'ready' });
+  return errorResponse(res, 503, 'errors.not_ready', { status: 'not_ready', failing });
 });
 
 // Module routes
@@ -173,6 +184,8 @@ app.use('/api/v1/segments/:id/send-message', segmentCampaignRoutes);
 app.use('/api/v1/segments', segmentRoutes);
 // 024 US5 (MVP v1.19 §14 rules 15–18): following and stopping campaigns — list, detail, recipients, cancel.
 app.use('/api/v1/campaigns', campaignRoutes);
+// 026 (D7, FR-020): the client's own crash reports — JWT, 20/min/user, never audited.
+app.use('/api/v1/client-errors', clientErrorRoutes);
 
 // Development only: one-click sign-in (/api/v1/dev/quick-login). Mounted solely when DEV_QUICK_LOGIN=true AND
 // NODE_ENV is explicitly 'development' — never under test or production (modules/dev/dev.constants.ts).

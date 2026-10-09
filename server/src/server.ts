@@ -1,3 +1,4 @@
+import type http from 'http';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import app from './app';
@@ -19,20 +20,45 @@ process.on('unhandledRejection', (err: unknown) => {
   logger.error('Unhandled rejection', { error: err instanceof Error ? err.message : String(err) });
 });
 
-const shutdown = async (signal: string) => {
-  logger.info(`${signal} received — closing connections`);
-  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeCampaigns(), prisma.$disconnect(), redisClient.quit()]);
-  process.exit(0);
+/** The real HTTP server once `startServer` binds it — `undefined` until then (and in every test). */
+let httpServer: http.Server | undefined;
+
+/** Test-only: lets `tests/observability/shutdown.test.ts` exercise the drain order without binding a real port. */
+export const __setHttpServerForTest = (server: http.Server | undefined): void => {
+  httpServer = server;
 };
-process.on('SIGINT', () => void shutdown('SIGINT'));
-process.on('SIGTERM', () => void shutdown('SIGTERM'));
+
+/**
+ * 026 (contracts/operations.md deploy row): the HTTP server stops accepting new connections and finishes
+ * in-flight requests — up to a 10 s drain — *before* the queues, Redis and Prisma close, so a request already
+ * being handled never sees its audit write, billing job or database connection vanish mid-response.
+ */
+export const gracefulShutdown = async (signal: string, server: http.Server | undefined = httpServer): Promise<void> => {
+  logger.info(`${signal} received — closing connections`);
+  if (server) {
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      server.close(done);
+      setTimeout(done, 10_000);
+    });
+  }
+  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeCampaigns(), prisma.$disconnect(), redisClient.quit()]);
+};
+
+process.on('SIGINT', () => void gracefulShutdown('SIGINT').then(() => process.exit(0)));
+process.on('SIGTERM', () => void gracefulShutdown('SIGTERM').then(() => process.exit(0)));
 
 const startServer = async () => {
   try {
     await prisma.$connect();
     logger.info('Database connected');
 
-    // Spec §6 rule 1 / §20: the permission catalogue and the six system roles exist for every organisation.
+    // Spec §6 rule 1 / §20: the permission catalogue and the six system roles exist for every organization.
     await provisionAllOrganizations();
     logger.info('Permission catalogue and system roles provisioned');
 
@@ -60,7 +86,7 @@ const startServer = async () => {
     await startCampaignJobs();
     logger.info('Campaign jobs scheduled');
 
-    app.listen(env.PORT, () => {
+    httpServer = app.listen(env.PORT, () => {
       logger.info(`Server is running on port ${env.PORT} (${env.NODE_ENV})`);
     });
   } catch (error) {
@@ -69,4 +95,8 @@ const startServer = async () => {
   }
 };
 
-startServer();
+// Entry-point guard: `tests/observability/shutdown.test.ts` imports `gracefulShutdown` from this module without
+// ever wanting a real server bound, a real DB connection opened or the job schedulers started.
+if (require.main === module) {
+  void startServer();
+}

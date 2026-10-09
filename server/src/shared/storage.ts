@@ -11,6 +11,8 @@ export interface FileStorage {
   put(key: string, data: Buffer, contentType: string): Promise<void>;
   open(key: string): Promise<{ stream: Readable; size: number } | null>;
   remove(key: string): Promise<void>;
+  /** 026 (FR-017): the storage half of `GET /health/ready` — never throws, resolves `false` on any failure. */
+  ready(): Promise<boolean>;
 }
 
 export function documentKey(params: {
@@ -69,6 +71,16 @@ export class LocalFileStorage implements FileStorage {
     await fs.promises.unlink(finalPath).catch((err: NodeJS.ErrnoException) => {
       if (err.code !== 'ENOENT') throw err;
     });
+  }
+
+  async ready(): Promise<boolean> {
+    try {
+      await fs.promises.mkdir(this.root, { recursive: true });
+      await fs.promises.access(this.root, fs.constants.W_OK);
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 

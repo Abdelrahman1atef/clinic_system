@@ -370,6 +370,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/consent`, permission: 'patients:update', body: () => ({ marketing_opt_in: false }) },
   // 023 US7 (MVP v1.18 §13 rule 23, §20 note): the caller's own notifications — self-service, every role passes (someone
   // else's notification, or one that does not exist, is 404 — never 403).
+  // 026 (D7, FR-020): a crash report — self-service, every role passes (any signed-in member may report one).
+  { method: 'post', path: () => '/api/v1/client-errors', permission: [], body: () => ({ message: 'Probe crash', route: '/probe' }) },
   { method: 'get', path: () => '/api/v1/notifications', permission: [] },
   { method: 'put', path: () => '/api/v1/notifications/read-all', permission: [] },
   { method: 'put', path: () => `/api/v1/notifications/${randomUUID()}/read`, permission: [] },

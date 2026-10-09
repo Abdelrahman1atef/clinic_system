@@ -4,6 +4,9 @@ import { errorResponse } from '../utils/response';
 import { isAppError, isFieldFailureList } from '../shared/errors';
 import { isDevelopment } from '../config/env';
 import { logger } from '../config/logger';
+import { reportError } from '../shared/error-tracking';
+import { currentContext } from '../shared/request-context';
+import { stripQuery } from '../shared/redact';
 
 interface HttpishError extends Error {
   status?: number;
@@ -70,6 +73,16 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
     body: req.body,
     query: req.query,
     headers: { cookie: req.get('cookie'), authorization: req.get('authorization') },
+  });
+  // 026 (D7, FR-020): a truly unexpected 500 is also forwarded to error tracking when one is configured, tagged
+  // with the same reference the response and the log line carry.
+  const ctx = currentContext();
+  const authReq = req as Request & { user?: { id?: string; organization_id?: string } };
+  void reportError(err instanceof Error ? err : new Error(String(err)), {
+    reference: ctx?.requestId,
+    route: stripQuery(req.originalUrl),
+    organizationId: authReq.user?.organization_id,
+    userId: authReq.user?.id,
   });
   return errorResponse(res, 500, 'errors.internal_server_error', isDevelopment ? httpish?.stack : undefined);
 };

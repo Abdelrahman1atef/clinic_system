@@ -2,6 +2,7 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
 import { runWithContext } from '../../shared/request-context';
+import { reportError } from '../../shared/error-tracking';
 import { runCleanup, runTick } from './communication.triggers';
 
 /**
@@ -51,7 +52,10 @@ export const startCommunicationJobs = async (): Promise<Worker> => {
   await scheduleCommunicationJobs();
   if (!worker) {
     worker = new Worker(COMMUNICATION_QUEUE, run, { connection: queueConnection(), concurrency: 1 });
-    worker.on('failed', (job, err) => logger.error('Communication job failed', { jobId: job?.id, name: job?.name, error: err.message }));
+    worker.on('failed', (job, err) => {
+      logger.error('Communication job failed', { jobId: job?.id, name: job?.name, error: err.message });
+      void reportError(err, { extra: { queue: 'communication', jobId: job?.id, name: job?.name } });
+    });
     worker.on('error', (err) => logger.warn('Communication worker error', { error: err.message }));
   }
   return worker;

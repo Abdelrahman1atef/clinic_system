@@ -20,6 +20,7 @@ const PRISMA_ALLOWED = [
   /^modules\/[^/]+\/[^/]+\.constants\.ts$/, // enum value arrays
   /^middleware\/error\.middleware\.ts$/, // Prisma error classes
   /^shared\/sequence\.ts$/, // shared numbering helper (spec §7/§9) — a thin repository-shaped wrapper
+  /^shared\/health\.ts$/, // 026 (FR-017): calls config/db.ts's `pingDatabase()` only — never a Prisma value itself
 ];
 
 describe('layering (constitution VI)', () => {
