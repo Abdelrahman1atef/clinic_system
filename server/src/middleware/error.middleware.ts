@@ -56,7 +56,8 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
     return errorResponse(res, 400, 'errors.invalid_json');
   }
   if (httpish?.type === 'entity.too.large') {
-    return errorResponse(res, 413, 'errors.validation_error');
+    // 026 (R12, FR-012): a JSON/form body over MAX_JSON_BODY (or a route's own stricter limit).
+    return errorResponse(res, 413, 'errors.payload_too_large');
   }
 
   // 026 (R14, FR-019): request metadata that helps diagnose the failure travels through the logger's redaction

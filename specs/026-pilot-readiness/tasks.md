@@ -230,26 +230,26 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
 **Goal**: allowed origins, headers, body limits, guards, security review. **Independent test**: spec US2 + quickstart
 §2 and §12.
 
-- [ ] T029 [P] [US2] Tests: `server/tests/security/headers-cors.test.ts` (allowed origin gets CORS headers +
+- [X] T029 [P] [US2] Tests: `server/tests/security/headers-cors.test.ts` (allowed origin gets CORS headers +
   credentials, another origin none; every header of contracts/endpoints.md on JSON, error and file responses; 1.5 MB
   JSON → 413 `payload_too_large` bilingual; the import route accepts 8 MB); `security.test.ts` rules 4–6: no
   `$queryRawUnsafe`/`$executeRawUnsafe`/`Prisma.raw(` in `server/src` (allowlist with reasons if any exists), `cors(`
   always with an `origin` option, `jwt.verify` always with `algorithms`; client
   `client/src/test/architecture.test.ts` rule: `dangerouslySetInnerHTML` only in an allowlist
   (`components/exchange/QrExportModal.tsx` — generated SVG; document the reason in the test).
-- [ ] T030 [US2] `server/src/middleware/security.middleware.ts` `securityHeaders` (helmet per R11 + `Permissions-Policy`
+- [X] T030 [US2] `server/src/middleware/security.middleware.ts` `securityHeaders` (helmet per R11 + `Permissions-Policy`
   of the contract, HSTS only in production) and `corsPolicy` (allowlist = `CLIENT_URL` origin + `CORS_ORIGINS`,
   `credentials: true`); `server/src/app.ts` order (plan *Source Code*): requestContext → securityHeaders → corsPolicy →
   i18n → webhooks → `api` rate limit → patient-import 8 MB parser → `express.json({ limit: MAX_JSON_BODY })` /
   urlencoded → access log → audit → health → routes; `error.middleware.ts` 413 → `errors.payload_too_large`;
   locales.
-- [ ] T031 [US2] Security review (D20, FR-016): review authentication and sessions (incl. constant-time unknown-e-mail
+- [X] T031 [US2] Security review (D20, FR-016): review authentication and sessions (incl. constant-time unknown-e-mail
   sign-in, uniform forgot-password answer), access control (§20 replay + two-organisation spot checks on every route
   added since 021), injection (SQL, CSV/formula, headers), uploads/downloads (type sniffing, `Content-Disposition`,
   private documents), exports/prints, headers/CSP, dependencies (`npm audit` both workspaces), logging; write
   `docs/audits/2026-10-security-review.md` (OWASP Top 10 table: area, checks, findings with severity, fix commit / owner
   feature).
-- [ ] T032 [US2] Fix every Critical and High finding of T031 with a failing test first (each test under
+- [X] T032 [US2] Fix every Critical and High finding of T031 with a failing test first (each test under
   `server/tests/security/` or the module's folder; client under `client/src/test/`); list Medium/Low with their target
   feature in the review document.
 

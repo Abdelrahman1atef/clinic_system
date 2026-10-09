@@ -59,5 +59,54 @@ describe('security architecture rule 3 — production guard (R10, FR-009)', () =
   });
 });
 
-// Rules 4-6 (unsafe raw SQL / open CORS / jwt.verify without `algorithms`) are added in US2 (Phase 4, 026 tasks.md
-// T029) — out of scope for Phases 1-3.
+/**
+ * 026 (R12, FR-015): raw SQL assembled from unescaped values is a SQL-injection seam. `$queryRaw`/`$executeRaw`
+ * tagged templates (bound parameters) are fine; `$queryRawUnsafe`/`$executeRawUnsafe`/`Prisma.raw(` build SQL from
+ * strings and are refused everywhere except an explicit, reasoned allowlist entry below (none exists yet).
+ */
+describe('security architecture rule 4 — no unescaped raw SQL (R12, FR-015)', () => {
+  /** `{ file, reason }` — a file may appear here only with a one-line reason a reviewer can check against the code. */
+  const ALLOWLIST: { file: string; reason: string }[] = [];
+
+  it('finds no $queryRawUnsafe / $executeRawUnsafe / Prisma.raw( outside the allowlist', () => {
+    // An actual call, not a mention inside a comment/docstring (which always has a leading `.` before the Prisma
+    // client method, e.g. `prisma.$queryRawUnsafe(`).
+    const pattern = /\.\$queryRawUnsafe\(|\.\$executeRawUnsafe\(|Prisma\.raw\(/;
+    const allowed = new Set(ALLOWLIST.map((a) => a.file));
+    const offenders = files.filter((f) => !allowed.has(rel(f)) && pattern.test(contentsOf(f))).map(rel);
+    expect(offenders).toEqual([]);
+  });
+});
+
+/** 026 (R12, FR-010, FR-015): `cors(` is never called without an explicit `origin` option (no open/reflect-all CORS). */
+describe('security architecture rule 5 — cors() always scoped by an origin allowlist (R12, FR-015)', () => {
+  it('every cors( call configures an origin option', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const content = contentsOf(file);
+      const matches = content.matchAll(/\bcors\(/g);
+      for (const m of matches) {
+        // Grab a reasonable window after the call site and check it configures `origin`.
+        const window = content.slice(m.index, m.index! + 400);
+        if (!/origin\s*:/.test(window)) offenders.push(`${rel(file)}@${m.index}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+/** 026 (FR-015): `jwt.verify` never trusts the token's own `alg` header — every call pins `algorithms`. */
+describe('security architecture rule 6 — jwt.verify always pins algorithms (FR-015)', () => {
+  it('every jwt.verify( call configures algorithms', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const content = contentsOf(file);
+      const matches = content.matchAll(/\bjwt\.verify\(/g);
+      for (const m of matches) {
+        const window = content.slice(m.index, m.index! + 300);
+        if (!/algorithms\s*:/.test(window)) offenders.push(`${rel(file)}@${m.index}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});

@@ -35,4 +35,19 @@ describe('client architecture', () => {
     const offenders = walk(srcDir).filter((f) => /axios\.defaults/.test(fs.readFileSync(f, 'utf8'))).map(rel);
     expect(offenders).toEqual([]);
   });
+
+  /**
+   * 026 (R11, FR-015): `dangerouslySetInnerHTML` inserts markup without sanitising it — an XSS seam unless the
+   * source is known-safe. Only one allowlisted use exists: `QrExportModal` renders an SVG this codebase generates
+   * itself (the `qrcode-generator` library's own output, never patient- or user-supplied text).
+   */
+  const DANGEROUS_HTML_ALLOWLIST = ['components/exchange/QrExportModal.tsx'];
+
+  it('uses dangerouslySetInnerHTML only in the allowlist', () => {
+    const offenders = walk(srcDir)
+      .filter((f) => !DANGEROUS_HTML_ALLOWLIST.includes(rel(f)))
+      .filter((f) => /dangerouslySetInnerHTML/.test(fs.readFileSync(f, 'utf8')))
+      .map(rel);
+    expect(offenders).toEqual([]);
+  });
 });

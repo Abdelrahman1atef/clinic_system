@@ -1,6 +1,9 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import helmet, { type HelmetOptions } from 'helmet';
+import cors from 'cors';
 import { env } from '../config/env';
 import { errorResponse } from '../utils/response';
+import { isProductionDeployment } from '../shared/deployment';
 
 /** `CLIENT_URL`'s origin plus every extra `CORS_ORIGINS` entry (026 R12) — shared with the CORS allowlist (US2). */
 export const allowedOrigins = (): string[] => {
@@ -43,3 +46,49 @@ export const requireSameSiteRequest = (req: Request, res: Response, next: NextFu
   }
   return next();
 };
+
+// ---- US2 (R11, R12, FR-010–FR-012): the hardened front door every request passes through -------------------------
+
+/**
+ * `helmet`'s options for this API (R11, contracts/endpoints.md *Security headers*): no CSP allowance at all for
+ * JSON responses (`fileResponse` overrides it with a sandboxed CSP for downloads), framing refused, type sniffing
+ * refused, a strict referrer policy, `same-origin` cross-origin resource policy, and HSTS only for a real production
+ * deployment (never in development/test/staging, where traffic is plain HTTP). Exported for a focused unit test of
+ * the HSTS toggle without needing to flip `APP_ENV` on the whole running process.
+ */
+export const helmetOptions = (production: boolean): HelmetOptions => ({
+  contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+  frameguard: { action: 'deny' },
+  referrerPolicy: { policy: 'no-referrer' },
+  crossOriginResourcePolicy: { policy: 'same-origin' },
+  hsts: production ? { maxAge: 31536000, includeSubDomains: true } : false,
+});
+
+/** The one-line `Permissions-Policy` header of the contract — helmet 8 has no built-in directive for it. */
+const PERMISSIONS_POLICY = 'camera=(), microphone=(self), geolocation=()';
+
+/** 026 (R11, FR-011): every response — success, error or file — carries the baseline security headers. */
+export const securityHeaders: RequestHandler[] = [
+  helmet(helmetOptions(isProductionDeployment())),
+  (_req, res, next) => {
+    res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+    next();
+  },
+];
+
+/**
+ * 026 (R12, FR-010): cross-origin reads are allowed only from `CLIENT_URL`'s origin and `CORS_ORIGINS` — any other
+ * origin gets no CORS headers at all (the browser refuses the read; the request itself still reaches the route,
+ * same as a same-origin call with no `Origin` header, e.g. curl or a server-to-server call).
+ */
+export const corsPolicy = (): RequestHandler =>
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      callback(null, allowedOrigins().includes(origin));
+    },
+    credentials: true,
+  });
