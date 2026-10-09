@@ -1,0 +1,123 @@
+# 026 (R21, FR-029, FR-031, contracts/operations.md): the single-server pilot topology. Run from the repository
+# root (so client/ and server/ are reachable as build contexts) with this file explicitly:
+#
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d
+#   docker compose -f deploy/compose.yaml --profile local-services --profile local-s3 --env-file deploy/.env.staging up -d
+#
+# `deploy/env.production.example` documents every variable. CI publishes `ghcr.io/<owner>/clinic-api:<sha>` and
+# `clinic-web:<sha>` on master (IMAGE_TAG); `deploy/scripts/deploy.sh`/`rollback.sh` switch IMAGE_TAG and re-up.
+
+x-api-image: &api-image
+  build:
+    context: ../server
+    dockerfile: Dockerfile
+  image: ghcr.io/${GHCR_OWNER:-clinic}/clinic-api:${IMAGE_TAG:-latest}
+
+services:
+  # Reverse proxy: automatic TLS, /api/* -> api, the built SPA everywhere else, the maintenance page while the
+  # API cannot be reached (deploy/Caddyfile).
+  web:
+    build:
+      context: ../client
+      dockerfile: Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-clinic}/clinic-web:${IMAGE_TAG:-latest}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./maintenance:/srv/maintenance:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # One-shot: applies pending migrations before `api` is allowed to start (FR-031) — a failed migration stops
+  # here, leaving whatever release was already running untouched.
+  migrate:
+    <<: *api-image
+    command: ['npx', 'prisma', 'migrate', 'deploy']
+    env_file: .env
+    restart: 'no'
+
+  api:
+    <<: *api-image
+    env_file: .env
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "require('http').get('http://localhost:5000/health/ready', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  # Hourly/daily encrypted backups outside the API (R20) — never started by the API's own process model.
+  backup:
+    build:
+      context: ./backup
+    env_file: .env
+    volumes:
+      - uploads:/uploads:ro
+    restart: unless-stopped
+
+  # ---- local-services profile: a self-contained Postgres + Redis for a VM without managed services ------------
+  postgres:
+    image: postgres:15-alpine
+    profiles: ['local-services']
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-clinic_system}
+      POSTGRES_USER: ${POSTGRES_USER:-clinic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-clinic}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    profiles: ['local-services']
+    command: ['redis-server', '--appendonly', 'yes', '--requirepass', '${REDIS_PASSWORD}']
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  # ---- local-s3 profile: exercises STORAGE_DRIVER=s3 without a real bucket (staging / E2E / CI only) -----------
+  minio:
+    image: minio/minio:latest
+    profiles: ['local-s3']
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-clinic}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-clinic-minio-password}
+    volumes:
+      - minio_data:/data
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    restart: unless-stopped
+
+volumes:
+  uploads:
+  caddy_data:
+  caddy_config:
+  postgres_data:
+  redis_data:
+  minio_data:

@@ -1,0 +1,58 @@
+# 026 (R21, FR-029, FR-033, contracts/operations.md): the pilot's single reverse proxy — automatic TLS for
+# {$SITE_ADDRESS} (Caddy's internal CA when it is "localhost", a real certificate otherwise), the API under
+# /api/*, the built SPA everywhere else, the app's security headers, and a bilingual maintenance page while the
+# API cannot be reached.
+#
+# Mounted by deploy/compose.yaml:
+#   ./deploy/Caddyfile      -> /etc/caddy/Caddyfile  (this file)
+#   ./deploy/maintenance    -> /srv/maintenance       (deploy/maintenance/index.html)
+
+{$SITE_ADDRESS}
+
+encode zstd gzip
+
+# R11: the web application's CSP (no inline scripts — client/vite.config.ts build.modulePreload.polyfill = false;
+# 'unsafe-inline' only for styles — React's inline style attributes). HSTS only matters once TLS is actually
+# served (always true behind Caddy's automatic HTTPS, including its internal CA for local testing).
+header {
+	Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	X-Content-Type-Options "nosniff"
+	Referrer-Policy "no-referrer"
+	Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+}
+
+# Hashed filenames (Vite's content hash in the name) never change contents under the same URL.
+@assets path /assets/*
+header @assets Cache-Control "public, max-age=31536000, immutable"
+
+# /api/* -> the API container. Active health checks against the same GET /health/ready the compose healthcheck
+# uses, so Caddy notices an unreachable/restarting API as fast as Docker does.
+@api path /api/*
+handle @api {
+	reverse_proxy api:5000 {
+		health_uri /health/ready
+		health_interval 5s
+		health_timeout 2s
+	}
+}
+
+# Everything else: the built single-page app, with the SPA fallback for client-side routes.
+handle {
+	root * /srv
+	try_files {path} /index.html
+	file_server
+}
+
+# FR-033: while the API cannot be reached, /api/* answers 502/503/504 (above) — a human who navigates straight to
+# one of those URLs (Accept: text/html) sees the bilingual maintenance page instead of a raw JSON body; the SPA's
+# own API client (Accept: application/json) gets the JSON 503 envelope it already knows how to show.
+handle_errors 502 503 504 {
+	@html header Accept *text/html*
+	handle @html {
+		root * /srv/maintenance
+		rewrite * /index.html
+		file_server
+	}
+	header Content-Type "application/json; charset=utf-8"
+	respond "{\"status\":\"error\",\"message\":\"Service temporarily unavailable\",\"error\":{\"status\":\"not_ready\"}}" 503
+}

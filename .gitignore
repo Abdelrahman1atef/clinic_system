@@ -65,3 +65,8 @@ specs/README.md
 
 dental-chart/
 ClinicHub-Front/
+
+# 026 (R21): deploy secrets and release state — never committed; deploy/env.production.example stays tracked.
+deploy/.env
+deploy/.env.*
+deploy/.release-previous

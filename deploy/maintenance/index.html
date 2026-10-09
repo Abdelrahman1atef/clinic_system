@@ -1,0 +1,63 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="15">
+<title>Service restarting / الخدمة قيد إعادة التشغيل</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+    padding: 24px;
+    box-sizing: border-box;
+  }
+  .card {
+    max-width: 560px;
+    width: 100%;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 32px;
+    text-align: center;
+  }
+  .block { margin-bottom: 24px; }
+  .block:last-child { margin-bottom: 0; }
+  h1 { font-size: 1.25rem; margin: 0 0 8px; }
+  p { font-size: 0.95rem; line-height: 1.5; margin: 0; color: #cbd5e1; }
+  hr { border: none; border-top: 1px solid #334155; margin: 24px 0; }
+  .spinner {
+    width: 28px;
+    height: 28px;
+    margin: 0 auto 16px;
+    border: 3px solid #475569;
+    border-top-color: #93c5fd;
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  [dir="rtl"] { direction: rtl; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="spinner" aria-hidden="true"></div>
+    <div class="block" lang="en">
+      <h1>Service restarting</h1>
+      <p>We're applying an update. This page refreshes itself every 15 seconds — no action needed.</p>
+    </div>
+    <hr>
+    <div class="block" lang="ar" dir="rtl">
+      <h1>الخدمة قيد إعادة التشغيل</h1>
+      <p>نقوم بتطبيق تحديث. تتحدث هذه الصفحة تلقائيًا كل 15 ثانية — لا حاجة لاتخاذ أي إجراء.</p>
+    </div>
+  </main>
+</body>
+</html>
