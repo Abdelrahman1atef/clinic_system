@@ -262,41 +262,41 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
 **Goal**: readiness, error tracking, client error reports, images, topology, release/rollback. **Independent test**:
 spec US3 + quickstart §4 and §6.
 
-- [ ] T033 [P] [US3] Tests: `server/tests/observability/health-ready.test.ts` (ready; database / Redis / storage each
+- [X] T033 [P] [US3] Tests: `server/tests/observability/health-ready.test.ts` (ready; database / Redis / storage each
   mocked failing or slow > 2 s → 503 naming only it; public; not audited), `client-errors.test.ts` (204; validation
   caps; 21st in a minute → 429; logged redacted with the caller's ids; no audit row; forwarded when a fake tracker is
   installed), `error-tracking.test.ts` (no SDK import without DSN; `beforeSend` scrubs request data and personal
   fields), `server/tests/observability/shutdown.test.ts` (server closes before workers); client
   `client/src/test/components/ErrorBoundary.test.tsx` (reference + report call).
-- [ ] T034 [US3] `FileStorage.ready()` in `server/src/shared/storage.ts` (local: `fs.access(UPLOAD_DIR, W_OK)`);
+- [X] T034 [US3] `FileStorage.ready()` in `server/src/shared/storage.ts` (local: `fs.access(UPLOAD_DIR, W_OK)`);
   `server/src/config/db.ts` `pingDatabase()`; `GET /health/ready` in `server/src/app.ts` (parallel checks, 2 s timeout
   each, contract shape); `server/src/server.ts` graceful shutdown (`server.close()` with 10 s drain first). Add
   `/health/ready` to the auth-matrix public list.
-- [ ] T035 [US3] `server/src/shared/error-tracking.ts` (lazy `await import('@sentry/node')` when `ERROR_TRACKING_DSN`,
+- [X] T035 [US3] `server/src/shared/error-tracking.ts` (lazy `await import('@sentry/node')` when `ERROR_TRACKING_DSN`,
   `beforeSend` scrub with `shared/redact.ts`, tag `reference`) wired into `error.middleware.ts` (5xx) and worker
   `failed` handlers; module `server/src/modules/client-error/` (routes, controller, service, validator, constants and the
   repository the layering test requires — it writes through the logger and the tracker, no Prisma) mounted at
   `/api/v1/client-errors` (JWT, 20/min per user via `rateLimit` keyed by user, not audited — audit registry skip);
   `CONTRACT`/`ROUTES`.
-- [ ] T036 [US3] Client: `client/src/api/client-errors.ts`; `client/src/components/ErrorBoundary.tsx` shows the
+- [X] T036 [US3] Client: `client/src/api/client-errors.ts`; `client/src/components/ErrorBoundary.tsx` shows the
   reference (`formatReference`) and posts a report (once per crash); the API client's unexpected-error path reports
   too (de-duplicated per reference); locales `errors.unexpected_with_reference`.
-- [ ] T037 [P] [US3] Move `server/scripts/communication-tick.ts` and `campaign-tick.ts` logic into
+- [X] T037 [P] [US3] Move `server/scripts/communication-tick.ts` and `campaign-tick.ts` logic into
   `server/src/cli/communication-tick.ts` / `campaign-tick.ts` (compiled), leaving thin `scripts/` wrappers; existing
   tick tests updated to the new paths.
-- [ ] T038 [P] [US3] `server/Dockerfile` + `server/.dockerignore` (R21: `node:24-alpine` build → runtime with
+- [X] T038 [P] [US3] `server/Dockerfile` + `server/.dockerignore` (R21: `node:24-alpine` build → runtime with
   `npm ci --omit=dev`, `dist/`, `prisma/`, locales, `USER node`, `CMD ["node","dist/server.js"]`); `client/Dockerfile` +
   `client/.dockerignore` (build with `VITE_API_URL=/api/v1` → `caddy:2-alpine`, `/srv`, `/etc/caddy/Caddyfile`,
   maintenance page); `client/vite.config.ts` `build.modulePreload.polyfill = false` (no inline script).
-- [ ] T039 [P] [US3] `deploy/Caddyfile` (contracts/operations.md row: TLS for `{$SITE_ADDRESS}`, `/api/*` →
+- [X] T039 [P] [US3] `deploy/Caddyfile` (contracts/operations.md row: TLS for `{$SITE_ADDRESS}`, `/api/*` →
   `api:5000`, SPA fallback, app CSP of R11 + HSTS + nosniff + referrer + frame-ancestors, `handle_errors 502 503 504` →
   `/maintenance/index.html` for navigations and JSON 503 envelope for `/api/*`, `encode zstd gzip`, immutable cache for
   `/assets/*`) and `deploy/maintenance/index.html` (bilingual, self-contained, 15 s refresh).
-- [ ] T040 [US3] `deploy/compose.yaml` (services `web`, `migrate` one-shot `npx prisma migrate deploy`, `api`
+- [X] T040 [US3] `deploy/compose.yaml` (services `web`, `migrate` one-shot `npx prisma migrate deploy`, `api`
   depending on `migrate` completed + healthcheck `/health/ready`, `backup`; profiles `local-services` (`postgres:15-alpine`,
   `redis:7-alpine` with `--appendonly yes --requirepass`) and `local-s3` (`minio`); volumes) and
   `deploy/env.production.example` (every App. B v1.21 variable with a comment, no real values).
-- [ ] T041 [P] [US3] `deploy/scripts/deploy.sh <tag>` (records the running tag in `deploy/.release-previous`, pulls,
+- [X] T041 [P] [US3] `deploy/scripts/deploy.sh <tag>` (records the running tag in `deploy/.release-previous`, pulls,
   `docker compose up -d` — `migrate` runs first; aborts leaving the old release when it fails) and
   `deploy/scripts/rollback.sh`; `.gitignore` `deploy/.release-previous`, `deploy/.env*` except the example.
 - [ ] T042 [US3] Local production-like smoke: build both images, `docker compose -f deploy/compose.yaml --profile
