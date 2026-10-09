@@ -282,6 +282,18 @@ api.interceptors.response.use(
       const retryAfterFromBody = typeof detailsRecord?.retry_after_seconds === 'number' ? detailsRecord.retry_after_seconds : undefined;
       const retryAfterHeader = error.response.headers?.['retry-after'];
       const retryAfterSeconds = retryAfterFromBody ?? (retryAfterHeader ? Number(retryAfterHeader) : undefined);
+      // 026 (D7, FR-020): an unexpected 5xx is reported back too — de-duplicated by reference (a dynamic import
+      // breaks the circular dependency with api/client-errors.ts, which itself imports this module's `api`); the
+      // reporting endpoint's own failures are never reported (no infinite loop).
+      if (error.response.status >= 500 && !config?.url?.includes('/client-errors')) {
+        void import('./client-errors').then(({ reportClientError }) =>
+          reportClientError({
+            message,
+            reference: body?.reference,
+            route: typeof window === 'undefined' ? config?.url ?? '' : window.location.pathname,
+          })
+        );
+      }
       return Promise.reject(
         new ApiError(error.response.status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds)
       );

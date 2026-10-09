@@ -68,6 +68,7 @@
   "errors": {
     "something_went_wrong": "حدث خطأ ما",
     "unexpected": "حدث خطأ غير متوقع.",
+    "unexpected_with_reference": "حدث خطأ غير متوقع. المرجع: {{reference}}",
     "network": "لا يمكن الوصول إلى الخادم. تحقق من اتصالك.",
     "validation_failed": "يرجى تصحيح الحقول المحددة.",
     "technical_details": "التفاصيل التقنية"

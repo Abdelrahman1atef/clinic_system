@@ -68,6 +68,7 @@
   "errors": {
     "something_went_wrong": "Something went wrong",
     "unexpected": "An unexpected error occurred.",
+    "unexpected_with_reference": "An unexpected error occurred. Reference: {{reference}}",
     "network": "Cannot reach the server. Check your connection.",
     "validation_failed": "Please correct the highlighted fields.",
     "technical_details": "Technical details"
