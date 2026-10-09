@@ -53,7 +53,7 @@ describe('report service rules', () => {
     expect(scopeKey('summary', ME)).toBe('own:user-1');
     const filters = { to: '2026-10-08', from: '2026-10-01', group_by: 'day', branch_id: null, provider_id: undefined, fresh: true, format: 'csv', part: 'methods' };
     expect(canonicalFilters(filters)).toBe('from=2026-10-01&group_by=day&to=2026-10-08');
-    expect(reportCacheKey('revenue', 'summary', ME, filters)).toBe('rpt:org-1:revenue:own:user-1:from=2026-10-01&group_by=day&to=2026-10-08');
+    expect(reportCacheKey('revenue', 'summary', ME, filters)).toBe('org:org-1:rpt:revenue:own:user-1:from=2026-10-01&group_by=day&to=2026-10-08');
     // The same filters in another order share the key; a page of a list does not.
     expect(canonicalFilters({ from: 'a', to: 'b' })).toBe(canonicalFilters({ to: 'b', from: 'a' }));
     expect(canonicalFilters({ skip: 20, take: 20 })).toBe('skip=20&take=20');

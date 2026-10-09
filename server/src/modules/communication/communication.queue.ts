@@ -1,6 +1,7 @@
 import { Queue, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
+import { runWithContext } from '../../shared/request-context';
 import { runCleanup, runTick } from './communication.triggers';
 
 /**
@@ -34,15 +35,16 @@ export const scheduleCommunicationJobs = async (): Promise<void> => {
   await q.upsertJobScheduler(CLEANUP_JOB, { pattern: CLEANUP_PATTERN }, { name: CLEANUP_JOB });
 };
 
-const run = async (job: Job) => {
-  if (job.name === TICK_JOB) {
-    const result = await runTick(new Date());
-    if (result.queued + result.skipped + result.duplicates + result.notifications > 0) logger.info('Automatic messages created', { ...result });
-  } else if (job.name === CLEANUP_JOB) {
-    const result = await runCleanup();
-    if (result.notifications > 0) logger.info('Communication cleanup done', { ...result });
-  }
-};
+const run = (job: Job) =>
+  runWithContext({ requestId: job.id ?? 'communication-job' }, async () => {
+    if (job.name === TICK_JOB) {
+      const result = await runTick(new Date());
+      if (result.queued + result.skipped + result.duplicates + result.notifications > 0) logger.info('Automatic messages created', { ...result });
+    } else if (job.name === CLEANUP_JOB) {
+      const result = await runCleanup();
+      if (result.notifications > 0) logger.info('Communication cleanup done', { ...result });
+    }
+  });
 
 /** Registers the schedules and starts the worker (server.ts). */
 export const startCommunicationJobs = async (): Promise<Worker> => {

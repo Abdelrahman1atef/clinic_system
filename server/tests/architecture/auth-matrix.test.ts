@@ -14,6 +14,8 @@ type Route = { method: string; path: string };
 const PUBLIC: Route[] = [
   { method: 'post', path: '/api/v1/auth/login' },
   { method: 'post', path: '/api/v1/auth/refresh' },
+  // 026 (R2): logout no longer needs a JWT — the cookie plus the cross-site check (requireSameSiteRequest) guard it.
+  { method: 'post', path: '/api/v1/auth/logout' },
   { method: 'post', path: '/api/v1/auth/forgot-password' },
   { method: 'post', path: '/api/v1/auth/reset-password' },
   { method: 'get', path: '/health' },
@@ -26,7 +28,8 @@ const PUBLIC: Route[] = [
 /** Routes promised by contracts/endpoints.md — the walk must find every one of them. */
 const CONTRACT: Route[] = [
   ...PUBLIC,
-  { method: 'post', path: '/api/v1/auth/logout' },
+  // 026 (FR-005a): the signed-in user's own password change — still behind a JWT.
+  { method: 'post', path: '/api/v1/auth/change-password' },
   { method: 'post', path: '/api/v1/organizations' },
   { method: 'get', path: '/api/v1/organizations/:id' },
   { method: 'put', path: '/api/v1/organizations/:id' },
@@ -332,6 +335,6 @@ describe('authentication matrix (SC-002, SC-003)', () => {
   it.each(protectedRoutes.map((r) => [key(r), r] as const))('%s refuses anonymous callers with 401', async (_label, route) => {
     const res = await (request(app) as any)[route.method](concrete(route.path)).send({});
     expect(res.status).toBe(401);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.unauthorized') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.unauthorized') });
   });
 });

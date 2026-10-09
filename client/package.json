@@ -3,10 +3,14 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "dev": "nodemon -w vite.config.ts --exec vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview"
@@ -23,6 +27,7 @@
     "react-dom": "^19.2.8",
     "react-i18next": "^17.0.14",
     "react-router-dom": "^7.18.4",
+    "read-excel-file": "^5.8.6",
     "three": "^0.180.0",
     "write-excel-file": "^2.3.0"
   },

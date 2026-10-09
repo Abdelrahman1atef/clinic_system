@@ -109,7 +109,7 @@ export default function DevQuickLogin() {
     try {
       const result = await authApi.quickLogin(user.id);
       // As after a typed sign-in: the login page's effect then routes to the return path or the dashboard.
-      login(result, result.user);
+      login(result);
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     } finally {

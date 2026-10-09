@@ -16,9 +16,14 @@ const entryFor = (route: string, state: unknown) => {
   return { pathname, search: search ? `?${search}` : '', state };
 };
 
-/** Renders a page inside the router and an authenticated AuthProvider.
+/**
+ * Renders a page inside the router and an authenticated AuthProvider. 026 (R5): `AuthProvider`'s real bootstrap
+ * calls `authApi.refresh()` (the cookie), which — being awaited — never resolves perfectly synchronously even
+ * when mocked. Tests instead use `AuthProvider`'s `bootstrap` test seam to start already signed in, keeping every
+ * existing synchronous assertion true, exactly as the old localStorage-backed session did.
  * Wrapped in ToastProvider — App.tsx does this for every real page (ErrorBoundary -> ToastProvider ->
- * Router), so any component that calls useToast() works the same way here as it does in production. */
+ * Router), so any component that calls useToast() works the same way here as it does in production.
+ */
 export const renderPage = (
   ui: ReactElement,
   {
@@ -29,8 +34,6 @@ export const renderPage = (
     state,
   }: { route?: string; path?: string; extraRoutes?: ReactNode; user?: typeof adminUser; state?: unknown } = {}
 ) => {
-  localStorage.setItem('token', 'test-token');
-  localStorage.setItem('user', JSON.stringify(user));
   const router = memoryRouter(
     <>
       <Route path={path} element={ui} />
@@ -40,7 +43,7 @@ export const renderPage = (
   );
   return render(
     <ToastProvider>
-      <AuthProvider>
+      <AuthProvider bootstrap={{ user, support: null }}>
         <RouterProvider router={router} />
       </AuthProvider>
     </ToastProvider>
@@ -48,10 +51,9 @@ export const renderPage = (
 };
 
 export const renderAnonymous = (ui: ReactElement, route = '/') => {
-  localStorage.clear();
   const router = memoryRouter(<Route path="*" element={ui} />, route);
   return render(
-    <AuthProvider>
+    <AuthProvider bootstrap={null}>
       <ToastProvider>
         <RouterProvider router={router} />
       </ToastProvider>

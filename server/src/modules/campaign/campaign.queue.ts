@@ -1,6 +1,7 @@
 import { Queue, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
+import { runWithContext } from '../../shared/request-context';
 import { runCampaignTick } from './campaign.runner';
 
 /**
@@ -30,11 +31,12 @@ export const scheduleCampaignJobs = async (): Promise<void> => {
   await campaignsQueue().upsertJobScheduler(CAMPAIGN_TICK_JOB, { pattern: CAMPAIGN_TICK_PATTERN }, { name: CAMPAIGN_TICK_JOB });
 };
 
-const run = async (job: Job) => {
-  if (job.name !== CAMPAIGN_TICK_JOB) return;
-  const result = await runCampaignTick(new Date());
-  if (result.started + result.cancelled + result.released + result.excluded + result.completed > 0) logger.info('Campaign tick', { ...result });
-};
+const run = (job: Job) =>
+  runWithContext({ requestId: job.id ?? 'campaign-job' }, async () => {
+    if (job.name !== CAMPAIGN_TICK_JOB) return;
+    const result = await runCampaignTick(new Date());
+    if (result.started + result.cancelled + result.released + result.excluded + result.completed > 0) logger.info('Campaign tick', { ...result });
+  });
 
 /** Registers the schedule and starts the worker (server.ts). */
 export const startCampaignJobs = async (): Promise<Worker> => {

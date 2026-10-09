@@ -78,7 +78,7 @@ describe('global error handling (FR-006, FR-009)', () => {
   it('renders AppError with its status, localised key and details', async () => {
     const res = await request(buildApp()).get('/app-error').set('Accept-Language', 'ar');
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.conflict', 'ar'), error: { hint: 'dup' } });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.conflict', 'ar'), error: { hint: 'dup' } });
   });
 
   it('maps malformed JSON bodies to 400 errors.invalid_json', async () => {
@@ -87,12 +87,12 @@ describe('global error handling (FR-006, FR-009)', () => {
       .set('Content-Type', 'application/json')
       .send('{"broken":');
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.invalid_json') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.invalid_json') });
   });
 
   it('answers unknown routes with the 404 envelope', async () => {
     const res = await request(buildApp()).get('/does/not/exist');
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.route_not_found') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.route_not_found') });
   });
 });

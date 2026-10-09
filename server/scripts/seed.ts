@@ -4,6 +4,11 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 // Imported after dotenv so the shared Prisma client and env validation see the .env values.
+import { assertNotProduction } from '../src/shared/deployment';
+
+// 026 (R10, FR-009): the development seed never runs against a production deployment.
+assertNotProduction('seed');
+
 import prisma from '../src/config/db';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
 import { seedOrganization } from '../src/modules/clinical-catalog/clinical-catalog.service';

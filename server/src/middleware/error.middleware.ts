@@ -59,6 +59,16 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
     return errorResponse(res, 413, 'errors.validation_error');
   }
 
-  logger.error('Unhandled request error', { error: httpish?.message ?? String(err), stack: httpish?.stack });
+  // 026 (R14, FR-019): request metadata that helps diagnose the failure travels through the logger's redaction
+  // format (config/logger.ts) — nothing sensitive in the body, query or headers ever reaches the transport.
+  logger.error('Unhandled request error', {
+    error: httpish?.message ?? String(err),
+    stack: httpish?.stack,
+    method: req.method,
+    path: req.originalUrl,
+    body: req.body,
+    query: req.query,
+    headers: { cookie: req.get('cookie'), authorization: req.get('authorization') },
+  });
   return errorResponse(res, 500, 'errors.internal_server_error', isDevelopment ? httpish?.stack : undefined);
 };

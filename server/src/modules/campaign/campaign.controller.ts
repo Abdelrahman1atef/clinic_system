@@ -1,3 +1,4 @@
+import { clientIp, userAgent } from '../../shared/request-meta';
 import type { NextFunction, Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import { currentUser } from '../../middleware/auth.middleware';
@@ -10,8 +11,7 @@ const actorOf = (req: Request): campaignService.Actor => {
 };
 
 const requestMeta = (req: Request): campaignService.RequestMeta => {
-  const forwarded = req.get('x-forwarded-for');
-  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+  return { ip_address: clientIp(req), user_agent: userAgent(req) };
 };
 
 const inputOf = (req: Request) => campaignService.inputOf((req.body ?? {}) as Record<string, unknown>);

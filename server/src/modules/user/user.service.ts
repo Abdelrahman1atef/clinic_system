@@ -9,6 +9,7 @@ import {
 } from './user.constants';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
+import * as authService from '../auth/auth.service';
 import { assertBranchField } from '../branch/branch.service';
 import { nowInZone } from '../../shared/time';
 import { buildAlerts } from './user.alerts';
@@ -122,13 +123,20 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
   }
   const deactivating = data.status !== undefined && data.status !== 'active' && existing.status === 'active';
   if (deactivating && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
-  return guardEmployeeNumber(() => userRepository.update(id, data));
+  const passwordSet = typeof data.password_hash === 'string';
+  const updated = await guardEmployeeNumber(() => userRepository.update(id, data));
+  // 026 (R6, D4, FR-005): an administrator setting a password, or moving the account away from `active`, ends
+  // every one of its sessions and refuses its current access token on the very next request.
+  if (passwordSet || deactivating) await authService.revokeUser(id);
+  return updated;
 };
 
 export const deleteUser = async (id: string, actor: Actor) => {
   const existing = await getUser(id, actor.organization_id);
   if (existing.status === 'active' && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
-  return userRepository.softDelete(id);
+  const removed = await userRepository.softDelete(id);
+  await authService.revokeUser(id);
+  return removed;
 };
 
 /** PUT /users/:id/roles — replaces the whole role set (spec §6 rule 3: never empty). */

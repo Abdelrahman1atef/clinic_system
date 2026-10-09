@@ -1,5 +1,6 @@
 import type { NotificationType } from '@prisma/client';
 import type { AppointmentEventKind } from '../../shared/appointment-events';
+import { notificationCountKey } from '../../shared/cache';
 
 /**
  * 023 US7 (MVP v1.18 §13 rule 23, research R11): stored staff notifications. A row keeps translation keys and their
@@ -11,7 +12,8 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = ['appointment', '
 
 /** Rule 23 / FR-031: the unread count is cached per user for at most a minute, and cleared when their notifications change. */
 export const COUNT_TTL_SECONDS = 60;
-export const countKey = (user_id: string) => `notif:count:${user_id}`;
+/** 026 (R17, FR-014): org-first — `shared/cache.ts` `notificationCountKey`. */
+export const countKey = (organization_id: string, user_id: string) => notificationCountKey(organization_id, user_id);
 
 /** Rule 23 / FR-033: read notifications older than this are deleted by the daily cleanup (they are not medical records). */
 export const RETENTION_DAYS = 90;

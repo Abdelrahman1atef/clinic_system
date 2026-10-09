@@ -1,3 +1,4 @@
+import { clientIp, userAgent } from '../../shared/request-meta';
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as appointmentService from './appointment.service';
@@ -16,8 +17,7 @@ const actorOf = (req: Request): appointmentService.Actor => {
 const scopeOf = (req: Request): appointmentService.Scope => (resolvedPermission(req)?.scope === 'own' ? 'own' : 'all');
 
 const requestMeta = (req: Request): appointmentService.RequestMeta => {
-  const forwarded = req.get('x-forwarded-for');
-  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+  return { ip_address: clientIp(req), user_agent: userAgent(req) };
 };
 
 const queryOf = <T>(req: Request) => matchedData(req, { locations: ['query'] }) as T;

@@ -44,7 +44,7 @@ export const createHoliday = async (branch_id: string, body: Record<string, unkn
   const date = new Date(data.date as string | Date);
   if (await holidayRepository.findByBranchAndDate(branch_id, date)) throw conflict('errors.holiday_exists');
   const created = await holidayRepository.create({ ...data, date, branch_id });
-  await invalidateAvailability(branch_id);
+  await invalidateAvailability(organization_id, branch_id);
   return created;
 };
 
@@ -57,7 +57,7 @@ export const deleteHoliday = async (id: string, organization_id: string) => {
   const holiday = await holidayRepository.findById(id, organization_id);
   if (!holiday) throw notFound('errors.holiday_not_found');
   const removed = await holidayRepository.remove(id);
-  await invalidateAvailability(holiday.branch_id);
+  await invalidateAvailability(organization_id, holiday.branch_id);
   return removed;
 };
 
@@ -83,7 +83,7 @@ export const createHolidayRange = async (branch_id: string, body: Record<string,
     dates.map((day) => ({ branch_id, name: data.name, date: parseDate(day), is_recurring: data.is_recurring ?? false, notes: data.notes ?? null })),
   );
   for (const holiday of created) await recordCreate(actor, branch_id, holiday.id, 'range', meta);
-  await invalidateAvailability(branch_id);
+  await invalidateAvailability(actor.organization_id, branch_id);
   return created;
 };
 
@@ -108,6 +108,6 @@ export const copyHolidays = async (branch_id: string, body: { source_branch_id: 
     rows.map((h) => ({ branch_id, name: h.name, date: h.date, is_recurring: h.is_recurring, notes: h.notes })),
   );
   for (const holiday of created) await recordCreate(actor, branch_id, holiday.id, `copy:${source_branch_id}`, meta);
-  await invalidateAvailability(branch_id);
+  await invalidateAvailability(actor.organization_id, branch_id);
   return { created, skipped };
 };

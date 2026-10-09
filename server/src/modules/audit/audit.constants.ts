@@ -32,7 +32,8 @@ export interface AuditPlan {
 export const resolveRoute = (method: string, path: string): AuditPlan | null => {
   const clean = path.split('?')[0];
   if (clean === '/api/v1/auth/login' && method === 'POST') return { action: 'login', entityType: 'user', needsBefore: false };
-  if (clean === '/api/v1/auth/logout' && method === 'POST') return { action: 'logout', entityType: 'user', needsBefore: false };
+  // 026 (R2): logout no longer carries a JWT, so the generic middleware has no actor to attribute it to — the
+  // controller records its own `logout` entry from the cookie's session (self-audited, like change-password).
 
   const match = RESOURCE_PATH.exec(clean);
   if (!match) return null;

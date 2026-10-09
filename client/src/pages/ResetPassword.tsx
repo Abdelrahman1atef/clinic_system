@@ -34,7 +34,7 @@ export default function ResetPassword() {
       const result = await authApi.resetPassword(token, password);
       if (result) {
         // 015 S005-3b: the link proved the mailbox, so open the session instead of asking to sign in again.
-        login(result, result.user);
+        login(result);
         toast.show({ variant: 'success', message: t('auth.reset_signed_in') });
         navigate('/dashboard', { replace: true });
       } else {

@@ -26,7 +26,7 @@ describe('requirePermission middleware', () => {
     await prisma.user.update({ where: { id: userId }, data: { status: 'inactive' } });
     const res = await request(app).get('/api/v1/patients').set(bearer(token));
     expect(res.status).toBe(401);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.account_inactive') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.account_inactive') });
   });
 
   it('refuses a token whose user no longer exists', async () => {

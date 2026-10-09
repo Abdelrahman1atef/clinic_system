@@ -137,7 +137,7 @@ export const createInsurerPayment = async (input: InsurerPaymentInput, actor: Ac
     }
     return repo.findPayment(payment.id, tx);
   });
-  await Promise.all([...branches].map((branch_id) => invalidateDashboard(branch_id)));
+  await Promise.all([...branches].map((branch_id) => invalidateDashboard(actor.organization_id, branch_id)));
   return presentInsurerPayment(created);
 };
 

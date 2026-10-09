@@ -11,13 +11,26 @@ export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: Record<string, string>;
   readonly details?: unknown;
+  /** 026 (R13, FR-018): the same id the server logged and showed in `X-Request-Id` — shown on unexpected errors. */
+  readonly reference?: string;
+  /** 026 (R8, FR-007): seconds to wait before retrying, from the envelope or the `Retry-After` header (429s). */
+  readonly retryAfterSeconds?: number;
 
-  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}, details?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    fieldErrors: Record<string, string> = {},
+    details?: unknown,
+    reference?: string,
+    retryAfterSeconds?: number
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
     this.details = details;
+    this.reference = reference;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -27,6 +40,8 @@ interface ErrorEnvelope {
   status: 'error';
   message?: string;
   error?: unknown;
+  /** 026 (R13, FR-018): carried on every error envelope. */
+  reference?: string;
 }
 
 interface FieldErrorEntry {
@@ -48,63 +63,130 @@ const toFieldErrors = (error: unknown): Record<string, string> => {
   return out;
 };
 
-// ---- session storage ------------------------------------------------------------------------
+// ---- 026 (D2, R1): legacy page-storage keys from before the cookie session — erased once, on load ------------
 
-export const TOKEN_KEY = 'token';
-export const REFRESH_TOKEN_KEY = 'refresh_token';
-export const USER_KEY = 'user';
+const LEGACY_KEYS = ['token', 'refresh_token', 'user'];
+
+export const eraseLegacySessionKeys = () => {
+  try {
+    for (const key of LEGACY_KEYS) localStorage.removeItem(key);
+  } catch {
+    /* storage unavailable */
+  }
+};
+eraseLegacySessionKeys();
+
 /** Dispatched on window when a refresh fails and the session was cleared (AuthContext listens). */
 export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
 
-const read = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
+// ---- 026 (R4): the access token lives in memory only, shared across this tab's requests and broadcast to others */
+
+let accessToken: string | null = null;
+/** `performance.now()`-based (monotonic) — never derived from the JWT `exp` against the browser clock (R4/R5). */
+let expiresAtMonotonic: number | null = null;
 
 type TokenGetter = () => string | null;
+let overrideTokenGetter: TokenGetter | null = null;
 
-/** Default token source: the session token AuthContext persists in localStorage. */
-const storedToken: TokenGetter = () => read(TOKEN_KEY);
-let getToken: TokenGetter = storedToken;
-
-/** Override the token source (tests); call without arguments to restore the default. */
+/** Override the token source (tests); call without arguments to restore the default (the in-memory token). */
 export const setTokenGetter = (getter?: TokenGetter) => {
-  getToken = getter ?? storedToken;
+  overrideTokenGetter = getter ?? null;
 };
 
-/** Persists a new token pair (login and silent refresh both go through here). */
-export const storeTokens = (token: string, refreshToken: string) => {
-  try {
-    localStorage.setItem(TOKEN_KEY, token);
-    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-  } catch {
-    /* storage unavailable — the in-memory session still works for this page */
+const currentToken = (): string | null => (overrideTokenGetter ? overrideTokenGetter() : accessToken);
+
+/** The moment (ms since epoch) the access token expires — for display/debugging only; never used to decide refresh. */
+export const tokenExpiresAtMonotonic = (): number | null => expiresAtMonotonic;
+
+/**
+ * Set only when a *refresh* (this tab's own, or one received over the broadcast channel) just completed — the
+ * signal `refreshAccessToken` uses to let a second caller reuse that result instead of hitting the network again
+ * (R3/R4). Deliberately separate from `expiresAtMonotonic`: a token can have plenty of time left and still be the
+ * very one a 401 just reported as bad (e.g. after `revokeUser` on the server) — only a *recent refresh*, not a
+ * long expiry, justifies skipping the network call.
+ */
+let lastRefreshedMonotonic: number | null = null;
+const REUSE_WINDOW_MS = 5_000;
+
+const CHANNEL_NAME = 'clinic-auth';
+let channel: BroadcastChannel | null = null;
+const getChannel = (): BroadcastChannel | null => {
+  if (typeof BroadcastChannel === 'undefined') return null;
+  if (!channel) {
+    channel = new BroadcastChannel(CHANNEL_NAME);
+    channel.onmessage = (event: MessageEvent) => {
+      const message = event.data as { type?: string; token?: string; expiresIn?: number } | undefined;
+      if (message?.type === 'token' && message.token && typeof message.expiresIn === 'number') {
+        applySession(message.token, message.expiresIn, { broadcast: false });
+        lastRefreshedMonotonic = performance.now();
+      } else if (message?.type === 'signed-out') {
+        clearSession({ broadcast: false });
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      }
+    };
   }
+  return channel;
 };
 
-export const clearSession = () => {
-  try {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-  } catch {
-    /* ignore */
+const PROACTIVE_REFRESH_MS = 60_000;
+let proactiveTimer: ReturnType<typeof setTimeout> | null = null;
+
+const scheduleProactiveRefresh = () => {
+  if (proactiveTimer) {
+    clearTimeout(proactiveTimer);
+    proactiveTimer = null;
   }
+  if (expiresAtMonotonic === null) return;
+  const delay = Math.max(0, expiresAtMonotonic - performance.now() - PROACTIVE_REFRESH_MS);
+  proactiveTimer = setTimeout(() => {
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      void refreshAccessToken().catch(() => undefined);
+    }
+  }, delay);
+};
+
+/** Fires a proactive refresh if the tab becomes visible past the point where one should already have happened. */
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || expiresAtMonotonic === null) return;
+    if (performance.now() >= expiresAtMonotonic - PROACTIVE_REFRESH_MS) {
+      void refreshAccessToken().catch(() => undefined);
+    }
+  });
+}
+
+/** Stores the new access token (login, refresh, reset-password, change-password, dev quick login — 026 R1/R4). */
+export const applySession = (token: string, expiresInSeconds: number, options: { broadcast?: boolean } = {}) => {
+  accessToken = token;
+  expiresAtMonotonic = performance.now() + expiresInSeconds * 1000;
+  scheduleProactiveRefresh();
+  if (options.broadcast !== false) getChannel()?.postMessage({ type: 'token', token, expiresIn: expiresInSeconds });
+};
+
+/** Clears the in-memory session (logout, a failed refresh). */
+export const clearSession = (options: { broadcast?: boolean } = {}) => {
+  accessToken = null;
+  expiresAtMonotonic = null;
+  lastRefreshedMonotonic = null;
+  if (proactiveTimer) {
+    clearTimeout(proactiveTimer);
+    proactiveTimer = null;
+  }
+  if (options.broadcast !== false) getChannel()?.postMessage({ type: 'signed-out' });
 };
 
 // ---- axios instance -------------------------------------------------------------------------
 
-export const API_BASE_URL: string =
-  (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:5000/api/v1';
+export const API_BASE_URL: string = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api/v1';
 
-export const api = axios.create({ baseURL: API_BASE_URL });
+/** 026 (R2): the non-simple header that makes a same-site request to `/auth/refresh` / `/auth/logout` provable. */
+const SAME_SITE_HEADERS = { 'X-Requested-With': 'clinic-web' };
+
+export const api = axios.create({ baseURL: API_BASE_URL, withCredentials: true });
 
 api.interceptors.request.use((config) => {
   config.headers.set('Accept-Language', i18n.language || 'en');
-  const token = getToken();
+  const token = currentToken();
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`);
   } else {
@@ -115,27 +197,38 @@ api.interceptors.request.use((config) => {
 
 type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
 
-/**
- * Single-flight silent refresh (spec §6 / research R5): concurrent 401s share one refresh call; the
- * winners retry with the new access token; a failed refresh ends the session.
- */
+const withLock = <T>(fn: () => Promise<T>): Promise<T> => {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request('clinic-auth-refresh', fn);
+  }
+  return fn();
+};
+
+/** One network refresh at a time, per tab (Web Locks serialise it *across* tabs too — research R4). */
 let refreshing: Promise<string> | null = null;
 
-const refreshAccessToken = (): Promise<string> => {
+const doRefresh = async (): Promise<string> => {
+  const res = await axios.post<{ data: { token: string; expires_in: number } }>(
+    `${API_BASE_URL}/auth/refresh`,
+    undefined,
+    { withCredentials: true, headers: { ...SAME_SITE_HEADERS, 'Accept-Language': i18n.language || 'en' } }
+  );
+  const data = res.data.data;
+  applySession(data.token, data.expires_in);
+  lastRefreshedMonotonic = performance.now();
+  return data.token;
+};
+
+export const refreshAccessToken = (): Promise<string> => {
   if (!refreshing) {
-    const refreshToken = read(REFRESH_TOKEN_KEY);
-    refreshing = (refreshToken
-      ? axios
-          .post<{ data: { token: string; refresh_token: string } }>(`${API_BASE_URL}/auth/refresh`, { refresh_token: refreshToken }, {
-            headers: { 'Accept-Language': i18n.language || 'en' },
-          })
-          .then((res) => {
-            const pair = res.data.data;
-            storeTokens(pair.token, pair.refresh_token);
-            return pair.token;
-          })
-      : Promise.reject(new Error('no refresh token'))
-    )
+    refreshing = withLock(async () => {
+      // Another tab (or an earlier caller in this one) already refreshed moments ago while we waited for the
+      // lock — reuse that result instead of calling the network again (026 R3/R4, D3).
+      if (accessToken && lastRefreshedMonotonic !== null && performance.now() - lastRefreshedMonotonic < REUSE_WINDOW_MS) {
+        return accessToken;
+      }
+      return doRefresh();
+    })
       .catch((err: unknown) => {
         clearSession();
         window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
@@ -160,7 +253,7 @@ api.interceptors.response.use(
   },
   async (error: AxiosError<ErrorEnvelope>) => {
     const config = error.config as RetriableConfig | undefined;
-    if (error.response?.status === 401 && config && !config._retried && !isAuthRoute(config) && read(REFRESH_TOKEN_KEY)) {
+    if (error.response?.status === 401 && config && !config._retried && !isAuthRoute(config)) {
       config._retried = true;
       try {
         const token = await refreshAccessToken();
@@ -184,7 +277,14 @@ api.interceptors.response.use(
       }
       const message = body?.message || i18n.t('errors.unexpected');
       const details = body?.error !== undefined && !Array.isArray(body.error) ? body.error : undefined;
-      return Promise.reject(new ApiError(error.response.status, message, toFieldErrors(body?.error), details));
+      // 026 (R8, FR-007): the envelope's `error.retry_after_seconds` (429s), falling back to the `Retry-After` header.
+      const detailsRecord = details && typeof details === 'object' ? (details as Record<string, unknown>) : undefined;
+      const retryAfterFromBody = typeof detailsRecord?.retry_after_seconds === 'number' ? detailsRecord.retry_after_seconds : undefined;
+      const retryAfterHeader = error.response.headers?.['retry-after'];
+      const retryAfterSeconds = retryAfterFromBody ?? (retryAfterHeader ? Number(retryAfterHeader) : undefined);
+      return Promise.reject(
+        new ApiError(error.response.status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds)
+      );
     }
     return Promise.reject(new ApiError(0, i18n.t('errors.network')));
   },

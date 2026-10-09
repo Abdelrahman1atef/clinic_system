@@ -1,16 +1,37 @@
 import { Router } from 'express';
-import { login, refresh, logout, forgotPassword, resetPassword } from './auth.controller';
-import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword } from './auth.validator';
+import crypto from 'crypto';
+import { login, refresh, logout, forgotPassword, resetPassword, changePassword } from './auth.controller';
+import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword } from './auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
+import { requireSameSiteRequest } from '../../middleware/security.middleware';
+import { rateLimit } from '../../middleware/rate-limit.middleware';
+import { clientIp } from '../../shared/request-meta';
+import { env } from '../../config/env';
 
 const router = Router();
 
-// Spec §6 Authentication Flow + endpoints. login/refresh/forgot/reset are public by nature; logout needs the session.
-router.post('/login', validateLogin, validateRequest, login);
-router.post('/refresh', validateRefresh, validateRequest, refresh);
-router.post('/logout', authenticate, validateLogout, validateRequest, logout);
-router.post('/forgot-password', validateForgotPassword, validateRequest, forgotPassword);
-router.post('/reset-password', validateResetPassword, validateRequest, resetPassword);
+/** D5 (R8): the sign-in bucket only *peeks* — `auth.service` increments it, and only on a failed attempt. */
+const signinLimit = rateLimit({ bucket: 'signin', limit: env.RATE_LIMIT_SIGNIN, windowSeconds: 15 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false, countOnly: true });
+const forgotIpLimit = rateLimit({ bucket: 'forgot', limit: env.RATE_LIMIT_FORGOT, windowSeconds: 60 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
+/** The e-mail bucket is keyed by a hash, never the raw address (never logged either). */
+const forgotEmailLimit = rateLimit({
+  bucket: 'forgot-email',
+  limit: 3,
+  windowSeconds: 60 * 60,
+  key: (req) => crypto.createHash('sha256').update(String(req.body?.email ?? '').trim().toLowerCase()).digest('hex'),
+  failOpen: false,
+});
+const resetLimit = rateLimit({ bucket: 'reset', limit: env.RATE_LIMIT_RESET, windowSeconds: 60 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
+const refreshLimit = rateLimit({ bucket: 'refresh', limit: env.RATE_LIMIT_REFRESH, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
+
+// Spec §6 Authentication Flow + endpoints. login/forgot/reset are public by nature; refresh/logout need the
+// cross-site check (026 R2) instead of a JWT — the cookie itself is the credential.
+router.post('/login', signinLimit, validateLogin, validateRequest, login);
+router.post('/refresh', refreshLimit, requireSameSiteRequest, validateRefresh, validateRequest, refresh);
+router.post('/logout', requireSameSiteRequest, validateLogout, validateRequest, logout);
+router.post('/forgot-password', forgotIpLimit, forgotEmailLimit, validateForgotPassword, validateRequest, forgotPassword);
+router.post('/reset-password', resetLimit, validateResetPassword, validateRequest, resetPassword);
+router.post('/change-password', authenticate, validateChangePassword, validateRequest, changePassword);
 
 export default router;

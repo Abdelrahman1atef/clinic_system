@@ -6,16 +6,20 @@ export const validateLogin = [
   body('password').notEmpty().withMessage(msg('validation.required', 'password')),
 ];
 
-export const validateRefresh = [body('refresh_token').isString().notEmpty().withMessage(msg('validation.required', 'refresh_token'))];
+/** 026 (R1): the refresh token travels only in the `clinic_rt` cookie — no body to validate. */
+export const validateRefresh = [];
 
-export const validateLogout = [
-  body('refresh_token').optional({ values: 'null' }).isString().withMessage(msg('validation.invalid_value', 'refresh_token')),
-  optionalBoolean('all'),
-];
+export const validateLogout = [optionalBoolean('all')];
 
 export const validateForgotPassword = [requiredEmail('email')];
 
 export const validateResetPassword = [
   body('token').trim().notEmpty().withMessage(msg('validation.required', 'token')),
   strongPassword('newPassword'),
+];
+
+/** 026 (FR-005a): rule 7 complexity on the new password; the "different from current" check is the service's (422). */
+export const validateChangePassword = [
+  body('current_password').notEmpty().withMessage(msg('validation.required', 'current_password')),
+  strongPassword('new_password'),
 ];

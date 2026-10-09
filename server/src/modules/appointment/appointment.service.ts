@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
-import { remember, invalidateDashboard, invalidatePrefix } from '../../shared/cache';
+import { remember, invalidateDashboard, invalidatePrefix, availabilityPrefixes, appointmentsTodayKey, slotsKey } from '../../shared/cache';
 import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventPrevious } from '../../shared/appointment-events';
 import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
@@ -13,7 +13,7 @@ import { invalidatePatient } from '../patient/patient.service';
 import { branchInScope } from '../branch/branch.service';
 import {
   APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, AUDIT_WALK_IN, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
-  LAST_MINUTE_OF_DAY, NEXT_AVAILABLE_DAYS, NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, REBOOKABLE_STATUSES, TRANSITIONS, WALK_IN_DEFAULT_TYPE, cacheKeys,
+  LAST_MINUTE_OF_DAY, NEXT_AVAILABLE_DAYS, NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, REBOOKABLE_STATUSES, TRANSITIONS, WALK_IN_DEFAULT_TYPE,
   type AppointmentStatus, type AppointmentType,
 } from './appointment.constants';
 
@@ -64,13 +64,14 @@ export const present = <T extends { encounter?: unknown }>(appointment: T, viewe
   return rest;
 };
 
-const invalidate = async (branch_id: string, patient_id?: string) => {
+const invalidate = async (organization_id: string, branch_id: string, patient_id?: string) => {
+  const [apptPrefix, slotsPrefix] = availabilityPrefixes(organization_id, branch_id);
   await Promise.all([
-    invalidatePrefix(cacheKeys.branch(branch_id)),
-    invalidatePrefix(cacheKeys.slotsPrefix(branch_id)),
+    invalidatePrefix(apptPrefix),
+    invalidatePrefix(slotsPrefix),
     // 025 (research R7, FR-032): the branch's dashboard figures (every day and scope).
-    invalidateDashboard(branch_id),
-    ...(patient_id ? [invalidatePatient(patient_id)] : []),
+    invalidateDashboard(organization_id, branch_id),
+    ...(patient_id ? [invalidatePatient(patient_id, branch_id, organization_id)] : []),
   ]);
 };
 
@@ -310,7 +311,7 @@ export const createAppointment = async (
         user_agent: meta.user_agent,
       });
     }
-    await invalidate(ctx.branch.id, ctx.patient.id);
+    await invalidate(actor.organization_id, ctx.branch.id, ctx.patient.id);
     if (opts.rescheduledFrom) announce('rescheduled', created, actor, opts.previous);
     else announce('created', created, actor);
     return serialize(created);
@@ -365,7 +366,7 @@ export const listAppointments = async (q: ListQuery, actor: Actor, scope: Scope)
   };
   // Spec §8 caching: the default single-day list per branch (today on the dashboard) — 60 s, invalidated on writes.
   const cacheable = !!q.date && !q.provider_id && !q.room_id && !q.patient_id && !q.status && !q.order && skip === 0 && scope === 'all';
-  return cacheable ? remember(cacheKeys.today(filters.branch_id, q.date as string), CACHE_TTL_SECONDS, load) : load();
+  return cacheable ? remember(appointmentsTodayKey(actor.organization_id, filters.branch_id, q.date as string), CACHE_TTL_SECONDS, load) : load();
 };
 
 export const getAppointment = async (id: string, actor: Actor, scope: Scope) => {
@@ -495,7 +496,7 @@ export const availableSlots = async (q: SlotsQuery, actor: Actor) => {
   const now = nowInZone(branch.organization.timezone);
   const notBefore = q.date < now.date ? Number.POSITIVE_INFINITY : q.date === now.date ? now.minutes : 0;
 
-  return remember(cacheKeys.slots(branch_id, q.provider_id, q.date, duration), CACHE_TTL_SECONDS, async () => ({
+  return remember(slotsKey(actor.organization_id, branch_id, q.provider_id, q.date, duration), CACHE_TTL_SECONDS, async () => ({
     date: q.date,
     provider_id: q.provider_id,
     duration,
@@ -625,7 +626,7 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
   }
 
   const updated = await repo.update(id, update);
-  await invalidate(existing.branch_id, existing.patient_id);
+  await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   // 023 (rule 23 (a)): a new day, time or provider is announced with what it was before.
   const moved =
     isoDate(updated.date) !== isoDate(existing.date) || updated.start_time !== existing.start_time || updated.provider_id !== existing.provider_id;
@@ -654,7 +655,7 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
     await repo.incrementNoShow(existing.patient_id);
   }
   const updated = await repo.update(id, data);
-  await invalidate(existing.branch_id, existing.patient_id);
+  await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   if (to === 'cancelled') announce('cancelled', updated, actor);
   return serialize(updated);
 };
@@ -699,7 +700,7 @@ export const applyEncounterTransition = async (appointment_id: string, to: Encou
   if (to === 'completed') data.check_out_time = new Date();
   // checked_in keeps its check_in_time (rule 15): the patient is still waiting since they arrived.
   const updated = await repo.update(appointment_id, data, db);
-  if (!db) await invalidate(existing.branch_id, existing.patient_id);
+  if (!db) await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   return { appointment: updated, applied: true, changedFrom: existing.status };
 };
 
@@ -710,7 +711,7 @@ export const applyEncounterTransition = async (appointment_id: string, to: Encou
 export const afterEncounterTransition = async (result: EncounterTransitionResult, actor: Actor, description?: string, meta: RequestMeta = NO_META) => {
   const { appointment, changedFrom } = result;
   if (!appointment || !changedFrom) return;
-  await invalidate(appointment.branch_id, appointment.patient_id);
+  await invalidate(actor.organization_id, appointment.branch_id, appointment.patient_id);
   if (!description) return;
   await auditService.record({
     organization_id: actor.organization_id,
@@ -780,7 +781,7 @@ export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor
 /** After the visit's transaction committed: the walk-in appointment's create is audited and the day's caches cleared. */
 export const afterWalkIn = async (walkIn: WalkInResult, actor: Actor, encounterNumber: string, meta: RequestMeta = NO_META) => {
   const { appointment } = walkIn;
-  await invalidate(appointment.branch_id, appointment.patient_id);
+  await invalidate(actor.organization_id, appointment.branch_id, appointment.patient_id);
   await auditService.record({
     organization_id: actor.organization_id,
     branch_id: appointment.branch_id,

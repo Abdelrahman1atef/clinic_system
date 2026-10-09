@@ -1,7 +1,8 @@
-import { Request, Response, NextFunction } from 'express';
+import { Response, NextFunction } from 'express';
 import { AuthRequest } from './auth.middleware';
 import { resolveRoute } from '../modules/audit/audit.constants';
 import * as auditService from '../modules/audit/audit.service';
+import { clientIp, userAgent } from '../shared/request-meta';
 
 type Envelope = { status?: string; data?: unknown };
 
@@ -59,15 +60,10 @@ export const auditLog = (req: AuthRequest, res: Response, next: NextFunction) =>
           : `${plan.action} ${plan.entityType} via ${req.method} ${req.originalUrl.split('?')[0]}`,
         changes,
         ip_address: clientIp(req),
-        user_agent: req.get('user-agent') ?? null,
+        user_agent: userAgent(req),
       });
     });
   });
 
   return next();
-};
-
-const clientIp = (req: Request) => {
-  const forwarded = req.get('x-forwarded-for');
-  return (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null;
 };

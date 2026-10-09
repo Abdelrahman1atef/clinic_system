@@ -97,12 +97,12 @@ const DAY_MS = 86_400_000;
 // ---- the unread count (FR-031) ----------------------------------------------------------------------------------
 
 /** The user's unread count, read through the one-minute cache. */
-export const unreadCount = (user_id: string): Promise<number> =>
-  remember(countKey(user_id), COUNT_TTL_SECONDS, () => notificationRepository.countUnread(user_id));
+export const unreadCount = (organization_id: string, user_id: string): Promise<number> =>
+  remember(countKey(organization_id, user_id), COUNT_TTL_SECONDS, () => notificationRepository.countUnread(user_id));
 
 /** Clears the cached counts of these users (never throws — a cache failure only delays the count by a minute). */
-const invalidateCounts = async (user_ids: readonly string[]) => {
-  await Promise.all([...new Set(user_ids)].map((id) => invalidatePrefix(countKey(id))));
+const invalidateCounts = async (organization_id: string, user_ids: readonly string[]) => {
+  await Promise.all([...new Set(user_ids)].map((id) => invalidatePrefix(countKey(organization_id, id))));
 };
 
 // ---- creating (system) ------------------------------------------------------------------------------------------
@@ -126,7 +126,7 @@ export const createForUsers = async (user_ids: readonly string[], input: Notific
       event_key: input.event_key ?? null,
     }))
   );
-  if (created > 0) await invalidateCounts(recipients);
+  if (created > 0) await invalidateCounts(input.organization_id, recipients);
   return created;
 };
 
@@ -241,7 +241,7 @@ export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
   const [total, rows, unread_count] = await Promise.all([
     notificationRepository.count(filter),
     notificationRepository.findPage(filter, skip, take),
-    unreadCount(actor.id),
+    unreadCount(actor.organization_id, actor.id),
   ]);
   return { items: rows.map((row) => present(row, reader)), total, skip, take, unread_count };
 };
@@ -270,7 +270,7 @@ export const markRead = async (id: string, actor: Actor, meta: RequestMeta, read
   const row = await notificationRepository.findOwn(id, actor.id);
   if (!row) throw notFound('notification.not_found');
   if (!row.is_read && (await notificationRepository.markRead(id, actor.id, now))) {
-    await invalidateCounts([actor.id]);
+    await invalidateCounts(actor.organization_id, [actor.id]);
     await audit(actor, meta, id, auditService.describe('update', NOTIFICATION_ENTITY_TYPE, id), { is_read: { before: false, after: true } });
     return present({ ...row, is_read: true, read_at: now }, reader);
   }
@@ -283,7 +283,7 @@ export const markRead = async (id: string, actor: Actor, meta: RequestMeta, read
  */
 export const markAllRead = async (actor: Actor, meta: RequestMeta, now: Date = new Date()) => {
   const updated = await notificationRepository.markAllRead(actor.id, now);
-  await invalidateCounts([actor.id]);
+  await invalidateCounts(actor.organization_id, [actor.id]);
   if (updated > 0) await audit(actor, meta, actor.id, `read_all:${updated}`, { count: { before: null, after: updated } });
   return { updated, unread_count: 0 };
 };

@@ -1,3 +1,4 @@
+import { clientIp, userAgent } from '../../shared/request-meta';
 import { Request, Response } from 'express';
 import { currentUser } from '../../middleware/auth.middleware';
 import { successResponse } from '../../utils/response';
@@ -9,8 +10,7 @@ const actorOf = (req: Request): consentService.Actor => {
 };
 
 const requestMeta = (req: Request): consentService.RequestMeta => {
-  const forwarded = req.get('x-forwarded-for');
-  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+  return { ip_address: clientIp(req), user_agent: userAgent(req) };
 };
 
 export const getConsent = async (req: Request, res: Response) =>

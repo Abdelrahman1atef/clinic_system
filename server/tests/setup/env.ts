@@ -6,8 +6,17 @@ import dotenv from 'dotenv';
  * Loaded by Jest `setupFiles` before every test file (and imported by the
  * global setup). Forces the test environment and refuses to run against
  * anything but a *_test database (FR-024).
+ *
+ * 026 (CI shards, R23): a shard sets its own `DATABASE_URL` and `REDIS_DB` before Jest starts (one database and one
+ * Redis index per shard) — those two must survive `.env.test`'s `override: true`, so they are saved first and
+ * restored after loading the file when they were already present in the environment. This module must be the
+ * first thing imported wherever it matters (global-setup.ts imports it before `@prisma/client`, which auto-loads
+ * `server/.env` on its own first import and would otherwise be mistaken for a CI-set value).
  */
+const preset = { DATABASE_URL: process.env.DATABASE_URL, REDIS_DB: process.env.REDIS_DB };
 dotenv.config({ path: path.resolve(__dirname, '../../.env.test'), override: true });
+if (preset.DATABASE_URL !== undefined) process.env.DATABASE_URL = preset.DATABASE_URL;
+if (preset.REDIS_DB !== undefined) process.env.REDIS_DB = preset.REDIS_DB;
 process.env.NODE_ENV = 'test';
 
 // 012-documents: keep test uploads out of the development UPLOAD_DIR. Always overridden: the global setup imports

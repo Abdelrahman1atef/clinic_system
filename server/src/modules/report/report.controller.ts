@@ -1,3 +1,4 @@
+import { clientIp, userAgent } from '../../shared/request-meta';
 import { Request, Response } from 'express';
 import { Readable } from 'stream';
 import { matchedData } from 'express-validator';
@@ -32,8 +33,7 @@ export const scopeOf = (req: Request): ReportScope => {
 const queryOf = (req: Request): ReportQuery => matchedData(req, { locations: ['query'] }) as ReportQuery;
 
 const requestMeta = (req: Request): RequestMeta => {
-  const forwarded = req.get('x-forwarded-for');
-  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+  return { ip_address: clientIp(req), user_agent: userAgent(req) };
 };
 
 /** The request's translator: CSV headers and labels are in the request language (`Accept-Language`). */

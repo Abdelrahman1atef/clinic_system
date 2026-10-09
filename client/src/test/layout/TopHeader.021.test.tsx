@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, Route, RouterProvider, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from '../../context/AuthContext';
@@ -43,10 +43,8 @@ const doctor = { ...doctorUser, organization };
 const Where = () => <p data-testid="where">{useLocation().pathname}</p>;
 
 /** The shell with a visit page inside it — the bar must work without leaving the visit. */
-const renderShell = (route = '/encounters/e1', user: object = owner) => {
-  localStorage.setItem('token', 't');
-  localStorage.setItem('refresh_token', 'r1');
-  localStorage.setItem('user', JSON.stringify(user));
+const renderShell = async (route = '/encounters/e1', user: object = owner) => {
+  vi.mocked(authApi.refresh).mockResolvedValue({ user, support: null } as never);
   const router = createMemoryRouter(
     [
       {
@@ -65,13 +63,16 @@ const renderShell = (route = '/encounters/e1', user: object = owner) => {
     ],
     { initialEntries: [route] }
   );
-  return render(
+  const result = render(
     <ToastProvider>
       <AuthProvider>
         <RouterProvider router={router} />
       </AuthProvider>
     </ToastProvider>
   );
+  // 026 (R5): AuthProvider's bootstrap refresh resolves on a microtask — flush it before the caller asserts.
+  await act(async () => {});
+  return result;
 };
 
 const alert = (over: Partial<AlertItem>): AlertItem => ({ kind: 'waiting', severity: 'info', title_key: 'alerts.waiting', params: {}, link: '/today', ...over });
@@ -109,7 +110,7 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
   });
 
   it("shows the organisation's name while it has no logo (Arabic name in Arabic)", async () => {
-    renderShell();
+    await renderShell();
     const bar = screen.getByRole('banner');
     expect(await within(bar).findByText('Smile Clinic')).toBeInTheDocument();
     expect(organizationsApi.fetchLogo).toHaveBeenCalledWith('org1');
@@ -119,7 +120,7 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
 
   it('shows the uploaded logo, named after the organisation', async () => {
     vi.mocked(organizationsApi.fetchLogo).mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
-    renderShell();
+    await renderShell();
     const logo = await within(screen.getByRole('banner')).findByRole('img', { name: 'Smile Clinic' });
     expect(logo).toHaveAttribute('src', 'blob:logo');
   });
@@ -132,7 +133,7 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
         alert({ kind: 'follow_up_due', title_key: 'alerts.follow_up_due', params: { name: 'Omar Hasan', name_ar: null, date: '2026-10-05', encounter_id: 'e9' }, link: '/encounters/e9' }),
       ],
     });
-    renderShell();
+    await renderShell();
     const bell = await screen.findByRole('button', { name: 'Alerts: 2' });
     expect(within(bell).getByText('2')).toBeInTheDocument();
 
@@ -157,7 +158,7 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
         alert({ kind: 'coverage_expiring', severity: 'warning', title_key: 'alerts.coverage_expiring', params: { ...params, date: '2026-10-20' }, link: '/patients/p1?coverage=1' }),
       ],
     });
-    renderShell();
+    await renderShell();
     await userEvent.click(await screen.findByRole('button', { name: 'Alerts: 2' }));
     const panel = await screen.findByRole('dialog', { name: 'Alerts' });
     expect(within(panel).getByRole('link', { name: /Sara Ali's insurance card \(Gulf Health\) expired on 1 Oct 2026/ })).toHaveAttribute('href', '/patients/p1?coverage=1');
@@ -175,7 +176,7 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
       items: [alert({ params: { ...sara, minutes: 7, appointment_id: 'a1' } }), alert({ params: { name: 'Omar Hasan', name_ar: null, minutes: 2, appointment_id: 'a2' } })],
     });
     await switchLanguage('ar');
-    renderShell();
+    await renderShell();
     await userEvent.click(await screen.findByRole('button', { name: 'التنبيهات: 5' }));
     const panel = await screen.findByRole('dialog', { name: 'التنبيهات' });
     expect(within(panel).getByRole('link', { name: /سارة علي في الانتظار — 7 دقائق/ })).toBeInTheDocument();
@@ -185,7 +186,7 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
   });
 
   it('says so when there is nothing to show, without a count', async () => {
-    renderShell();
+    await renderShell();
     const bell = await screen.findByRole('button', { name: 'Alerts: 0' });
     expect(within(bell).queryByText('0')).toBeNull();
     await userEvent.click(bell);
@@ -193,7 +194,7 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
   });
 
   it('opens the waiting list over the visit and returns to the same scroll place', async () => {
-    renderShell('/encounters/e1', doctor);
+    await renderShell('/encounters/e1', doctor);
     const main = document.getElementById('app-main') as HTMLElement;
     main.scrollTop = 640;
 
@@ -213,13 +214,13 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/encounters/e1');
   });
 
-  it('hides the waiting-list button from users who cannot read appointments', () => {
-    renderShell('/dashboard', { ...owner, permissions: ['patients:read'] });
+  it('hides the waiting-list button from users who cannot read appointments', async () => {
+    await renderShell('/dashboard', { ...owner, permissions: ['patients:read'] });
     expect(screen.queryByRole('button', { name: 'Waiting list' })).toBeNull();
   });
 
   it('keeps profile, sign out and sign out of all devices in the user menu', async () => {
-    renderShell('/dashboard');
+    await renderShell('/dashboard');
     const sidebar = screen.getByRole('complementary');
     expect(within(sidebar).queryByRole('button', { name: 'Logout' })).toBeNull();
     expect(within(sidebar).queryByRole('button', { name: 'Sign out of all devices' })).toBeNull();
@@ -240,19 +241,19 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
     expect(confirm).toHaveTextContent('including this one');
     await userEvent.click(within(confirm).getByRole('button', { name: 'Sign out of all devices' }));
     expect(await screen.findByText('login page')).toBeInTheDocument();
-    expect(authApi.logout).toHaveBeenCalledWith('r1', true);
+    expect(authApi.logout).toHaveBeenCalledWith(true);
   });
 
   it('signs out from the user menu', async () => {
-    renderShell('/dashboard');
+    await renderShell('/dashboard');
     await userEvent.click(screen.getByRole('button', { name: 'Account: Admin User' }));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Account: Admin User' })).getByRole('button', { name: 'Logout' }));
     expect(await screen.findByText('login page')).toBeInTheDocument();
-    expect(authApi.logout).toHaveBeenCalledWith('r1', false);
+    expect(authApi.logout).toHaveBeenCalledWith(false);
   });
 
   it('carries the patient search, the time-format and language switches — and no light/dark control', async () => {
-    renderShell('/dashboard');
+    await renderShell('/dashboard');
     const bar = screen.getByRole('banner');
     expect(within(bar).getByRole('combobox', { name: 'Find a patient' })).toBeInTheDocument();
     expect(within(bar).getByRole('radiogroup', { name: 'Time format' })).toBeInTheDocument();

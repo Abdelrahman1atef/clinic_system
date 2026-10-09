@@ -1,11 +1,12 @@
 import redis from '../../src/config/redis';
 import { dashboardPrefix, invalidateDashboard, remember } from '../../src/shared/cache';
 
-const KEY = 'rpt:test-org:revenue:all:from=2026-10-01&to=2026-10-08';
-const DASH_A = 'rpt:dash:branch-a:2026-10-08:all';
-const DASH_A_OWN = 'rpt:dash:branch-a:2026-10-08:own:user-1';
-const DASH_A10 = 'rpt:dash:branch-a10:2026-10-08:all';
-const DASH_B = 'rpt:dash:branch-b:2026-10-08:fin';
+const ORG = 'test-org';
+const KEY = 'org:test-org:rpt:revenue:all:from=2026-10-01&to=2026-10-08';
+const DASH_A = 'org:test-org:rpt:dash:branch-a:2026-10-08:all';
+const DASH_A_OWN = 'org:test-org:rpt:dash:branch-a:2026-10-08:own:user-1';
+const DASH_A10 = 'org:test-org:rpt:dash:branch-a10:2026-10-08:all';
+const DASH_B = 'org:test-org:rpt:dash:branch-b:2026-10-08:fin';
 
 /** 025 T006 (research R7; MVP v1.20 §15 rule 14, FR-032 – FR-034): the report caches. */
 describe('report caching (shared/cache.ts)', () => {
@@ -39,13 +40,13 @@ describe('report caching (shared/cache.ts)', () => {
     expect(await remember(KEY, 60, async () => 'other')).toBe('v');
   });
 
-  it('names the dashboard keys of a branch by prefix', () => {
-    expect(dashboardPrefix('branch-a')).toBe('rpt:dash:branch-a:');
+  it('names the dashboard keys of a branch by prefix, starting with the organisation', () => {
+    expect(dashboardPrefix(ORG, 'branch-a')).toBe('org:test-org:rpt:dash:branch-a:');
   });
 
   it('clears the dashboard of one branch only', async () => {
     await Promise.all([DASH_A, DASH_A_OWN, DASH_A10, DASH_B, KEY].map((key) => redis.set(key, '1')));
-    await invalidateDashboard('branch-a');
+    await invalidateDashboard(ORG, 'branch-a');
     expect(await redis.exists(DASH_A)).toBe(0);
     expect(await redis.exists(DASH_A_OWN)).toBe(0);
     expect(await redis.exists(DASH_A10)).toBe(1);
@@ -67,7 +68,7 @@ describe('report caching (shared/cache.ts)', () => {
 
     it('never throws when clearing the dashboard', async () => {
       jest.spyOn(redis, 'scan').mockRejectedValue(new Error('Connection is closed.'));
-      await expect(invalidateDashboard('branch-a')).resolves.toBeUndefined();
+      await expect(invalidateDashboard(ORG, 'branch-a')).resolves.toBeUndefined();
     });
 
     it('still fails when the loader itself fails (a real error is not hidden)', async () => {

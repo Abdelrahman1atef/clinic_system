@@ -2,6 +2,7 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
+import { runWithContext } from '../../shared/request-context';
 import * as auditRepository from './audit.repository';
 import type { AuditEntry } from './audit.service';
 
@@ -22,9 +23,8 @@ export const auditQueue = (): Queue<AuditEntry> => {
   return queue;
 };
 
-const persist = async (job: Job<AuditEntry>) => {
-  await auditRepository.create(job.data);
-};
+const persist = (job: Job<AuditEntry>) =>
+  runWithContext({ requestId: job.id ?? 'audit-job', organizationId: job.data.organization_id }, () => auditRepository.create(job.data));
 
 /** Starts the in-process worker (spec §17: writes are queued so they never delay the response). */
 export const startAuditWorker = (): Worker<AuditEntry> => {

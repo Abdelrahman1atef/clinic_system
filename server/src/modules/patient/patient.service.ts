@@ -2,9 +2,9 @@ import type { $Enums, Prisma } from '@prisma/client';
 import crypto from 'crypto';
 import { AppError, notFound, validationError } from '../../shared/errors';
 import { imageUrl, readImage, removeImage, storeImage } from '../../shared/images';
-import { isCountryCode } from '../../shared/countries';
 import { pick } from '../../shared/validation';
-import { invalidateDashboard, invalidatePrefix, remember } from '../../shared/cache';
+import * as rules from './patient.rules';
+import { invalidateDashboard, invalidatePrefix, remember, patientProfileKey, patientPrefix, patientSearchPrefix, patientSearchKey } from '../../shared/cache';
 import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../../shared/phone';
 import * as patientRepository from './patient.repository';
 import * as branchService from '../branch/branch.service';
@@ -62,19 +62,25 @@ export const patientPhotoUrl = (patient: { id?: unknown; photo_key?: unknown }) 
 const checkNationality = (data: { nationality?: unknown }) => {
   if (data.nationality === '') data.nationality = null;
   if (data.nationality === undefined || data.nationality === null) return;
-  if (!isCountryCode(data.nationality)) throw new AppError(422, 'patient.nationality_unknown', [{ field: 'nationality', key: 'patient.nationality_unknown' }]);
+  // 026 (R31): the ISO 3166-1 check itself lives in patient.rules.ts, shared with the patient-import row checker.
+  const failure = rules.checkNationality(data.nationality);
+  if (failure) throw new AppError(422, failure.key, [{ field: 'nationality', key: failure.key }]);
 };
 
-const cacheKey = {
-  profile: (id: string, organization_id?: string) => `patient:${id}:profile:${organization_id ?? 'any'}`,
-  search: (branch_id: string, digest: string) => `patients:${branch_id}:search:${digest}`,
-};
-
-/** Called by every patient write and by appointment writes (spec §7 "invalidate cache on any patient update"). */
-export const invalidatePatient = async (id: string, branch_id?: string) => {
-  await invalidatePrefix(`patient:${id}:`);
-  // 025 (research R7, FR-032): patient and encounter writes of a branch also clear its dashboard figures.
-  if (branch_id) await Promise.all([invalidatePrefix(`patients:${branch_id}:`), invalidateDashboard(branch_id)]);
+/**
+ * Called by every patient write and by appointment writes (spec §7 "invalidate cache on any patient update").
+ * 026 (R17, FR-014): every cached key starts with the organisation; `organization_id` is resolved from
+ * `branch_id` when the caller does not already have it at hand.
+ */
+export const invalidatePatient = async (id: string, branch_id: string, organization_id?: string) => {
+  const org = organization_id ?? (await patientRepository.findOrganizationOfBranch(branch_id))?.organization_id;
+  if (!org) return; // the branch no longer exists — nothing cached under it either
+  await Promise.all([
+    invalidatePrefix(patientPrefix(org, id)),
+    invalidatePrefix(patientSearchPrefix(org, branch_id)),
+    // 025 (research R7, FR-032): patient and encounter writes of a branch also clear its dashboard figures.
+    invalidateDashboard(org, branch_id),
+  ]);
 };
 
 // ---- numbering (spec §7 rule 1) ----------------------------------------------------------------
@@ -147,7 +153,7 @@ export const createPatient = async (body: Record<string, unknown>, created_by: s
   const created = await patientRepository.create({ ...data, phone_normalized, phone_secondary_normalized, whatsapp_normalized, patient_number, created_by });
   // Spec §7 rule 3 / §21 case 1: warn about look-alikes, never block.
   const possible_duplicates = await findDuplicates(organization_id, { phone: created.phone, first_name: created.first_name, last_name: created.last_name, branch_id: created.branch_id }, created.id);
-  await invalidatePatient(created.id, created.branch_id);
+  await invalidatePatient(created.id, created.branch_id, organization_id);
   return { ...serialize(created), possible_duplicates };
 };
 
@@ -157,12 +163,15 @@ export const listPatients = async (actor: branchService.BranchActor, requested: 
   return (await patientRepository.findMany(branch_id, skip, take)).map(serialize);
 };
 
-export const getPatientById = async (id: string, organization_id?: string) =>
-  remember(cacheKey.profile(id, organization_id), PROFILE_TTL, async () => {
+/** 026 (R17): never caches without an organisation (no `'any'` fallback) — bypasses the cache instead. */
+export const getPatientById = async (id: string, organization_id?: string) => {
+  const load = async () => {
     const patient = await patientRepository.findById(id, organization_id);
     if (!patient) throw notFound('errors.patient_not_found');
     return serialize(patient);
-  });
+  };
+  return organization_id ? remember(patientProfileKey(organization_id, id), PROFILE_TTL, load) : load();
+};
 
 export const updatePatient = async (id: string, body: Record<string, unknown>, organization_id?: string) => {
   const existing = await patientRepository.findById(id, organization_id);
@@ -180,7 +189,7 @@ export const updatePatient = async (id: string, body: Record<string, unknown>, o
   if (data.phone_secondary === null) data.phone_secondary_normalized = null;
   if (data.whatsapp_number === null) data.whatsapp_normalized = null;
   const updated = await patientRepository.update(id, data);
-  await invalidatePatient(id, existing.branch_id);
+  await invalidatePatient(id, existing.branch_id, organization_id);
   return serialize(updated);
 };
 
@@ -189,7 +198,7 @@ export const deletePatient = async (id: string, organization_id?: string) => {
   const existing = await patientRepository.findById(id, organization_id);
   if (!existing) throw notFound('errors.patient_not_found');
   const removed = await patientRepository.softDelete(id);
-  await invalidatePatient(id, existing.branch_id);
+  await invalidatePatient(id, existing.branch_id, organization_id);
   return serialize(removed);
 };
 
@@ -200,7 +209,7 @@ const needleFor = async (branch_id: string, query: string | undefined) =>
 export const searchPatients = async (actor: branchService.BranchActor, requested: string | undefined, query: string) => {
   const branch_id = await branchService.branchInScope(requested, actor);
   const digest = crypto.createHash('sha1').update(`q:${query.toLowerCase()}`).digest('hex').slice(0, 16);
-  return remember(cacheKey.search(branch_id, digest), SEARCH_TTL, async () =>
+  return remember(patientSearchKey(actor.organization_id, branch_id, digest), SEARCH_TTL, async () =>
     (await patientRepository.search(branch_id, query, await needleFor(branch_id, query))).map(serialize),
   );
 };
@@ -246,7 +255,7 @@ export const advancedSearch = async (actor: branchService.BranchActor, requested
     ...dobBounds(input.min_age, input.max_age),
   };
   const digest = crypto.createHash('sha1').update(JSON.stringify({ ...filters, skip, take })).digest('hex').slice(0, 16);
-  return remember(cacheKey.search(branch_id, digest), SEARCH_TTL, async () => {
+  return remember(patientSearchKey(actor.organization_id, branch_id, digest), SEARCH_TTL, async () => {
     const { items, total } = await patientRepository.advancedSearch({ ...filters, phone_needle: await needleFor(branch_id, input.q) }, skip, take);
     return { items: items.map(serialize), total, skip, take };
   });
@@ -371,7 +380,7 @@ export const uploadPhoto = async (id: string, file: { buffer: Buffer }, organiza
     throw error;
   }
   if (existing.photo_key !== key) await removeImage(existing.photo_key);
-  await invalidatePatient(id, existing.branch_id);
+  await invalidatePatient(id, existing.branch_id, organization_id);
   return serialize(updated);
 };
 

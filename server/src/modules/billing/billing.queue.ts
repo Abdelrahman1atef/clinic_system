@@ -1,6 +1,7 @@
 import { Queue, Worker } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
+import { runWithContext } from '../../shared/request-context';
 import { markOverdue } from './billing.service';
 
 /**
@@ -29,12 +30,13 @@ export const startBillingJobs = async (): Promise<Worker> => {
   if (!worker) {
     worker = new Worker(
       BILLING_QUEUE,
-      async (job) => {
-        if (job.name === OVERDUE_JOB) {
-          const changed = await markOverdue();
-          if (changed > 0) logger.info('Invoices marked overdue', { changed });
-        }
-      },
+      (job) =>
+        runWithContext({ requestId: job.id ?? 'billing-job' }, async () => {
+          if (job.name === OVERDUE_JOB) {
+            const changed = await markOverdue();
+            if (changed > 0) logger.info('Invoices marked overdue', { changed });
+          }
+        }),
       { connection: queueConnection(), concurrency: 1 }
     );
     worker.on('failed', (job, err) => logger.error('Billing job failed', { jobId: job?.id, error: err.message }));

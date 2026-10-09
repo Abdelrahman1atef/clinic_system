@@ -72,7 +72,7 @@ export const createWorkingHours = async (branch_id: string, body: Record<string,
   const failure = checkDay([data as Range, ...siblings]);
   if (failure) throw validationError([failure]);
   const created = await repository.create({ ...data, branch_id });
-  await invalidateAvailability(branch_id);
+  await invalidateAvailability(organization_id, branch_id);
   return created;
 };
 
@@ -172,14 +172,14 @@ export const updateWorkingHours = async (id: string, body: Record<string, unknow
     if (failure) throw validationError([failure]);
     updated = await repository.update(id, data);
   }
-  await invalidateAvailability(existing.branch_id);
+  await invalidateAvailability(organization_id, existing.branch_id);
   return updated;
 };
 
 export const deleteWorkingHours = async (id: string, organization_id: string) => {
   const existing = await getWorkingHours(id, organization_id);
   const removed = await repository.remove(id);
-  await invalidateAvailability(existing.branch_id);
+  await invalidateAvailability(organization_id, existing.branch_id);
   return removed;
 };
 
@@ -225,6 +225,6 @@ export const copyWorkingHours = async (branch_id: string, body: { from_day: numb
   for (const row of removed) await auditService.record(entry('delete', row.id));
   for (const row of created) await auditService.record(entry('create', row.id));
 
-  await invalidateAvailability(branch_id);
+  await invalidateAvailability(actor.organization_id, branch_id);
   return repository.findManyByBranch(branch_id);
 };

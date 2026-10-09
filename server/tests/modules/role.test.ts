@@ -87,7 +87,7 @@ describe('role module (FR-011, spec §6 rule 2)', () => {
   it('refuses to delete a system role', async () => {
     const res = await request(app).delete(`/api/v1/roles/${ctx.roleId}`).set(bearer(token));
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.system_role_locked') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.system_role_locked') });
   });
 
   it('refuses to change the slug of a system role but allows other edits', async () => {

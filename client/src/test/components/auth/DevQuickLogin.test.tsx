@@ -74,7 +74,7 @@ describe('<DevQuickLogin> (development only)', () => {
 
   it('signs in with one click and lands on the dashboard, like a typed sign-in', async () => {
     vi.mocked(authApi.quickLoginUsers).mockResolvedValue(USERS);
-    vi.mocked(authApi.quickLogin).mockResolvedValue({ token: 'tok-dev', refresh_token: 'ref-dev', expires_in: 900, user: doctorUser });
+    vi.mocked(authApi.quickLogin).mockResolvedValue({ user: doctorUser, support: null });
     renderLoginFlow();
 
     await userEvent.click(await screen.findByRole('button', { name: /Dina Doctor/ }));
@@ -82,9 +82,10 @@ describe('<DevQuickLogin> (development only)', () => {
     expect(authApi.quickLogin).toHaveBeenCalledWith('u-doc');
     expect(authApi.login).not.toHaveBeenCalled();
     expect(await screen.findByText('dash')).toBeInTheDocument();
-    expect(localStorage.getItem('token')).toBe('tok-dev');
-    expect(localStorage.getItem('refresh_token')).toBe('ref-dev');
-    expect(JSON.parse(localStorage.getItem('user') ?? '{}').email).toBe(doctorUser.email);
+    // 026 (D2): no session token ever reaches page storage.
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(localStorage.getItem('refresh_token')).toBeNull();
+    expect(localStorage.getItem('user')).toBeNull();
   });
 
   it('shows the server message when the sign-in is refused and stays on the page', async () => {

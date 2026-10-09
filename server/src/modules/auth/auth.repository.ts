@@ -1,8 +1,9 @@
 import prisma from '../../config/db';
 import redis from '../../config/redis';
 import {
-  LOGIN_FAIL_KEY, LOGIN_LOCK_KEY, LOGIN_LOCK_SECONDS, REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REFRESH_USER_KEY, RESET_KEY,
-  RESET_TOKEN_TTL_SECONDS, type RefreshSession,
+  GraceRecord, hashToken, LOGIN_FAIL_KEY, LOGIN_LOCK_KEY, LOGIN_LOCK_SECONDS, REFRESH_GRACE_KEY, REFRESH_GRACE_SECONDS,
+  REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REFRESH_USED_KEY, REFRESH_USER_KEY, RESET_KEY, RESET_TOKEN_TTL_SECONDS,
+  REVOKED_BEFORE_KEY, ACCESS_TOKEN_TTL_SECONDS, type RefreshSession,
 } from './auth.constants';
 
 // ---- PostgreSQL ------------------------------------------------------------------------------
@@ -25,43 +26,85 @@ export const updatePasswordByEmail = (email: string, password_hash: string) =>
 
 export const updatePasswordById = (id: string, password_hash: string) => prisma.user.update({ where: { id }, data: { password_hash } });
 
-// ---- Redis: refresh tokens (spec §6 "Store refresh token in Redis") ---------------------------
+// ---- Redis: refresh tokens (026 R3: keyed by sha256(token), grace + reuse detection) ----------
 
+/** Stores the new refresh token (hashed key) and registers its hash in the user's set. */
 export const saveRefreshToken = async (token: string, session: RefreshSession) => {
+  const hash = hashToken(token);
   await redis
     .multi()
-    .set(REFRESH_KEY(token), JSON.stringify(session), 'EX', REFRESH_TOKEN_TTL_SECONDS)
-    .sadd(REFRESH_USER_KEY(session.user_id), token)
+    .set(REFRESH_KEY(hash), JSON.stringify(session), 'EX', REFRESH_TOKEN_TTL_SECONDS)
+    .sadd(REFRESH_USER_KEY(session.user_id), hash)
     .expire(REFRESH_USER_KEY(session.user_id), REFRESH_TOKEN_TTL_SECONDS)
     .exec();
 };
 
-/** Atomically reads and deletes the token (rotation): a second caller gets null. */
+/** Atomically reads and deletes the session for this token (rotation): a second caller gets null. */
 export const consumeRefreshToken = async (token: string): Promise<RefreshSession | null> => {
-  const raw = await redis.getdel(REFRESH_KEY(token));
+  const hash = hashToken(token);
+  const raw = await redis.getdel(REFRESH_KEY(hash));
   if (!raw) return null;
   const session = JSON.parse(raw) as RefreshSession;
-  await redis.srem(REFRESH_USER_KEY(session.user_id), token);
+  await redis.srem(REFRESH_USER_KEY(session.user_id), hash);
   return session;
 };
 
+/** After a successful rotation: marks the just-consumed token's hash as rotated (grace) and spent (reuse detection). */
+export const markRotated = async (oldToken: string, userId: string): Promise<void> => {
+  const hash = hashToken(oldToken);
+  const grace: GraceRecord = { user_id: userId };
+  await redis
+    .multi()
+    .set(REFRESH_GRACE_KEY(hash), JSON.stringify(grace), 'EX', REFRESH_GRACE_SECONDS)
+    .set(REFRESH_USED_KEY(hash), userId, 'EX', REFRESH_TOKEN_TTL_SECONDS)
+    .exec();
+};
+
+/** The grace record for a token presented again within the rotation window, or `null`. */
+export const findGrace = async (token: string): Promise<GraceRecord | null> => {
+  const raw = await redis.get(REFRESH_GRACE_KEY(hashToken(token)));
+  return raw ? (JSON.parse(raw) as GraceRecord) : null;
+};
+
+/** The user id a spent (rotated, grace expired) token belonged to — reuse detection — or `null`. */
+export const findUsedBy = (token: string): Promise<string | null> => redis.get(REFRESH_USED_KEY(hashToken(token)));
+
 export const revokeRefreshToken = async (token: string) => {
-  const raw = await redis.getdel(REFRESH_KEY(token));
+  const hash = hashToken(token);
+  const raw = await redis.getdel(REFRESH_KEY(hash));
   if (raw) {
     const session = JSON.parse(raw) as RefreshSession;
-    await redis.srem(REFRESH_USER_KEY(session.user_id), token);
+    await redis.srem(REFRESH_USER_KEY(session.user_id), hash);
   }
   return raw !== null;
 };
 
+/** Reads (without consuming) the session of a cookie token — used by logout, which must not rotate it. */
+export const peekRefreshToken = async (token: string): Promise<RefreshSession | null> => {
+  const raw = await redis.get(REFRESH_KEY(hashToken(token)));
+  return raw ? (JSON.parse(raw) as RefreshSession) : null;
+};
+
 export const revokeAllRefreshTokens = async (userId: string) => {
-  const tokens = await redis.smembers(REFRESH_USER_KEY(userId));
-  if (tokens.length === 0) return 0;
-  await redis.del([...tokens.map(REFRESH_KEY), REFRESH_USER_KEY(userId)]);
-  return tokens.length;
+  const hashes = await redis.smembers(REFRESH_USER_KEY(userId));
+  if (hashes.length === 0) return 0;
+  await redis.del([...hashes.map(REFRESH_KEY), REFRESH_USER_KEY(userId)]);
+  return hashes.length;
 };
 
 export const countRefreshTokens = (userId: string) => redis.scard(REFRESH_USER_KEY(userId));
+
+// ---- Redis: immediate access-token revocation (026 R6) ----------------------------------------
+
+/** Every access token issued before this moment is refused on its next use. */
+export const markRevokedBefore = (userId: string): Promise<unknown> =>
+  redis.set(REVOKED_BEFORE_KEY(userId), Date.now(), 'EX', ACCESS_TOKEN_TTL_SECONDS);
+
+/** The epoch-ms set by `markRevokedBefore`, or `null` when nothing has revoked this user's tokens recently. */
+export const revokedBefore = async (userId: string): Promise<number | null> => {
+  const raw = await redis.get(REVOKED_BEFORE_KEY(userId));
+  return raw ? Number(raw) : null;
+};
 
 // ---- Redis: lockout (spec §6 rule 8) ---------------------------------------------------------
 
@@ -82,9 +125,9 @@ export const lockRemainingSeconds = async (userId: string): Promise<number> => {
 
 export const clearLoginFailures = (userId: string) => redis.del(LOGIN_FAIL_KEY(userId), LOGIN_LOCK_KEY(userId));
 
-// ---- Redis: password reset ---------------------------------------------------------------------
+// ---- Redis: password reset (026 R3: hashed, like refresh tokens) ------------------------------
 
-export const saveResetToken = (token: string, userId: string) => redis.set(RESET_KEY(token), userId, 'EX', RESET_TOKEN_TTL_SECONDS);
+export const saveResetToken = (token: string, userId: string) => redis.set(RESET_KEY(hashToken(token)), userId, 'EX', RESET_TOKEN_TTL_SECONDS);
 
 /** Single use: read and delete in one step. */
-export const consumeResetToken = (token: string) => redis.getdel(RESET_KEY(token));
+export const consumeResetToken = (token: string) => redis.getdel(RESET_KEY(hashToken(token)));

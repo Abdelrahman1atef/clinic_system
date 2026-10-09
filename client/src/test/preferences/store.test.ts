@@ -64,11 +64,12 @@ describe('preferences store', () => {
     expect(usersApi.updateMyPreferences).not.toHaveBeenCalled();
   });
 
-  it('writes the value into the stored session user so a reload keeps it', () => {
-    localStorage.setItem('user', JSON.stringify({ id: 'u1', preferences: {} }));
+  it('026 (D2): never writes the session user to page storage — only the account holds preferences now', () => {
+    localStorage.clear();
     hydratePreferences({});
     setPreference('chart_work_view', 'existing');
-    expect(JSON.parse(localStorage.getItem('user')!).preferences).toEqual({ chart_work_view: 'existing' });
+    expect(getPreference('chart_work_view')).toBe('existing');
+    expect(localStorage.getItem('user')).toBeNull();
   });
 
   it('moves pre-014 browser values to the account once, never over an account value, and removes the old keys', async () => {

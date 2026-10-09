@@ -801,7 +801,13 @@
     "reset_signed_in": "You are signed in with your new password",
     "invalid_link": "This reset link is invalid. Request a new one from the sign-in page.",
     "session_expired": "Your session expired, please sign in again.",
-    "request_new_link": "Request a new link"
+    "request_new_link": "Request a new link",
+    "change_password": "Change password",
+    "change_password_hint": "At least 8 characters with upper and lower case letters and a number. Other devices will be signed out.",
+    "current_password": "Current password",
+    "password_changed": "Password changed. Other devices have been signed out.",
+    "cookies_blocked": "Cookies are blocked for this site — your session will not survive a reload until you allow them.",
+    "session_ended": "Your session ended. Please sign in again."
   },
   "branch_settings": {
     "title": "Branch settings",

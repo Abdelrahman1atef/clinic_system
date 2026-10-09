@@ -1,0 +1,66 @@
+import { isProductionDeployment, assertNotProduction } from '../../src/shared/deployment';
+
+/** 026 (R10, FR-009): every development-only command refuses to run in a production deployment. */
+describe('production guard (R10, FR-009)', () => {
+  // A production APP_ENV also triggers config/env.ts's secret-safety checks (T004) — satisfied here so this
+  // suite tests only the deployment guard, not those refusals (covered by tests/config/env-production.test.ts).
+  const SAFE_PRODUCTION = {
+    JWT_SECRET: 'a'.repeat(40),
+    CLIENT_URL: 'https://clinic.example.com',
+    COOKIE_SECURE: 'true',
+    REDIS_PASSWORD: 'a-strong-redis-password',
+    CORS_ORIGINS: 'https://clinic.example.com',
+  };
+  const NAMES = ['APP_ENV', ...Object.keys(SAFE_PRODUCTION)];
+
+  const load = (appEnv: string | undefined) => {
+    const saved: Record<string, string | undefined> = {};
+    for (const name of NAMES) saved[name] = process.env[name];
+    if (appEnv === undefined) delete process.env.APP_ENV;
+    else process.env.APP_ENV = appEnv;
+    if (appEnv === 'production') Object.assign(process.env, SAFE_PRODUCTION);
+    let loaded: typeof import('../../src/shared/deployment');
+    jest.isolateModules(() => {
+      jest.doMock('dotenv', () => ({ config: () => ({}) }));
+      loaded = require('../../src/shared/deployment');
+    });
+    for (const name of NAMES) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+    return loaded!;
+  };
+
+  it('isProductionDeployment is true only when APP_ENV=production', () => {
+    expect(load('production').isProductionDeployment()).toBe(true);
+    expect(load('staging').isProductionDeployment()).toBe(false);
+    expect(load('development').isProductionDeployment()).toBe(false);
+  });
+
+  it('assertNotProduction exits the process and prints the command name when APP_ENV=production', () => {
+    const { assertNotProduction: guard } = load('production');
+    const exit = jest.spyOn(process, 'exit').mockImplementation(((() => undefined) as unknown) as typeof process.exit);
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    guard('demo-clinic');
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('demo-clinic'));
+    exit.mockRestore();
+    error.mockRestore();
+  });
+
+  it('assertNotProduction is a no-op outside production', () => {
+    const { assertNotProduction: guard } = load('development');
+    const exit = jest.spyOn(process, 'exit').mockImplementation(((() => undefined) as unknown) as typeof process.exit);
+    guard('demo-clinic');
+    expect(exit).not.toHaveBeenCalled();
+    exit.mockRestore();
+  });
+
+  it('exported directly, assertNotProduction behaves the same in this process (development under test)', () => {
+    const exit = jest.spyOn(process, 'exit').mockImplementation(((() => undefined) as unknown) as typeof process.exit);
+    assertNotProduction('seed');
+    expect(exit).not.toHaveBeenCalled();
+    expect(isProductionDeployment()).toBe(false);
+    exit.mockRestore();
+  });
+});

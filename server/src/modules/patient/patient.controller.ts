@@ -1,3 +1,4 @@
+import { clientIp, userAgent } from '../../shared/request-meta';
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as patientService from './patient.service';
@@ -100,8 +101,7 @@ const coverageActorOf = (req: Request): coverageService.CoverageActor => {
 };
 
 const requestMeta = (req: Request): coverageService.RequestMeta => {
-  const forwarded = req.get('x-forwarded-for');
-  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+  return { ip_address: clientIp(req), user_agent: userAgent(req) };
 };
 
 export const getCoverage = async (req: Request, res: Response) =>

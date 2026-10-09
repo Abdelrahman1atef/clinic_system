@@ -625,7 +625,6 @@ describe('spec §20 permission matrix', () => {
     }
     documentsByRole = perRoleDocs;
   });
-  afterAll(disconnectDb);
 
   it('transcribes §20 faithfully (spot checks on every column)', () => {
     expect(grants('owner').size).toBe(PERMISSION_CATALOGUE.length);
@@ -720,3 +719,7 @@ describe('spec §20 permission matrix — document ownership routes (PUT/DELETE/
     });
   });
 });
+
+// 026: shared across both describes above (the document-ownership block still fires real HTTP requests through
+// `app`, which needs Redis for `authenticate`'s revocation check on every request) — torn down once, after both.
+afterAll(disconnectDb);

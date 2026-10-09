@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, SeededContext, ADMIN_PASSWORD } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, SeededContext, ADMIN_PASSWORD, sameSite, sessionCookieOf } from '../setup/auth';
 import { msg } from '../setup/i18n';
 import { outbox, resetOutbox } from '../../src/shared/mailer';
 import * as authRepository from '../../src/modules/auth/auth.repository';
@@ -47,7 +47,7 @@ describe('forgot / reset password', () => {
 
   it('resets the password with a single-use token and signs every device out', async () => {
     const user = await createUserWithRoles(app, ctx, ['receptionist']);
-    const before = (await login(user.email, ADMIN_PASSWORD)).body.data;
+    const beforeCookie = sessionCookieOf(await login(user.email, ADMIN_PASSWORD));
     await request(app).post('/api/v1/auth/forgot-password').send({ email: user.email });
     const token = tokenFromMail(outbox[0].text);
 
@@ -61,7 +61,7 @@ describe('forgot / reset password', () => {
 
     expect((await login(user.email, ADMIN_PASSWORD)).status).toBe(401);
     expect((await login(user.email, 'Brand-New1')).status).toBe(200);
-    expect((await request(app).post('/api/v1/auth/refresh').send({ refresh_token: before.refresh_token })).status).toBe(401);
+    expect((await request(app).post('/api/v1/auth/refresh').set('Cookie', beforeCookie).set(sameSite())).status).toBe(401);
     expect(await authRepository.countRefreshTokens(user.userId)).toBe(2); // the reset session + the new login
 
     const again = await request(app).post('/api/v1/auth/reset-password').send({ token, newPassword: 'Another-One2' });
@@ -77,18 +77,19 @@ describe('forgot / reset password', () => {
 
   it('opens a session for an active account (S005-3b)', async () => {
     const user = await createUserWithRoles(app, ctx, ['receptionist']);
-    const old = (await login(user.email, ADMIN_PASSWORD)).body.data;
+    const oldCookie = sessionCookieOf(await login(user.email, ADMIN_PASSWORD));
     const { token, res } = await reset(user.email);
     expect(res.status).toBe(200);
     const data = res.body.data;
     expect(typeof data.token).toBe('string');
-    expect(typeof data.refresh_token).toBe('string');
+    expect(data.refresh_token).toBeUndefined();
+    expect(res.headers['set-cookie']).toBeDefined();
     expect(data.user.email).toBe(user.email);
     expect(Array.isArray(data.user.permissions)).toBe(true);
     expect(data.user.password_hash).toBeUndefined();
 
     expect((await request(app).get('/api/v1/users/me/preferences').set('Authorization', `Bearer ${data.token}`)).status).toBe(200);
-    expect((await request(app).post('/api/v1/auth/refresh').send({ refresh_token: old.refresh_token })).status).toBe(401);
+    expect((await request(app).post('/api/v1/auth/refresh').set('Cookie', oldCookie).set(sameSite())).status).toBe(401);
     expect((await request(app).post('/api/v1/auth/reset-password').send({ token, newPassword: 'Another-One2' })).status).toBe(400);
   });
 

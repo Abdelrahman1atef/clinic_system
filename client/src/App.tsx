@@ -78,10 +78,18 @@ const LazyPage = ({ children }: { children: ReactNode }) => (
 );
 
 export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
-  const { isAuthenticated } = useAuth();
+  const { status } = useAuth();
   const location = useLocation();
+  // 026 (R5): the bootstrap refresh is still in flight — never flash the sign-in page while it resolves.
+  if (status === 'restoring') {
+    return (
+      <div className="space-y-ds-4 p-ds-6">
+        <Skeleton variant="block" />
+      </div>
+    );
+  }
   // 014 R6 (S005-2): signing in again returns to this page.
-  if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location }} />;
+  if (status !== 'signed-in') return <Navigate to="/login" replace state={{ from: location }} />;
   return <>{children}</>;
 };
 

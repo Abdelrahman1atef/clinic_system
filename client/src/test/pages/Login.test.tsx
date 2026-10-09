@@ -20,15 +20,15 @@ describe('<Login>', () => {
     vi.mocked(authApi.login).mockReset();
   });
 
-  it('submits credentials and stores the session on success', async () => {
-    vi.mocked(authApi.login).mockResolvedValue({ token: 'tok', refresh_token: 'ref', expires_in: 900, user: adminUser });
+  it('submits credentials and opens the session on success (026: no token in page storage)', async () => {
+    vi.mocked(authApi.login).mockResolvedValue({ user: adminUser, support: null });
     renderAnonymous(<Login />, '/login');
     await userEvent.type(screen.getByLabelText(/Email address/), 'admin@clinic.com');
     await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(authApi.login).toHaveBeenCalledWith('admin@clinic.com', 'Password123'));
-    await waitFor(() => expect(localStorage.getItem('token')).toBe('tok'));
-    expect(localStorage.getItem('refresh_token')).toBe('ref');
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(localStorage.getItem('refresh_token')).toBeNull();
   });
 
   it('links to the forgot-password page', () => {
@@ -59,8 +59,6 @@ describe('<Login>', () => {
   });
 
   it('redirects when already authenticated', async () => {
-    localStorage.setItem('token', 't');
-    localStorage.setItem('user', JSON.stringify(adminUser));
     const { renderPage } = await import('../render');
     renderPage(<Login />, { route: '/login', path: '/login', extraRoutes: <Route path="/dashboard" element={<p>dash</p>} /> });
     expect(await screen.findByText('dash')).toBeInTheDocument();
@@ -108,7 +106,7 @@ describe('<Login> — context carried (014)', () => {
   });
 
   it('returns to the page where the session expired, with the email already filled in', async () => {
-    vi.mocked(authApi.login).mockResolvedValue({ token: 'tok2', refresh_token: 'ref2', expires_in: 900, user: adminUser });
+    vi.mocked(authApi.login).mockResolvedValue({ user: adminUser, support: null });
     const { renderPage } = await import('../render');
     renderPage(<ProtectedRoute><p>Profile page</p></ProtectedRoute>, {
       route: '/patients/p1',
@@ -117,7 +115,6 @@ describe('<Login> — context carried (014)', () => {
     });
     expect(await screen.findByText('Profile page')).toBeInTheDocument();
     act(() => {
-      localStorage.clear();
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     });
     const emailBox = await screen.findByLabelText(/Email address/);

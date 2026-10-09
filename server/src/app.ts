@@ -1,9 +1,13 @@
 import express from 'express';
 import cors from 'cors';
-import './config/env'; // fail fast on a misconfigured environment (loads .env)
+import { env } from './config/env'; // fail fast on a misconfigured environment (loads .env)
 import i18next, { i18nMiddleware } from './config/i18n';
 import { auditLog } from './middleware/audit.middleware';
+import { accessLog } from './middleware/access-log.middleware';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
+import { requestContext } from './middleware/request-context.middleware';
+import { rateLimit } from './middleware/rate-limit.middleware';
+import { clientIp } from './shared/request-meta';
 import { successResponse } from './utils/response';
 
 import authRoutes from './modules/auth/auth.routes';
@@ -54,14 +58,24 @@ import { mountDevRoutes } from './modules/dev/dev.routes';
 
 const app = express();
 
+// 026 (R9, FR-013): only the configured number of reverse-proxy hops is trusted for the client address (req.ip);
+// 0 (development, test) means direct connections only — an `X-Forwarded-For` header is never trusted by itself.
+app.set('trust proxy', env.TRUST_PROXY);
+
 // Global middleware
+// 026 (R13): first of all — every response gets a reference, even one that fails before routing.
+app.use(requestContext);
 app.use(cors());
 app.use(i18nMiddleware.handle(i18next)); // before body parsing so parse errors are localised too
 // 023 (MVP v1.18 §13 rule 22, research R13): the WhatsApp webhook is signed over the exact bytes, so it reads its body raw
 // and is mounted before the JSON parser (and the audit middleware — delivery reports are not audited). Public.
 app.use('/api/v1/webhooks', webhookRawBody, webhookRoutes);
+// 026 (R8, D5): the general ceiling for every other API call, per address — fails open (a Redis outage must not
+// turn into a total outage for signed-in users; the auth buckets, mounted inside their own router, fail closed).
+app.use('/api/v1', rateLimit({ bucket: 'api', limit: env.RATE_LIMIT_API, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(accessLog);
 app.use(auditLog);
 
 // Health check (public)

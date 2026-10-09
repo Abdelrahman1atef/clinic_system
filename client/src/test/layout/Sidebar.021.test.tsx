@@ -29,8 +29,6 @@ vi.mock('../../api/organizations', async (importOriginal) => {
 });
 
 const renderShell = (user: object = adminUser, route = '/dashboard') => {
-  localStorage.setItem('token', 't');
-  localStorage.setItem('user', JSON.stringify(user));
   const router = createMemoryRouter(
     [
       {
@@ -49,7 +47,7 @@ const renderShell = (user: object = adminUser, route = '/dashboard') => {
   );
   return render(
     <ToastProvider>
-      <AuthProvider>
+      <AuthProvider bootstrap={{ user: user as never, support: null }}>
         <RouterProvider router={router} />
       </AuthProvider>
     </ToastProvider>

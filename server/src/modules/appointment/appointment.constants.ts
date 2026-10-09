@@ -1,5 +1,4 @@
 import { $Enums } from '@prisma/client';
-import { availabilityPrefixes } from '../../shared/cache';
 
 export const APPOINTMENT_TYPES = Object.values($Enums.AppointmentType) as readonly $Enums.AppointmentType[];
 export const APPOINTMENT_STATUSES = Object.values($Enums.AppointmentStatus) as readonly $Enums.AppointmentStatus[];
@@ -57,9 +56,5 @@ export const CANCELLED_FOR_RESCHEDULE = 'rescheduled';
 export const AUDIT_ENCOUNTER_CANCELLED = 'appointment.encounter_cancelled';
 export const AUDIT_WALK_IN = 'appointment.walk_in';
 
-export const cacheKeys = {
-  branch: (branchId: string) => availabilityPrefixes(branchId)[0],
-  today: (branchId: string, date: string) => `appt:${branchId}:today:${date}`,
-  slots: (branchId: string, providerId: string, date: string, duration: number) => `slots:${branchId}:${providerId}:${date}:${duration}`,
-  slotsPrefix: (branchId: string) => availabilityPrefixes(branchId)[1],
-};
+// 026 (R17, FR-014): the key builders moved to shared/cache.ts (`availabilityPrefixes`, `appointmentsTodayKey`,
+// `slotsKey`) so every key starts with its organisation.

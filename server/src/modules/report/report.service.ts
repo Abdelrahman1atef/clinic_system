@@ -1,6 +1,6 @@
 import { AppError, forbidden, notFound } from '../../shared/errors';
 import { fromCents, toCents } from '../../shared/billing-math';
-import { dashboardPrefix, remember } from '../../shared/cache';
+import { dashboardPrefix, remember, reportKey } from '../../shared/cache';
 import { dateInZone } from '../../shared/time';
 import { comparisonPeriod, defaultGrouping, validatePeriod, type GroupBy, type Range } from '../../shared/report-periods';
 import * as auditService from '../audit/audit.service';
@@ -12,7 +12,7 @@ import { appointmentsAnswer, noShowsAnswer, type PracticeInput } from './report.
 import { patientsAnswer } from './report.patients';
 import { buildCsv } from './report.csv';
 import {
-  CSV_PARTS, DASHBOARD_TTL_SECONDS, DEFAULT_MIN_BALANCE, DEFAULT_PAGE_SIZE, REPORT_CACHE_PREFIX, REPORT_ENTITY_TYPE, REPORT_TTL_SECONDS, SCOPE_ALLOWS,
+  CSV_PARTS, DASHBOARD_TTL_SECONDS, DEFAULT_MIN_BALANCE, DEFAULT_PAGE_SIZE, REPORT_ENTITY_TYPE, REPORT_TTL_SECONDS, SCOPE_ALLOWS,
   csvLimits, reportClock, type CsvReport, type ReportKey, type ReportScope, type ServiceGroup,
 } from './report.constants';
 
@@ -178,7 +178,7 @@ export const canonicalFilters = (filters: Readonly<Record<string, unknown>>): st
 
 /** `rpt:<orgId>:<report>:<all|fin|own:<userId>>:<canonical filters>`. */
 export const reportCacheKey = (report: ReportKey, scope: ReportScope, actor: Pick<Actor, 'id' | 'organization_id'>, filters: Readonly<Record<string, unknown>>): string =>
-  `${REPORT_CACHE_PREFIX}:${actor.organization_id}:${report}:${scopeKey(scope, actor)}:${canonicalFilters(filters)}`;
+  reportKey(actor.organization_id, report, scopeKey(scope, actor), canonicalFilters(filters));
 
 /**
  * A report answer through the cache (10 minutes per report, scope and filter set; `fresh` recomputes and replaces it),
@@ -263,7 +263,7 @@ export const getDashboard = async (query: ReportQuery, actor: Actor, scope: Repo
   const context = await organizationContext(actor.organization_id);
   const branch_id = query.branch_id ? await branchOf(query.branch_id, actor) : actor.branch_id;
   const date = query.date ?? context.today;
-  const key = `${dashboardPrefix(branch_id)}${date}:${scopeKey(scope, actor)}`;
+  const key = `${dashboardPrefix(actor.organization_id, branch_id)}${date}:${scopeKey(scope, actor)}`;
   const data = await remember(
     key,
     DASHBOARD_TTL_SECONDS,

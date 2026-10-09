@@ -1,4 +1,5 @@
 import redis from '../config/redis';
+import { env } from '../config/env';
 import { logger } from '../config/logger';
 
 export interface RememberOptions {
@@ -7,8 +8,9 @@ export interface RememberOptions {
 }
 
 /**
- * Small read-through cache on the shared Redis client (spec §8 "Redis Caching Strategy").
- * A cache failure never fails the request — the loader result is returned regardless.
+ * Small read-through cache on the shared Redis client (spec §8 "Redis Caching Strategy"). A cache failure never
+ * fails the request — the loader result is returned regardless. 026 (R17/R25): `CACHE_BYPASS` (development only)
+ * skips the cached read so performance timing measures the real query; the value is still written back.
  */
 export const remember = async <T>(
   key: string,
@@ -16,7 +18,7 @@ export const remember = async <T>(
   loader: () => Promise<T>,
   options: RememberOptions = {}
 ): Promise<T> => {
-  if (!options.fresh) {
+  if (!options.fresh && !env.CACHE_BYPASS) {
     try {
       const hit = await redis.get(key);
       if (hit) return JSON.parse(hit) as T;
@@ -47,22 +49,62 @@ export const invalidatePrefix = async (prefix: string): Promise<void> => {
   }
 };
 
-/** The Redis key prefixes that hold a branch's calendar/availability reads (appointments + slot lists). */
-export const availabilityPrefixes = (branchId: string): [string, string] => [`appt:${branchId}:`, `slots:${branchId}:`];
+// ---- 026 (R17, FR-014): organisation-first key builders ----------------------------------------------------
+//
+// Every cached answer's key starts with its organisation, so a bug can never serve one organisation's cached
+// answer to another — proven by tests/isolation/cache-tenancy.test.ts. `organization_id` is required everywhere
+// (no `'any'` fallback); `tests/architecture/security.test.ts` rule 2 fails the build on any `remember(`/
+// `invalidatePrefix(` call in `src/modules` whose first argument is not one of these builders.
+
+/** The one place a cache key is assembled — every builder below goes through it. */
+export const cacheKey = (organizationId: string, ...parts: Array<string | number>): string =>
+  `org:${organizationId}:${parts.join(':')}`;
+
+/** The two prefixes that hold a branch's calendar/availability reads (appointments + slot lists). */
+export const availabilityPrefixes = (organizationId: string, branchId: string): [string, string] => [
+  `${cacheKey(organizationId, 'appt', branchId)}:`,
+  `${cacheKey(organizationId, 'slots', branchId)}:`,
+];
+
+export const appointmentsTodayKey = (organizationId: string, branchId: string, date: string): string =>
+  cacheKey(organizationId, 'appt', branchId, 'today', date);
+
+export const slotsKey = (organizationId: string, branchId: string, providerId: string, date: string, duration: number): string =>
+  cacheKey(organizationId, 'slots', branchId, providerId, date, duration);
 
 /** Clears every cached availability read of a branch (calendar, today, slots). Never throws. */
-export const invalidateAvailability = async (branchId: string): Promise<void> => {
-  await Promise.all(availabilityPrefixes(branchId).map((prefix) => invalidatePrefix(prefix)));
+export const invalidateAvailability = async (organizationId: string, branchId: string): Promise<void> => {
+  await Promise.all(availabilityPrefixes(organizationId, branchId).map((prefix) => invalidatePrefix(prefix)));
 };
 
-/** 025 research R7: the prefix of a branch's dashboard answers (`rpt:dash:<branchId>:<date>:<scope>`). */
-export const dashboardPrefix = (branchId: string): string => `rpt:dash:${branchId}:`;
+export const patientProfileKey = (organizationId: string, patientId: string): string =>
+  cacheKey(organizationId, 'patient', patientId, 'profile');
+
+/** Everything cached about one patient (profile and any future sub-key) — used only to invalidate. */
+export const patientPrefix = (organizationId: string, patientId: string): string => `${cacheKey(organizationId, 'patient', patientId)}:`;
+
+export const patientSearchPrefix = (organizationId: string, branchId: string): string =>
+  `${cacheKey(organizationId, 'patients', branchId, 'search')}:`;
+
+export const patientSearchKey = (organizationId: string, branchId: string, digest: string): string =>
+  cacheKey(organizationId, 'patients', branchId, 'search', digest);
+
+/** 025 research R7: the prefix of a branch's dashboard answers (every day and scope). */
+export const dashboardPrefix = (organizationId: string, branchId: string): string =>
+  `${cacheKey(organizationId, 'rpt', 'dash', branchId)}:`;
 
 /**
  * 025 research R7 (MVP v1.20 §15 rule 14, FR-032): clears every cached dashboard answer of a branch — every day and
  * scope — after a committed write to its appointments, patients, encounters, invoices, credit notes, payments, refunds
  * or insurer payments. Never throws.
  */
-export const invalidateDashboard = async (branchId: string): Promise<void> => {
-  await invalidatePrefix(dashboardPrefix(branchId));
+export const invalidateDashboard = async (organizationId: string, branchId: string): Promise<void> => {
+  await invalidatePrefix(dashboardPrefix(organizationId, branchId));
 };
+
+/** A report answer, keyed by whatever parts the report module already builds (report name, scope, filters…). */
+export const reportKey = (organizationId: string, ...parts: Array<string | number>): string =>
+  cacheKey(organizationId, 'rpt', ...parts);
+
+export const notificationCountKey = (organizationId: string, userId: string): string =>
+  cacheKey(organizationId, 'notif', 'count', userId);

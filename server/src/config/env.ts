@@ -67,6 +67,10 @@ export type EmailProvider = (typeof CHANNEL_PROVIDERS.email)[number];
 
 const nodeEnv = optional('NODE_ENV', 'development');
 
+/** 026 (R10, App. B v1.21): production | staging | development — never defaulted from NODE_ENV except to `production`. */
+export const APP_ENVS = ['production', 'staging', 'development'] as const;
+export type AppEnv = (typeof APP_ENVS)[number];
+
 /**
  * Validated environment. Importing this module fails fast when a mandatory
  * variable is missing so the server never starts with an insecure default.
@@ -129,10 +133,46 @@ export const env = {
   CAMPAIGN_RATE_PER_MINUTE: intIn('CAMPAIGN_RATE_PER_MINUTE', 1, 600, 60),
   /** 024 (App. B): sender name for promotional (campaign) SMS — Saudi promotional senders carry "-AD"; else SMS_SENDER. */
   SMS_MARKETING_SENDER: optionalMax('SMS_MARKETING_SENDER', 20),
+
+  // ---- 026 (R10, R12, R18, App. B v1.21): pilot readiness -----------------------------------------------------
+  /** production | staging | development — defaults to production only when NODE_ENV=production, else development. */
+  APP_ENV: oneOf<AppEnv>('APP_ENV', APP_ENVS, nodeEnv === 'production' ? 'production' : 'development'),
+  /** Extra allowed CORS origins, comma-separated (the `CLIENT_URL` origin is always allowed). */
+  CORS_ORIGINS: optional('CORS_ORIGINS', ''),
+  /** Reverse-proxy hops to trust for the client address (Express `trust proxy`); 0 = none (direct connections only). */
+  TRUST_PROXY: intIn('TRUST_PROXY', 0, 10, 0),
+  /** The session cookie's `Secure` attribute — must be true in production. */
+  COOKIE_SECURE: flag('COOKIE_SECURE', nodeEnv === 'production'),
+  /** JSON / urlencoded body limit (patient-import uploads use their own 8 MB limit). */
+  MAX_JSON_BODY: optional('MAX_JSON_BODY', '1mb'),
+  /** D5 rate-limit defaults, each configurable per environment. */
+  RATE_LIMIT_SIGNIN: intIn('RATE_LIMIT_SIGNIN', 1, 1000000, 20),
+  RATE_LIMIT_FORGOT: intIn('RATE_LIMIT_FORGOT', 1, 1000000, 5),
+  RATE_LIMIT_RESET: intIn('RATE_LIMIT_RESET', 1, 1000000, 10),
+  RATE_LIMIT_REFRESH: intIn('RATE_LIMIT_REFRESH', 1, 1000000, 60),
+  RATE_LIMIT_API: intIn('RATE_LIMIT_API', 1, 10000000, 1200),
+  /** Optional error-tracking destination (Sentry-compatible); empty = nothing is ever sent. */
+  ERROR_TRACKING_DSN: process.env.ERROR_TRACKING_DSN || undefined,
+  /** D19/FR-056: shown in *Help* and on unexpected-error messages; absent = the line is hidden. */
+  SUPPORT_PHONE: process.env.SUPPORT_PHONE || undefined,
+  SUPPORT_WHATSAPP: process.env.SUPPORT_WHATSAPP || undefined,
+  SUPPORT_EMAIL: process.env.SUPPORT_EMAIL || undefined,
+  /** S3-compatible object storage (R18); required when STORAGE_DRIVER=s3. */
+  S3_ENDPOINT: process.env.S3_ENDPOINT || undefined,
+  S3_REGION: process.env.S3_REGION || undefined,
+  S3_BUCKET: process.env.S3_BUCKET || undefined,
+  S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID || undefined,
+  S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY || undefined,
+  S3_FORCE_PATH_STYLE: flag('S3_FORCE_PATH_STYLE', false),
+  S3_SERVER_SIDE_ENCRYPTION: process.env.S3_SERVER_SIDE_ENCRYPTION || undefined,
+  /** Development only (R17/R25): `remember()` skips the cached read so performance timing measures the real query. */
+  CACHE_BYPASS: flag('CACHE_BYPASS', false),
+  /** Test only: a MinIO endpoint that makes the S3 storage integration tests run instead of skip. */
+  S3_TEST_ENDPOINT: process.env.S3_TEST_ENDPOINT || undefined,
 } as const;
 
-if (env.STORAGE_DRIVER !== 'local') {
-  throw new Error(`Unsupported STORAGE_DRIVER: ${env.STORAGE_DRIVER} (only 'local' is implemented)`);
+if (env.STORAGE_DRIVER !== 'local' && env.STORAGE_DRIVER !== 's3') {
+  throw new Error(`Unsupported STORAGE_DRIVER: ${env.STORAGE_DRIVER} (only 'local' and 's3' are implemented)`);
 }
 
 /** A provider chosen without its settings fails at start-up, not at the first message. */
@@ -145,7 +185,46 @@ if (env.WHATSAPP_PROVIDER === 'meta') {
 }
 if (env.SMS_PROVIDER === 'http') requireFor('SMS_PROVIDER=http', ['SMS_API_URL', 'SMS_API_KEY']);
 if (env.EMAIL_PROVIDER === 'smtp') requireFor('EMAIL_PROVIDER=smtp', ['SMTP_HOST']);
+if (env.STORAGE_DRIVER === 's3') {
+  requireFor('STORAGE_DRIVER=s3', ['S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']);
+}
 
 export const isDevelopment = env.NODE_ENV === 'development';
 export const isTest = env.NODE_ENV === 'test';
 export const isProduction = env.NODE_ENV === 'production';
+
+// ---- 026 production refusals (FR-034, D5/D6/D7/D10) -----------------------------------------------------------
+
+/** Values no production secret may equal (case-insensitive substring match covers "test-secret-not-for-production" etc). */
+const KNOWN_EXAMPLE_SECRETS = ['secret', 'change-me', 'changeme', 'test-secret', 'password', 'clinic-secret', 'your-secret-key'];
+
+const isKnownExampleSecret = (value: string): boolean => {
+  const lower = value.toLowerCase();
+  return KNOWN_EXAMPLE_SECRETS.some((example) => lower === example || lower.includes(example));
+};
+
+/**
+ * A production environment must not start with weak or placeholder secrets (FR-034). Checked once, at import time,
+ * so a misconfigured production process exits before it binds a port. `APP_ENV=staging` is exempt (a staging copy
+ * reuses looser values on purpose).
+ */
+export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => {
+  if (vars.APP_ENV !== 'production') return;
+  if (vars.JWT_SECRET.length < 32 || isKnownExampleSecret(vars.JWT_SECRET)) {
+    throw new Error('JWT_SECRET is too short or a known example value — set a strong, unique secret in production');
+  }
+  if (!process.env.CLIENT_URL || !process.env.CLIENT_URL.trim()) {
+    throw new Error('CLIENT_URL is required in production');
+  }
+  if (!vars.COOKIE_SECURE) {
+    throw new Error('COOKIE_SECURE must be true in production');
+  }
+  if (!vars.REDIS_PASSWORD || !vars.REDIS_PASSWORD.trim()) {
+    throw new Error('REDIS_PASSWORD is required in production');
+  }
+  if (!vars.CORS_ORIGINS.trim() && !process.env.CLIENT_URL?.trim()) {
+    throw new Error('CORS_ORIGINS is required in production (no allowed origin would be configured)');
+  }
+};
+
+assertProductionSecretsAreSafe();

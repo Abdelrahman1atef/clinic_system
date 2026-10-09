@@ -90,7 +90,7 @@ describe('organisation logo (POST/GET /organizations/:id/logo)', () => {
   it('answers 404 while the organisation has no logo (the bar shows the name)', async () => {
     const res = await logo(receptionist);
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ status: 'error', message: msg('organization.logo_missing') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('organization.logo_missing') });
   });
 
   it('carries the organisation name in the login payload for the bar', async () => {

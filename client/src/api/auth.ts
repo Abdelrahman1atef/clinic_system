@@ -1,4 +1,4 @@
-import api from './client';
+import api, { applySession, clearSession } from './client';
 
 export interface AuthUser {
   id: string;
@@ -35,25 +35,45 @@ export interface AuthUser {
   default_room?: { id: string; name: string } | null;
 }
 
-/** Spec §6 Authentication Flow: short-lived access token + revocable refresh token. */
-export interface TokenPair {
-  token: string;
-  refresh_token: string;
-  expires_in: number;
+/** 026 (D19, FR-056): phone / WhatsApp / e-mail — any may be absent; `null` when nothing is configured. */
+export interface SupportContact {
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
 }
 
-export interface LoginResult extends TokenPair {
+/** 026 (R1): the refresh token travels only in the `clinic_rt` cookie, never in this payload. */
+export interface SessionPayload {
+  token: string;
+  expires_in: number;
   user: AuthUser;
+  support: SupportContact | null;
 }
+
+export interface LoginResult {
+  user: AuthUser;
+  support: SupportContact | null;
+}
+
+/** Stores the access token in memory (026 R4) and returns the rest of the payload. */
+const openSession = (payload: SessionPayload): LoginResult => {
+  applySession(payload.token, payload.expires_in);
+  return { user: payload.user, support: payload.support };
+};
 
 export const login = async (email: string, password: string): Promise<LoginResult> =>
-  (await api.post<LoginResult>('/auth/login', { email, password })).data;
+  openSession((await api.post<SessionPayload>('/auth/login', { email, password })).data);
 
-export const refresh = async (refreshToken: string): Promise<TokenPair> =>
-  (await api.post<TokenPair>('/auth/refresh', { refresh_token: refreshToken })).data;
+/** 026 (R1/R4): reads the session from the `clinic_rt` cookie — called once on load and by the proactive timer. */
+export const refresh = async (): Promise<LoginResult> =>
+  openSession((await api.post<SessionPayload>('/auth/refresh', undefined, { headers: { 'X-Requested-With': 'clinic-web' } })).data);
 
-export const logout = async (refreshToken: string | null, all = false): Promise<void> => {
-  await api.post('/auth/logout', { refresh_token: refreshToken ?? undefined, all });
+export const logout = async (all = false): Promise<void> => {
+  try {
+    await api.post('/auth/logout', { all }, { headers: { 'X-Requested-With': 'clinic-web' } });
+  } finally {
+    clearSession();
+  }
 };
 
 export const forgotPassword = async (email: string): Promise<void> => {
@@ -61,8 +81,16 @@ export const forgotPassword = async (email: string): Promise<void> => {
 };
 
 /** 015 R4: an active account comes back signed in (the login payload); an inactive one gets `null`. */
-export const resetPassword = async (token: string, newPassword: string): Promise<LoginResult | null> =>
-  (await api.post<LoginResult | null>('/auth/reset-password', { token, newPassword })).data;
+export const resetPassword = async (token: string, newPassword: string): Promise<LoginResult | null> => {
+  const data = (await api.post<SessionPayload | null>('/auth/reset-password', { token, newPassword })).data;
+  return data ? openSession(data) : null;
+};
+
+/** 026 (FR-005a): the signed-in user changes their own password; keeps this session, ends every other one. */
+export const changePassword = async (currentPassword: string, newPassword: string): Promise<LoginResult> =>
+  openSession(
+    (await api.post<SessionPayload>('/auth/change-password', { current_password: currentPassword, new_password: newPassword })).data
+  );
 
 /**
  * Development only (server `DEV_QUICK_LOGIN`): an active account the sign-in page offers for one-click sign-in.
@@ -87,4 +115,4 @@ export const quickLoginUsers = async (): Promise<QuickLoginUser[]> =>
 
 /** Development only: signs the account in without a password — the same payload as `login`. */
 export const quickLogin = async (userId: string): Promise<LoginResult> =>
-  (await api.post<LoginResult>('/dev/quick-login', { user_id: userId })).data;
+  openSession((await api.post<SessionPayload>('/dev/quick-login', { user_id: userId })).data);

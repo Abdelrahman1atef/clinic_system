@@ -8,6 +8,7 @@ import { sendMail } from '../../shared/mailer';
 import * as authRepository from './auth.repository';
 import * as permissionService from '../permission/permission.service';
 import { AuthUser } from '../../middleware/auth.middleware';
+import { recordFailure } from '../../middleware/rate-limit.middleware';
 import { ACCESS_TOKEN_TTL_SECONDS, OPAQUE_TOKEN_BYTES, type RefreshSession } from './auth.constants';
 import * as auditService from '../audit/audit.service';
 import { cleanPreferences } from '../user/user.constants';
@@ -19,18 +20,37 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 export interface SessionContext {
   user_agent: string | null;
+  /** 026 (R8): the client address — only the sign-in path uses it, to count a failed attempt against it. */
+  ip_address?: string | null;
 }
+
+export interface SupportContact {
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
+}
+
+/** 026 (D19, FR-056): the configured support contact, or `null` when nothing is configured. */
+export const supportContact = (): SupportContact | null => {
+  const contact: SupportContact = {};
+  if (env.SUPPORT_PHONE) contact.phone = env.SUPPORT_PHONE;
+  if (env.SUPPORT_WHATSAPP) contact.whatsapp = env.SUPPORT_WHATSAPP;
+  if (env.SUPPORT_EMAIL) contact.email = env.SUPPORT_EMAIL;
+  return Object.keys(contact).length ? contact : null;
+};
 
 const opaqueToken = () => crypto.randomBytes(OPAQUE_TOKEN_BYTES).toString('base64url');
 
-const signAccessToken = (payload: AuthUser) =>
-  jwt.sign(payload, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
+/** 026 (R6): `iat_ms` is a custom millisecond-precision claim — the built-in `iat` is seconds, too coarse for
+ * `authenticate` to compare reliably against `auth:revoked-before:<user>` right after a revoking write. */
+const signAccessToken = (payload: AuthUser, issuedAtMs: number) =>
+  jwt.sign({ ...payload, iat_ms: issuedAtMs }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
 
-/** Issues the §6 pair: 15-minute JWT + 7-day opaque refresh token persisted in Redis. */
+/** Issues the §6 pair: 15-minute JWT + 7-day opaque refresh token persisted (hashed) in Redis. */
 const issuePair = async (user: { id: string; email: string; branch_id: string; organization_id: string }, roles: string[], ctx: SessionContext) => {
   const payload: AuthUser = { id: user.id, email: user.email, branch_id: user.branch_id, organization_id: user.organization_id, roles };
-  const token = signAccessToken(payload);
-  const refresh_token = opaqueToken();
+  const token = signAccessToken(payload, Date.now());
+  const refreshToken = opaqueToken();
   const session: RefreshSession = {
     user_id: user.id,
     organization_id: user.organization_id,
@@ -39,18 +59,22 @@ const issuePair = async (user: { id: string; email: string; branch_id: string; o
     issued_at: new Date().toISOString(),
   };
   try {
-    await authRepository.saveRefreshToken(refresh_token, session);
+    await authRepository.saveRefreshToken(refreshToken, session);
   } catch (err) {
     // Never hand out a session we cannot revoke (spec edge case "Redis unavailable").
     logger.error('Cannot persist refresh token', { error: (err as Error).message });
     throw new AppError(503, 'errors.service_unavailable');
   }
-  return { token, refresh_token, expires_in: ACCESS_TOKEN_TTL_SECONDS };
+  return { token, refreshToken, expires_in: ACCESS_TOKEN_TTL_SECONDS };
 };
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof authRepository.findUserById>>>;
 
-/** The login payload for an authenticated user: roles, effective permissions, scopes and a fresh token pair. */
+/**
+ * The login payload for an authenticated user: roles, effective permissions, scopes, a fresh token pair and the
+ * support contact (D19). `refreshToken` is for the *controller* to set as the session cookie (026 R1) — it is
+ * never part of the object a caller sends to the client.
+ */
 export const openSession = async (user: SessionUser, ctx: SessionContext) => {
   // Spec §6: role slugs travel in the token; the effective permissions let the client shape its UI
   // without a second request (the API re-resolves grants on every call — 003 research R1).
@@ -70,13 +94,28 @@ export const openSession = async (user: SessionUser, ctx: SessionContext) => {
   // 021 US18: where the user menu reads the user's photo (null without one).
   // 021 US16 (FR-104): the default room by name, for the dashboard's *My card*.
   const avatar_url = imageUrl(`/users/${user.id}/avatar`, user.avatar);
-  return { ...pair, user: { ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes } };
+  return {
+    token: pair.token,
+    expires_in: pair.expires_in,
+    refreshToken: pair.refreshToken,
+    user: { ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes },
+    support: supportContact(),
+  };
+};
+
+/** D5/R8: counts a failed sign-in against its address (successful sign-ins never count). */
+const recordAddressFailure = async (ctx: SessionContext) => {
+  if (!ctx.ip_address) return;
+  await recordFailure('signin', ctx.ip_address, 15 * 60, env.RATE_LIMIT_SIGNIN).catch((err: unknown) =>
+    logger.warn('Could not record a sign-in failure against its address', { error: (err as Error).message })
+  );
 };
 
 export const loginUser = async (email: string, password: string, ctx: SessionContext) => {
   const user = await authRepository.findUserByEmail(email);
   if (!user) {
-    // Unknown accounts never touch the counters (no enumeration).
+    // Unknown accounts never touch the per-account counters (no enumeration) — the per-address bucket still does.
+    await recordAddressFailure(ctx);
     throw new AppError(401, 'errors.invalid_credentials');
   }
 
@@ -93,6 +132,7 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
       await authRepository.lockAccount(user.id);
       logger.warn('Account locked after repeated failed logins', { user_id: user.id });
     }
+    await recordAddressFailure(ctx);
     throw new AppError(401, 'errors.invalid_credentials');
   }
 
@@ -114,23 +154,70 @@ export const completeLogin = async (user: SessionUser, ctx: SessionContext) => {
   return openSession(user, ctx);
 };
 
-/** Rotation: the presented token is consumed and a fresh pair issued (research R2). */
-export const refreshSession = async (refreshToken: string, ctx: SessionContext) => {
-  const session = await authRepository.consumeRefreshToken(refreshToken);
-  if (!session) throw new AppError(401, 'errors.invalid_refresh_token');
-  const user = await authRepository.findUserById(session.user_id);
-  if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
-  const roles = await permissionService.rolesOfUser(user.id);
-  return issuePair(user, roles, ctx);
+export interface RefreshResult {
+  /** The session payload (no `refreshToken` leaked to a caller that forgets to strip it — see below). */
+  session: Awaited<ReturnType<typeof openSession>>;
+  /** `true`: a new cookie must be set. `false`: the grace path answered without rotating (026 R3/R4/D3). */
+  rotated: boolean;
+}
+
+/**
+ * Rotation with a grace window and reuse detection (026 R3, R4, FR-004):
+ *  1. the presented token is found and consumed → rotate: issue a fresh pair, mark the old one as rotated (grace
+ *     + spent) and return the new session with `rotated: true` (the controller sets the new cookie).
+ *  2. not found, but still within the grace window of its own rotation → another tab already won the race; answer
+ *     with a fresh access token under the *same* session, `rotated: false` (no new Set-Cookie — the browser
+ *     already holds the winning tab's cookie).
+ *  3. not found, grace expired, but it was spent → presented again well after rotation: theft. Revoke every
+ *     session of the user and refuse.
+ *  4. never existed (or already fully expired): refuse.
+ */
+export const refreshSession = async (refreshToken: string, ctx: SessionContext): Promise<RefreshResult> => {
+  const consumed = await authRepository.consumeRefreshToken(refreshToken);
+  if (consumed) {
+    const user = await authRepository.findUserById(consumed.user_id);
+    if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
+    const roles = await permissionService.rolesOfUser(user.id);
+    void roles; // openSession resolves roles itself from the database — kept here only for clarity of intent.
+    const session = await openSession(user, ctx);
+    await authRepository.markRotated(refreshToken, consumed.user_id);
+    return { session, rotated: true };
+  }
+
+  const grace = await authRepository.findGrace(refreshToken);
+  if (grace) {
+    const user = await authRepository.findUserById(grace.user_id);
+    if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
+    const session = await openSession(user, ctx);
+    return { session, rotated: false };
+  }
+
+  const usedBy = await authRepository.findUsedBy(refreshToken);
+  if (usedBy) {
+    await revokeUser(usedBy);
+    throw new AppError(401, 'errors.session_reused');
+  }
+
+  throw new AppError(401, 'errors.invalid_refresh_token');
 };
 
-/** Idempotent: revokes one token or every token of the user (spec §6 "Logout (invalidate token)"). */
-export const logout = async (userId: string, refreshToken: string | undefined, all: boolean) => {
-  if (all) {
-    await authRepository.revokeAllRefreshTokens(userId);
-    return;
-  }
-  if (refreshToken) await authRepository.revokeRefreshToken(refreshToken);
+/** 026 (R6, D4): ends every session of this user and makes their current access token refused on its next use. */
+export const revokeUser = async (userId: string): Promise<void> => {
+  await Promise.all([authRepository.revokeAllRefreshTokens(userId), authRepository.markRevokedBefore(userId)]);
+};
+
+/**
+ * Idempotent (026 D2): reads the cookie's session without rotating it; a missing/unknown cookie changes nothing
+ * and audits nothing. Returns the affected user's id so the controller can record the audit entry (the route has
+ * no JWT to resolve an actor from — 026 R2) — `null` when there was nothing to revoke.
+ */
+export const logout = async (refreshToken: string | undefined, all: boolean): Promise<{ userId: string; organizationId: string; branchId: string } | null> => {
+  if (!refreshToken) return null;
+  const session = await authRepository.peekRefreshToken(refreshToken);
+  if (!session) return null;
+  if (all) await revokeUser(session.user_id);
+  else await authRepository.revokeRefreshToken(refreshToken);
+  return { userId: session.user_id, organizationId: session.organization_id, branchId: session.branch_id };
 };
 
 /** Always succeeds from the caller's point of view; sends a single-use link for active accounts only. */
@@ -156,8 +243,8 @@ export const resetPassword = async (token: string, newPassword: string, ctx: Ses
   if (!userId) throw new AppError(400, 'errors.invalid_reset_token');
   const password_hash = await bcrypt.hash(newPassword, HASH_ROUNDS);
   await authRepository.updatePasswordById(userId, password_hash);
-  // A password change signs every device out (FR-006) and lifts any lockout.
-  await Promise.all([authRepository.revokeAllRefreshTokens(userId), authRepository.clearLoginFailures(userId)]);
+  // A password change signs every device out (FR-006/FR-005) and lifts any lockout.
+  await Promise.all([revokeUser(userId), authRepository.clearLoginFailures(userId)]);
 
   const user = await authRepository.findUserById(userId);
   if (!user) return null;
@@ -169,6 +256,49 @@ export const resetPassword = async (token: string, newPassword: string, ctx: Ses
   const session = await openSession(user, ctx);
   await auditService.record({ ...entry, action: 'login', description: auditService.describe('login', 'user', user.id) });
   return session;
+};
+
+/** FR-005a: the signed-in user changes their own password — keeps the caller's session, ends every other one. */
+export const changePassword = async (
+  actor: { id: string; email: string; branch_id: string; organization_id: string },
+  currentPassword: string,
+  newPassword: string,
+  ctx: SessionContext,
+  meta: ResetMeta
+) => {
+  const user = await authRepository.findUserById(actor.id);
+  if (!user) throw new AppError(401, 'errors.unauthorized');
+  const matches = await bcrypt.compare(currentPassword, user.password_hash);
+  if (!matches) {
+    const failures = await authRepository.recordLoginFailure(user.id);
+    if (failures >= env.LOGIN_MAX_FAILURES) await authRepository.lockAccount(user.id);
+    throw new AppError(400, 'errors.current_password_wrong', [{ field: 'current_password', key: 'errors.current_password_wrong' }]);
+  }
+  if (await bcrypt.compare(newPassword, user.password_hash)) {
+    throw new AppError(422, 'validation.password_weak', [{ field: 'new_password', key: 'validation.password_weak' }]);
+  }
+  const password_hash = await bcrypt.hash(newPassword, HASH_ROUNDS);
+  await authRepository.updatePasswordById(user.id, password_hash);
+  // Ends every *other* session; the caller gets a fresh pair below so their own session continues.
+  await authRepository.revokeAllRefreshTokens(user.id);
+  await authRepository.markRevokedBefore(user.id);
+  await authRepository.clearLoginFailures(user.id);
+
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    entity_type: 'user',
+    entity_id: actor.id,
+    action: 'update',
+    description: auditService.describe('update', 'user', actor.id),
+    changes: { password_changed: { before: null, after: true } },
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+
+  const refreshed = await authRepository.findUserById(actor.id);
+  return openSession(refreshed!, ctx);
 };
 
 /** Kept for scripts/tests that reset a known account directly. */

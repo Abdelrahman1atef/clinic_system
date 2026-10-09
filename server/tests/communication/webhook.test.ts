@@ -106,7 +106,7 @@ describe('WhatsApp delivery receipts webhook', () => {
       ]) {
         const res = await request(app).get(URL).query(query);
         expect(res.status).toBe(403);
-        expect(res.body).toEqual({ status: 'error', message: msg('webhook.verification_failed') });
+        expect(res.body).toMatchObject({ status: 'error', message: msg('webhook.verification_failed') });
       }
     });
   });
@@ -168,7 +168,7 @@ describe('WhatsApp delivery receipts webhook', () => {
       for (const signature of [null, sign(raw, 'another-secret'), sign(`${raw} `), 'sha256=', 'sha256=zz', sign(raw).replace('sha256=', 'sha1=')]) {
         const res = await post(raw, signature);
         expect(res.status).toBe(401);
-        expect(res.body).toEqual({ status: 'error', message: msg('webhook.invalid_signature') });
+        expect(res.body).toMatchObject({ status: 'error', message: msg('webhook.invalid_signature') });
       }
       expect(await rowOf(message.id)).toMatchObject({ status: 'sent', delivered_at: null });
     });

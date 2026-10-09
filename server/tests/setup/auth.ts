@@ -105,3 +105,32 @@ export const loginAs = async (app: Express, email = ADMIN_EMAIL, password = ADMI
 };
 
 export const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+// ---- 026 (R1, R2): the cookie session ----------------------------------------------------------------------
+
+/** Headers `requireSameSiteRequest` needs on `/auth/refresh` and `/auth/logout` (026 R2). */
+export const sameSite = () => ({ Origin: 'http://localhost:5173', 'X-Requested-With': 'clinic-web' });
+
+/** Parses the `clinic_rt=<value>; ...` cookie a login/refresh/reset/change-password response sets. */
+export const sessionCookieOf = (res: { headers: Record<string, unknown> }): string => {
+  const raw = res.headers['set-cookie'] as string[] | string | undefined;
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const line = list.find((c) => c.startsWith('clinic_rt='));
+  if (!line) throw new Error('No clinic_rt cookie in the response');
+  return line.split(';')[0];
+};
+
+/** `true` when the response cleared the cookie (Max-Age=0) rather than setting one with a value. */
+export const sessionCookieCleared = (res: { headers: Record<string, unknown> }): boolean => {
+  const raw = res.headers['set-cookie'] as string[] | string | undefined;
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const line = list.find((c) => c.startsWith('clinic_rt='));
+  return !!line && /Max-Age=0\b/.test(line) && line.startsWith('clinic_rt=;');
+};
+
+/** Logs in through the real endpoint and returns the token pair plus the session cookie, ready to attach. */
+export const loginWithCookie = async (app: Express, email = ADMIN_EMAIL, password = ADMIN_PASSWORD) => {
+  const res = await request(app).post('/api/v1/auth/login').send({ email, password });
+  if (res.status !== 200) throw new Error(`loginWithCookie failed (${res.status}): ${JSON.stringify(res.body)}`);
+  return { token: res.body.data.token as string, cookie: sessionCookieOf(res), body: res.body.data };
+};

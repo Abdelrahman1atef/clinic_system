@@ -105,7 +105,7 @@ export const createCreditNote = async (invoiceId: string, input: CreditNoteInput
     return { created, after: await repo.findPlain(tx, invoiceId) };
   });
   // 025 (research R7, FR-032): the branch's dashboard shows the credit note at its next read.
-  await invalidateDashboard(result.after.branch_id);
+  await invalidateDashboard(actor.organization_id, result.after.branch_id);
   return {
     ...invoiceService.presentCreditNote(result.created),
     invoice: { id: invoiceId, status: result.after.status, patient_balance: invoiceService.moneyString(result.after.patient_balance), insurer_balance: invoiceService.moneyString(result.after.insurer_balance) },

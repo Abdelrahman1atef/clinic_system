@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
 import * as usersApi from '../api/users';
-import { USER_KEY } from '../api/client';
 import { APPOINTMENT_SOURCES, type AppointmentSource } from '../api/appointments';
 import { LABEL_MODES, type LabelMode } from '../components/dental/teeth';
 import { CHART_STYLES, type ChartStyle, type WorkView } from '../components/dental/chartView';
@@ -170,17 +169,6 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-/** Keeps the stored session user in step, so a page reload starts from the latest values. */
-const persistLocalUser = () => {
-  try {
-    const raw = localStorage.getItem(USER_KEY);
-    if (!raw) return;
-    localStorage.setItem(USER_KEY, JSON.stringify({ ...JSON.parse(raw), preferences: state }));
-  } catch {
-    // convenience only
-  }
-};
-
 /** Sends the queued changes now (also used by tests). */
 export const flushPreferences = (): Promise<unknown> => {
   if (timer) clearTimeout(timer);
@@ -218,7 +206,6 @@ export const setPreference = <K extends PreferenceKey>(key: K, value: NonNullabl
   if (!isAllowed(key, value) || sameValue(state[key], value)) return;
   state = { ...state, [key]: value };
   emit();
-  persistLocalUser();
   if (!signedIn) return;
   pending = { ...pending, [key]: value };
   if (timer) clearTimeout(timer);
@@ -239,7 +226,6 @@ export const refreshPreferences = async () => {
     if (signedIn && fresh && typeof fresh === 'object') {
       state = { ...cleanPreferences(fresh), ...pending };
       emit();
-      persistLocalUser();
     }
   } catch {
     // keep what we have

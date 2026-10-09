@@ -1,3 +1,4 @@
+import { clientIp, userAgent } from '../../shared/request-meta';
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as encounterService from './encounter.service';
@@ -35,8 +36,7 @@ const queryOf = <T>(req: Request) => matchedData(req, { locations: ['query'] }) 
 
 /** 021: the encounter-driven appointment changes are audited by the services, with the request's origin. */
 const requestMeta = (req: Request): encounterService.RequestMeta => {
-  const forwarded = req.get('x-forwarded-for');
-  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+  return { ip_address: clientIp(req), user_agent: userAgent(req) };
 };
 
 export const createEncounter = async (req: Request, res: Response) => {

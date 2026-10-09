@@ -1,3 +1,4 @@
+import { clientIp, userAgent } from '../../shared/request-meta';
 import { Request, Response } from 'express';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
@@ -17,8 +18,7 @@ export const actorOf = (req: Request): service.Actor => {
 const scopeOf = (req: Request): service.Scope => (resolvedPermission(req)?.scope === 'own' ? 'own' : 'all');
 
 const requestMeta = (req: Request): service.RequestMeta => {
-  const forwarded = req.get('x-forwarded-for');
-  return { ip_address: (forwarded ? forwarded.split(',')[0].trim() : req.ip) ?? null, user_agent: req.get('user-agent') ?? null };
+  return { ip_address: clientIp(req), user_agent: userAgent(req) };
 };
 
 const bodyOf = (req: Request) => pick(req.body as Record<string, unknown>, INTAKE_BODY_FIELDS) as Record<string, unknown>;

@@ -1,6 +1,7 @@
 import { Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
+import { runWithContext } from '../../shared/request-context';
 import { CHANNEL_UNAVAILABLE, driverFor, errorText } from '../../shared/channels';
 import { emitMessageFailure } from '../../shared/message-events';
 import { personRef } from '../../shared/person';
@@ -190,7 +191,7 @@ export const recoverQueued = async (now: Date = new Date()): Promise<number> => 
   return ids.length;
 };
 
-const run = async (job: Job<SendJobData>) => processMessage(job.data.id);
+const run = (job: Job<SendJobData>) => runWithContext({ requestId: job.id ?? 'message-job' }, () => processMessage(job.data.id));
 
 /** Starts the in-process send worker (server.ts) and re-enqueues what a crash left queued. */
 export const startMessageWorker = async (): Promise<Worker<SendJobData>> => {

@@ -932,7 +932,7 @@ export const issueInvoice = async (id: string, actor: Actor) => {
     return locked.branch_id;
   });
   // 025 (research R7, FR-032): the branch's dashboard shows the issued invoice at its next read.
-  await invalidateDashboard(branch_id);
+  await invalidateDashboard(actor.organization_id, branch_id);
   return detailOf(id, actor.organization_id, 'all');
 };
 
@@ -950,7 +950,7 @@ export const cancelInvoice = async (id: string, reason: string, actor: Actor) =>
     await repo.updateInvoice(tx, id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: reason });
     return locked.branch_id;
   });
-  await invalidateDashboard(branch_id);
+  await invalidateDashboard(actor.organization_id, branch_id);
   return detailOf(id, actor.organization_id, 'all');
 };
 

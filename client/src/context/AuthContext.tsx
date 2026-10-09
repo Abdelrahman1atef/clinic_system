@@ -1,17 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { AuthUser, TokenPair } from '../api/auth';
+import type { AuthUser, LoginResult, SupportContact } from '../api/auth';
 import * as authApi from '../api/auth';
-import { REFRESH_TOKEN_KEY, SESSION_EXPIRED_EVENT, TOKEN_KEY, USER_KEY, clearSession, storeTokens } from '../api/client';
-import { hydratePreferences, migrateLegacyPreferences, refreshPreferences, resetPreferences } from '../preferences/store';
+import { SESSION_EXPIRED_EVENT, eraseLegacySessionKeys } from '../api/client';
+import { hydratePreferences, migrateLegacyPreferences, resetPreferences } from '../preferences/store';
 import { forgetLastEmail, rememberLastEmail } from './sessionReturn';
 import { clearImageCache } from '../components/imageStore';
 
+/** 026 (R5): `restoring` while the bootstrap refresh is in flight — protected routes show a skeleton, never a
+ * redirect to /login, so a reload or a new tab never flashes the sign-in page before the cookie is checked. */
+export type AuthStatus = 'restoring' | 'signed-in' | 'signed-out';
+
 interface AuthContextType {
   user: AuthUser | null;
-  token: string | null;
-  /** Stores the §6 token pair and the user; the API client reads tokens back from localStorage. */
-  login: (pair: TokenPair, user: AuthUser) => void;
-  /** Revokes the refresh token on the server (best effort) and clears the session. */
+  support: SupportContact | null;
+  status: AuthStatus;
+  /** Stores the session (026: the access token lives in `api/client.ts`'s memory, never here). */
+  login: (result: LoginResult) => void;
+  /** Revokes the refresh-token cookie on the server (best effort) and clears the session. */
   logout: (everywhere?: boolean) => Promise<void>;
   isAuthenticated: boolean;
   /** True right after a silent refresh failed, so the login page can explain the redirect. */
@@ -25,89 +30,103 @@ interface AuthContextType {
  * which throws. Pages should still use `useAuth()`. */
 export const AuthContext = createContext<AuthContextType | null>(null);
 
-const readStored = <T,>(key: string, parse: (raw: string) => T): T | null => {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
+export interface AuthProviderProps {
+  children: React.ReactNode;
+  /**
+   * Test-only seam: when given, the provider starts in that state synchronously instead of calling
+   * `authApi.refresh()` — a real bootstrap always takes at least one microtask tick (an `await` never resolves
+   * perfectly synchronously, even for an already-settled value), which would otherwise force every test asserting
+   * on signed-in content to add a flush after rendering. Never passed by the real application (`App.tsx`), so
+   * production always goes through the real cookie-restore bootstrap.
+   */
+  bootstrap?: LoginResult | null;
+}
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<AuthUser | null>(() => {
-    const stored = readStored(USER_KEY, (raw) => JSON.parse(raw) as AuthUser);
-    // 014 R5: a restored session starts from the preferences it was saved with; the account refresh follows.
-    if (stored && readStored(TOKEN_KEY, (raw) => raw)) hydratePreferences(stored.preferences ?? {});
-    return stored;
-  });
-  const [token, setToken] = useState<string | null>(() => readStored(TOKEN_KEY, (raw) => raw));
+export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap }) => {
+  const bootstrapped = bootstrap !== undefined;
+  const [user, setUser] = useState<AuthUser | null>(() => (bootstrapped && bootstrap ? bootstrap.user : null));
+  const [support, setSupport] = useState<SupportContact | null>(() => (bootstrapped && bootstrap ? bootstrap.support : null));
+  const [status, setStatus] = useState<AuthStatus>(() => (!bootstrapped ? 'restoring' : bootstrap ? 'signed-in' : 'signed-out'));
   const [sessionExpired, setSessionExpired] = useState(false);
   const userRef = useRef(user);
   useEffect(() => {
     userRef.current = user;
   }, [user]);
 
-  // Restored session: move pre-014 browser choices to the account, then re-read it (another computer may have
-  // changed it). Runs once per mount; a fresh login does the same inside `login`.
+  // The bootstrap seam hydrates preferences synchronously, during the very first render (a lazy initializer, not
+  // an effect) — exactly like the old localStorage-backed session did — so a child reading `usePreference(...)`
+  // on its first render already sees the account's values, with no extra render pass for tests to await.
+  useState(() => {
+    if (bootstrapped && bootstrap) {
+      hydratePreferences(bootstrap.user.preferences ?? {});
+      migrateLegacyPreferences();
+    }
+    return null;
+  });
+
   useEffect(() => {
-    if (!readStored(TOKEN_KEY, (raw) => raw)) return;
-    migrateLegacyPreferences();
-    void refreshPreferences();
+    if (bootstrapped) return;
+    // 026 (R5, D2): old versions kept the session in page storage — erase it once, then try the cookie.
+    eraseLegacySessionKeys();
+    let cancelled = false;
+    (async () => {
+      try {
+        const result = await authApi.refresh();
+        if (cancelled) return;
+        setUser(result.user);
+        setSupport(result.support);
+        setStatus('signed-in');
+        hydratePreferences(result.user.preferences ?? {});
+        migrateLegacyPreferences();
+      } catch {
+        if (cancelled) return;
+        setStatus('signed-out');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const login = useCallback((pair: TokenPair, newUser: AuthUser) => {
-    storeTokens(pair.token, pair.refresh_token);
-    try {
-      localStorage.setItem(USER_KEY, JSON.stringify(newUser));
-    } catch {
-      /* ignore */
-    }
-    setToken(pair.token);
-    setUser(newUser);
+  const login = useCallback((result: LoginResult) => {
+    setUser(result.user);
+    setSupport(result.support);
+    setStatus('signed-in');
     setSessionExpired(false);
     forgetLastEmail();
-    hydratePreferences(newUser.preferences ?? {});
+    hydratePreferences(result.user.preferences ?? {});
     migrateLegacyPreferences();
   }, []);
 
   const updateUser = useCallback((patch: Partial<AuthUser>) => {
-    setUser((current) => {
-      if (!current) return current;
-      const next = { ...current, ...patch };
-      try {
-        localStorage.setItem(USER_KEY, JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
+    setUser((current) => (current ? { ...current, ...patch } : current));
   }, []);
 
   const logout = useCallback(async (everywhere = false) => {
-    const refreshToken = readStored(REFRESH_TOKEN_KEY, (raw) => raw);
     try {
-      await authApi.logout(refreshToken, everywhere);
+      await authApi.logout(everywhere);
     } catch {
       /* the session ends locally regardless (spec: logout is idempotent) */
     }
-    clearSession();
     resetPreferences();
     forgetLastEmail();
     // 021 US18: the photos fetched for this session go with it.
     clearImageCache();
-    setToken(null);
     setUser(null);
+    setSupport(null);
+    setStatus('signed-out');
   }, []);
 
-  // The API client clears storage when a silent refresh fails; mirror that in React state.
+  // A refresh failed somewhere (the interceptor, the proactive timer, or another tab's broadcast) — mirror it.
   useEffect(() => {
     const onExpired = () => {
       // 014 R6 (S005-2): the sign-in form offers this user's email again.
       rememberLastEmail(userRef.current?.email);
       resetPreferences();
-      setToken(null);
       setUser(null);
+      setSupport(null);
+      setStatus('signed-out');
       setSessionExpired(true);
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
@@ -115,8 +134,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const value = useMemo(
-    () => ({ user, token, login, logout, isAuthenticated: !!token, sessionExpired, updateUser }),
-    [user, token, login, logout, sessionExpired, updateUser]
+    () => ({ user, support, status, login, logout, isAuthenticated: status === 'signed-in', sessionExpired, updateUser }),
+    [user, support, status, login, logout, sessionExpired, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

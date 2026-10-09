@@ -52,7 +52,7 @@ describe('user module (FR-011, FR-006)', () => {
       .set(bearer(token))
       .send({ ...base(), email: ADMIN_EMAIL, password: 'Strong123' });
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.email_taken') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.email_taken') });
   });
 
   it('lists and reads users without password hashes', async () => {

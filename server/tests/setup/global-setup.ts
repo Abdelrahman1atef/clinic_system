@@ -1,8 +1,10 @@
+// 026 (R23 CI shards): imported first so its `dotenv.config()` runs before `@prisma/client`'s own auto-load of
+// `server/.env` can set `DATABASE_URL` to the development database — see the comment in ./env.
+import { TEST_DATABASE_URL, TEST_UPLOAD_DIR } from './env';
 import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { PrismaClient } from '@prisma/client';
-import { TEST_DATABASE_URL, TEST_UPLOAD_DIR } from './env';
 
 /**
  * Jest globalSetup: make sure the test database exists and is migrated to the

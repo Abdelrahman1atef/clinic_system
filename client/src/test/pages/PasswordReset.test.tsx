@@ -83,10 +83,8 @@ describe('<ResetPassword>', () => {
 
 describe('<ResetPassword> opens a session (015 S005-3b)', () => {
   const session = {
-    token: 't',
-    refresh_token: 'r',
-    expires_in: 900,
     user: { id: 'u1', email: 'a@b.c', first_name: 'A', last_name: 'B', organization_id: 'o', branch_id: 'b', roles: ['receptionist'], permissions: [] },
+    support: null,
   };
   beforeEach(async () => {
     await switchLanguage('en');
@@ -122,7 +120,8 @@ describe('<ResetPassword> opens a session (015 S005-3b)', () => {
     await submit();
     expect(await screen.findByText('Dashboard page')).toBeInTheDocument();
     expect(await screen.findByText(/signed in/)).toBeInTheDocument();
-    expect(localStorage.getItem('token')).toBe('t');
+    // 026 (D2): no session token ever reaches page storage.
+    expect(localStorage.getItem('token')).toBeNull();
   });
 
   it('falls back to the sign-in notice when no session comes back', async () => {

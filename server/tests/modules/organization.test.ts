@@ -18,7 +18,7 @@ describe('organization module (FR-010, FR-011, contracts/endpoints.md)', () => {
   it('refuses anonymous organisation creation with 401', async () => {
     const res = await request(app).post('/api/v1/organizations').send({ name: 'X' });
     expect(res.status).toBe(401);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.unauthorized') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.unauthorized') });
   });
 
   it('lets an owner create an organisation, born with the six system roles (spec §6 rule 1)', async () => {
@@ -59,7 +59,7 @@ describe('organization module (FR-010, FR-011, contracts/endpoints.md)', () => {
   it('returns 404 for an unknown organisation', async () => {
     const res = await request(app).get('/api/v1/organizations/00000000-0000-4000-8000-000000000000').set(bearer(token));
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.organization_not_found') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.organization_not_found') });
   });
 
   it('rejects an invalid status value on update', async () => {

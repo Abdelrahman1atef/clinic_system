@@ -10,6 +10,7 @@ import prisma from '../src/config/db';
 import redis from '../src/config/redis';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
 import { addDays, fromMinutes, nowInZone, parseDate, startOfDayInZone } from '../src/shared/time';
+import { assertNotProduction } from '../src/shared/deployment';
 
 /**
  * 025 T040 (quickstart *Prerequisites*; SC-001, SC-006): demo data for the reports — development only.
@@ -27,7 +28,7 @@ import { addDays, fromMinutes, nowInZone, parseDate, startOfDayInZone } from '..
  *                                             only times.
  *   add --dry-run                             says what would be written, writes nothing.
  *
- * Refuses unless NODE_ENV is `development`, and never runs against a `*_test` database. Rows are written directly (no
+ * Refuses a production deployment (`APP_ENV=production`, 026 R10), and never runs against a `*_test` database. Rows are written directly (no
  * messages are queued, no audit entries); their stored totals and balances follow the billing rules (§12 rule 15).
  */
 
@@ -647,7 +648,8 @@ const volume = async (dryRun: boolean) => {
 };
 
 async function main() {
-  if (process.env.NODE_ENV !== 'development') refuse(`NODE_ENV is "${process.env.NODE_ENV ?? ''}" — it runs only with NODE_ENV=development`);
+  // 026 (R10, FR-009): aligned with the other development-only commands — refuses a production deployment.
+  assertNotProduction('seed-report-demo');
   const database = databaseName();
   if (!database || /_test$/i.test(database)) refuse(`database "${database}" — never a *_test database`);
   const dryRun = flag('--dry-run');

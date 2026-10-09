@@ -34,7 +34,7 @@ export default function Login() {
     setLoading(true);
     try {
       const result = await authApi.login(email, password);
-      login(result, result.user);
+      login(result);
     } catch (err) {
       setFromError(err);
     } finally {

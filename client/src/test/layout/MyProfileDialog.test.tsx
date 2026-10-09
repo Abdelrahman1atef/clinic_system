@@ -35,8 +35,9 @@ describe('<MyProfileDialog> — own photo', () => {
     pick(file);
     await waitFor(() => expect(usersApi.uploadMyAvatar).toHaveBeenCalledWith(file));
     expect(await screen.findByText('Photo saved')).toBeInTheDocument();
+    // 026 (D2): the updated avatar lives only in the in-memory session now — proven by the re-fetch with the new
+    // URL (there is no page-storage copy to inspect any more).
     await waitFor(() => expect(imagesApi.fetchImage).toHaveBeenLastCalledWith('/users/u2/avatar?v=bbb'));
-    expect(JSON.parse(localStorage.getItem('user') ?? '{}').avatar_url).toBe('/users/u2/avatar?v=bbb');
   });
 
   it('refuses another format before sending it, and shows the server’s refusal', async () => {

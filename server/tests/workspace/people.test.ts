@@ -170,7 +170,7 @@ describe('staff photo (POST /users/:id/avatar, POST /users/me/avatar, GET /users
   it('answers 404 while the user has no photo (cards show initials)', async () => {
     const res = await read(ctx.receptionist.token, ctx.doctor.id);
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ status: 'error', message: msg('user.avatar_missing') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('user.avatar_missing') });
   });
 
   it('lets Users Write upload a staff photo; every member of the organisation reads it', async () => {
@@ -297,7 +297,7 @@ describe('patient nationality and photo (POST/PUT /patients, POST/GET /patients/
   it('answers 404 while the patient has no photo', async () => {
     const res = await read(ctx.doctor.token, ctx.patientId);
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ status: 'error', message: msg('patient.photo_missing') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('patient.photo_missing') });
   });
 
   it('lets Patients Update upload the photo; every Patients Read role reads it; the record carries its URL', async () => {

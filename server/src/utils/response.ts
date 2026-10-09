@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import type { Readable } from 'stream';
 import { PREVIEWABLE_MIME } from '../shared/file-signature';
 import { logger } from '../config/logger';
+import { currentContext } from '../shared/request-context';
 
 /**
  * The single response envelope used by every endpoint and middleware.
@@ -17,6 +18,8 @@ export interface ErrorEnvelope<E = unknown> {
   status: 'error';
   message: string;
   error?: E;
+  /** 026 (R13, FR-018): the same id carried in the `X-Request-Id` header — shown to the user on unexpected errors. */
+  reference?: string;
 }
 
 export type ApiEnvelope<T, E = unknown> = SuccessEnvelope<T> | ErrorEnvelope<E>;
@@ -67,6 +70,7 @@ export const errorResponse = <E = unknown>(
     status: 'error',
     message: translate(res, messageKey, params) ?? messageKey,
     error: errorDetails,
+    reference: currentContext()?.requestId,
   };
   return res.status(status).json(body);
 };

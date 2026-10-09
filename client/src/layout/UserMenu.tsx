@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, LogOut, MonitorOff, UserRound } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, MonitorOff, UserRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { Button, Modal, Popover } from '../components/ui';
@@ -10,6 +10,7 @@ import { namePair, personNames } from '../utils/names';
 import LanguageToggle from './LanguageToggle';
 import TimeFormatToggle from './TimeFormatToggle';
 import MyProfileDialog from './MyProfileDialog';
+import ChangePasswordDialog from '../components/auth/ChangePasswordDialog';
 
 /**
  * 021 US17 (FR-108, research R31): the user button at the end of the control bar — name and role, *My profile*,
@@ -24,6 +25,7 @@ export default function UserMenu() {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   // 013 B005-1: ending every session (a lost or shared device) is confirmed first — it signs this device out too.
   const [confirmAll, setConfirmAll] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -88,6 +90,18 @@ export default function UserMenu() {
             <UserRound className="h-4 w-4" aria-hidden="true" />
             {t('topbar.my_profile')}
           </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={itemClass}
+            onClick={() => {
+              setOpen(false);
+              setChangePasswordOpen(true);
+            }}
+          >
+            <KeyRound className="h-4 w-4" aria-hidden="true" />
+            {t('auth.change_password')}
+          </Button>
           <div className="flex flex-wrap items-center gap-ds-2 px-ds-2 py-ds-1 lg:hidden">
             <TimeFormatToggle />
             <LanguageToggle />
@@ -112,6 +126,7 @@ export default function UserMenu() {
       </Popover>
 
       <MyProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <ChangePasswordDialog open={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
 
       <Modal
         open={confirmAll}

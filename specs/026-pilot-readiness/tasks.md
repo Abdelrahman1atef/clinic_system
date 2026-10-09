@@ -35,14 +35,14 @@ constitution **1.2.0** (`458e75a`).
 
 ## Phase 1: Setup
 
-- [ ] T001 Record the baseline instead of re-running: `master` `aa23958` was green at the 025 merge (server 225 suites /
+- [X] T001 Record the baseline instead of re-running: `master` `aa23958` was green at the 025 merge (server 225 suites /
   4 476 tests + perf suite skipped; client 244 files / 2 526 tests; lint and builds green). Note it in the scratchpad.
-- [ ] T002 [P] Pin Node 24: `.nvmrc` = `24`; `"engines": { "node": ">=24 <25" }` in `server/package.json` and
+- [X] T002 [P] Pin Node 24: `.nvmrc` = `24`; `"engines": { "node": ">=24 <25" }` in `server/package.json` and
   `client/package.json`; add scripts `"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"`
   (server) and `"typecheck": "tsc -b"` (client).
-- [ ] T003 [P] Dependencies: server `dependencies` += `helmet`, `@aws-sdk/client-s3`, `@sentry/node`; client
+- [X] T003 [P] Dependencies: server `dependencies` += `helmet`, `@aws-sdk/client-s3`, `@sentry/node`; client
   `dependencies` += `read-excel-file`; `npm install` in each workspace (lockfiles committed). No other change.
-- [ ] T004 `server/src/config/env.ts` (R10, R12, R18, App. B v1.21): add `APP_ENV` (`production|staging|development`,
+- [X] T004 `server/src/config/env.ts` (R10, R12, R18, App. B v1.21): add `APP_ENV` (`production|staging|development`,
   default `production` when `NODE_ENV=production`, else `development`), `CORS_ORIGINS` (comma list), `TRUST_PROXY`
   (int ≥ 0, default 0), `COOKIE_SECURE` (flag, default true in production, false otherwise), `MAX_JSON_BODY` (default
   `1mb`), `RATE_LIMIT_SIGNIN|FORGOT|RESET|REFRESH|API` (defaults 20/5/10/60/1200), `ERROR_TRACKING_DSN`,
@@ -53,10 +53,10 @@ constitution **1.2.0** (`458e75a`).
   `REDIS_PASSWORD` empty — throw naming the variable. Update `server/.env.example` and `server/.env.test`
   (`COOKIE_SECURE=false`, `TRUST_PROXY=0`, `RATE_LIMIT_*` = 100000, `APP_ENV=development`). Test
   `server/tests/config/env-production.test.ts` (each refusal; staging accepted).
-- [ ] T005 [P] `server/tests/setup/env.ts` and `global-setup.ts`: honour `DATABASE_URL` and `REDIS_DB` already set in
+- [X] T005 [P] `server/tests/setup/env.ts` and `global-setup.ts`: honour `DATABASE_URL` and `REDIS_DB` already set in
   the environment (CI shards), still refusing a database whose name does not end in `_test`; create/migrate that
   database.
-- [ ] T006 `.github/workflows/ci.yml` skeleton (R23 jobs 1–5): `lint-types`, `server-test` (matrix 3 shards; services
+- [X] T006 `.github/workflows/ci.yml` skeleton (R23 jobs 1–5): `lint-types`, `server-test` (matrix 3 shards; services
   `postgres:15-alpine`, `redis:7-alpine`; `DATABASE_URL=…/clinic_system_s${n}_test`, `REDIS_DB=${n}`;
   `npx jest --shard=${n}/3 --maxWorkers=2 --workerIdleMemoryLimit=1200MB --forceExit`), `client-test` (4 shards),
   `migrations` (`prisma migrate deploy` on an empty DB + `prisma migrate diff --from-migrations prisma/migrations
@@ -67,14 +67,14 @@ constitution **1.2.0** (`458e75a`).
 
 ## Phase 2: Foundational (blocks every story)
 
-- [ ] T007 Request reference (R13, FR-018): `server/src/shared/request-context.ts` (`AsyncLocalStorage`; `newReference()`
+- [X] T007 Request reference (R13, FR-018): `server/src/shared/request-context.ts` (`AsyncLocalStorage`; `newReference()`
   = 8 Crockford-base32 chars from `crypto.randomBytes(5)`; `runWithContext`, `currentContext`, `setContextActor`),
   `server/src/middleware/request-context.middleware.ts` (first middleware; `X-Request-Id` on every response),
   `authenticate` calls `setContextActor(org, user)`; `server/src/utils/response.ts` `errorResponse` adds `reference`;
   BullMQ processors wrap jobs in `runWithContext({ requestId: job.id, organizationId })`. Tests
   `server/tests/observability/reference.test.ts` (header on 200/404/500; envelope `reference` equals header; unique).
   Update any envelope-shape assertions in `server/tests/architecture/envelope.test.ts`.
-- [ ] T008 Logs and redaction (R14, FR-019): `server/src/shared/redact.ts` (pure deep redactor: key pattern of R14,
+- [X] T008 Logs and redaction (R14, FR-019): `server/src/shared/redact.ts` (pure deep redactor: key pattern of R14,
   strings > 500 chars truncated, query strings stripped from `url`/`path`) + `server/tests/observability/redact.test.ts`;
   `server/src/config/logger.ts` formats (context fields `reference`, `organization_id`, `user_id`; redaction) ;
   `server/src/middleware/access-log.middleware.ts` (on `finish`: method, path without query, status, ms, bytes); errors
@@ -82,14 +82,14 @@ constitution **1.2.0** (`458e75a`).
   `server/tests/observability/redaction.test.ts`: a request carrying a password, token, cookie, authorization header,
   phone, national id, e-mail and clinical note (body, query, headers) to a failing route leaves none of them in the
   captured log output (in-memory transport).
-- [ ] T009 Client address (R9, FR-013): `server/src/shared/request-meta.ts` (`clientIp(req)` = `req.ip`,
+- [X] T009 Client address (R9, FR-013): `server/src/shared/request-meta.ts` (`clientIp(req)` = `req.ip`,
   `userAgent(req)`); `app.set('trust proxy', env.TRUST_PROXY)` in `server/src/app.ts`; replace every inline
   `x-forwarded-for` reader (`middleware/audit.middleware.ts` `clientIp` and the controllers of auth, appointment,
   billing-settings, campaign, communication, consent, dental, dev, encounter, holiday — grep `x-forwarded-for` in
   `server/src`). Tests: `server/tests/security/client-ip.test.ts` (forged header ignored with `TRUST_PROXY=0`; honoured
   for one hop with `TRUST_PROXY=1`); `server/tests/architecture/security.test.ts` (NEW) rule 1: no `x-forwarded-for`
   string outside `shared/request-meta.ts`.
-- [ ] T010 Organisation-first cache keys (R17, FR-014): in `server/src/shared/cache.ts` add `cacheKey(org, …parts)` and
+- [X] T010 Organisation-first cache keys (R17, FR-014): in `server/src/shared/cache.ts` add `cacheKey(org, …parts)` and
   builders `availabilityPrefixes(org, branch)`, `appointmentsTodayKey`, `slotsKey`, `patientProfileKey(org, id)`,
   `patientSearchPrefix(org, branch)`/`patientSearchKey`, `dashboardPrefix(org, branch)`, `reportKey(org, …)`,
   `notificationCountKey(org, user)`; `invalidateAvailability(org, branch)`, `invalidateDashboard(org, branch)`;
@@ -100,12 +100,12 @@ constitution **1.2.0** (`458e75a`).
   organisations; warm patient profile, search, calendar day, today, slots, dashboard, a report for A; B's reads never
   return A's data; each write path clears its keys) and `security.test.ts` rule 2: `remember(` / `invalidatePrefix(`
   in `server/src/modules` never receive a template literal or string literal (builders only).
-- [ ] T011 [P] Production guard (R10, FR-009): `server/src/shared/deployment.ts` (`isProductionDeployment()`,
+- [X] T011 [P] Production guard (R10, FR-009): `server/src/shared/deployment.ts` (`isProductionDeployment()`,
   `assertNotProduction(command)` → prints a bilingual-free operator message and `process.exit(1)`); call it first in
   `server/scripts/seed.ts` and `server/scripts/seed-report-demo.ts` (replacing its own NODE_ENV check, keeping the
   `_test` refusal). `security.test.ts` rule 3: every `server/scripts/seed*.ts`, `server/scripts/perf-*.ts` and
   `server/src/cli/demo*.ts` imports and calls `assertNotProduction`. Test `server/tests/cli/production-guard.test.ts`.
-- [ ] T012 Migration `server/prisma/migrations/20261009120000_pilot_readiness/migration.sql` + `schema.prisma`
+- [X] T012 Migration `server/prisma/migrations/20261009120000_pilot_readiness/migration.sql` + `schema.prisma`
   (data-model.md): enum `PatientImportStatus { previewed applying applied discarded undone failed }`; model
   `PatientImport` `@@map("patient_imports")` with every column of data-model.md (`file_name` VarChar(255),
   counts `Int @default(0)`, `ignored_columns String[]`, `rows Json?`, `created_by`/`applied_by`/`undone_by` → User,
@@ -116,11 +116,11 @@ constitution **1.2.0** (`458e75a`).
   `owner` and `admin` roles (copy the `20261001113728_visit_intake` pattern exactly). `server/src/config/permissions.ts`
   `row('patients','import', true, true, false, false, false, false)`. Tests
   `server/tests/migrations/patient-import-grants.test.ts` (replay); update permission-count assertions.
-- [ ] T013 [P] `server/src/modules/patient/patient.rules.ts` (R31): pure field checks extracted from
+- [X] T013 [P] `server/src/modules/patient/patient.rules.ts` (R31): pure field checks extracted from
   `patient.validator.ts` (names ≤ lengths, e-mail, nationality ISO-2 list, gender values, blood type, preferred language,
   referral source, date of birth = valid past date, phones via `canonicalPhone`) returning translation keys; the
   validator uses them — no behaviour change. Test `server/tests/patients/rules.test.ts`.
-- [ ] T014 [P] Client `client/src/api/client.ts` `ApiError` gains `reference?: string` and `retryAfterSeconds?: number`
+- [X] T014 [P] Client `client/src/api/client.ts` `ApiError` gains `reference?: string` and `retryAfterSeconds?: number`
   (from the envelope / `Retry-After`); `client/src/utils/reference.ts` `formatReference('7F3KQ92M') → '7F3K-Q92M'`. Tests
   `client/src/test/api/api-error.test.ts`.
 
@@ -135,7 +135,7 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
 
 ### Tests (write first)
 
-- [ ] T015 [P] [US1] Server tests: `server/tests/auth/cookie-session.test.ts` (login sets `clinic_rt` with `HttpOnly`,
+- [X] T015 [P] [US1] Server tests: `server/tests/auth/cookie-session.test.ts` (login sets `clinic_rt` with `HttpOnly`,
   `SameSite=Strict`, `Path=/api/v1/auth`, Max-Age, `Secure` per env; no `refresh_token` in any body; refresh from the
   cookie with `Origin` + `X-Requested-With: clinic-web` returns the session payload incl. `support`; 403
   `cross_site_request` without either; logout clears the cookie, `all` revokes every session; logout without a cookie
@@ -151,10 +151,10 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
   the existing tests that read `refresh_token` from bodies: `server/tests/auth/refresh.test.ts`, `reset.test.ts`,
   `server/tests/modules/auth.test.ts`, `server/tests/architecture/auth-matrix.test.ts`,
   `server/tests/audit/middleware.test.ts`.
-- [ ] T016 [P] [US1] Server tests `server/tests/cli/bootstrap.test.ts` (creates organisation, branch, provisioning and
+- [X] T016 [P] [US1] Server tests `server/tests/cli/bootstrap.test.ts` (creates organisation, branch, provisioning and
   Owner; refuses an existing active Owner, a well-known password, a password containing the e-mail name, missing
   arguments; audit *bootstrap*) and `server/tests/cli/production-guard.test.ts` cases for `seed.ts`.
-- [ ] T017 [P] [US1] Client tests: `client/src/test/api/session.test.ts` (token only in memory; refresh with
+- [X] T017 [P] [US1] Client tests: `client/src/test/api/session.test.ts` (token only in memory; refresh with
   `withCredentials` and the header; Web Locks + BroadcastChannel reuse — second tab uses the broadcast token; fallback
   without locks; legacy `token`/`refresh_token`/`user` keys erased on start; the expiry moment comes from
   `expires_in` at receipt — a browser clock set hours ahead or behind neither signs out early nor skips the proactive
@@ -166,17 +166,17 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
 
 ### Server
 
-- [ ] T018 [US1] `server/src/modules/auth/auth.constants.ts` + `auth.repository.ts` (R3): keys by `sha256` —
+- [X] T018 [US1] `server/src/modules/auth/auth.constants.ts` + `auth.repository.ts` (R3): keys by `sha256` —
   `refresh:<h>` (session JSON + `family`), `refresh:user:<id>`, `refresh:grace:<h>` (20 s), `refresh:used:<h>`
   (remaining lifetime), `auth:revoked-before:<id>` (access lifetime, epoch ms), `reset:<h>`; functions `saveRefresh`,
   `consumeRefresh` (GETDEL + grace + used in one MULTI), `findGrace`, `isUsed`, `revokeAllRefreshTokens`,
   `markRevokedBefore`, `revokedBefore`, `saveReset`/`consumeReset` hashed.
-- [ ] T019 [US1] `server/src/modules/auth/auth.service.ts` (R3, R6, R7): access tokens carry `iat_ms`; `refreshSession`
+- [X] T019 [US1] `server/src/modules/auth/auth.service.ts` (R3, R6, R7): access tokens carry `iat_ms`; `refreshSession`
   (rotate / grace → access only / used → `revokeUser` + 401 `errors.session_reused` / else 401
   `errors.invalid_refresh_token`) returning the full session payload (`user`, `support` from `SUPPORT_*`);
   `revokeUser(userId)`; `changePassword(actor, current, next)` (bcrypt compare, lockout counting, rule 7 + not same,
   revoke, new pair, audit `update` `{ password_changed: true }`); reset uses hashed keys.
-- [ ] T020 [US1] `server/src/shared/cookies.ts` (`readCookie(req, name)`, `setSessionCookie(res, token)`,
+- [X] T020 [US1] `server/src/shared/cookies.ts` (`readCookie(req, name)`, `setSessionCookie(res, token)`,
   `clearSessionCookie(res)` with R1 attributes); `server/src/middleware/security.middleware.ts`
   `requireSameSiteRequest` (R2: allowed `Origin`/`Referer` + `X-Requested-With: clinic-web`, else 403
   `errors.cross_site_request`); `auth.controller.ts`, `auth.routes.ts`, `auth.validator.ts`: login / reset / refresh /
@@ -184,12 +184,12 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
   `requireSameSiteRequest` (logout no longer behind `authenticate`), `POST /auth/change-password` (JWT, validator
   `current_password` required, `new_password` rule 7) with `selfAudited`; `server/src/modules/dev/*` quick login sets
   the cookie. Update `CONTRACT` (public: refresh, logout) and `ROUTES`.
-- [ ] T021 [US1] `server/src/middleware/auth.middleware.ts` `authenticate` (R6): after JWT verify (pin
+- [X] T021 [US1] `server/src/middleware/auth.middleware.ts` `authenticate` (R6): after JWT verify (pin
   `algorithms: ['HS256']`), read `auth:revoked-before:<user>`; `iat_ms` earlier → 401 `errors.session_revoked`; Redis
   error → 503 `errors.service_unavailable`.
-- [ ] T022 [US1] `server/src/modules/user/user.service.ts`: after `updateUser` commits a `password` or a `status` leaving
+- [X] T022 [US1] `server/src/modules/user/user.service.ts`: after `updateUser` commits a `password` or a `status` leaving
   `active`, and after `deleteUser`, call `authService.revokeUser(id)`.
-- [ ] T023 [US1] Rate limits (R8): `server/src/shared/rate-limit.ts` `hitWindow(key, limit, windowSeconds) → { allowed,
+- [X] T023 [US1] Rate limits (R8): `server/src/shared/rate-limit.ts` `hitWindow(key, limit, windowSeconds) → { allowed,
   remaining, resetSeconds }` and `peekWindow(key, limit)` (GET + TTL, no increment); `server/src/middleware/
   rate-limit.middleware.ts` `rateLimit({ bucket, limit, window, key, failOpen, countOnly })` → 429
   `errors.too_many_attempts` (`{{minutes}}`), `Retry-After`, `error.retry_after_seconds`; buckets on `auth.routes.ts`:
@@ -197,7 +197,7 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
   (`countOnly`), `forgot` by address + by hashed e-mail, `reset`, `refresh`; the general `api` bucket in `app.ts`
   after the webhook router (fail open); the `import-preview` (T052) and `client-errors` (T035) buckets use the same
   factory keyed by user; a test-only setter for limits. Locale keys in `server/src/config/locales/{en,ar}/translation.json`.
-- [ ] T024 [US1] `server/src/shared/weak-passwords.ts` (≈ 200 entries) and `server/src/cli/bootstrap.ts` (R10,
+- [X] T024 [US1] `server/src/shared/weak-passwords.ts` (≈ 200 entries) and `server/src/cli/bootstrap.ts` (R10,
   contracts/operations.md `bootstrap`): arguments, password from `OWNER_PASSWORD_FILE` or hidden TTY prompt, organisation
   + main branch + `provisionAllOrganizations`-equivalent provisioning for the new organisation + Owner through the
   organisation/branch/user services, audit `create` (*bootstrap*); refusals of T016. Ensure `server/tsconfig.json`
@@ -205,20 +205,20 @@ change password, no default credentials. **Independent test**: spec US1 + quicks
 
 ### Client
 
-- [ ] T025 [US1] `client/src/api/client.ts` + `client/src/api/auth.ts` (R4): access token in a module variable;
+- [X] T025 [US1] `client/src/api/client.ts` + `client/src/api/auth.ts` (R4): access token in a module variable;
   `refresh()` = `POST /auth/refresh` with `withCredentials: true` and `X-Requested-With: clinic-web` inside
   `navigator.locks.request('clinic-auth-refresh')`, reusing a token broadcast on `BroadcastChannel('clinic-auth')`;
   proactive refresh 60 s before expiry while visible; `signed-out` broadcast; no `REFRESH_TOKEN_KEY`; logout and
   change-password calls; `VITE_API_URL` default `/api/v1`.
-- [ ] T026 [US1] `client/src/context/AuthContext.tsx` (R5): status `restoring | signed-in | signed-out`, erase legacy
+- [X] T026 [US1] `client/src/context/AuthContext.tsx` (R5): status `restoring | signed-in | signed-out`, erase legacy
   keys, bootstrap refresh, payload incl. `support`, protected routes show the skeleton while restoring;
   `client/src/preferences/store.ts` stops writing the user to `localStorage`; `pages/Login.tsx`,
   `pages/ResetPassword.tsx`, `components/auth/DevQuickLogin.tsx` adapt; `components/auth/CookieNotice.tsx`
   (`navigator.cookieEnabled` false → `Alert`).
-- [ ] T027 [P] [US1] `client/src/components/auth/ChangePasswordDialog.tsx` (kit `Modal`, three `FormField`s, rule-7 hint,
+- [X] T027 [P] [US1] `client/src/components/auth/ChangePasswordDialog.tsx` (kit `Modal`, three `FormField`s, rule-7 hint,
   server field errors via `useFieldErrors`) + *Change password* item in `client/src/layout/UserMenu.tsx`; locales
   `auth.change_password*`, `auth.cookies_blocked`, `auth.session_ended` in `client/public/locales/{en,ar}`.
-- [ ] T028 [P] [US1] `client/vite.config.ts` dev proxy `'/api' → 'http://localhost:5000'` (same-origin cookies in
+- [X] T028 [P] [US1] `client/vite.config.ts` dev proxy `'/api' → 'http://localhost:5000'` (same-origin cookies in
   development); `client/.env.example`; adjust `client/src/test/architecture.test.ts` if it asserts the old default URL.
 
 **Checkpoint**: US1 tests green; manual: quickstart §1–§3.

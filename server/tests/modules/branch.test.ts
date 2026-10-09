@@ -56,7 +56,7 @@ describe('branch module (FR-011, FR-006)', () => {
       .set(bearer(token))
       .send({ organization_id: ctx.organizationId, name: 'Dup', code: 'MAIN' });
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ status: 'error', message: msg('errors.branch_code_taken') });
+    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.branch_code_taken') });
   });
 
   it('rejects an invalid status and a bad country code', async () => {

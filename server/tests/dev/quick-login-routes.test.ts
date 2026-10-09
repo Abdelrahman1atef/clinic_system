@@ -32,11 +32,11 @@ describe('dev quick login — never reachable outside development', () => {
   it('the real app (NODE_ENV=test) answers 404 on both routes, whatever server/.env sets DEV_QUICK_LOGIN to', async () => {
     const list = await request(app).get(USERS);
     expect(list.status).toBe(404);
-    expect(list.body).toEqual(notFoundEnvelope);
+    expect(list.body).toMatchObject(notFoundEnvelope);
 
     const login = await request(app).post(LOGIN).send({ user_id: SOME_ID });
     expect(login.status).toBe(404);
-    expect(login.body).toEqual(notFoundEnvelope);
+    expect(login.body).toMatchObject(notFoundEnvelope);
   });
 
   it.each<[string | undefined, boolean]>([
@@ -50,11 +50,11 @@ describe('dev quick login — never reachable outside development', () => {
 
     const list = await request(bare).get(USERS);
     expect(list.status).toBe(404);
-    expect(list.body).toEqual(notFoundEnvelope);
+    expect(list.body).toMatchObject(notFoundEnvelope);
 
     const login = await request(bare).post(LOGIN).send({ user_id: SOME_ID });
     expect(login.status).toBe(404);
-    expect(login.body).toEqual(notFoundEnvelope);
+    expect(login.body).toMatchObject(notFoundEnvelope);
   });
 
   it('NODE_ENV=development with DEV_QUICK_LOGIN=true mounts the routes (the body is validated before any lookup)', async () => {

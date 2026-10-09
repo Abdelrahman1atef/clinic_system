@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD, sameSite, sessionCookieOf } from '../setup/auth';
 import { startAudit, waitForAudit, expectNoAudit } from '../setup/audit';
 import { resolveRoute } from '../../src/modules/audit/audit.constants';
 import { ENTITY_TYPES } from '../../src/modules/audit/audit.registry';
@@ -65,8 +65,11 @@ describe('audit middleware', () => {
     const changes = entry.changes as Record<string, unknown>;
     expect(Object.keys(changes)).toEqual(['phone']);
     expect(JSON.stringify(entry)).not.toMatch(/password/);
-    // restore the password for the other tests
+    // 026 (R6, FR-005): setting a password revokes every session — including the one making this very request.
+    // Sign in again with the new password to restore it (and give the rest of this file a fresh, valid `token`).
+    token = await loginAs(app, ADMIN_EMAIL, 'NewStrong123');
     await request(app).put(`/api/v1/users/${ctx.userId}`).set(bearer(token)).send({ password: ADMIN_PASSWORD });
+    token = await loginAs(app);
   });
 
   it('records role assignment as an update of the user with the roles diff', async () => {
@@ -153,8 +156,10 @@ describe('audit middleware', () => {
     expect(resolveRoute('DELETE', `/api/v1/invoice-items/${id}`)).toMatchObject({ action: 'delete', entityType: 'invoice_item', id, needsBefore: true });
   });
 
-  it('records logout', async () => {
-    await request(app).post('/api/v1/auth/logout').set(bearer(token)).send({});
+  it('records logout (026 R2: self-audited from the cookie — no JWT on this route)', async () => {
+    const login = await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    const cookie = sessionCookieOf(login);
+    await request(app).post('/api/v1/auth/logout').set('Cookie', cookie).set(sameSite()).send({});
     const entry = await waitForAudit({ action: 'logout', user_id: ctx.userId });
     expect(entry.entity_id).toBe(ctx.userId);
   });

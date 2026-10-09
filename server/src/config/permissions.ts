@@ -57,6 +57,8 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('patients', 'create',                       true,  true,  false,      false,     true,      false),
   row('patients', 'update',                       true,  true,  false,      false,     true,      false),
   row('patients', 'delete',                       true,  true,  false,      false,     false,     false),
+  // 026 (D21, FR-043): patient import from a spreadsheet — Owner and Admin only.
+  row('patients', 'import',                       true,  true,  false,      false,     false,     false),
   row('appointments', 'read',                     true,  true,  'own',      'own',     true,      false),
   row('appointments', 'create',                   true,  true,  true,       false,     true,      false),
   row('appointments', 'update',                   true,  true,  'own',      false,     true,      false),

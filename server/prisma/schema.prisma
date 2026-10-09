@@ -450,6 +450,7 @@ model Organization {
   appointments           Appointment[]
   encounters             Encounter[]
   treatment_plans        TreatmentPlan[]
+  patient_imports        PatientImport[]
 
   @@map("organizations")
 }
@@ -493,6 +494,7 @@ model Branch {
   invoices           Invoice[]
   insurer_payments   InsurerPayment[]
   messages           Message[]
+  patient_imports    PatientImport[]
 
   @@unique([organization_id, code])
   @@map("branches")
@@ -573,6 +575,10 @@ model User {
   segments_updated    SavedSegment[] @relation("SavedSegmentUpdatedBy")
   campaigns_created   Campaign[]     @relation("CampaignCreatedBy")
   campaigns_cancelled Campaign[]     @relation("CampaignCancelledBy")
+
+  patient_imports_created PatientImport[] @relation("PatientImportCreatedBy")
+  patient_imports_applied PatientImport[] @relation("PatientImportAppliedBy")
+  patient_imports_undone  PatientImport[] @relation("PatientImportUndoneBy")
 
   @@map("users")
 }
@@ -779,9 +785,14 @@ model Patient {
   created_at                 DateTime        @default(now())
   updated_at                 DateTime        @updatedAt
   created_by                 String?         @db.Uuid
+  /// 026 (D21, FR-048): the clinic's old file number, kept and searchable — trimmed, ≤ 50 chars.
+  previous_file_number       String?         @db.VarChar(50)
+  /// 026 (D21, FR-047/FR-049): set only by the import that created the patient (drives undo and report counts).
+  import_id                  String?         @db.Uuid
 
   branch              Branch               @relation(fields: [branch_id], references: [id])
   organization        Organization?        @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  import              PatientImport?       @relation(fields: [import_id], references: [id], onDelete: Restrict)
   appointments        Appointment[]
   waitlist_entries    WaitlistEntry[]
   encounters          Encounter[]
@@ -814,6 +825,8 @@ model Patient {
   @@index([first_name(ops: raw("gin_trgm_ops")), last_name(ops: raw("gin_trgm_ops"))], type: Gin)
   /// Spec §19 (v1.20): registrations by day (reports)
   @@index([branch_id, registration_date])
+  /// 026 (§19 v1.21): undo candidates and the import's created patients.
+  @@index([import_id])
   @@map("patients")
 }
 
@@ -2444,4 +2457,59 @@ model CampaignRecipient {
   @@unique([campaign_id, patient_id])
   @@index([campaign_id, status])
   @@map("campaign_recipients")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 026 pilot readiness (MVP v1.21 §7 rules 15-18, §18, §19, §20 *Patients Import*, D21/D22). The checked rows are
+// kept only while `previewed` (cleared on apply/discard/expiry); `rows = NULL` once applied, discarded or failed.
+// ---------------------------------------------------------------------------------------------------------------
+
+enum PatientImportStatus {
+  previewed
+  applying
+  applied
+  discarded
+  undone
+  failed
+}
+
+model PatientImport {
+  id               String              @id @default(uuid()) @db.Uuid
+  organization_id  String              @db.Uuid
+  branch_id        String              @db.Uuid
+  file_name        String              @db.VarChar(255)
+  status           PatientImportStatus @default(previewed)
+  total_rows       Int
+  ready_count      Int                 @default(0)
+  incomplete_count Int                 @default(0)
+  duplicate_count  Int                 @default(0)
+  refused_count    Int                 @default(0)
+  created_count    Int                 @default(0)
+  skipped_count    Int                 @default(0)
+  removed_count    Int                 @default(0)
+  kept_count       Int                 @default(0)
+  ignored_columns  String[]            @default([])
+  /// The checked rows (one element per data row, in file order) — see data-model.md for the shape. Cleared to NULL
+  /// once the import leaves `previewed` (applied, failed or discarded) — FR-050.
+  rows             Json?
+  created_by       String              @db.Uuid
+  applied_by       String?             @db.Uuid
+  undone_by        String?             @db.Uuid
+  applied_at       DateTime?
+  undone_at        DateTime?
+  /// `created_at + 24h` while `previewed`; cleared once it leaves that status.
+  expires_at       DateTime?
+  created_at       DateTime            @default(now())
+  updated_at       DateTime            @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  branch       Branch       @relation(fields: [branch_id], references: [id], onDelete: Restrict)
+  creator      User         @relation("PatientImportCreatedBy", fields: [created_by], references: [id])
+  applier      User?        @relation("PatientImportAppliedBy", fields: [applied_by], references: [id])
+  undoer       User?        @relation("PatientImportUndoneBy", fields: [undone_by], references: [id])
+  patients     Patient[]
+
+  @@index([organization_id, created_at])
+  @@index([status, expires_at])
+  @@map("patient_imports")
 }

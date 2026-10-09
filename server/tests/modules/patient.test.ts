@@ -162,7 +162,7 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
 
     const route = await request(app).get('/api/v1/nope').set(bearer(token));
     expect(route.status).toBe(404);
-    expect(route.body).toEqual({ status: 'error', message: msg('errors.route_not_found') });
+    expect(route.body).toMatchObject({ status: 'error', message: msg('errors.route_not_found') });
   });
 
   it('serves the health check through the envelope', async () => {
