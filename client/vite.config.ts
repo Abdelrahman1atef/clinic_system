@@ -8,6 +8,12 @@ export default defineConfig({
     tailwindcss(),
     react()
   ],
+  build: {
+    // 026 (R21): the modulePreload polyfill is an inline <script> in index.html — Caddy's CSP for the app has no
+    // 'unsafe-inline' for scripts (contracts/endpoints.md), so it would be blocked anyway; the pilot's one target
+    // (evergreen Chromium/WebKit) supports <link rel="modulepreload"> natively.
+    modulePreload: { polyfill: false },
+  },
   server: {
     // 026 (R1): same-origin in development so the `clinic_rt` cookie is sent — a cross-origin dev server would
     // need SameSite=None, widening exposure for no benefit (D1: one address in production too).
