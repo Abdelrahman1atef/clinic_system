@@ -20,6 +20,7 @@
     "prisma:baseline": "prisma migrate resolve --applied 0_init",
     "seed": "tsx scripts/seed.ts",
     "seed:report-demo": "tsx scripts/seed-report-demo.ts",
+    "clear-data": "tsx scripts/clear-patient-records.ts",
     "postinstall": "prisma generate"
   },
   "prisma": {

@@ -48,37 +48,82 @@ async function main() {
   await seedOrganization(org.id);
   // 023 research R9: default message templates (Arabic and English) and the six automation rows — insert-only.
   const communication = await seedCommunication(org.id);
-  const owner = await prisma.role.findUniqueOrThrow({ where: { organization_id_slug: { organization_id: org.id, slug: 'owner' } } });
+  const rolesList = [
+    { slug: 'admin', count: 1, title: 'Admin' },
+    { slug: 'doctor', count: 2, title: 'Doctor' },
+    { slug: 'assistant', count: 2, title: 'Assistant' },
+    { slug: 'receptionist', count: 2, title: 'Receptionist' },
+    { slug: 'accountant', count: 2, title: 'Accountant' },
+  ];
 
-  const password_hash = await bcrypt.hash(ADMIN_PASSWORD, 10);
-  const user = await prisma.user.upsert({
+  const defaultPasswordHash = await bcrypt.hash('password123', 10);
+
+  // Always seed the primary Owner account
+  const ownerRole = await prisma.role.findUniqueOrThrow({
+    where: { organization_id_slug: { organization_id: org.id, slug: 'owner' } },
+  });
+  const ownerUser = await prisma.user.upsert({
     where: { email: ADMIN_EMAIL },
     update: { status: 'active' },
     create: {
       organization_id: org.id,
       branch_id: branch.id,
       first_name: 'Admin',
-      last_name: 'User',
+      last_name: 'Owner',
       email: ADMIN_EMAIL,
-      password_hash,
+      password_hash: defaultPasswordHash,
     },
   });
   await prisma.userRole.upsert({
-    where: { user_id_role_id: { user_id: user.id, role_id: owner.id } },
+    where: { user_id_role_id: { user_id: ownerUser.id, role_id: ownerRole.id } },
     update: {},
-    create: { user_id: user.id, role_id: owner.id },
+    create: { user_id: ownerUser.id, role_id: ownerRole.id },
   });
 
-  // Spec §9 research R9: default dental catalogue so procedures have something to pick from before billing; each
-  // service carries the kind that pre-fills procedures (010 R29, 021 US6 R14). Insert-only by name (service.seed.ts).
+  // Seed specified counts per role (1 Admin, 2 Doctors, 2 for each other role)
+  let createdUsersCount = 1; // starting with owner
+  for (const item of rolesList) {
+    const roleRecord = await prisma.role.findUniqueOrThrow({
+      where: { organization_id_slug: { organization_id: org.id, slug: item.slug } },
+    });
+
+    for (let i = 1; i <= item.count; i++) {
+      const email = `${item.slug}${i === 1 && item.count === 1 ? '' : i}@clinic.com`;
+      const firstName = item.title;
+      const lastName = `User ${i}`;
+
+      const seededUser = await prisma.user.upsert({
+        where: { email },
+        update: { status: 'active' },
+        create: {
+          organization_id: org.id,
+          branch_id: branch.id,
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          password_hash: defaultPasswordHash,
+        },
+      });
+
+      await prisma.userRole.upsert({
+        where: { user_id_role_id: { user_id: seededUser.id, role_id: roleRecord.id } },
+        update: {},
+        create: { user_id: seededUser.id, role_id: roleRecord.id },
+      });
+
+      createdUsersCount++;
+    }
+  }
+
+  // Spec §9 research R9: default dental catalogue so procedures have something to pick from before billing
   const servicesAdded = await seedBranchServices(branch.id, org.id);
 
   const roles = await prisma.role.count({ where: { organization_id: org.id, is_system: true } });
   const permissions = await prisma.permission.count();
   console.log(
-    `Seed complete: org=${org.name} (${existingOrg ? 'existing' : 'created'}), branch=${branch.code}, ` +
-      `permissions=${permissions}, system roles=${roles}, services added=${servicesAdded}, ` +
-      `message templates added=${communication.templates}, automations added=${communication.automations}, owner=${user.email}${existingOrg ? '' : ` (password: ${ADMIN_PASSWORD})`}`
+    `Seed complete: org=${org.name}, branch=${branch.code}, ` +
+      `total users seeded=${createdUsersCount}, permissions=${permissions}, system roles=${roles}, ` +
+      `services added=${servicesAdded}, message templates added=${communication.templates}, automations added=${communication.automations}`
   );
 }
 
