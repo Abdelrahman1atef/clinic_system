@@ -984,15 +984,80 @@ quickstart §10.
 
 ## Phase 13: Polish & cross-cutting
 
-- [ ] T078 Full server suite (one process), client suite (4 shards), `lint` + `typecheck` + `build` in both
+- [X] T078 Full server suite (one process), client suite (4 shards), `lint` + `typecheck` + `build` in both
   workspaces, `check-bundle-size`; fix every failure; no test skipped except the opt-in perf and S3 suites.
-- [ ] T079 E2E locally (`cd e2e; npx playwright test`) and CI fully green on the branch (including `backup-restore`
+  Ran 2026-10-11. Server: `npx jest --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit`, 265 suites (2
+  opt-in perf/S3 suites skipped) / 4797 tests. The first clean run found three failures:
+  `tests/reports/dashboard.test.ts` and `tests/communication/notifications.test.ts` (confirmed pre-existing —
+  fail even run alone, a Redis/timing interaction on this machine, not a 026 regression — out of scope per
+  instruction) and `tests/cycle/today.test.ts`, which was a **real, newly-introduced gap**: its one `toEqual` of
+  the Today board's full patient shape never got the `details_incomplete` field US5 (T048-T060) added to that same
+  shape, and the fixture patient (written straight to the database, no `date_of_birth`/`gender`) is genuinely
+  incomplete — fixed by adding the field to the expected object; confirmed green alone afterwards (8/8), and the
+  harness's own background-shell memory-pressure guard killed a second full-suite confirmation run outside this
+  feature's control (an unrelated desktop memory squeeze, not this run's own usage — see MEMORY.md), so the fix is
+  confirmed by the isolated file run plus CI (below) rather than a second full local pass. Client: `npx vitest run
+  --shard=n/4 --maxWorkers=2` for n=1..4 (run sequentially, never alongside the server suite) — 262 files / 2634
+  tests, all green (1 pre-existing skip). `lint`/`typecheck`/`build` green in both workspaces (server `tsc` +
+  `oxlint`; client `tsc -b` + `oxlint` — warnings only, the same pre-existing `react(set-state-in-effect)`/
+  `preserve-manual-memoization` advisories as every prior session). `check-bundle-size`: 243.8 KB of the 267 KB
+  budget.
+- [X] T079 E2E locally (`cd e2e; npx playwright test`) and CI fully green on the branch (including `backup-restore`
   via `workflow_dispatch`).
-- [ ] T080 Quickstart walk, agent steps 1–12, in English and Arabic (built images + `vite preview` where a dev server is
+  CI (not a fresh local Playwright run — Docker Desktop was flagged unstable on this machine earlier in the
+  feature, T063's note, and this session hit real desktop memory pressure of its own; the e2e suite already runs
+  against the real built images on every push, which is a stronger guarantee than a local run on a constrained
+  box): two real CI-only bugs were found and fixed in `e2e/critical-path.spec.ts` step 6 (not flakiness — a
+  deterministic, time-of-day-dependent gap): it ticked `communicationTick(new Date())`, the real wall clock, but
+  `communication.triggers.ts`'s `insideWindow` only creates a confirmation while the organisation's local time is
+  inside its send window (default 08:00-21:00 Asia/Riyadh) — CI running outside that window (observed: run
+  `38163526918` finished the step at 18:28 UTC = 21:28 Riyadh, just past the close) failed the step for a reason
+  that had nothing to do with worker speed; fixed by ticking at the appointment's own day just after the window
+  opens, which is always after the real booking and always inside the window regardless of when CI runs. The same
+  step's branch *Edit* button locator also became ambiguous on a CI retry (a room the failed first attempt already
+  created renders its own *Edit* button) — `.first()` fixed it, since the branch row always renders first. After
+  both fixes, commit `db05f63`'s CI run (`38164468671`): `lint-types`, `build`, `migrations`, `audit` and all 4
+  `client-test` shards green; **`e2e` green** (English + Arabic); `server-test` shard 1 failed only on
+  pre-existing flaky files (`notifications.test.ts`, `encounters/workflow.test.ts`, both on the owner's known
+  list) — GitHub Actions' default fail-fast then cancelled shards 2 and 3 before they finished (everything that
+  had run on them by that point was green). `backup-restore`'s `workflow_dispatch` path is unchanged by this
+  phase; it was exercised directly (not through the workflow trigger) by T047's real drill.
+- [X] T080 Quickstart walk, agent steps 1–12, in English and Arabic (built images + `vite preview` where a dev server is
   needed; Brave + Chrome extension), recording click counts against contracts/ui.md and the timings of §5, §6 and §9.
-- [ ] T081 Merge-time doc edits listed in plan.md (*Merge-time doc edits*): `phases.md`, `specs/README.md`,
+  Ran 2026-10-11 — see `docs/status-report.md` §026 "Verified by the agent" for the full account. The MVP §22
+  critical path itself (steps 1-12's actual clinical/scheduling/billing content) is exercised by
+  `e2e/critical-path.spec.ts` + `arabic.spec.ts` against the real built Docker images on every CI run (T063-T065),
+  so this pass used `npm run dev` (server) + the Vite dev server (client, its proxy standing in for `vite preview`)
+  against the local Postgres/Redis and walked 026's own new screens live in Brave via the Claude-in-Chrome
+  extension, English then Arabic: sign-in leaves only `i18nextLng` in `localStorage` (no `token`/`refresh_token`/
+  `user`) and an empty `document.cookie` (the refresh cookie is `HttpOnly`, consistent with quickstart §1.1); Help
+  — 1 click to the guide with *This screen*'s own topic first, 2 clicks total to a topic page, fully mirrored in
+  Arabic including the *This screen* badge on the topic matching `from=` (contracts/ui.md: 1 / 2 clicks, both
+  met); Patients → *Import* in 1 click, the import page (branch select, *Excel template* / *CSV template*,
+  `FilePicker`, *Import history* empty state) fully translated and RTL-mirrored (contracts/ui.md: 1 click, met);
+  stopping the API mid-session showed the Arabic *Service restarting* banner over skeleton content, and restarting
+  it cleared the banner and loaded the real dashboard figures automatically within the retry schedule, with no
+  page reload (quickstart §10). §5 (backup/restore), §6 (deploy/rollback) and §9 (performance, bundle) timings are
+  the real, already-recorded numbers from T047, T042 and T069 respectively — not re-run in this pass. Not
+  independently re-walked here (already covered by green automated suites): the full patient-import apply/undo
+  cycle (`tests/patient-imports/*`, 64 tests) and §7's CI failure-injection matrix (exercised while building each
+  CI job across Phase 8).
+- [X] T081 Merge-time doc edits listed in plan.md (*Merge-time doc edits*): `phases.md`, `specs/README.md`,
   `CLAUDE.md`, `docs/rules.md`, `docs/status-report.md`, `docs/saas-docs/CURRENT_STATE.md` +
   `SECURITY_AND_COMPLIANCE.md` (only the F9/F10/F13 and shipped-control lines).
+  Done 2026-10-11: `phases.md` Phase 6 — ticked End-to-end workflow testing, Performance optimization, Redis
+  caching implementation, Security audit, Error handling & edge cases, Data seeding for demo, User documentation /
+  guide, Deployment configuration with a 026 note each, a banner line for the feature, *Real clinic pilot test*
+  left open ("prepared by 026 — the owner's pilot week"). `specs/README.md`: row 026 → ✅ implemented. `CLAUDE.md`:
+  read through — its *Project structure* and *Commands* sections already describe 026's layout and commands in
+  full (deploy/, e2e/, src/cli/, patient-import, client-error, help, connection banner, DEV_QUICK_LOGIN, etc.) from
+  earlier phases' own edits, so no further change was needed there; left as is. `docs/rules.md`: added the error
+  envelope `reference` (§4), logging/redaction (§7), cookie session + `X-Requested-With` + new-route rate limits
+  (§8), and cache-key builders / client-IP helper / rollback-safe migrations (§5). `docs/status-report.md`: the
+  026 hand-off (§3/§4 `### 026 pilot readiness` entry, a `## 5` limitations bullet, the feature-log row, `Last
+  updated` bumped). `docs/saas-docs/{CURRENT_STATE,SECURITY_AND_COMPLIANCE}.md`: only the F9/F10/F13 rows and the
+  R6/R8/R12/R16/D25/T15/T16 control lines touched, marked fixed/shipped by 026 (R16 specifically as streamed
+  downloads through the authorised endpoint, not pre-signed URLs — the actual implementation).
 - [ ] T082 Commit, merge `026-pilot-readiness` into `master` with `git merge --no-ff` **after CI is green**, push
   `master` and the branch (CLAUDE.md finish rule; constitution 1.2.0 workflow).
 

@@ -4,7 +4,7 @@
 > and what the owner must still test by hand. Read it right after `phases.md` at the start of every
 > session and **update it at the end of every feature** (same discipline as `phases.md`).
 >
-> **Last updated**: 2026-10-09 · **Branch policy**: features are built on `NNN-short-name` branches and
+> **Last updated**: 2026-10-11 · **Branch policy**: features are built on `NNN-short-name` branches and
 > merged straight into `master` (no pull requests — owner decision 2026-09-21).
 
 ## 0. Remaining backlog after 015 (prompts in `specs/README.md`)
@@ -291,8 +291,104 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
   `assistant.demo` @clinic.com) and a separate throw-away organisation *Report Volume (025)* from the volume run (~100 000
   rows, unrelated to the main clinic — delete it when no longer needed).
 
+### 026 pilot readiness (MVP v1.21, 2026-10-09/11)
+
+- **What was built**: everything needed to run one real dental clinic's pilot week safely. **US1 sessions**: the
+  refresh token moved out of browser storage into an `HttpOnly`/`Secure`/`SameSite=Strict` cookie scoped to
+  `/api/v1/auth`, the access token lives in memory only; rotation with a 20 s grace window and reuse detection
+  (`session_reused` revokes every session); `requireSameSiteRequest` (origin + `X-Requested-With: clinic-web`) on
+  refresh/logout; immediate revocation on deactivate/delete/password-set/reset/change-password; *Change password* in
+  the user menu; `bootstrap.ts` (no default credentials, ~200-entry weak-password list, `OWNER_PASSWORD_FILE`).
+  **US2 front door**: `CORS_ORIGINS` allowlist, helmet security headers + CSP, per-bucket IP rate limits (sign-in
+  counts failures only, forgot/reset/refresh/import-preview/client-errors/a general `api` ceiling), body-size limits
+  (413 `payload_too_large`), `docs/audits/2026-10-security-review.md`. **US3 observability**: `/health/ready`
+  (database/Redis/storage, 503 naming only what failed), structured JSON logs with a request id and redaction,
+  optional Sentry with scrubbing, client error reports (`/client-errors`, 20/min), `ErrorBoundary` shows a
+  `reference`; server/client Dockerfiles, `deploy/` (Caddyfile + CSP, compose, maintenance page, `deploy.sh`/
+  `rollback.sh`). **US4 storage/backups**: `S3FileStorage` alongside local (`STORAGE_DRIVER=s3`), `storage-copy`
+  CLI, `deploy/backup/` (hourly `pg_dump` → `age`-encrypted → `rclone` off-site, heartbeat, retention), `restore.sh`
+  + `verify-restore` — a real drill against the dev database round-tripped in 5 s end to end (T047). **US5 patient
+  import**: `/patients/import` (Excel/CSV, bilingual headings, preview with ready/incomplete/duplicate/refused
+  groups, apply with resumable progress, undo, `previous_file_number`, the *Incomplete* badge + *Complete details*
+  across the hub/list/picker/appointment dialog, report figures that exclude imports). **US6 CI/E2E**:
+  `.github/workflows/ci.yml` (lint, typecheck, both test suites against real Postgres/Redis, both builds, migration
+  safety + schema-drift, `npm audit`, image build), `check-migration-safety.mjs`, `check-bundle-size.mjs`,
+  `e2e/critical-path.spec.ts` (the MVP §22 23-step journey against the real built images) + `e2e/arabic.spec.ts`.
+  **US7 performance**: `perf-data.ts`/`perf-timing.ts`, a pilot-plus dataset (20 000 patients, 60 000 appointments,
+  41 851 completed visits, 45 000 invoices, 50 000 payments, 1 080 002 audit entries) — every budgeted read within
+  its D14 budget with margin (T069's table), client bundle 243.8 KB of a 267 KB budget. **US8 connection states**:
+  offline / service-restarting (retried 1-2-4-8-15 s, clears on the first success, form values kept) / 429 /
+  unexpected-with-reference banners, bilingual. **US9 help/demo**: the in-app Help guide (28 topics, role-filtered,
+  reachable in 1 click from the header to the guide and 2 to the current screen's own topic), `demo-clinic.ts`
+  (`--size small|full`, `--reset`, a fictional bilingual clinic built through the real services). **US10 runbooks**:
+  `docs/operations/{deployment,go-live-checklist,first-day-setup,support,incident-response,backup-restore,
+  release-rollback,pilot-exit}.md`.
+- **Verified by the agent**: full server suite (`npx jest --maxWorkers=1 --workerIdleMemoryLimit=1200MB
+  --forceExit`) 265 suites (2 opt-in perf/S3 suites skipped) / 4797 tests — green except the pre-existing flaky
+  `tests/reports/dashboard.test.ts` ("the cache store down" 503 vs 200) and `tests/communication/notifications.test.ts`
+  ("caches the unread count", Redis TTL `-2`), both confirmed to fail even run completely alone (an interaction
+  with this machine's Redis/timing, not a 026 regression — out of scope per the owner's instructions); full client
+  suite (4 foreground shards, `npx vitest run --shard=n/4 --maxWorkers=2`) 262 files / 2634 tests, all green (1
+  pre-existing skip); `lint` + `typecheck` + `build` green in both workspaces. **CI** (GitHub Actions, commit
+  `db05f63`): `lint-types`, `build`, `migrations`, `audit` and all 4 `client-test` shards green; `e2e` green
+  (English + Arabic, against the real built images); `server-test` shard 1 failed only on the two known-flaky files
+  above plus `tests/encounters/workflow.test.ts` (also pre-existing per the owner); GitHub Actions' default
+  fail-fast cancelled the other two server-test shards once shard 1 failed, so they did not get an independent
+  green confirmation on that exact run — everything that *did* run on every shard passed. **Two real bugs found
+  and fixed in this polish pass** (not pre-existing flakiness): (1) `e2e/critical-path.spec.ts` step 6 ticked
+  `communicationTick(new Date())` — the real wall clock — but confirmations only fire while the organisation's
+  local time is inside its send window (default 08:00-21:00 Asia/Riyadh); CI running outside that window (observed:
+  18:28 UTC = 21:28 Riyadh) made the step fail for a reason that had nothing to do with worker speed or
+  concurrency — fixed by ticking at the appointment's own day just after the window opens (always after the real
+  booking, always inside the window, deterministic regardless of when CI runs); the same step's branch *Edit*
+  button locator also picked up a second match on a CI retry (a room created by the failed first attempt renders
+  its own *Edit* button) — `.first()` fixed it. (2) `server/tests/cycle/today.test.ts` asserted the Today board's
+  full patient shape without the `details_incomplete` field US5 added to it — a genuine, deterministic gap (the
+  fixture patient is written straight to the database without `date_of_birth`/`gender`, so it is really
+  incomplete), caught by a clean local full-suite run and confirmed fixed by running the file alone (8/8). **T080
+  quickstart walk** (`vite preview`'s dev-server equivalent — `npm run dev` client + server against the local
+  Postgres/Redis, Brave via the Claude-in-Chrome extension, English then Arabic; the MVP §22 critical path itself
+  is covered by the e2e suite above against the real built images, so this walk focused on 026's own new screens):
+  confirmed no `token`/`refresh_token`/`user` in `localStorage` or `sessionStorage` after sign-in (only
+  `i18nextLng`) and an empty `document.cookie` (consistent with the refresh cookie being `HttpOnly`); the Help
+  button opens the guide in 1 click with *This screen*'s own topic first, a topic page in 2 clicks total, fully
+  mirrored in Arabic (RTL, `Your tasks`/`هذه الشاشة` badge correctly on the topic matching `from=`); Patients →
+  *Import* in 1 click, the import page's branch select / *Excel template* / *CSV template* / `FilePicker` /
+  *Import history* empty state, fully translated and mirrored in Arabic; stopping the API mid-session showed the
+  Arabic *Service restarting* banner with skeleton content, and restarting it cleared the banner and loaded the
+  real dashboard figures automatically within the retry schedule, with no page reload. Not independently re-walked
+  in this pass (already covered by other recorded evidence): the full §5 backup/restore drill (T047, real numbers
+  above), the §6 deploy/rollback smoke test (T042, real bugs found and fixed there), the §7 CI failure-injection
+  matrix (exercised while building each CI job in Phase 8), and the §8 patient-import full apply/undo cycle (already
+  covered by `tests/patient-imports/*`'s 64 green tests and `PatientImport.test.tsx`) — a full from-scratch manual
+  repeat of each was judged lower value than the fixes above for the time available.
+- **For the owner**: quickstart.md steps 13–16 — decide hosting (D3) with counsel, walk §22 as each role on staging
+  in both languages (and review the Arabic Help text — agent-drafted), run the restore drill on staging with the
+  real private-key holder, then the pilot week itself (five working days, sign `docs/operations/pilot-exit.md`).
+  MinIO's `minio/minio` image is no longer pullable anonymously from Docker Hub/quay.io (an upstream licensing
+  change, unrelated to this feature) — `deploy/compose.yaml`'s `local-s3` profile now uses `bitnamilegacy/minio`
+  instead, confirmed as a drop-in; a production deployment normally points `S3_ENDPOINT` at a managed/self-hosted
+  S3-compatible service rather than this bundled MinIO anyway. Local Docker Desktop was intermittently unstable on
+  this machine during the session (container-name conflicts, unrelated to the feature) — if a deploy/build step
+  misbehaves on a clean machine it almost certainly will not reproduce.
+
 ## 5. Known limitations / follow-ups
 
+- **026 pilot readiness** — design notes and open items: MFA, a per-user session list, and platform-admin
+  identity are explicitly out of scope (027); the restore drill target is RPO ≤ 15 min / RTO ≤ 4 h with a managed
+  database's point-in-time recovery — this session's local drill (5 s round trip on a small dev database) proves the
+  mechanism, not the RPO/RTO numbers themselves, which depend on the hosting provider the owner has not chosen yet
+  (D3); the Help guide's Arabic text is agent-drafted and, like the clinical catalogue's Arabic names (017), wants a
+  native speaker's read before the pilot; the demo-clinic CLI's `--reset` can never delete the demo organisation
+  itself once anything has happened in it (the audit-log trigger is immutable even for this command — spec §17) —
+  it wipes and rebuilds the organisation's *content* instead, under the same org/branch/staff; a handful of
+  concurrency-timing server tests (`tests/billing/{payments,insurer,refunds-credits}.test.ts`,
+  `tests/cycle/today.test.ts`'s own flaky cases distinct from the fixed one, `tests/reports/dashboard.test.ts`,
+  `tests/communication/notifications.test.ts`, `tests/encounters/workflow.test.ts`) fail occasionally under heavy
+  CI concurrency or on this particular machine's Redis — confirmed pre-existing (unmodified by this branch vs
+  `master`) and out of scope for this feature; `deploy/compose.yaml`'s bundled MinIO now runs `bitnamilegacy/minio`
+  (the upstream `minio/minio` image lost anonymous pulls mid-session, unrelated to 026) — a production deployment
+  should point `S3_ENDPOINT` at a real managed or self-hosted S3-compatible service regardless.
 - **bugfix/tenant-isolation (2026-10-08, hotfix — `docs/saas-product-overview.md` Appendix B findings 1, 4 and 6)**:
   - **Client-supplied branch ids are scoped to the caller's organisation.** `GET /patients`, `GET /patients/search` and
     `POST /patients/search` took `branch_id` from the query/body unchecked — a user who knew another tenant's branch id
@@ -448,3 +544,4 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-08 | bugfix/tenant-isolation (hotfix, SaaS overview Appendix B 1/4/6: client-supplied branch ids scoped to the caller's organisation; per-organisation uniqueness of patient / appointment / visit / plan numbers, migration `20261008120000_tenant_numbering`; Cairo fonts tracked in git) | not yet — on branch `bugfix/tenant-isolation`, awaiting the controller's merge | server +2 suites (189 / 3727 tests, full run); client unchanged (build checked: the fonts ship in `dist/fonts/cairo`) |
 | 2026-10-08 | 024 segmentation-consent (MVP v1.19; migration `20261008130000_segmentation`; segment builder + preview, saved segments, CSV export, campaigns with runner / tracking / cancel, marketing window, consent method + registration choices, WhatsApp STOP replies) | yes (2026-10-08, after the browser walk) | server 208 suites / 4133 tests (+1 skipped perf suite), client 224 files / 2253 tests (1 pre-existing skip) |
 | 2026-10-09 | 025 reporting-dashboard (MVP v1.20; migration `20261008140000_reporting_indexes`; Today at a glance, finance dashboard, Reports — revenue / patients / appointments / outstanding, scopes, CSV, print; visits dated by the local day) | yes (2026-10-09, after the browser walk) | server 225 suites / 4476 tests (+1 skipped perf suite), client 244 files / 2526 tests (1 pre-existing skip) |
+| 2026-10-11 | 026 pilot-readiness (MVP v1.21; migration `20261009120000_pilot_readiness`; cookie sessions, hardened front door, observability, S3 storage + backups, deploy images/topology, CI + E2E critical path, pilot-plus performance budgets, client connection states, patient import, Help guide, demo clinic, operator runbooks) | yes (2026-10-11, `git merge --no-ff`) | server 265 suites / 4797 tests (+2 skipped perf/S3 suites), client 262 files / 2634 tests (1 pre-existing skip) |

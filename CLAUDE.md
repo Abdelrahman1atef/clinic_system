@@ -71,15 +71,41 @@ npm run prisma:deploy                # apply recorded migrations (fresh env / CI
 npm run prisma:baseline              # adopt a pre-existing db-push database (marks 0_init applied)
 npm run seed                         # idempotent: org/branch/permissions/system roles/owner (admin@clinic.com)
 # DEV_QUICK_LOGIN=true (server/.env)  → one-click per-user sign-in on the login page; server mounts it only with NODE_ENV=development, client only in Vite dev builds
+npm run typecheck                    # tsc --noEmit (src + tests)
+node dist/cli/bootstrap.js --org-name <name> --owner-email <email> [--branch-name <name>] [OWNER_PASSWORD_FILE=<path>]
+                                      # production org + branch + Owner, refuses a weak/well-known password and a second run (026)
+node dist/cli/demo-clinic.js [--size small|full] [--reset]   # fictional bilingual demo clinic, refused in production (026)
+node dist/cli/storage-copy.js [--dry-run]                    # local → S3 upload copy + verification (026)
+node dist/cli/verify-restore.js <manifest.json>              # row/migration/storage-key parity check after a restore (026)
+npx tsx scripts/perf-data.ts [--volume <preset>]             # pilot-plus dataset for budget timing, development only (026)
+npx tsx scripts/perf-timing.ts --base-url <url>              # p50/p95 per endpoint against the D14 budgets (026)
 
 cd client
-npm run dev                          # Vite dev server
+npm run dev                          # Vite dev server (dev proxy /api → http://localhost:5000)
 npm run build                        # tsc -b && vite build
+npm run build:check                  # build + check-bundle-size.mjs against the client bundle budget (026)
 npm test                             # Vitest + RTL (jsdom)
 npm run lint                         # oxlint
+npm run typecheck                    # tsc -b
+
+cd ../e2e                            # 026: Playwright against the real built images (needs docker compose — see global-setup.ts)
+npx playwright test                  # critical-path.spec.ts (MVP §22, 23 steps) + arabic.spec.ts
+
+docker compose -f deploy/compose.yaml --profile local-services --profile local-s3 --env-file deploy/.env.staging up -d
+                                      # 026: the production-like stack (Caddy + TLS, Postgres, Redis, MinIO, backup job)
+deploy/scripts/deploy.sh <tag>       # migrate first, then the new image; deploy/scripts/rollback.sh reverts (026)
 ```
 
-Health check: `GET http://localhost:5000/health`. API base: `http://localhost:5000/api/v1`.
+Health check: `GET http://localhost:5000/health` (liveness) and `GET http://localhost:5000/health/ready` (database +
+Redis + storage, 503 `{status:'not_ready', failing:[...]}` when one is down — 026). API base: `http://localhost:5000/api/v1`.
+
+**Session model (026)**: the refresh token travels only in an `HttpOnly`/`Secure`/`SameSite=Strict` cookie scoped to
+`/api/v1/auth` (never a response body, never browser storage); the access token lives in a client memory variable
+only and is restored on load by one silent `POST /auth/refresh` (Web Locks + a `BroadcastChannel` so concurrent tabs
+share one refresh). `POST /auth/refresh` and `POST /auth/logout` additionally require an allowed `Origin`/`Referer`
+**and** `X-Requested-With: clinic-web` — a cross-site form post or a bare `curl` cannot drive either route even with
+a stolen cookie. In development the Vite dev-server proxy makes the client and API same-origin so the cookie works
+over plain HTTP; in production both sit behind the same reverse proxy (`deploy/Caddyfile`).
 
 ## Project structure (actual — the spec's `.js` names are realised as `.ts`)
 
@@ -200,6 +226,67 @@ server/src/
                                      #   components/ui/BarChart.tsx (+ chartScale, tokens --color-chart-1..3), components/dashboard/{TodayAtAGlance,FinanceDashboard,
                                      #   WelcomeDashboard,QuickLinks}, components/appointments/rebook.ts, reports/{BusinessReport,BusinessReportDocument,
                                      #   businessReportData}; scripts/seed-report-demo.ts (`npm run seed:report-demo`, development only, --dry-run); tests/reports/
+  # 026 (pilot readiness, MVP v1.21 — see specs/026-pilot-readiness/tasks.md, decisions D1–D23 in spec.md, research R1–R32):
+                                     #   src/app.ts order: requestContext → helmet → cors allowlist (CORS_ORIGINS) → i18n → webhooks (before express.json) →
+                                     #   rate limits → body parsers (patient-imports' 8 MB parser mounted first) → access log → audit → health/ready → routes;
+                                     #   src/server.ts: trust proxy (TRUST_PROXY), error-tracking init, graceful shutdown (server.close() drains ≤ 10s before
+                                     #   the existing closes), the patient-import worker/scheduler; middleware/{request-context,security,rate-limit,
+                                     #   access-log}.middleware.ts (NEW — requestContext: AsyncLocalStorage {requestId, organizationId?, userId?}; security:
+                                     #   requireSameSiteRequest = origin/referer allowlist + X-Requested-With: clinic-web, else 403 cross_site_request;
+                                     #   rate-limit: rateLimit({bucket,limit,window,key,failOpen}) factory on hitWindow; access-log: one JSON line per request);
+                                     #   middleware/auth.middleware.ts: authenticate also checks auth:revoked-before:<user> against the JWT's iat_ms (401
+                                     #   session_revoked), 503 if Redis is down; middleware/error.middleware.ts: 5xx answers carry a short `reference`,
+                                     #   logged once at that reference so a user's report can be traced without any payload; utils/response.ts errorResponse
+                                     #   carries `reference`; shared/{request-context,request-meta,cookies,deployment,weak-passwords,error-tracking}.ts (NEW —
+                                     #   cookies: setSessionCookie/clearSessionCookie/readCookie for the HttpOnly/Secure/SameSite=Strict clinic_rt cookie
+                                     #   scoped to /api/v1/auth; request-meta: clientIp trusts X-Forwarded-For only up to TRUST_PROXY hops; weak-passwords:
+                                     #   ~200-entry list for bootstrap; error-tracking: lazy @sentry/node only when ERROR_TRACKING_DSN, beforeSend scrubs);
+                                     #   shared/{rate-limit,cache,storage}.ts: hitWindow/peekWindow; cacheKey(orgId, ...) = every cache key org-prefixed
+                                     #   (two-organisation test proves no cross-tenant cached read) + CACHE_BYPASS; storage(): S3FileStorage alongside
+                                     #   LocalFileStorage by STORAGE_DRIVER (shipped — the "S3-compatible driver later" note in shared/storage.ts below is
+                                     #   now the current state, not future work), downloads still stream through fileResponse (no pre-signed/public URLs);
+                                     #   modules/auth/*: cookie transport, refresh rotation with a 20s grace + reuse detection (session_reused revokes every
+                                     #   session), hashed Redis keys, revokeUser() called from modules/user/user.service.ts on deactivate/delete/password-set/
+                                     #   reset/change-password; modules/dev/*: quick-login also sets the cookie; modules/client-error/* (NEW — routes/
+                                     #   controller/service/validator, no repository/Prisma — writes only through the logger and error-tracking) mounted at
+                                     #   /api/v1/client-errors; modules/patient/{patient.rules.ts (NEW — isIncomplete/detailsIncomplete), validator, service,
+                                     #   repository}: previous_file_number, the incomplete flag on every patient shape (profile/list/search/card/appointment);
+                                     #   modules/patient-import/* (NEW — preview/apply/discard/undo through patient-import.{service,repository,rows,queue}.ts,
+                                     #   a resumable BullMQ job, patients:import permission); modules/report/{report.repository,report.patients,...}.ts:
+                                     #   imported patients excluded from registrations, counted separately; config/permissions.ts + modules/audit/
+                                     #   audit.registry.ts: patients:import, selfAudited entries; src/cli/{bootstrap,demo-clinic,storage-copy,verify-restore,
+                                     #   communication-tick,campaign-tick}.ts (bootstrap/demo-clinic NEW, the tick CLIs moved from scripts/ — compiled into
+                                     #   the API image as dist/cli/*.js; scripts/{communication-tick,campaign-tick}.ts stay as thin tsx wrappers); demo-clinic
+                                     #   built through the real services end to end (patients/visits/plans/perio/invoices/payments/messages/segment/campaign),
+                                     #   --reset wipes only the organisation's content (audit_logs is immutable — spec §17 — so the org itself is never
+                                     #   deleted); scripts/{seed,seed-report-demo}.ts: assertNotProduction; scripts/{perf-data,perf-timing,
+                                     #   check-migration-safety.mjs} (NEW — perf-data seeds a pilot-plus dataset, perf-timing measures p50/p95 against
+                                     #   D14 budgets, check-migration-safety.mjs fails CI on a destructive migration without a `-- rollback-safe: reason`
+                                     #   comment); tests/{auth,security,observability,isolation,storage,patient-imports,cli}/*.test.ts (NEW folders);
+                                     #   tests/architecture/security.test.ts (NEW — unsafe SQL/HTML, open CORS, x-forwarded-for trust, cache-key tenancy,
+                                     #   seed/demo production guards); tests/setup/{env.ts,global-setup.ts} read DATABASE_URL/REDIS_DB from the environment
+                                     #   (CI shards). client: src/api/client.ts — access token in a module variable only (never storage), refresh via
+                                     #   Web Locks + a BroadcastChannel so concurrent tabs share one refresh, 429/503/`reference` handling; src/api/
+                                     #   {connection.ts,patient-imports.ts,client-errors.ts} (NEW); src/context/AuthContext.tsx + src/preferences/store.ts:
+                                     #   no token/refresh_token/user in any browser storage, restored purely from the cookie via refresh on load; src/layout/
+                                     #   ConnectionBanner.tsx (NEW, mounted in AppShell) — offline / service-restarting (retried 1-2-4-8-15s, clears on the
+                                     #   first success, form values kept) / 429 / unexpected-with-reference, bilingual; src/components/help/{HelpTopic,
+                                     #   HelpButton}.tsx + src/pages/Help.tsx (NEW, lazy /help, /help/:topicId) — i18next namespace `help`
+                                     #   (public/locales/{en,ar}/help.json), helpTopics.ts (role + screen-pattern matching), Help button in TopHeader before
+                                     #   the user menu; src/pages/PatientImport.tsx (NEW, /patients/import, RequirePermission patients:import) + components/
+                                     #   patients/IncompleteBadge.tsx + the kit's ProgressBar primitive (NEW); src/components/ErrorBoundary.tsx shows a
+                                     #   `reference` and reports once per crash. deploy/ (NEW, R20-R21): Caddyfile (TLS, CSP/HSTS, SPA fallback, 502/503/504
+                                     #   → the bilingual maintenance page), compose.yaml (web/migrate/api/backup + local-services/local-s3 profiles —
+                                     #   local-s3 runs `bitnamilegacy/minio`, not `minio/minio`, which lost anonymous Docker Hub pulls), compose.e2e.yaml,
+                                     #   env.production.example, scripts/{deploy.sh,rollback.sh}, backup/{Dockerfile,backup.sh,restore.sh,crontab} (hourly
+                                     #   `pg_dump` → `age`-encrypted → `rclone` off-site, heartbeat, retention; restore.sh runs verify-restore itself).
+                                     #   e2e/ (NEW, R24): Playwright against the real built images — critical-path.spec.ts (the MVP §22 23-step journey)
+                                     #   + arabic.spec.ts, global-setup.ts (bootstraps a fresh stack), helpers/{sign-in,cli,console-guard,i18n}.ts.
+                                     #   .github/workflows/ci.yml (NEW, R23): lint-types, build, migrations (safety + drift), audit (npm audit), 3
+                                     #   server-test shards + 4 client-test shards against real Postgres/Redis/MinIO, e2e, backup-restore (workflow_dispatch),
+                                     #   publish (image build) — direct pushes to master (no PRs), so this is a local-before-push gate, not a merge block.
+                                     #   docs/operations/{deployment,go-live-checklist,first-day-setup,support,incident-response,backup-restore,
+                                     #   release-rollback,pilot-exit}.md (NEW) + docs/audits/2026-10-security-review.md (NEW, D20).
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -213,7 +300,8 @@ server/src/
   shared/clinical-hooks.ts           # plugin seam (v2, 011) between the 009 clinical engine and feature modules — beforeProcedureSave/onProcedureSaved/
                                      # onEncounterCancelled/registerPlannedWorkSource; dental and treatment-plan both register here, no reverse import
   shared/{file-signature,storage}.ts # 012: detectFileType (JPEG/PNG/PDF/TIFF/DICOM by magic bytes, no dependency), FileStorage port +
-                                     # LocalFileStorage (documentKey, atomic .part+rename writes) — S3-compatible driver later, same interface
+                                     # LocalFileStorage (documentKey, atomic .part+rename writes); 026: S3FileStorage (STORAGE_DRIVER=s3, same interface,
+                                     # ready() for /health/ready, downloads still stream through fileResponse — no pre-signed/public URLs)
   shared/phone.ts                    # 013: canonicalPhone(raw, country) → E.164 with the branch country's dialling code (SA/AE/KW/QA/BH/OM/EG/JO),
                                      # phoneSearchNeedle (≥ 6 digits); the SQL twin canonical_phone() lives in the phone_normalized migration (parity-tested)
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
