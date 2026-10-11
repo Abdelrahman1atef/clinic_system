@@ -127,6 +127,6 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] Front-desk intake — visit intake (vital signs, body measures, BMI) recorded on the appointment or in the visit, and the receptionist's follow-up list (feature 020, MVP v1.15 — implemented 2026-10-01: `visit_intakes` table with three CHECKs and an `encounters:record_intake` / `follow_ups:read` permission data step; shared rules `shared/intake.ts` mirrored in `components/intake/intake.ts` and checked against one JSON fixture; `GET/PUT /appointments/:id/intake` and `GET/PUT /encounters/:id/intake` on one record resolved at read time, with service-recorded audit entries; `IntakeDialog` / `IntakeValues`, the *Intake* section of the appointment dialog, the *Intake* card in the visit's *Complaint* step and the summary row (no step tick, no warning); `GET /follow-ups` built from registered sources and the *Follow-ups* page with *Book follow-up*; the patient-file link in the intake dialog) — ⚠ the owner's EN/AR quickstart walk (T029) is pending
 - [ ] Error handling & edge cases — ⚠️ progress: 013 shows the server's reason on refused deletes/status changes, keeps unsaved edits (visit notes, role permissions) behind a leave prompt, route-level crash screen; the rest with 024
 - [ ] Data seeding for demo
-- [ ] User documentation / guide
+- [x] User documentation / guide — complete user stories and step-by-step operational workflows guide per role and action (`docs/user-stories-and-workflows.md`)
 - [ ] Deployment configuration
 - [ ] Real clinic pilot test
