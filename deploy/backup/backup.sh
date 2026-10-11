@@ -1,0 +1,78 @@
+#!/bin/sh
+# 026 (R20, FR-024–FR-026, contracts/operations.md): one consistent `pg_dump` snapshot + a row-count/migration
+# manifest, both encrypted with the owner's public `age` key (the server never holds the private key) and
+# uploaded to `$BACKUP_REMOTE`. Hourly always; also to `daily/` at 02:00 UTC. Local-disk documents are mirrored to
+# `$BACKUP_REMOTE/files/` (never deleted there). Retention only removes backups past the window, and only after
+# this run's own upload succeeded. A successful run pings `$BACKUP_HEARTBEAT_URL`; a failed run logs an alert line
+# and exits non-zero without touching retention or the heartbeat — so a missing heartbeat is itself the alert.
+set -eu
+
+: "${DATABASE_URL:?DATABASE_URL is required}"
+: "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
+: "${BACKUP_REMOTE:?BACKUP_REMOTE is required}"
+STORAGE_DRIVER="${STORAGE_DRIVER:-local}"
+LOCAL_UPLOAD_DIR="/uploads" # fixed by deploy/compose.yaml's read-only mount — not $UPLOAD_DIR (that is the api container's own path)
+
+TS="$(date -u +%Y%m%dT%H%M%SZ)"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+fail() {
+  # FR-026: a structured alert line, never a heartbeat, never touching retention — and the next run is unaffected.
+  echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\"}" >&2
+  exit 1
+}
+
+echo "backup: starting $TS"
+
+pg_dump -Fc --dbname "$DATABASE_URL" -f "$WORK/backup.dump" || fail "pg_dump"
+
+# The manifest `verify-restore` checks a restore against: one row count per base table (via a per-table dynamic
+# query — exact, not the planner's reltuples estimate) and the migrations Prisma has recorded as applied.
+psql "$DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "
+SELECT json_build_object(
+  'tables', (
+    SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)
+    FROM (
+      SELECT table_name,
+             (xpath('/row/cnt/text()', query_to_xml(format('SELECT count(*) AS cnt FROM %I', table_name), false, true, '')))[1]::text::bigint AS cnt
+      FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'
+    ) t
+  ),
+  'migrations', (
+    SELECT coalesce(json_agg(migration_name ORDER BY migration_name), '[]'::json)
+    FROM _prisma_migrations
+    WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
+  )
+) AS manifest;
+" > "$WORK/manifest.json" || fail "manifest"
+
+age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" || fail "encrypt-dump"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json" || fail "encrypt-manifest"
+
+rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/hourly/$TS.dump.age" || fail "upload-dump-hourly"
+rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/hourly/$TS.manifest.json.age" || fail "upload-manifest-hourly"
+
+HOUR="$(date -u +%H)"
+if [ "$HOUR" = "02" ]; then
+  rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/daily/$TS.dump.age" || fail "upload-dump-daily"
+  rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/daily/$TS.manifest.json.age" || fail "upload-manifest-daily"
+fi
+
+# FR-025: documents on local disk are mirrored too (copy only — the source stays, nothing here deletes a local file).
+if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
+  rclone copy "$LOCAL_UPLOAD_DIR" "$BACKUP_REMOTE/files/" || fail "upload-files"
+fi
+
+# FR-024: retention runs only after this run's own upload succeeded, and only deletes backups past the window.
+# `daily/` does not exist until the first 02:00 UTC run — rclone's "directory not found" there is not a backup
+# failure (today's dump is already safely uploaded); a real retention problem is logged, never silenced.
+rclone delete --min-age 48h "$BACKUP_REMOTE/hourly/" || echo "{\"event\":\"backup_retention_warning\",\"ts\":\"$TS\",\"target\":\"hourly\"}" >&2
+rclone delete --min-age 35d "$BACKUP_REMOTE/daily/" || echo "{\"event\":\"backup_retention_warning\",\"ts\":\"$TS\",\"target\":\"daily\"}" >&2
+
+if [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then
+  curl -fsS -o /dev/null "$BACKUP_HEARTBEAT_URL" || echo "{\"event\":\"backup_heartbeat_failed\",\"ts\":\"$TS\"}" >&2
+fi
+
+echo "backup: ok $TS (hourly/$TS.dump.age)"
