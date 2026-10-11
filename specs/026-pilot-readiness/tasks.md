@@ -330,27 +330,86 @@ spec US3 + quickstart §4 and §6.
 
 **Goal**: S3 driver, file copy, encrypted backups, verified restore. **Independent test**: spec US4 + quickstart §5.
 
-- [ ] T043 [P] [US4] Tests: `server/tests/storage/s3-storage.test.ts` (against MinIO when `S3_TEST_ENDPOINT` is set,
+- [X] T043 [P] [US4] Tests: `server/tests/storage/s3-storage.test.ts` (against MinIO when `S3_TEST_ENDPOINT` is set,
   skipped otherwise: put/open/remove/ready, missing key → null, size, `sha256` metadata, server-side encryption
   parameter) and `s3-storage.unit.test.ts` (in-memory fake client: driver selection, errors mapped);
   `server/tests/cli/storage-copy.test.ts` (dry run lists; copy verifies; re-run skips; a corrupted upload is reported
   failed; source never deleted); `server/tests/cli/verify-restore.test.ts` (equal counts pass; a missing table row /
   migration fails; missing files listed); add the MinIO service + `S3_TEST_ENDPOINT` to the `server-test` CI job.
-- [ ] T044 [US4] `S3FileStorage` in `server/src/shared/storage.ts` (R18: PutObject with `ContentType`, optional
+  Ran 2026-10-11: Docker Hub and quay.io both still refuse anonymous `minio/minio` pulls (same licensing change
+  T042 hit). Tried, in order: `minio/minio:latest` (Docker Hub, "pull access denied"), `minio/minio:RELEASE.2024-
+  01-16T16-07-38Z` (an older tag, same denial — it is the repository itself that is gone, not the tag),
+  `quay.io/minio/minio:latest` (401 unauthorized), `bitnami/minio:latest` (Docker Hub, "not found" — Bitnami
+  retired that repo too) — `bitnamilegacy/minio:latest` **pulls anonymously and works as a drop-in** (same
+  `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`, S3 API on 9000, console on 9001, data under `/bitnami/minio/data`, no
+  `command` override needed — confirmed with a real `put`/`open`/`head`/`remove`/`ready` round trip through
+  `S3FileStorage` against a running container). Switched `deploy/compose.yaml`'s `minio` service (`local-s3`
+  profile) to it so T042's unresolved note is now fixed for US3 too. Ran `s3-storage.test.ts` for real against it
+  (`S3_TEST_ENDPOINT`/`S3_ENDPOINT=http://localhost:9000` + matching creds + `S3_FORCE_PATH_STYLE=true`) — all 7
+  pass; the SSE test tolerates this MinIO build's "KMS not configured" refusal of SSE-S3 as proof the parameter
+  reached the server, since AWS S3 and most providers support SSE-AES256 without KMS. `s3-storage.unit.test.ts`
+  (in-memory fake client, 11 tests) needs no MinIO and covers the mapping fully. Added the same env to a
+  `minio` service + vars in the `server-test` CI job (`.github/workflows/ci.yml` — Phase 1's T006 skeleton).
+- [X] T044 [US4] `S3FileStorage` in `server/src/shared/storage.ts` (R18: PutObject with `ContentType`, optional
   `ServerSideEncryption`, metadata `sha256`; GetObject stream + `ContentLength`; DeleteObject; HeadBucket for `ready`);
-  `storage()` selects by `STORAGE_DRIVER`; keys unchanged; downloads still stream through `fileResponse`.
-- [ ] T045 [US4] `server/src/cli/storage-copy.ts` (R19, contract row) and `server/src/cli/verify-restore.ts` (R20:
+  `storage()` selects by `STORAGE_DRIVER`; keys unchanged; downloads still stream through `fileResponse`. Also added
+  `head(key)` (size + the `sha256` metadata, no download) for `storage-copy`'s dedup check, and an injectable
+  `S3LikeClient`/constructor `serverSideEncryption` parameter so the unit test exercises real logic without a
+  module-registry reload (an earlier version reloaded `@aws-sdk/client-s3` via `jest.resetModules()`, which broke
+  `instanceof` checks in the fake client — fixed by making the encryption value a constructor parameter instead
+  of always reading `env` inside `put()`).
+- [X] T045 [US4] `server/src/cli/storage-copy.ts` (R19, contract row) and `server/src/cli/verify-restore.ts` (R20:
   manifest JSON `{ tables: { name: count }, migrations: [...] }`; reads counts with a repository-free query helper in
-  `config/db.ts`; storage check of document and image keys; elapsed time; exit codes).
-- [ ] T046 [US4] `deploy/backup/Dockerfile` (`postgres:15-alpine` + `age` + `rclone` + `curl`), `backup.sh` (hourly
+  `config/db.ts`; storage check of document and image keys; elapsed time; exit codes). `config/db.ts` gained
+  `tableRowCounts()` (every Prisma model's own `.count()` via `Prisma.dmmf` — no raw SQL, so it needs no
+  `security.test.ts` rule-4 allowlist entry), `appliedMigrationNames()` (a literal tagged-template query against
+  `_prisma_migrations`) and `storageKeysInUse()` (every document's `file_path` plus the image-key columns —
+  `Organization.logo`/`User.avatar`/`Patient.photo_key`, filtered by `shared/images.ts` `isImageKey` in the CLI, not
+  here). `cli/verify-restore.ts` added to `layering.test.ts`'s `PRISMA_ALLOWED` list (same pattern as the tick
+  CLIs) since it is the one CLI research R20 designed to read `config/db.ts` directly. `findMissingFiles` attaches
+  a no-op `'error'` listener before `stream.destroy()` — destroying a stream before its fd finishes opening can
+  surface a late, otherwise-unhandled `ENOENT` when nothing is listening (caught by the test where a file is
+  removed between two `verifyRestore()` calls).
+- [X] T046 [US4] `deploy/backup/Dockerfile` (`postgres:15-alpine` + `age` + `rclone` + `curl`), `backup.sh` (hourly
   dump `pg_dump -Fc`, manifest via `psql`, `age -r $BACKUP_AGE_RECIPIENT`, `rclone copyto` to
   `$BACKUP_REMOTE/hourly/<UTC>.dump.age` and `.manifest.json.age`, daily copy at 02:00 UTC, retention 48 h / 35 d only
   after a successful upload, `rclone copy $UPLOAD_DIR $BACKUP_REMOTE/files/` when the driver is local, heartbeat
   `curl -fsS $BACKUP_HEARTBEAT_URL` on success, JSON `event=backup_failed` line and non-zero exit on failure),
   `restore.sh <dump> --key <file> --target <url>` (download, decrypt, `pg_restore --clean --if-exists --no-owner`, run
-  `verify-restore`, print elapsed), `crontab`.
-- [ ] T047 [US4] Local drill (quickstart §5): throwaway `age` key, local rclone remote, backup → restore into an empty
+  `verify-restore`, print elapsed), `crontab`. Deviated from the plan's literal `postgres:15-alpine` base: this
+  Alpine release no longer packages a `postgresql15-client` (only 16/17/18 and an ancient bdr-9.4 one); `pg_dump`/
+  `pg_restore` are forward-compatible, so the image is `node:24-alpine` + `postgresql16-client` + `age` + `rclone`
+  + `curl` instead — the `node:24-alpine` base also lets it carry the compiled server (`dist/` + Prisma client) so
+  `restore.sh` can run `verify-restore` itself, per R20. Because of that, the `backup` service's Docker build
+  context in `deploy/compose.yaml` had to move from `./backup` to the repository root (`dockerfile: deploy/backup/
+  Dockerfile`) so the build can reach `server/`. Retention (`rclone delete`) on a `daily/` folder that does not
+  exist yet (true most hours — it is only created at 02:00 UTC) is logged as a warning, not treated as a backup
+  failure, since the hourly dump was already safely uploaded by that point.
+- [X] T047 [US4] Local drill (quickstart §5): throwaway `age` key, local rclone remote, backup → restore into an empty
   database → `verify-restore` passes; remote unreachable → failure, no heartbeat, nothing deleted; note timings.
+  Ran 2026-10-11 against the real dev Postgres (`clinic_system`, 2 organisations / 6 audit log rows at the time —
+  small, but a real, non-empty, multi-table database) using the image built from `deploy/backup/Dockerfile` on the
+  `clinic_system_default` docker network, a throwaway `age-keygen` keypair, and a plain local directory as the
+  rclone "remote" (rclone treats a bare path as a local-filesystem destination — no `rclone.conf` needed for this
+  drill; a real deployment's `BACKUP_REMOTE` is a configured remote account). (1) **Backup**: `docker run … /
+  backup.sh` — `pg_dump` → manifest via `psql` → both `age`-encrypted → `rclone copyto` into `hourly/` → heartbeat
+  (a disposable local HTTP listener recorded the hit) — **exit 0 in 2 s**. (2) **Restore**: dropped and recreated
+  an empty `clinic_restore_drill` database, ran `restore.sh <dump> --key <private key file> --target
+  postgresql://…/clinic_restore_drill` — fetch, decrypt, `pg_restore --clean --if-exists --no-owner`, then
+  `verify-restore` against the restored database — **"verify-restore: OK — every table, migration and storage key
+  matches the manifest (0.2s)"**, **exit 0, total 5 s** (well inside the < 4 h target; the dataset is small, but
+  the full mechanism — dump, encrypt, upload, download, decrypt, restore, verify — is exercised end to end, not
+  stubbed). Spot-checked `organizations`/`audit_logs` counts in the restored database directly against the
+  source: identical (2 / 6). (3) **Failure path**: reran `backup.sh` with `BACKUP_REMOTE` mounted read-only
+  (simulating an unreachable/unwritable remote) — `rclone copyto` failed, the script logged
+  `{"event":"backup_failed","reason":"upload-dump-hourly"}` and exited 1 **before** the heartbeat or retention
+  steps; confirmed no heartbeat was received and the pre-existing backup file in that "remote" was untouched
+  (same size/timestamp). Fixed two real bugs found along the way: retention failing outright on a nonexistent
+  `daily/` folder (see T046's note) and the manifest's blanket "every base table" `psql` query originally included
+  `_prisma_migrations` itself, which has no Prisma model and so was never in `verify-restore`'s own counts —
+  excluded it from the `tables` object (migrations are already compared separately via the `migrations` array).
+  Also fixed `restore.sh` setting `DATABASE_URL="$TARGET_URL"` for the `verify-restore` call specifically (it
+  reads the database from the environment, not from an argument).
 
 **Checkpoint**: US4 tests green; drill passes locally.
 
