@@ -4,8 +4,9 @@ import { useRouteError } from 'react-router-dom';
 import { Alert } from './ui/Alert';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
-import { formatReference, newReference } from '../utils/reference';
+import { newReference } from '../utils/reference';
 import { reportClientError } from '../api/client-errors';
+import { unexpectedErrorMessage } from '../api/connection';
 
 const messageOf = (error: unknown): string | null =>
   error instanceof Error ? error.message || null : typeof error === 'string' ? error : null;
@@ -23,9 +24,7 @@ export const CrashScreen = ({ error, reference }: { error?: unknown; reference?:
     <div className="flex min-h-dvh items-center justify-center bg-bg p-ds-5">
       <Card className="w-full max-w-md space-y-ds-4 p-ds-6 text-center shadow-md">
         <h2 className="text-h2 font-bold text-danger">{t('errors.something_went_wrong')}</h2>
-        <Alert variant="error">
-          {reference ? t('errors.unexpected_with_reference', { reference: formatReference(reference) }) : t('errors.unexpected')}
-        </Alert>
+        <Alert variant="error">{unexpectedErrorMessage(reference)}</Alert>
         {detail && (
           <details className="text-start text-sm text-text-secondary">
             <summary className="cursor-pointer">{t('errors.technical_details')}</summary>

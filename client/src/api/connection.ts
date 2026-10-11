@@ -1,0 +1,119 @@
+import { useSyncExternalStore } from 'react';
+import i18n from '../i18n';
+import { formatReference } from '../utils/reference';
+
+/**
+ * 026 (R28, D17, FR-041/FR-042): a tiny store outside React — like the in-memory access token in `client.ts` —
+ * so the axios interceptor (plain code, no component tree) and the crash screen (rendered *outside* every
+ * provider when it catches) can both read and update it. `ConnectionBanner` and any other component read it
+ * through `useConnection()`.
+ */
+export type ServiceState = 'ok' | 'restarting';
+
+export interface ConnectionSnapshot {
+  /** `navigator.onLine` / the `online`/`offline` window events — the browser's own connectivity signal. */
+  online: boolean;
+  /** Set by the API interceptor: `restarting` while a request got no response or a 502/503/504, back to `ok`
+   * on the next successful response (R28). */
+  service: ServiceState;
+}
+
+/** Mirrors `api/auth.ts`'s `SupportContact` structurally (not imported from there — this module must stay free
+ * of any dependency on the auth module so `client.ts` can import it without a cycle). */
+export interface SupportContact {
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
+}
+
+let online = typeof navigator === 'undefined' ? true : navigator.onLine;
+let service: ServiceState = 'ok';
+let snapshot: ConnectionSnapshot = { online, service };
+let supportContact: SupportContact | null = null;
+
+const listeners = new Set<() => void>();
+const publish = () => {
+  snapshot = { online, service };
+  listeners.forEach((listener) => listener());
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    online = true;
+    publish();
+  });
+  window.addEventListener('offline', () => {
+    online = false;
+    publish();
+  });
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+const getSnapshot = () => snapshot;
+
+/** Plain (non-hook) read of the current state — for the interceptor's own branching and for tests that do not
+ * want to mount a component just to read it. */
+export const getConnectionSnapshot = getSnapshot;
+
+/** Marks the API as unreachable or answering 502/503/504 (R28) — idempotent, no-op if already set. */
+export const setServiceRestarting = () => {
+  if (service === 'restarting') return;
+  service = 'restarting';
+  publish();
+};
+
+/** Marks the API healthy again — called after any successful response. */
+export const setServiceOk = () => {
+  if (service === 'ok') return;
+  service = 'ok';
+  publish();
+};
+
+/** `useSyncExternalStore` hook for `ConnectionBanner` and anything else that cares. */
+export const useConnection = (): ConnectionSnapshot => useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+/** 026 (D19, FR-056): `AuthContext` calls this whenever the session's `support` changes (login, logout, a
+ * silent refresh) — `null` once signed out or when the operator configured nothing. */
+export const setSupportContact = (contact: SupportContact | null) => {
+  supportContact = contact;
+};
+
+export const currentSupportContact = (): SupportContact | null => supportContact;
+
+/** One line combining whichever channels are configured, or `null` when none are (FR-056: "with none configured
+ * the line is hidden"). Used wherever an unexpected error is shown as plain text (the API interceptor, the crash
+ * screen) — `Help.tsx` renders the same contact as separate clickable links instead. */
+export const supportContactLine = (): string | null => {
+  const contact = supportContact;
+  if (!contact) return null;
+  const parts: string[] = [];
+  if (contact.phone) parts.push(`${i18n.t('support.phone')}: ${contact.phone}`);
+  if (contact.whatsapp) parts.push(`${i18n.t('support.whatsapp')}: ${contact.whatsapp}`);
+  if (contact.email) parts.push(`${i18n.t('support.email')}: ${contact.email}`);
+  if (!parts.length) return null;
+  return i18n.t('support.contact_line', { details: parts.join(i18n.t('support.separator')) });
+};
+
+/** 026 (D7, FR-020, FR-041): the message for a genuinely unexpected error — the reference (when the server gave
+ * one) plus the support contact line (when configured). Shared by the API interceptor and `ErrorBoundary` so
+ * every unexpected error reads the same way. */
+export const unexpectedErrorMessage = (reference?: string): string => {
+  const base = reference
+    ? i18n.t('errors.unexpected_with_reference', { reference: formatReference(reference) })
+    : i18n.t('errors.unexpected');
+  const line = supportContactLine();
+  return line ? `${base} ${line}` : base;
+};
+
+/** Test-only: restores the quiet defaults (online, service ok, no support contact) between tests — module state
+ * otherwise outlives any one test within the same file. Never called from application code. */
+export const __resetConnectionForTests = () => {
+  online = true;
+  service = 'ok';
+  supportContact = null;
+  snapshot = { online, service };
+};
