@@ -248,6 +248,9 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await summary.getByRole('button', { name: 'Book follow-up' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
+    // This dialog defaults to today, which may have no free slots left (or none at all, past closing time) —
+    // "Next available" finds the next open one on any day instead of assuming today has room.
+    await dialog.getByRole('button', { name: 'Next available' }).click();
     const slot = dialog.locator('[role="radio"]').first();
     await expect(slot).toBeVisible({ timeout: 15_000 });
     await slot.click();

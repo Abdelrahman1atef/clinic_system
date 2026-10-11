@@ -6,9 +6,15 @@ import { expect } from '@playwright/test';
 import { type Lang, t } from './i18n';
 
 export async function switchLanguage(page: Page, lang: Lang) {
-  const current = (await page.getAttribute('html', 'lang')) ?? 'en';
-  if (current === lang) return;
-  await page.getByRole('button', { name: t(current as Lang, 'common.language') }).click();
+  // `<html lang>` can still read the previous page's value for a moment right after navigation (i18next's
+  // language detector persists the choice and re-applies it asynchronously) — reading it once, immediately,
+  // raced this and guessed the wrong button label. Matching on whichever of the two possible aria-labels the
+  // toggle button actually has right now avoids depending on that timing.
+  if ((await page.getAttribute('html', 'lang')) === lang) return;
+  const toggle = page.getByRole('button', { name: t('en', 'common.language') }).or(page.getByRole('button', { name: t('ar', 'common.language') }));
+  await expect(toggle).toBeVisible();
+  if ((await page.getAttribute('html', 'lang')) === lang) return; // settled to the target while waiting above
+  await toggle.click();
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
   await expect(page.locator('html')).toHaveAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
 }
