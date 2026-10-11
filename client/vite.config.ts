@@ -13,6 +13,8 @@ export default defineConfig({
     // 'unsafe-inline' for scripts (contracts/endpoints.md), so it would be blocked anyway; the pilot's one target
     // (evergreen Chromium/WebKit) supports <link rel="modulepreload"> natively.
     modulePreload: { polyfill: false },
+    // 026 (US6, R27, T062): scripts/check-bundle-size.mjs reads this to total the first download's gzip size.
+    manifest: true,
   },
   server: {
     // 026 (R1): same-origin in development so the `clinic_rt` cookie is sent — a cross-origin dev server would
