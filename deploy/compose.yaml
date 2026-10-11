@@ -42,6 +42,14 @@ services:
     command: ['npx', 'prisma', 'migrate', 'deploy']
     env_file: .env
     restart: 'no'
+    # 026 (US6, T063 bugfix): with a managed database, `postgres` is not part of the compose project at all
+    # (no `local-services` profile), so this dependency is `required: false` — it only waits when the bundled
+    # container is actually part of the run. Without it, `migrate` raced the container's own startup and failed
+    # with P1001 before Postgres was accepting connections (found running the `local-services` stack end to end).
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
 
   api:
     <<: *api-image
