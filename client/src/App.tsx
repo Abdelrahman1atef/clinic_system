@@ -68,6 +68,8 @@ const AdminAuditLog = lazy(() => import('./pages/AdminAuditLog'));
 const AdminClinicalCatalog = lazy(() => import('./pages/AdminClinicalCatalog'));
 const AdminClinicalExport = lazy(() => import('./pages/AdminClinicalExport'));
 const AdminBranchSettings = lazy(() => import('./pages/AdminBranchSettings'));
+// 026 US9 (R29, D19, FR-054): the in-app guide — any signed-in user, no permission of its own.
+const Help = lazy(() => import('./pages/Help'));
 
 const LazyPage = ({ children }: { children: ReactNode }) => (
   <Suspense
@@ -158,6 +160,8 @@ export function AppRoutes() {
         <Route path="marketing/campaigns/:id" element={<RequirePermission permission="segmentation:read"><LazyPage><Campaign /></LazyPage></RequirePermission>} />
         <Route path="admin/audit-logs" element={<RequirePermission permission="audit_logs:read"><LazyPage><AdminAuditLog /></LazyPage></RequirePermission>} />
         <Route path="admin/branch" element={<RequirePermission permission="branches:read"><LazyPage><AdminBranchSettings /></LazyPage></RequirePermission>} />
+        <Route path="help" element={<LazyPage><Help /></LazyPage>} />
+        <Route path="help/:topicId" element={<LazyPage><Help /></LazyPage>} />
         {/* Developer-only component gallery (not linked from navigation). */}
         <Route path="dev/gallery" element={<Gallery />} />
       </Route>

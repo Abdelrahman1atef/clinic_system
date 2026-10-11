@@ -1,0 +1,86 @@
+/**
+ * 026 (R29, D19, FR-054/FR-055): non-text metadata for every help topic — which roles it is for (an empty array
+ * means every signed-in role) and which screens open it first. The text itself (`title`, `summary`, `steps`,
+ * `related`) lives in the `help` i18next namespace (`public/locales/{en,ar}/help.json`), loaded on demand —
+ * never in the default bundle. `screens` entries are the exact relative route strings `App.tsx` gives its nested
+ * `<Route path="…">` elements (no leading slash; `:param` segments match anything), so `content.test.ts` can
+ * verify every one of them is a route that really exists, and `topicForScreen` can find "the current screen's
+ * topic" from `window.location.pathname`.
+ */
+export interface HelpTopic {
+  id: string;
+  /** System role slugs this topic is for (`config/permissions.ts` `SYSTEM_ROLE_SLUGS`); empty = every role. */
+  roles: string[];
+  /** Route patterns (relative, as in `App.tsx`) whose screen opens this topic first. May be empty for a topic
+   * with no single screen of its own (e.g. *Change your password*, *Report a problem*). */
+  screens: string[];
+}
+
+export const HELP_TOPICS: HelpTopic[] = [
+  { id: 'setup_rooms_hours', roles: ['owner', 'admin'], screens: ['admin/branch'] },
+  { id: 'setup_users_roles', roles: ['owner', 'admin'], screens: ['admin/users', 'admin/roles'] },
+  { id: 'setup_services', roles: ['owner', 'admin'], screens: ['admin/services'] },
+  { id: 'read_dashboard', roles: ['owner', 'admin'], screens: ['dashboard'] },
+  { id: 'review_audit_log', roles: ['owner', 'admin'], screens: ['admin/audit-logs'] },
+
+  { id: 'register_patient', roles: ['receptionist', 'owner', 'admin'], screens: ['patients/new'] },
+  { id: 'book_appointment', roles: ['receptionist', 'owner', 'admin'], screens: ['appointments', 'today'] },
+  { id: 'confirm_remind', roles: ['receptionist', 'owner', 'admin'], screens: ['messages'] },
+  { id: 'check_in_patient', roles: ['receptionist', 'owner', 'admin'], screens: ['today'] },
+  { id: 'book_follow_up', roles: ['receptionist', 'doctor', 'owner', 'admin'], screens: ['follow-ups'] },
+  { id: 'issue_invoice', roles: ['receptionist', 'accountant', 'owner', 'admin'], screens: ['billing/invoices', 'billing/invoices/:id'] },
+  { id: 'take_payment', roles: ['receptionist', 'accountant', 'owner', 'admin'], screens: ['billing/payments'] },
+  { id: 'send_payment_reminder', roles: ['receptionist', 'accountant', 'owner', 'admin'], screens: [] },
+
+  { id: 'open_visit', roles: ['doctor', 'owner', 'admin'], screens: ['encounters'] },
+  { id: 'record_complaint_notes', roles: ['doctor', 'owner', 'admin'], screens: ['encounters/:id'] },
+  { id: 'record_findings', roles: ['doctor', 'assistant', 'owner', 'admin'], screens: [] },
+  { id: 'update_dental_chart', roles: ['doctor', 'assistant', 'owner', 'admin'], screens: [] },
+  { id: 'create_treatment_plan', roles: ['doctor', 'owner', 'admin'], screens: ['treatment-plans', 'treatment-plans/:id'] },
+  { id: 'record_procedures', roles: ['doctor', 'owner', 'admin'], screens: [] },
+  { id: 'upload_xray', roles: ['doctor', 'assistant', 'owner', 'admin'], screens: [] },
+  { id: 'complete_visit', roles: ['doctor', 'owner', 'admin'], screens: [] },
+
+  { id: 'record_intake', roles: ['assistant', 'doctor', 'owner', 'admin'], screens: [] },
+  { id: 'record_symptoms_signs', roles: ['assistant', 'doctor', 'owner', 'admin'], screens: [] },
+
+  { id: 'cash_summary', roles: ['accountant', 'owner', 'admin'], screens: ['billing/cash-summary'] },
+  { id: 'read_reports', roles: ['accountant', 'doctor', 'owner', 'admin'], screens: ['reports'] },
+
+  { id: 'change_password', roles: [], screens: [] },
+  { id: 'import_patients', roles: ['owner', 'admin'], screens: ['patients/import'] },
+  { id: 'report_a_problem', roles: [], screens: [] },
+];
+
+/** One path segment either matches exactly or the pattern's segment is a `:param` (matches anything). The
+ * pattern and the pathname must have the same number of segments. */
+export const screenMatches = (pattern: string, pathname: string): boolean => {
+  const patternParts = pattern.split('/').filter(Boolean);
+  const pathParts = pathname.split('/').filter(Boolean);
+  if (patternParts.length !== pathParts.length) return false;
+  return patternParts.every((part, i) => part.startsWith(':') || part === pathParts[i]);
+};
+
+/** The topics a role may use — every topic with no `roles` (universal) plus the ones naming that role. */
+export const topicsForRole = (role: string): HelpTopic[] => HELP_TOPICS.filter((t) => t.roles.length === 0 || t.roles.includes(role));
+
+/** The topics any of the reader's roles may use, in `HELP_TOPICS` order with no duplicate. */
+export const topicsForRoles = (roles: string[]): HelpTopic[] => {
+  const seen = new Set<string>();
+  const out: HelpTopic[] = [];
+  for (const topic of HELP_TOPICS) {
+    if (seen.has(topic.id)) continue;
+    if (topic.roles.length === 0 || topic.roles.some((r) => roles.includes(r))) {
+      seen.add(topic.id);
+      out.push(topic);
+    }
+  }
+  return out;
+};
+
+/** The first topic whose `screens` matches this pathname, or `undefined` (FR-054: "the current screen's topic
+ * first"). */
+export const topicForScreen = (pathname: string): HelpTopic | undefined =>
+  HELP_TOPICS.find((t) => t.screens.some((pattern) => screenMatches(pattern, pathname)));
+
+export const helpTopicById = (id: string): HelpTopic | undefined => HELP_TOPICS.find((t) => t.id === id);
