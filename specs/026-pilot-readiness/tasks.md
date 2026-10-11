@@ -838,15 +838,35 @@ confirmed green, confirmed red, and still open.
 **Goal**: offline, restarting, rate-limited and unexpected states; forms keep values. **Independent test**: spec US8 +
 quickstart §10.
 
-- [ ] T070 [P] [US8] Tests: `client/src/test/api/connection.test.ts` (fake timers: GET retried at 1/2/4/8/15 s then
+- [X] T070 [P] [US8] Tests: `client/src/test/api/connection.test.ts` (fake timers: GET retried at 1/2/4/8/15 s then
   `service_unavailable`; POST not retried; 429 → `retryAfterSeconds`; offline/online events; first success resets),
   `client/src/test/layout/ConnectionBanner.test.tsx`, and value-kept tests for `PatientForm` (register) and
   `BookAppointmentDialog` under offline, 503 and 429.
-- [ ] T071 [US8] `client/src/api/connection.ts` (external store: `online`, `service`) + interceptor changes in
+  Added `AddPatient.connection.test.tsx` and `BookAppointmentDialog.connection.test.tsx` (the value-kept cases;
+  both components already only ever set an error banner and never reset their own state on a rejected save, so
+  these are regression tests proving that holds for the three new client error shapes, not new component
+  behaviour). All green: 7 (`connection.test.ts`) + 5 (`ConnectionBanner.test.tsx`) + 3 + 3 (value-kept) = 18 tests.
+- [X] T071 [US8] `client/src/api/connection.ts` (external store: `online`, `service`) + interceptor changes in
   `client/src/api/client.ts` (R28); toasts: 429 `errors.too_many_attempts` with minutes (inline `Alert` on the sign-in
   page), unexpected `errors.unexpected_with_reference` + `support.contact_line` from the session.
-- [ ] T072 [US8] `client/src/layout/ConnectionBanner.tsx` (kit `Alert`) mounted in `client/src/layout/AppShell.tsx`
+  The sign-in page's inline `Alert` on 429 needed no change: `Login.tsx` already renders `useFieldErrors()`'s
+  `banner` (= `err.message`), and the server already sends `errors.too_many_attempts` fully translated with
+  `{{minutes}}` substituted (`rate-limit.middleware.ts`) — confirmed by reading the existing code and tests, not
+  assumed. What *was* missing: the interceptor overrode every unexpected 5xx's message with the server's generic
+  `errors.internal_server_error` text; it now builds `errors.unexpected_with_reference` + the support line itself
+  for any 5xx that is not 502/503/504 (those are the "restarting" case, handled separately), via the new
+  `connection.ts` export `unexpectedErrorMessage(reference)` — shared with `ErrorBoundary.tsx`'s `CrashScreen` so
+  a render crash and a failed API call read the same way. `AuthContext.tsx` pushes `support` into
+  `connection.setSupportContact()` on every change (mirrors the existing module-level access-token pattern) so
+  both the interceptor and the crash screen — which renders *outside* every provider — can read it without
+  React context. `client/src/test/render.tsx`'s `renderPage`/test helpers gained an optional `support` override
+  (default `null`, so every existing test is unaffected).
+- [X] T072 [US8] `client/src/layout/ConnectionBanner.tsx` (kit `Alert`) mounted in `client/src/layout/AppShell.tsx`
   above the page; locales `connection.*`, `support.*`.
+  `support.*` did not already exist (checked first, per the brief) — added `support.{phone,whatsapp,email,
+  separator,contact_line}` in both languages; `errors.service_unavailable` added client-side too (mirrors the
+  server's own key, already used for 429/`too_many_attempts`). `ConnectionBanner` is mounted directly under
+  `TopHeader`, above the sidebar+content row, so it spans the full width above every page.
 
 ---
 
@@ -854,7 +874,7 @@ quickstart §10.
 
 **Goal**: in-app Help per role, support contact, demo clinic. **Independent test**: spec US9 + quickstart §11.
 
-- [ ] T073 [US9] Help guide as the i18next namespace `help` (R29, constitution III): `client/public/locales/en/help.json`
+- [X] T073 [US9] Help guide as the i18next namespace `help` (R29, constitution III): `client/public/locales/en/help.json`
   and `ar/help.json` (`topics.<id>.{title,summary,steps[],related[]}` + `ui.*`) and the topic metadata
   `client/src/components/help/helpTopics.ts` (`id`, `roles`, `screens` route patterns): a task topic for every §22
   step each system role performs (Owner/Admin: set-up steps 1–3, dashboard, audit log; Receptionist: register, book,
@@ -862,21 +882,77 @@ quickstart §10.
   complaint/notes, findings, chart, plan, procedures, X-ray, complete, follow-up; Assistant: intake, symptoms/signs,
   chart help; Accountant: invoices, payments, cash summary, reports), plus *Change password*, *Import patients*,
   *Report a problem*. `client/src/i18n.ts`: `ns: ['translation']` stays the default; `help` is loaded on demand.
-- [ ] T074 [P] [US9] Tests: extend the locale parity test (`client/src/test/locales*`) to every namespace file in
+  28 topics (ids reused across roles where the §22 step is shared, e.g. the dental chart for Doctor and Assistant),
+  each with 3–4 numbered steps and a `related` cross-reference; `helpTopics.ts` also exports `screenMatches`/
+  `topicsForRole(s)`/`topicForScreen` (the pattern matcher `:param` segments and the role/screen lookups
+  `pages/Help.tsx` and the tests both use) — every `screens` entry is the exact relative path `App.tsx` gives its
+  `<Route>` (no leading slash). `i18n.ts` added `ns: ['translation']`/`defaultNS`/`partialBundledLanguages`
+  explicitly (the behaviour was already the default; this documents and locks it in).
+- [X] T074 [P] [US9] Tests: extend the locale parity test (`client/src/test/locales*`) to every namespace file in
   `public/locales/{en,ar}/` (same keys, same array lengths); `client/src/test/help/content.test.ts` (every id in
   `helpTopics.ts` has text in both languages and no text lacks metadata; the coverage table of T073 satisfied per role;
   every `screens` pattern matches a route in `App.tsx`; the test i18n instance gets the `help` resources),
   `client/src/test/pages/Help.test.tsx` (from-screen topic first, role filter, search, support line hidden when null,
   text rendered through `t()`), `client/src/test/layout/HelpButton.test.tsx`.
-- [ ] T075 [US9] `client/src/components/help/{HelpTopic.tsx,HelpButton.tsx}`, `client/src/pages/Help.tsx` (lazy routes
+  `client/src/test/locales.test.ts` gained a `describe.each(namespaceNames)` block that generically re-runs the
+  same "every key (and array index) in both languages" + "no empty strings" checks for every `public/locales/{en,ar}/
+  *.json` file (reusing `flatten`'s existing array-as-keys behaviour — a missing/extra `steps[n]` is just a missing/
+  extra flattened key); the pre-existing "references only keys that exist" literal-`t()` scanner now checks a
+  *union* of every namespace's English keys (not `translation.json` alone), so `t('ui.title')`/two-segment keys
+  written against the `help` namespace do not false-fail against `translation.json`'s own keyspace — `Help.tsx`
+  itself reads whole-topic objects via `t('topics', { returnObjects: true })` rather than per-field dotted calls,
+  so this scanner never needed to learn namespace-scoping for three-segment keys. `content.test.ts` (13 tests),
+  `Help.test.tsx` (7 tests) and `HelpButton.test.tsx` (2 tests) all green; `locales.test.ts` 16/16.
+- [X] T075 [US9] `client/src/components/help/{HelpTopic.tsx,HelpButton.tsx}`, `client/src/pages/Help.tsx` (lazy routes
   `/help`, `/help/:topicId`, any signed-in user; `useTranslation('help')` after `i18n.loadNamespaces('help')`, Skeleton
   while loading), Help button before the user menu in `client/src/layout/TopHeader.tsx` (`/help?from=<pathname>`),
   support contact links (`wa.me`, `tel:`, `mailto:`); `translation.json` keys `help.open`, `help.this_screen`.
-- [ ] T076 [US9] `server/src/cli/demo-clinic.ts` (R30) with fictional bilingual name lists in
+  `Help.tsx` tracks namespace readiness itself (`i18n.hasResourceBundle` + `loadNamespaces('help').then(...)`,
+  re-checked on a language switch) rather than relying on `useTranslation`'s own Suspense integration, so the
+  Skeleton shows deterministically in both the real app and under Vitest (where the namespace is already present
+  via `setup.ts`, so `ready` is true on the very first render — no extra async tick for existing tests to await).
+  Support links: `tel:`/`mailto:` inline, `wa.me/<digits>` opens in a new tab. `client/src/test/render.tsx`'s
+  `renderPage`/`renderAnonymous` gained an optional `support` override (default `null`) for T075's own tests and
+  T071's (both needed a way to populate `useAuth().support` without a real session).
+- [X] T076 [US9] `server/src/cli/demo-clinic.ts` (R30) with fictional bilingual name lists in
   `server/src/cli/demo/names.ts`, built through the services; `--reset`; `--size small` for tests; refusals; and
   `server/tests/cli/demo-clinic.test.ts` (small size: every system role present, data kinds of D18 present, re-run
   refuses without `--reset`, `--reset` touches only the demo organisation, messages only on the log channel,
   production refused).
+  Deviated from the literal "`--reset` deletes... and rebuilds [the organisation] from scratch": `audit_logs` has
+  a database trigger that refuses UPDATE/DELETE outright (spec §17, immutable even for this command), and an
+  audit row's `organization_id` is FK `Restrict`, so the organisation itself can never be deleted once anything
+  has happened in it — the very first write (`createOrganization`) already starts provisioning the system roles
+  with their own audited steps. `--reset` therefore deletes only the *content* (patients onward — `campaign_
+  recipients` through `holidays`, children before parents, one transaction, `resetDemoContent`) and rebuilds it
+  fresh under the *same* organisation, branch and staff (`ensureOrganizationAndStaff` reuses them by the fixed
+  org name/staff e-mails when they already exist); the test checks the organisation/branch ids are unchanged and
+  the first run's patient ids are gone, not a new organisation id. Also deviated from booking appointments
+  directly at their intended past/future calendar day: `createAppointment` refuses a date before "now" (spec §8
+  rule 1), so a "three months in the past" visit cannot be booked there directly. Every past patient is instead
+  booked today-or-later (`slotOf`'s `bookingDate`, always valid, never the same wall-clock hour the command
+  happens to run in) and run through the *real* clinical/billing services exactly as they would happen live —
+  numbering, balances and audit entries all genuine — then one `backdateStory` pass moves the handful of "when"
+  columns (appointment/encounter/invoice/payment/perio-exam/treatment-plan dates) to the intended display day
+  (`dayOffset`, -1..-90 for "three months of past appointments", D18). Built per patient through the real
+  services end to end: `patientService.createPatient` (+ `consentService.updateConsent` — marketing opted in, so
+  the demo's own segment/campaign have an eligible recipient), `appointmentService` (book, `checked_in`
+  transition), `encounterService` (open the visit, a diagnosis finding, a billable procedure, complete — which
+  auto-drafts the invoice via the existing `onEncounterCompleted` hook), every 3rd patient a `treatmentPlanService`
+  plan (phase, item, presented, accepted), every 4th a `perioService` exam (two tooth readings, completed), then
+  `invoiceService.issueInvoice`, every 5th an `invoiceCreditService` credit note, `paymentService.createPayment`
+  (every 6th a partial payment against the *post-credit* balance, not the static total — the first version used
+  the static `patient_total` and could ask for more than the reduced balance), and a `messageService.send` (log
+  channel). One `segmentService.createSegment` (patients tagged `demo`) and one `campaignService.createCampaign`
+  + `runCampaignTick` release it. Staff created via `userRepository.create` directly (bcrypt-hashed password),
+  the same reason `bootstrap.ts` bypasses `userService.createUser`: its `resolveRoles` needs an *existing* actor's
+  own grants, and there is no actor yet for an organisation's very first users. `cli/demo-clinic.ts` added to
+  `tests/architecture/layering.test.ts`'s `PRISMA_ALLOWED` (same reasoning as `cli/bootstrap.ts` — a standalone
+  CLI entry point, `$disconnect()` on exit — for the generic cross-module `--reset` cascade and the backdate pass
+  that no single module's repository owns) and is already covered by `security.test.ts` rule 3 (`demo*.ts` under
+  `cli/`) and the existing `tests/cli/production-guard.test.ts` (generic `assertNotProduction` behaviour) — not
+  duplicated in `demo-clinic.test.ts`. 8 tests, all green (`npx jest tests/cli/demo-clinic.test.ts`); the full
+  `tests/cli` suite (89 tests, 11 files) and `tests/architecture` (293 tests, 7 files) stay green.
 
 ---
 

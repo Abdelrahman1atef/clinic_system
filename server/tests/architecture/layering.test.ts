@@ -24,6 +24,9 @@ const PRISMA_ALLOWED = [
   /^cli\/(communication|campaign)-tick\.ts$/, // 026 (R21): standalone CLI entry points — $disconnect() on exit, same as server.ts
   /^cli\/bootstrap\.ts$/, // 026 (R10): standalone CLI entry point — $disconnect() on exit, same as server.ts
   /^cli\/verify-restore\.ts$/, // 026 (R20): the restore-drill CLI reads table counts and storage keys through config/db.ts's repository-free helpers
+  /^cli\/demo-clinic\.ts$/, // 026 (R30): standalone CLI entry point — builds through the real services, but `--reset`'s cross-module cascade
+  // delete and the calendar-day backdate of an already-created story (bookings cannot be made in the past, spec §8 rule 1) are generic
+  // enough that no one module's repository owns them; $disconnect() on exit, same as bootstrap.ts.
 ];
 
 describe('layering (constitution VI)', () => {
