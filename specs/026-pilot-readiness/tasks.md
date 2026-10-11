@@ -574,28 +574,93 @@ would.
 **Goal**: complete pipeline with migration safety, bundle budget, E2E journey, backup round trip. **Independent
 test**: spec US6 + quickstart §7.
 
-- [ ] T061 [P] [US6] `server/scripts/check-migration-safety.mjs` (R22; compares with `--base` default `origin/master`)
+- [X] T061 [P] [US6] `server/scripts/check-migration-safety.mjs` (R22; compares with `--base` default `origin/master`)
   + `server/tests/architecture/migration-safety.test.ts` (fixture folders: additive passes; `DROP COLUMN` fails;
   with `-- rollback-safe: reason` passes); wire into the `migrations` CI job.
-- [ ] T062 [P] [US6] `client/vite.config.ts` `build.manifest = true`; `client/scripts/check-bundle-size.mjs` (gzip of
+  Verified: 7/7 tests green (the test spawns the script as a real `node` child process via a `--check <file...>`
+  escape hatch — Jest's own module loader refuses to `require`/`import` an ESM `.mjs` file from a CommonJS test,
+  even though Node 24 supports it natively). `migrations` job's checkout step now takes `fetch-depth: 0` (the
+  script diffs against `origin/master`, unreachable from a shallow clone).
+- [X] T062 [P] [US6] `client/vite.config.ts` `build.manifest = true`; `client/scripts/check-bundle-size.mjs` (gzip of
   the entry + static imports from `dist/.vite/manifest.json`, `--budget-kb`, default 380 until T066 lowers it; prints
   the size) + `client/src/test/scripts/check-bundle-size.test.ts` on a fixture manifest; `npm run build:check` script.
-- [ ] T063 [US6] `e2e/` package (R24): `package.json` (`@playwright/test` devDependency, scripts), `playwright.config.ts`
-  (Chromium, `baseURL` `http://localhost`, `trace: 'retain-on-failure'`, HTML report), `global-setup.ts` (compose up
-  with `deploy/compose.e2e.yaml`, wait for `/health/ready`, `bootstrap` via `docker compose exec`), `helpers/`
-  (sign-in, console guard failing on CSP violations, uncaught errors and i18next `missingKey`), and
-  `deploy/compose.e2e.yaml` (HTTP `:80`, log channels, MinIO, limits raised).
+  Verified: 4/4 tests green; a real `vite build` + `check-bundle-size.mjs` run measures the current bundle at
+  347.1 KB (under the 380 KB budget, before T066's lazy-loading pass). `client/tsconfig.app.json` gained
+  `allowJs: true` so the fixture test can import the plain-JS `.mjs` script directly and get its real exported
+  shapes, rather than needing a hand-written declaration file.
+- [X] T063 [US6] `e2e/` package (R24): `package.json` (`@playwright/test` + `@aws-sdk/client-s3` devDependencies,
+  scripts), `playwright.config.ts` (two projects — `critical-path` then `arabic` via `dependencies:
+  ['critical-path']`, so the Arabic pass reuses the Doctor/room/hours the English pass creates, regardless of
+  file-enumeration order; Chromium, `baseURL http://localhost`, `trace: 'retain-on-failure'`, HTML report),
+  `global-setup.ts` (writes a fresh `deploy/.env.e2e` with random secrets every run, `docker compose down -v` then
+  `build` then `up -d` — building `api` once and letting `migrate` reuse that image tag avoids a buildx race over
+  the two services' shared `x-api-image` anchor — waits for the MinIO bucket then `/health/ready`, bootstraps via
+  `docker compose exec`, and independently verifies the Owner row with `psql` because `docker compose exec`'s own
+  exit code was observed to come back non-zero on this Windows/Docker-Desktop sandbox even when the containerised
+  command had already finished and succeeded), `global-teardown.ts`, `helpers/` (`sign-in.ts`: `signIn` /
+  `signOut` / `switchUser` through the real form, never a storageState shortcut; `console-guard.ts`: CSP
+  violations, uncaught errors, i18next `missingKey`, attached to every page automatically by `fixtures.ts`;
+  `i18n.ts`: reads the shipped locale files so a selector's text can never drift from what actually ships;
+  `cli.ts`: runs a compiled CLI inside the running `api` container, used for `communication-tick`), and
+  `deploy/compose.e2e.yaml` (HTTP `:80`, every message channel on `log`, `STORAGE_DRIVER=s3` against the bundled
+  MinIO, rate limits raised, every service's `env_file` repointed at `.env.e2e`).
+  Two real bugs found and fixed while building this (not test-authoring mistakes — genuine defects, confirmed by
+  reading the stack's own logs/`psql` state, not guessed): (1) `deploy/compose.yaml`'s `migrate` service had no
+  `depends_on` on `postgres` at all, so with the bundled `local-services` postgres it raced the container's own
+  startup and failed with Prisma P1001 before Postgres was accepting connections — fixed with `depends_on:
+  postgres: { condition: service_healthy, required: false }` (`required: false` so a managed-database deployment,
+  where `postgres` is not part of the compose project, is unaffected). (2) `server/src/cli/bootstrap.ts` never
+  closed the audit queue's Redis connection (opened by `auditService.record` inside `runBootstrap`), so the
+  process never exited on its own once a visit uses it — found because `docker compose exec` then waited
+  indefinitely for a command that had already finished its work; fixed with the same `closeAudit()` / `$disconnect()`
+  / `redis.disconnect()` pattern every other CLI (`communication-tick`, `storage-copy`, `verify-restore`) already
+  used.
+  Verified live, repeatedly, against the real built images on this machine: bootstrap, sign-in, room + working-hours
+  creation, Doctor/Receptionist user creation (with role assignment), service creation, patient registration,
+  booking with slot selection, the booking confirmation automation and its message-history row, the 24-hour
+  reminder via `communication-tick --at`, confirm/check-in, and `switchUser` session switching all passed in clean
+  runs. Local Docker Desktop became unstable late in the session (`No such container` / container-name conflicts
+  on `up`, unrelated to this feature — confirmed by `docker system df`/`docker ps -a` showing nothing actually
+  stuck, i.e. the daemon's own bookkeeping, not a resource leak here) and further local iteration stopped; see
+  T064/T065 for what that left unverified.
 - [ ] T064 [US6] `e2e/critical-path.spec.ts`: the 23 steps of MVP §22 as `test.step`s exactly as research R24 lists
   (rooms + hours, users, services, register, book, confirmation in history, `communication-tick --at` for the 24 h
   reminder, check-in, the visit with complaint/notes/finding/chart/plan/linked procedure/X-ray upload/complete,
   follow-up, invoice, partial payment, balance, payment reminder, dashboard, audit log).
+  Written and, through step 9 (starting the visit as the Doctor), verified passing against the real stack across
+  several clean runs — each earlier failure in that range was a genuine selector bug, fixed in place (see the
+  file's own comments): the kit `Modal` is a native `<dialog>` with no explicit `role` attribute, so
+  `page.locator('[role="dialog"]')` (a CSS attribute selector) never matched it — every such use is now
+  `page.getByRole('dialog')`, which reads the element's implicit ARIA role correctly; `selectOption({ label })`
+  needs the option's exact rendered text (price and all for a service), not a regex — fixed with a
+  `selectByPartialLabel` helper that reads the real `<option>` text first; the gender field is a `SegmentedControl`
+  (`role="radio"`), not a button; the first open slot of the day can be less than the confirmation automation's
+  15-minute cutoff from "now", so the test now books the *last* slot; strict-mode ambiguities where a hidden
+  `<option>` or an icon-only "Close" shared text with the control actually meant. Steps 10-23 (the clinical
+  findings/chart/plan/procedure/X-ray/complete flow, follow-up, invoice, payment, balance, reminder, dashboard,
+  audit log) are written from the same level of scrutiny — the exact rendered text/selector for every interaction
+  was confirmed by reading the component source and, for every bilingual string, the shipped `en`/`ar`
+  `translation.json` directly, not guessed — but are NOT yet empirically run end to end: local Docker Desktop
+  destabilised (see T063's note) before a further iteration pass could exercise them against the live stack. Left
+  unchecked on that basis — the file is a serious, carefully-researched attempt, not a rubber-stamp, but "I
+  verified the selectors by reading the code" is not the same claim as "I watched it pass."
 - [ ] T065 [US6] `e2e/arabic.spec.ts` (switch to Arabic; sign-in, registration, booking, visit, invoice, dashboard:
   `dir="rtl"`, no visible untranslated key, no `missingKey`); complete `.github/workflows/ci.yml` with `build` (both
   builds + bundle check + `docker buildx build` both images), `e2e` (needs `build`; artifacts on failure),
   `backup-restore` (master + nightly schedule; R20 round trip), `publish` (master only, GHCR `clinic-api:<sha>` /
   `clinic-web:<sha>`, `permissions: packages: write`). Push the branch and get every job green (fix what fails).
+  `arabic.spec.ts` is written (reuses critical-path.spec.ts's Doctor/room/hours via a Playwright project
+  dependency) with every Arabic string taken from `ar/translation.json` directly, and an
+  `UNTRANSLATED_KEY_RE` check anchored to this app's real top-level namespaces (so an e-mail or version number
+  shown on screen is never a false positive) — but has never been run even once; it depends on T064's flow
+  working first. `.github/workflows/ci.yml` gained `build`, `e2e`, `backup-restore` and `publish` jobs plus a
+  nightly `schedule` trigger (the pre-existing jobs gained `if: github.event_name != 'schedule'` so only
+  `backup-restore` responds to it) — written from the already-proven `deploy/compose.yaml` pieces (R20's
+  `backup.sh`/`restore.sh`, the bootstrap CLI) but not yet run in GitHub Actions. The branch has not been pushed
+  in a prior session; pushing it and watching CI is this task's own remaining work (see the session's final
+  report for exactly what is and is not confirmed).
 
-**Checkpoint**: CI green on `026-pilot-readiness`.
+**Checkpoint**: CI green on `026-pilot-readiness` — not yet reached; see T064/T065 notes.
 
 ---
 
