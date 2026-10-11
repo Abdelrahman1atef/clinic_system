@@ -1,0 +1,119 @@
+// 026 (US6, R24, FR-036): the Arabic pass — sign-in, patient registration, booking, the visit, the invoice and
+// the dashboard render right-to-left with no visible untranslated text and no i18next `missingKey` console
+// output (the fixtures.ts console guard already fails the test on the latter and on any CSP violation).
+// Runs after critical-path.spec.ts (playwright.config.ts project `dependencies`) and reuses its Doctor, room and
+// working hours — only the patient is new, so booking has somewhere to land without re-doing all of US6's setup.
+import { test, expect } from './helpers/fixtures';
+import { signIn, switchUser } from './helpers/sign-in';
+
+// A missing key renders as the raw dotted path (i18next's default when a key has no translation) — e.g.
+// `encounter.actions.complete` leaking to the screen instead of its Arabic text. Anchored to this app's actual
+// top-level translation namespaces (not a generic "word.word" pattern) so a real dotted string shown on screen
+// for other reasons — an e-mail, a version number — is never a false positive.
+const NAMESPACES = [
+  'common', 'errors', 'dashboard', 'organization', 'login', 'patients', 'patient_profile', 'appointments', 'users',
+  'roles', 'settings', 'add_patient', 'nav', 'messages', 'actions', 'audit', 'fields', 'auth', 'branch_settings',
+  'rooms', 'hours', 'holidays', 'waitlist', 'schedule', 'encounters', 'encounter', 'dental', 'timeline',
+  'treatment_plans', 'treatment_plan', 'documents', 'edit_patient', 'patient_import', 'header_search', 'catalog',
+  'perio', 'hub', 'today', 'visit', 'reports', 'topbar', 'alerts', 'previsit', 'coverage', 'visitCategory',
+  'intake', 'follow_ups', 'billing', 'invoice', 'payment', 'creditNote', 'services', 'communication', 'consent',
+];
+const UNTRANSLATED_KEY_RE = new RegExp(`\\b(?:${NAMESPACES.join('|')})\\.[a-z][a-z0-9_.]*\\b`);
+
+async function assertRtlAndTranslated(page: import('@playwright/test').Page) {
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  const bodyText = await page.locator('body').innerText();
+  expect(bodyText).not.toMatch(UNTRANSLATED_KEY_RE);
+}
+
+test('the §22 critical path screens render right-to-left in Arabic with no untranslated text', async ({ page, bootstrapInfo }) => {
+  const doctor = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
+  const patientName = { first: 'سارة', last: 'العمري' };
+  let patientId = '';
+  let encounterId = '';
+
+  await test.step('sign in (Arabic)', async () => {
+    await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'ar');
+    await assertRtlAndTranslated(page);
+  });
+
+  await test.step('register a patient (Arabic)', async () => {
+    await page.goto('/patients/new');
+    await assertRtlAndTranslated(page);
+    await page.locator('input[name="first_name"]').fill(patientName.first);
+    await page.locator('input[name="last_name"]').fill(patientName.last);
+    await page.locator('input[name="phone"]').fill('0509876543');
+    await page.locator('input[name="date_of_birth"]').fill('1992-03-20');
+    await page.getByRole('radio', { name: 'أنثى', exact: true }).click();
+    await page.getByRole('button', { name: 'تسجيل وحجز موعد' }).click();
+    await page.waitForURL(/\/appointments/);
+    await assertRtlAndTranslated(page);
+  });
+
+  await test.step('book an appointment with the Doctor (Arabic)', async () => {
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.locator('select[name="provider_id"]').selectOption({ label: 'Dana Khan' });
+    await page.waitForTimeout(500);
+    const slot = dialog.locator('[role="radio"]').first();
+    await expect(slot).toBeVisible({ timeout: 15_000 });
+    await slot.click();
+    await dialog.getByRole('button', { name: 'حجز موعد' }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  await test.step('find the patient and check them in (Arabic)', async () => {
+    await page.goto('/patients');
+    await page.locator('input[type="search"]').first().fill(patientName.first);
+    await page.waitForTimeout(500);
+    const row = page.getByText(patientName.first).first();
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    await row.click();
+    await page.waitForURL(/\/patients\/[0-9a-f-]+/);
+    patientId = page.url().split('/patients/')[1]?.split(/[/?]/)[0] ?? '';
+    await assertRtlAndTranslated(page);
+
+    await page.goto('/appointments?view=list');
+    const apptRow = page.getByText(patientName.first).first();
+    await expect(apptRow).toBeVisible({ timeout: 15_000 });
+    await apptRow.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
+    await apptRow.click();
+    await page.getByRole('button', { name: 'تسجيل الحضور', exact: true }).click();
+  });
+
+  await test.step('the visit (Arabic)', async () => {
+    await switchUser(page, doctor.email, doctor.password, 'ar');
+    await page.goto('/appointments?view=list');
+    const apptRow = page.getByText(patientName.first).first();
+    await expect(apptRow).toBeVisible({ timeout: 15_000 });
+    await apptRow.click();
+    await page.getByRole('button', { name: 'بدء الزيارة' }).click();
+    await page.waitForURL(/\/encounters\//);
+    encounterId = page.url().split('/encounters/')[1]?.split(/[/?]/)[0] ?? '';
+    await assertRtlAndTranslated(page);
+
+    await page.locator('textarea[name="chief_complaint"]').fill('حساسية في الضرس السفلي الأيمن.');
+    await page.getByRole('button', { name: 'حفظ الملاحظات' }).click();
+    await page.getByRole('button', { name: 'إكمال الزيارة' }).click();
+    await expect(page.getByText('مكتملة').first()).toBeVisible();
+  });
+
+  await test.step('the invoice (Arabic)', async () => {
+    await switchUser(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'ar');
+    await page.goto(`/encounters/${encounterId}`);
+    await page.getByRole('button', { name: 'إنشاء فاتورة', exact: true }).click();
+    await page.waitForURL(/\/billing\/invoices\//);
+    await assertRtlAndTranslated(page);
+    await page.getByRole('button', { name: 'إصدار', exact: true }).click();
+  });
+
+  await test.step('the dashboard (Arabic)', async () => {
+    await page.goto('/dashboard');
+    await expect(page.getByTestId('clinic-dashboard')).toBeVisible();
+    await assertRtlAndTranslated(page);
+  });
+
+  void patientId;
+});
