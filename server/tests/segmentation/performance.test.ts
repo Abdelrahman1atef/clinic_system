@@ -1,5 +1,6 @@
 import type { Express } from 'express';
 import type request from 'supertest';
+import { chunkArray as chunks, pad } from '../../scripts/lib/generators';
 
 /**
  * 024 T042 (SC-001, SC-005): the segment engine at clinic scale — 20 000 patients of one organisation, a few hundred
@@ -10,6 +11,9 @@ import type request from 'supertest';
  * Skipped unless `PERF=1`: it seeds a large data set and must run alone —
  *   PERF=1 npx jest tests/segmentation/performance.test.ts --runInBand --forceExit
  * The app and the database helpers are imported inside `beforeAll`, so a skipped run opens no connection.
+ *
+ * `chunks`/`pad` are 026 (T067)'s shared `scripts/lib/generators.ts` (`chunkArray`/`pad`) — the same helpers
+ * `scripts/seed-report-demo.ts` and `scripts/perf-data.ts` use, rather than a third copy of each.
  */
 
 const maybe = process.env.PERF === '1' ? describe : describe.skip;
@@ -23,9 +27,6 @@ const TAGS = ['VIP', 'Ortho', 'Implant', 'Kids', 'Whitening'];
 const NATIONALITIES = ['SA', 'EG', 'JO', 'IN', 'PK'];
 const REFERRALS = ['walk_in', 'social_media', 'referral', 'insurance', 'advertising', 'other'] as const;
 
-const chunks = <T>(items: readonly T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
-const pad = (n: number, width: number) => String(n).padStart(width, '0');
 /** A day of a year as `YYYY-MM-DD` (days 0–364 of a non-leap year spread over the months). */
 const dayOf = (year: number, n: number) => {
   const d = new Date(Date.UTC(year, 0, 1 + (n % 365)));
