@@ -51,7 +51,9 @@ describe('<ReportTotals>', () => {
 
   it('says up from zero instead of a percentage of nothing', () => {
     render(<ReportTotals comparison={COMPARISON} items={[{ key: 'a', label: 'Registrations', value: '3', current: 3, previous: 0 }]} />);
-    expect(card('Registrations')).toHaveTextContent(t('reports.delta.up_from_zero', { period: periodLabel(COMPARISON.from, COMPARISON.to, 'en') }));
+    expect(card('Registrations')).toHaveTextContent(
+      t('reports.delta.up_from_zero', { period: periodLabel(COMPARISON.from, COMPARISON.to, 'en') }).replace(/\s+/g, ' ')
+    );
   });
 
   it('shows only the hint for a figure that is never compared', () => {
