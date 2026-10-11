@@ -20,7 +20,7 @@ describe('report service rules', () => {
   it('lists the eight reports, the CSV parts and the acquisition sources', () => {
     expect(REPORT_KEYS).toHaveLength(8);
     expect(CSV_PARTS.revenue).toEqual(['periods', 'methods']);
-    expect(CSV_PARTS.patients).toEqual(['seen', 'acquisition']);
+    expect(CSV_PARTS.patients).toEqual(['seen', 'acquisition', 'imported']);
     expect(ACQUISITION_SOURCES).toEqual(['walk_in', 'social_media', 'referral', 'insurance', 'advertising', 'other', 'not_recorded']);
   });
 

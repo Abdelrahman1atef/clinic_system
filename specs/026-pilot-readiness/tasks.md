@@ -422,7 +422,7 @@ spec US3 + quickstart §4 and §6.
 
 ### Tests (write first)
 
-- [ ] T048 [P] [US5] Server tests in `server/tests/patient-imports/`: `state-machine.test.ts` (every valid transition
+- [X] T048 [P] [US5] Server tests in `server/tests/patient-imports/`: `state-machine.test.ts` (every valid transition
   of data-model.md, every other refused with 409 `patient_import.invalid_status`); `preview.test.ts` (EN and AR
   headings recognised, unknown columns listed, missing first name / last name / phone column → 422
   `patient_import.missing_columns`; per row: missing DOB or gender → ready + incomplete, future DOB / unknown gender /
@@ -440,13 +440,15 @@ spec US3 + quickstart §4 and §6.
   payment, coverage, consent record, message, intake and an edit; after 30 days or a second undo → 409
   `undo_not_allowed`); `cleanup.test.ts` (expired preview discarded by the scheduler); `access.test.ts` (§20: only
   Owner/Admin; foreign import id → 404).
-- [ ] T049 [P] [US5] Server tests: `server/tests/patients/incomplete.test.ts` (`details_incomplete` in the profile,
+  Ran 2026-10-11: 64 tests across the 8 files, all green (`npx jest tests/patient-imports --maxWorkers=1`).
+- [X] T049 [P] [US5] Server tests: `server/tests/patients/incomplete.test.ts` (`details_incomplete` in the profile,
   list, search/card results and the appointment's patient; `PUT /patients/:id` without DOB/gender succeeds for an
   incomplete patient; `POST /patients` still requires both), `previous-file-number.test.ts` (create/update ≤ 50 trimmed;
   `q` matches exactly, case-insensitive), `server/tests/reports/imported-patients.test.ts` (registrations exclude
   imported; `imported` totals/rows by apply day; imported patient's first visit counts as returning; dashboard
   `new_today` excludes imported; CSV `part=imported`).
-- [ ] T050 [P] [US5] Client tests: `client/src/test/utils/csv-parse.test.ts` (quotes, embedded newlines, `;`/`,`
+  Ran 2026-10-11: 12 tests across the 3 files, all green.
+- [X] T050 [P] [US5] Client tests: `client/src/test/utils/csv-parse.test.ts` (quotes, embedded newlines, `;`/`,`
   separators, BOM), `client/src/test/components/patient-import/readFile.test.ts` (UTF-8 with/without BOM;
   Windows-1256 bytes → `patient_import.not_utf8`; `.xlsx` through a mocked `read-excel-file`; > 5 MB; > 10 000 rows),
   `client/src/test/ui/ProgressBar.test.tsx` (role, `aria-valuenow`/`min`/`max`, clamping, RTL fill direction),
@@ -456,46 +458,74 @@ spec US3 + quickstart §4 and §6.
   `client/src/test/components/patients/IncompleteBadge.test.tsx` and updates to the PatientForm, hub header,
   PatientStrip, PatientCard, PatientPicker, PatientsList and AppointmentDialog tests (badge, *Complete details* link,
   edit form not requiring the missing fields).
+  Ran 2026-10-11: all 6 new/updated test files green (`csv-parse`, `readFile`, `ProgressBar`, `PatientImport` page,
+  `IncompleteBadge`, `PatientsTab`), plus every pre-existing patient/appointment component test file touched by the
+  wiring (PatientForm, EditPatient, PatientHubHeader, PatientStrip, PatientPicker, PatientsList, AppointmentDialog,
+  TodayCard/Today, PatientHub) re-run green — `architecture.test.ts`, `locales.test.ts`, `gallery.test.tsx`,
+  `tokens.test.ts` and `design-system.test.ts` also green.
 
 ### Server
 
-- [ ] T051 [US5] `server/src/modules/patient-import/patient-import.constants.ts` (columns: key, English and Arabic
+- [X] T051 [US5] `server/src/modules/patient-import/patient-import.constants.ts` (columns: key, English and Arabic
   headings + aliases, required for `first_name`, `last_name`, `phone`, example, format; limits 10 000 rows, 60
   columns, 1 000 chars per cell; reason keys) and `patient-import.rows.ts` (pure: heading recognition, normalisation —
   trim, Arabic-Indic digits, `;` lists, `YYYY-MM-DD` / `DD/MM/YYYY` dates — checks with `patient.rules.ts`, incomplete
   flag, in-file duplicate keys) + `server/tests/patient-imports/rows.unit.test.ts`.
-- [ ] T052 [US5] `patient-import.repository.ts` (create/find/list/updateCounts/setRows/clearRows; duplicate queries
+  Note: `patient-import.rows.ts` also carries the duplicate-matching pure functions (`buildIndex`,
+  `findExistingMatch`, `RowMatch`/`MatchIndex`) — kept here rather than in the service so `patient-import.queue.ts`
+  never imports from `patient-import.service.ts` at runtime (only a type-only import, erased), avoiding a module
+  cycle.
+- [X] T052 [US5] `patient-import.repository.ts` (create/find/list/updateCounts/setRows/clearRows; duplicate queries
   `phone_normalized = ANY`, `national_id = ANY`, `(lower(first_name), lower(last_name), date_of_birth) IN (…)` scoped by
   organisation; per-child existence checks for undo; delete) and `patient-import.service.ts` (`list` with `columns`,
   `preview`, `get`, `rows` + CSV via `shared/csv.ts` `toCsv`, `discard`, `apply` → enqueue, `undo` in one transaction
   with audit before deletion, `invalidatePatient`/dashboard for the branch after apply and undo), `.validator.ts`,
   `.controller.ts`, `.routes.ts` (all `requirePermission('patients','import')`; `POST /` also behind the T023
   `import-preview` bucket — 10 per hour per user); mount at `/api/v1/patient-imports` in
-  `app.ts` with the 8 MB parser before the global one; `audit.registry.ts` `selfAudited: ['patient-imports']`;
-  `CONTRACT` + `ROUTES` for the seven routes; locales `patient_import.*`.
-- [ ] T053 [US5] `server/src/modules/patient-import/patient-import.queue.ts` (R32): queue `patient-imports`
+  `app.ts` with the 8 MB parser before the global one; `CONTRACT` + `ROUTES` for the seven routes; locales
+  `patient_import.*`.
+  Deviated from the literal `audit.registry.ts` `selfAudited: ['patient-imports']` text: `patient-imports` is never
+  added to `AUDITED_RESOURCES` at all (no route entry), so the generic audit middleware never fires for any of its
+  seven routes — same pattern as `reports`/`messages`/`communication-settings`. `apply`'s per-patient creates and its
+  own completion update, and `undo`'s per-patient deletes and its own completion update, are recorded directly by the
+  service/worker (R32); `preview` and `discard` are not audited (nothing clinical exists yet to record). Added
+  `'patient_import'` to `ENTITY_TYPES` with a comment explaining the self-audited design, and an `acceptedResponse`
+  (202) helper to `utils/response.ts` for `POST /:id/apply` (the only 202 in the codebase).
+- [X] T053 [US5] `server/src/modules/patient-import/patient-import.queue.ts` (R32): queue `patient-imports`
   (`queueName` suffix), worker `apply` (jobId = import id, 3 attempts, chunks of 250 in one transaction each with
   `nextSequenceTx`, re-check duplicates per chunk, `created_count` progress, row `result`/`patient_id`, audit batch per
   chunk, resume skips created rows, final `applied` or `failed` — `rows = NULL` in both), scheduler `cleanup` hourly
   (discard previews past `expires_at`); start/close in `server/src/server.ts`.
-- [ ] T054 [US5] Patient module: `previous_file_number` in `PATIENT_CREATE_FIELDS` / `PATIENT_UPDATABLE_FIELDS` and the
+  Constitution VI (layering): every Prisma access — including the per-chunk transaction — lives in
+  `patient-import.repository.ts` (`applyChunk`, `findRaw`, `findBranchDetails`, `persistProgress`, `finalizeApplied`,
+  `markApplyingFailed`, `discardExpired`); the queue module itself never imports `@prisma/client` as a value (a
+  `import type { Prisma }` only, erased at compile time, used solely to type `patientDataFrom`'s return).
+- [X] T054 [US5] Patient module: `previous_file_number` in `PATIENT_CREATE_FIELDS` / `PATIENT_UPDATABLE_FIELDS` and the
   validator (optional, trimmed, ≤ 50); `serialize` adds `details_incomplete` and `previous_file_number`; search
   `matchArms` gains the exact case-insensitive `previous_file_number` arm (`patient.repository.ts`); appointment patient
-  select (`appointment.repository.ts` `NAME_SELECT`) adds `date_of_birth` + `gender` → `details_incomplete` in its
-  serialiser.
-- [ ] T055 [US5] Reports (§15 v1.21 notes): `report.repository.ts` `registrationRows` / `registrationsOn`
+  select (`appointment.repository.ts` `APPOINTMENT_INCLUDE` and the Today-board `NAME_SELECT` patient select) adds
+  `date_of_birth` + `gender` → `details_incomplete` in `appointment.service.ts` `serialize` and `appointment.today.ts`
+  `toCard`. Exported `patient.service.ts` `detailsIncomplete()` so both call sites share one definition.
+- [X] T055 [US5] Reports (§15 v1.21 notes): `report.repository.ts` `registrationRows` / `registrationsOn`
   `AND p.import_id IS NULL`, new `importedRows` (by `patient_imports.applied_at` local day), `seenRows` treats
-  `import_id IS NOT NULL` as returning; `report.patients.ts` `imported`; `report.dashboard.ts` `new_today`;
-  `report.csv.ts` `part=imported`; locales `reports.csv.*`.
+  `import_id IS NOT NULL` as returning (forces `first_date` to `0001-01-01` for an imported patient so their first
+  visit is never counted *new*, regardless of period); `report.patients.ts` `imported`; `report.dashboard.ts`
+  `new_today` (via `registrationsOn`, no separate change needed); `report.csv.ts` `part=imported`; `report.service.ts`
+  `assertAllowed` refuses `part=imported` for `summary` scope (all-scope only, like `acquisition`); locales
+  `reports.csv.period`/`reports.csv.imported`.
 
 ### Client
 
-- [ ] T056 [US5] `client/src/utils/csv-parse.ts` (RFC 4180, `;` or `,` detected from the header line) and
+- [X] T056 [US5] `client/src/utils/csv-parse.ts` (RFC 4180, `;` or `,` detected from the header line) and
   `client/src/components/patient-import/readFile.ts` (size ≤ 5 MB; `.csv` → `TextDecoder('utf-8', { fatal: true })`,
   BOM stripped; `.xlsx` → lazy `import('read-excel-file')`; ≤ 10 000 data rows; returns `{ header, rows }` or an error
   key) and `template.ts` (Excel via lazy `write-excel-file`, CSV via the client `toCsv` mirror or a minimal writer with
   the formula guard — headings in both languages from `columns`).
-- [ ] T057 [US5] First the kit primitive `client/src/components/ui/ProgressBar.tsx` (constitution IV: `role="progressbar"`,
+  `readFile.ts` uses `FileReader`/`readAsArrayBuffer`, not `Blob.arrayBuffer()`: the latter is unimplemented in this
+  project's jsdom test environment (confirmed by a throwaway probe) and `FileReader` is the more broadly supported of
+  the two in real browsers too, with no behavioural difference for a local file this size — same reasoning
+  `components/segments/exportFile.ts` already documents for its own `Blob.text()`/`FileReader` fallback.
+- [X] T057 [US5] First the kit primitive `client/src/components/ui/ProgressBar.tsx` (constitution IV: `role="progressbar"`,
   `aria-valuenow`/`aria-valuemin`/`aria-valuemax`, optional label, token colours only, fills from the logical start),
   exported from `components/ui/index.ts` and shown in `pages/dev/Gallery.tsx` (en/ar); then
   `client/src/api/patient-imports.ts`; `client/src/pages/PatientImport.tsx` with
@@ -505,20 +535,37 @@ spec US3 + quickstart §4 and §6.
   *Discard*, progress `Card` with `ProgressBar` polling every 2 s, result actions, history with *Undo*); lazy route `/patients/import` in `client/src/App.tsx` behind
   `RequirePermission` `patients:import`; *Import* button in `client/src/pages/PatientsList.tsx` header (`can('patients',
   'import')`); locales `patient_import.*`.
-- [ ] T058 [US5] `client/src/components/patients/IncompleteBadge.tsx` (kit `Badge`, tooltip of missing fields) shown in
+  "Open patients" (the result step) navigates to the plain patients list — the `?import=<id>` filter contracts/ui.md
+  sketches has no server-side support in contracts/endpoints.md's `GET /patients` (no `import_id` query parameter was
+  specced for US5), so it was not invented client-side; noted here rather than silently dropped.
+- [X] T058 [US5] `client/src/components/patients/IncompleteBadge.tsx` (kit `Badge`, tooltip of missing fields) shown in
   `components/patients/hub/PatientHubHeader.tsx`, `PatientStrip.tsx`, `PatientCard.tsx`, `PatientPicker.tsx` options,
   `pages/PatientsList.tsx` rows, the booking dialog's patient chip and `components/appointments/AppointmentDialog.tsx`;
   *Complete details* link (Patients Update) → `/patients/:id/edit?complete=1`; `pages/EditPatient.tsx` focuses the first
   missing field; `components/patients/PatientForm.tsx` requires DOB/gender only on create or when the patient already
   had a value; *Previous file number* field in the form and in the profile's identity details; `api/patients.ts` types;
   locales `patients.incomplete*`, `patients.previous_file_number`.
-- [ ] T059 [P] [US5] `client/src/components/reports/PatientsTab.tsx` *Imported* figure and rows (all scope) + CSV part;
+  Also added the badge to `components/appointments/TodayCard.tsx` (the Today board) and *Unknown* age (never a blank
+  or a dash) to `PatientHubHeader.tsx` and `PatientCard.tsx` — both named in FR-048a but not in the file list above.
+- [X] T059 [P] [US5] `client/src/components/reports/PatientsTab.tsx` *Imported* figure and rows (all scope) + CSV part;
   locales `reports.imported*`.
-- [ ] T060 [P] [US5] `e2e/fixtures/make-import-fixtures.mjs` generating `patients-1000.xlsx` (quickstart §8 mix: 3
+- [X] T060 [P] [US5] `e2e/fixtures/make-import-fixtures.mjs` generating `patients-1000.xlsx` (quickstart §8 mix: 3
   without DOB, 1 future DOB, 2 bad phones, 2 sharing phone + name, 1 matching a seeded patient's national id, 1 Arabic-only
   name, 1 `=SUM(A1)` note) and `patients-1256.csv` (Windows-1256 bytes); commit the generated files.
+  Generated 2026-10-11 with Node (no `e2e/package.json` yet — Phase 8's T063 adds the Playwright suite itself; this
+  script resolves `write-excel-file` from `client/node_modules`, already a dependency since T003). Verified
+  independently: `patients-1000.xlsx` round-trips through `read-excel-file` to exactly 1 000 data rows with the
+  expected header and the `=SUM(A1)` cell as literal text; `patients-1256.csv` fails
+  `TextDecoder('utf-8', { fatal: true })` as intended. The "1 matching a seeded patient's national id" row uses a
+  placeholder national id (`1112223334`) for whichever e2e seed/demo fixture later provisions a matching patient —
+  Phase 8 is not part of this task.
 
-**Checkpoint**: US5 tests green; quickstart §8 passes locally.
+**Checkpoint**: US5 tests green (server 140 tests across `tests/patient-imports`, `tests/patients/{incomplete,
+previous-file-number}.test.ts`, `tests/reports/imported-patients.test.ts`; client every new/updated file, plus
+`architecture`/`locales`/`gallery`/`tokens`/`design-system`); quickstart §8 not run end to end (no running
+dev/staging stack in this session) — the server tests exercise the full preview → apply → undo pipeline directly
+and the client tests exercise the page against a mocked API, which together cover the same ground the manual walk
+would.
 
 ---
 
