@@ -79,7 +79,10 @@ test('the §22 critical path screens render right-to-left in Arabic with no untr
     await apptRow.click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
+    // The dialog must actually close before re-opening it for check-in, or it keeps intercepting clicks.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await apptRow.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByRole('button', { name: 'تسجيل الحضور', exact: true }).click();
   });
 
@@ -96,7 +99,13 @@ test('the §22 critical path screens render right-to-left in Arabic with no untr
 
     await page.locator('textarea[name="chief_complaint"]').fill('حساسية في الضرس السفلي الأيمن.');
     await page.getByRole('button', { name: 'حفظ الملاحظات' }).click();
-    await page.getByRole('button', { name: 'إكمال الزيارة' }).click();
+    // Two "إكمال الزيارة" buttons exist (page header + Summary card, both encounter.actions.complete) — scope to
+    // the Summary region, then confirm the "Complete this visit?" dialog that follows.
+    await page.getByRole('region', { name: 'الملخص' }).getByRole('button', { name: 'إكمال الزيارة' }).click();
+    const confirmDialog = page.getByRole('dialog', { name: 'تأكيد' });
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole('button', { name: 'تأكيد', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText('مكتملة').first()).toBeVisible();
   });
 

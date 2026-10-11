@@ -4,27 +4,17 @@
 #   docker compose -f deploy/compose.yaml -f deploy/compose.e2e.yaml \
 #     --profile local-services --profile local-s3 up -d --build web api migrate postgres redis minio
 #
-# Every service's env_file is switched from the base's `deploy/.env` to `deploy/.env.e2e` (never the developer's
-# own `.env`), which `global-setup.ts` generates fresh on every run — never committed (deploy/.env.* is
-# gitignored).
+# `global-setup.ts` generates `deploy/.env` fresh on every run (overwriting a developer's own, if any — see its
+# comment in e2e/env.ts for why it has to be that exact path) with throwaway-stack values: every patient-message
+# channel on `log`, `STORAGE_DRIVER=s3` against the bundled MinIO (`local-s3` profile, so T064's X-ray upload
+# step exercises the same storage code path the pilot runs in production, not the `local` driver's disk path),
+# raised rate limits. This file only overrides what the base `deploy/compose.yaml` cannot express from env vars
+# alone:
 #
 # - `web`: plain HTTP on `:80` (Chromium treats `localhost` as a secure context, so the `Secure` session cookie
 #   still round-trips — R1/R24). The automatic-TLS block in `deploy/Caddyfile` only triggers for a host-bearing
 #   site address, which `:80` is not.
-# - `api`/`migrate`: every patient-message channel on `log` (never a real provider in a throwaway run) and
-#   `STORAGE_DRIVER=s3` against the bundled MinIO (`local-s3` profile), so T064's X-ray upload step exercises the
-#   same storage code path the pilot runs in production, not the `local` driver's disk path. `deploy/.env.e2e`
-#   carries the actual values (S3_*, rate limits, etc.) — this file only repoints `env_file`.
 services:
   web:
     environment:
       SITE_ADDRESS: ':80'
-
-  migrate:
-    env_file: .env.e2e
-
-  api:
-    env_file: .env.e2e
-
-  backup:
-    env_file: .env.e2e

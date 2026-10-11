@@ -7,7 +7,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const repoRoot = path.resolve(here, '..');
 export const deployDir = path.join(repoRoot, 'deploy');
-export const envE2ePath = path.join(deployDir, '.env.e2e');
+// Written fresh on every run (see global-setup.ts) — overwrites a developer's own deploy/.env, if any. This is
+// deliberate, not an accident: Docker Compose (at least through v2.40) still looks for a plain `deploy/.env`
+// during config resolution even when `--env-file` names a different file (confirmed by reproducing "env file
+// …/.env not found" with `docker compose config` and no profiles/services at all — it is not specific to any
+// one service's `env_file:` key), so pointing `--env-file` elsewhere does not avoid needing this file to exist.
+// A real deployment never runs this script, and nothing here is reused outside the throwaway e2e stack.
+export const envE2ePath = path.join(deployDir, '.env');
 export const authStatePath = path.join(here, '.auth', 'state.json');
 export const bootstrapInfoPath = path.join(here, '.auth', 'bootstrap.json');
 
@@ -15,7 +21,6 @@ export const bootstrapInfoPath = path.join(here, '.auth', 'bootstrap.json');
 export const COMPOSE_PROJECT_NAME = 'clinic-e2e';
 
 export const COMPOSE_ARGS = [
-  '--env-file', path.join('deploy', '.env.e2e'),
   '-f', path.join('deploy', 'compose.yaml'),
   '-f', path.join('deploy', 'compose.e2e.yaml'),
   '-p', COMPOSE_PROJECT_NAME,

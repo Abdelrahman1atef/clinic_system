@@ -96,7 +96,10 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
         working-directory: server
-      - run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=2 --workerIdleMemoryLimit=1200MB --forceExit
+      # maxWorkers=1: several test files share one hardcoded seed email (tests/setup/auth.ts ADMIN_EMAIL) —
+      # two of them running in true parallel inside the same shard's one database raced on it (the e2e run
+      # surfaced this, T065). Each of the 3 shards still runs as its own job against its own database.
+      - run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit
         working-directory: server
 
   client-test:
@@ -148,6 +151,7 @@ jobs:
         working-directory: server
       - run: npx prisma migrate deploy
         working-directory: server
+      - run: PGPASSWORD=mysecretpassword psql -h localhost -p 5433 -U postgres -c "CREATE DATABASE clinic_system_migrations_shadow"
       - run: npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "$SHADOW_DATABASE_URL" --exit-code
         working-directory: server
       - run: node scripts/check-migration-safety.mjs

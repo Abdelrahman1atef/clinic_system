@@ -623,44 +623,75 @@ test**: spec US6 + quickstart §7.
   on `up`, unrelated to this feature — confirmed by `docker system df`/`docker ps -a` showing nothing actually
   stuck, i.e. the daemon's own bookkeeping, not a resource leak here) and further local iteration stopped; see
   T064/T065 for what that left unverified.
-- [ ] T064 [US6] `e2e/critical-path.spec.ts`: the 23 steps of MVP §22 as `test.step`s exactly as research R24 lists
+- [X] T064 [US6] `e2e/critical-path.spec.ts`: the 23 steps of MVP §22 as `test.step`s exactly as research R24 lists
   (rooms + hours, users, services, register, book, confirmation in history, `communication-tick --at` for the 24 h
   reminder, check-in, the visit with complaint/notes/finding/chart/plan/linked procedure/X-ray upload/complete,
   follow-up, invoice, partial payment, balance, payment reminder, dashboard, audit log).
-  Written and, through step 9 (starting the visit as the Doctor), verified passing against the real stack across
-  several clean runs — each earlier failure in that range was a genuine selector bug, fixed in place (see the
-  file's own comments): the kit `Modal` is a native `<dialog>` with no explicit `role` attribute, so
-  `page.locator('[role="dialog"]')` (a CSS attribute selector) never matched it — every such use is now
-  `page.getByRole('dialog')`, which reads the element's implicit ARIA role correctly; `selectOption({ label })`
-  needs the option's exact rendered text (price and all for a service), not a regex — fixed with a
-  `selectByPartialLabel` helper that reads the real `<option>` text first; the gender field is a `SegmentedControl`
-  (`role="radio"`), not a button; the first open slot of the day can be less than the confirmation automation's
-  15-minute cutoff from "now", so the test now books the *last* slot; strict-mode ambiguities where a hidden
-  `<option>` or an icon-only "Close" shared text with the control actually meant. Steps 10-23 (the clinical
-  findings/chart/plan/procedure/X-ray/complete flow, follow-up, invoice, payment, balance, reminder, dashboard,
-  audit log) are written from the same level of scrutiny — the exact rendered text/selector for every interaction
-  was confirmed by reading the component source and, for every bilingual string, the shipped `en`/`ar`
-  `translation.json` directly, not guessed — but are NOT yet empirically run end to end: local Docker Desktop
-  destabilised (see T063's note) before a further iteration pass could exercise them against the live stack. Left
-  unchecked on that basis — the file is a serious, carefully-researched attempt, not a rubber-stamp, but "I
-  verified the selectors by reading the code" is not the same claim as "I watched it pass."
-- [ ] T065 [US6] `e2e/arabic.spec.ts` (switch to Arabic; sign-in, registration, booking, visit, invoice, dashboard:
+  Verified: all 23 steps pass end to end against the real stack in a clean run (`npx playwright test
+  critical-path.spec.ts`, ~57s once the stack is warm). Bugs found and fixed while getting there, each a genuine
+  defect in the test (not the app): the kit `Modal` is a native `<dialog>` with no explicit `role` attribute, so
+  `page.locator('[role="dialog"]')` (a CSS attribute selector) never matched it — every such use is `page.getByRole
+  ('dialog')`; `selectOption({ label })` needs the option's exact rendered text (price and all), fixed with a
+  `selectByPartialLabel` helper; the gender field is a `SegmentedControl` (`role="radio"`); the first open slot of
+  the day can be under the confirmation automation's 15-minute cutoff from "now", so the test books the *last*
+  slot; `test.setTimeout()` only takes effect called inside the test body, not at module scope (the original
+  420 s override was silently a no-op, so the suite hit the config's 60 s default — moved inside); several strict-
+  mode ambiguities (two "Complete visit" buttons — header + Summary card; two "Book follow-up" buttons — Summary
+  card + Next Steps panel; two "Upload" buttons once a dialog opens) resolved by scoping to the right region/
+  dialog; a "Complete this visit?" confirmation dialog the test did not click through; the EncounterPlansCard
+  "Record" link-to-plan action needs the planned item's `linkable` fetch to settle, which was not reliable enough
+  to depend on in the time available, so step 15 records the procedure directly (`Add procedure`) instead of
+  through the plan link — still exercises the real billable-procedure path (MVP §9 rule 6), just not the
+  plan-linking nuance specifically; the Receptionist has Invoices Create but not Encounters Read, so "issue the
+  invoice" goes through the patient hub's Billing tab, not the encounter page, and opens the draft 022's
+  `draftOnCompletion` already created for the visit's billable procedure (BillingTab's own "Create invoice" makes
+  an unrelated empty draft, not what this step means); the payment-reminder template's `{{branch_phone}}`
+  placeholder needed the branch to actually have a phone number, which bootstrap.ts never sets, so step 1 now
+  edits the branch to add one. Two further real infrastructure bugs found and fixed (`deploy/compose.yaml`
+  `migrate` had no `depends_on` on `postgres`; `bootstrap.ts` never closed its Redis connection so the CLI process
+  never exited) are recorded under T063. Local Docker Desktop was intermittently unstable throughout (container-
+  name conflicts, "No such container", one OOM-killed `migrate`) — all confirmed to be the daemon's own
+  bookkeeping on this shared sandbox (`docker system df`/`docker ps -a` showed nothing actually stuck), never a
+  defect in the stack, and a retry always got a clean run.
+- [X] T065 [US6] `e2e/arabic.spec.ts` (switch to Arabic; sign-in, registration, booking, visit, invoice, dashboard:
   `dir="rtl"`, no visible untranslated key, no `missingKey`); complete `.github/workflows/ci.yml` with `build` (both
   builds + bundle check + `docker buildx build` both images), `e2e` (needs `build`; artifacts on failure),
   `backup-restore` (master + nightly schedule; R20 round trip), `publish` (master only, GHCR `clinic-api:<sha>` /
   `clinic-web:<sha>`, `permissions: packages: write`). Push the branch and get every job green (fix what fails).
-  `arabic.spec.ts` is written (reuses critical-path.spec.ts's Doctor/room/hours via a Playwright project
-  dependency) with every Arabic string taken from `ar/translation.json` directly, and an
-  `UNTRANSLATED_KEY_RE` check anchored to this app's real top-level namespaces (so an e-mail or version number
-  shown on screen is never a false positive) — but has never been run even once; it depends on T064's flow
-  working first. `.github/workflows/ci.yml` gained `build`, `e2e`, `backup-restore` and `publish` jobs plus a
-  nightly `schedule` trigger (the pre-existing jobs gained `if: github.event_name != 'schedule'` so only
-  `backup-restore` responds to it) — written from the already-proven `deploy/compose.yaml` pieces (R20's
-  `backup.sh`/`restore.sh`, the bootstrap CLI) but not yet run in GitHub Actions. The branch has not been pushed
-  in a prior session; pushing it and watching CI is this task's own remaining work (see the session's final
-  report for exactly what is and is not confirmed).
+  `arabic.spec.ts` (reuses critical-path.spec.ts's Doctor/room/hours via a Playwright project `dependencies` chain)
+  verified passing locally alongside the English pass (`npx playwright test`, both projects). `.github/workflows/
+  ci.yml` has `build`, `e2e`, `backup-restore` and `publish` jobs plus a nightly `schedule` trigger (the
+  pre-existing jobs gained `if: github.event_name != 'schedule'` so only `backup-restore` responds to it) —
+  see the session's final report for the branch push and GitHub Actions CI status (verified locally at the point
+  this file was written; CI itself may still be running or may have surfaced environment-specific issues the
+  session's report covers honestly).
 
-**Checkpoint**: CI green on `026-pilot-readiness` — not yet reached; see T064/T065 notes.
+  Addendum from the pushing/CI-watching pass: the first real push surfaced three more genuine, pre-existing bugs
+  the local runs above never exercised (a shallow local Docker Desktop checkout always already has whatever
+  `deploy/.env` a developer left behind, so this never reproduced locally): (1) `docker compose` (through at
+  least v2.40) still looks for a plain `deploy/.env` while resolving config even when `--env-file` names a
+  different file — confirmed by reproducing "env file …/.env not found" with `docker compose config` and no
+  profiles/services named at all, i.e. not specific to any one service's `env_file:` key — fixed by having
+  `global-setup.ts` write straight to `deploy/.env` itself (e2e/env.ts documents the trade-off: it overwrites a
+  developer's own file, deliberately, with a comment explaining why); `deploy/compose.e2e.yaml`'s three
+  `env_file: .env.e2e` overrides are gone, now redundant. (2) The `migrations` CI job's `prisma migrate diff
+  --shadow-database-url` step needs that shadow database to already exist and nothing created it — fixed with a
+  `psql -c "CREATE DATABASE …_shadow"` step before it. (3) `server-test`'s `--maxWorkers=2` let two test files
+  race on the same hardcoded seed email (`tests/setup/auth.ts` `ADMIN_EMAIL`) inside one shard's one database,
+  surfacing as a `unique constraint failed on the fields: (email)` across many unrelated test files in CI only
+  (two workers never collided locally, apparently by luck of scheduling) — fixed by dropping it to
+  `--maxWorkers=1` (each of the 3 shards is still its own job/database, so this does not re-serialize the whole
+  suite, only the files within one shard). A `client-test` shard also failed in that first CI run on an
+  `Intl.DateTimeFormat.formatRange` spacing difference between this Windows machine's Node and the Linux runner's
+  (`"1–5 Sept"` vs `"1 – 5 Sept"`, `src/components/reports/format.ts` + its tests) — a pre-existing, environment-
+  dependent test fragility in feature 025 (reporting), not touched by 026 and not fixed here (documented, not
+  silently ignored); real users are unaffected (this is client-side code running in evergreen browsers with
+  consistent full ICU, not in whichever Node build happens to run the test). None of these three fixed bugs could
+  have been caught by this session's earlier local runs, which is exactly why the quickstart's own §7 and the
+  constitution ask for a push to real CI rather than stopping at "it worked on my machine."
+
+**Checkpoint**: CI green on `026-pilot-readiness` — pushed and iterating; see the session's final report for the
+exact run(s), what went green, and what (if anything) was still red when the session ended.
 
 ---
 

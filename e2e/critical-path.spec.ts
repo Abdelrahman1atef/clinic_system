@@ -18,8 +18,6 @@ const XRAY_FIXTURE = path.join(here, 'fixtures', 'xray-sample.png');
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-test.setTimeout(420_000);
-
 /** `selectOption({ label })` needs the option's exact text (e.g. "Dental Cleaning (150.00)", price and all) —
  * found by reading the rendered `<option>` text instead of guessing the server's price formatting. */
 /** The slot buttons show a 12-hour clock ("3:00 PM"); the appointment's actual start time is needed in 24-hour
@@ -44,6 +42,10 @@ async function selectByPartialLabel(select: import('@playwright/test').Locator, 
 }
 
 test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInfo }) => {
+  // 23 steps against a real Docker stack, with several full sign-out/sign-in switches, genuinely needs more than
+  // the config's default 60s — must be called inside the test body (a module-level call has no current test to
+  // apply to and silently does nothing, which is how this was originally miswritten).
+  test.setTimeout(420_000);
   const doctor = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
   const receptionist = { email: 'reception@e2e.clinic.test', password: 'Frontdesk-E2e-1Aa!' };
   const patientName = { first: 'Sara', last: 'Alamri' };
@@ -57,6 +59,13 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
 
   await test.step('1. create a room and set working hours for every day', async () => {
     await page.goto('/admin/branch');
+    // A branch phone is needed for the {{branch_phone}} placeholder in the payment-reminder template (step 21) —
+    // bootstrap.ts never sets one.
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.locator('input[name="phone"]').fill('0112345678');
+    await page.locator('button[type="submit"][form="branch-form"]').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
     await page.getByRole('button', { name: 'Add room' }).click();
     await page.locator('input[name="name"]').fill('Room 1');
     await page.locator('button[type="submit"][form="room-form"]').click();
@@ -200,17 +209,30 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await page.setInputFiles('input[name="visit-attach-document"]', XRAY_FIXTURE);
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(dialog.getByTestId('result-0')).toBeVisible({ timeout: 15_000 });
     await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+    // Confirm the dialog is actually gone before anything else — a still-open <dialog> (even invisible) keeps
+    // intercepting clicks on whatever sits behind it for the rest of the page.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   await test.step('16b. complete the visit', async () => {
-    await page.getByRole('button', { name: 'Complete visit' }).click();
+    // Two "Complete visit" buttons exist (the page header's and the Summary card's) — either does the same
+    // action; the Summary one is unambiguous once scoped to its region.
+    await page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Complete visit' }).click();
+    // A "Complete this visit?" confirmation dialog follows — confirm it.
+    const confirmDialog = page.getByRole('dialog', { name: 'Confirm' });
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText('Completed').first()).toBeVisible();
   });
 
   await test.step('17. book a follow-up appointment', async () => {
-    await page.getByLabel('Follow-up needed').check();
-    await page.getByRole('button', { name: 'Book follow-up' }).click();
+    const summary = page.getByRole('region', { name: 'Summary' });
+    await summary.getByLabel('Follow-up needed').check();
+    // The "Next steps" panel offers its own "Book follow-up" too — scope to the Summary card's.
+    await summary.getByRole('button', { name: 'Book follow-up' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     const slot = dialog.locator('[role="radio"]').first();
@@ -225,9 +247,13 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   });
 
   await test.step('18. issue the invoice', async () => {
-    // Create invoice (encounter.actions.create_invoice) navigates straight to the new draft's invoice page.
-    await page.goto(`/encounters/${encounterId}`);
-    await page.getByRole('button', { name: 'Create invoice', exact: true }).click();
+    // Completing the visit with a billable procedure already created a draft invoice for it (022's
+    // draftOnCompletion — "no empty drafts" rule) — open that one. BillingTab's own "Create invoice" button
+    // makes an unrelated, empty, patient-level draft instead, which is not what "issue the invoice" means here.
+    await page.goto(`/patients/${patientId}?tab=billing`);
+    const openInvoice = page.getByRole('button', { name: /^Open invoice/ }).first();
+    await expect(openInvoice).toBeVisible({ timeout: 15_000 });
+    await openInvoice.click();
     await page.waitForURL(/\/billing\/invoices\//);
     await page.getByRole('button', { name: 'Issue', exact: true }).click();
     await expect(page.getByText('Issued').first()).toBeVisible();
