@@ -123,6 +123,28 @@ const auditLogRow = (ctx: Pick<GenCtx, 'organization_id' | 'branch_id'>, userIds
   created_at: createdAt,
 });
 
+/**
+ * Writes audit-log rows `[from, target)`, `created_at` spread evenly over the last `VOLUME.days` ending today —
+ * the slowest step by far (1 000 000 rows), so it is the one step this script can resume: a run interrupted here
+ * (killed, out of memory, …) leaves the organisation's patients/appointments/invoices/payments already complete
+ * and correct, and `main()` tops up just the remaining audit-log rows on the next run rather than refusing outright.
+ */
+const seedAuditLogs = async (ctx: Pick<GenCtx, 'organization_id' | 'branch_id' | 'today'>, userIds: string[], target: number, from = 0) => {
+  const rows: ReturnType<typeof auditLogRow>[] = new Array(5_000);
+  const msPerEntry = (VOLUME.days * 24 * 60 * 60_000) / target;
+  let written = from;
+  while (written < target) {
+    const n = Math.min(5_000, target - written);
+    for (let i = 0; i < n; i += 1) {
+      const createdAt = new Date(parseDate(ctx.today).getTime() - Math.round((written + i) * msPerEntry));
+      rows[i] = auditLogRow(ctx, userIds, createdAt);
+    }
+    await prisma.auditLog.createMany({ data: n === rows.length ? rows : rows.slice(0, n) });
+    written += n;
+  }
+  return written - from;
+};
+
 async function generate(ctx: GenCtx, doctors: string[], userIds: string[]) {
   const counters = createCounters();
   const batchWriter = batchWriterOf();
@@ -209,21 +231,7 @@ async function generate(ctx: GenCtx, doctors: string[], userIds: string[]) {
   console.log(`  ${invoicesTimed.ms} ms (${invoicesTimed.value.invoices} invoices, ${invoicesTimed.value.payments} payments)`);
 
   console.log(`audit log entries: ${VOLUME.auditLogs}`);
-  const auditTimed = await timed('seed audit logs', async () => {
-    const rows: ReturnType<typeof auditLogRow>[] = new Array(5_000);
-    let written = 0;
-    const msPerEntry = (VOLUME.days * 24 * 60 * 60_000) / VOLUME.auditLogs;
-    while (written < VOLUME.auditLogs) {
-      const n = Math.min(5_000, VOLUME.auditLogs - written);
-      for (let i = 0; i < n; i += 1) {
-        const createdAt = new Date(parseDate(ctx.today).getTime() - Math.round((written + i) * msPerEntry));
-        rows[i] = auditLogRow(ctx, userIds, createdAt);
-      }
-      await prisma.auditLog.createMany({ data: n === rows.length ? rows : rows.slice(0, n) });
-      written += n;
-    }
-    return written;
-  });
+  const auditTimed = await timed('seed audit logs', () => seedAuditLogs(ctx, userIds, VOLUME.auditLogs));
   console.log(`  ${auditTimed.ms} ms`);
 
   await prisma.$executeRaw`ANALYZE patients, appointments, encounters, invoices, invoice_items, payments, audit_logs`;
@@ -252,7 +260,23 @@ async function main() {
       return;
     }
     if (total >= VOLUME.patients) {
-      console.log(`"${PILOT_ORG}" already has ${total} patients (>= the ${VOLUME.patients} target) — nothing written.`);
+      // Patients/appointments/encounters/invoices/payments are generated in one pass before the (far slower)
+      // audit logs — so reaching the patient target means every one of those is complete. Only the audit logs,
+      // which `seedAuditLogs` can top up safely (no numbering/uniqueness to collide with), might still be short.
+      const auditCount = await prisma.auditLog.count({ where: { organization_id: existing.id } });
+      if (auditCount >= VOLUME.auditLogs) {
+        console.log(`"${PILOT_ORG}" is already fully generated (${total} patients, ${auditCount} audit log entries) — nothing written.`);
+        return;
+      }
+      console.log(`"${PILOT_ORG}" already has ${total} patients but only ${auditCount} of ${VOLUME.auditLogs} audit log entries — resuming audit logs only.`);
+      const branch = await prisma.branch.findFirstOrThrow({ where: { organization_id: existing.id } });
+      const users = await prisma.user.findMany({ where: { organization_id: existing.id }, select: { id: true } });
+      const resumeCtx: Pick<GenCtx, 'organization_id' | 'branch_id' | 'today'> = {
+        organization_id: existing.id, branch_id: branch.id, today: nowInZone(existing.timezone).date,
+      };
+      const written = await timed('resume audit logs', () => seedAuditLogs(resumeCtx, users.map((u) => u.id), VOLUME.auditLogs, auditCount));
+      console.log(`  ${written.ms} ms (${written.value} rows)`);
+      console.log(JSON.stringify({ mode: 'perf-data', resumed: 'audit_logs', written: written.value, audit_logs: auditCount + written.value }));
       return;
     }
     if (total > 0) refuse(`organisation "${PILOT_ORG}" has ${total} of ${VOLUME.patients} patients — a previous run did not finish; drop it and re-run`);

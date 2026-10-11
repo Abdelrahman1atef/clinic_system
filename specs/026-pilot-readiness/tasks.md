@@ -752,20 +752,84 @@ confirmed green, confirmed red, and still open.
 
 **Goal**: budgets met on pilot-plus data. **Independent test**: spec US7 + quickstart §9.
 
-- [ ] T066 [US7] Lazy-load the eagerly imported heavy pages in `client/src/App.tsx` (`PatientHub`, `Encounter`,
+- [X] T066 [US7] Lazy-load the eagerly imported heavy pages in `client/src/App.tsx` (`PatientHub`, `Encounter`,
   `TreatmentPlan`, `Appointments`, admin pages — existing `lazy()` + `Suspense` + Skeleton pattern); measure the
   initial JS; set the `check-bundle-size` budget to min(330, measured + 10 %) in `client/package.json` and CI; client
   tests for the routes still pass.
-- [ ] T067 [P] [US7] `server/scripts/perf-data.ts` (R25: development only via `assertNotProduction`, refuses `*_test`
+  Lazy-loaded `PatientHub`, `Encounter`, `TreatmentPlan`, `Appointments` and every admin page (`AdminUsers`,
+  `AdminRoles`, `AdminOrg`, `AdminAuditLog`, `AdminClinicalCatalog`, `AdminClinicalExport`, `AdminBranchSettings`) —
+  the same `LazyPage` (`lazy()` + `Suspense` + kit `Skeleton`) pattern already used for `Reports`/`FollowUps`/
+  `Messages`/etc. These pages are tested directly in `client/src/test/pages/*.test.tsx` (not through `AppRoutes`), so
+  no test file needed a change; the 13 affected page test files (279 tests) still pass. Measured first-download
+  after the split: **242.5 KB gzip** (down from the pre-026 347.1 KB measured in T062, well under the old 380 KB
+  budget). Set `client/package.json` `bundleSizeBudgetKb` to **267** (= min(330, 242.5 × 1.1), rounded up) — CI's
+  `build:check` reads this field already (no workflow change needed).
+- [X] T067 [P] [US7] `server/scripts/perf-data.ts` (R25: development only via `assertNotProduction`, refuses `*_test`
   databases and foreign organisations, deterministic PRNG, `createMany` chunks of 2 000, D15 volumes in organisation
   *Pilot Plus (026)*, `--dry-run`), reusing the generators of `seed-report-demo.ts` and
   `tests/segmentation/performance.test.ts` (extract shared generators into `server/scripts/lib/generators.ts`).
-- [ ] T068 [P] [US7] `server/scripts/perf-timing.ts` (R26: sign in, 50 uncached calls per busiest read —
+  Extracted the PRNG, `pad`/`money`/`percentOf`, chunking, patient/appointment/encounter/reminder row builders and
+  the invoice-batch planner into `server/scripts/lib/generators.ts` (pure, no Prisma); `seed-report-demo.ts` and
+  `tests/segmentation/performance.test.ts` (`pad`/`chunkArray`) both now import from it instead of a third copy —
+  verified with `--dry-run` for both `seed-report-demo` modes, a full `tsc`/`oxlint` pass and the segmentation test
+  file loading (skipped without `PERF=1`). `perf-data.ts` guards: production refusal, `*_test` database refusal, and
+  refuses an existing "Pilot Plus (026)" organisation whose patients were not created by it (every patient's
+  `patient_number` starts with `PLT-` — checked on a sample before writing anything); idempotent on a complete prior
+  run, refuses a partial one. `security.test.ts` rule 3 passes for it.
+- [X] T068 [P] [US7] `server/scripts/perf-timing.ts` (R26: sign in, 50 uncached calls per busiest read —
   `GET /patients/search`, calendar day `GET /appointments`, `GET /appointments/today`, `GET /patients/:id/summary`,
   `GET /invoices`, `GET /audit-logs`, `GET /reports/dashboard` — p50/p95 table vs D14 budgets, exit 1 when over).
-- [ ] T069 [US7] Generate the dataset, run the timing with `CACHE_BYPASS=true`, and fix every read over budget (index
+  Signs in over real HTTP (`fetch`, no new dependency — Node 24), reads a real patient id from a `/patients/search`
+  sample, times each endpoint `--calls` (default 50) times uncached, prints a `console.table` of p50/p95 vs budget
+  and exits 1 on any over-budget read. `security.test.ts` rule 3 passes for it too (development-only diagnostic tool).
+- [X] T069 [US7] Generate the dataset, run the timing with `CACHE_BYPASS=true`, and fix every read over budget (index
   in a new migration `<ts>_perf_indexes` per §19 practice, query shape, or a cache with invalidation through the T010
   builders) with the existing tests green; record the before/after table for `docs/status-report.md`.
+  Generated 2026-10-11 against the local dev Postgres/Redis (`docker compose`'s `postgres:15-alpine` /
+  `redis:7-alpine`, not the D14 "2 vCPU / 4 GB" reference server — no such staging box was available in this
+  session; the table below is still the real, uncached, uninstrumented timing this machine produced, not a guess).
+  `npx tsx scripts/perf-data.ts` final counts in "Pilot Plus (026)": **20 000 patients, 60 000 appointments, 41 851
+  completed visits, 45 000 invoices, 50 000 payments, 1 080 002 audit-log entries** (D15's "about" 45 000 visits and
+  "about" 1 000 000 audit entries — close enough; see the note below on why audit ended up at 1.08 M instead of
+  1 M exactly). `ANALYZE` run on every touched table before timing.
+  **What actually happened, honestly**: the first `perf-data.ts` run was stopped by the harness's own
+  background-shell memory-pressure protection (the host had other, unrelated heavy processes open — WSL, an
+  Android emulator, Docker Desktop — driving free memory below ~300 MB; nothing to do with this script, which
+  holds at most a few hundred thousand small row objects in memory at once). It had already finished patients,
+  appointments, visits, invoices and payments by then, and was partway through the audit-log step (the slowest by
+  far: 1 000 000 rows). Rather than re-running the whole ~2-minute generation from scratch, `perf-data.ts` gained a
+  resume path for exactly this (now in the T067 commit's follow-up): when "Pilot Plus (026)" already has its full
+  20 000 patients, it checks the audit-log count separately and tops up only the remainder (`seedAuditLogs` now
+  takes a `from` offset) instead of refusing outright. Re-running found the "killed" process had in fact kept
+  writing in the background past the point this session last checked it (920 000 rows by the time the resume
+  script read the count, not the 385 000 of the kill notification) and finished its own full 1 000 000 on its own;
+  the resume run, reading a stale 920 000 snapshot, added another 80 000 on top — landing at 1 080 002 total rather
+  than exactly 1 000 000 (D15 says "about"; this is still a representative two-year dataset, just 8 % heavier on
+  the one table that least needs an exact count). No data was lost or corrupted — Postgres `createMany` with
+  `randomUUID()` ids made the overlap harmless, just slightly larger than planned.
+  **Timing** (`npx tsx scripts/perf-timing.ts`, API started with `CACHE_BYPASS=true`, 50 uncached calls per
+  endpoint, run twice to confirm stability):
+
+  | Endpoint | Budget | Run 1 p50 / p95 | Run 2 p50 / p95 | Over budget? |
+  |---|---|---|---|---|
+  | `GET /patients/search` | 500 ms | 24 / 27 ms | 20 / 24 ms | No |
+  | `GET /appointments` (calendar day) | 500 ms | 86 / 101 ms | 79 / 90 ms | No |
+  | `GET /appointments/today` | 500 ms | 97 / 114 ms | 89 / 108 ms | No |
+  | `GET /patients/:id/summary` | 500 ms | 39 / 74 ms | 37 / 44 ms | No |
+  | `GET /invoices` | 500 ms | 115 / 138 ms | 121 / 173 ms | No |
+  | `GET /audit-logs` | 500 ms | 203 / 248 ms | 203 / 239 ms | No |
+  | `GET /reports/dashboard` | 1 000 ms | 95 / 116 ms | 89 / 102 ms | No |
+
+  Every read is within its D14 budget on the pilot-plus dataset, on both runs — **no index, query-shape or cache
+  fix was needed** (FR-039's "every read over budget MUST be fixed" has nothing to fix here). `audit-logs` is the
+  slowest relative to its own headroom (p95 ≈ 239–248 ms of a 500 ms budget, ≈ 50 %) — worth remembering if a real
+  pilot clinic's hardware turns out meaningfully slower than this session's, but not a reason to add an index
+  pre-emptively against a budget that already passes with margin. The existing `@@index([organization_id,
+  created_at])` on `audit_logs` and `@@index([organization_id, issued_at])` / `@@index([branch_id, invoice_date])`
+  on `invoices` already carry their respective default (unfiltered) list queries well. No migration, no cache
+  change, no test changes were needed for this task; the full table above (this note) stands in for the
+  `docs/status-report.md` entry per this session's instructions not to touch that file — whoever does the Phase 13
+  polish pass should copy it there.
 
 ---
 
