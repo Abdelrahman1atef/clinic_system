@@ -141,12 +141,17 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   });
 
   await test.step('6. confirmation shown as sent in the patient message history', async () => {
-    communicationTick(new Date());
+    // Confirmations only fire while the organisation's local time is inside its send window (default 08:00-21:00
+    // Asia/Riyadh, communication.triggers.ts `insideWindow`) — ticking at the real wall clock made this step fail
+    // whenever CI happened to run outside it (observed in run 38163526918: 18:28 UTC = 21:28 Riyadh, just past the
+    // close). Tick at the appointment's own day, just after the window opens, instead: always after the real
+    // booking (the appointment is "tomorrow"), always inside the window, and still well over 15 minutes before the
+    // appointment itself (branch hours open at 09:00, step 1) — deterministic regardless of when CI runs.
+    const confirmationTickAt = new Date(`${appointmentDateTime.slice(0, 10)}T08:01:00+03:00`);
+    communicationTick(confirmationTickAt);
     patientId = await findPatientId(page, `${patientName.first} ${patientName.last}`);
     await page.goto(`/patients/${patientId}?tab=messages`);
-    // The CLI only enqueues the job; the running api container's own BullMQ worker sends it, which can lag
-    // behind the CLI call returning on a busy CI runner — 15s was occasionally too tight, so poll longer here.
-    await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 15_000 });
   });
 
   await test.step('7. the 24-hour reminder, via the communication tick', async () => {

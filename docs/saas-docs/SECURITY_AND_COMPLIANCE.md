@@ -47,21 +47,21 @@
 | # | Threat | Today | Control | Ref |
 |---|---|---|---|---|
 | T1 | IDOR via client-supplied `branch_id` / ids | **Vulnerable** (F1, F2) | Ownership check on every override; required org params; isolation suite | R1 |
-| T2 | Cross-tenant cache read | **Unverified** (F13) | Org-prefixed keys; two-tenant cache tests | R12 |
+| T2 | Cross-tenant cache read | **Fixed 2026-10-11 (026)** (F13) | Org-prefixed keys; two-tenant cache tests | R12 |
 | T3 | Number collisions reveal or block tenants | **Present** (F4, F5) | Per-org numbering | R2 |
 | T4 | Tenant self-elevates plan / un-suspends | **Present** (F6) | Remove fields from allow-list; platform-owned status | R3 |
 | T5 | Spam/phishing through shared WhatsApp/SMS identity | **Present** (F8) | Per-tenant credentials; trial limits; content templates only for automation | R5 |
-| T6 | Credential stuffing on `/auth/*` | Partial (per-account lockout) | IP rate limits, breached-password check (optional), MFA for Owners/Admins | R8 |
+| T6 | Credential stuffing on `/auth/*` | Per-account lockout + **IP rate limits (Shipped 026)**; partial — breached-password check and MFA still missing | IP rate limits, breached-password check (optional), MFA for Owners/Admins | R8 |
 | T7 | Bot abuse of public forms / sign-up | n/a yet | CAPTCHA, IP + contact rate limits, e-mail/phone verification, disposable-domain list | R14 |
 | T8 | SSRF via tenant-configurable gateway URLs | n/a yet (global today) | Provider allowlist or public-IP-only resolution; no redirects; timeouts | R15 |
-| T9 | XSS → token theft | React escaping (Shipped); token storage unverified | CSP, no `dangerouslySetInnerHTML` without sanitising, refresh token in `HttpOnly` cookie (D25) | R8 |
+| T9 | XSS → token theft | React escaping (Shipped); CSP + refresh token in `HttpOnly`/`Secure`/`SameSite=Strict` cookie, access token in memory only (Shipped 026 — D25) | CSP, no `dangerouslySetInnerHTML` without sanitising, refresh token in `HttpOnly` cookie (D25) | R8 |
 | T10 | Platform admin compromise | n/a yet | Separate realm, TOTP, IP allowlist, step-up, no patient data by default, dual control for MFA resets | 027 |
 | T11 | Impersonation abuse | n/a yet | Reason, time box, read-only default, Owner approval for full, dual audit, banner | 027 P5 |
 | T12 | Webhook spoofing (WhatsApp, payments) | Signed WhatsApp webhook (Shipped) | Per-tenant secrets; signature + timestamp; idempotency | R5, 029 |
-| T13 | Malicious file upload | Content sniffing, size limit, allowed types (Shipped) | Object storage, no inline HTML/SVG serving, `Content-Disposition`, AV scan (optional) | R6, R16 |
-| T14 | Public file URLs leak | Local disk via API (verify) | Authorised download; pre-signed URLs ≤ 5 min; private bucket | R16 |
-| T15 | Data loss / ransomware | **No backups** (F10) | Managed Postgres PITR, encrypted off-site dumps, bucket versioning, quarterly restore drill | 026 |
-| T16 | Supply-chain compromise | Lockfiles | CI `npm audit`/advisory checks, pinned Node, minimal runtime deps, image scanning | 026 |
+| T13 | Malicious file upload | Content sniffing, size limit, allowed types (Shipped); S3-compatible object storage alongside local, private bucket (Shipped 026) | Object storage, no inline HTML/SVG serving, `Content-Disposition`, AV scan (optional) | R6, R16 |
+| T14 | Public file URLs leak | **Fixed 2026-10-11 (026)** — no pre-signed or long-lived URLs at all: every download streams through the authorised API endpoint (permission + organisation + private flag checked), private bucket, no file URL ever appears in a response | Authorised download; pre-signed URLs ≤ 5 min; private bucket | R16 |
+| T15 | Data loss / ransomware | **Fixed 2026-10-11 (026)**: scheduled encrypted (age) off-site dumps with heartbeat monitoring, documented and rehearsed restore drill (target RPO ≤ 15 min, RTO ≤ 4 h) | Managed Postgres PITR, encrypted off-site dumps, bucket versioning, quarterly restore drill | 026 |
+| T16 | Supply-chain compromise | Lockfiles; **CI `npm audit` (high/critical fails the build), pinned Node 24, image build (Shipped 026)** | CI `npm audit`/advisory checks, pinned Node, minimal runtime deps, image scanning | 026 |
 | T17 | PHI in logs or analytics | winston stdout; no policy | Log redaction policy; analytics without PII | §5.10 |
 | T18 | Mass export by a legitimate user | Exports audited (Shipped) | Export permissions (Shipped), rate limits, alert on unusual volume | 025/027 |
 
@@ -89,12 +89,12 @@ owner require a second platform owner (dual control).
 ### 5.1 Authentication and sessions
 | Control | Phase |
 |---|---|
-| IP-based rate limits on login, refresh, forgot/reset, sign-up, verify | 026 (R8) |
+| IP-based rate limits on login, refresh, forgot/reset, sign-up, verify | **Shipped 026** (R8) |
 | MFA (TOTP) optional for all staff, **required for Owner and Admin** on paid plans | 027 P2 |
-| Refresh token transport: `HttpOnly; Secure; SameSite=Lax` cookie scoped to the API host, access token in memory; CSRF protection on the refresh endpoint (origin check + double-submit) — **D25** | 026/027 |
+| Refresh token transport: `HttpOnly; Secure; SameSite=Strict` cookie scoped to the API host (`/api/v1/auth`), access token in memory; CSRF protection on the refresh endpoint (origin + `X-Requested-With` check) — **D25** | **Shipped 026** |
 | Session list per user (device, IP, last seen) with revoke | 027 |
-| Deactivation revokes all sessions immediately (verify) | 026 test |
-| Password reset and invitation tokens single-use, hashed at rest in Redis | 026 |
+| Deactivation revokes all sessions immediately (verify) | **Shipped 026** test |
+| Password reset and invitation tokens single-use, hashed at rest in Redis | **Shipped 026** |
 
 ### 5.2 Authorisation and tenant isolation — the checklist
 Every tenant-scoped endpoint must satisfy all of these; the isolation suite tests each:
