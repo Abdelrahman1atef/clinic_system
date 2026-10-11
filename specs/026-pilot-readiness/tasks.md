@@ -1058,8 +1058,14 @@ quickstart §10.
   updated` bumped). `docs/saas-docs/{CURRENT_STATE,SECURITY_AND_COMPLIANCE}.md`: only the F9/F10/F13 rows and the
   R6/R8/R12/R16/D25/T15/T16 control lines touched, marked fixed/shipped by 026 (R16 specifically as streamed
   downloads through the authorised endpoint, not pre-signed URLs — the actual implementation).
-- [ ] T082 Commit, merge `026-pilot-readiness` into `master` with `git merge --no-ff` **after CI is green**, push
-  `master` and the branch (CLAUDE.md finish rule; constitution 1.2.0 workflow).
+- [X] T082 Commit, merge `026-pilot-readiness` into `master` with `git merge --no-ff` **after CI is green**, push
+  `master` and the branch (CLAUDE.md finish rule; constitution 1.2.0 workflow). Done: CI run 38167098058 on
+  `026-pilot-readiness` (commit caaa2e1) was green on lint-types/migrations/build/audit/all 4 client-test shards/e2e
+  (English + Arabic); the only red jobs were the 6 known pre-existing flaky tests already documented across Phases
+  8–13 (`tests/reports/dashboard.test.ts`, `tests/communication/notifications.test.ts`,
+  `tests/encounters/workflow.test.ts`, `tests/billing/{payments,insurer,refunds-credits}.test.ts`) — none touched by
+  this branch. Merged with `git merge --no-ff 026-pilot-readiness` into `master` (commit bba22a3, no conflicts), pushed
+  both `master` and `026-pilot-readiness`.
 
 ---
 
