@@ -1,0 +1,93 @@
+# Go-live checklist
+
+One checklist, followed once before the pilot clinic's first real day. Every item gets a tick, who did it and the
+date — keep this file updated in the repository (or copy the table into your own tracker and link back here); it
+is the evidence spec US10 scenario 1 and the pilot-exit sign-off (`docs/operations/pilot-exit.md`) point to.
+
+Legend: ☐ not done · ☑ done.
+
+## A. Hosting and secrets
+
+| # | Item | ☑ | Who | Date | Notes |
+|---|---|---|---|---|---|
+| A1 | Hosting region/provider decided with counsel (hosting decision D3 — `docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md`); PDPL transfer rules reviewed | ☐ | | | Provider: ____  Region: ____ |
+| A2 | Managed or bundled Postgres/Redis decided (`docs/operations/deployment.md` §4) and which data-loss window applies (managed PITR ≤ 15 min, or bundled + hourly backup ≤ 1 h — D10) | ☐ | | | |
+| A3 | Document storage decided: local disk or S3-compatible bucket (`docs/operations/deployment.md` §5) | ☐ | | | |
+| A4 | `deploy/.env` filled from `deploy/env.production.example`: `JWT_SECRET` (32+ random chars, not a known example), `REDIS_PASSWORD`, `DATABASE_URL`, `CLIENT_URL`, `COOKIE_SECURE=true`, `TRUST_PROXY=1` | ☐ | | | |
+| A5 | Domain DNS points at the server; `SITE_ADDRESS` set; Caddy obtained its TLS certificate (`curl -I https://<address>` returns a valid cert, not Caddy's internal CA) | ☐ | | | |
+| A6 | `SUPPORT_PHONE` / `SUPPORT_WHATSAPP` / `SUPPORT_EMAIL` set to a contact staff can actually reach (`docs/operations/support.md`) | ☐ | | | |
+| A7 | `ERROR_TRACKING_DSN` decided (set to a self-hosted/in-region tracker, or deliberately left empty) | ☐ | | | |
+
+## B. First deploy and Owner
+
+| # | Item | ☑ | Who | Date | Notes |
+|---|---|---|---|---|---|
+| B1 | `docker compose -f deploy/compose.yaml --env-file deploy/.env up -d` (+ `--profile local-services` / `--profile local-s3` as decided) — `migrate`, `api`, `web` healthy | ☐ | | | |
+| B2 | `GET https://<address>/health/ready` answers ready | ☐ | | | |
+| B3 | `bootstrap` run once for the organisation; refuses a repeat run; audit log shows *bootstrap* (`docs/operations/deployment.md` §7) | ☐ | | | Owner e-mail: ____ |
+| B4 | First Owner signed in over HTTPS; `clinic_rt` cookie present with `HttpOnly`/`Secure`/`SameSite=Strict` | ☐ | | | |
+
+## C. Backups verified and restore drill
+
+| # | Item | ☑ | Who | Date | Notes |
+|---|---|---|---|---|---|
+| C1 | `backup` service running; one hourly backup confirmed in `$BACKUP_REMOTE/hourly/` and the heartbeat received (`docs/operations/backup-restore.md` "Schedule and retention") | ☐ | | | |
+| C2 | Offline private `age` key generated and held by the owner (never on the server) — recorded who holds it and where | ☐ | | | |
+| C3 | Restore drill run on a fresh/empty database with the real private-key holder; `verify-restore` reports every table, migration and storage key matching | ☐ | | | Elapsed: ____ |
+
+## D. Monitoring and support
+
+| # | Item | ☑ | Who | Date | Notes |
+|---|---|---|---|---|---|
+| D1 | An uptime/external monitor polls `GET /health/ready` and alerts on 503 or no answer | ☐ | | | |
+| D2 | Backup heartbeat (`BACKUP_HEARTBEAT_URL`) wired to an alert on a missed ping | ☐ | | | |
+| D3 | Support contact (A6) reachable and tested end to end: a staff member can reach it from the in-app Help guide | ☐ | | | |
+| D4 | Incident-response runbook read by whoever is on call (`docs/operations/incident-response.md`) | ☐ | | | |
+
+## E. Clinic set-up (first day)
+
+Full steps in `docs/operations/first-day-setup.md`.
+
+| # | Item | ☑ | Who | Date | Notes |
+|---|---|---|---|---|---|
+| E1 | Organisation profile (name in both languages, timezone, currency) | ☐ | | | |
+| E2 | Branch, rooms/chairs and working hours (incl. holidays) set up | ☐ | | | |
+| E3 | Staff users created with the right roles | ☐ | | | |
+| E4 | Services and pricing (incl. per-provider fees where they differ) | ☐ | | | |
+| E5 | Billing settings (VAT, citizen exemption, default fees, invoice terms) | ☐ | | | |
+| E6 | Message templates and communication settings (send window, automations, provider — or deliberately left `none`/`log`) | ☐ | | | |
+| E7 | Existing patients imported (or decided not to) — `docs/operations/first-day-setup.md` §7 | ☐ | | | |
+
+## F. Repository hygiene
+
+| # | Item | ☑ | Who | Date | Notes |
+|---|---|---|---|---|---|
+| F1 | Branch protection configured on `master` (see below) | ☐ | | | |
+| F2 | CI green on the commit being deployed (`lint-types`, `server-test`, `client-test`, `migrations`, `audit`, `build`, `e2e`) | ☐ | | | Commit: ____ |
+
+### Branch protection on `master`
+
+This project pushes feature work straight to `master` with `git merge --no-ff` (no pull requests — owner decision
+2026-09-21, `docs/status-report.md`), so branch protection here protects **history**, not a pre-merge gate (GitHub
+only evaluates required status checks at merge time, so they cannot block a direct `git push`). Configure both of
+the following under the repository's **Settings → Branches → Branch protection rules → Add rule** (pattern
+`master`):
+
+1. **Block force pushes** — prevents a push from rewriting history that CI already validated.
+2. **Require status checks to pass before merging** (select `lint-types`, `server-test`, `client-test`,
+   `migrations`, `audit`, `build`, `e2e`) and **Require branches to be up to date before merging** — these apply
+   if anyone later opens a pull request into `master` (e.g. a contributor without direct push access), and they
+   document the bar every commit on `master` is expected to clear.
+3. Optionally, **Restrict who can push to matching branches** to the owner/deploy account(s), if other
+   contributors should go through a pull request instead.
+
+Because direct pushes bypass check #2, the actual gate for this team's workflow is procedural: never push to
+`master` without first running the same jobs locally (`npm run lint`, `npm test`, `npm run build` in both
+workspaces) and confirming the feature branch's own CI run was green. Treat a red run that appears on `master`
+after a push as an immediate fix-or-revert, not something to leave open.
+
+## Owner sign-off
+
+Once every box above is ticked:
+
+Signed: ____________________  Role: ____________________  Date: ____________________

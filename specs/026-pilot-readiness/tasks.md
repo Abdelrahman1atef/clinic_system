@@ -958,10 +958,27 @@ quickstart §10.
 
 ## Phase 12: User Story 10 — Run the pilot (P3)
 
-- [ ] T077 [US10] `docs/operations/{deployment,go-live-checklist,first-day-setup,support,incident-response,
+- [X] T077 [US10] `docs/operations/{deployment,go-live-checklist,first-day-setup,support,incident-response,
   backup-restore,release-rollback,pilot-exit}.md` per contracts/operations.md (go-live checklist with every item of spec
   US10 scenario 1 incl. hosting decision D3 and branch protection on `master`; incident runbook steps; restore-drill log
   table; pilot exit sign-off table of D23).
+  Written 2026-10-11, grounded in the actual Phase 5/6 files (read, not assumed): `deploy/compose.yaml`,
+  `deploy/Caddyfile`, `deploy/scripts/{deploy.sh,rollback.sh}`, `deploy/env.production.example`,
+  `deploy/backup/{Dockerfile,backup.sh,restore.sh,crontab}`, `server/src/cli/{bootstrap,demo-clinic,storage-copy,
+  verify-restore}.ts`, `server/src/config/env.ts` (production refusals), `server/src/modules/auth/auth.service.ts`
+  `supportContact()`, `client/src/api/connection.ts` `unexpectedErrorMessage`/`supportContactLine`, the Help topics
+  in `client/public/locales/en/help.json`, and `docs/audits/2026-10-security-review.md`. "Hosting decision D3" in
+  spec.md US10 scenario 1 is `docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md` row D3 (hosting region/provider for
+  health data) — not this spec's own D3 ("Several tabs") — confirmed against spec.md line 55's "(decision D3 of
+  `docs/saas-docs`...)" before writing the go-live checklist and deployment.md around it. Branch protection on
+  `master`: documented as protecting history (block force pushes, required status checks for any future PR) since
+  this repository pushes directly to `master` without PRs (owner decision 2026-09-21) and GitHub cannot gate a
+  direct push on checks that only run after it lands — the real gate stays procedural (run lint/test/build locally
+  before pushing), spelled out as such rather than overclaiming enforcement. No code or script gaps found that
+  needed a fix — every command, flag and env var documented (`bootstrap --org-name/--owner-email/...` +
+  `OWNER_PASSWORD_FILE`, `storage-copy --dry-run`, `verify-restore <manifest.json>`, `restore.sh <dump> --key
+  --target [--manifest]`, `deploy.sh <tag>`/`rollback.sh`, `SUPPORT_PHONE/WHATSAPP/EMAIL`, `BACKUP_AGE_RECIPIENT/
+  REMOTE/HEARTBEAT_URL`) matches what the scripts/CLIs actually accept.
 
 ---
 
