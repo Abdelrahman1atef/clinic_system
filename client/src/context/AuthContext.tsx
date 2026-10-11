@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { AuthUser, LoginResult, SupportContact } from '../api/auth';
 import * as authApi from '../api/auth';
 import { SESSION_EXPIRED_EVENT, eraseLegacySessionKeys } from '../api/client';
+import { setSupportContact } from '../api/connection';
 import { hydratePreferences, migrateLegacyPreferences, resetPreferences } from '../preferences/store';
 import { forgetLastEmail, rememberLastEmail } from './sessionReturn';
 import { clearImageCache } from '../components/imageStore';
@@ -52,6 +53,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  // 026 (D19, FR-056): the API interceptor and the crash screen read the support contact from outside React
+  // (like the access token) — kept in step with every change of `support` here, including the initial bootstrap.
+  useEffect(() => {
+    setSupportContact(support);
+  }, [support]);
 
   // The bootstrap seam hydrates preferences synchronously, during the very first render (a lazy initializer, not
   // an effect) — exactly like the old localStorage-backed session did — so a child reading `usePreference(...)`

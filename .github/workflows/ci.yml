@@ -3,6 +3,10 @@ name: CI
 on:
   push:
   pull_request:
+  # 026 (US6, R20, R23, FR-024–FR-028, T065): nightly backup → restore drill (the `backup-restore` job below
+  # also runs on every push to `master`).
+  schedule:
+    - cron: '17 2 * * *'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -10,6 +14,7 @@ concurrency:
 
 jobs:
   lint-types:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +39,7 @@ jobs:
         working-directory: client
 
   server-test:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -57,9 +63,30 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      # 026 (R18, T043): the official `minio/minio` image can no longer be pulled anonymously from Docker Hub or
+      # quay.io (a 2024/2025 licensing change upstream) — `bitnamilegacy/minio` is pullable and a verified
+      # drop-in (same env vars, default command already runs the server, S3 API on 9000). Makes
+      # `tests/storage/s3-storage.test.ts` run instead of skip.
+      minio:
+        image: bitnamilegacy/minio:latest
+        env:
+          MINIO_ROOT_USER: minioadmin
+          MINIO_ROOT_PASSWORD: minioadmin123
+        ports: ['9000:9000']
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/minio/health/live || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_s${{ matrix.shard }}_test?schema=public
       REDIS_DB: ${{ matrix.shard }}
+      S3_TEST_ENDPOINT: http://localhost:9000
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin123
+      S3_FORCE_PATH_STYLE: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -69,10 +96,14 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
         working-directory: server
-      - run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=2 --workerIdleMemoryLimit=1200MB --forceExit
+      # maxWorkers=1: several test files share one hardcoded seed email (tests/setup/auth.ts ADMIN_EMAIL) —
+      # two of them running in true parallel inside the same shard's one database raced on it (the e2e run
+      # surfaced this, T065). Each of the 3 shards still runs as its own job against its own database.
+      - run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit
         working-directory: server
 
   client-test:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -90,6 +121,7 @@ jobs:
         working-directory: client
 
   migrations:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -107,6 +139,9 @@ jobs:
       SHADOW_DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations_shadow?schema=public
     steps:
       - uses: actions/checkout@v4
+        with:
+          # check-migration-safety.mjs (T061) diffs against origin/master; a shallow clone would not have it.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -116,12 +151,14 @@ jobs:
         working-directory: server
       - run: npx prisma migrate deploy
         working-directory: server
+      - run: PGPASSWORD=mysecretpassword psql -h localhost -p 5433 -U postgres -c "CREATE DATABASE clinic_system_migrations_shadow"
       - run: npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "$SHADOW_DATABASE_URL" --exit-code
         working-directory: server
       - run: node scripts/check-migration-safety.mjs
         working-directory: server
 
   audit:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -144,3 +181,189 @@ jobs:
         working-directory: server
       - run: npm audit || true
         working-directory: client
+
+  # 026 (US6, R23, FR-035, T065): both production builds, the client download-size budget (T062) and both
+  # images (no push — `publish` below pushes on master once every other job is green).
+  build:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm run build
+        working-directory: server
+      - run: npm ci
+        working-directory: client
+      - run: npm run build:check
+        working-directory: client
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: server
+          file: server/Dockerfile
+          push: false
+          tags: clinic-api:ci
+      - uses: docker/build-push-action@v6
+        with:
+          context: client
+          file: client/Dockerfile
+          push: false
+          tags: clinic-web:ci
+
+  # 026 (US6, R24, FR-036, FR-037, T063–T064): the 23-step critical path (English) + the Arabic pass, in a real
+  # browser against the built images. `e2e/global-setup.ts` builds and brings up its own throwaway
+  # `deploy/compose.yaml` + `deploy/compose.e2e.yaml` stack (a fresh database/storage every run) — this job does
+  # not reuse the `build` job's image layers (a different runner), so `needs: build` is a gate (do not spend the
+  # time on this job if the quick build already broke), not a cache.
+  e2e:
+    if: github.event_name != 'schedule'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: npx playwright test
+        working-directory: e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+
+  # 026 (US6, R20, R23, FR-024–FR-028, T045–T047): the full backup → restore → verify round trip, on `master` and
+  # nightly (never on an ordinary PR — it is slow and a throwaway `age` key makes the "encrypted" part a formality
+  # anyway, it exercises the real pg_dump/age/rclone/pg_restore/verify-restore pipeline, not the encryption's
+  # secrecy).
+  backup-restore:
+    if: github.ref == 'refs/heads/master' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_PROJECT: clinic-backup-restore
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write a throwaway deploy/.env
+        run: |
+          cat > deploy/.env <<'EOF'
+          SITE_ADDRESS=localhost
+          IMAGE_TAG=ci
+          GHCR_OWNER=clinic
+          NODE_ENV=production
+          APP_ENV=production
+          PORT=5000
+          POSTGRES_DB=clinic_backup_restore
+          POSTGRES_USER=clinic
+          POSTGRES_PASSWORD=backup-restore-ci-password
+          DATABASE_URL=postgresql://clinic:backup-restore-ci-password@postgres:5432/clinic_backup_restore?schema=public
+          REDIS_HOST=redis
+          REDIS_PORT=6379
+          REDIS_DB=0
+          REDIS_PASSWORD=backup-restore-ci-redis-password
+          JWT_SECRET=ci-backup-restore-not-a-real-secret-0123456789
+          CLIENT_URL=http://localhost
+          CORS_ORIGINS=http://localhost
+          COOKIE_SECURE=true
+          UPLOAD_DIR=/app/uploads
+          MAX_FILE_SIZE=20971520
+          STORAGE_DRIVER=local
+          WHATSAPP_PROVIDER=log
+          SMS_PROVIDER=log
+          EMAIL_PROVIDER=log
+          LOG_LEVEL=info
+          BACKUP_AGE_RECIPIENT=
+          BACKUP_REMOTE=/tmp/backup-remote
+          BACKUP_HEARTBEAT_URL=
+          MINIO_ROOT_USER=clinic
+          MINIO_ROOT_PASSWORD=clinic-minio-password
+          EOF
+      - name: Bring up postgres, redis, migrate, api, backup
+        run: |
+          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
+            --profile local-services build api backup
+          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
+            --profile local-services up -d postgres redis migrate api backup
+      - name: Wait for the API to be ready
+        run: |
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:5000/health/ready >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          echo "api never became ready"; exit 1
+      - name: Seed a small demo (bootstrap)
+        run: |
+          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
+            exec -T api sh -c "printf '%s' 'Backup-Restore1' > /tmp/pw && OWNER_PASSWORD_FILE=/tmp/pw node dist/cli/bootstrap.js --org-name 'Backup Restore CI' --owner-email 'owner@backup-restore.ci'"
+      - name: Generate a throwaway age key pair
+        run: |
+          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
+            exec -T backup age-keygen -o /tmp/key.txt
+          PUBKEY=$(docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
+            exec -T backup age-keygen -y /tmp/key.txt)
+          echo "AGE_PUBKEY=$PUBKEY" >> "$GITHUB_ENV"
+      - name: Run backup.sh into a local rclone remote
+        run: |
+          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
+            exec -T -e BACKUP_AGE_RECIPIENT="$AGE_PUBKEY" -e BACKUP_REMOTE=/tmp/backup-remote backup /backup.sh
+      - name: Restore into a fresh database and verify
+        run: |
+          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
+            exec -T postgres psql -U clinic -d clinic_backup_restore -c "SELECT 1" postgres >/dev/null
+          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
+            exec -T postgres createdb -U clinic clinic_restored
+          DUMP=$(docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
+            exec -T backup sh -c "ls /tmp/backup-remote/hourly/*.dump.age | head -1")
+          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
+            exec -T backup /restore.sh "$(echo "$DUMP" | tr -d '\r')" --key /tmp/key.txt \
+            --target "postgresql://clinic:backup-restore-ci-password@postgres:5432/clinic_restored?schema=public"
+      - name: Tear down
+        if: always()
+        run: |
+          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" --profile local-services down -v --remove-orphans || true
+
+  # 026 (US6, R21, FR-029, T065): publishes the images every other job just proved, tagged by commit sha — the
+  # only images `deploy/scripts/deploy.sh`/`rollback.sh` ever point at.
+  publish:
+    if: github.ref == 'refs/heads/master'
+    needs: [lint-types, server-test, client-test, migrations, audit, build, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: server
+          file: server/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/clinic-api:${{ github.sha }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: client
+          file: client/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/clinic-web:${{ github.sha }}

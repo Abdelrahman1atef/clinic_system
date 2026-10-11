@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, MoreHorizontal, Pill, ShieldAlert, Stethoscope, UserX, Wallet } from 'lucide-react';
 import type * as patientsApi from '../../../api/patients';
@@ -13,6 +14,8 @@ import { countryName } from '../../../utils/countries';
 import { STATUS_CHIP, expiryNote, fileTypeLabel } from '../coverage';
 import { BalanceChip } from '../../billing/BalanceChip';
 import { useAuth } from '../../../context/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { IncompleteBadge } from '../IncompleteBadge';
 
 /** One quick action of the header (FR-009) — a button, or a file picker for *Upload document*. */
 export interface HubAction {
@@ -146,6 +149,7 @@ export function PatientHubHeader({
 }: PatientHubHeaderProps) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
+  const { can } = usePermissions();
   const fmt = useFormatTime();
   const wide = useMediaQuery('(min-width: 768px)');
   const [moreOpen, setMoreOpen] = useState(false);
@@ -200,10 +204,15 @@ export function PatientHubHeader({
 
   const meta = [
     { key: 'number', value: <span className="tabular-nums" dir="ltr">{patient.patient_number}</span> },
-    ...(age ? [{ key: 'age', value: <span title={[fullAge, t('hub.header.born', { date: dob })].join(' · ')}>{t('patient_profile.age_years', { count: age.years })}</span> }] : []),
+    // 026 (D21, FR-048a): never guessed — an incomplete patient's age shows as *Unknown*, not omitted.
+    age
+      ? { key: 'age', value: <span title={[fullAge, t('hub.header.born', { date: dob })].join(' · ')}>{t('patient_profile.age_years', { count: age.years })}</span> }
+      : { key: 'age', value: <span>{t('patient_profile.age_unknown')}</span> },
     ...(patient.gender ? [{ key: 'gender', value: <span>{t(`add_patient.${patient.gender}`)}</span> }] : []),
     { key: 'phone', value: <span className="tabular-nums" dir="ltr">{patient.phone}</span> },
     ...(patient.national_id ? [{ key: 'national_id', value: <span>{t('hub.header.national_id', { value: patient.national_id })}</span> }] : []),
+    // 026 (D21, FR-048): the clinic's old file number, shown in the identity details.
+    ...(patient.previous_file_number ? [{ key: 'previous_file_number', value: <span>{t('hub.header.previous_file_number', { value: patient.previous_file_number })}</span> }] : []),
     // 021 US18 (FR-001): the nationality by its name in the reader's language; the file type (US19) is the chip below.
     ...(patient.nationality ? [{ key: 'nationality', value: <span title={t('previsit.nationality')}>{countryName(patient.nationality, arabic)}</span> }] : []),
   ];
@@ -219,6 +228,13 @@ export function PatientHubHeader({
     </p>
   );
   const statusBadge = patient.status !== 'active' && <Badge variant="danger">{t(`patients.status_${patient.status}`)}</Badge>;
+  // 026 (D21, FR-048a): the one-click way in to finish an incomplete patient's details.
+  const incompleteBadge = <IncompleteBadge patient={patient} />;
+  const completeDetailsLink = (!patient.date_of_birth || !patient.gender) && can('patients', 'update') && (
+    <Link to={`/patients/${patient.id}/edit?complete=1`} className="text-sm font-medium text-primary hover:underline">
+      {t('patients.complete_details')}
+    </Link>
+  );
   const alertChips = (
     <>
       {alerts.map((alert) => (
@@ -262,6 +278,8 @@ export function PatientHubHeader({
           <ImageAvatar name={names.primary} size="sm" src={patient.photo_url} />
           <h1 className="min-w-0 truncate text-lg font-semibold text-text">{names.primary}</h1>
           {statusBadge}
+          {incompleteBadge}
+          {completeDetailsLink}
           {metaLine(meta.filter((item) => CONDENSED_META.has(item.key)))}
           {alertChips}
           {detailsToggle}
@@ -289,6 +307,8 @@ export function PatientHubHeader({
             <div className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1">
               <h1 className="text-h2 text-text">{names.primary}</h1>
               {statusBadge}
+              {incompleteBadge}
+              {completeDetailsLink}
             </div>
             <SecondName names={names} />
           </div>

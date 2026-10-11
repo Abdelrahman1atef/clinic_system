@@ -1,0 +1,100 @@
+# First-day clinic set-up
+
+The steps a clinic owner follows right after `bootstrap` (`docs/operations/deployment.md` §7) creates the
+organisation, main branch and first Owner — before the first real patient is booked. Each step matches an in-app
+*Help* topic (Help button in the top header, reachable in one click from every screen); open the named topic for
+numbered on-screen steps.
+
+Do these in order — later steps depend on earlier ones (rooms and hours before booking, services before invoicing).
+
+## 1. Organisation profile
+
+**Administration → Organization.** Confirm or set the organisation's name in both languages, the timezone and the
+currency `bootstrap` was run with (`--org-name-ar`, `--timezone`, `--currency`) — these drive every date, time and
+money display in the application. Add the organisation's logo if you have one.
+
+## 2. Branch, rooms and working hours
+
+Help topic: **Set up rooms and working hours**.
+
+**Administration → Branch settings.**
+
+1. Confirm the branch's address and country (the country decides how phone numbers are canonicalised — §7 of the
+   MVP spec — so get it right before importing or registering patients).
+2. **Rooms**: add every room or chair the clinic uses. The calendar and the booking dialog only offer rooms that
+   exist here.
+3. **Working hours**: set the opening and closing time for each day the branch is open. Add any known holidays
+   (single days or ranges) now — appointments cannot be booked against a closed day.
+4. Save.
+
+## 3. Staff and roles
+
+Help topic: **Add staff and assign roles**.
+
+**Administration → Users → Add user**, once per staff member:
+
+1. Name, e-mail and employee number; mark them as a *provider* if they see patients (doctors, hygienists).
+2. Assign a role — **Administration → Roles** shows exactly what each system role (Owner, Admin, Doctor,
+   Assistant, Receptionist, Accountant) can do before you assign it, and lets you adjust grants per organisation.
+3. Set their initial password; they sign in and change it themselves from the account menu (`docs/operations/
+   support.md` covers the general *Change password* flow — no administrator help needed after the first sign-in).
+
+Do this for every member of staff who will touch the system on day one, including yourself if you want a named
+account separate from the Owner's bootstrap login.
+
+## 4. Services and pricing
+
+Help topic: **Set up services and pricing**.
+
+**Administration → Services.** Add every procedure the clinic performs: its name in both languages, its category
+and its default price. Set a different fee for a specific provider only where one doctor actually charges
+differently for the same service. These are the only two places prices come from — the visit's procedure dialog
+and new invoice lines — so an incomplete list here means front-desk and clinical staff cannot find what they need
+on day one.
+
+## 5. Billing settings
+
+**Administration → Billing settings.** Set VAT (rate and whether it is included or added), the citizen/exemption
+rule that applies to this clinic, any organisation-wide default fees, and the terms text that prints on invoices
+and receipts. If the clinic accepts insurance, add the insurer(s) under **Administration → Insurance companies**
+first (coverage rules are configured per plan there).
+
+## 6. Communication settings and templates
+
+**Administration → Communication.** Decide the message channel for each of WhatsApp/SMS/e-mail (`none` if the
+clinic is not ready to send patient messages yet, or `log` only for an internal test — never point a real
+WhatsApp/SMS/e-mail provider at anything but genuine patient contacts). Review the bilingual default templates
+(confirmation, reminders, invoice issued, overdue, follow-up) and the send window; adjust wording to the clinic's
+voice if needed. This step can be done later, but do it before relying on automated reminders.
+
+## 7. Bring in existing patients (optional)
+
+Help topic: **Import patients from a file**. If the clinic already has a patient list (paper, Excel or another
+system):
+
+1. **Patients → Import** (one click from the patients list, Owner/Admin only).
+2. Download the bilingual template, or use the clinic's own file if its columns are close enough — English first
+   name, last name and phone are required; a missing date of birth or gender imports the patient as *Incomplete*
+   rather than refusing the row (front desk completes it at the next visit).
+3. Review the preview (Ready / Possible duplicate / Refused, with reasons) before importing; tick any possible
+   duplicate you know is a different person.
+4. Import. The old file number is kept and searchable; imported patients do not receive marketing consent from the
+   file and are not counted as new registrations in reports (they show as *Imported*).
+5. An applied import can be undone within 30 days for any patient nobody has touched since, if something went
+   wrong.
+
+If the clinic has no existing digital list, skip this step — patients register normally at their first visit.
+
+## 8. Walk the critical path once
+
+Before trusting the system with a real patient, have one staff member of each role (receptionist, doctor,
+assistant, accountant) walk their part of §22 of the MVP spec once on this clinic's own data: register a patient,
+book, check in, open the visit, chart a finding/procedure, complete the visit, issue an invoice, take a payment.
+This is the same journey `e2e/critical-path.spec.ts` runs automatically in CI against a throwaway dataset — doing
+it by hand here, once, on the real clinic's set-up catches anything specific to this branch's hours, services or
+roles before day one.
+
+## Reference
+
+Everything above feeds `docs/operations/go-live-checklist.md` section E. If something does not work as expected
+while setting up, see `docs/operations/support.md`.

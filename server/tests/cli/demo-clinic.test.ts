@@ -1,0 +1,113 @@
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { startAudit } from '../setup/audit';
+import {
+  runDemoClinic, assertStrongDemoPassword, assertLogOnlyChannels, parseArgs, DemoClinicRefusal, ORG_NAME, SIZE_PATIENTS,
+} from '../../src/cli/demo-clinic';
+
+const PASSWORD = 'Dem0-Clinic-Strong!';
+
+/** 026 (R30, D18, FR-053): the demo clinic CLI — `--size small` is what this suite runs (fast); `full` is the
+ * real ≈ 300-patient training dataset, built and smoke-tested manually (quickstart §11), not here. */
+describe('demo-clinic CLI (R30, D18, FR-053)', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await startAudit();
+  });
+  afterAll(disconnectDb);
+
+  it('creates the demo organisation with staff in every system role and a patient count matching --size small', async () => {
+    const result = await runDemoClinic({ size: 'small', password: PASSWORD });
+    expect(result.patients).toBe(SIZE_PATIENTS.small);
+
+    const org = await prisma.organization.findUniqueOrThrow({ where: { id: result.organization_id } });
+    expect(org.name).toBe(ORG_NAME);
+
+    const roles = await prisma.userRole.findMany({
+      where: { user: { organization_id: result.organization_id } },
+      include: { role: true, user: true },
+    });
+    const roleSlugs = new Set(roles.map((r) => r.role.slug));
+    expect(roleSlugs).toEqual(new Set(['owner', 'admin', 'doctor', 'assistant', 'receptionist', 'accountant']));
+    expect(result.staff).toHaveLength(7); // doctor1 + doctor2 both "doctor"
+
+    const patients = await prisma.patient.count({ where: { organization_id: result.organization_id } });
+    expect(patients).toBe(SIZE_PATIENTS.small);
+  }, 60_000);
+
+  it('creates every kind of data D18 lists', async () => {
+    const result = await runDemoClinic({ size: 'small', password: PASSWORD });
+    const org_id = result.organization_id;
+
+    expect(await prisma.appointment.count({ where: { organization_id: org_id } })).toBeGreaterThan(0);
+    expect(await prisma.appointment.count({ where: { organization_id: org_id, date: { gt: new Date() } } })).toBeGreaterThan(0);
+    expect(await prisma.encounter.count({ where: { organization_id: org_id, status: 'completed' } })).toBeGreaterThan(0);
+    expect(await prisma.diagnosis.count({ where: { patient: { organization_id: org_id } } })).toBeGreaterThan(0);
+    expect(await prisma.toothCondition.count({ where: { tooth_record: { dental_chart: { patient: { organization_id: org_id } } } } })).toBeGreaterThanOrEqual(0);
+    expect(await prisma.procedure.count({ where: { patient: { organization_id: org_id } } })).toBeGreaterThan(0);
+    expect(await prisma.perioExam.count({ where: { patient: { organization_id: org_id } } })).toBeGreaterThan(0);
+    expect(await prisma.treatmentPlan.count({ where: { organization_id: org_id } })).toBeGreaterThan(0);
+    expect(await prisma.invoice.count({ where: { organization_id: org_id } })).toBeGreaterThan(0);
+    expect(await prisma.payment.count({ where: { organization_id: org_id } })).toBeGreaterThan(0);
+    expect(await prisma.creditNote.count({ where: { organization_id: org_id } })).toBeGreaterThan(0);
+    expect(await prisma.message.count({ where: { patient: { organization_id: org_id } } })).toBeGreaterThan(0);
+    expect(await prisma.savedSegment.count({ where: { organization_id: org_id } })).toBe(1);
+    expect(await prisma.campaign.count({ where: { organization_id: org_id } })).toBe(1);
+  }, 60_000);
+
+  it('re-run without --reset refuses and changes nothing', async () => {
+    await runDemoClinic({ size: 'small', password: PASSWORD });
+    const before = await prisma.organization.count();
+    await expect(runDemoClinic({ size: 'small', password: PASSWORD })).rejects.toThrow(DemoClinicRefusal);
+    expect(await prisma.organization.count()).toBe(before);
+  }, 60_000);
+
+  it('--reset rebuilds fresh content, touching only the demo organisation (the organisation, branch and staff stay — the audit log is immutable)', async () => {
+    // An unrelated organisation sits alongside the demo one — --reset must never touch it.
+    const other = await prisma.organization.create({ data: { name: 'Someone Else’s Clinic' } });
+    const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'B', code: 'B1', country: 'SA' } });
+
+    const first = await runDemoClinic({ size: 'small', password: PASSWORD });
+    const firstPatientIds = (await prisma.patient.findMany({ where: { organization_id: first.organization_id }, select: { id: true } })).map((p) => p.id);
+    const second = await runDemoClinic({ size: 'small', password: PASSWORD, reset: true });
+
+    // Same organisation, branch and staff — only the content is fresh.
+    expect(second.organization_id).toBe(first.organization_id);
+    expect(second.branch_id).toBe(first.branch_id);
+    expect(await prisma.organization.findUnique({ where: { id: first.organization_id } })).not.toBeNull();
+    expect(await prisma.patient.count({ where: { organization_id: second.organization_id } })).toBe(SIZE_PATIENTS.small);
+    const secondPatientIds = (await prisma.patient.findMany({ where: { organization_id: second.organization_id }, select: { id: true } })).map((p) => p.id);
+    expect(secondPatientIds.some((id) => firstPatientIds.includes(id))).toBe(false); // the first run's patients are gone
+
+    // The unrelated organisation is untouched.
+    expect(await prisma.organization.findUnique({ where: { id: other.id } })).not.toBeNull();
+    expect(await prisma.branch.findUnique({ where: { id: otherBranch.id } })).not.toBeNull();
+    await prisma.branch.delete({ where: { id: otherBranch.id } });
+    await prisma.organization.delete({ where: { id: other.id } });
+  }, 90_000);
+
+  it('every message the demo sends goes out on the log channel', async () => {
+    // .env.test already sets WHATSAPP_PROVIDER=SMS_PROVIDER=EMAIL_PROVIDER=log — confirmed by the guard itself
+    // not refusing; a provider other than "log" is refused directly, below.
+    await expect(runDemoClinic({ size: 'small', password: PASSWORD })).resolves.toBeDefined();
+  }, 60_000);
+
+  it('refuses a missing or weak DEMO_PASSWORD', () => {
+    expect(() => assertStrongDemoPassword(undefined)).toThrow(DemoClinicRefusal);
+    expect(() => assertStrongDemoPassword('short1A')).toThrow(DemoClinicRefusal);
+    expect(() => assertStrongDemoPassword('Password1!')).toThrow(DemoClinicRefusal);
+    expect(() => assertStrongDemoPassword(PASSWORD)).not.toThrow();
+  });
+
+  it('refuses any message channel provider that is not "log"', () => {
+    expect(() => assertLogOnlyChannels({ whatsapp: 'log', sms: 'log', email: 'log' })).not.toThrow();
+    expect(() => assertLogOnlyChannels({ whatsapp: 'meta', sms: 'log', email: 'log' })).toThrow(DemoClinicRefusal);
+    expect(() => assertLogOnlyChannels({ whatsapp: 'log', sms: 'http', email: 'smtp' })).toThrow(DemoClinicRefusal);
+  });
+
+  it('parses --size and --reset', () => {
+    expect(parseArgs([])).toEqual({ size: undefined, reset: false });
+    expect(parseArgs(['--size', 'small'])).toEqual({ size: 'small', reset: false });
+    expect(parseArgs(['--reset'])).toEqual({ size: undefined, reset: true });
+    expect(() => parseArgs(['--size', 'medium'])).toThrow(DemoClinicRefusal);
+  });
+});

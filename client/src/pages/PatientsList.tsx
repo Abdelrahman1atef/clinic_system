@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Filter, Inbox, Search, UserPlus, Users } from 'lucide-react';
+import { Filter, Inbox, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -28,6 +28,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '../components/ui';
+import { IncompleteBadge } from '../components/patients/IncompleteBadge';
 
 const COLUMNS = 5;
 const PAGE_SIZE = 20;
@@ -111,6 +112,13 @@ export default function PatientsList() {
               <Link to="/marketing/segments" className={buttonClassName({ variant: 'secondary' })}>
                 <Filter className="h-4 w-4" aria-hidden="true" />
                 {t('nav.segments')}
+              </Link>
+            )}
+            {/* 026 US5 (D21, FR-043): bring the clinic's existing patients in from a spreadsheet — Owner, Admin. */}
+            {can('patients', 'import') && (
+              <Link to="/patients/import" className={buttonClassName({ variant: 'secondary' })}>
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                {t('patients.import')}
               </Link>
             )}
             {can('patients', 'create') && (
@@ -223,7 +231,10 @@ export default function PatientsList() {
                     {patient.patient_number}
                   </TableCell>
                   <TableCell>
-                    <AvatarCell name={[patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(' ')} gender={patient.gender} />
+                    <div className="flex items-center gap-ds-2">
+                      <AvatarCell name={[patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(' ')} gender={patient.gender} />
+                      <IncompleteBadge patient={patient} />
+                    </div>
                   </TableCell>
                   <TableCell>
                     <div dir="ltr" className="text-start">

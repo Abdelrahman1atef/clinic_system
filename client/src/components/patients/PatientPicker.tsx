@@ -4,6 +4,7 @@ import { Search, UserPlus } from 'lucide-react';
 import * as patientsApi from '../../api/patients';
 import { Badge, Button, Input } from '../ui';
 import { joinName, namePair } from '../../utils/names';
+import { IncompleteBadge } from './IncompleteBadge';
 
 export interface PatientPickerProps {
   value: patientsApi.Patient | null;
@@ -62,6 +63,7 @@ export default function PatientPicker({ value, onChange, label, onError, showNoS
           {showNoShow && (value as patientsApi.Patient & { no_show_flag?: boolean }).no_show_flag && (
             <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>
           )}
+          <IncompleteBadge patient={value} />
           <Button variant="ghost" size="sm" className="ms-auto" onClick={() => pick(null)}>
             {t('common.edit')}
           </Button>
@@ -97,7 +99,10 @@ export default function PatientPicker({ value, onChange, label, onError, showNoS
               {results.map((p) => (
                 <li key={p.id}>
                   <Button variant="ghost" className="w-full justify-between rounded-none px-ds-3 py-ds-2 font-normal" onClick={() => pick(p)} role="option" aria-selected={false}>
-                    <span>{patientDisplayName(p, i18n.language)}</span>
+                    <span className="flex items-center gap-ds-2">
+                      {patientDisplayName(p, i18n.language)}
+                      <IncompleteBadge patient={p} />
+                    </span>
                     <span className="text-sm text-text-secondary tabular-nums" dir="ltr">{p.phone}</span>
                   </Button>
                 </li>

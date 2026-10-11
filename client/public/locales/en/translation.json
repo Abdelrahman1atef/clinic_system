@@ -70,8 +70,24 @@
     "unexpected": "An unexpected error occurred.",
     "unexpected_with_reference": "An unexpected error occurred. Reference: {{reference}}",
     "network": "Cannot reach the server. Check your connection.",
+    "service_unavailable": "The service is temporarily unavailable — please try again shortly.",
     "validation_failed": "Please correct the highlighted fields.",
     "technical_details": "Technical details"
+  },
+  "connection": {
+    "offline": "No connection — check your internet. Nothing is lost; this bar disappears once you are back online.",
+    "restarting": "The service is restarting — this page will recover on its own. If you were saving something, try again once it is back."
+  },
+  "support": {
+    "phone": "Phone",
+    "whatsapp": "WhatsApp",
+    "email": "Email",
+    "separator": " · ",
+    "contact_line": "Contact support: {{details}}"
+  },
+  "help": {
+    "open": "Help",
+    "this_screen": "This screen"
   },
   "dashboard": {
     "welcome": {
@@ -213,7 +229,11 @@
     "no_results": "No patients found",
     "quick_register_title": "Register a new patient",
     "quick_register_submit": "Register patient",
-    "use_this_patient": "Use this patient"
+    "use_this_patient": "Use this patient",
+    "incomplete": "Incomplete",
+    "complete_details": "Complete details",
+    "previous_file_number": "Previous file number",
+    "import": "Import"
   },
   "patient_profile": {
     "timeline": "Patient Timeline",
@@ -224,6 +244,7 @@
     "not_found": "Patient not found",
     "na": "N/A",
     "age": "Age",
+    "age_unknown": "Unknown",
     "age_sep": ", ",
     "age_years": "{{count}} years",
     "age_months": "{{count}} months",
@@ -2064,6 +2085,122 @@
     "submit": "Save changes",
     "saved": "Patient details updated"
   },
+  "patient_import": {
+    "title": "Import patients",
+    "step_choose": "Choose a file",
+    "step_preview": "Preview",
+    "step_applying": "Importing",
+    "branch": "Branch",
+    "template_xlsx": "Excel template",
+    "template_csv": "CSV template",
+    "choose_file": "Patient file",
+    "too_large": "The file is larger than 5 MB",
+    "not_utf8": "Save the file as UTF-8 CSV or Excel",
+    "too_many_rows": "The file has more than 10,000 rows",
+    "unreadable": "This file could not be read",
+    "missing_columns": "The file is missing a required column",
+    "apply": "Import {{count}} patients",
+    "discard": "Discard",
+    "discarded": "Import discarded",
+    "ignored_columns": "Columns not recognised: {{columns}}",
+    "group_label": "Row group",
+    "groups": {
+      "ready": "Ready",
+      "duplicate": "Possible duplicates",
+      "refused": "Refused"
+    },
+    "stats": {
+      "ready": "Ready",
+      "incomplete": "Incomplete",
+      "duplicate": "Possible duplicates",
+      "refused": "Refused"
+    },
+    "download_refused": "Download refused rows",
+    "include_row": "Import anyway",
+    "no_rows": "No rows in this group",
+    "column_row": "Row",
+    "column_reason": "Reason",
+    "match_column": "Match",
+    "match_existing": "Matches {{number}}",
+    "match_row": "Matches row {{row}} of this file",
+    "column_first_name": "First Name",
+    "column_last_name": "Last Name",
+    "column_first_name_ar": "First Name (Arabic)",
+    "column_last_name_ar": "Last Name (Arabic)",
+    "column_middle_name": "Middle Name",
+    "column_middle_name_ar": "Middle Name (Arabic)",
+    "column_phone": "Phone",
+    "column_phone_secondary": "Secondary Phone",
+    "column_whatsapp_number": "WhatsApp Number",
+    "column_email": "Email",
+    "column_date_of_birth": "Date of Birth",
+    "column_gender": "Gender",
+    "column_national_id": "National ID",
+    "column_nationality": "Nationality",
+    "column_address": "Address",
+    "column_city": "City",
+    "column_blood_type": "Blood Type",
+    "column_emergency_contact_name": "Emergency Contact Name",
+    "column_emergency_contact_phone": "Emergency Contact Phone",
+    "column_emergency_contact_relation": "Emergency Contact Relation",
+    "column_preferred_language": "Preferred Language",
+    "column_occupation": "Occupation",
+    "column_referral_source": "Referral Source",
+    "column_medical_notes": "Medical Notes",
+    "column_allergies": "Allergies",
+    "column_chronic_conditions": "Chronic Conditions",
+    "column_current_medications": "Current Medications",
+    "column_previous_file_number": "Previous File Number",
+    "column_registration_date": "Registration Date",
+    "result": {
+      "success": "{{created}} created, {{skipped}} skipped, {{refused}} refused",
+      "failed": "The import failed after creating {{created}} patients",
+      "open_patients": "Open patients",
+      "import_another": "Import another file"
+    },
+    "status": {
+      "previewed": "Previewed",
+      "applying": "Importing",
+      "applied": "Applied",
+      "discarded": "Discarded",
+      "undone": "Undone",
+      "failed": "Failed"
+    },
+    "history": {
+      "title": "Import history",
+      "date": "Date",
+      "file": "File",
+      "branch": "Branch",
+      "status": "Status",
+      "counts": "Counts",
+      "counts_value": "{{created}} created, {{skipped}} skipped, {{refused}} refused",
+      "by": "By",
+      "empty": "No imports yet",
+      "undo": "Undo"
+    },
+    "undo": {
+      "title": "Undo this import?",
+      "warning": "Removes untouched patients; patients with activity since the import are kept.",
+      "confirm": "Undo import",
+      "all_removed": "Every imported patient was removed.",
+      "done": "{{removed}} removed, {{kept}} kept"
+    },
+    "kept_reasons": {
+      "has_appointments": "has an appointment",
+      "has_waitlist": "is on the waitlist",
+      "has_encounters": "has a visit",
+      "has_dental_chart": "has a dental chart",
+      "has_plans": "has a treatment plan",
+      "has_documents": "has a document",
+      "has_invoices": "has an invoice",
+      "has_payments": "has a payment",
+      "has_coverage": "has a coverage record",
+      "has_consent": "has a recorded consent",
+      "has_messages": "has a message",
+      "has_intake": "has a recorded intake",
+      "edited": "was edited"
+    }
+  },
   "header_search": {
     "label": "Find a patient",
     "placeholder": "Find a patient by name, number or phone",
@@ -2554,6 +2691,7 @@
     "header": {
       "born": "born {{date}}",
       "national_id": "ID {{value}}",
+      "previous_file_number": "Previous file {{value}}",
       "no_show": "Repeated no-shows",
       "next_appointment": "Next: {{date}} {{time}} · {{provider}}",
       "perio": "Perio {{date}} · BOP {{bop}}",
@@ -2963,7 +3101,8 @@
       "source": "Source",
       "share": "Share",
       "had_first_visit": "Had a first visit",
-      "acquisition_chart_label": "Registrations by referral source, {{period}}"
+      "acquisition_chart_label": "Registrations by referral source, {{period}}",
+      "imported": "Imported"
     },
     "revenue": {
       "by_period": "Billed and collected",

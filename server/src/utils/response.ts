@@ -47,6 +47,12 @@ export const createdResponse = <T>(res: Response, data: T, messageKey?: string, 
   return res.status(201).json(body);
 };
 
+/** 202 Accepted — a write whose effect runs in the background (026 US5: `POST /patient-imports/:id/apply`). */
+export const acceptedResponse = <T>(res: Response, data: T, messageKey?: string, params?: Record<string, string | number>) => {
+  const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey, params), data };
+  return res.status(202).json(body);
+};
+
 /** 204 No Content — spec contracts that answer with no envelope (e.g. `POST /report-events`). */
 export const noContentResponse = (res: Response) => res.status(204).end();
 

@@ -233,6 +233,8 @@ export interface PatientsAnswer extends ReportMeta {
   trend: (Bucket & { seen: number; new: number; returning: number })[];
   /** `null` for `summary`. */
   acquisition: { source: string; count: number; share: number | null; converted: number }[] | null;
+  /** 026 (D22, FR-051): patients brought in by a spreadsheet import — `null` for `summary`. */
+  imported: { total: number; rows: { period: string; count: number }[] } | null;
 }
 
 // ---- GET /reports/outstanding (rule 11) -----------------------------------------------------------------------------

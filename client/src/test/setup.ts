@@ -5,11 +5,17 @@ import { resetPreferences, snapshotPreferences } from '../preferences/store';
 import i18n from '../i18n';
 import en from '../../public/locales/en/translation.json';
 import ar from '../../public/locales/ar/translation.json';
+import helpEn from '../../public/locales/en/help.json';
+import helpAr from '../../public/locales/ar/help.json';
 
 // Feed the real i18next instance with the static catalogues so tests can
 // assert on actual English / Arabic strings without the HTTP backend.
 i18n.addResourceBundle('en', 'translation', en, true, true);
 i18n.addResourceBundle('ar', 'translation', ar, true, true);
+// 026 (R29): the `help` namespace loads on demand in production (never in the initial download) — under Vitest,
+// with no HTTP backend, it is added here instead so `useTranslation('help')` works without a network fetch.
+i18n.addResourceBundle('en', 'help', helpEn, true, true);
+i18n.addResourceBundle('ar', 'help', helpAr, true, true);
 
 export const switchLanguage = async (lng: 'en' | 'ar') => {
   await i18n.changeLanguage(lng);

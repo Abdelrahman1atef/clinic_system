@@ -42,6 +42,14 @@ services:
     command: ['npx', 'prisma', 'migrate', 'deploy']
     env_file: .env
     restart: 'no'
+    # 026 (US6, T063 bugfix): with a managed database, `postgres` is not part of the compose project at all
+    # (no `local-services` profile), so this dependency is `required: false` — it only waits when the bundled
+    # container is actually part of the run. Without it, `migrate` raced the container's own startup and failed
+    # with P1001 before Postgres was accepting connections (found running the `local-services` stack end to end).
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
 
   api:
     <<: *api-image
@@ -65,10 +73,13 @@ services:
       start_period: 20s
     restart: unless-stopped
 
-  # Hourly/daily encrypted backups outside the API (R20) — never started by the API's own process model.
+  # Hourly/daily encrypted backups outside the API (R20) — never started by the API's own process model. The
+  # build context is the repository root (not ./backup) because the image also carries the compiled server
+  # (dist/ + Prisma client) so `restore.sh` can run `verify-restore` itself after a restore.
   backup:
     build:
-      context: ./backup
+      context: ..
+      dockerfile: deploy/backup/Dockerfile
     env_file: .env
     volumes:
       - uploads:/uploads:ro
@@ -100,15 +111,18 @@ services:
     restart: unless-stopped
 
   # ---- local-s3 profile: exercises STORAGE_DRIVER=s3 without a real bucket (staging / E2E / CI only) -----------
+  # 026 T043-047 note: Docker Hub and quay.io both refuse anonymous pulls of the official `minio/minio` image
+  # (a 2024/2025 licensing change upstream, unrelated to this feature — see T042's note in tasks.md). `bitnamilegacy/
+  # minio` is pullable anonymously and verified to work as a drop-in (same MINIO_ROOT_USER/PASSWORD, S3 API on 9000,
+  # console on 9001, no `command` override — its own entrypoint reads the env vars); data lives under /bitnami/minio/data.
   minio:
-    image: minio/minio:latest
+    image: bitnamilegacy/minio:latest
     profiles: ['local-s3']
-    command: ['server', '/data', '--console-address', ':9001']
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-clinic}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-clinic-minio-password}
     volumes:
-      - minio_data:/data
+      - minio_data:/bitnami/minio/data
     ports:
       - '9000:9000'
       - '9001:9001'

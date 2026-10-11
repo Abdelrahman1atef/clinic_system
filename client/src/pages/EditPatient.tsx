@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { UserPen, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../api/patients';
@@ -17,6 +17,8 @@ import { personNames } from '../utils/names';
  */
 export default function EditPatient() {
   const { id = '' } = useParams();
+  const [searchParams] = useSearchParams();
+  const completing = searchParams.get('complete') === '1';
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -85,6 +87,7 @@ export default function EditPatient() {
         />
       )}
       {error && <Alert variant="error" className="mb-ds-5">{error}</Alert>}
+      {completing && !error && <Alert variant="warning" className="mb-ds-5">{t('patients.complete_details')}</Alert>}
       <Card>
         {loading ? (
           <div className="space-y-ds-3">
@@ -93,7 +96,17 @@ export default function EditPatient() {
             <Skeleton variant="block" />
           </div>
         ) : initial ? (
-          <PatientForm initialValues={initial} submitLabel={t('edit_patient.submit')} onSubmit={submit} photo={{ currentUrl: patient?.photo_url ?? null }} />
+          <PatientForm
+            initialValues={initial}
+            submitLabel={t('edit_patient.submit')}
+            onSubmit={submit}
+            photo={{ currentUrl: patient?.photo_url ?? null }}
+            // 026 (D21, FR-048a): required only when the patient already had the value — an incomplete patient's
+            // edit saves the rest without blocking on the field `?complete=1` highlights.
+            requireDob={!!initial.date_of_birth}
+            requireGender={!!initial.gender}
+            focusField={completing ? (!initial.date_of_birth ? 'date_of_birth' : !initial.gender ? 'gender' : null) : null}
+          />
         ) : (
           <EmptyState title={t('patient_profile.not_found')} />
         )}

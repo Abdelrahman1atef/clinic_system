@@ -116,7 +116,8 @@ export const organizationContext = async (organization_id: string): Promise<Orga
 export const assertAllowed = (report: ReportKey, scope: ReportScope, query: Pick<ReportQuery, 'part' | 'provider_id'>, actor: Pick<Actor, 'id'>): void => {
   if (!SCOPE_ALLOWS[scope].includes(report)) throw forbidden();
   if (scope !== 'summary') return;
-  if (report === 'patients' && query.part === 'acquisition') throw forbidden();
+  // 026 (D22, FR-051): `imported` is all-scope only, like `acquisition`.
+  if (report === 'patients' && (query.part === 'acquisition' || query.part === 'imported')) throw forbidden();
   if (query.provider_id && query.provider_id !== actor.id) throw forbidden();
 };
 

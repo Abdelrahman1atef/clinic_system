@@ -521,7 +521,13 @@
     "part": "الجدول",
     "group": "التجميع",
     "min_balance": "الحد الأدنى للرصيد",
-    "report": "التقرير"
+    "report": "التقرير",
+    "file_name": "اسم الملف",
+    "header": "عناوين الأعمدة",
+    "rows": "الصفوف",
+    "include_rows": "الصفوف المطلوب استيرادها مع ذلك",
+    "previous_file_number": "رقم الملف السابق",
+    "registration_date": "تاريخ التسجيل"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -617,6 +623,50 @@
   "patient": {
     "nationality_unknown": "اختر الجنسية من قائمة الدول",
     "photo_missing": "لا توجد صورة لهذا المريض"
+  },
+  "patient_import": {
+    "empty": "الملف لا يحتوي على صفوف",
+    "too_many_rows": "الملف كبير جدًا — 10,000 صف و60 عمودًا و1000 حرف لكل خلية كحد أقصى",
+    "missing_columns": "الملف يفتقد عمودًا مطلوبًا",
+    "invalid_include_rows": "كل صف تم تحديده للاستيراد رغم ذلك يجب أن يكون تكرارًا محتملًا لهذا الاستيراد",
+    "invalid_status": "لا يمكن لهذا الاستيراد تنفيذ هذا الإجراء في حالته الحالية",
+    "expired": "انتهت صلاحية هذه المعاينة — يرجى رفع الملف من جديد",
+    "rows_gone": "لم تعد صفوف هذا الاستيراد محفوظة؛ تبقى الأعداد فقط",
+    "undo_not_allowed": "لا يمكن التراجع عن هذا الاستيراد بعد الآن",
+    "reason": {
+      "name_not_english": "يجب أن يكون {{field}} بحروف إنجليزية"
+    },
+    "column_row": "الصف",
+    "column_reason": "السبب",
+    "column_first_name": "الاسم الأول",
+    "column_last_name": "اسم العائلة",
+    "column_first_name_ar": "الاسم الأول (عربي)",
+    "column_last_name_ar": "اسم العائلة (عربي)",
+    "column_middle_name": "الاسم الأوسط",
+    "column_middle_name_ar": "الاسم الأوسط (عربي)",
+    "column_phone": "رقم الهاتف",
+    "column_phone_secondary": "رقم هاتف إضافي",
+    "column_whatsapp_number": "رقم واتساب",
+    "column_email": "البريد الإلكتروني",
+    "column_date_of_birth": "تاريخ الميلاد",
+    "column_gender": "الجنس",
+    "column_national_id": "الهوية الوطنية",
+    "column_nationality": "الجنسية",
+    "column_address": "العنوان",
+    "column_city": "المدينة",
+    "column_blood_type": "فصيلة الدم",
+    "column_emergency_contact_name": "اسم جهة الاتصال في الطوارئ",
+    "column_emergency_contact_phone": "هاتف جهة الاتصال في الطوارئ",
+    "column_emergency_contact_relation": "صلة جهة الاتصال",
+    "column_preferred_language": "اللغة المفضلة",
+    "column_occupation": "المهنة",
+    "column_referral_source": "مصدر الإحالة",
+    "column_medical_notes": "ملاحظات طبية",
+    "column_allergies": "الحساسية",
+    "column_chronic_conditions": "الأمراض المزمنة",
+    "column_current_medications": "الأدوية الحالية",
+    "column_previous_file_number": "رقم الملف السابق",
+    "column_registration_date": "تاريخ التسجيل"
   },
   "service": {
     "code_taken": "توجد خدمة بهذا الرمز في المنشأة",
@@ -979,7 +1029,9 @@
       "outstanding": "المستحق",
       "oldest_due_date": "أقدم تاريخ استحقاق",
       "last_payment": "آخر دفعة",
-      "credit_due": "رصيد دائن مستحق للمريض"
+      "credit_due": "رصيد دائن مستحق للمريض",
+      "period": "الفترة",
+      "imported": "مستورد"
     }
   }
 }

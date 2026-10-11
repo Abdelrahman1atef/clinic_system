@@ -29,6 +29,8 @@ export const PATIENT_CREATE_FIELDS = [
   // 021 US18 (MVP v1.16 §7): ISO 3166-1 alpha-2, from server/src/shared/countries.ts (checked by the service). The photo
   // (`photo_key`) is never set here — it is uploaded through POST /patients/:id/photo.
   'nationality',
+  // 026 (D21, FR-048): the clinic's old file number, kept and searchable alongside the new one.
+  'previous_file_number',
 ] as const;
 export const PATIENT_UPDATABLE_FIELDS = PATIENT_CREATE_FIELDS.filter((f) => f !== 'branch_id');
 

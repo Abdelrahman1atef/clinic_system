@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider, Routes, Route } from 'react-router-
 import { AuthProvider } from '../context/AuthContext';
 import { ToastProvider } from '../components/ui/Toast';
 import { adminUser } from './mocks/api';
+import type { SupportContact } from '../api/auth';
 
 /** A memory data router with the same catch-all shape as App.tsx (013 R1), so hooks such as
  * `useBlocker` behave in tests as they do in production. */
@@ -32,7 +33,8 @@ export const renderPage = (
     extraRoutes,
     user = adminUser,
     state,
-  }: { route?: string; path?: string; extraRoutes?: ReactNode; user?: typeof adminUser; state?: unknown } = {}
+    support = null,
+  }: { route?: string; path?: string; extraRoutes?: ReactNode; user?: typeof adminUser; state?: unknown; support?: SupportContact | null } = {}
 ) => {
   const router = memoryRouter(
     <>
@@ -43,7 +45,7 @@ export const renderPage = (
   );
   return render(
     <ToastProvider>
-      <AuthProvider bootstrap={{ user, support: null }}>
+      <AuthProvider bootstrap={{ user, support }}>
         <RouterProvider router={router} />
       </AuthProvider>
     </ToastProvider>

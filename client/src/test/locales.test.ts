@@ -4,6 +4,19 @@ import path from 'node:path';
 import en from '../../public/locales/en/translation.json';
 import ar from '../../public/locales/ar/translation.json';
 
+// 026 (R29, T074): every namespace file under `public/locales/{en,ar}/` — not just `translation.json` — is
+// checked for parity below (same keys; an array's length is just another key, `steps.0`..`steps.3`, so a
+// missing or extra step is caught the same way a missing key would be).
+const localesRoot = path.resolve(__dirname, '../../public/locales');
+const namespaceNames = fs.readdirSync(path.join(localesRoot, 'en')).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''));
+const namespaceCatalogues: Record<string, { en: unknown; ar: unknown }> = {};
+for (const ns of namespaceNames) {
+  namespaceCatalogues[ns] = {
+    en: JSON.parse(fs.readFileSync(path.join(localesRoot, 'en', `${ns}.json`), 'utf8')),
+    ar: JSON.parse(fs.readFileSync(path.join(localesRoot, 'ar', `${ns}.json`), 'utf8')),
+  };
+}
+
 const flatten = (obj: Record<string, unknown>, prefix = ''): string[] =>
   Object.entries(obj).flatMap(([k, v]) =>
     v && typeof v === 'object' ? flatten(v as Record<string, unknown>, `${prefix}${k}.`) : [`${prefix}${k}`]
@@ -40,6 +53,35 @@ const catalogueOf = (keys: string[]) => {
 
 const formsNeeded = (language: string, base: string) =>
   new Intl.PluralRules(language, { type: base.endsWith('_ordinal') ? 'ordinal' : 'cardinal' }).resolvedOptions().pluralCategories;
+
+// 026 (R29, T074): the same "every key exists in both languages, every array the same length" check as the
+// `translation` suite below, generalised to every namespace file — `help.json` included.
+describe.each(namespaceNames)('locale namespace "%s" — en/ar parity', (ns) => {
+  const { en: nsEn, ar: nsAr } = namespaceCatalogues[ns];
+  const enCatalogue = catalogueOf(flatten(nsEn as Record<string, unknown>));
+  const arCatalogue = catalogueOf(flatten(nsAr as Record<string, unknown>));
+
+  it('has every English key (and array index) in Arabic', () => {
+    expect([...enCatalogue.plain].filter((k) => !arCatalogue.plain.has(k))).toEqual([]);
+    expect([...enCatalogue.families.keys()].filter((k) => !arCatalogue.families.has(k))).toEqual([]);
+  });
+
+  it('has every Arabic key (and array index) in English', () => {
+    expect([...arCatalogue.plain].filter((k) => !enCatalogue.plain.has(k))).toEqual([]);
+    expect([...arCatalogue.families.keys()].filter((k) => !enCatalogue.families.has(k))).toEqual([]);
+  });
+
+  it('has no empty strings', () => {
+    const valueAt = (obj: unknown, dotted: string) =>
+      dotted.split('.').reduce<unknown>((acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part as keyof typeof acc] : undefined), obj);
+    const blank = (catalogue: unknown) => (k: string) => {
+      const value = valueAt(catalogue, k);
+      return typeof value !== 'string' || !value.trim();
+    };
+    const empty = [...flatten(nsEn as Record<string, unknown>).filter(blank(nsEn)).map((k) => `en: ${k}`), ...flatten(nsAr as Record<string, unknown>).filter(blank(nsAr)).map((k) => `ar: ${k}`)];
+    expect(empty).toEqual([]);
+  });
+});
 
 describe('client locale catalogues (FR-019, FR-021)', () => {
   const enKeys = new Set(flatten(en));
@@ -116,12 +158,21 @@ describe('client locale catalogues (FR-019, FR-021)', () => {
   });
 
   it('references only keys that exist (every literal t("…") in src)', () => {
+    // 026 (T074): a literal two-segment key is checked against the union of every namespace's English keys —
+    // a file scoped to another namespace (`useTranslation('help')`) writes the same two-segment shape
+    // (`t('ui.title')`, `t('topics.register_patient.title')`) but means a different catalogue; `content.test.ts`
+    // checks the `help` namespace's own ids precisely, so this scan only needs to not false-fail on them.
+    const unionKeys = new Set(enKeys);
+    for (const ns of namespaceNames) {
+      if (ns === 'translation') continue;
+      for (const key of flatten(namespaceCatalogues[ns].en as Record<string, unknown>)) unionKeys.add(key);
+    }
     const missing: string[] = [];
     for (const file of walk(srcDir)) {
       const content = fs.readFileSync(file, 'utf8');
       for (const m of content.matchAll(/\bt\(\s*['"]([a-z_]+\.[a-z_]+)['"]/g)) {
         // A counted text exists as its plural family (`key_other`).
-        if (!enKeys.has(m[1]) && !enKeys.has(`${m[1]}_other`)) missing.push(`${path.relative(srcDir, file)} → ${m[1]}`);
+        if (!unionKeys.has(m[1]) && !unionKeys.has(`${m[1]}_other`)) missing.push(`${path.relative(srcDir, file)} → ${m[1]}`);
       }
     }
     expect(missing).toEqual([]);

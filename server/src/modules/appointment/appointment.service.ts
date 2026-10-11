@@ -9,7 +9,7 @@ import * as availability from './appointment.availability';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as waitlistRepository from '../waitlist/waitlist.repository';
-import { invalidatePatient } from '../patient/patient.service';
+import { detailsIncomplete, invalidatePatient } from '../patient/patient.service';
 import { branchInScope } from '../branch/branch.service';
 import {
   APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, AUDIT_WALK_IN, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
@@ -42,11 +42,16 @@ export type Db = Prisma.TransactionClient;
  * Adds the §21 edge-case-4 flag so the UI can warn the receptionist about repeat no-shows, and (021 research R7,
  * MVP v1.16 §8 rule 14) the appointment's visit as `encounter` — the one encounter that is not cancelled, or null.
  */
-export const serialize = <T extends { patient: { no_show_count: number }; encounters: unknown[] }>(row: T) => {
+export const serialize = <T extends { patient: { no_show_count: number; date_of_birth?: unknown; gender?: unknown }; encounters: unknown[] }>(row: T) => {
   const { encounters, ...rest } = row;
   return {
     ...rest,
-    patient: { ...row.patient, no_show_flag: row.patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD },
+    patient: {
+      ...row.patient,
+      no_show_flag: row.patient.no_show_count >= NO_SHOW_FLAG_THRESHOLD,
+      // 026 (D21, FR-048a): the booking dialog and the check-in flow show *Incomplete* from here.
+      details_incomplete: detailsIncomplete(row.patient),
+    },
     encounter: (encounters[0] as T['encounters'][number] | undefined) ?? null,
   };
 };

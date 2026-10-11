@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1.7
+# 026 (R20, FR-024–FR-028, contracts/operations.md): the backup/restore image. It carries three things: Postgres
+# client tools (`pg_dump`/`pg_restore`/`psql` — this Alpine release no longer packages a 15.x client; `pg_dump`/
+# `pg_restore` are forward-compatible, so `postgresql16-client` dumping/restoring a Postgres 15 server is the
+# documented, supported pairing), `age` + `rclone` + `curl` for encryption/upload/heartbeat, and the compiled
+# server (`dist/` + the Prisma client) so `restore.sh` can run `verify-restore` itself after a restore. Scheduled
+# by `crond` (`crontab`, hourly) — `backup.sh`/`restore.sh` are also run directly with `docker compose exec backup
+# <script>`.
+#
+# Built with the repository root as the build context (`deploy/compose.yaml` backup service: `context: ..`,
+# `dockerfile: deploy/backup/Dockerfile`) — unlike the api/web images, it needs both `server/` and this folder.
+
+### ---- build the server (same two stages as server/Dockerfile) ------------------------------------------------
+FROM node:24-alpine AS build
+WORKDIR /app
+RUN apk add --no-cache openssl
+COPY server/package.json server/package-lock.json ./
+COPY server/prisma ./prisma
+RUN npm ci
+COPY server/tsconfig.json server/tsconfig.test.json ./
+COPY server/scripts ./scripts
+COPY server/src ./src
+RUN npm run build
+
+### ---- runtime: postgres client + age + rclone + curl + the compiled server -----------------------------------
+FROM node:24-alpine
+RUN apk add --no-cache openssl postgresql16-client age rclone curl bash
+WORKDIR /app
+COPY server/package.json server/package-lock.json ./
+COPY server/prisma ./prisma
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /app/dist ./dist
+
+COPY deploy/backup/backup.sh /backup.sh
+COPY deploy/backup/restore.sh /restore.sh
+COPY deploy/backup/crontab /etc/crontabs/root
+RUN chmod +x /backup.sh /restore.sh
+
+CMD ["crond", "-f", "-l", "2"]

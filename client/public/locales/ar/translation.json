@@ -70,8 +70,24 @@
     "unexpected": "حدث خطأ غير متوقع.",
     "unexpected_with_reference": "حدث خطأ غير متوقع. المرجع: {{reference}}",
     "network": "لا يمكن الوصول إلى الخادم. تحقق من اتصالك.",
+    "service_unavailable": "الخدمة غير متاحة مؤقتًا — يرجى المحاولة مرة أخرى بعد قليل.",
     "validation_failed": "يرجى تصحيح الحقول المحددة.",
     "technical_details": "التفاصيل التقنية"
+  },
+  "connection": {
+    "offline": "لا يوجد اتصال — تحقق من الإنترنت. لا شيء مفقود؛ يختفي هذا الشريط بعد عودة الاتصال.",
+    "restarting": "الخدمة قيد إعادة التشغيل — ستستعيد هذه الصفحة عملها تلقائيًا. إذا كنت تحفظ شيئًا، حاول مرة أخرى بعد عودتها."
+  },
+  "support": {
+    "phone": "الهاتف",
+    "whatsapp": "واتساب",
+    "email": "البريد الإلكتروني",
+    "separator": " · ",
+    "contact_line": "تواصل مع الدعم: {{details}}"
+  },
+  "help": {
+    "open": "المساعدة",
+    "this_screen": "هذه الشاشة"
   },
   "dashboard": {
     "welcome": {
@@ -217,7 +233,11 @@
     "no_results": "لم يتم العثور على مرضى",
     "quick_register_title": "تسجيل مريض جديد",
     "quick_register_submit": "تسجيل المريض",
-    "use_this_patient": "استخدام هذا المريض"
+    "use_this_patient": "استخدام هذا المريض",
+    "incomplete": "بيانات غير مكتملة",
+    "complete_details": "استكمال البيانات",
+    "previous_file_number": "رقم الملف السابق",
+    "import": "استيراد"
   },
   "patient_profile": {
     "timeline": "الجدول الزمني للمريض",
@@ -228,6 +248,7 @@
     "not_found": "المريض غير موجود",
     "na": "غ/م",
     "age": "العمر",
+    "age_unknown": "غير معروف",
     "age_sep": "، ",
     "age_years": "{{count}} سنة",
     "age_months": "{{count}} شهر",
@@ -2076,6 +2097,122 @@
     "submit": "حفظ التغييرات",
     "saved": "تم تحديث بيانات المريض"
   },
+  "patient_import": {
+    "title": "استيراد المرضى",
+    "step_choose": "اختيار ملف",
+    "step_preview": "معاينة",
+    "step_applying": "جارٍ الاستيراد",
+    "branch": "الفرع",
+    "template_xlsx": "نموذج إكسل",
+    "template_csv": "نموذج CSV",
+    "choose_file": "ملف المرضى",
+    "too_large": "حجم الملف أكبر من 5 ميجابايت",
+    "not_utf8": "يرجى حفظ الملف بترميز UTF-8 CSV أو إكسل",
+    "too_many_rows": "الملف يحتوي على أكثر من 10,000 صف",
+    "unreadable": "تعذّرت قراءة هذا الملف",
+    "missing_columns": "الملف يفتقد عمودًا مطلوبًا",
+    "apply": "استيراد {{count}} مريض",
+    "discard": "إلغاء",
+    "discarded": "تم إلغاء الاستيراد",
+    "ignored_columns": "أعمدة غير معروفة: {{columns}}",
+    "group_label": "مجموعة الصفوف",
+    "groups": {
+      "ready": "جاهز",
+      "duplicate": "تكرارات محتملة",
+      "refused": "مرفوض"
+    },
+    "stats": {
+      "ready": "جاهز",
+      "incomplete": "غير مكتمل",
+      "duplicate": "تكرارات محتملة",
+      "refused": "مرفوض"
+    },
+    "download_refused": "تنزيل الصفوف المرفوضة",
+    "include_row": "استيراد مع ذلك",
+    "no_rows": "لا توجد صفوف في هذه المجموعة",
+    "column_row": "الصف",
+    "column_reason": "السبب",
+    "match_column": "التطابق",
+    "match_existing": "يطابق {{number}}",
+    "match_row": "يطابق الصف {{row}} من هذا الملف",
+    "column_first_name": "الاسم الأول",
+    "column_last_name": "اسم العائلة",
+    "column_first_name_ar": "الاسم الأول (عربي)",
+    "column_last_name_ar": "اسم العائلة (عربي)",
+    "column_middle_name": "الاسم الأوسط",
+    "column_middle_name_ar": "الاسم الأوسط (عربي)",
+    "column_phone": "رقم الهاتف",
+    "column_phone_secondary": "رقم هاتف إضافي",
+    "column_whatsapp_number": "رقم واتساب",
+    "column_email": "البريد الإلكتروني",
+    "column_date_of_birth": "تاريخ الميلاد",
+    "column_gender": "الجنس",
+    "column_national_id": "الهوية الوطنية",
+    "column_nationality": "الجنسية",
+    "column_address": "العنوان",
+    "column_city": "المدينة",
+    "column_blood_type": "فصيلة الدم",
+    "column_emergency_contact_name": "اسم جهة الاتصال في الطوارئ",
+    "column_emergency_contact_phone": "هاتف جهة الاتصال في الطوارئ",
+    "column_emergency_contact_relation": "صلة جهة الاتصال",
+    "column_preferred_language": "اللغة المفضلة",
+    "column_occupation": "المهنة",
+    "column_referral_source": "مصدر الإحالة",
+    "column_medical_notes": "ملاحظات طبية",
+    "column_allergies": "الحساسية",
+    "column_chronic_conditions": "الأمراض المزمنة",
+    "column_current_medications": "الأدوية الحالية",
+    "column_previous_file_number": "رقم الملف السابق",
+    "column_registration_date": "تاريخ التسجيل",
+    "result": {
+      "success": "تم إنشاء {{created}}، وتخطي {{skipped}}، ورفض {{refused}}",
+      "failed": "فشل الاستيراد بعد إنشاء {{created}} مريض",
+      "open_patients": "فتح المرضى",
+      "import_another": "استيراد ملف آخر"
+    },
+    "status": {
+      "previewed": "معاينة",
+      "applying": "جارٍ الاستيراد",
+      "applied": "تم التطبيق",
+      "discarded": "ملغى",
+      "undone": "تم التراجع",
+      "failed": "فشل"
+    },
+    "history": {
+      "title": "سجل الاستيراد",
+      "date": "التاريخ",
+      "file": "الملف",
+      "branch": "الفرع",
+      "status": "الحالة",
+      "counts": "الأعداد",
+      "counts_value": "{{created}} تم إنشاؤه، {{skipped}} تم تخطيه، {{refused}} مرفوض",
+      "by": "بواسطة",
+      "empty": "لا توجد عمليات استيراد بعد",
+      "undo": "تراجع"
+    },
+    "undo": {
+      "title": "التراجع عن هذا الاستيراد؟",
+      "warning": "يزيل المرضى الذين لم يُلمسوا؛ أما من لديهم نشاط منذ الاستيراد فيبقون.",
+      "confirm": "التراجع عن الاستيراد",
+      "all_removed": "تمت إزالة جميع المرضى المستوردين.",
+      "done": "تمت إزالة {{removed}}، وبقاء {{kept}}"
+    },
+    "kept_reasons": {
+      "has_appointments": "لديه موعد",
+      "has_waitlist": "على قائمة الانتظار",
+      "has_encounters": "لديه زيارة",
+      "has_dental_chart": "لديه مخطط أسنان",
+      "has_plans": "لديه خطة علاج",
+      "has_documents": "لديه مستند",
+      "has_invoices": "لديه فاتورة",
+      "has_payments": "لديه دفعة",
+      "has_coverage": "لديه سجل تغطية",
+      "has_consent": "لديه موافقة مسجلة",
+      "has_messages": "لديه رسالة",
+      "has_intake": "لديه قياسات مسجلة",
+      "edited": "تم تعديله"
+    }
+  },
   "header_search": {
     "label": "البحث عن مريض",
     "placeholder": "ابحث عن مريض بالاسم أو الرقم أو الهاتف",
@@ -2566,6 +2703,7 @@
     "header": {
       "born": "تاريخ الميلاد {{date}}",
       "national_id": "الهوية {{value}}",
+      "previous_file_number": "الملف السابق {{value}}",
       "no_show": "تكرار عدم الحضور",
       "next_appointment": "الموعد القادم: {{date}} {{time}} · {{provider}}",
       "perio": "دواعم السن {{date}} · النزف {{bop}}",
@@ -2999,7 +3137,8 @@
       "source": "المصدر",
       "share": "الحصة",
       "had_first_visit": "زاروا لأول مرة",
-      "acquisition_chart_label": "التسجيلات حسب مصدر الإحالة، {{period}}"
+      "acquisition_chart_label": "التسجيلات حسب مصدر الإحالة، {{period}}",
+      "imported": "مستورد"
     },
     "revenue": {
       "by_period": "المفوتر والمحصّل",

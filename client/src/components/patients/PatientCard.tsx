@@ -9,6 +9,7 @@ import { formatMoney } from '../../utils/money';
 import { ImageAvatar } from '../ImageAvatar';
 import { SecondName } from '../SecondName';
 import { personNames } from '../../utils/names';
+import { IncompleteBadge } from './IncompleteBadge';
 
 export interface PatientCardProps {
   patient: patientsApi.Patient;
@@ -40,7 +41,10 @@ export function PatientCard({ patient, actions, balance }: PatientCardProps) {
       <div className="mb-ds-4 flex items-center gap-ds-3">
         <ImageAvatar size="lg" name={names.primary} src={patient.photo_url} />
         <div className="min-w-0">
-          <p className="truncate text-lg font-semibold text-text">{names.primary}</p>
+          <p className="flex items-center gap-ds-2 truncate text-lg font-semibold text-text">
+            {names.primary}
+            <IncompleteBadge patient={patient} />
+          </p>
           <SecondName names={names} className="truncate" />
         </div>
       </div>
@@ -51,7 +55,8 @@ export function PatientCard({ patient, actions, balance }: PatientCardProps) {
         <DetailRow label={t('previsit.gender')} value={patient.gender ? t(`add_patient.${patient.gender}`) : none} />
         <DetailRow
           label={t('previsit.age')}
-          value={age && born ? t('previsit.age_value', { age: t('patient_profile.age_years', { count: age.years }), date: born }) : none}
+          // 026 (D21, FR-048a): never guessed — *Unknown* without a date of birth, not a plain dash.
+          value={age && born ? t('previsit.age_value', { age: t('patient_profile.age_years', { count: age.years }), date: born }) : t('patient_profile.age_unknown')}
         />
         <DetailRow label={t('previsit.mobile')} value={<span dir="ltr" className="tabular-nums">{patient.phone}</span>} />
         {balance && (

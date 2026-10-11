@@ -8,6 +8,7 @@ import OrgLogo from './OrgLogo';
 import AlertsBell from './AlertsBell';
 import QueueDrawerButton from './QueueDrawerButton';
 import UserMenu from './UserMenu';
+import HelpButton from '../components/help/HelpButton';
 
 export interface TopHeaderProps {
   /** The main-menu button: collapses / expands the side menu, or opens it as a drawer on a narrow screen. */
@@ -39,6 +40,7 @@ export default function TopHeader({ onMenu, menuExpanded }: TopHeaderProps) {
         <AlertsBell />
         <TimeFormatToggle className="hidden lg:block" />
         <LanguageToggle className="hidden lg:inline-flex" />
+        <HelpButton />
         <UserMenu />
       </div>
     </header>

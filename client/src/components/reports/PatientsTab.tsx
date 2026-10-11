@@ -81,6 +81,10 @@ export function PatientsTab({ filters, onGenerated, onError, onPrintable }: Repo
             previous: previous?.registrations ?? null,
             hint: data.converted === null ? undefined : t('reports.patients.converted_hint', { count: data.converted, value: count(data.converted) }),
           },
+          // 026 (D22, FR-051): imported patients are shown apart from registrations — all scope only.
+          ...(data.imported
+            ? [{ key: 'imported', label: t('reports.patients.imported'), value: count(data.imported.total), current: data.imported.total, previous: null }]
+            : []),
         ]}
       />
 
@@ -167,6 +171,35 @@ export function PatientsTab({ filters, onGenerated, onError, onPrintable }: Repo
               emptyLabel={t('reports.empty')}
             />
           </div>
+        </Card>
+      )}
+
+      {data.imported && (
+        <Card
+          title={t('reports.patients.imported')}
+          aria-label={t('reports.patients.imported')}
+          actions={<CsvButton path="patients" params={csvParams} part="imported" table={t('reports.patients.imported')} />}
+        >
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>{t('reports.patients.period')}</TableHeaderCell>
+                <TableHeaderCell align="end">{t('reports.patients.imported')}</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {data.imported.rows.map((row) => (
+                <TableRow key={row.period}>
+                  <TableCell dir="ltr">{row.period}</TableCell>
+                  <TableCell align="end">{count(row.count)}</TableCell>
+                </TableRow>
+              ))}
+              <TableRow className={TOTAL}>
+                <TableCell>{t('reports.patients.total')}</TableCell>
+                <TableCell align="end">{count(data.imported.total)}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
         </Card>
       )}
     </div>

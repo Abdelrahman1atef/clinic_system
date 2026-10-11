@@ -50,6 +50,8 @@ const optionalFields = [
   optionalStringArray('chronic_conditions'),
   optionalStringArray('current_medications'),
   optionalStringArray('tags'),
+  // 026 (D21, FR-048): the clinic's old file number — trimmed, ≤ 50 (`patient.rules.ts` `checkOptionalString`).
+  optionalString('previous_file_number', 50),
 ];
 
 export const validatePatientId = [uuidParam('id')];

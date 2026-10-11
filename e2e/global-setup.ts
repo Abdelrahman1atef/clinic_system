@@ -1,0 +1,218 @@
+// 026 (US6, R24, FR-036): brings up the real built images (`deploy/compose.yaml` + `deploy/compose.e2e.yaml`)
+// against a throwaway database/storage, waits for `/health/ready`, creates the MinIO bucket and bootstraps the
+// first organisation + Owner — everything `critical-path.spec.ts` and `arabic.spec.ts` need before a browser
+// opens. Runs once for the whole Playwright run (`playwright.config.ts` globalSetup).
+import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { S3Client, CreateBucketCommand, HeadBucketCommand } from '@aws-sdk/client-s3';
+import {
+  authStatePath,
+  bootstrapInfoPath,
+  COMPOSE_ARGS,
+  deployDir,
+  envE2ePath,
+  repoRoot,
+  type BootstrapInfo,
+} from './env';
+
+const HEALTH_URL = process.env.E2E_BASE_URL ? `${process.env.E2E_BASE_URL}/health/ready` : 'http://localhost/health/ready';
+const READY_TIMEOUT_MS = 180_000;
+const READY_POLL_MS = 2_000;
+
+const MINIO_USER = 'clinic';
+const MINIO_PASSWORD = 'clinic-e2e-minio-password';
+const S3_BUCKET = 'clinic-e2e';
+
+const randomSecret = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
+
+/** Spec §6 rule 7 (8+ chars, upper, lower, digit) and not a known weak password or the e-mail's local part. */
+const ownerPassword = () => `E2e-${randomSecret(9)}1Aa`;
+
+function writeEnvFile(vars: Record<string, string>) {
+  const lines = Object.entries(vars).map(([key, value]) => `${key}=${value}`);
+  fs.mkdirSync(deployDir, { recursive: true });
+  fs.writeFileSync(envE2ePath, lines.join('\n') + '\n', 'utf8');
+}
+
+function compose(args: string[], options: { allowFailure?: boolean } = {}) {
+  try {
+    execFileSync('docker', ['compose', ...COMPOSE_ARGS, ...args], {
+      cwd: repoRoot,
+      stdio: 'inherit',
+    });
+  } catch (err) {
+    if (!options.allowFailure) throw err;
+    console.warn(`docker compose ${args.join(' ')} failed (ignored): ${(err as Error).message}`);
+  }
+}
+
+async function waitForReady() {
+  const deadline = Date.now() + READY_TIMEOUT_MS;
+  let lastError = '';
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(HEALTH_URL);
+      if (res.status === 200) {
+        const body = (await res.json()) as { data?: { status?: string } };
+        if (body.data?.status === 'ready') return;
+      }
+      lastError = `HTTP ${res.status}`;
+    } catch (err) {
+      lastError = (err as Error).message;
+    }
+    await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
+  }
+  throw new Error(`stack never became ready at ${HEALTH_URL} (last: ${lastError})`);
+}
+
+async function ensureBucket() {
+  const client = new S3Client({
+    endpoint: 'http://localhost:9000',
+    region: 'us-east-1',
+    forcePathStyle: true,
+    credentials: { accessKeyId: MINIO_USER, secretAccessKey: MINIO_PASSWORD },
+  });
+  const deadline = Date.now() + 60_000;
+  let lastError: unknown;
+  while (Date.now() < deadline) {
+    try {
+      try {
+        await client.send(new HeadBucketCommand({ Bucket: S3_BUCKET }));
+      } catch {
+        await client.send(new CreateBucketCommand({ Bucket: S3_BUCKET }));
+      }
+      return;
+    } catch (err) {
+      lastError = err;
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+  }
+  throw new Error(`minio never became reachable to create the bucket: ${(lastError as Error)?.message}`);
+}
+
+/**
+ * `docker compose exec`'s own wrapper exit code has been observed to come back non-zero here even though the
+ * containerised command printed its success line and actually did the work (Docker Desktop's hijacked-stream
+ * handling on Windows, not anything in bootstrap.ts) — so this never trusts the exec call's exit code alone.
+ * It always verifies the Owner genuinely exists with a second, independent `psql` check before returning.
+ */
+function bootstrap(): BootstrapInfo {
+  const orgName = 'Pilot E2E';
+  const ownerEmail = 'owner@e2e.clinic.test';
+  const password = ownerPassword();
+
+  const script = [
+    `printf '%s' '${password}' > /tmp/owner-password`,
+    'OWNER_PASSWORD_FILE=/tmp/owner-password node dist/cli/bootstrap.js ' +
+      `--org-name "${orgName}" --owner-email "${ownerEmail}" --owner-first-name "Pilot" --owner-last-name "Owner"`,
+  ].join(' && ');
+
+  try {
+    execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'exec', '-T', 'api', 'sh', '-c', script], {
+      cwd: repoRoot,
+      stdio: 'inherit',
+    });
+  } catch (err) {
+    console.warn(`bootstrap: exec reported a failure (verifying directly before giving up): ${(err as Error).message}`);
+  }
+
+  verifyOwnerExists(ownerEmail);
+  return { orgName, ownerEmail, ownerPassword: password };
+}
+
+function verifyOwnerExists(email: string) {
+  const out = execFileSync(
+    'docker',
+    [
+      'compose', ...COMPOSE_ARGS, 'exec', '-T', 'postgres',
+      'psql', '-U', 'clinic', '-d', 'clinic_e2e', '-tAc', `select 1 from users where email = '${email}'`,
+    ],
+    { cwd: repoRoot, encoding: 'utf8' },
+  );
+  if (out.trim() !== '1') {
+    throw new Error(`bootstrap: owner ${email} was not created (psql check returned "${out.trim()}")`);
+  }
+}
+
+export default async function globalSetup() {
+  const postgresPassword = randomSecret(24);
+  const redisPassword = randomSecret(24);
+
+  writeEnvFile({
+    NODE_ENV: 'production',
+    APP_ENV: 'production',
+    PORT: '5000',
+    SITE_ADDRESS: ':80',
+    IMAGE_TAG: 'e2e',
+    GHCR_OWNER: 'clinic',
+
+    POSTGRES_DB: 'clinic_e2e',
+    POSTGRES_USER: 'clinic',
+    POSTGRES_PASSWORD: postgresPassword,
+    DATABASE_URL: `postgresql://clinic:${postgresPassword}@postgres:5432/clinic_e2e?schema=public`,
+
+    REDIS_HOST: 'redis',
+    REDIS_PORT: '6379',
+    REDIS_DB: '0',
+    REDIS_PASSWORD: redisPassword,
+
+    JWT_SECRET: randomSecret(48),
+    JWT_EXPIRES_IN: '15m',
+    JWT_REFRESH_EXPIRES_IN: '7d',
+
+    UPLOAD_DIR: '/app/uploads',
+    MAX_FILE_SIZE: '20971520',
+    STORAGE_DRIVER: 's3',
+    S3_ENDPOINT: 'http://minio:9000',
+    S3_REGION: 'us-east-1',
+    S3_BUCKET,
+    S3_ACCESS_KEY_ID: MINIO_USER,
+    S3_SECRET_ACCESS_KEY: MINIO_PASSWORD,
+    S3_FORCE_PATH_STYLE: 'true',
+    S3_SERVER_SIDE_ENCRYPTION: 'AES256',
+
+    WHATSAPP_PROVIDER: 'log',
+    SMS_PROVIDER: 'log',
+    EMAIL_PROVIDER: 'log',
+    CAMPAIGN_RATE_PER_MINUTE: '600',
+
+    LOG_LEVEL: 'info',
+    CLIENT_URL: 'http://localhost',
+    CORS_ORIGINS: 'http://localhost',
+    TRUST_PROXY: '1',
+    COOKIE_SECURE: 'true',
+    MAX_JSON_BODY: '1mb',
+    RATE_LIMIT_SIGNIN: '100000',
+    RATE_LIMIT_FORGOT: '100000',
+    RATE_LIMIT_RESET: '100000',
+    RATE_LIMIT_REFRESH: '100000',
+    RATE_LIMIT_API: '10000000',
+
+    MINIO_ROOT_USER: MINIO_USER,
+    MINIO_ROOT_PASSWORD: MINIO_PASSWORD,
+
+    DEV_QUICK_LOGIN: 'false',
+    CACHE_BYPASS: 'false',
+  });
+
+  // A fresh database/storage every run — the critical path and its audit-log assertions need deterministic state.
+  compose(['down', '-v', '--remove-orphans'], { allowFailure: true });
+  // `migrate` and `api` share one image (the `x-api-image` anchor in compose.yaml) — building both via `up
+  // --build` races two builders tagging the same name at once (buildx: "image … already exists"). Building
+  // `api` once first avoids the race; `web`'s build is independent.
+  compose(['build', 'api', 'web']);
+  compose(['up', '-d', 'postgres', 'redis', 'minio', 'migrate', 'api', 'web']);
+
+  // The bucket must exist before the api's own readiness check (which probes storage) can ever pass.
+  await ensureBucket();
+  await waitForReady();
+  const info = bootstrap();
+
+  fs.mkdirSync(path.dirname(bootstrapInfoPath), { recursive: true });
+  fs.writeFileSync(bootstrapInfoPath, JSON.stringify(info, null, 2), 'utf8');
+  // No pre-baked storageState: the critical path signs in as its own first step (the session's HttpOnly cookie
+  // cannot be written from Node anyway — only a real sign-in through the browser sets it).
+  if (fs.existsSync(authStatePath)) fs.rmSync(authStatePath);
+}

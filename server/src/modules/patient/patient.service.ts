@@ -49,7 +49,12 @@ export const serialize = <T extends PatientRecord>({
   photo_url: patientPhotoUrl(patient as { id?: unknown; photo_key?: unknown }),
   // 021 US21 (§7 rule 14): the search result's age, worked out from the date of birth, never stored.
   age: patient.date_of_birth instanceof Date ? ageOn(patient.date_of_birth) : null,
+  // 026 (D21, FR-048a): no date of birth or no gender — shown as *Incomplete* everywhere the patient appears.
+  details_incomplete: detailsIncomplete(patient),
 });
+
+/** 026 (D21, FR-048a): no date of birth or no gender — reused by the appointment serialiser's patient select. */
+export const detailsIncomplete = (patient: { date_of_birth?: unknown; gender?: unknown }) => !patient.date_of_birth || !patient.gender;
 
 /** 021 US18: where a patient's photo is read (Patients Read), or `null` without one. */
 export const patientPhotoUrl = (patient: { id?: unknown; photo_key?: unknown }) =>

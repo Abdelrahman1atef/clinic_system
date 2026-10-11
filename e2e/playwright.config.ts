@@ -1,0 +1,47 @@
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * 026 (US6, R24, FR-036, FR-037): drives the real, built images (`deploy/compose.yaml` +
+ * `deploy/compose.e2e.yaml`) through a real browser — never the Vite dev server. `global-setup.ts` brings the
+ * stack up and bootstraps the first organisation before any test file runs; `global-teardown.ts` tears it down.
+ * Chromium only (R24: localhost is a secure context there, so the `Secure` session cookie still works over
+ * plain HTTP — see deploy/compose.e2e.yaml).
+ */
+export default defineConfig({
+  testDir: '.',
+  testMatch: /.*\.spec\.ts/,
+  fullyParallel: false, // the critical path is one continuous story against one shared organisation
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['html', { open: 'never' }], ['github']] : [['html', { open: 'never' }], ['list']],
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
+  globalSetup: './global-setup.ts',
+  globalTeardown: './global-teardown.ts',
+  use: {
+    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+    // A bad selector should fail its own step fast, not silently eat the whole test's budget.
+    actionTimeout: 30_000,
+    navigationTimeout: 45_000,
+  },
+  projects: [
+    {
+      name: 'critical-path',
+      testMatch: /critical-path\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // arabic.spec.ts reuses the Doctor, room and working hours critical-path.spec.ts creates (R24: both
+      // specs share the one organisation `global-setup.ts` bootstraps) — `dependencies` guarantees it never
+      // runs first, regardless of file enumeration order.
+      name: 'arabic',
+      testMatch: /arabic\.spec\.ts/,
+      dependencies: ['critical-path'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
+});

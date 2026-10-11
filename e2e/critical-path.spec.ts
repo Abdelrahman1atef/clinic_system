@@ -1,0 +1,357 @@
+// 026 (US6, R24, FR-036, SC-001): the MVP §22 critical path — all 23 steps — against the real built images, in
+// English. Each step is a `test.step` so a failure names exactly where the journey broke and keeps its own
+// screenshot/trace (playwright.config.ts: `trace: 'retain-on-failure'`).
+//
+// Role simplification (documented, not hidden): Owner has every grant, so every step that does not specifically
+// require a *provider's own* grant (starting a visit — §9 rule 8) is done signed in as Owner. The Doctor and
+// Receptionist created in step 2 are real users with real roles (proving RBAC provisioning works), and the
+// Doctor is the one who actually opens and runs the visit (steps 9-17), because only a provider may start one.
+// A fuller role-by-role walk is the owner's manual quickstart §22 pass (quickstart.md step 14), not this suite.
+import { test, expect } from './helpers/fixtures';
+import { signIn, switchUser } from './helpers/sign-in';
+import { communicationTick } from './helpers/cli';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const XRAY_FIXTURE = path.join(here, 'fixtures', 'xray-sample.png');
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** Plain `YYYY-MM-DD` arithmetic (no `Date`/timezone involved) — `isoDate` is already the app's own notion of
+ * "today", read from the date field's default value, not this process's clock. */
+function addDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  return date.toISOString().slice(0, 10);
+}
+
+/** `selectOption({ label })` needs the option's exact text (e.g. "Dental Cleaning (150.00)", price and all) —
+ * found by reading the rendered `<option>` text instead of guessing the server's price formatting. */
+/** The slot buttons show a 12-hour clock ("3:00 PM"); the appointment's actual start time is needed in 24-hour
+ * form for the communication-tick's `--at` argument (step 7's 24-hour reminder). */
+function to24Hour(label: string): string {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(label);
+  if (!match) throw new Error(`unrecognised slot time label: "${label}"`);
+  let [, hourStr, minute, meridiem] = match;
+  let hour = Number(hourStr);
+  if (meridiem.toUpperCase() === 'PM' && hour !== 12) hour += 12;
+  if (meridiem.toUpperCase() === 'AM' && hour === 12) hour = 0;
+  return `${String(hour).padStart(2, '0')}:${minute}`;
+}
+
+async function selectByPartialLabel(select: import('@playwright/test').Locator, partial: string) {
+  // The options list loads asynchronously after the dialog mounts — poll instead of reading it once.
+  await expect(select.locator('option', { hasText: partial })).toHaveCount(1, { timeout: 15_000 });
+  const texts = await select.locator('option').allTextContents();
+  const match = texts.find((t) => t.includes(partial));
+  if (!match) throw new Error(`no <option> containing "${partial}" (have: ${texts.join(', ')})`);
+  await select.selectOption({ label: match });
+}
+
+test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInfo }) => {
+  // 23 steps against a real Docker stack, with several full sign-out/sign-in switches, genuinely needs more than
+  // the config's default 60s — must be called inside the test body (a module-level call has no current test to
+  // apply to and silently does nothing, which is how this was originally miswritten).
+  test.setTimeout(420_000);
+  const doctor = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
+  const receptionist = { email: 'reception@e2e.clinic.test', password: 'Frontdesk-E2e-1Aa!' };
+  const patientName = { first: 'Sara', last: 'Alamri' };
+  let appointmentDateTime = '';
+  let patientId = '';
+  let encounterId = '';
+
+  await test.step('0. sign in as the bootstrapped Owner', async () => {
+    await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
+  });
+
+  await test.step('1. create a room and set working hours for every day', async () => {
+    await page.goto('/admin/branch');
+    // A branch phone is needed for the {{branch_phone}} placeholder in the payment-reminder template (step 21) —
+    // bootstrap.ts never sets one. `.first()`: the branches table's row renders before the rooms table's, and a
+    // CI retry of this test re-runs against the same stack, where a room from the failed attempt already has its
+    // own "Edit" button — `exact: true` alone is then ambiguous, `.first()` keeps picking the branch row's.
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+    await page.locator('input[name="phone"]').fill('0112345678');
+    await page.locator('button[type="submit"][form="branch-form"]').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Add room' }).click();
+    await page.locator('input[name="name"]').fill('Room 1');
+    await page.locator('button[type="submit"][form="room-form"]').click();
+    await expect(page.getByText('Room 1').first()).toBeVisible();
+
+    for (const day of DAY_NAMES) {
+      // Each day's row has its own "Add hours" button (aria-label "Add hours: <Day>"); the defaults
+      // (09:00-17:00) are already valid, so the dialog only needs Save. Waiting for the dialog to actually
+      // close (not just a fixed delay) avoids the next day's button being hidden behind the still-open one.
+      await page.getByRole('button', { name: new RegExp(`^Add hours: ${day}`) }).click();
+      const submit = page.locator('button[type="submit"][form="range-form"]');
+      await submit.click();
+      await expect(submit).toHaveCount(0);
+    }
+  });
+
+  await test.step('2. create a Doctor and a Receptionist', async () => {
+    await createUser(page, { firstName: 'Dana', lastName: 'Khan', email: doctor.email, password: doctor.password, role: 'Doctor' });
+    await createUser(page, { firstName: 'Reem', lastName: 'Nasser', email: receptionist.email, password: receptionist.password, role: 'Receptionist' });
+  });
+
+  await test.step('3. create a service', async () => {
+    await page.goto('/admin/services');
+    await page.getByRole('button', { name: 'Add service' }).click();
+    await page.locator('input[name="name"]').fill('Dental Cleaning');
+    await page.locator('input[name="default_price"]').fill('150');
+    await page.locator('button[type="submit"][form="service-form"]').click();
+    await expect(page.getByText('Dental Cleaning').first()).toBeVisible();
+  });
+
+  await test.step('4. register a new patient', async () => {
+    await page.goto('/patients/new');
+    await page.locator('input[name="first_name"]').fill(patientName.first);
+    await page.locator('input[name="last_name"]').fill(patientName.last);
+    await page.locator('input[name="phone"]').fill('0501234567');
+    await page.locator('input[name="date_of_birth"]').fill('1990-01-01');
+    await page.getByRole('radio', { name: 'Male', exact: true }).click();
+    await page.getByRole('button', { name: 'Register and book' }).click();
+    await page.waitForURL(/\/appointments/);
+  });
+
+  await test.step('5. book an appointment with the Doctor', async () => {
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await selectByPartialLabel(dialog.locator('select[name="provider_id"]'), 'Dana Khan');
+    // Tomorrow, not today: step 6's confirmation only fires more than 15 minutes before the appointment
+    // (communication.triggers.ts `confirmations`) — today's open slots can be only minutes (or, right before
+    // closing time, not at all) from "now" depending on the wall-clock moment this happens to run. A whole day
+    // ahead is comfortably clear of that regardless. Working hours were set for every day in step 1, so
+    // tomorrow has slots too. Computed from the dialog's own default (the app's notion of "today"), not this
+    // process's clock, which could be in a different timezone from the browser/server.
+    const dateField = dialog.locator('input[name="date"]');
+    const today = await dateField.inputValue();
+    const tomorrow = addDays(today, 1);
+    await dateField.fill(tomorrow);
+    const slot = dialog.locator('[role="radio"]').first();
+    await expect(slot).toBeVisible({ timeout: 15_000 });
+    const slotLabel = (await slot.textContent())?.trim() ?? '9:00 AM';
+    appointmentDateTime = `${tomorrow}T${to24Hour(slotLabel)}:00+03:00`;
+    await slot.click();
+    await dialog.getByRole('button', { name: 'Book appointment' }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  await test.step('6. confirmation shown as sent in the patient message history', async () => {
+    // Confirmations only fire while the organisation's local time is inside its send window (default 08:00-21:00
+    // Asia/Riyadh, communication.triggers.ts `insideWindow`) — ticking at the real wall clock made this step fail
+    // whenever CI happened to run outside it (observed in run 38163526918: 18:28 UTC = 21:28 Riyadh, just past the
+    // close). Tick at the appointment's own day, just after the window opens, instead: always after the real
+    // booking (the appointment is "tomorrow"), always inside the window, and still well over 15 minutes before the
+    // appointment itself (branch hours open at 09:00, step 1) — deterministic regardless of when CI runs.
+    const confirmationTickAt = new Date(`${appointmentDateTime.slice(0, 10)}T08:01:00+03:00`);
+    communicationTick(confirmationTickAt);
+    patientId = await findPatientId(page, `${patientName.first} ${patientName.last}`);
+    await page.goto(`/patients/${patientId}?tab=messages`);
+    await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 15_000 });
+  });
+
+  await test.step('7. the 24-hour reminder, via the communication tick', async () => {
+    const apptTime = new Date(appointmentDateTime);
+    communicationTick(new Date(apptTime.getTime() - 24 * 60 * 60 * 1000));
+    await page.reload();
+    await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 30_000 });
+  });
+
+  await test.step('8. check the patient in', async () => {
+    await openAppointmentDialog(page, `${patientName.first} ${patientName.last}`);
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await openAppointmentDialog(page, `${patientName.first} ${patientName.last}`);
+    await page.getByRole('button', { name: 'Check in', exact: true }).click();
+    // A page filter's hidden <option value="checked_in"> shares this text with the visible status badge.
+    await expect(page.getByText('Checked in').and(page.locator(':visible')).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  });
+
+  await test.step('switch to the Doctor to run the visit', async () => {
+    await switchUser(page, doctor.email, doctor.password, 'en');
+  });
+
+  await test.step('9. start the visit', async () => {
+    await openAppointmentDialog(page, `${patientName.first} ${patientName.last}`);
+    await page.getByRole('button', { name: 'Start visit' }).click();
+    await page.waitForURL(/\/encounters\//);
+    encounterId = page.url().split('/encounters/')[1]?.split(/[/?]/)[0] ?? '';
+    expect(encounterId).not.toBe('');
+  });
+
+  await test.step('10. record the chief complaint and notes', async () => {
+    await page.locator('textarea[name="chief_complaint"]').fill('Sensitivity in the lower right molar.');
+    await page.locator('textarea[name="clinical_notes"]').fill('No swelling observed. Mild sensitivity to cold.');
+    await page.getByRole('button', { name: 'Save notes' }).click();
+  });
+
+  await test.step('11. add a clinical finding', async () => {
+    await page.getByLabel('Search findings').fill('Mild sensitivity');
+    await page.getByRole('option', { name: 'Add "Mild sensitivity" as free text' }).click();
+    await page.locator('button[type="submit"][form="finding-form"]').click();
+    await expect(page.getByText('Mild sensitivity').first()).toBeVisible();
+  });
+
+  await test.step('12. set a condition on a tooth in the chart', async () => {
+    await page.getByRole('button', { name: /^Tooth 30,/ }).click();
+    // Exactly one tooth selected: the single-tooth panel offers "Add condition" (the two-or-more-teeth
+    // SelectionCard's "Add condition to selected" is not shown).
+    await page.getByRole('button', { name: 'Add condition', exact: true }).click();
+    // Default type (caries, whole tooth, no surfaces ticked) is a valid state — just save it.
+    await page.locator('button[type="submit"][form="condition-form"]').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  await test.step('13-14. plan a procedure on the tooth (creates the plan and its first phase)', async () => {
+    await page.getByRole('button', { name: /^Tooth 30,/ }).click();
+    await page.getByRole('button', { name: 'Plan procedure' }).click();
+    await page.locator('input[name="new_plan_title"]').fill('Routine care plan');
+    await page.locator('input[name="new_phase_name"]').fill('Phase 1');
+    await selectByPartialLabel(page.locator('select[name="service_id"]'), 'Dental Cleaning');
+    await page.locator('button[type="submit"][form="plan-teeth-form"]').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  await test.step('15. record a procedure for the visit', async () => {
+    // EncounterPlansCard's "Record" (linking a new procedure straight to the plan's open item) needs that item
+    // to come back from GET /treatment-plans?linkable=true, which this plan's freshly-created item did not in
+    // this run — recording the procedure directly (Procedures → Add procedure) exercises the same billable-work
+    // path (MVP §9 rule 6) without depending on that particular linking timing.
+    await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
+    await selectByPartialLabel(page.locator('select[name="service_id"]'), 'Dental Cleaning');
+    await page.locator('button[type="submit"][form="procedure-form"]').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  await test.step('16. upload an X-ray image', async () => {
+    await page.setInputFiles('input[name="visit-attach-document"]', XRAY_FIXTURE);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(dialog.getByTestId('result-0')).toBeVisible({ timeout: 15_000 });
+    await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+    // Confirm the dialog is actually gone before anything else — a still-open <dialog> (even invisible) keeps
+    // intercepting clicks on whatever sits behind it for the rest of the page.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  await test.step('16b. complete the visit', async () => {
+    // Two "Complete visit" buttons exist (the page header's and the Summary card's) — either does the same
+    // action; the Summary one is unambiguous once scoped to its region.
+    await page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Complete visit' }).click();
+    // A "Complete this visit?" confirmation dialog follows — confirm it.
+    const confirmDialog = page.getByRole('dialog', { name: 'Confirm' });
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText('Completed').first()).toBeVisible();
+  });
+
+  await test.step('17. book a follow-up appointment', async () => {
+    const summary = page.getByRole('region', { name: 'Summary' });
+    await summary.getByLabel('Follow-up needed').check();
+    // The "Next steps" panel offers its own "Book follow-up" too — scope to the Summary card's.
+    await summary.getByRole('button', { name: 'Book follow-up' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    // This dialog defaults to today, which may have no free slots left (or none at all, past closing time) —
+    // "Next available" finds the next open one on any day instead of assuming today has room.
+    await dialog.getByRole('button', { name: 'Next available' }).click();
+    const slot = dialog.locator('[role="radio"]').first();
+    await expect(slot).toBeVisible({ timeout: 15_000 });
+    await slot.click();
+    await dialog.getByRole('button', { name: 'Book appointment' }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  await test.step('switch back to the front desk for billing', async () => {
+    await switchUser(page, receptionist.email, receptionist.password, 'en');
+  });
+
+  await test.step('18. issue the invoice', async () => {
+    // Completing the visit with a billable procedure already created a draft invoice for it (022's
+    // draftOnCompletion — "no empty drafts" rule) — open that one. BillingTab's own "Create invoice" button
+    // makes an unrelated, empty, patient-level draft instead, which is not what "issue the invoice" means here.
+    await page.goto(`/patients/${patientId}?tab=billing`);
+    const openInvoice = page.getByRole('button', { name: /^Open invoice/ }).first();
+    await expect(openInvoice).toBeVisible({ timeout: 15_000 });
+    await openInvoice.click();
+    await page.waitForURL(/\/billing\/invoices\//);
+    await page.getByRole('button', { name: 'Issue', exact: true }).click();
+    await expect(page.getByText('Issued').first()).toBeVisible();
+  });
+
+  await test.step('19. record a partial payment', async () => {
+    await page.getByRole('button', { name: 'Record payment', exact: true }).click();
+    await page.locator('input[name="amount"]').fill('50');
+    await page.getByRole('button', { name: 'Save payment', exact: true }).click();
+    await expect(page.getByTestId('payment-saved')).toBeVisible();
+    await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  });
+
+  await test.step('20. the outstanding balance shows on the hub', async () => {
+    await page.goto(`/patients/${patientId}`);
+    const chip = page.getByTestId('balance-chip');
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveAttribute('data-owes', 'true');
+  });
+
+  await test.step('21. send a payment reminder', async () => {
+    await page.goto(`/patients/${patientId}?tab=billing`);
+    await page.getByRole('button', { name: 'Send payment reminder' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+  });
+
+  await test.step('switch back to the Owner for the dashboard and audit log', async () => {
+    await switchUser(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
+  });
+
+  await test.step('22. the dashboard shows figures', async () => {
+    await page.goto('/dashboard');
+    await expect(page.getByTestId('clinic-dashboard')).toBeVisible();
+  });
+
+  await test.step('23. the audit log shows the actions', async () => {
+    await page.goto('/admin/audit-logs');
+    await expect(page.locator('table tbody tr').first()).toBeVisible();
+  });
+});
+
+async function createUser(
+  page: import('@playwright/test').Page,
+  opts: { firstName: string; lastName: string; email: string; password: string; role: string },
+) {
+  await page.goto('/admin/users');
+  await page.getByRole('button', { name: 'Add User' }).click();
+  await page.locator('input[name="first_name"]').fill(opts.firstName);
+  await page.locator('input[name="last_name"]').fill(opts.lastName);
+  await page.locator('input[name="email"]').fill(opts.email);
+  await page.locator('input[name="password"]').fill(opts.password);
+  await page.getByRole('group', { name: 'Roles' }).getByRole('checkbox', { name: new RegExp(`^${opts.role}\\b`) }).check();
+  await page.locator('button[type="submit"][form="add-user-form"]').click();
+  await expect(page.getByText(opts.email).first()).toBeVisible();
+}
+
+/** Finds a patient by name through the patients list search and returns their id from the profile URL. */
+async function findPatientId(page: import('@playwright/test').Page, fullName: string): Promise<string> {
+  await page.goto('/patients');
+  await page.locator('input[type="search"]').first().fill(fullName);
+  await page.waitForTimeout(500);
+  const row = page.getByText(fullName).first();
+  await expect(row).toBeVisible({ timeout: 10_000 });
+  await row.click();
+  await page.waitForURL(/\/patients\/[0-9a-f-]+/);
+  return page.url().split('/patients/')[1]?.split(/[/?]/)[0] ?? '';
+}
+
+/** Opens the appointment dialog for the named patient via the appointments list view. */
+async function openAppointmentDialog(page: import('@playwright/test').Page, fullName: string) {
+  await page.goto('/appointments?view=list');
+  const row = page.getByText(fullName).first();
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+}

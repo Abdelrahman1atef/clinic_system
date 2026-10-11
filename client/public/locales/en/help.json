@@ -1,0 +1,320 @@
+{
+  "ui": {
+    "title": "Help",
+    "search_placeholder": "Search the guide",
+    "your_tasks": "Your tasks",
+    "all_topics": "All topics",
+    "steps_heading": "Steps",
+    "related_heading": "Related",
+    "no_results": "No topics match your search.",
+    "support_heading": "Still stuck?",
+    "back": "Back to Help"
+  },
+  "topics": {
+    "setup_rooms_hours": {
+      "title": "Set up rooms and working hours",
+      "summary": "Before the first appointment can be booked, the branch needs at least one room and its opening hours.",
+      "steps": [
+        "Open Administration > Branch settings.",
+        "Under Rooms, add each room or chair the clinic uses.",
+        "Under Working hours, set the opening and closing time for each day the branch is open, and add any holidays.",
+        "Save — the calendar and the booking dialog now offer these rooms and hours."
+      ],
+      "related": ["setup_users_roles", "setup_services", "book_appointment"]
+    },
+    "setup_users_roles": {
+      "title": "Add staff and assign roles",
+      "summary": "Every person who signs in needs a user account and a role that matches their job.",
+      "steps": [
+        "Open Administration > Users and choose Add user.",
+        "Fill in their name, e-mail and employee number, and mark them as a provider if they see patients.",
+        "Assign a role (Doctor, Assistant, Receptionist, Accountant or Admin) — Administration > Roles shows exactly what each one can do.",
+        "Save. The new user signs in with the password you set and changes it from their own account menu."
+      ],
+      "related": ["setup_rooms_hours", "setup_services"]
+    },
+    "setup_services": {
+      "title": "Set up services and pricing",
+      "summary": "The procedures doctors record and the lines on an invoice both come from the services list.",
+      "steps": [
+        "Open Administration > Services.",
+        "Add a service: its name in both languages, its category and its default price.",
+        "Set a different fee for a specific provider if one doctor charges differently for the same service.",
+        "Save — the service now appears in the procedure dialog and on new invoice lines."
+      ],
+      "related": ["setup_rooms_hours", "issue_invoice"]
+    },
+    "read_dashboard": {
+      "title": "Read the dashboard",
+      "summary": "The dashboard that opens after sign-in shows the branch's day at a glance.",
+      "steps": [
+        "Sign in — the dashboard is the first page you see.",
+        "Today at a Glance lists today's appointments, new patients and who has checked in.",
+        "The finance cards show today's revenue and what is still owed.",
+        "Use Quick links to jump straight to the page you use most."
+      ],
+      "related": ["read_reports", "review_audit_log"]
+    },
+    "review_audit_log": {
+      "title": "Review the audit log",
+      "summary": "Every create, change and delete in the system is recorded with who did it and when.",
+      "steps": [
+        "Open Administration > Audit log.",
+        "Filter by date, user, branch or the kind of record you are looking for.",
+        "Open an entry to see exactly what changed — the values before and after.",
+        "Use this to check a surprising change or to answer a staff member's question about an edit."
+      ],
+      "related": ["read_dashboard"]
+    },
+    "register_patient": {
+      "title": "Register a patient",
+      "summary": "A new patient needs at least a first and last name and a phone number before anything else can be booked for them.",
+      "steps": [
+        "Open Patients and choose New patient (or Register and book from the booking dialog).",
+        "Fill in the name, phone number and, when you know them, the date of birth and gender.",
+        "Watch for a possible-duplicate warning — it shows an existing patient with a similar name and phone before you register a second record by mistake.",
+        "Set the communication choices (WhatsApp, SMS, e-mail, marketing) and choose Register Patient."
+      ],
+      "related": ["book_appointment", "import_patients"]
+    },
+    "book_appointment": {
+      "title": "Book an appointment",
+      "summary": "Booking needs a patient, a provider, a date and one free slot.",
+      "steps": [
+        "Open Appointments (or Today) and choose Book appointment, or click an empty slot on the calendar.",
+        "Pick the patient — search by name, phone or patient number, or register a new one without leaving the dialog.",
+        "Choose the provider and date; the free slots for that day appear as buttons — pick one.",
+        "Set the type, room and chief complaint if you know them, then choose Book appointment."
+      ],
+      "related": ["register_patient", "confirm_remind", "check_in_patient"]
+    },
+    "confirm_remind": {
+      "title": "Confirm a booking and send reminders",
+      "summary": "A booking is confirmed automatically once it is made, and the patient is reminded as the appointment gets close — no extra step is usually needed.",
+      "steps": [
+        "Open the appointment from Appointments or Today to see its current status.",
+        "The confirmation message and the 24-hour and 2-hour reminders are sent automatically when the branch has a message channel configured.",
+        "To send one yourself, open the appointment and choose Send reminder.",
+        "Open Messages to see every message sent for that patient, including whether it was delivered."
+      ],
+      "related": ["book_appointment", "check_in_patient"]
+    },
+    "check_in_patient": {
+      "title": "Check a patient in",
+      "summary": "Checking a patient in marks them as arrived and lets the doctor start their visit.",
+      "steps": [
+        "Find the appointment on Today or Appointments for the day.",
+        "Open it and choose Check in (or Start visit once the doctor is ready).",
+        "A patient without an appointment can still be checked in as a walk-in from Today.",
+        "The visit now appears under Visits for the doctor to open."
+      ],
+      "related": ["book_appointment", "open_visit"]
+    },
+    "book_follow_up": {
+      "title": "Book a follow-up",
+      "summary": "A finished visit that needs a follow-up shows up on the Follow-ups list until it is booked.",
+      "steps": [
+        "Open Follow-ups to see every patient due for a follow-up visit, oldest first.",
+        "Choose Book follow-up on a row — it opens the booking dialog already filled in for that patient and doctor.",
+        "Pick a date and a free slot, then choose Book appointment.",
+        "The row disappears from Follow-ups once the new appointment exists."
+      ],
+      "related": ["complete_visit", "book_appointment"]
+    },
+    "issue_invoice": {
+      "title": "Issue an invoice",
+      "summary": "A completed visit with something billable gets a draft invoice automatically; issuing it makes it final.",
+      "steps": [
+        "Open Invoices, or the patient's Billing tab, and find the draft for the visit.",
+        "Check the lines and the total, adding or removing a line if something is missing.",
+        "Choose Issue — the invoice gets its number and can no longer be edited, only cancelled or credited.",
+        "A visit with nothing billable can be marked No charge instead of issuing an empty invoice."
+      ],
+      "related": ["take_payment", "send_payment_reminder"]
+    },
+    "take_payment": {
+      "title": "Take a payment",
+      "summary": "A payment is recorded against one invoice and updates the patient's balance immediately.",
+      "steps": [
+        "Open the invoice, or the patient's Billing tab, and choose Record payment.",
+        "Enter the amount and the method (cash, card, bank transfer or insurer).",
+        "Save — the invoice's balance and the day's cash summary update at once.",
+        "A payment can be refunded or corrected with a credit note from the same invoice."
+      ],
+      "related": ["issue_invoice", "cash_summary"]
+    },
+    "send_payment_reminder": {
+      "title": "Send a payment reminder",
+      "summary": "A patient with an outstanding balance can be reminded without calling them yourself.",
+      "steps": [
+        "Open the invoice that is still owed, or the patient's Billing tab.",
+        "Choose Send payment reminder.",
+        "The message goes out on whichever channel the patient accepts (WhatsApp, SMS or e-mail) and is logged under Messages.",
+        "The patient report's receivables list shows every balance still outstanding."
+      ],
+      "related": ["issue_invoice", "take_payment"]
+    },
+    "open_visit": {
+      "title": "Open a visit",
+      "summary": "Starting a visit from a checked-in appointment opens the patient's chart for that encounter.",
+      "steps": [
+        "Find the checked-in appointment on Today or Visits and choose Start visit (or Resume visit if it was already started).",
+        "The visit page opens with numbered steps down the side — complaint, findings, chart, plan, procedures and the summary.",
+        "Any step already saved gets a tick; nothing here blocks you from skipping ahead and coming back."
+      ],
+      "related": ["check_in_patient", "record_complaint_notes"]
+    },
+    "record_complaint_notes": {
+      "title": "Record the complaint and notes",
+      "summary": "The chief complaint and the doctor's notes are the first thing recorded on an open visit.",
+      "steps": [
+        "On the open visit, scroll to the Complaint step.",
+        "Type the patient's chief complaint and any notes for the visit.",
+        "The field saves as you leave it — there is no separate save button for this step."
+      ],
+      "related": ["open_visit", "record_findings"]
+    },
+    "record_findings": {
+      "title": "Record findings",
+      "summary": "A finding is a diagnosis, symptom, sign or chronic condition, recorded from the clinical catalogue.",
+      "steps": [
+        "On the open visit, open the Findings step and search the catalogue (English or Arabic).",
+        "Pick the finding, set its certainty and, for a tooth-specific finding, the tooth or teeth.",
+        "Add it to the chart with one click when it should also appear as a chart condition.",
+        "A chronic condition is added to the patient's record once, for every future visit to see."
+      ],
+      "related": ["record_complaint_notes", "update_dental_chart"]
+    },
+    "update_dental_chart": {
+      "title": "Update the dental chart",
+      "summary": "The chart shows every tooth's existing conditions and work, and the plan not yet done.",
+      "steps": [
+        "On the open visit (or the patient's profile), open the Chart step or section.",
+        "Click a tooth, or several with Ctrl/Cmd, to select it.",
+        "Choose a condition or a surface and save it — existing work, planned work and both can be shown separately.",
+        "Switch label mode (Universal, FDI or Palmer) and the Advanced chart view from Chart settings if your team prefers them."
+      ],
+      "related": ["record_findings", "create_treatment_plan", "upload_xray"]
+    },
+    "create_treatment_plan": {
+      "title": "Create a treatment plan",
+      "summary": "A plan groups the procedures a patient still needs into phases, with its own status.",
+      "steps": [
+        "From the patient's profile or the open visit, choose New plan.",
+        "Add a phase, then add the planned procedures to it — a tooth, a service and a price each.",
+        "Have the patient accept the plan once they agree to it.",
+        "Complete a planned item once it is actually done — it then shows as existing work on the chart."
+      ],
+      "related": ["update_dental_chart", "record_procedures"]
+    },
+    "record_procedures": {
+      "title": "Record a procedure",
+      "summary": "A procedure recorded on a visit is what later appears as a line on the invoice.",
+      "steps": [
+        "On the open visit, open the Procedures step and choose Add procedure.",
+        "Pick the service — its name and price fill in automatically — and the tooth if it needs one.",
+        "Link it to a planned item from the patient's treatment plan when it completes one.",
+        "Save; the visit's running total updates as you add procedures."
+      ],
+      "related": ["create_treatment_plan", "complete_visit"]
+    },
+    "upload_xray": {
+      "title": "Upload an X-ray or photo",
+      "summary": "X-rays, photos and other files attach to the visit, the patient or a specific tooth.",
+      "steps": [
+        "On the open visit, or from a tooth on the chart, choose Upload.",
+        "Pick the file (image, PDF, DICOM or TIFF) and, if it is for one tooth, the tooth number.",
+        "Mark it private if only clinical staff should see it.",
+        "It appears under Documents on the visit and the patient's profile from then on."
+      ],
+      "related": ["update_dental_chart", "open_visit"]
+    },
+    "complete_visit": {
+      "title": "Complete the visit",
+      "summary": "Completing the visit closes it, checks for anything missed and creates its invoice if something is billable.",
+      "steps": [
+        "On the open visit, check the Summary step — it lists what was saved and any soft warnings for what was not.",
+        "Say whether the patient needs a follow-up, and when.",
+        "Choose Complete visit and confirm.",
+        "A billable visit now has a draft invoice waiting; one with nothing to bill is marked No charge instead."
+      ],
+      "related": ["record_procedures", "issue_invoice", "book_follow_up"]
+    },
+    "record_intake": {
+      "title": "Record intake measurements",
+      "summary": "Intake (weight, height, blood pressure, temperature and more) can be recorded before or during the visit.",
+      "steps": [
+        "Open the appointment before the visit, or the open visit's Complaint step, and choose Record intake.",
+        "Enter whichever values you measured — blood pressure, pulse, temperature, weight, height, glucose and oxygen saturation.",
+        "The BMI is calculated for you from weight and height.",
+        "Save; the values appear on the visit and the patient's file for any doctor to see."
+      ],
+      "related": ["record_symptoms_signs", "open_visit"]
+    },
+    "record_symptoms_signs": {
+      "title": "Record symptoms and signs",
+      "summary": "An assistant can record a symptom or a sign from the clinical catalogue before the doctor sees the patient.",
+      "steps": [
+        "On the open visit, open the Findings step and search the catalogue.",
+        "Pick a symptom or a sign (not a diagnosis — that is the doctor's own finding).",
+        "Set the tooth if it applies and save.",
+        "The doctor sees it already recorded when they open the same visit."
+      ],
+      "related": ["record_findings", "record_intake"]
+    },
+    "cash_summary": {
+      "title": "Read the cash summary",
+      "summary": "The cash summary totals a day's payments by method, for closing the till or checking the accounts.",
+      "steps": [
+        "Open Billing > Cash summary.",
+        "Pick the branch and the day (or date range) you want.",
+        "The totals break down by payment method — cash, card, bank transfer and insurer.",
+        "Print or export it for the end-of-day record."
+      ],
+      "related": ["take_payment", "read_reports"]
+    },
+    "read_reports": {
+      "title": "Read reports",
+      "summary": "Reports cover revenue, patients, appointments and outstanding balances, each with a chosen period.",
+      "steps": [
+        "Open Reports and choose the tab you need — Revenue, Patients, Appointments or Outstanding.",
+        "Choose the period (today, this week, this month or a custom range) and any filters.",
+        "A doctor's own reports show only their own practice; the full view needs Reports Read at full scope.",
+        "Export a table to CSV or print the whole report from the buttons above it."
+      ],
+      "related": ["read_dashboard", "cash_summary"]
+    },
+    "change_password": {
+      "title": "Change your password",
+      "summary": "Anyone signed in can change their own password from their account menu, without an administrator's help.",
+      "steps": [
+        "Open the account menu at the top of the page (your name/photo) and choose Change password.",
+        "Enter your current password, then the new one twice.",
+        "Choose Save — you stay signed in on this device; every other device is signed out."
+      ],
+      "related": ["report_a_problem"]
+    },
+    "import_patients": {
+      "title": "Import patients from a file",
+      "summary": "Owners and Admins can bring in a clinic's existing patient list from a CSV or Excel file instead of registering them one by one.",
+      "steps": [
+        "Open Patients and choose Import.",
+        "Download the template, fill it in (or use the clinic's existing file with similar columns) and upload it for the branch it belongs to.",
+        "Review the preview — Ready, Possible duplicate and Refused rows are sorted and counted for you; tick which possible duplicates to import anyway.",
+        "Choose Import to create the patients, or Discard to start over; an applied import can be undone within 30 days for any patient nobody has touched since."
+      ],
+      "related": ["register_patient"]
+    },
+    "report_a_problem": {
+      "title": "Report a problem",
+      "summary": "When something goes wrong, a short reference number helps support find exactly what happened.",
+      "steps": [
+        "If an error message shows a reference, note it down (or a screenshot) along with roughly what you were doing.",
+        "Contact support using the phone, WhatsApp or e-mail shown below, or on the error message itself.",
+        "Mention the reference, the page you were on and whether anyone else saw the same thing.",
+        "If the service looks down (a 'Service restarting' message), wait a minute and try again before reporting — it usually recovers on its own."
+      ],
+      "related": ["change_password"]
+    }
+  }
+}

@@ -9,8 +9,31 @@ import type { $Enums } from '@prisma/client';
 import prisma from '../src/config/db';
 import redis from '../src/config/redis';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
-import { addDays, fromMinutes, nowInZone, parseDate, startOfDayInZone } from '../src/shared/time';
+import { addDays, nowInZone, parseDate } from '../src/shared/time';
 import { assertNotProduction } from '../src/shared/deployment';
+import {
+  type BatchWriter,
+  type Booking,
+  type GenCtx,
+  type InvoicePlan,
+  STATUS_MIX,
+  appointmentRow,
+  createCounters,
+  createRng,
+  encounterRow,
+  instant,
+  money,
+  newBatch,
+  pad,
+  patientRow,
+  percentOf,
+  pickWith,
+  planInvoice,
+  reminderRow,
+  timed,
+  writeBatch,
+  writeInChunks as inChunks,
+} from './lib/generators';
 
 /**
  * 025 T040 (quickstart *Prerequisites*; SC-001, SC-006): demo data for the reports — development only.
@@ -60,159 +83,19 @@ const refuse = (reason: string): never => {
 
 // ---- small helpers ------------------------------------------------------------------------------------------------
 
-/** A deterministic sequence (the same data on every machine). */
-let seed = 25;
-const random = () => {
-  seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
-  return seed / 2_147_483_648;
-};
-const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
-const pad = (n: number, width: number) => String(n).padStart(width, '0');
-const money = (cents: number) => (cents / 100).toFixed(2);
-const percentOf = (cents: number, pct: number) => Math.round((cents * pct) / 100);
+type Ctx = GenCtx;
 
-const inChunks = async <T>(rows: T[], write: (chunk: T[]) => Promise<unknown>) => {
-  for (let i = 0; i < rows.length; i += CHUNK) await write(rows.slice(i, i + CHUNK));
-};
+/** A deterministic sequence (the same data on every machine) — 026 (T067): the generator itself moved to
+ * `scripts/lib/generators.ts`, shared with `scripts/perf-data.ts`. */
+const random = createRng(25);
+const pick = <T>(items: readonly T[]): T => pickWith(random, items);
 
-const timed = async <T>(label: string, run: () => Promise<T>) => {
-  const started = process.hrtime.bigint();
-  const value = await run();
-  const ms = Number(process.hrtime.bigint() - started) / 1e6;
-  return { label, ms: Math.round(ms), value };
-};
-
-interface Ctx {
-  organization_id: string;
-  branch_id: string;
-  ownerId: string;
-  timezone: string;
-  today: string;
-  prefix: string;
-}
-
-const instant = (ctx: Ctx, day: string, minutes: number) => new Date(startOfDayInZone(day, ctx.timezone).getTime() + minutes * 60_000);
-
-// ---- invoices (§12 rule 15: totals, shares, VAT, balances and status kept consistent) ------------------------------
-
-interface PaymentPlan {
-  cents: number;
-  method: $Enums.PaymentMethod;
-  day: string;
-  /** A part refunded later. */
-  refund?: { cents: number; day: string };
-}
-
-interface InvoicePlan {
-  patient_id: string;
-  encounter_id?: string | null;
-  treatment_plan_id?: string | null;
-  issueDay: string;
-  dueDay: string;
-  lines: { description: string; service_id?: string | null; line_kind?: $Enums.LineKind; cents: number }[];
-  /** Insured with a 20 % co-payment. */
-  insurance_company_id?: string | null;
-  payments?: PaymentPlan[];
-  credit?: { cents: number; day: string };
-  /** What the insurer has paid of its share (through an allocation). */
-  insurerPaid?: number;
-}
-
-interface Batch {
-  invoices: object[];
-  items: object[];
-  payments: object[];
-  credits: object[];
-  /** Invoice id → its insurer balance (for allocations). */
-  insurerOwed: Map<string, number>;
-}
-
-const newBatch = (): Batch => ({ invoices: [], items: [], payments: [], credits: [], insurerOwed: new Map() });
-
-let invoiceSeq = 0;
-let paymentSeq = 0;
-let creditSeq = 0;
-
-const planInvoice = (ctx: Ctx, batch: Batch, plan: InvoicePlan): string => {
-  invoiceSeq += 1;
-  const id = randomUUID();
-  const insured = !!plan.insurance_company_id;
-  let net = 0;
-  let tax = 0;
-  let patientTotal = 0;
-  let insurerTotal = 0;
-  for (const line of plan.lines) {
-    const lineTax = percentOf(line.cents, VAT_PCT);
-    const patientShare = insured ? percentOf(line.cents, 20) : line.cents;
-    const patientTax = insured ? percentOf(patientShare, VAT_PCT) : lineTax;
-    net += line.cents;
-    tax += lineTax;
-    patientTotal += patientShare + patientTax;
-    insurerTotal += line.cents - patientShare + (lineTax - patientTax);
-    batch.items.push({
-      id: randomUUID(), invoice_id: id, service_id: line.service_id ?? null, line_kind: line.line_kind ?? 'procedure', description: line.description,
-      quantity: 1, unit_price: money(line.cents), total: money(line.cents), patient_share: money(patientShare), insurer_share: money(line.cents - patientShare),
-      patient_tax: money(patientTax), insurer_tax: money(lineTax - patientTax),
-    });
-  }
-  let paid = 0;
-  for (const payment of plan.payments ?? []) {
-    paymentSeq += 1;
-    const paymentId = randomUUID();
-    paid += payment.cents;
-    batch.payments.push({
-      id: paymentId, organization_id: ctx.organization_id, invoice_id: id, patient_id: plan.patient_id, payment_number: `${ctx.prefix}P-${pad(paymentSeq, 6)}`,
-      amount: money(payment.cents), payment_method: payment.method, payment_date: parseDate(payment.day), received_by: ctx.ownerId,
-    });
-    if (payment.refund) {
-      paymentSeq += 1;
-      paid -= payment.refund.cents;
-      batch.payments.push({
-        id: randomUUID(), organization_id: ctx.organization_id, invoice_id: id, patient_id: plan.patient_id, payment_number: `${ctx.prefix}P-${pad(paymentSeq, 6)}`,
-        kind: 'refund', refund_of_payment_id: paymentId, amount: money(payment.refund.cents), payment_method: payment.method,
-        payment_date: parseDate(payment.refund.day), refund_reason: 'Demo refund', received_by: ctx.ownerId,
-      });
-    }
-  }
-  const credit = plan.credit?.cents ?? 0;
-  if (plan.credit) {
-    creditSeq += 1;
-    batch.credits.push({
-      id: randomUUID(), organization_id: ctx.organization_id, invoice_id: id, credit_number: `${ctx.prefix}C-${pad(creditSeq, 6)}`, reason: 'Demo price correction',
-      patient_amount: money(credit), patient_tax: money(Math.round((credit * VAT_PCT) / (100 + VAT_PCT))), created_by: ctx.ownerId,
-      created_at: instant(ctx, plan.credit.day, 12 * 60),
-    });
-  }
-  const insurerPaid = Math.min(plan.insurerPaid ?? 0, insurerTotal);
-  const patientBalance = patientTotal - paid - credit;
-  const insurerBalance = insurerTotal - insurerPaid;
-  const owing = patientBalance > 0 || insurerBalance > 0;
-  const status: $Enums.InvoiceStatus = !owing
-    ? 'paid'
-    : plan.dueDay < ctx.today
-      ? 'overdue'
-      : paid > 0 || insurerPaid > 0
-        ? 'partially_paid'
-        : 'issued';
-  if (insurerBalance > 0) batch.insurerOwed.set(id, insurerBalance);
-  batch.invoices.push({
-    id, organization_id: ctx.organization_id, branch_id: ctx.branch_id, patient_id: plan.patient_id, encounter_id: plan.encounter_id ?? null,
-    treatment_plan_id: plan.treatment_plan_id ?? null, invoice_number: `${ctx.prefix}I-${pad(invoiceSeq, 6)}`, invoice_date: parseDate(plan.issueDay),
-    due_date: parseDate(plan.dueDay), status, file_type: insured ? 'insurance' : 'cash', insurance_company_id: plan.insurance_company_id ?? null,
-    copay_pct: insured ? '20.00' : null, vat_rate: money(VAT_PCT * 100), subtotal: money(net), tax_amount: money(tax), total: money(net + tax),
-    patient_total: money(patientTotal), insurer_total: money(insurerTotal), patient_paid: money(paid), insurer_paid: money(insurerPaid),
-    credit_patient: money(credit), patient_balance: money(patientBalance), insurer_balance: money(insurerBalance), paid_amount: money(paid + insurerPaid),
-    balance: money(patientBalance + insurerBalance), issued_at: instant(ctx, plan.issueDay, 17 * 60), issued_by: ctx.ownerId, created_by: ctx.ownerId,
-  });
-  return id;
-};
-
-const writeBatch = async (batch: Batch) => {
-  await inChunks(batch.invoices, (rows) => prisma.invoice.createMany({ data: rows as never }));
-  await inChunks(batch.items, (rows) => prisma.invoiceItem.createMany({ data: rows as never }));
-  await inChunks(batch.payments, (rows) => prisma.payment.createMany({ data: rows as never }));
-  await inChunks(batch.credits, (rows) => prisma.creditNote.createMany({ data: rows as never }));
-};
+const batchWriterOf = (): BatchWriter => ({
+  invoiceCreateMany: (rows) => prisma.invoice.createMany({ data: rows as never }),
+  invoiceItemCreateMany: (rows) => prisma.invoiceItem.createMany({ data: rows as never }),
+  paymentCreateMany: (rows) => prisma.payment.createMany({ data: rows as never }),
+  creditNoteCreateMany: (rows) => prisma.creditNote.createMany({ data: rows as never }),
+});
 
 // ---- people -------------------------------------------------------------------------------------------------------
 
@@ -233,65 +116,6 @@ const upsertUser = async (ctx: Pick<Ctx, 'organization_id' | 'branch_id'>, roles
   });
   return created.id;
 };
-
-const SOURCES: ($Enums.ReferralSource | null)[] = ['walk_in', 'social_media', 'referral', 'insurance', 'advertising', 'other', null];
-const FIRST = ['Sara', 'Omar', 'Lina', 'Khalid', 'Noura', 'Faisal', 'Huda', 'Yousef', 'Reem', 'Majed', 'Dana', 'Turki'];
-const FIRST_AR = ['سارة', 'عمر', 'لينا', 'خالد', 'نورة', 'فيصل', 'هدى', 'يوسف', 'ريم', 'ماجد', 'دانة', 'تركي'];
-const LAST = ['Al-Harbi', 'Al-Qahtani', 'Al-Otaibi', 'Al-Shehri', 'Al-Zahrani', 'Al-Ghamdi'];
-const LAST_AR = ['الحربي', 'القحطاني', 'العتيبي', 'الشهري', 'الزهراني', 'الغامدي'];
-
-const patientRow = (ctx: Ctx, n: number, registered: Date, options: { noShows?: number } = {}) => {
-  const f = n % FIRST.length;
-  const l = (n * 7) % LAST.length;
-  return {
-    id: randomUUID(), branch_id: ctx.branch_id, organization_id: ctx.organization_id, patient_number: `${ctx.prefix}${pad(n, 4)}`,
-    first_name: FIRST[f], last_name: LAST[l], first_name_ar: FIRST_AR[f], last_name_ar: LAST_AR[l], phone: `+9665${pad(10_000_000 + n, 8)}`,
-    gender: (n % 2 ? 'female' : 'male') as $Enums.Gender, date_of_birth: parseDate(`19${70 + (n % 30)}-0${1 + (n % 9)}-1${n % 9}`),
-    referral_source: SOURCES[n % SOURCES.length], registration_date: registered, no_show_count: options.noShows ?? 0, created_by: ctx.ownerId,
-  };
-};
-
-// ---- appointments, visits, reminders -------------------------------------------------------------------------------
-
-let appointmentSeq = 0;
-let encounterSeq = 0;
-
-interface Booking {
-  day: string;
-  minutes: number;
-  status: $Enums.AppointmentStatus;
-  provider_id: string;
-  patient_id: string;
-  rescheduled_from?: string | null;
-  rebooked_from?: string | null;
-}
-
-const appointmentRow = (ctx: Ctx, b: Booking) => {
-  appointmentSeq += 1;
-  return {
-    id: randomUUID(), branch_id: ctx.branch_id, organization_id: ctx.organization_id, patient_id: b.patient_id, provider_id: b.provider_id,
-    appointment_number: `${ctx.prefix}A-${pad(appointmentSeq, 6)}`, date: parseDate(b.day), start_time: fromMinutes(b.minutes), end_time: fromMinutes(b.minutes + 30),
-    duration: 30, status: b.status, rescheduled_from: b.rescheduled_from ?? null, rebooked_from: b.rebooked_from ?? null, created_by: ctx.ownerId,
-  };
-};
-
-const encounterRow = (ctx: Ctx, appointment: { id: string; patient_id: string; provider_id: string; date: Date }, category: $Enums.VisitCategory) => {
-  encounterSeq += 1;
-  return {
-    id: randomUUID(), branch_id: ctx.branch_id, organization_id: ctx.organization_id, appointment_id: appointment.id, patient_id: appointment.patient_id,
-    provider_id: appointment.provider_id, encounter_number: `${ctx.prefix}E-${pad(encounterSeq, 6)}`, encounter_date: appointment.date, status: 'completed' as const,
-    visit_category: category, created_by: ctx.ownerId,
-  };
-};
-
-const reminderRow = (ctx: Ctx, appointment: { id: string; patient_id: string }, phone: string, status: $Enums.MessageStatus) => ({
-  id: randomUUID(), branch_id: ctx.branch_id, patient_id: appointment.patient_id, template_type: 'appointment_reminder' as const, trigger: 'appointment_reminder_24h' as const,
-  channel: 'whatsapp' as const, recipient: phone, body: 'Demo reminder', status, related_entity_type: 'appointment' as const, related_entity_id: appointment.id, language: 'ar',
-});
-
-const STATUS_MIX: $Enums.AppointmentStatus[] = [
-  'completed', 'completed', 'completed', 'completed', 'completed', 'completed', 'completed', 'cancelled', 'no_show', 'confirmed',
-];
 
 // ---- the walk month -----------------------------------------------------------------------------------------------
 
@@ -317,6 +141,8 @@ const seedWalk = async (dryRun: boolean) => {
     return;
   }
 
+  const counters = createCounters();
+  const batchWriter = batchWriterOf();
   await prisma.organization.update({ where: { id: ctx.organization_id }, data: { vat_rate: VAT_PCT } });
   const roles = await roleIds(ctx.organization_id);
   const drSara = await upsertUser(ctx, roles, { email: 'sara.demo@clinic.com', first: 'Sara', last: 'Demo', first_ar: 'سارة', last_ar: 'التجريبية', slug: 'doctor', provider: true });
@@ -361,16 +187,16 @@ const seedWalk = async (dryRun: boolean) => {
   bookings.push({ day: ctx.today, minutes: Math.min(nowMinutes + 40, 23 * 60), status: 'confirmed', provider_id: drOmar, patient_id: patients[3].id });
   bookings.push({ day: addDays(ctx.today, -3), minutes: 16 * 60, status: 'scheduled', provider_id: drSara, patient_id: patients[4].id });
   bookings.push({ day: addDays(ctx.today, -2), minutes: 16 * 60, status: 'checked_in', provider_id: drOmar, patient_id: patients[5].id });
-  const appointments = bookings.map((b) => appointmentRow(ctx, b));
+  const appointments = bookings.map((b) => appointmentRow(ctx, counters, b));
   // A reschedule (the old one cancelled and named by the new one) and a rebooked no-show of the repeat patient.
-  const moved = appointmentRow(ctx, { day: addDays(ctx.today, -1), minutes: 17 * 60, status: 'cancelled', provider_id: drSara, patient_id: patients[8].id });
-  const missed = appointmentRow(ctx, { day: addDays(ctx.today, -5), minutes: 17 * 60, status: 'no_show', provider_id: drOmar, patient_id: patients[6].id });
+  const moved = appointmentRow(ctx, counters, { day: addDays(ctx.today, -1), minutes: 17 * 60, status: 'cancelled', provider_id: drSara, patient_id: patients[8].id });
+  const missed = appointmentRow(ctx, counters, { day: addDays(ctx.today, -5), minutes: 17 * 60, status: 'no_show', provider_id: drOmar, patient_id: patients[6].id });
   appointments.push(
     moved,
-    appointmentRow(ctx, { day: addDays(ctx.today, 2), minutes: 11 * 60, status: 'confirmed', provider_id: drSara, patient_id: patients[8].id, rescheduled_from: moved.id }),
+    appointmentRow(ctx, counters, { day: addDays(ctx.today, 2), minutes: 11 * 60, status: 'confirmed', provider_id: drSara, patient_id: patients[8].id, rescheduled_from: moved.id }),
     missed,
-    appointmentRow(ctx, { day: addDays(ctx.today, 3), minutes: 12 * 60, status: 'scheduled', provider_id: drOmar, patient_id: patients[6].id, rebooked_from: missed.id }),
-    appointmentRow(ctx, { day: addDays(ctx.today, -9), minutes: 17 * 60, status: 'no_show', provider_id: drSara, patient_id: patients[6].id })
+    appointmentRow(ctx, counters, { day: addDays(ctx.today, 3), minutes: 12 * 60, status: 'scheduled', provider_id: drOmar, patient_id: patients[6].id, rebooked_from: missed.id }),
+    appointmentRow(ctx, counters, { day: addDays(ctx.today, -9), minutes: 17 * 60, status: 'no_show', provider_id: drSara, patient_id: patients[6].id })
   );
   await prisma.appointment.createMany({ data: appointments });
 
@@ -383,7 +209,7 @@ const seedWalk = async (dryRun: boolean) => {
     .map((a) => {
       const category: $Enums.VisitCategory = seen.has(a.patient_id) ? 'follow_up' : 'new_consultation';
       seen.add(a.patient_id);
-      return encounterRow(ctx, a, category);
+      return encounterRow(ctx, counters, a, category);
     });
   await prisma.encounter.createMany({ data: encounters });
   const reminders = appointments
@@ -404,7 +230,7 @@ const seedWalk = async (dryRun: boolean) => {
     const gross = lines.reduce((s, l) => s + l.cents + percentOf(l.cents, VAT_PCT), 0);
     const patientDue = insured ? Math.round(gross * 0.2) : gross;
     const share = i % 7 === 3 ? Math.round(patientDue / 2) : i % 11 === 5 ? 0 : patientDue;
-    planInvoice(ctx, batch, {
+    planInvoice(ctx, counters, batch, {
       patient_id: e.patient_id, encounter_id: e.id, issueDay: day, dueDay: addDays(day, 30), lines, insurance_company_id: insured ? insurer.id : null,
       payments: share > 0 ? [{ cents: share, method: methods[i % methods.length], day, refund: i === 4 ? { cents: 2_000, day: addDays(day, 2) <= ctx.today ? addDays(day, 2) : day } : undefined }] : [],
       credit: i === 6 ? { cents: 5_000, day: addDays(day, 1) <= ctx.today ? addDays(day, 1) : day } : undefined,
@@ -420,7 +246,7 @@ const seedWalk = async (dryRun: boolean) => {
       },
     });
     const day = addDays(ctx.today, -18 + k * 5);
-    planInvoice(ctx, batch, {
+    planInvoice(ctx, counters, batch, {
       patient_id: plan.patient_id, treatment_plan_id: plan.id, issueDay: day, dueDay: addDays(day, 30), lines: [{ description: plan.title, cents: k ? 450_000 : 320_000 }],
       payments: [{ cents: k ? 200_000 : 150_000, method: k ? 'bank_transfer' : 'card', day }],
     });
@@ -428,12 +254,12 @@ const seedWalk = async (dryRun: boolean) => {
   // Manual invoices (not linked to a provider) and balances in every age bucket: not yet due, 1–30, 31–60, 61–90, over 90.
   for (const [k, ago] of [0, 15, 45, 75, 120].entries()) {
     const issue = addDays(ctx.today, -ago - 30);
-    planInvoice(ctx, batch, {
+    planInvoice(ctx, counters, batch, {
       patient_id: patients[25 + k].id, issueDay: issue, dueDay: addDays(issue, 30), lines: [{ description: ['Night guard', 'Whitening kit', 'Bridge', 'Veneer', 'Denture'][k], cents: 40_000 + k * 25_000 }],
       payments: k % 2 ? [{ cents: 10_000, method: 'cash', day: issue }] : [],
     });
   }
-  await writeBatch(batch);
+  await writeBatch(batchWriter, batch);
 
   // Insurer payments: one allocated in part to the insured invoices, one not allocated at all (counted whole, §21 #6).
   const owed = [...batch.insurerOwed.entries()].slice(0, 4);
@@ -478,6 +304,8 @@ const seedWalk = async (dryRun: boolean) => {
 const VOLUME = { appointments: 25_000, invoices: 20_000, today: 150, patients: 8_000, doctors: 6 };
 
 const seedVolume = async (ctx: Ctx, doctors: string[]) => {
+  const counters = createCounters();
+  const batchWriter = batchWriterOf();
   const services = await Promise.all(
     ['Composite filling', 'Scaling', 'Root canal', 'Crown', 'Extraction'].map((name, i) =>
       prisma.service.create({ data: { branch_id: ctx.branch_id, organization_id: ctx.organization_id, name, duration: 30, default_price: 150 + i * 100 } })
@@ -505,7 +333,7 @@ const seedVolume = async (ctx: Ctx, doctors: string[]) => {
     if (d > 0) made += count;
     const rows = Array.from({ length: count }, (_, slot) => {
       const status: $Enums.AppointmentStatus = d === 0 ? (['completed', 'checked_in', 'in_progress', 'scheduled', 'confirmed', 'no_show', 'cancelled'] as const)[slot % 7] : pick(STATUS_MIX);
-      return appointmentRow(ctx, { day, minutes: 8 * 60 + (slot % 24) * 30, status, provider_id: doctors[slot % doctors.length], patient_id: pick(patientIds) });
+      return appointmentRow(ctx, counters, { day, minutes: 8 * 60 + (slot % 24) * 30, status, provider_id: doctors[slot % doctors.length], patient_id: pick(patientIds) });
     });
     // One in thirty cancellations is a reschedule move (named by the next appointment of the day).
     rows.forEach((row, i) => {
@@ -527,7 +355,7 @@ const seedVolume = async (ctx: Ctx, doctors: string[]) => {
   const encounters = completed.map((a) => {
     const category: $Enums.VisitCategory = firstSeen.has(a.patient_id) ? 'follow_up' : 'new_consultation';
     firstSeen.add(a.patient_id);
-    return encounterRow(ctx, a, category);
+    return encounterRow(ctx, counters, a, category);
   });
   await inChunks(encounters, (rows) => prisma.encounter.createMany({ data: rows }));
 
@@ -544,14 +372,14 @@ const seedVolume = async (ctx: Ctx, doctors: string[]) => {
       const cents = Math.round(Number(service.default_price) * 100);
       const insured = i % 10 === 0;
       const due = (insured ? Math.round(cents * 1.15 * 0.2) : Math.round(cents * 1.15));
-      planInvoice(ctx, batch, {
+      planInvoice(ctx, counters, batch, {
         patient_id: visit?.patient_id ?? pick(patientIds), encounter_id: visit?.id ?? null, issueDay: day, dueDay: addDays(day, 30),
         lines: [{ description: service.name, service_id: service.id, cents }], insurance_company_id: insured ? insurer.id : null,
         payments: i % 9 === 4 ? [] : [{ cents: i % 13 === 6 ? Math.round(due / 2) : due, method: methods[i % 4], day, refund: i % 50 === 7 ? { cents: 1_000, day } : undefined }],
         credit: i % 100 === 11 ? { cents: 1_500, day } : undefined,
       });
     }
-    await writeBatch(batch);
+    await writeBatch(batchWriter, batch);
   }
   // A few hundred insurer payments over the year.
   const insurerPayments = Array.from({ length: 200 }, (_, i) => ({

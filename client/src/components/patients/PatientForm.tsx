@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { Alert, Button, ChipListInput, Input, SegmentedControl } from '../ui';
@@ -31,18 +31,39 @@ export interface PatientFormProps {
   photo?: { currentUrl: string | null };
   /** 024 US6 (FR-027): offer the communication choices — registration only; read-only without Patients Update. */
   consent?: { readOnly: boolean };
+  /**
+   * 026 (D21, FR-048a): date of birth and gender are required to register, but only required on an edit when the
+   * patient already had that value — an incomplete patient's edit saves the other fields without blocking on them.
+   * Registration (no prop) keeps the original always-required behaviour.
+   */
+  requireDob?: boolean;
+  requireGender?: boolean;
+  /** 026 (D21, FR-048a): the missing field to focus, from `?complete=1` (`EditPatient.tsx`). */
+  focusField?: 'date_of_birth' | 'gender' | null;
 }
 
 const GENDERS = ['male', 'female'] as const;
 
 /** The patient registration form, shared by *Add patient* and *Edit patient* (013 B008-2, research R12). */
-export default function PatientForm({ initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit, photo, consent }: PatientFormProps) {
+export default function PatientForm({
+  initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit, photo, consent, requireDob = true, requireGender = true, focusField,
+}: PatientFormProps) {
   const { t } = useTranslation();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [values, setValues] = useState<PatientFormValues>(initialValues);
   const [loading, setLoading] = useState<'primary' | 'secondary' | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [consentChoices, setConsentChoices] = useState<ConsentChoicesValue>(DEFAULT_CONSENT_CHOICES);
+  const dobRef = useRef<HTMLInputElement>(null);
+  const genderGroupRef = useRef<HTMLDivElement>(null);
+
+  // 026 (D21, FR-048a): `?complete=1` focuses the first missing field.
+  useEffect(() => {
+    if (focusField === 'date_of_birth') dobRef.current?.focus();
+    else if (focusField === 'gender') genderGroupRef.current?.querySelector('button')?.focus();
+    // Once, on mount — the focus hint applies to the form's starting values only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const setField = (name: string, value: string) => {
     const next = { ...values, [name]: value };
@@ -84,17 +105,29 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
       <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-2">
         <Input required type="tel" dir="ltr" label={t('add_patient.phone')} name="phone" value={values.phone} error={fieldErrors.phone} onChange={handleChange} />
         <Input type="email" dir="ltr" label={t('add_patient.email')} name="email" value={values.email} error={fieldErrors.email} onChange={handleChange} />
-        <Input required type="date" label={t('add_patient.dob')} name="date_of_birth" value={values.date_of_birth} error={fieldErrors.date_of_birth} onChange={handleChange} />
-        {/* 014 P2 (S001-2): one click, nothing preselected (013 B001-2); required to register (MVP v1.14). */}
-        <SegmentedControl
-          label={t('add_patient.gender')}
-          name="gender"
-          required
-          value={values.gender || null}
-          error={fieldErrors.gender}
-          onChange={(value) => setField('gender', value ?? '')}
-          options={GENDERS.map((g) => ({ value: g, label: t(`add_patient.${g}`) }))}
+        <Input
+          ref={dobRef}
+          required={requireDob}
+          type="date"
+          label={t('add_patient.dob')}
+          name="date_of_birth"
+          value={values.date_of_birth}
+          error={fieldErrors.date_of_birth}
+          onChange={handleChange}
         />
+        {/* 014 P2 (S001-2): one click, nothing preselected (013 B001-2); required to register (MVP v1.14).
+            026 (D21, FR-048a): not required on an edit when the patient had no gender recorded (incomplete). */}
+        <div ref={genderGroupRef}>
+          <SegmentedControl
+            label={t('add_patient.gender')}
+            name="gender"
+            required={requireGender}
+            value={values.gender || null}
+            error={fieldErrors.gender}
+            onChange={(value) => setField('gender', value ?? '')}
+            options={GENDERS.map((g) => ({ value: g, label: t(`add_patient.${g}`) }))}
+          />
+        </div>
         {/* 021 US18 (FR-115): a country of the ISO list, named in English and Arabic. */}
         <CountryField
           name="nationality"
@@ -102,6 +135,14 @@ export default function PatientForm({ initialValues, submitLabel, onSubmit, onVa
           value={values.nationality}
           error={fieldErrors.nationality}
           onChange={(code) => setField('nationality', code)}
+        />
+        {/* 026 (D21, FR-048): the clinic's old file number — searchable (§7 rule 14), shown on the profile too. */}
+        <Input
+          label={t('patients.previous_file_number')}
+          name="previous_file_number"
+          value={values.previous_file_number}
+          error={fieldErrors.previous_file_number}
+          onChange={handleChange}
         />
         {photo && (
           <PhotoPicker

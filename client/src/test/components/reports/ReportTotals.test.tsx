@@ -25,7 +25,10 @@ describe('<ReportTotals>', () => {
         ]}
       />
     );
-    const period = periodLabel(COMPARISON.from, COMPARISON.to, 'en');
+    // toHaveTextContent normalizes the DOM's whitespace (incl. ICU's narrow/no-break spaces) to
+    // plain spaces before comparing; match that here so the exact space glyph ICU picks on a given
+    // platform never breaks this assertion.
+    const period = periodLabel(COMPARISON.from, COMPARISON.to, 'en').replace(/\s+/g, ' ');
     expect(card('Net billed')).toHaveTextContent(`SAR 1,120.00▲ Up 12% vs ${period}`);
     expect(card('Collected')).toHaveTextContent(`▼ Down 10% vs ${period} · Billed 1,200`);
     expect(card('Collection ratio')).toHaveTextContent(`▼ Down 2.5 pts vs ${period}`);
@@ -48,7 +51,9 @@ describe('<ReportTotals>', () => {
 
   it('says up from zero instead of a percentage of nothing', () => {
     render(<ReportTotals comparison={COMPARISON} items={[{ key: 'a', label: 'Registrations', value: '3', current: 3, previous: 0 }]} />);
-    expect(card('Registrations')).toHaveTextContent(t('reports.delta.up_from_zero', { period: periodLabel(COMPARISON.from, COMPARISON.to, 'en') }));
+    expect(card('Registrations')).toHaveTextContent(
+      t('reports.delta.up_from_zero', { period: periodLabel(COMPARISON.from, COMPARISON.to, 'en') }).replace(/\s+/g, ' ')
+    );
   });
 
   it('shows only the hint for a figure that is never compared', () => {

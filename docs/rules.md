@@ -43,6 +43,9 @@
    - `errorResponse(res, status, messageKey, errorDetails?)` for errors
 2. The frontend Axios interceptor auto-unwraps the `{ status, data }` envelope.
 3. **No raw `res.json()`** in controllers.
+4. **026**: an unexpected (5xx) error's envelope carries a `reference` (short, e.g. `XXXX-XXXX`) alongside the
+   message — the one place `errorResponse` adds it. The client shows it in the toast/crash screen so a user can
+   quote it; the matching server log line (same reference) is the only place to find out what actually happened.
 
 ---
 
@@ -57,6 +60,18 @@
 4. **RESTful API:** Follow REST principles. Return correct HTTP status codes.
 5. **Modularity:** Follow the module structure from the MVP spec. Each module is self-contained.
 6. **Single Source of Truth:** Shared logic belongs in `src/shared/`. No duplication.
+7. **026 — cache keys, client IP, rollback-safe migrations:**
+   - Every Redis cache key MUST carry the organisation first (`shared/cache.ts` `cacheKey(orgId, ...parts)` →
+     `org:<org>:…`) — never a bare key that could be read across tenants. New cache-key builders live next to the
+     module that owns the data (e.g. `appointment`, `invoice`, `insurer-payment`, `notification`) and are called,
+     never re-derived inline.
+   - A route that needs the caller's real address (rate limiting, audit, abuse logs) reads it through the shared
+     client-IP helper (`shared/request-meta.ts`, per-module `clientIp` re-exports) — it trusts `X-Forwarded-For`
+     only up to `TRUST_PROXY` hops, never blindly, so a client cannot spoof the IP an audit entry or a rate-limit
+     bucket is keyed on.
+   - A migration that could lose data on a running system (`DROP COLUMN`, `DROP TABLE`, a destructive type change)
+     needs a `-- rollback-safe: <reason>` comment or it fails CI's migration-safety check
+     (`server/scripts/check-migration-safety.mjs`) — an additive migration always passes.
 
 ---
 
@@ -114,6 +129,12 @@ page), is **not done**.
 3. The frontend wraps the app with `<ErrorBoundary>` to catch React errors.
 4. The global Axios interceptor handles network errors.
 5. **No unhandled promise rejections** — `server.ts` catches them with `process.on('unhandledRejection')`.
+6. **026 — logging and redaction:** every log line goes through `config/logger.ts` (structured JSON, a request id,
+   organisation and user ids when known). **Never log** a token, password, phone number, national id, or other
+   clinical free text — the logger's redaction format strips known-sensitive fields and keys by pattern; a new field
+   that could carry personal data needs the redaction list extended in the same change, not logged first and fixed
+   later. An unexpected error's log line carries the same `reference` the client was shown (rule 4 of §4) so the
+   two can be matched without the body ever leaving the server.
 
 ---
 
@@ -121,6 +142,17 @@ page), is **not done**.
 
 1. All endpoints (except login/register) MUST be protected by JWT authentication.
 2. Apply Role-Based Access Control (RBAC) via middleware.
+3. **026 — session transport:** the refresh token travels only in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie
+   scoped to `/api/v1/auth` (`shared/cookies.ts`) — never in a response body, never in browser storage. The access
+   token lives in memory only. `POST /auth/refresh` and `POST /auth/logout` additionally require the `Origin` (or
+   `Referer`) to be an allowed origin **and** an `X-Requested-With: clinic-web` header (`requireSameSiteRequest`) —
+   a plain cross-site form post or a bare `curl` cannot drive either route even with a stolen cookie.
+4. **026 — rate limits on new public/expensive routes:** every public route and every route that is cheap to hammer
+   (sign-in, forgot/reset-password, refresh, patient-import preview, client-error reports) MUST sit behind
+   `middleware/rate-limit.middleware.ts`'s `rateLimit({ bucket, limit, window, key, failOpen })` — pick a bucket
+   name, decide whether it fails open or closed, and add the pair to `config/env.ts`'s `RATE_LIMIT_*` defaults. The
+   general `api` bucket (mounted after the webhook router) is the floor every authenticated route already gets; a
+   new public route needs its own, tighter bucket on top, not just the floor.
 
 ---
 

@@ -1,5 +1,6 @@
 import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import i18n from '../i18n';
+import { setServiceOk, setServiceRestarting, unexpectedErrorMessage } from './connection';
 
 /**
  * Error surfaced to pages for every failed request.
@@ -195,7 +196,20 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
+type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean; _connectionAttempt?: number };
+
+/** 026 (R28, FR-041): a read is retried with increasing waits while the service looks like it is restarting;
+ * a write never is (it may already have gone through) — `readRetryable` decides which path a request takes. */
+const CONNECTION_RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15000];
+const readRetryable = (config?: InternalAxiosRequestConfig) => {
+  const method = (config?.method ?? 'get').toLowerCase();
+  return method === 'get' || method === 'head';
+};
+const isServiceRestarting = (error: AxiosError) => {
+  const status = error.response?.status;
+  return !error.response || status === 502 || status === 503 || status === 504;
+};
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const withLock = <T>(fn: () => Promise<T>): Promise<T> => {
   if (typeof navigator !== 'undefined' && navigator.locks?.request) {
@@ -249,6 +263,8 @@ api.interceptors.response.use(
     if (isEnvelope(response.data) && 'data' in response.data) {
       response.data = response.data.data;
     }
+    // 026 (R28): any successful response means the service is up, whatever it looked like a moment ago.
+    setServiceOk();
     return response;
   },
   async (error: AxiosError<ErrorEnvelope>) => {
@@ -263,6 +279,25 @@ api.interceptors.response.use(
         // fall through to the normal error path with the original 401
       }
     }
+
+    // 026 (R28, D17, FR-041/FR-042): no response at all, or a 502/503/504 — the service looks like it is
+    // restarting. A read is retried automatically with increasing waits (1/2/4/8/15 s) until one more attempt
+    // succeeds (the success handler above then clears `service`) or the budget is spent; a write is never
+    // retried — it may already have gone through — and fails immediately so the caller's dialog stays open
+    // with its values for the user to save again.
+    if (config && isServiceRestarting(error)) {
+      setServiceRestarting();
+      if (readRetryable(config)) {
+        const attempt = config._connectionAttempt ?? 0;
+        if (attempt < CONNECTION_RETRY_DELAYS_MS.length) {
+          config._connectionAttempt = attempt + 1;
+          await wait(CONNECTION_RETRY_DELAYS_MS[attempt]);
+          return api.request(config);
+        }
+      }
+      return Promise.reject(new ApiError(503, i18n.t('errors.service_unavailable')));
+    }
+
     if (error.response) {
       let body = error.response.data as ErrorEnvelope | undefined;
       // 012-documents research R16: a failed blob download (responseType: 'blob') still carries the
@@ -275,28 +310,28 @@ api.interceptors.response.use(
           body = undefined;
         }
       }
-      const message = body?.message || i18n.t('errors.unexpected');
+      const status = error.response.status;
       const details = body?.error !== undefined && !Array.isArray(body.error) ? body.error : undefined;
       // 026 (R8, FR-007): the envelope's `error.retry_after_seconds` (429s), falling back to the `Retry-After` header.
       const detailsRecord = details && typeof details === 'object' ? (details as Record<string, unknown>) : undefined;
       const retryAfterFromBody = typeof detailsRecord?.retry_after_seconds === 'number' ? detailsRecord.retry_after_seconds : undefined;
       const retryAfterHeader = error.response.headers?.['retry-after'];
       const retryAfterSeconds = retryAfterFromBody ?? (retryAfterHeader ? Number(retryAfterHeader) : undefined);
-      // 026 (D7, FR-020): an unexpected 5xx is reported back too — de-duplicated by reference (a dynamic import
-      // breaks the circular dependency with api/client-errors.ts, which itself imports this module's `api`); the
-      // reporting endpoint's own failures are never reported (no infinite loop).
-      if (error.response.status >= 500 && !config?.url?.includes('/client-errors')) {
+      // 026 (D7, FR-020, FR-041): a *genuinely* unexpected 5xx (502/503/504 already returned above) shows the
+      // reference and the support contact instead of the server's generic text — and is reported back, de-
+      // duplicated by reference (a dynamic import breaks the circular dependency with api/client-errors.ts,
+      // which itself imports this module's `api`); the reporting endpoint's own failures are never reported.
+      const message = status >= 500 ? unexpectedErrorMessage(body?.reference) : body?.message || i18n.t('errors.unexpected');
+      if (status >= 500 && !config?.url?.includes('/client-errors')) {
         void import('./client-errors').then(({ reportClientError }) =>
           reportClientError({
-            message,
+            message: body?.message || message,
             reference: body?.reference,
             route: typeof window === 'undefined' ? config?.url ?? '' : window.location.pathname,
           })
         );
       }
-      return Promise.reject(
-        new ApiError(error.response.status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds)
-      );
+      return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds));
     }
     return Promise.reject(new ApiError(0, i18n.t('errors.network')));
   },

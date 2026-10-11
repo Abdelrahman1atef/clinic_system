@@ -57,7 +57,7 @@ describe('<PatientsTab>', () => {
   it('draws new and returning beside the trend table; the total counts each patient once', async () => {
     render();
     const trend = await section('New and returning patients');
-    expect(within(trend).getByRole('img', { name: /New and returning patients, 1–3 Oct/ })).toBeInTheDocument();
+    expect(within(trend).getByRole('img', { name: /New and returning patients, 1\s?–\s?3 Oct/ })).toBeInTheDocument();
     expect(rowOf(trend, '2 Oct')).toHaveTextContent(/20\s*5\s*15/);
     // 14 + 20 + 9 = 43 visits by row; 40 distinct patients in the period.
     expect(rowOf(trend, 'Total')).toHaveTextContent(/40\s*12\s*28/);

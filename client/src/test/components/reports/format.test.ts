@@ -53,7 +53,7 @@ describe('report formatting', () => {
   // 025 T022: a report row's period, short — a day, a week (clipped dates), a month.
   it("names a row's period by its grouping, in both languages", () => {
     expect(bucketLabel({ period: '2026-09-03', from: '2026-09-03', to: '2026-09-03' }, 'day', 'en')).toBe('3 Sept');
-    expect(bucketLabel({ period: '2026-08-30', from: '2026-09-01', to: '2026-09-05' }, 'week', 'en')).toBe('1–5 Sept');
+    expect(bucketLabel({ period: '2026-08-30', from: '2026-09-01', to: '2026-09-05' }, 'week', 'en')).toMatch(/^1\s?–\s?5 Sept$/);
     expect(bucketLabel({ period: '2026-09-27', from: '2026-09-27', to: '2026-10-03' }, 'week', 'en')).toMatch(/^27 Sept\s–\s3 Oct$/);
     expect(bucketLabel({ period: '2026-09-01', from: '2026-09-01', to: '2026-09-30' }, 'month', 'en')).toBe('Sept 2026');
     expect(bucketLabel({ period: '2026-09-03', from: '2026-09-03', to: '2026-09-03' }, 'day', 'ar')).toMatch(/٣/);

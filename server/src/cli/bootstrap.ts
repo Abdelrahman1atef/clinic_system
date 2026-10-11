@@ -28,6 +28,9 @@ import * as branchService from '../modules/branch/branch.service';
 import * as userRepository from '../modules/user/user.repository';
 import * as roleRepository from '../modules/role/role.repository';
 import * as auditService from '../modules/audit/audit.service';
+import { closeAudit } from '../modules/audit/audit.queue';
+import prisma from '../config/db';
+import redis from '../config/redis';
 import bcrypt from 'bcryptjs';
 
 const HASH_ROUNDS = 10;
@@ -184,5 +187,14 @@ const main = async () => {
 };
 
 if (require.main === module) {
-  void main();
+  // 026 (US6, T063 bugfix): without an explicit close, the audit queue's Redis connection (opened by
+  // auditService.record inside runBootstrap) keeps the event loop alive and the process never exits on its own —
+  // found running this against a real stack in e2e/global-setup.ts, where `docker compose exec` then waits
+  // indefinitely for a command that already finished its work. Every other CLI (communication-tick,
+  // storage-copy, verify-restore) already closes its connections the same way.
+  void main().finally(async () => {
+    await closeAudit();
+    await prisma.$disconnect();
+    redis.disconnect();
+  });
 }

@@ -68,6 +68,9 @@ describe('GET /appointments/today', () => {
       alert_flags: { allergies: true, chronic: false, medications: true, no_show: true },
       // 021 US18 (contracts/endpoints.md): the card's photo and nationality, for the pre-visit panel.
       photo_url: null, nationality: null,
+      // 026 US5: the fixture patient is written straight to the database without date_of_birth/gender, so it is
+      // genuinely incomplete — not a stand-in value, the same flag a real incompletely-imported patient would show.
+      details_incomplete: true,
     });
     expect(first.provider).toMatchObject({ id: ctx.doctor.id, name: 'doctor User' });
     expect(first.room).toMatchObject({ name: 'Chair 1' });

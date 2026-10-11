@@ -62,6 +62,10 @@ export interface Patient {
   status: PatientStatus;
   appointments?: Appointment[];
   possible_duplicates?: DuplicateMatch[];
+  /** 026 (D21, FR-048): the clinic's old file number, kept and searchable. */
+  previous_file_number?: string | null;
+  /** 026 (D21, FR-048a): no date of birth or no gender. */
+  details_incomplete?: boolean;
 }
 
 export interface DuplicateMatch {
@@ -106,6 +110,8 @@ export interface CreatePatientInput {
   chronic_conditions?: string[];
   current_medications?: string[];
   tags?: string[];
+  /** 026 (D21, FR-048): the clinic's old file number, kept and searchable — trimmed, ≤ 50. */
+  previous_file_number?: string;
 }
 
 /** Spec §7 update (013 B008-2): every registration field except the branch; `null` clears an optional one. */

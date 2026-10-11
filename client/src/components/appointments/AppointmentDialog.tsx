@@ -16,6 +16,7 @@ import { rebookingRequest } from './rebook';
 import { AppointmentIntakeSection } from '../intake/AppointmentIntakeSection';
 import { SendMessageDialog } from '../messages/SendMessageDialog';
 import { withFrom } from '../patients/backLink';
+import { IncompleteBadge } from '../patients/IncompleteBadge';
 
 const PATIENT_ALERTS = [
   { key: 'patient_profile.alert_allergies', field: 'allergies' },
@@ -276,6 +277,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
           <Badge variant={a.priority === 'urgent' ? 'danger' : 'neutral'}>{t(`appointments.priorities.${a.priority}`)}</Badge>
           <Badge variant="secondary">{t(`appointments.types.${a.type}`)}</Badge>
           {a.patient.no_show_flag && <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>}
+          <IncompleteBadge patient={a.patient} />
         </div>
 
         {/* 014 P4 (S008-5): the patient's alerts, where the front desk and the doctor already are. */}
@@ -302,6 +304,12 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
                 {can('patients', 'read') && (
                   <Link to={`/patients/${a.patient.id}`} className="text-primary underline-offset-2 hover:underline">
                     {t('appointments.open_profile')}
+                  </Link>
+                )}
+                {/* 026 (D21, FR-048a): the one-click way in to finish an incomplete patient's details. */}
+                {a.patient.details_incomplete && can('patients', 'update') && (
+                  <Link to={`/patients/${a.patient.id}/edit?complete=1`} className="text-primary underline-offset-2 hover:underline">
+                    {t('patients.complete_details')}
                   </Link>
                 )}
               </span>
