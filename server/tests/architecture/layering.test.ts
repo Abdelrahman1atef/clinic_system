@@ -22,6 +22,7 @@ const PRISMA_ALLOWED = [
   /^shared\/sequence\.ts$/, // shared numbering helper (spec §7/§9) — a thin repository-shaped wrapper
   /^shared\/health\.ts$/, // 026 (FR-017): calls config/db.ts's `pingDatabase()` only — never a Prisma value itself
   /^cli\/(communication|campaign)-tick\.ts$/, // 026 (R21): standalone CLI entry points — $disconnect() on exit, same as server.ts
+  /^cli\/verify-restore\.ts$/, // 026 (R20): the restore-drill CLI reads table counts and storage keys through config/db.ts's repository-free helpers
 ];
 
 describe('layering (constitution VI)', () => {
