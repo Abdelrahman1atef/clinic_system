@@ -9,6 +9,7 @@ import { Badge, Button, cn, type BadgeVariant } from '../ui';
 import { hubPath, type HubTab } from './hub/hubTabs';
 import type { StripPatient } from './stripPatient';
 import { personNames } from '../../utils/names';
+import { IncompleteBadge } from './IncompleteBadge';
 
 export interface PatientStripProps {
   patient: StripPatient;
@@ -66,6 +67,7 @@ export function PatientStrip({ patient, hubTab, intake, onRecordIntake, appointm
             {name}
           </Link>
           {badges}
+          <IncompleteBadge patient={patient} />
           <Separator />
           <span className="tabular-nums" dir="ltr">{patient.patient_number}</span>
           {age && (

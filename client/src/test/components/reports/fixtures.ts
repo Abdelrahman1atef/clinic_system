@@ -204,6 +204,8 @@ export const patientsAnswer = (over: Partial<reportsApi.PatientsAnswer> = {}): r
     { source: 'other', count: 0, share: 0, converted: 0 },
     { source: 'not_recorded', count: 5, share: 0.3333, converted: 2 },
   ],
+  // 026 (D22, FR-051): imported patients — a small, deterministic fixture (the tab's own test adds a value when it matters).
+  imported: { total: 0, rows: [] },
   ...over,
 });
 

@@ -34,5 +34,6 @@ export { ChipListInput, type ChipListInputProps } from './ChipListInput';
 export { StepBar, type StepBarProps, type StepBarStep } from './StepBar';
 export { Tabs, TabPanel, type TabsProps, type TabPanelProps, type TabItem } from './Tabs';
 export { Popover, type PopoverProps, type PopoverPoint, type PopoverPlacement } from './Popover';
+export { ProgressBar, type ProgressBarProps } from './ProgressBar';
 export { niceMax } from './chartScale';
 export { BarChart, type BarChartProps, type BarChartDatum, type BarChartSeries, type BarChartToken } from './BarChart';

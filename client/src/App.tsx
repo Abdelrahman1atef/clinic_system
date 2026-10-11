@@ -64,6 +64,8 @@ const SegmentBuilder = lazy(() => import('./pages/SegmentBuilder'));
 // 024 US5 (contracts/ui.md *Campaigns* / *Campaign*): campaigns sent from saved segments — Segmentation Read.
 const Campaigns = lazy(() => import('./pages/Campaigns'));
 const Campaign = lazy(() => import('./pages/Campaign'));
+// 026 US5 (D21, FR-043): bring the clinic's existing patients in from a spreadsheet — Patients Import (Owner, Admin).
+const PatientImport = lazy(() => import('./pages/PatientImport'));
 
 const LazyPage = ({ children }: { children: ReactNode }) => (
   <Suspense
@@ -112,6 +114,7 @@ export function AppRoutes() {
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="reports" element={<RequirePermission permission="reports:read"><LazyPage><Reports /></LazyPage></RequirePermission>} />
         <Route path="patients" element={<PatientsList />} />
+        <Route path="patients/import" element={<RequirePermission permission="patients:import"><LazyPage><PatientImport /></LazyPage></RequirePermission>} />
         <Route path="patients/new" element={<AddPatient />} />
         <Route path="patients/:id" element={<PatientHub />} />
         <Route path="patients/:id/edit" element={<RequirePermission permission="patients:update"><EditPatient /></RequirePermission>} />

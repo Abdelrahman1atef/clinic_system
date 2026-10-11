@@ -69,6 +69,8 @@ export interface Appointment {
     no_show_count: number; no_show_flag: boolean;
     /** 014 (S008-5): medical alerts carried with the appointment. */
     allergies?: string[]; chronic_conditions?: string[]; current_medications?: string[];
+    /** 026 (D21, FR-048a): no date of birth or no gender. */
+    details_incomplete?: boolean;
   };
   provider: { id: string; first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null; specialty: string | null };
   room: { id: string; name: string; code: string | null } | null;
@@ -208,6 +210,8 @@ export interface TodayCard {
     /** 021 US18: the patient's photo address (`null` = initials) and nationality code, for the pre-visit panel. */
     photo_url?: string | null;
     nationality?: string | null;
+    /** 026 (D21, FR-048a): no date of birth or no gender. */
+    details_incomplete?: boolean;
   };
   /** 021 US18 adds the treating doctor's photo, specialty and usual room (the pre-visit panel's doctor card). */
   provider: {

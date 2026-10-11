@@ -21,6 +21,7 @@ import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
 import { billingChip } from '../billing/visitBilling';
 import { cardPatientName, cardProviderName, timerOf } from './todayGroups';
+import { IncompleteBadge } from '../patients/IncompleteBadge';
 
 export interface TodayCardProps {
   card: appointmentsApi.TodayCard;
@@ -168,6 +169,7 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
           ))}
         </span>
         {card.has_intake && <CheckCircle2 className="h-4 w-4 text-success" role="img" aria-label={t('today.intake_recorded')} />}
+        <IncompleteBadge patient={card.patient} />
       </div>
 
       <div className="flex flex-wrap items-center gap-ds-2 text-sm text-text-secondary">

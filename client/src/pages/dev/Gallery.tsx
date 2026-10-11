@@ -28,6 +28,7 @@ import {
   PageHeader,
   Pagination,
   Popover,
+  ProgressBar,
   SegmentedControl,
   Select,
   Skeleton,
@@ -69,7 +70,7 @@ export const COMPONENTS = [
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
   'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField', 'Combobox', 'ChipListInput', 'StepBar',
-  'Tabs', 'TabPanel', 'Popover', 'BarChart',
+  'Tabs', 'TabPanel', 'Popover', 'BarChart', 'ProgressBar',
 ] as const;
 
 const GALLERY_TABS = ['overview', 'plans', 'chart', 'documents', 'timeline'] as const;
@@ -415,6 +416,15 @@ export default function Gallery() {
         </Row>
         <Row caption="empty">
           <BarChart className="w-full" ariaLabel="empty" series={[{ name: t('dashboard.stats.done'), token: 'chart-1' }]} data={[]} format={String} />
+        </Row>
+      </Section>
+
+      <Section name="ProgressBar">
+        <Row caption="default">
+          <ProgressBar value={70} label="70 / 100" className="max-w-sm" />
+        </Row>
+        <Row caption="clamped">
+          <ProgressBar value={140} max={100} label="100 / 100" className="max-w-sm" />
         </Row>
       </Section>
 

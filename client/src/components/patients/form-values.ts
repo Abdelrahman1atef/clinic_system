@@ -19,6 +19,8 @@ export interface PatientFormValues {
   chronic_conditions: string;
   current_medications: string;
   tags: string;
+  /** 026 (D21, FR-048): the clinic's old file number. */
+  previous_file_number: string;
 }
 
 export const EMPTY_PATIENT_FORM: PatientFormValues = {
@@ -36,6 +38,7 @@ export const EMPTY_PATIENT_FORM: PatientFormValues = {
   chronic_conditions: '',
   current_medications: '',
   tags: '',
+  previous_file_number: '',
 };
 
 const LIST_FIELDS = ['allergies', 'chronic_conditions', 'current_medications', 'tags'] as const;
@@ -66,6 +69,7 @@ export const toFormValues = (p: patientsApi.Patient): PatientFormValues => ({
   chronic_conditions: (p.chronic_conditions ?? []).join(', '),
   current_medications: (p.current_medications ?? []).join(', '),
   tags: (p.tags ?? []).join(', '),
+  previous_file_number: p.previous_file_number ?? '',
 });
 
 /** Registration payload: blanks are left out (the patient simply has no value), lists are split. */
@@ -85,6 +89,7 @@ export const toCreateInput = (v: PatientFormValues, branch_id: string): patients
   chronic_conditions: splitList(v.chronic_conditions),
   current_medications: splitList(v.current_medications),
   tags: splitList(v.tags),
+  previous_file_number: v.previous_file_number || undefined,
 });
 
 /**
