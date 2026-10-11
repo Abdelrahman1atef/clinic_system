@@ -68,8 +68,10 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   await test.step('1. create a room and set working hours for every day', async () => {
     await page.goto('/admin/branch');
     // A branch phone is needed for the {{branch_phone}} placeholder in the payment-reminder template (step 21) —
-    // bootstrap.ts never sets one.
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    // bootstrap.ts never sets one. `.first()`: the branches table's row renders before the rooms table's, and a
+    // CI retry of this test re-runs against the same stack, where a room from the failed attempt already has its
+    // own "Edit" button — `exact: true` alone is then ambiguous, `.first()` keeps picking the branch row's.
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
     await page.locator('input[name="phone"]').fill('0112345678');
     await page.locator('button[type="submit"][form="branch-form"]').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -142,14 +144,16 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     communicationTick(new Date());
     patientId = await findPatientId(page, `${patientName.first} ${patientName.last}`);
     await page.goto(`/patients/${patientId}?tab=messages`);
-    await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 15_000 });
+    // The CLI only enqueues the job; the running api container's own BullMQ worker sends it, which can lag
+    // behind the CLI call returning on a busy CI runner — 15s was occasionally too tight, so poll longer here.
+    await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 30_000 });
   });
 
   await test.step('7. the 24-hour reminder, via the communication tick', async () => {
     const apptTime = new Date(appointmentDateTime);
     communicationTick(new Date(apptTime.getTime() - 24 * 60 * 60 * 1000));
     await page.reload();
-    await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 30_000 });
   });
 
   await test.step('8. check the patient in', async () => {
