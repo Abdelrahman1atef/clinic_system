@@ -59,6 +59,8 @@ type MatrixCtx = SeededContext & {
   throwAwaySegmentId: string;
   /** 024 US5: a scheduled campaign of the fixture organisation (read probes; the cancel probe cancels it once). */
   campaignId: string;
+  /** 026 US5: a previewed patient import (read / apply / discard / undo probes — not 403 is all that is asserted). */
+  patientImportId: string;
 };
 
 /** 023 US3 (research R10): the branch's message log needs Messages Read in full — the doctor's summary scope is refused. */
@@ -415,6 +417,21 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/campaigns/${(c as MatrixCtx).campaignId}`, permission: 'segmentation:read' },
   { method: 'get', path: (c) => `/api/v1/campaigns/${(c as MatrixCtx).campaignId}/recipients`, permission: 'segmentation:read' },
   { method: 'post', path: (c) => `/api/v1/campaigns/${(c as MatrixCtx).campaignId}/cancel`, permission: ['segmentation:write', 'messages:send'] },
+  // 026 US5 (D21, FR-043, §20): the patient-import module — Owner and Admin only (`patients:import`). The apply probe
+  // enqueues a real job (never processed under Jest — no worker runs); the discard/undo probes run against the same
+  // fixture import and only need "not 403".
+  { method: 'get', path: () => '/api/v1/patient-imports', permission: 'patients:import' },
+  {
+    method: 'post',
+    path: () => '/api/v1/patient-imports',
+    permission: 'patients:import',
+    body: (c) => ({ branch_id: c.branchId, file_name: 'probe.csv', header: ['First Name', 'Last Name', 'Phone'], rows: [['Probe', 'Row', '+966500099999']] }),
+  },
+  { method: 'get', path: (c) => `/api/v1/patient-imports/${(c as MatrixCtx).patientImportId}`, permission: 'patients:import' },
+  { method: 'get', path: (c) => `/api/v1/patient-imports/${(c as MatrixCtx).patientImportId}/rows?group=ready`, permission: 'patients:import' },
+  { method: 'post', path: (c) => `/api/v1/patient-imports/${(c as MatrixCtx).patientImportId}/apply`, permission: 'patients:import', body: () => ({ include_rows: [] }) },
+  { method: 'post', path: (c) => `/api/v1/patient-imports/${(c as MatrixCtx).patientImportId}/discard`, permission: 'patients:import' },
+  { method: 'post', path: (c) => `/api/v1/patient-imports/${(c as MatrixCtx).patientImportId}/undo`, permission: 'patients:import' },
 ];
 
 const grants = (slug: SystemRoleSlug) => new Set(DEFAULT_ROLE_GRANTS[slug].map((g) => `${g.resource}:${g.action}`));
@@ -434,7 +451,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '', segmentId: '', throwAwaySegmentId: '', campaignId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '', segmentId: '', throwAwaySegmentId: '', campaignId: '', patientImportId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -567,6 +584,16 @@ describe('spec §20 permission matrix', () => {
           organization_id: ctx.organizationId, segment_id: ctx.segmentId, name: 'Matrix campaign', filters: segmentFilters, channel: 'sms',
           content: { ar: { template_id: null, template_name: null, subject: null, body: 'Probe offer', variables: [], whatsapp_template_name: null, custom_message: null } },
           scheduled_at: new Date(Date.now() + 86_400_000), created_by: ctx.userId,
+        },
+      })
+    ).id;
+
+    // 026 US5 — one previewed patient import (read / apply / discard / undo probes).
+    ctx.patientImportId = (
+      await prisma.patientImport.create({
+        data: {
+          organization_id: ctx.organizationId, branch_id: ctx.branchId, file_name: 'matrix.csv', status: 'previewed', total_rows: 1,
+          created_by: ctx.userId, rows: [], expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
         },
       })
     ).id;

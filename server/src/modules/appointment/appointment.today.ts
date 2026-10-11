@@ -12,6 +12,7 @@ import { logger } from '../../config/logger';
 import { notFound } from '../../shared/errors';
 import { personRef, type PersonRef } from '../../shared/person';
 import { imageUrl } from '../../shared/images';
+import { detailsIncomplete } from '../patient/patient.service';
 import { isoDate, nowInZone, parseDate } from '../../shared/time';
 import * as repo from './appointment.repository';
 import { NO_SHOW_FLAG_THRESHOLD } from './appointment.constants';
@@ -95,6 +96,8 @@ const toCard = (row: repo.BoardRow, extra: Record<string, unknown>) => {
       // 021 US18 (contracts/endpoints.md): what the pre-visit panel's patient card shows before any other read.
       photo_url: imageUrl(`/patients/${row.patient.id}/photo`, row.patient.photo_key),
       nationality: row.patient.nationality,
+      // 026 (D21, FR-048a): the Today board shows *Incomplete* on the pre-visit card too.
+      details_incomplete: detailsIncomplete(row.patient),
     },
     // 021 US18 (MVP v1.16 §8 rule 19): the treating doctor's card — photo, specialty and usual room.
     provider: {

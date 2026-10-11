@@ -475,15 +475,19 @@ export interface SeenRow {
  * The first visit is looked up per row (`LATERAL`, the `encounters (patient_id, …)` indexes): two CTEs joined to each
  * other carry no statistics, so the planner took them for one row each and ran a 40-million-comparison nested loop on a
  * year of 17 000 visits (35 s; this form 0.3 s — decision I36).
+ *
+ * 026 (D22, FR-051): an imported patient's `first_date` is forced to a date no report period reaches, so their first
+ * visit after go-live is always *returning*, never *new* — they were already the clinic's patient.
  */
 export const seenRows = (scope: PracticeScope, period: Pick<Period, 'from' | 'to'>) =>
   prisma.$queryRaw<SeenRow[]>`
-    SELECT s.patient_id, s.day::text AS day, f.first_date::text AS first_date
+    SELECT s.patient_id, s.day::text AS day, (CASE WHEN p.import_id IS NOT NULL THEN '0001-01-01'::date ELSE f.first_date END)::text AS first_date
     FROM (
       SELECT DISTINCT e.patient_id, e.encounter_date AS day
       FROM encounters e JOIN branches b ON b.id = e.branch_id
       WHERE ${visitScope(scope)} AND e.encounter_date BETWEEN ${period.from}::date AND ${period.to}::date
     ) s
+    JOIN patients p ON p.id = s.patient_id
     CROSS JOIN LATERAL (
       SELECT min(fe.encounter_date) AS first_date
       FROM encounters fe JOIN branches fb ON fb.id = fe.branch_id
@@ -510,10 +514,31 @@ export const registrationRows = (scope: PracticeScope, period: Period) =>
     FROM patients p JOIN branches b ON b.id = p.branch_id
     WHERE b.organization_id = ${scope.organization_id}::uuid ${onBranch(Prisma.sql`p.branch_id`, scope.branch_id)}
       AND ${instantIn(Prisma.sql`p.registration_date`, period)}
+      -- 026 (D22, FR-051): an imported patient was already the clinic's patient — never a new registration.
+      AND p.import_id IS NULL
       ${scope.provider_id
         ? Prisma.sql`AND EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.id AND a.provider_id = ${scope.provider_id}::uuid
             AND a.date BETWEEN ${period.from}::date AND ${period.to}::date)`
         : Prisma.empty}
+    GROUP BY 1`;
+
+export interface ImportedRow {
+  day: string;
+  count: number;
+}
+
+/**
+ * 026 (D22, FR-051, US5): patients counted as *Imported* instead of registered — by the local day their import was
+ * applied, within the organisation (and branch, when scoped).
+ */
+export const importedRows = (scope: PracticeScope, period: Period) =>
+  prisma.$queryRaw<ImportedRow[]>`
+    SELECT ${localDay(Prisma.sql`pi.applied_at`, period.timezone)}::text AS day, count(*)::int AS count
+    FROM patients p
+    JOIN patient_imports pi ON pi.id = p.import_id
+    JOIN branches b ON b.id = p.branch_id
+    WHERE b.organization_id = ${scope.organization_id}::uuid ${onBranch(Prisma.sql`p.branch_id`, scope.branch_id)}
+      AND pi.applied_at IS NOT NULL AND ${instantIn(Prisma.sql`pi.applied_at`, period)}
     GROUP BY 1`;
 
 // ---- the day's appointments and registrations (rule 1) --------------------------------------------------------------
@@ -555,6 +580,8 @@ export const registrationsOn = async (branch_id: string, period: Period, provide
     SELECT count(*)::int AS count
     FROM patients p
     WHERE p.branch_id = ${branch_id}::uuid AND ${instantIn(Prisma.sql`p.registration_date`, period)}
+      -- 026 (D22, FR-051): the dashboard's *New patients today* excludes imported patients too.
+      AND p.import_id IS NULL
       ${provider_id
         ? Prisma.sql`AND EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.id AND a.branch_id = ${branch_id}::uuid
             AND a.provider_id = ${provider_id}::uuid AND a.date BETWEEN ${period.from}::date AND ${period.to}::date)`

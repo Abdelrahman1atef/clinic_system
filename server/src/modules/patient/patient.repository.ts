@@ -47,6 +47,8 @@ const matchArms = (query: string, phoneNeedle: string | null | undefined): Prism
     { national_id: { contains: query } },
     { patient_number: { contains: query, mode: 'insensitive' } },
     { phone: { contains: query } },
+    // 026 (D21, FR-048, §7 rule 14): the clinic's old file number — exact, case-insensitive (never a partial match).
+    { previous_file_number: { equals: query, mode: 'insensitive' } },
     ...(phoneNeedle
       ? [
           { phone_normalized: { contains: phoneNeedle } },

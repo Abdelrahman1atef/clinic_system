@@ -229,7 +229,8 @@ const noShowsTable = (data: NoShowsData, part: string, ctx: CsvContext): Table =
 
 // ---- patients (rule 10) ---------------------------------------------------------------------------------------------
 
-/** `seen` (each bucket and the period's totals — each patient once) or `acquisition` (each source and the total). */
+/** `seen` (each bucket and the period's totals — each patient once), `acquisition` (each source and the total) or
+ * `imported` (026, D22: each day and the period's total). */
 const patientsTable = (data: PatientsData, part: string, ctx: CsvContext): Table => {
   if (part === 'acquisition') {
     const sources = data.acquisition ?? [];
@@ -239,6 +240,13 @@ const patientsTable = (data: PatientsData, part: string, ctx: CsvContext): Table
         ...sources.map((row) => ({ source: ctx.t(`reports.sources.${row.source}`, { defaultValue: row.source }), registered: row.count, share: percent(row.share), converted: row.converted })),
         { source: totalLabel(ctx), registered: data.registrations, share: null, converted: data.converted },
       ],
+    };
+  }
+  if (part === 'imported') {
+    const rows = data.imported?.rows ?? [];
+    return {
+      headers: columns(ctx, ['period', 'imported']),
+      rows: [...rows.map((row) => ({ period: row.period, imported: row.count })), { period: totalLabel(ctx), imported: data.imported?.total ?? 0 }],
     };
   }
   return {

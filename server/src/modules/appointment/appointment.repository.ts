@@ -11,6 +11,8 @@ export const APPOINTMENT_INCLUDE = {
     select: {
       id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, phone: true, no_show_count: true,
       allergies: true, chronic_conditions: true, current_medications: true,
+      // 026 (D21, FR-048a): whether the patient is *Incomplete* — computed in `appointment.service.ts` `serialize`.
+      date_of_birth: true, gender: true,
     },
   },
   provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, specialty: true } },
@@ -257,6 +259,8 @@ export const findForBoard = (branch_id: string, organization_id: string, date: D
           ...NAME_SELECT, patient_number: true, no_show_count: true, allergies: true, chronic_conditions: true, current_medications: true,
           // 021 US18 (MVP v1.16 §8 rule 19): the pre-visit panel's photo and nationality.
           photo_key: true, nationality: true,
+          // 026 (D21, FR-048a): whether the patient is *Incomplete* — computed in `appointment.today.ts`.
+          date_of_birth: true, gender: true,
         },
       },
       // 021 US18: the treating doctor's card — photo, specialty and usual room.

@@ -27,7 +27,7 @@ export const CSV_PARTS = {
   revenue_by_service: ['rows'],
   appointments: ['status', 'providers', 'trend'],
   no_shows: ['list', 'repeat'],
-  patients: ['seen', 'acquisition'],
+  patients: ['seen', 'acquisition', 'imported'],
   outstanding: ['rows'],
 } as const satisfies Partial<Record<ReportKey, readonly string[]>>;
 export type CsvReport = keyof typeof CSV_PARTS;

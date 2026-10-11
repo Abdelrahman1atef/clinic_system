@@ -186,5 +186,10 @@ export const ENTITY_TYPES = [
     // 025 (MVP v1.20 §15 rule 15): report CSV downloads (`export`) and prints (`print`) — recorded by the report and
     // clinical-exchange services; on-screen report reads are not recorded.
     'report',
+    // 026 US5 (R32, FR-047, FR-049): a patient import's every write — apply's per-patient `create` entries and its
+    // own completion `update`, undo's per-patient `delete` entries and its own `update` — is recorded by
+    // `patient-import.service.ts` directly; `patient-imports` is never in `AUDITED_RESOURCES` (the preview and
+    // discard writes are not audited — nothing clinical exists yet to record).
+    'patient_import',
   ]),
 ];

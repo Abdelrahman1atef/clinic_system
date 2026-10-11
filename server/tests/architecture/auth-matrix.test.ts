@@ -288,6 +288,14 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/campaigns/:id' },
   { method: 'get', path: '/api/v1/campaigns/:id/recipients' },
   { method: 'post', path: '/api/v1/campaigns/:id/cancel' },
+  // 026 US5 — D21, FR-043: the patient-import module (Patients Import).
+  { method: 'get', path: '/api/v1/patient-imports' },
+  { method: 'post', path: '/api/v1/patient-imports' },
+  { method: 'get', path: '/api/v1/patient-imports/:id' },
+  { method: 'get', path: '/api/v1/patient-imports/:id/rows' },
+  { method: 'post', path: '/api/v1/patient-imports/:id/apply' },
+  { method: 'post', path: '/api/v1/patient-imports/:id/discard' },
+  { method: 'post', path: '/api/v1/patient-imports/:id/undo' },
 ];
 
 // Express 5 keeps mount paths inside matcher closures, so recover the prefixes

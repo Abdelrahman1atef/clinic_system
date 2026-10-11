@@ -10,6 +10,7 @@ import { closeBilling, startBillingJobs } from './modules/billing/billing.queue'
 import { closeMessages, startMessageWorker } from './modules/message/message.queue';
 import { closeCommunication, startCommunicationJobs } from './modules/communication/communication.queue';
 import { closeCampaigns, startCampaignJobs } from './modules/campaign/campaign.queue';
+import { closePatientImportJobs, startPatientImportJobs } from './modules/patient-import/patient-import.queue';
 
 process.on('uncaughtException', (err) => {
   logger.error('Uncaught exception — shutting down', { error: err.message, stack: err.stack });
@@ -47,7 +48,7 @@ export const gracefulShutdown = async (signal: string, server: http.Server | und
       setTimeout(done, 10_000);
     });
   }
-  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeCampaigns(), prisma.$disconnect(), redisClient.quit()]);
+  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), redisClient.quit()]);
 };
 
 process.on('SIGINT', () => void gracefulShutdown('SIGINT').then(() => process.exit(0)));
@@ -85,6 +86,10 @@ const startServer = async () => {
     // 024 (MVP v1.19 §14 rules 15–16): the campaign runner — start, release inside the marketing window, complete.
     await startCampaignJobs();
     logger.info('Campaign jobs scheduled');
+
+    // 026 US5 (R32): the patient-import apply worker and the hourly expired-preview cleanup.
+    await startPatientImportJobs();
+    logger.info('Patient-import jobs scheduled');
 
     httpServer = app.listen(env.PORT, () => {
       logger.info(`Server is running on port ${env.PORT} (${env.NODE_ENV})`);

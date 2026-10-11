@@ -56,6 +56,7 @@ import segmentRoutes from './modules/segment/segment.routes';
 import { campaignRoutes, segmentCampaignRoutes } from './modules/campaign/campaign.routes';
 import webhookRoutes, { webhookRawBody } from './modules/webhook/webhook.routes';
 import clientErrorRoutes from './modules/client-error/client-error.routes';
+import patientImportRoutes from './modules/patient-import/patient-import.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
 
 const app = express();
@@ -79,8 +80,10 @@ app.use('/api/v1/webhooks', webhookRawBody, webhookRoutes);
 // 026 (R8, D5): the general ceiling for every other API call, per address — fails open (a Redis outage must not
 // turn into a total outage for signed-in users; the auth buckets, mounted inside their own router, fail closed).
 app.use('/api/v1', rateLimit({ bucket: 'api', limit: env.RATE_LIMIT_API, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: true }));
-// 026 (R12, FR-012): the patient-import module (Phase 7) will mount its own 8 MB JSON parser here, ahead of this
-// 1 MB default, for its one upload route — nothing to mount yet.
+// 026 (R12, FR-045): the patient-import module's own 8 MB JSON parser, ahead of the 1 MB default — its preview
+// route sends the whole checked sheet (up to 10 000 rows) as JSON. Parser only (the router is mounted below, with
+// every other module, so it still passes through the access log and the audit middleware).
+app.use('/api/v1/patient-imports', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: env.MAX_JSON_BODY }));
 app.use(express.urlencoded({ extended: true, limit: env.MAX_JSON_BODY }));
 app.use(accessLog);
@@ -186,6 +189,9 @@ app.use('/api/v1/segments', segmentRoutes);
 app.use('/api/v1/campaigns', campaignRoutes);
 // 026 (D7, FR-020): the client's own crash reports — JWT, 20/min/user, never audited.
 app.use('/api/v1/client-errors', clientErrorRoutes);
+// 026 US5 (D21, FR-043): the patient-import module — Patients Import (Owner, Admin). Every write records its own
+// audit entries (apply's per-patient creates, undo's deletes); `patient-imports` is not in the audit registry.
+app.use('/api/v1/patient-imports', patientImportRoutes);
 
 // Development only: one-click sign-in (/api/v1/dev/quick-login). Mounted solely when DEV_QUICK_LOGIN=true AND
 // NODE_ENV is explicitly 'development' — never under test or production (modules/dev/dev.constants.ts).
