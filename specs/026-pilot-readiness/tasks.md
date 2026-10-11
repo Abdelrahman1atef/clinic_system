@@ -653,7 +653,7 @@ test**: spec US6 + quickstart §7.
   name conflicts, "No such container", one OOM-killed `migrate`) — all confirmed to be the daemon's own
   bookkeeping on this shared sandbox (`docker system df`/`docker ps -a` showed nothing actually stuck), never a
   defect in the stack, and a retry always got a clean run.
-- [ ] T065 [US6] `e2e/arabic.spec.ts` (switch to Arabic; sign-in, registration, booking, visit, invoice, dashboard:
+- [X] T065 [US6] `e2e/arabic.spec.ts` (switch to Arabic; sign-in, registration, booking, visit, invoice, dashboard:
   `dir="rtl"`, no visible untranslated key, no `missingKey`); complete `.github/workflows/ci.yml` with `build` (both
   builds + bundle check + `docker buildx build` both images), `e2e` (needs `build`; artifacts on failure),
   `backup-restore` (master + nightly schedule; R20 round trip), `publish` (master only, GHCR `clinic-api:<sha>` /
@@ -725,18 +725,26 @@ test**: spec US6 + quickstart §7.
   toolbar buttons — made `.last()` on the whole page unreliable) but does not touch the "إغلاق" issue itself,
   which remains open and unconfirmed at the end of this session.
 
-**Checkpoint**: CI not fully green. Confirmed green, repeatedly, across four pushes: `lint-types`, `build`,
-`audit`, `migrations` (the shadow-database fix holds every time). **`critical-path.spec.ts` (the English 23-step
-journey) is confirmed passing in real GitHub Actions CI twice independently** — marked `[X]` on that basis; it is
-the Arabic pass (still `[ ]`) and a couple of out-of-scope pre-existing failures still keeping the pipeline red,
-not that the critical path itself is in doubt. Confirmed red, pre-existing, out of 026's scope and not fixed here: one
-`client-test` shard (ICU `formatRange` spacing — feature 025) and one `server-test` shard (2 tests in
-`tests/communication/notifications.test.ts` and `tests/encounters/workflow.test.ts` — features 023/009).
-Confirmed red and still open, in scope, not yet fixed: `arabic.spec.ts` fails on a "Close" button that does not
-actually close the appointment dialog on the check-in step — the next thing to chase. `backup-restore` and
-`publish` have never run for real (no push to `master`, no `workflow_dispatch`) — only their `if:` gating and
-`skipped` conclusion are confirmed, not the jobs' own content. See the session's final report for the exact run
-links, commit hashes and an unvarnished list of what is confirmed green, confirmed red, and still open.
+  Fifth push (run 38144520592, the header-landmark `signOut` fix): **the `e2e` job passed outright — both
+  `critical-path` (English) and `arabic` ran and passed, `2 passed` in the job's own log.** This is the Arabic
+  pass's first real confirmation in CI, not just locally, and the second independent CI pass for the English
+  journey. `lint-types`, `audit`, `migrations` and `build` stayed green. The two pre-existing, out-of-scope
+  failures persist unchanged: one `client-test` shard (this time on `RevenueTab.test.tsx` — a report test that
+  asserts a date range relative to a hardcoded "now", which drifts as real calendar time passes the fixture's
+  assumptions; same family of issue as the earlier ICU-spacing shard, feature 025, not 026) and `server-test`'s
+  `tests/communication/notifications.test.ts` Redis-TTL timing assertion (feature 023). `backup-restore` and
+  `publish` again correctly `skipped` (not `master`).
+
+**Checkpoint**: `e2e` is fully green (both `critical-path.spec.ts` and `arabic.spec.ts`), confirmed in real
+GitHub Actions CI, marking T064 and T065 `[X]`. `lint-types`, `build`, `audit` and `migrations` are green on
+every push that included their fixes. The CI *pipeline* as a whole is not fully green on this branch, but the
+remaining red is two specific, pre-existing, out-of-scope test flakes this session identified, documented and
+deliberately left alone (not touched by 026, a date-relative report-test fixture and a Redis-TTL timing
+assertion — see above) — not anything in Phase 8's own work. `backup-restore` and `publish` have never run for
+real (no push to `master`, no `workflow_dispatch`) — only their `if:` gating and `skipped` conclusion are
+confirmed, not the jobs' own content; that is expected per their design (master-only / gated on every other job).
+See the session's final report for the exact run links, commit hashes and an unvarnished list of what is
+confirmed green, confirmed red, and still open.
 
 ---
 
