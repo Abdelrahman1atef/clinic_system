@@ -57,9 +57,30 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      # 026 (R18, T043): the official `minio/minio` image can no longer be pulled anonymously from Docker Hub or
+      # quay.io (a 2024/2025 licensing change upstream) — `bitnamilegacy/minio` is pullable and a verified
+      # drop-in (same env vars, default command already runs the server, S3 API on 9000). Makes
+      # `tests/storage/s3-storage.test.ts` run instead of skip.
+      minio:
+        image: bitnamilegacy/minio:latest
+        env:
+          MINIO_ROOT_USER: minioadmin
+          MINIO_ROOT_PASSWORD: minioadmin123
+        ports: ['9000:9000']
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/minio/health/live || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_s${{ matrix.shard }}_test?schema=public
       REDIS_DB: ${{ matrix.shard }}
+      S3_TEST_ENDPOINT: http://localhost:9000
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin123
+      S3_FORCE_PATH_STYLE: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

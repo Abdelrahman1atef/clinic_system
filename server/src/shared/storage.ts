@@ -1,6 +1,16 @@
 import fs from 'fs';
 import path from 'path';
+import { createHash } from 'crypto';
 import type { Readable } from 'stream';
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+  HeadBucketCommand,
+  HeadObjectCommand,
+  type ServerSideEncryption,
+} from '@aws-sdk/client-s3';
 import { env } from '../config/env';
 
 /**
@@ -84,11 +94,109 @@ export class LocalFileStorage implements FileStorage {
   }
 }
 
+/** The narrow slice of `S3Client` this module calls — lets unit tests inject an in-memory fake. */
+export interface S3LikeClient {
+  send(command: PutObjectCommand | GetObjectCommand | DeleteObjectCommand | HeadBucketCommand | HeadObjectCommand): Promise<unknown>;
+}
+
+/**
+ * 026 (R18, FR-021–FR-022): an S3-compatible private bucket as the storage backend, selected by
+ * `STORAGE_DRIVER=s3` — same keys as the local driver, still streamed through the authorised endpoints (no
+ * pre-signed links ever leave this file). `client` is injectable so unit tests can exercise the mapping logic
+ * against an in-memory fake without a real S3/MinIO endpoint.
+ */
+export class S3FileStorage implements FileStorage {
+  private readonly client: S3LikeClient;
+  private readonly serverSideEncryption?: ServerSideEncryption;
+
+  constructor(private readonly bucket: string, client?: S3LikeClient, serverSideEncryption?: string) {
+    this.client =
+      client ??
+      new S3Client({
+        region: env.S3_REGION,
+        endpoint: env.S3_ENDPOINT,
+        forcePathStyle: env.S3_FORCE_PATH_STYLE,
+        credentials: {
+          accessKeyId: env.S3_ACCESS_KEY_ID ?? '',
+          secretAccessKey: env.S3_SECRET_ACCESS_KEY ?? '',
+        },
+      });
+    this.serverSideEncryption = (serverSideEncryption ?? env.S3_SERVER_SIDE_ENCRYPTION) as ServerSideEncryption | undefined;
+  }
+
+  async put(key: string, data: Buffer, contentType?: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: data,
+        ContentType: contentType,
+        ServerSideEncryption: this.serverSideEncryption,
+        Metadata: { sha256: sha256Hex(data) },
+      })
+    );
+  }
+
+  async open(key: string): Promise<{ stream: Readable; size: number } | null> {
+    try {
+      const result = (await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }))) as {
+        Body?: unknown;
+        ContentLength?: number;
+      };
+      return { stream: result.Body as Readable, size: result.ContentLength ?? 0 };
+    } catch (err) {
+      if (isS3NotFound(err)) return null;
+      throw err;
+    }
+  }
+
+  async remove(key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+
+  async ready(): Promise<boolean> {
+    try {
+      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * 026 (R19, `storage-copy`): the object's size and the `sha256` metadata `put` stores, without downloading the
+   * body — `null` when the key does not exist yet.
+   */
+  async head(key: string): Promise<{ size: number; sha256?: string } | null> {
+    try {
+      const result = (await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }))) as {
+        ContentLength?: number;
+        Metadata?: Record<string, string>;
+      };
+      return { size: result.ContentLength ?? 0, sha256: result.Metadata?.sha256 };
+    } catch (err) {
+      if (isS3NotFound(err)) return null;
+      throw err;
+    }
+  }
+}
+
+export const sha256Hex = (data: Buffer): string => createHash('sha256').update(data).digest('hex');
+
+const isS3NotFound = (err: unknown): boolean => {
+  const name = (err as { name?: string } | undefined)?.name;
+  const status = (err as { $metadata?: { httpStatusCode?: number } } | undefined)?.$metadata?.httpStatusCode;
+  return name === 'NoSuchKey' || name === 'NotFound' || status === 404;
+};
+
 let instance: FileStorage | null = null;
 
 export function storage(): FileStorage {
   if (!instance) {
-    instance = new LocalFileStorage(env.UPLOAD_DIR);
+    instance =
+      env.STORAGE_DRIVER === 's3'
+        ? new S3FileStorage(env.S3_BUCKET ?? '', undefined, env.S3_SERVER_SIDE_ENCRYPTION)
+        : new LocalFileStorage(env.UPLOAD_DIR);
   }
   return instance;
 }
