@@ -25,9 +25,12 @@ export async function signIn(page: Page, email: string, password: string, lang: 
   await page.waitForURL((url) => !url.pathname.startsWith('/login'));
 }
 
-/** Signs the current session out via the user menu (UserMenu.tsx) — *Sign out*, back at the sign-in screen. */
+/** Signs the current session out via the user menu (UserMenu.tsx) — *Sign out*, back at the sign-in screen. The
+ * trigger button is found by `aria-haspopup="dialog"` (language-agnostic) rather than its "Account: <name>"
+ * text, which is only ever in English. */
 export async function signOut(page: Page, lang: Lang = 'en') {
-  await page.getByRole('button', { name: /^Account:/ }).click();
+  // AlertsBell and QueueDrawerButton also use aria-haspopup="dialog" — UserMenu is the last one in the header.
+  await page.locator('button[aria-haspopup="dialog"]').last().click();
   await page.getByRole('button', { name: t(lang, 'common.logout') }).click();
   await page.waitForURL(/\/login/);
 }

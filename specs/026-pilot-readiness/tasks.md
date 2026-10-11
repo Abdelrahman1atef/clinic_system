@@ -690,8 +690,23 @@ test**: spec US6 + quickstart §7.
   have been caught by this session's earlier local runs, which is exactly why the quickstart's own §7 and the
   constitution ask for a push to real CI rather than stopping at "it worked on my machine."
 
-**Checkpoint**: CI green on `026-pilot-readiness` — pushed and iterating; see the session's final report for the
-exact run(s), what went green, and what (if anything) was still red when the session ended.
+  Second push, with the three fixes above (run 38141424976): `lint-types`, `build`, `audit` and — confirming the
+  shadow-database fix — `migrations` all green. `e2e` ran the real built images end to end: **`critical-path`
+  (the English 23-step journey) passed outright in GitHub Actions.** `arabic` failed on one step — the Doctor's
+  slots for "today" were already used up by `critical-path`'s own two bookings (same org, same doctor — the two
+  specs necessarily share state) — fixed (use *Next available* instead of assuming today has room) and pushed in
+  the same session, not yet re-confirmed by a further CI run. `server-test` dropped from the earlier run's
+  many-files-failing cascade (the maxWorkers race) to 2 failing tests out of 1237 — `tests/communication/
+  notifications.test.ts` (a Redis TTL assertion) and `tests/encounters/workflow.test.ts` — neither touched by
+  026, not investigated further here (pre-existing, outside this feature's scope). `client-test` still has the
+  one ICU-formatting shard noted above. `backup-restore` and `publish` correctly skipped (not master, or gated on
+  jobs that didn't all pass).
+
+**Checkpoint**: CI not fully green yet. `migrations` is confirmed fixed; `critical-path.spec.ts`'s English 23
+steps are confirmed passing in real GitHub Actions CI, not just locally. What is still red going into the next
+push: `arabic.spec.ts` (fix pushed, unconfirmed), one `server-test` shard (2 pre-existing, out-of-scope test
+failures), one `client-test` shard (pre-existing, out-of-scope ICU fragility). See the session's final report for
+the exact run links and a clear list of what remains.
 
 ---
 

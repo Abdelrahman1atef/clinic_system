@@ -55,6 +55,9 @@ test('the §22 critical path screens render right-to-left in Arabic with no untr
     await expect(dialog).toBeVisible();
     await dialog.locator('select[name="provider_id"]').selectOption({ label: 'Dana Khan' });
     await page.waitForTimeout(500);
+    // Today's slots may already be used up by critical-path.spec.ts's own two bookings (same doctor, same
+    // organisation) — "Next available" finds the next free one on any day instead of assuming today has room.
+    await dialog.getByRole('button', { name: 'أقرب موعد متاح' }).click();
     const slot = dialog.locator('[role="radio"]').first();
     await expect(slot).toBeVisible({ timeout: 15_000 });
     await slot.click();
@@ -73,16 +76,19 @@ test('the §22 critical path screens render right-to-left in Arabic with no untr
     patientId = page.url().split('/patients/')[1]?.split(/[/?]/)[0] ?? '';
     await assertRtlAndTranslated(page);
 
-    await page.goto('/appointments?view=list');
-    const apptRow = page.getByText(patientName.first).first();
-    await expect(apptRow).toBeVisible({ timeout: 15_000 });
-    await apptRow.click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    const openRow = async () => {
+      await page.goto('/appointments?view=list');
+      const row = page.getByText(patientName.first).first();
+      await expect(row).toBeVisible({ timeout: 15_000 });
+      await row.click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      return row;
+    };
+    // The appointment dialog does not close itself after a status transition — re-navigating (not just
+    // re-clicking the same, still-open dialog) is what actually gets a fresh one.
+    await openRow();
     await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
-    // The dialog must actually close before re-opening it for check-in, or it keeps intercepting clicks.
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await apptRow.click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await openRow();
     await page.getByRole('button', { name: 'تسجيل الحضور', exact: true }).click();
   });
 
