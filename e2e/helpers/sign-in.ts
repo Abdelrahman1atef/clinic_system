@@ -35,8 +35,10 @@ export async function signIn(page: Page, email: string, password: string, lang: 
  * trigger button is found by `aria-haspopup="dialog"` (language-agnostic) rather than its "Account: <name>"
  * text, which is only ever in English. */
 export async function signOut(page: Page, lang: Lang = 'en') {
-  // AlertsBell and QueueDrawerButton also use aria-haspopup="dialog" — UserMenu is the last one in the header.
-  await page.locator('button[aria-haspopup="dialog"]').last().click();
+  // Many other things also use aria-haspopup="dialog" (AlertsBell, QueueDrawerButton, and — on a page like the
+  // dental chart — several of its own toolbar buttons), so "last on the page" is not reliable; scoping to the
+  // header landmark (role="banner", TopHeader's own <header>) is what actually narrows it to UserMenu.
+  await page.getByRole('banner').locator('button[aria-haspopup="dialog"]').last().click();
   await page.getByRole('button', { name: t(lang, 'common.logout') }).click();
   await page.waitForURL(/\/login/);
 }

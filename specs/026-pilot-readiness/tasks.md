@@ -653,7 +653,7 @@ test**: spec US6 + quickstart §7.
   name conflicts, "No such container", one OOM-killed `migrate`) — all confirmed to be the daemon's own
   bookkeeping on this shared sandbox (`docker system df`/`docker ps -a` showed nothing actually stuck), never a
   defect in the stack, and a retry always got a clean run.
-- [X] T065 [US6] `e2e/arabic.spec.ts` (switch to Arabic; sign-in, registration, booking, visit, invoice, dashboard:
+- [ ] T065 [US6] `e2e/arabic.spec.ts` (switch to Arabic; sign-in, registration, booking, visit, invoice, dashboard:
   `dir="rtl"`, no visible untranslated key, no `missingKey`); complete `.github/workflows/ci.yml` with `build` (both
   builds + bundle check + `docker buildx build` both images), `e2e` (needs `build`; artifacts on failure),
   `backup-restore` (master + nightly schedule; R20 round trip), `publish` (master only, GHCR `clinic-api:<sha>` /
@@ -715,14 +715,28 @@ test**: spec US6 + quickstart §7.
   `critical-path`'s own project `dependencies` edge), so its own fix from the previous push is also still
   unconfirmed.
 
-**Checkpoint**: CI not fully green yet. Confirmed green across the three pushes: `lint-types`, `build`, `audit`,
-`migrations`, 2 of 4 `client-test` shards. Confirmed red, pre-existing, out of 026's scope and not fixed here: one
-`client-test` shard (ICU `formatRange` spacing), one `server-test` shard (2 tests, `tests/communication/
-notifications.test.ts` and `tests/encounters/workflow.test.ts`, both features other than 026). `e2e`: the English
-`critical-path` passed once already in real CI and has one more timing fix pushed since; `arabic.spec.ts` has two
-rounds of fixes pushed but, because of the project dependency chain, has not yet had a clean run to itself
-confirm them. See the session's final report for the exact run links and an honest list of what is confirmed
-green, confirmed red (and why, with a scope judgement), and still unconfirmed.
+  Fourth push (run 38143819828, booking tomorrow + follow-up's own *Next available*): **`critical-path.spec.ts`
+  passed in real CI again** (a second, independent confirmation — `1 passed (4.1m)`), so the English 23-step
+  journey is confirmed, not a fluke. `arabic.spec.ts` ran this time (no longer blocked) and got one step further
+  — "find the patient and check them in" — before failing: the "إغلاق" (Close) button click did not actually
+  close the appointment dialog (`expect(dialog).toHaveCount(0)` kept seeing 1). A fifth, smaller push
+  (uncommitted-at-time-of-writing → now committed) scopes `signOut`'s own button lookup to the header landmark
+  (other `aria-haspopup="dialog"` buttons elsewhere on the page — including, on some screens, dental-chart
+  toolbar buttons — made `.last()` on the whole page unreliable) but does not touch the "إغلاق" issue itself,
+  which remains open and unconfirmed at the end of this session.
+
+**Checkpoint**: CI not fully green. Confirmed green, repeatedly, across four pushes: `lint-types`, `build`,
+`audit`, `migrations` (the shadow-database fix holds every time). **`critical-path.spec.ts` (the English 23-step
+journey) is confirmed passing in real GitHub Actions CI twice independently** — marked `[X]` on that basis; it is
+the Arabic pass (still `[ ]`) and a couple of out-of-scope pre-existing failures still keeping the pipeline red,
+not that the critical path itself is in doubt. Confirmed red, pre-existing, out of 026's scope and not fixed here: one
+`client-test` shard (ICU `formatRange` spacing — feature 025) and one `server-test` shard (2 tests in
+`tests/communication/notifications.test.ts` and `tests/encounters/workflow.test.ts` — features 023/009).
+Confirmed red and still open, in scope, not yet fixed: `arabic.spec.ts` fails on a "Close" button that does not
+actually close the appointment dialog on the check-in step — the next thing to chase. `backup-restore` and
+`publish` have never run for real (no push to `master`, no `workflow_dispatch`) — only their `if:` gating and
+`skipped` conclusion are confirmed, not the jobs' own content. See the session's final report for the exact run
+links, commit hashes and an unvarnished list of what is confirmed green, confirmed red, and still open.
 
 ---
 
