@@ -116,7 +116,7 @@ describe('<AppointmentsTab>', () => {
   it('draws the trend beside its table and counts by status with the moves apart', async () => {
     render();
     const trend = await section('Completed, cancelled and no-shows');
-    expect(within(trend).getByRole('img', { name: /Completed, cancelled and no-shows, 1–3 Oct/ })).toBeInTheDocument();
+    expect(within(trend).getByRole('img', { name: /Completed, cancelled and no-shows, 1\s?–\s?3 Oct/ })).toBeInTheDocument();
     expect(rowOf(trend, '1 Oct')).toHaveTextContent('40');
     expect(rowOf(trend, 'Total')).toHaveTextContent('95');
     const statuses = await section('By status');

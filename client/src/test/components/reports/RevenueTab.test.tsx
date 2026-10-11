@@ -57,7 +57,7 @@ describe('<RevenueTab>', () => {
     await waitFor(() => expect(stat('Net billed')).toBeTruthy());
     expect(reportsApi.revenue).toHaveBeenCalledWith({ from: '2026-10-01', to: '2026-10-03', group_by: 'day', branch_id: undefined, provider_id: undefined, fresh: false });
     expect(stat('Net billed')).toHaveTextContent(/1,100\.00/);
-    expect(stat('Net billed')).toHaveTextContent(/▲ Up 10% vs 1–3 Sept 2026/);
+    expect(stat('Net billed')).toHaveTextContent(/▲ Up 10% vs 1\s?–\s?3 Sept 2026/);
     expect(stat('Collected')).toHaveTextContent(/▲ Up 60%/);
     expect(stat('Collected')).toHaveTextContent(/From patients SAR\s?500\.00 · From insurers SAR\s?300\.00/);
     expect(stat('Collection ratio')).toHaveTextContent('72.7%');
@@ -94,7 +94,7 @@ describe('<RevenueTab>', () => {
     );
     render({ filters: { ...FILTERS, group_by: 'week' } });
     const periods = await section(t('reports.revenue.by_period'));
-    expect(within(rowOf(periods, '1–3 Oct')).queryByRole('link')).toBeNull();
+    expect(within(rowOf(periods, /1\s?–\s?3 Oct/)).queryByRole('link')).toBeNull();
   });
 
   it('hands the page its generated time and a refresh that recomputes every loaded section', async () => {
