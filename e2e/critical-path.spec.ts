@@ -18,6 +18,14 @@ const XRAY_FIXTURE = path.join(here, 'fixtures', 'xray-sample.png');
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+/** Plain `YYYY-MM-DD` arithmetic (no `Date`/timezone involved) — `isoDate` is already the app's own notion of
+ * "today", read from the date field's default value, not this process's clock. */
+function addDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  return date.toISOString().slice(0, 10);
+}
+
 /** `selectOption({ label })` needs the option's exact text (e.g. "Dental Cleaning (150.00)", price and all) —
  * found by reading the rendered `<option>` text instead of guessing the server's price formatting. */
 /** The slot buttons show a 12-hour clock ("3:00 PM"); the appointment's actual start time is needed in 24-hour
@@ -111,15 +119,20 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     await selectByPartialLabel(dialog.locator('select[name="provider_id"]'), 'Dana Khan');
-    await page.waitForTimeout(500); // slots reload for the chosen provider
-    // The *last* slot of the day, not the first: step 6's confirmation only fires more than 15 minutes before
-    // the appointment (communication.triggers.ts `confirmations`) — the day's first open slot can be only
-    // minutes away from "now" depending on when this runs.
-    const slot = dialog.locator('[role="radio"]').last();
+    // Tomorrow, not today: step 6's confirmation only fires more than 15 minutes before the appointment
+    // (communication.triggers.ts `confirmations`) — today's open slots can be only minutes (or, right before
+    // closing time, not at all) from "now" depending on the wall-clock moment this happens to run. A whole day
+    // ahead is comfortably clear of that regardless. Working hours were set for every day in step 1, so
+    // tomorrow has slots too. Computed from the dialog's own default (the app's notion of "today"), not this
+    // process's clock, which could be in a different timezone from the browser/server.
+    const dateField = dialog.locator('input[name="date"]');
+    const today = await dateField.inputValue();
+    const tomorrow = addDays(today, 1);
+    await dateField.fill(tomorrow);
+    const slot = dialog.locator('[role="radio"]').first();
     await expect(slot).toBeVisible({ timeout: 15_000 });
     const slotLabel = (await slot.textContent())?.trim() ?? '9:00 AM';
-    const dateValue = await dialog.locator('input[name="date"]').inputValue();
-    appointmentDateTime = `${dateValue}T${to24Hour(slotLabel)}:00+03:00`;
+    appointmentDateTime = `${tomorrow}T${to24Hour(slotLabel)}:00+03:00`;
     await slot.click();
     await dialog.getByRole('button', { name: 'Book appointment' }).click();
     await expect(dialog).toBeHidden();

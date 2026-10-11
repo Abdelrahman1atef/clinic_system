@@ -90,6 +90,10 @@ test('the §22 critical path screens render right-to-left in Arabic with no untr
     await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
     await openRow();
     await page.getByRole('button', { name: 'تسجيل الحضور', exact: true }).click();
+    // The dialog does not close itself after the transition — close it before anything else touches the page
+    // (switchUser's own click would otherwise be blocked by it).
+    await page.getByRole('button', { name: 'إغلاق', exact: true }).last().click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   await test.step('the visit (Arabic)', async () => {

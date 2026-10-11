@@ -702,11 +702,27 @@ test**: spec US6 + quickstart §7.
   one ICU-formatting shard noted above. `backup-restore` and `publish` correctly skipped (not master, or gated on
   jobs that didn't all pass).
 
-**Checkpoint**: CI not fully green yet. `migrations` is confirmed fixed; `critical-path.spec.ts`'s English 23
-steps are confirmed passing in real GitHub Actions CI, not just locally. What is still red going into the next
-push: `arabic.spec.ts` (fix pushed, unconfirmed), one `server-test` shard (2 pre-existing, out-of-scope test
-failures), one `client-test` shard (pre-existing, out-of-scope ICU fragility). See the session's final report for
-the exact run links and a clear list of what remains.
+  Third push (run 38142192236, with the Arabic *Next available* + dialog-closing fixes): `migrations` and one
+  more `client-test` shard confirmed green again; the same two pre-existing `server-test` failures recur. `e2e`
+  failed again, but differently and instructively — `critical-path` itself failed this time, flaky on step 6,
+  because the *last* slot of the day (the fix two pushes ago) is not actually guaranteed to clear the
+  confirmation automation's 15-minute cutoff at every wall-clock moment a CI run might start (close to closing
+  time there may be no safe margin at all), and Playwright's `retries: 1` then reran step 1 against the *same*
+  already-configured branch hours from the first attempt, compounding into a second, unrelated failure. Fixed by
+  booking *tomorrow* instead of today's last slot — a whole day of margin regardless of when the run starts,
+  computed from the dialog's own default date (the app's "today"), not this process's clock — pushed in the same
+  session, not yet re-confirmed by a further run; `arabic.spec.ts` never got to run this time (blocked on
+  `critical-path`'s own project `dependencies` edge), so its own fix from the previous push is also still
+  unconfirmed.
+
+**Checkpoint**: CI not fully green yet. Confirmed green across the three pushes: `lint-types`, `build`, `audit`,
+`migrations`, 2 of 4 `client-test` shards. Confirmed red, pre-existing, out of 026's scope and not fixed here: one
+`client-test` shard (ICU `formatRange` spacing), one `server-test` shard (2 tests, `tests/communication/
+notifications.test.ts` and `tests/encounters/workflow.test.ts`, both features other than 026). `e2e`: the English
+`critical-path` passed once already in real CI and has one more timing fix pushed since; `arabic.spec.ts` has two
+rounds of fixes pushed but, because of the project dependency chain, has not yet had a clean run to itself
+confirm them. See the session's final report for the exact run links and an honest list of what is confirmed
+green, confirmed red (and why, with a scope judgement), and still unconfirmed.
 
 ---
 
