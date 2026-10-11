@@ -39,7 +39,9 @@ export default function TopHeader({ onMenu, menuExpanded }: TopHeaderProps) {
         <QueueDrawerButton />
         <AlertsBell />
         <TimeFormatToggle className="hidden lg:block" />
-        <LanguageToggle className="hidden lg:inline-flex" />
+        <div className="hidden lg:block">
+          <LanguageToggle />
+        </div>
         <HelpButton />
         <UserMenu />
       </div>
