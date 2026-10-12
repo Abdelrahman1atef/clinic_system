@@ -120,295 +120,204 @@ Each takes the recommendation of `docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md` 
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Every clinic's data stays its own (Priority: P1)
+Ten small stories, in build order. Each one works and can be tested on its own.
 
-Two clinics share one system. A user of clinic B who learns an identifier from clinic A — a branch, room, provider,
-service, insurer, patient or any record — gets "not found" for it everywhere, and no list, search, export, sweep or
-background job ever reads or changes a row of clinic A on clinic B's behalf. This is guaranteed by construction, not by
-each screen remembering to check: every look-up of clinic data takes the organisation as a required input, and an
-automated check fails the build when one does not.
+### User Story 1 - A clinic only ever sees its own data (Priority: P1)
 
-**Why this priority**: one cross-clinic leak of health data is an existential event (SECURITY_AND_COMPLIANCE §1). No
-second clinic may share the system until this holds.
+A user of clinic B can never read or change anything of clinic A, even if they know its ids.
 
-**Independent Test**: create two organisations with data; replay every clinic route touched by this feature with
-clinic B's session and clinic A's identifiers in the path, query and body; every answer is "not found" or an empty list
-and no row of clinic A changes. Add an optional organisation argument to any clinic-data look-up and see the automated
-check fail.
+**Why this priority**: one leak of health data between clinics is the worst thing that can happen.
+
+**Independent Test**: create clinics A and B. Use B's user with A's ids. Everything says "not found".
 
 **Acceptance Scenarios**:
 
-1. **Given** clinic A's branch, room, provider, service and insurer identifiers, **When** a clinic B user sends any of
-   them as a filter or in a request body, **Then** the answer is "not found" in the user's language and nothing of
-   clinic A is returned or changed.
-2. **Given** the data look-ups of patients, branches, roles, users and billing, **When** the build runs, **Then** an
-   automated check confirms each takes the organisation as a required argument and fails on any optional one.
-3. **Given** a background job (reminders, overdue invoices, campaigns, waitlist expiry, usage), **When** it runs,
-   **Then** it processes organisations one at a time and every read and write inside it is limited to that organisation.
+1. **Given** clinic A's branch, room, provider, service, insurer or patient id, **When** clinic B's user sends it,
+   **Then** the answer is "not found".
+2. **Given** any code that reads clinic data, **When** the build runs, **Then** it fails if the clinic is optional.
+3. **Given** a background job, **When** it runs, **Then** it handles one clinic at a time and touches only that clinic.
 
 ---
 
-### User Story 2 - The operator decides whether a clinic can work (Priority: P1)
+### User Story 2 - One design system for every app (Priority: P1)
 
-Each clinic has a status the platform owns: *trialing*, *active*, *past due*, *suspended* or *cancelled*. The clinic
-can no longer change its own status or plan, and only the operator can create organisations. When the operator suspends
-a clinic, its staff can still sign in, read and export but cannot change anything, no message leaves on its behalf and
-its background jobs stop; a banner explains why. When the operator reactivates it, everything works again at once. A
-cancelled clinic is closed to everyone but its Owners, who can still read and export.
+The clinic app's components, colours and font move into one shared package. The new operator console uses the same
+package. Clinic users notice nothing.
 
-**Why this priority**: without enforced statuses the platform cannot stop a clinic that stopped paying, breaches the
-terms or asks to leave, and a clinic could un-suspend itself (CURRENT_STATE F6, F7).
+**Why this priority**: the console screens are built on it; doing it first stops a second copy of the kit.
 
-**Independent Test**: suspend a clinic while one of its users is signed in; within a minute every change that user
-tries is refused with a bilingual reason, reads and exports still work, no reminder or campaign message is created for
-it on the next scheduled run; reactivate and the same change succeeds.
+**Independent Test**: move the kit. All clinic app tests pass. A console screen in Arabic uses the same components.
 
 **Acceptance Scenarios**:
 
-1. **Given** a clinic Owner, **When** they update their organisation including `status` or `subscription_plan`,
-   **Then** those fields are ignored or refused and stay unchanged; **When** they try to create an organisation,
-   **Then** the request is refused.
-2. **Given** a suspended clinic, **When** any of its users signs in, refreshes a session or opens any screen, **Then**
-   they can read and export, see a banner "This clinic's account is suspended — contact support", and every change
-   (create, update, delete, send, upload, status change) is refused with a bilingual reason.
-3. **Given** a suspended clinic with reminders, overdue checks and a running campaign, **When** the scheduled jobs run,
-   **Then** they skip the clinic and no message is created or sent for it; incoming opt-out replies are still honoured.
-4. **Given** a cancelled clinic, **When** a non-Owner signs in, **Then** sign-in is refused with a bilingual reason;
-   **When** an Owner signs in, **Then** they can read and export only.
-5. **Given** a clinic whose status changed, **When** one minute has passed, **Then** every signed-in session of that
-   clinic follows the new status without signing in again.
-6. **Given** a *past due* clinic, **When** its Owner signs in, **Then** everything works and the Owner sees a banner
-   asking to settle the account.
+1. **Given** the shared package, **When** the clinic app is built, **Then** every existing test passes and its size
+   budget holds.
+2. **Given** the console, **When** a screen uses a colour outside the tokens or an untranslated text, **Then** the
+   build fails.
 
 ---
 
-### User Story 3 - Each clinic messages patients from its own identity (Priority: P1)
+### User Story 3 - The operator signs in safely to a separate console (Priority: P1)
 
-Each clinic sends WhatsApp, SMS and e-mail from its own business identity. The operator enters the clinic's channel
-credentials in the console, verifies them, and can switch a clinic to the platform's default identity or disable a
-channel. Credentials are stored encrypted and are never shown again in full, logged or exported. Delivery receipts and
-patient replies arriving from WhatsApp are matched to the right clinic before anything else, so one clinic can never
-see or change another's messages.
+Platform staff are not clinic users. They sign in to their own console with a password and an authenticator code, from
+an allowed network. Each has one role: owner, support, finance or viewer.
 
-**Why this priority**: today every clinic would message patients from one shared identity, a spam and phishing risk and
-a blocker for selling WhatsApp (CURRENT_STATE F8, threat T5); a second clinic cannot go live without it.
+**Why this priority**: every console story needs a trusted operator first.
 
-**Independent Test**: configure clinic A with its own WhatsApp sender and clinic B with the platform default; send a
-reminder from each and see each leave from the configured identity; post a delivery receipt for clinic A's sender and
-see only clinic A's message updated; read every channel API answer and log line and find no secret.
+**Independent Test**: create the first owner with the server command, sign in with password and code, add a support
+operator.
 
 **Acceptance Scenarios**:
 
-1. **Given** clinic A with its own verified WhatsApp credentials, **When** it sends a message, **Then** the message
-   leaves through clinic A's sender; **Given** clinic B with no credentials and no platform default switched on,
-   **When** it sends a message, **Then** the message is recorded as not sent with a bilingual "channel not connected"
-   reason — never through another identity.
-2. **Given** an incoming WhatsApp event, **When** it arrives, **Then** it is matched to the clinic that owns the sending
-   number first and only then to a message of that clinic; an event for an unknown number is rejected and logged.
-3. **Given** stored credentials, **When** any operator or clinic screen, API answer, export or log line is produced,
-   **Then** at most a masked hint (for example the last four characters) is shown and the secret itself never appears.
-4. **Given** an SMS provider address entered for a clinic, **When** it points to a private, local or non-HTTPS address,
-   **Then** it is refused when saved and again when a message is sent.
-5. **Given** a clinic Owner, **When** they open communication settings, **Then** they see each channel's status and
-   sender name but cannot see or change the credentials.
+1. **Given** no platform owner, **When** the server command runs, **Then** the first owner is created. It refuses a
+   second run.
+2. **Given** a correct password, **When** the operator signs in, **Then** a code is asked before anything is shown.
+3. **Given** a new operator, **When** they first sign in, **Then** they set up the authenticator and get recovery codes.
+4. **Given** a clinic session, **When** it calls the console, **Then** it is refused. The reverse is refused too.
+5. **Given** an address outside the allowed list, **When** it opens the console, **Then** it is refused.
+6. **Given** each role, **When** it calls every console action, **Then** only what its role allows works.
+7. **Given** a risky action (suspend, cancel, change an operator), **When** the operator confirms, **Then** a fresh code
+   is asked.
+8. **Given** an owner, **When** they add, change or deactivate an operator, **Then** it works, except removing the last
+   owner.
 
 ---
 
-### User Story 4 - The operator signs in to a separate, protected console (Priority: P1)
+### User Story 4 - Every operator action is recorded (Priority: P1)
 
-Platform administrators are not clinic users. They sign in at the console's own address with a password and a code
-from an authenticator app, from an allowed network only. Each has one of four roles — platform owner, support, finance,
-viewer — that decides what they can see and do. Destructive actions ask for the second factor again. A clinic session
-never opens the console and a console session never opens a clinic's data. The first platform owner is created by a
-one-off server command; platform owners then add, change and deactivate the other operators in the console.
+Everything an operator does, even just looking, is saved in a log nobody can edit or delete.
 
-**Why this priority**: every other console story needs a trustworthy operator identity; a compromised operator is the
-most damaging actor in the threat model (T10).
+**Why this priority**: the operator has power over every clinic; the log keeps that power accountable.
 
-**Independent Test**: create the first platform owner with the command; sign in at the console with password and code;
-add a support operator who must set up their second factor at first sign-in; call a console route with a clinic session
-and a clinic route with a console session — both are refused; suspend a clinic and see the second factor asked again.
+**Independent Test**: open a clinic, then suspend it. Both appear in the log with who, what, when and why.
 
 **Acceptance Scenarios**:
 
-1. **Given** no platform owner exists, **When** the server command runs with an e-mail and a strong password, **Then**
-   the first platform owner is created; **When** it runs again, **Then** it refuses.
-2. **Given** an operator with a correct password, **When** they sign in, **Then** they must enter a valid code (or a
-   recovery code, which then stops working) before any console data is shown; a new operator must first set up the
-   authenticator and save their recovery codes.
-3. **Given** a request from an address outside the allowed list, **When** it reaches the console or a platform route,
-   **Then** it is refused.
-4. **Given** a clinic session, **When** it calls any platform route, **Then** it is refused; **Given** a console
-   session, **When** it calls any clinic route, **Then** it is refused.
-5. **Given** an operator of each role, **When** they call every platform route, **Then** the answers match the platform
-   permission matrix exactly (replayed by tests), and the screens hide what the role cannot do.
-6. **Given** a suspend, reactivate, cancel, platform-admin change or credential change, **When** the operator confirms
-   it, **Then** they are asked for a fresh code unless they gave one in the last few minutes.
-7. **Given** the last active platform owner, **When** anyone tries to deactivate them or remove their role, **Then** it
-   is refused.
+1. **Given** any console request, **When** it finishes, **Then** one log entry exists for it.
+2. **Given** a log entry, **When** anyone tries to change or delete it, **Then** the database refuses.
+3. **Given** the log screen, **When** an owner filters and exports, **Then** the file downloads and the export is
+   logged.
 
 ---
 
-### User Story 5 - The operator sees every clinic without touching the database (Priority: P1)
+### User Story 5 - The operator sees every clinic (Priority: P1)
 
-After sign-in the operator sees an overview — clinics by status, clinics created in the last 7 and 30 days, messages
-sent today by channel, job queue health, errors in the last hour — with each tile opening the filtered list. The
-clinics list shows name in both languages, type, country, status, branches, active users in the last 30 days, patients,
-messages this month, storage, created and last activity, with search, filters and an audited CSV export. A clinic's
-page shows its profile, status history, staff counts by role and staff metadata (names, e-mails, roles, last sign-in,
-locked) — never patient data — its branches, its channels, its usage and the operator actions taken on it.
+The operator sees all clinics, their status, staff counts and daily usage, without opening the database. Never patient
+data.
 
-**Why this priority**: the operator must be able to answer "who are our clinics and are they healthy" without database
-access before a second clinic goes live (M2 exit).
+**Why this priority**: you cannot run two clinics without seeing them.
 
-**Independent Test**: with two seeded clinics, sign in as a viewer; open the overview, the list and each clinic page;
-every number matches the database; scan every console answer for patient fields (names, national ids, phones,
-clinical text) and find none.
+**Independent Test**: with two clinics, open the overview, the list and one clinic page. Numbers match. No patient data
+anywhere.
 
 **Acceptance Scenarios**:
 
-1. **Given** clinics in several statuses, **When** the operator opens the overview, **Then** each tile shows the right
-   count and opens the clinics list already filtered.
-2. **Given** the clinics list, **When** the operator searches by name (Arabic or English), slug or Owner e-mail and
-   filters by status, type or country, **Then** the matching clinics are listed with the columns above.
-3. **Given** the clinics list, **When** the operator exports it, **Then** a CSV with the visible columns downloads and
-   the export is recorded in the platform audit log.
-4. **Given** a clinic's page, **When** any tab is opened, **Then** it shows counts and metadata only — no patient record,
-   clinical text, document or message content.
+1. **Given** the overview, **When** it opens, **Then** it shows clinics by status and each tile opens the filtered list.
+2. **Given** the clinics list, **When** the operator searches or filters, **Then** matching clinics show.
+3. **Given** the clinics list, **When** the operator exports it, **Then** a CSV downloads and the export is logged.
+4. **Given** a clinic page, **When** it opens, **Then** it shows profile, status history, staff, branches, channels,
+   usage and log.
+5. **Given** the daily usage run, **When** it runs twice on one day, **Then** each clinic still has one row for that day.
+6. **Given** any console answer, **When** it is checked, **Then** it contains no patient or clinical data.
 
 ---
 
-### User Story 6 - The operator opens a clinic and changes its status (Priority: P2)
+### User Story 6 - The operator suspends, reactivates or cancels a clinic (Priority: P1)
 
-A sales-led clinic is created from the console: the operator enters the organisation (names in both languages, type,
-country, slug, currency, time zone), its main branch and the Owner's name and e-mail. The same provisioning used by the
-seed and at server start creates everything a new clinic needs — roles, the clinical catalogue, message templates and
-automations, the service catalogue and billing defaults — and the Owner receives a set-password link by e-mail. From a
-clinic's page the operator suspends, reactivates or cancels it, always with a reason.
+The operator controls whether a clinic can work. A suspended clinic can only read and export. A cancelled clinic is
+open only to its Owner, for reading and exporting. The clinic cannot change its own status.
 
-**Why this priority**: the operator needs a safe way to bring the second clinic on board; clinic creation leaves the
-tenant side (F7).
+**Why this priority**: today a clinic can un-suspend itself, and "suspended" stops nothing.
 
-**Independent Test**: create a clinic from the console; the Owner receives the link, sets a password, signs in and
-finds roles, catalogue, templates and services in place; suspend it with a reason and see the status, the reason and
-the operator on its status history.
+**Independent Test**: suspend a clinic while its user is signed in. Within a minute, saving fails and reading works.
+Reactivate. Saving works.
 
 **Acceptance Scenarios**:
 
-1. **Given** the creation form, **When** the operator submits valid data, **Then** the organisation, main branch,
-   Owner, roles, catalogue, templates, automations, services and billing defaults exist and the Owner gets a
-   set-password link in the organisation's language; a slug or Owner e-mail already in use is refused.
-2. **Given** a clinic's page, **When** the operator suspends, reactivates or cancels it, **Then** a reason is required,
-   the change takes effect as in User Story 2, and it appears on the clinic's status history and the platform audit log.
-3. **Given** the seed and server start-up, **When** they provision organisations, **Then** they use the same
-   provisioning as the console, so a console-created clinic and a seeded one have the same defaults.
+1. **Given** a clinic page, **When** the operator suspends it with a reason, **Then** the status changes and the
+   history shows who and why.
+2. **Given** a suspended clinic, **When** its user saves anything, **Then** it is refused with a clear message.
+3. **Given** a suspended clinic, **When** its user reads or exports, **Then** it works and a banner explains the
+   suspension.
+4. **Given** a suspended clinic, **When** reminders and campaigns run, **Then** no message is sent for it.
+5. **Given** a cancelled clinic, **When** a non-Owner signs in, **Then** sign-in is refused.
+6. **Given** a status change, **When** one minute passes, **Then** every open session follows it.
+7. **Given** a clinic Owner, **When** they try to change their own status or plan, **Then** nothing changes.
 
 ---
 
-### User Story 7 - Support helps a clinic without seeing its patients (Priority: P2)
+### User Story 7 - Each clinic sends messages from its own identity (Priority: P1)
 
-A clinic calls because its Owner is locked out or forgot their password, or a staff member left with a session open.
-Support finds the staff member by e-mail across clinics (metadata only), sends the existing password-reset link — the
-console never sets or sees a password — unlocks the account, or signs the person out of every device.
+Each clinic sends WhatsApp, SMS and e-mail from its own account. The operator enters the account details once. They
+are stored encrypted and never shown again.
 
-**Why this priority**: these are the most common first-week support requests and today they need database access.
+**Why this priority**: today all clinics would share one sender, which is a spam risk and blocks a second clinic.
 
-**Independent Test**: lock a clinic user with five failed sign-ins; from the console unlock them and send a reset
-link; the user resets and signs in; revoke their sessions and see every open tab signed out.
+**Independent Test**: give clinic A its own WhatsApp account. Send a reminder. It leaves from A's number.
 
 **Acceptance Scenarios**:
 
-1. **Given** an e-mail, **When** support searches, **Then** matching staff are listed with their clinic, roles, status,
-   last sign-in and whether they are locked — nothing else.
-2. **Given** a staff member, **When** support sends a reset link, unlocks or revokes sessions, **Then** the action uses
-   the clinic's existing reset, lockout and session rules, the person is notified as the clinic app would notify them,
-   and the action is recorded in both the platform audit log and the clinic's audit log.
+1. **Given** a clinic page, **When** the operator saves and verifies a channel, **Then** it shows "connected".
+2. **Given** a connected clinic, **When** it sends a message, **Then** it leaves from that clinic's account.
+3. **Given** a clinic with no connected channel, **When** it sends, **Then** the message is marked "not sent" and
+   never leaves from another account.
+4. **Given** a WhatsApp receipt or reply, **When** it arrives, **Then** it reaches only the clinic that owns that
+   number.
+5. **Given** saved credentials, **When** any screen, file or log shows the channel, **Then** the secret never appears.
+6. **Given** an SMS gateway address, **When** it points to a private or non-HTTPS address, **Then** it is refused.
+7. **Given** a clinic Owner, **When** they open communication settings, **Then** they see the channel status only.
 
 ---
 
-### User Story 8 - The operator knows how much each clinic uses (Priority: P2)
+### User Story 8 - The operator creates a new clinic (Priority: P2)
 
-Once a day the platform records, per clinic: users, active users, providers, branches, patients, appointments, messages
-sent per channel, documents and storage used. The clinic's page shows these over time and the overview and list use
-the latest values. (Limits against these numbers come with plans in 028.)
+The operator fills one form. The clinic gets everything it needs, and its Owner gets an e-mail to set a password.
 
-**Why this priority**: usage is the basis for plans, limits and pricing (028, 030) and for spotting abuse; history only
-exists from the day recording starts.
+**Why this priority**: it is the safe way to bring the second clinic in; clinics can no longer create organisations.
 
-**Independent Test**: run the daily recording twice for the same day and see one row per clinic with correct counts;
-upload a document and see storage grow on the next run.
+**Independent Test**: create a clinic. The Owner sets a password from the e-mail and finds roles, services and
+templates ready.
 
 **Acceptance Scenarios**:
 
-1. **Given** the daily run, **When** it completes, **Then** each clinic has exactly one usage row for that day, even if
-   the run is repeated.
-2. **Given** a clinic's page, **When** the usage tab opens, **Then** each metric shows its daily values for a chosen
-   period.
+1. **Given** the form, **When** the operator submits it, **Then** the clinic, its branch, its Owner and all defaults
+   are created.
+2. **Given** a new clinic, **When** it is created, **Then** the Owner receives a set-password link.
+3. **Given** a slug or Owner e-mail already in use, **When** submitted, **Then** it is refused and nothing is created.
 
 ---
 
-### User Story 9 - The operator sees the platform's health (Priority: P2)
+### User Story 9 - Support helps a locked-out user (Priority: P2)
 
-A health page shows whether the API, database, cache and file storage are up, each background queue's waiting, active,
-delayed and failed jobs, recent webhook errors and failed messages per clinic. Support and owners can retry a queue's
-failed jobs.
+Support finds a staff member by e-mail and can unlock them, send a reset link, or sign them out everywhere. Support
+never sees or sets a password.
 
-**Why this priority**: the pilot runbook's incident response needs this view; today it needs server access.
+**Why this priority**: these are the most common first-week support calls.
 
-**Independent Test**: make a send fail, open the health page, see the failure counted under the right clinic, retry
-it and see the counter drop.
+**Independent Test**: lock a user with wrong passwords. Unlock them and send a reset link from the console. They sign
+in.
 
 **Acceptance Scenarios**:
 
-1. **Given** a dependency is down, **When** the operator opens the health page, **Then** it is shown as failing.
-2. **Given** failed jobs in a queue, **When** support retries them, **Then** they are queued again and the retry is
-   recorded in the platform audit log.
+1. **Given** an e-mail, **When** support searches, **Then** the staff member shows with clinic, role and lock state.
+2. **Given** a locked user, **When** support unlocks them, **Then** they can sign in again.
+3. **Given** a user, **When** support sends a reset link or signs them out everywhere, **Then** it works as in the
+   clinic app and both logs record it.
 
 ---
 
-### User Story 10 - Every operator action leaves a trace (Priority: P1)
+### User Story 10 - The operator checks system health (Priority: P2)
 
-Every console request — reads included — is recorded in a platform audit log that no one can change or delete: who,
-with which role, what, on which clinic and record, with which reason, from which address and browser, and what changed.
-Owners and support can search it; owners can export it (and the export is itself recorded). Clinic audit entries can
-carry the operator who acted for the clinic, ready for 028's support sessions.
+One page shows whether the system parts are up, how the job queues are doing, and which clinics have failed messages.
 
-**Why this priority**: the operator has power over every clinic; accountability is the counterweight (principles 3 and
-4 of SUPER_ADMIN_SPEC §1).
+**Why this priority**: incident response needs it; today it needs server access.
 
-**Independent Test**: perform a read, a support action and a suspend; find all three with actor, role, clinic, reason,
-address and changes; try to change or delete an entry directly in the database and see it refused.
+**Independent Test**: make a message fail. See it on the health page under the right clinic. Retry it.
 
 **Acceptance Scenarios**:
 
-1. **Given** any platform request, **When** it completes (successfully or not), **Then** one platform audit entry exists
-   for it.
-2. **Given** a platform audit entry, **When** anyone tries to change or delete it, **Then** the database refuses.
-3. **Given** the platform audit page, **When** an owner filters by operator, clinic, action and date and exports,
-   **Then** the matching entries download and the export is recorded.
-
----
-
-### User Story 11 - One design system for every application (Priority: P1)
-
-The clinic app's kit components, design tokens and font live in one shared package that the clinic app and the console
-both use. Nothing changes for clinic users: every screen looks and behaves as before, in both languages. The console
-uses the same components, colours, type, right-to-left behaviour and bilingual rules, and the same automated design
-checks apply to it.
-
-**Why this priority**: it is the foundation the console screens are built on (O1, O2); doing it first prevents a second,
-drifting copy of the kit.
-
-**Independent Test**: after the move, run the clinic app's full test suite, design checks and bundle budget — all pass
-unchanged; render a console screen in Arabic and see the same components and tokens; add a hard-coded colour to the
-console and see the design check fail.
-
-**Acceptance Scenarios**:
-
-1. **Given** the shared package, **When** the clinic app is built and tested, **Then** every existing test passes and
-   the first download stays within the 026 budget.
-2. **Given** the console, **When** a screen is built, **Then** it uses only the shared kit and tokens, and the design,
-   translation-parity and network-client checks of the clinic app also run on the console.
+1. **Given** a part is down, **When** the health page opens, **Then** that part shows as failing.
+2. **Given** failed jobs, **When** support retries them, **Then** they run again and the retry is logged.
 
 ---
 
@@ -456,7 +365,7 @@ console and see the design check fail.
 - **FR-004**: A two-organisation test suite MUST cover every clinic route touched by this feature (identifier in path,
   query and body) and every background job, proving no cross-organisation read or write.
 
-**Tenant lifecycle (US2, US6)**
+**Tenant lifecycle (US6, US8)**
 
 - **FR-005**: An organisation MUST have one of the statuses *trialing, active, past_due, suspended, cancelled*; existing
   organisations MUST become *active*. Each status change MUST record the previous and new status, the reason, the
@@ -468,8 +377,7 @@ console and see the design check fail.
 - **FR-008**: The status MUST allow: *trialing, active* — everything; *past_due* — everything, with a banner for Owners;
   *suspended* — sign-in, reads and exports, a banner for everyone, every other change refused, no message created or
   sent, background jobs skipped except processing incoming receipts and opt-outs; *cancelled* — sign-in and reads and
-  exports for Owners only, everyone else refused at sign-in. Refusals MUST carry a bilingual reason. (Final semantics:
-  P2 in clarify.)
+  exports for Owners only, everyone else refused at sign-in. Refusals MUST carry a bilingual reason. (Final semantics: P2 in clarify.)
 - **FR-009**: The operator MUST be able to suspend, reactivate (to *active*) and cancel a clinic from its page, each
   with a required reason and a fresh second-factor confirmation; cancel and reactivating a cancelled clinic MUST be
   platform-owner only.
@@ -481,7 +389,7 @@ console and see the design check fail.
 - **FR-011**: An organisation MUST gain a `type` (dental clinic, clinic, medical center, hospital, group — dental clinic
   by default), a unique URL-safe `slug` and a `country`, filled for existing organisations by the migration.
 
-**Per-tenant messaging channels (US3)**
+**Per-tenant messaging channels (US7)**
 
 - **FR-012**: Each organisation MUST have, per channel (WhatsApp, SMS, e-mail), a setting holding the provider, sender
   identity, encrypted credentials, status (*not connected, connected, error, disabled, platform default*), the time it
@@ -505,7 +413,7 @@ console and see the design check fail.
 - **FR-019**: The message send queue MUST share its rate fairly between organisations so one clinic's campaign cannot
   delay another clinic's reminders.
 
-**Platform realm (US4)**
+**Platform realm (US3)**
 
 - **FR-020**: Platform administrators MUST be stored outside every organisation, with their own credentials, sessions,
   signing secret and token audience; a clinic session MUST be refused on every platform route and a platform session on
@@ -526,7 +434,7 @@ console and see the design check fail.
   administrators; the last active platform owner MUST NOT be deactivated or demoted; resetting an administrator's
   second factor MUST need a second platform owner (or the server command).
 
-**Operator console (US5, US6, US9)**
+**Operator console (US5, US8, US10)**
 
 - **FR-027**: The console MUST be a separate application on its own address, bilingual (Arabic and English, right-to-left
   correct), built only from the shared kit and tokens, with the same API envelope and click discipline as the clinic
@@ -544,7 +452,7 @@ console and see the design check fail.
   delayed and failed counts, recent webhook errors, and failed messages per clinic; owners and support MUST be able to
   retry a queue's failed jobs.
 
-**Support tools (US7)**
+**Support tools (US9)**
 
 - **FR-033**: Support MUST be able to find staff by e-mail across clinics (clinic, roles, status, last sign-in, locked),
   send the existing password-reset link, unlock an account and revoke every session of a staff member, through the
@@ -552,7 +460,7 @@ console and see the design check fail.
 - **FR-034**: Every support action MUST be recorded in the platform audit log and in the clinic's audit log with the
   operator identified.
 
-**Usage metering (US8)**
+**Usage metering (US5)**
 
 - **FR-035**: A daily run MUST record per organisation and day: users, active users (signed in within 30 days),
   providers, branches, patients, appointments, messages sent per channel, documents and storage used; one row per
@@ -560,7 +468,7 @@ console and see the design check fail.
 - **FR-036**: The clinic's page MUST show the usage history for a chosen period; the overview and the list MUST use the
   latest values.
 
-**Audit (US10)**
+**Audit (US4)**
 
 - **FR-037**: Every platform request, reads included, successful or refused, MUST create one platform audit entry with
   operator, role, action, target type and id, organisation, reason (when given), address, browser and before/after
@@ -570,7 +478,7 @@ console and see the design check fail.
 - **FR-039**: The clinic audit log MUST gain an optional "acting operator" reference, empty for every entry in this
   feature, filled by 028's support sessions; clinic audit screens MUST show it when present.
 
-**Shared design system (US11)**
+**Shared design system (US2)**
 
 - **FR-040**: The kit components, design tokens, base styles and the Cairo font MUST live in one shared package used by
   the clinic app and the console; the clinic app's behaviour, appearance, tests and first-download budget MUST stay
