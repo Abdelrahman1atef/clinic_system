@@ -1,32 +1,37 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Lock } from 'lucide-react';
+import { ArrowLeft, Ban, Lock, PauseCircle, PlayCircle } from 'lucide-react';
 import {
-  Alert, Badge, Card, DetailCard, DetailRow, PageHeader, Skeleton, TabPanel, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
-  TableRow, Tabs, type TabItem,
+  Alert, Badge, Button, Card, DetailCard, DetailRow, PageHeader, Skeleton, TabPanel, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
+  TableRow, Tabs, useToast, type TabItem,
 } from '@clinic/ui';
 import * as tenantsApi from '../api/tenants';
-import type { BranchRow, StaffMember, StatusChange, TenantDetail, UsageRow } from '../api/tenants';
+import type { BranchRow, LifecycleAction, StaffMember, StatusChange, TenantDetail, UsageRow } from '../api/tenants';
 import type { AuditEntry } from '../api/audit';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
 import UsageChart from '../components/UsageChart';
+import ReasonDialog from '../components/ReasonDialog';
 
 type TabId = 'profile' | 'staff' | 'branches' | 'usage' | 'audit';
 
-/** Runs a loader when its tab is first shown and keeps the result; a failure shows a banner on that tab only. */
+/**
+ * Runs a loader when its tab is first shown and keeps the result; a new loader (the reload key changed) fetches again. A
+ * failure shows a banner on that tab only.
+ */
 function useTabData<T>(enabled: boolean, load: () => Promise<T>) {
-  const [data, setData] = useState<T | null>(null);
+  const [loaded, setLoaded] = useState<{ source: () => Promise<T>; data: T } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { t } = useTranslation();
+  const fresh = loaded !== null && loaded.source === load;
   useEffect(() => {
-    if (!enabled || data !== null) return;
+    if (!enabled || fresh) return;
     let cancelled = false;
     load()
       .then((result) => {
-        if (!cancelled) setData(result);
+        if (!cancelled) setLoaded({ source: load, data: result });
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(isApiError(err) ? err.message : t('errors.unexpected', { reference: '' }));
@@ -34,8 +39,8 @@ function useTabData<T>(enabled: boolean, load: () => Promise<T>) {
     return () => {
       cancelled = true;
     };
-  }, [enabled, data, load, t]);
-  return { data, error };
+  }, [enabled, fresh, load, t]);
+  return { data: loaded ? loaded.data : null, error };
 }
 
 /**
@@ -46,8 +51,12 @@ export default function Tenant() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
   const { can } = useAuth();
+  const toast = useToast();
   const [params, setParams] = useSearchParams();
   const [tenant, setTenant] = useState<TenantDetail | null>(null);
+  const [action, setAction] = useState<LifecycleAction | null>(null);
+  // Bumped after a status change so the history reloads (the tab data is otherwise fetched once).
+  const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const requested = params.get('tab') as TabId | null;
@@ -75,7 +84,7 @@ export default function Tenant() {
     };
   }, [id, t]);
 
-  const history = useTabData<StatusChange[]>(tab === 'profile', useCallback(() => tenantsApi.statusHistory(id), [id]));
+  const history = useTabData<StatusChange[]>(tab === 'profile', useCallback(() => tenantsApi.statusHistory(id), [id, version]));
   const staff = useTabData<{ by_role: Record<string, number>; items: StaffMember[] }>(tab === 'staff', useCallback(() => tenantsApi.staff(id), [id]));
   const branches = useTabData<BranchRow[]>(tab === 'branches', useCallback(() => tenantsApi.branches(id), [id]));
   const usage = useTabData<UsageRow[]>(tab === 'usage', useCallback(() => tenantsApi.usage(id), [id]));
@@ -98,6 +107,14 @@ export default function Tenant() {
   if (!tenant) return <Skeleton className="h-32 w-full" />;
 
   const name = i18n.language === 'ar' && tenant.name_ar ? tenant.name_ar : tenant.name;
+  // What the role may do from this status (the API decides; this only hides what it would refuse).
+  const offered: LifecycleAction[] = [
+    ...(['trialing', 'active', 'past_due'].includes(tenant.status) && can('tenants:suspend') ? (['suspend'] as const) : []),
+    ...(tenant.status === 'suspended' && can('tenants:suspend') ? (['reactivate'] as const) : []),
+    ...(tenant.status === 'cancelled' && can('tenants:cancel') ? (['reactivate'] as const) : []),
+    ...(tenant.status !== 'cancelled' && can('tenants:cancel') ? (['cancel'] as const) : []),
+  ];
+  const setHistoryReload = () => setVersion((v) => v + 1);
   const bytes = (value: number) => (value >= 1_048_576 ? `${number.format(Math.round(value / 1_048_576))} MB` : `${number.format(Math.round(value / 1024))} KB`);
 
   return (
@@ -106,7 +123,35 @@ export default function Tenant() {
         <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
         {t('tenant.back')}
       </Link>
-      <PageHeader title={name} subtitle={tenant.slug} actions={<StatusBadge status={tenant.status} />} />
+      <PageHeader
+        title={name}
+        subtitle={tenant.slug}
+        actions={
+          <>
+            <StatusBadge status={tenant.status} />
+            {offered.map((item) => (
+              <Button key={item} variant={item === 'cancel' ? 'danger' : 'secondary'} size="sm" onClick={() => setAction(item)}>
+                {item === 'suspend' ? <PauseCircle className="h-4 w-4" aria-hidden="true" /> : item === 'reactivate' ? <PlayCircle className="h-4 w-4" aria-hidden="true" /> : <Ban className="h-4 w-4" aria-hidden="true" />}
+                {t(`tenant.actions.${item}`)}
+              </Button>
+            ))}
+          </>
+        }
+      />
+      <ReasonDialog
+        open={action !== null}
+        title={action ? t(`tenant.actions.${action}_title`, { name }) : ''}
+        explain={action ? t(`tenant.actions.${action}_explain`) : ''}
+        confirmLabel={action ? t(`tenant.actions.${action}`) : ''}
+        danger={action === 'cancel'}
+        onClose={() => setAction(null)}
+        onConfirm={async (reason) => {
+          const updated = await tenantsApi.changeStatus(id, action as LifecycleAction, reason);
+          setTenant(updated);
+          setHistoryReload();
+          toast.show({ variant: 'success', message: t('tenant.actions.done') });
+        }}
+      />
       <Tabs id="tenant" label={t('tenant.tabs.label')} items={tabs} value={tab} onChange={(next) => setParams({ tab: next }, { replace: true })} className="mb-ds-5" />
 
       <TabPanel tabsId="tenant" id="profile" active={tab === 'profile'}>

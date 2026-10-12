@@ -7,6 +7,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { setPreference, usePreference } from '../preferences/store';
 import CookieNotice from '../components/auth/CookieNotice';
 import ConnectionBanner from './ConnectionBanner';
+import TenantStatusBanner from './TenantStatusBanner';
 
 /**
  * The control bar across the top (021 US17 — it stays visible on every page, visits included), the side menu under
@@ -33,6 +34,7 @@ export default function AppShell() {
     <div className="flex h-dvh flex-col overflow-hidden bg-bg text-text">
       <TopHeader onMenu={onMenu} menuExpanded={wide ? !collapsed : drawerOpen} />
       <ConnectionBanner />
+      <TenantStatusBanner />
       <div className="flex min-h-0 flex-1">
         <Sidebar collapsed={collapsed} wide={wide} drawerOpen={drawerOpen && !wide} onDrawerClose={() => setDrawerOpen(false)} />
         <main id="app-main" className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain p-ds-7">

@@ -4391,5 +4391,11 @@
       "empty": "No recipient in this view",
       "empty_scheduled": "Recipients are recorded when the campaign starts."
     }
+  },
+  "tenant_banner": {
+    "past_due": "This account is past due. Please settle it to avoid interruption.",
+    "suspended": "This clinic is read-only for now: changes and patient reminders are paused. You can still view and export your data.",
+    "cancelled": "This clinic account has been cancelled. You can still view and export your data.",
+    "read_only_toast": "This clinic is read-only right now — the change was not saved."
   }
 }

@@ -387,12 +387,12 @@ no patient data in any platform answer.
 
 ### Client and admin
 
-- [ ] T071 [US6] `client/src/layout/TenantStatusBanner.tsx` in `AppShell.tsx` (past due: Owners; suspended: everyone,
+- [X] T071 [US6] `client/src/layout/TenantStatusBanner.tsx` in `AppShell.tsx` (past due: Owners; suspended: everyone,
   "changes and patient reminders are paused"; cancelled: Owners); `api/client.ts` on 403 `organization_read_only` →
   toast + `GET /auth/status` refetch (no toast for background calls: preference saves in `preferences/store.ts`,
   notification read-marks); 60-s polling while a banner shows; keep unsaved form values; en/ar keys; tests
   `client/src/test/layout/TenantStatusBanner.test.tsx`.
-- [ ] T072 [US6] `admin/src/pages/Tenant.tsx` header actions *Suspend* / *Reactivate* / *Cancel* by role with
+- [X] T072 [US6] `admin/src/pages/Tenant.tsx` header actions *Suspend* / *Reactivate* / *Cancel* by role with
   `admin/src/components/ReasonDialog.tsx` + step-up; history refresh; test `admin/src/test/TenantLifecycle.test.tsx`.
 
 **Checkpoint**: quickstart scenarios 8–9 pass.

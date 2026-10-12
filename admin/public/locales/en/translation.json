@@ -289,6 +289,23 @@
       "active": "Active",
       "inactive": "Inactive",
       "suspended": "Suspended"
+    },
+    "actions": {
+      "suspend": "Suspend",
+      "reactivate": "Reactivate",
+      "cancel": "Cancel clinic",
+      "suspend_title": "Suspend {{name}}",
+      "reactivate_title": "Reactivate {{name}}",
+      "cancel_title": "Cancel {{name}}",
+      "suspend_explain": "The clinic becomes read-only: staff can view and export but not change anything, and no patient messages are sent. Reactivating restores everything.",
+      "reactivate_explain": "The clinic returns to active: changes and patient messages work again.",
+      "cancel_explain": "The clinic account is cancelled: only Owners can sign in, read-only, and other staff are signed out now. Running campaigns end and queued messages are skipped.",
+      "done": "Clinic updated"
     }
+  },
+  "reason": {
+    "label": "Reason",
+    "hint": "Required, up to {{max}} characters. It is kept in the history and the audit log.",
+    "required": "Please give a reason"
   }
 }

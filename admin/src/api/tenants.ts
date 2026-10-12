@@ -123,3 +123,9 @@ export const statusHistory = async (id: string): Promise<StatusChange[]> =>
   (await api.get<{ items: StatusChange[] }>(`/tenants/${id}/status-history`)).data.items;
 
 export const audit = async (id: string, page = 1): Promise<AuditPage> => (await api.get<AuditPage>(`/tenants/${id}/audit-logs`, { params: { page } })).data;
+
+export type LifecycleAction = 'suspend' | 'reactivate' | 'cancel';
+
+/** Suspend, reactivate or cancel a clinic; the reason is required and a fresh authenticator code is asked for first. */
+export const changeStatus = async (id: string, action: LifecycleAction, reason: string): Promise<TenantDetail> =>
+  (await api.post<{ tenant: TenantDetail }>(`/tenants/${id}/${action}`, { reason })).data.tenant;
