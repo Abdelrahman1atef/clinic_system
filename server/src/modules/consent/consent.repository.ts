@@ -41,9 +41,10 @@ export const findFlagsOfPatients = (patient_ids: readonly string[]) =>
  * a WhatsApp number reaches — their WhatsApp number, or their phone when they have no WhatsApp number (023 rule 12, as
  * `message.recipient.ts` picks it) — whose marketing consent is on. No record = marketing off: nothing to switch off.
  */
-export const findPatientsByWhatsApp = (e164: string) =>
+export const findPatientsByWhatsApp = (e164: string, organizationIds: readonly string[]) =>
   prisma.patient.findMany({
     where: {
+      branch: { organization_id: { in: [...organizationIds] } },
       OR: [{ whatsapp_normalized: e164 }, { whatsapp_number: null, phone_normalized: e164 }, { whatsapp_number: '', phone_normalized: e164 }],
       marketing_consent: { is: { marketing_opt_in: true } },
     },

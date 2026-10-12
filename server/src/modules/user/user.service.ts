@@ -104,7 +104,7 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor) =>
 
 export const listUsers = (organization_id: string) => userRepository.findMany(organization_id);
 
-export const getUser = async (id: string, organization_id?: string) => {
+export const getUser = async (id: string, organization_id: string) => {
   const user = await userRepository.findById(id, organization_id);
   if (!user) throw notFound('errors.user_not_found');
   return user;

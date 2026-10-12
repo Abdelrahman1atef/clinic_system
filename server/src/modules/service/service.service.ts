@@ -7,7 +7,7 @@ import { SERVICE_FIELDS } from './service.constants';
 
 export interface Actor {
   branch_id: string;
-  organization_id?: string;
+  organization_id: string;
 }
 
 type ServiceRow = NonNullable<Awaited<ReturnType<typeof repo.findById>>>;

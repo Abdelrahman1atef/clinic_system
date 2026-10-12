@@ -1,0 +1,163 @@
+import request from 'supertest';
+import { createHmac } from 'crypto';
+import app from '../../src/app';
+import { env } from '../../src/config/env';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { seedOrgBranchAdmin } from '../setup/auth';
+
+/**
+ * 027 T018 (research R6, defects D-1 and D-2, MVP v1.22 §13 rules 21–22, §25 P23): the WhatsApp webhook is routed per
+ * organisation. A STOP reply and a delivery receipt only ever touch the organisation the entry belongs to — the one that
+ * owns the receiving number — even when another organisation holds a patient with the same phone or a message with
+ * the same provider id.
+ */
+const SECRET = 'test-app-secret';
+const URL = '/api/v1/webhooks/whatsapp';
+const PHONE = '966500001111';
+const E164 = `+${PHONE}`;
+const TS = 1_900_000_000;
+
+type Env = Record<string, string | undefined>;
+
+describe('webhook routing per organisation (D-1, D-2)', () => {
+  let saved: Env;
+  let orgA: string;
+  let orgB: string;
+  let patientA: string;
+  let patientB: string;
+  let messageA: string;
+  let messageB: string;
+  let n = 0;
+
+  const setEnv = (values: Env) => Object.assign(env as unknown as Env, values);
+  const sign = (raw: string) => `sha256=${createHmac('sha256', SECRET).update(raw).digest('hex')}`;
+  const post = (payload: unknown) => {
+    const raw = JSON.stringify(payload);
+    return request(app).post(URL).set('Content-Type', 'application/json').set('X-Hub-Signature-256', sign(raw)).send(raw);
+  };
+  const entryFor = (phoneNumberId: string, parts: { messages?: unknown[]; statuses?: unknown[] }) => ({
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: 'WABA',
+        changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: phoneNumberId }, ...parts } }],
+      },
+    ],
+  });
+  const stop = () => ({ from: PHONE, id: `wamid.IN${++n}`, timestamp: String(TS), type: 'text', text: { body: 'STOP' } });
+  const delivered = (id: string) => ({ id, status: 'delivered', timestamp: String(TS), recipient_id: PHONE });
+
+  const patientIn = async (branch_id: string, tag: string) =>
+    (
+      await prisma.patient.create({
+        data: {
+          branch_id, patient_number: `P-${tag}`, first_name: 'Huda', last_name: tag, gender: 'female', date_of_birth: new Date('1992-03-01'),
+          phone: '0500001111', phone_normalized: E164, whatsapp_number: E164, whatsapp_normalized: E164,
+        },
+      })
+    ).id;
+  const consentOn = (patient_id: string) => prisma.marketingConsent.create({ data: { patient_id, marketing_opt_in: true } });
+  const messageTo = async (branch_id: string, patient_id: string, wamid: string, status: 'sent' | 'delivered' = 'sent') =>
+    (
+      await prisma.message.create({
+        data: {
+          branch_id, patient_id, template_type: 'general', channel: 'whatsapp', recipient: E164, body: 'Hi', status,
+          sent_at: new Date('2030-03-17T17:00:00Z'), attempts: 1, provider_message_id: wamid,
+        },
+      })
+    ).id;
+  const connect = (organization_id: string, phoneNumberId: string) =>
+    prisma.tenantChannelSetting.upsert({
+      where: { organization_id_channel: { organization_id, channel: 'whatsapp' } },
+      update: { status: 'connected', whatsapp_phone_number_id: phoneNumberId },
+      create: { organization_id, channel: 'whatsapp', provider: 'meta', status: 'connected', whatsapp_phone_number_id: phoneNumberId },
+    });
+  const marketingOf = async (patient_id: string) => (await prisma.marketingConsent.findUniqueOrThrow({ where: { patient_id } })).marketing_opt_in;
+  const statusOf = async (id: string) => (await prisma.message.findUniqueOrThrow({ where: { id } })).status;
+
+  beforeEach(async () => {
+    await resetDb();
+    const a = await seedOrgBranchAdmin();
+    orgA = a.organizationId;
+    const b = await prisma.organization.create({ data: { name: 'Clinic B' } });
+    orgB = b.id;
+    const branchB = await prisma.branch.create({ data: { organization_id: orgB, name: 'B main', code: 'BMAIN', is_main: true } });
+    patientA = await patientIn(a.branchId, 'A');
+    patientB = await patientIn(branchB.id, 'B');
+    await consentOn(patientA);
+    await consentOn(patientB);
+    messageA = await messageTo(a.branchId, patientA, 'wamid.A1');
+    messageB = await messageTo(branchB.id, patientB, 'wamid.B1');
+    await connect(orgA, 'PNID-A');
+    await connect(orgB, 'PNID-B');
+    saved = { WHATSAPP_PROVIDER: env.WHATSAPP_PROVIDER, WHATSAPP_APP_SECRET: env.WHATSAPP_APP_SECRET };
+    setEnv({ WHATSAPP_PROVIDER: 'meta', WHATSAPP_APP_SECRET: SECRET });
+  });
+  afterEach(() => setEnv(saved));
+  afterAll(disconnectDb);
+
+  it('D-1: a STOP sent to A\'s number opts out only A\'s patient, though B has a patient with the same phone', async () => {
+    const res = await post(entryFor('PNID-A', { messages: [stop()] }));
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ opted_out: 1 });
+    expect(await marketingOf(patientA)).toBe(false);
+    expect(await marketingOf(patientB)).toBe(true);
+  });
+
+  it('D-1: a STOP sent to B\'s number opts out only B\'s patient', async () => {
+    await post(entryFor('PNID-B', { messages: [stop()] }));
+    expect(await marketingOf(patientA)).toBe(true);
+    expect(await marketingOf(patientB)).toBe(false);
+  });
+
+  it('D-1: one call carrying entries for both organisations routes each to its own organisation', async () => {
+    const payload = {
+      object: 'whatsapp_business_account',
+      entry: [
+        { id: 'W1', changes: [{ field: 'messages', value: { metadata: { phone_number_id: 'PNID-A' }, messages: [stop()] } }] },
+        { id: 'W2', changes: [{ field: 'messages', value: { metadata: { phone_number_id: 'PNID-B' }, messages: [stop()] } }] },
+      ],
+    };
+    expect((await post(payload)).body.data).toMatchObject({ opted_out: 2 });
+    expect(await marketingOf(patientA)).toBe(false);
+    expect(await marketingOf(patientB)).toBe(false);
+  });
+
+  it('D-2: a status reported on A\'s number moves A\'s message and nothing of B', async () => {
+    const res = await post(entryFor('PNID-A', { statuses: [delivered('wamid.A1')] }));
+    expect(res.body.data).toMatchObject({ processed: 1 });
+    expect(await statusOf(messageA)).toBe('delivered');
+    expect(await statusOf(messageB)).toBe('sent');
+  });
+
+  it('D-2: B\'s message id reported on A\'s number changes nothing', async () => {
+    const res = await post(entryFor('PNID-A', { statuses: [delivered('wamid.B1')] }));
+    expect(res.body.data).toMatchObject({ processed: 0 });
+    expect(await statusOf(messageB)).toBe('sent');
+  });
+
+  it('the same provider id in two organisations is matched inside the entry\'s organisation only', async () => {
+    await prisma.message.update({ where: { id: messageB }, data: { provider_message_id: 'wamid.A1' } });
+    await post(entryFor('PNID-B', { statuses: [delivered('wamid.A1')] }));
+    expect(await statusOf(messageB)).toBe('delivered');
+    expect(await statusOf(messageA)).toBe('sent');
+  });
+
+  it('a number nobody owns is skipped: nothing changes and the call still succeeds', async () => {
+    const res = await post(entryFor('PNID-UNKNOWN', { messages: [stop()], statuses: [delivered('wamid.A1')] }));
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ processed: 0, opted_out: 0 });
+    expect(await marketingOf(patientA)).toBe(true);
+    expect(await statusOf(messageA)).toBe('sent');
+  });
+
+  it('the shared platform number: a STOP opts out only the organisation that last messaged the phone', async () => {
+    await prisma.tenantChannelSetting.updateMany({ where: { organization_id: { in: [orgA, orgB] } }, data: { status: 'platform_default', whatsapp_phone_number_id: null } });
+    await prisma.message.update({ where: { id: messageA }, data: { sent_at: new Date('2030-03-16T10:00:00Z') } });
+    await prisma.message.update({ where: { id: messageB }, data: { sent_at: new Date('2030-03-17T10:00:00Z') } });
+    const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
+    expect(res.body.data).toMatchObject({ opted_out: 1 });
+    expect(await marketingOf(patientA)).toBe(true);
+    expect(await marketingOf(patientB)).toBe(false);
+  });
+});

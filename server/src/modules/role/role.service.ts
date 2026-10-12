@@ -19,14 +19,14 @@ export const createRole = async (body: Record<string, unknown>, organization_id:
 
 export const listRoles = (organization_id: string) => roleRepository.findMany(organization_id);
 
-export const getRole = async (id: string, organization_id?: string) => {
+export const getRole = async (id: string, organization_id: string) => {
   const role = await roleRepository.findById(id, organization_id);
   if (!role) throw notFound('errors.role_not_found');
   return role;
 };
 
 /** Spec §6 rule 2: system roles keep their identity; only their description/name may change. */
-export const updateRole = async (id: string, body: Record<string, unknown>, organization_id?: string) => {
+export const updateRole = async (id: string, body: Record<string, unknown>, organization_id: string) => {
   const existing = await getRole(id, organization_id);
   const data = pick(body, UPDATE_FIELDS) as Prisma.RoleUncheckedUpdateInput;
   if (existing.is_system && typeof data.slug === 'string' && data.slug !== existing.slug) {
@@ -36,7 +36,7 @@ export const updateRole = async (id: string, body: Record<string, unknown>, orga
 };
 
 /** Spec §6 rule 2 + FR-014: never delete a system role or a role somebody still holds. */
-export const deleteRole = async (id: string, organization_id?: string) => {
+export const deleteRole = async (id: string, organization_id: string) => {
   const existing = await getRole(id, organization_id);
   if (existing.is_system) throw conflict('errors.system_role_locked');
   if (existing.user_count > 0) throw conflict('errors.role_in_use');
@@ -44,7 +44,7 @@ export const deleteRole = async (id: string, organization_id?: string) => {
 };
 
 /** PUT /roles/:id/permissions — replaces the grant set; the owner role is immutable (research R7). */
-export const setPermissions = async (id: string, grants: Array<Partial<Grant>>, organization_id?: string) => {
+export const setPermissions = async (id: string, grants: Array<Partial<Grant>>, organization_id: string) => {
   const existing = await getRole(id, organization_id);
   if (existing.slug === 'owner') throw conflict('errors.owner_role_locked');
   const unique = new Map<string, Grant>();

@@ -27,3 +27,27 @@ export const promoteEnvChannels = async (organization_id: string): Promise<Promo
   }
   return { created, promoted };
 };
+
+/** Who a webhook entry belongs to: one organisation (its own number) or the organisations sharing the platform number. */
+export interface EntryOwner {
+  organizationIds: string[];
+  /** True on the platform's shared number — a patient's reply there belongs to whoever messaged them last. */
+  shared: boolean;
+}
+
+/**
+ * 027 (D-1, D-2, P23): resolves a webhook entry's `metadata.phone_number_id`. A number registered to an organisation
+ * belongs to it; the platform's own number (Meta provider on, no other owner) belongs to the organisations on
+ * `platform_default`; anything else is nobody's — the caller skips the entry.
+ */
+export const ownerOfNumber = async (phoneNumberId: string | null): Promise<EntryOwner | null> => {
+  if (phoneNumberId) {
+    const owner = await channelRepository.findOrganizationByPhoneNumberId(phoneNumberId);
+    if (owner) return { organizationIds: [owner], shared: false };
+  }
+  const isPlatformNumber =
+    env.WHATSAPP_PROVIDER === 'meta' && (!env.WHATSAPP_PHONE_NUMBER_ID || phoneNumberId === env.WHATSAPP_PHONE_NUMBER_ID);
+  if (!isPlatformNumber) return null;
+  const organizationIds = await channelRepository.findPlatformDefaultOrganizationIds('whatsapp');
+  return organizationIds.length > 0 ? { organizationIds, shared: true } : null;
+};

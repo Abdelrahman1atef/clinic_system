@@ -118,31 +118,31 @@ ids → not found everywhere; an optional organisation parameter fails the build
 
 ### Tests (write first)
 
-- [ ] T017 [P] [US1] `server/tests/architecture/tenant-scope.test.ts`: TypeScript compiler API over
+- [X] T017 [P] [US1] `server/tests/architecture/tenant-scope.test.ts`: TypeScript compiler API over
   `src/modules/**/*.repository.ts`; fail on an exported function whose `organization_id` / `organizationId` parameter is
   optional or defaulted, except names listed in `tests/architecture/fixtures/platform-scope.ts` ending in `ForPlatform`
   / `ForJob` (research R3). Fails today on the 6 known functions.
-- [ ] T018 [P] [US1] `server/tests/webhooks/tenant-routing.test.ts` (D-1, D-2): two organisations with patients sharing
+- [X] T018 [P] [US1] `server/tests/webhooks/tenant-routing.test.ts` (D-1, D-2): two organisations with patients sharing
   one phone and messages with distinct `provider_message_id`s; a STOP from that phone to A's number opts out only A's
   patient; a status for A's message changes nothing of B. Fails today.
-- [ ] T019 [P] [US1] `server/tests/isolation/tenant-routes.test.ts`: table of routes touched by 027 (organization,
+- [X] T019 [P] [US1] `server/tests/isolation/tenant-routes.test.ts`: table of routes touched by 027 (organization,
   branch, patient, role, user, provider schedule, communication channels) with B's token and A's ids in path, query and
   body → 404 / empty / unchanged rows; billing overdue run limited per organisation.
 
 ### Server
 
-- [ ] T020 [US1] Make `organization_id` required in `billing.repository.organizations` (rename the cross-organisation
+- [X] T020 [US1] Make `organization_id` required in `billing.repository.organizations` (rename the cross-organisation
   variant `organizationsForJob`), `branch.repository.findMany/findById`, `patient.repository.findById`,
   `role.repository.findById`, `user.repository.findById`, and the optional service parameters in
   `server/src/modules/{billing,branch,organization,patient,role,service,user}/*.service.ts`; update callers; T017 passes.
-- [ ] T021 [US1] Verify `provider.controller.setSchedule` resolves the branch with the caller's organisation
+- [X] T021 [US1] Verify `provider.controller.setSchedule` resolves the branch with the caller's organisation
   (`branchService.getBranch(branch_id, organization_id)`); fix if not, in `server/src/modules/provider/provider.service.ts`.
-- [ ] T022 [US1] Scope WhatsApp opt-out and receipt matching per organisation: `consent.repository.findPatientsByWhatsApp(e164,
+- [X] T022 [US1] Scope WhatsApp opt-out and receipt matching per organisation: `consent.repository.findPatientsByWhatsApp(e164,
   organizationIds)`, `consent.service.optOutByWhatsApp(phone, organizationIds)`,
   `message.repository.findWhatsAppByProviderId(id, organizationId)`; `webhook.service` passes the organisation resolved
   from the entry (temporary single-organisation resolution via the env phone number id until US7 routing lands);
   T018 passes.
-- [ ] T023 [US1] Billing overdue (`billing.service.markOverdue`) iterates `organizationsForJob(JOB_STATUSES)` and
+- [X] T023 [US1] Billing overdue (`billing.service.markOverdue`) iterates `organizationsForJob(JOB_STATUSES)` and
   passes the organisation to every read and write (D-3).
 
 **Checkpoint**: T017–T019 green; full server suite green.

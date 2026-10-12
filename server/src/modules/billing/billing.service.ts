@@ -2,6 +2,7 @@ import { AppError, forbidden, notFound } from '../../shared/errors';
 import { fromCents, toCents } from '../../shared/billing-math';
 import { personRef } from '../../shared/person';
 import { addDays, dateInZone, isoDate, nowInZone, parseDate, startOfDayInZone } from '../../shared/time';
+import { JOB_STATUSES } from '../../shared/tenant-status';
 import * as invoiceRepo from '../invoice/invoice.repository';
 import { BILLING_MIGRATION, BILLING_MIGRATION_FALLBACK, STALE_DRAFT_DAYS, type NoChargeReason, type VisitListState } from '../invoice/invoice.constants';
 import * as repo from './billing.repository';
@@ -23,13 +24,21 @@ export type Scope = 'all' | 'summary';
 const fieldError = (field: string, key: string) => new AppError(422, key, [{ field, key }]);
 
 /**
- * Marks every issued or partially paid invoice past its due date with a patient balance overdue, comparing with each organisation's local date; one organisation when
- * `organization_id` is given (a read), all of them otherwise (the job). Returns the number of invoices changed.
+ * Marks one organisation's issued or partially paid invoices past their due date with a patient balance overdue, comparing
+ * with the organisation's local date (a read-time refresh). Returns the number of invoices changed.
  */
-export const markOverdue = async (organization_id?: string): Promise<number> => {
-  const orgs = await repo.organizations(organization_id);
+export const markOverdue = async (organization_id: string): Promise<number> => {
+  const org = await repo.organizationTimezone(organization_id);
+  return org ? repo.markOverdueIn(org.id, nowInZone(org.timezone).date) : 0;
+};
+
+/**
+ * 027 (P13, D-3): the daily job — organisations whose status lets jobs run, one at a time, each swept with its own id
+ * and its own local date; a suspended or cancelled organisation is skipped. Returns the number of invoices changed.
+ */
+export const markOverdueForJob = async (): Promise<number> => {
   let changed = 0;
-  for (const org of orgs) changed += await repo.markOverdueIn(org.id, nowInZone(org.timezone).date);
+  for (const org of await repo.organizationsForJob(JOB_STATUSES)) changed += await repo.markOverdueIn(org.id, nowInZone(org.timezone).date);
   return changed;
 };
 
@@ -45,7 +54,7 @@ const figures = (b: Bucket) => ({ received: fromCents(b.received), refunded: fro
 /** `GET /billing/cash-summary`: the day's payments by method and by receiver, refunds counted apart (and listed). */
 export const cashSummary = async (query: { date?: string; branch_id?: string }, actor: Actor) => {
   const branch_id = await branchInScope(query.branch_id, actor);
-  const date = query.date ?? nowInZone((await repo.organizations(actor.organization_id))[0]?.timezone ?? 'Asia/Riyadh').date;
+  const date = query.date ?? nowInZone((await repo.organizationTimezone(actor.organization_id))?.timezone ?? 'Asia/Riyadh').date;
   const [rows, currency] = await Promise.all([repo.findDayPayments(actor.organization_id, branch_id, date), invoiceRepo.organizationCurrency(actor.organization_id)]);
 
   const byMethod = new Map<string, Bucket>();
@@ -115,7 +124,7 @@ const monthStart = (day: string) => `${day.slice(0, 8)}01`;
 /** `GET /billing/provider-income`: billed (invoices by issue date) and collected (payments less refunds by payment date). A doctor reads only their own. */
 export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope) => {
   if (scope === 'summary' && q.provider_id && q.provider_id !== actor.id) throw forbidden();
-  const org = (await repo.organizations(actor.organization_id))[0];
+  const org = await repo.organizationTimezone(actor.organization_id);
   const timezone = org?.timezone ?? 'Asia/Riyadh';
   const today = nowInZone(timezone).date;
   const from = q.from ?? monthStart(today);
@@ -231,7 +240,7 @@ const presentVisit = (state: VisitListState) => (r: repo.VisitRow) => {
  */
 export const visitsToInvoice = async (q: VisitsQuery, actor: Actor, scope: Scope) => {
   const state = q.state ?? 'not_invoiced';
-  const timezone = (await repo.organizations(actor.organization_id))[0]?.timezone ?? 'Asia/Riyadh';
+  const timezone = (await repo.organizationTimezone(actor.organization_id))?.timezone ?? 'Asia/Riyadh';
   const today = nowInZone(timezone).date;
   const filters: repo.VisitListFilters = {
     organization_id: actor.organization_id,

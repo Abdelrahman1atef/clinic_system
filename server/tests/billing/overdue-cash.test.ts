@@ -4,7 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { parseDate } from '../../src/shared/time';
-import { markOverdue } from '../../src/modules/billing/billing.service';
+import { markOverdueForJob } from '../../src/modules/billing/billing.service';
 import { dayFromToday, seedCycleContext, today, type CycleContext } from '../cycle/fixtures';
 
 interface CashSummary {
@@ -21,7 +21,7 @@ interface CashSummary {
 
 /**
  * 022 US9 (MVP v1.17 §12 rule 23): an invoice past its due date with a patient balance is overdue, paid in part or not — marked lazily on read and by the hourly
- * job (`markOverdue`, called directly here: the job never starts under Jest) — and goes back to paid when settled. The daily
+ * job (`markOverdueForJob`, called directly here: the job never starts under Jest) — and goes back to paid when settled. The daily
  * cash summary totals the day's payments by method and receiver with the refunds apart.
  */
 describe('billing: overdue and the daily cash summary', () => {
@@ -62,12 +62,12 @@ describe('billing: overdue and the daily cash summary', () => {
       await dueOn(onTime, today());
       await prisma.invoice.update({ where: { id: noDue }, data: { due_date: null } });
 
-      const changed = await markOverdue();
+      const changed = await markOverdueForJob();
       expect(changed).toBeGreaterThanOrEqual(1);
       expect(await statusOf(late)).toBe('overdue');
       expect(await statusOf(onTime)).toBe('issued');
       expect(await statusOf(noDue)).toBe('issued');
-      expect(await markOverdue()).toBe(0);
+      expect(await markOverdueForJob()).toBe(0);
     });
 
     it('marks lazily on list and detail reads, without the job', async () => {
@@ -88,7 +88,7 @@ describe('billing: overdue and the daily cash summary', () => {
       const partly = await issued(200);
       expect((await pay(ctx.accountant.token, partly, { amount: '50.00' })).status).toBe(201);
       await dueOn(partly, dayFromToday(-5));
-      await markOverdue();
+      await markOverdueForJob();
       expect(await statusOf(partly)).toBe('overdue');
       expect((await pay(ctx.accountant.token, partly, { amount: '30.00' })).status).toBe(201);
       expect(await statusOf(partly)).toBe('overdue');
@@ -98,7 +98,7 @@ describe('billing: overdue and the daily cash summary', () => {
 
       const late = await issued(100);
       await dueOn(late, dayFromToday(-5));
-      await markOverdue();
+      await markOverdueForJob();
       expect(await statusOf(late)).toBe('overdue');
       const full = await get(ctx.accountant.token, `invoices/${late}`);
       const paid = await pay(ctx.accountant.token, late, { amount: full.body.data.patient_balance });

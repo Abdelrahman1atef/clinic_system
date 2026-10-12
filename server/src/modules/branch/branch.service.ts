@@ -22,7 +22,7 @@ export const createBranch = async (body: Record<string, unknown>, organization_i
 export const listBranches = (organization_id: string) => branchRepository.findMany(organization_id);
 
 /** Tenant isolation: a branch of another organisation looks like a 404. */
-export const getBranch = async (id: string, organization_id?: string) => {
+export const getBranch = async (id: string, organization_id: string) => {
   const branch = await branchRepository.findById(id, organization_id);
   if (!branch) throw notFound('errors.branch_not_found');
   return branch;
@@ -53,7 +53,7 @@ export const assertBranchField = async (branch_id: unknown, organization_id: str
   if (!(await branchRepository.findById(branch_id, organization_id))) throw validationError([{ field: 'branch_id', key: 'errors.branch_not_found' }]);
 };
 
-export const updateBranch = async (id: string, body: Record<string, unknown>, organization_id?: string) => {
+export const updateBranch = async (id: string, body: Record<string, unknown>, organization_id: string) => {
   const existing = await getBranch(id, organization_id);
   const data = pick(body, BRANCH_UPDATABLE_FIELDS) as Prisma.BranchUncheckedUpdateInput;
   if (typeof data.code === 'string' && data.code !== existing.code) {
@@ -71,7 +71,7 @@ export const updateBranch = async (id: string, body: Record<string, unknown>, or
 };
 
 /** Spec §5 rule 3: soft delete, refused while the branch still has active patients or upcoming appointments. */
-export const deleteBranch = async (id: string, organization_id?: string) => {
+export const deleteBranch = async (id: string, organization_id: string) => {
   const existing = await getBranch(id, organization_id);
   if ((await branchRepository.countActiveUsage(id)) > 0) throw conflict('errors.branch_in_use');
   if (existing.is_main && (await branchRepository.countMainBranches(existing.organization_id, id)) === 0) {

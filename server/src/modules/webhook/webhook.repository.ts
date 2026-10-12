@@ -9,8 +9,12 @@ import * as messageRepository from '../message/message.repository';
 export type ReportedMessage = messageRepository.DeliveryRow;
 
 /** The WhatsApp messages the provider knows by this id (none for an id that is not ours). */
-export const findReportedMessages = (provider_message_id: string): Promise<ReportedMessage[]> =>
-  messageRepository.findWhatsAppByProviderId(provider_message_id);
+export const findReportedMessages = (provider_message_id: string, organization_id: string): Promise<ReportedMessage[]> =>
+  messageRepository.findWhatsAppByProviderId(provider_message_id, organization_id);
+
+/** The candidate organisation that most recently messaged this number (a STOP on the shared platform number). */
+export const lastMessagedBy = (e164: string, organizationIds: readonly string[]): Promise<string | null> =>
+  messageRepository.findLastWhatsAppOrganizationForPhone(e164, organizationIds);
 
 /** Moves a message `from` → `to` while it is still `from`; `false` when another change came first. */
 export const moveStatus = (id: string, from: MessageStatus, to: MessageStatus, data: Parameters<typeof messageRepository.moveDeliveryStatus>[3]) =>

@@ -6,7 +6,8 @@ import { currentUser } from '../../middleware/auth.middleware';
 
 export const listServices = async (req: Request, res: Response) => {
   const q = matchedData(req, { locations: ['query'] }) as { status?: 'active' | 'inactive'; include_inactive?: boolean; category_id?: string; q?: string };
-  return successResponse(res, await serviceService.listServices(q, { branch_id: currentUser(req).branch_id }));
+  const user = currentUser(req);
+  return successResponse(res, await serviceService.listServices(q, { branch_id: user.branch_id, organization_id: user.organization_id }));
 };
 
 export const createService = async (req: Request, res: Response) => {
