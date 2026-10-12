@@ -277,7 +277,11 @@ export default function AdminAuditLog() {
                         {entry.entity_id.slice(0, 8)}
                       </span>
                     </TableCell>
-                    <TableCell className="max-w-[320px] break-words text-sm text-text-secondary">{entry.description}</TableCell>
+                    <TableCell className="max-w-[320px] text-sm text-text-secondary">
+                      <span className="line-clamp-2 break-words" title={entry.description}>
+                        {entry.description}
+                      </span>
+                    </TableCell>
                     <TableCell className="text-sm text-text-secondary" dir="ltr">
                       {entry.ip_address ?? '—'}
                     </TableCell>

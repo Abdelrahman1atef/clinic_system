@@ -732,7 +732,8 @@
     "record_findings": "تسجيل النتائج",
     "reopen": "إعادة الفتح",
     "record_intake": "تسجيل القياسات الأولية",
-    "analyze": "التحليل"
+    "analyze": "التحليل",
+    "import": "استيراد"
   },
   "audit": {
     "title": "سجل التدقيق",

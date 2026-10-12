@@ -724,7 +724,8 @@
     "record_findings": "Record findings",
     "reopen": "Reopen",
     "record_intake": "Record intake",
-    "analyze": "Analyze"
+    "analyze": "Analyze",
+    "import": "Import"
   },
   "audit": {
     "title": "Audit log",
