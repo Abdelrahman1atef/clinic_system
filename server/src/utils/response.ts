@@ -3,6 +3,7 @@ import type { Readable } from 'stream';
 import { PREVIEWABLE_MIME } from '../shared/file-signature';
 import { logger } from '../config/logger';
 import { currentContext } from '../shared/request-context';
+import { countServerError } from '../shared/platform-errors';
 
 /**
  * The single response envelope used by every endpoint and middleware.
@@ -72,6 +73,8 @@ export const errorResponse = <E = unknown>(
   errorDetails?: E,
   params?: Record<string, string | number>
 ) => {
+  // 027: every server error answer is counted for the console's "errors in the last hour" tile.
+  if (status >= 500) countServerError();
   const body: ErrorEnvelope<E> = {
     status: 'error',
     message: translate(res, messageKey, params) ?? messageKey,

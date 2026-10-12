@@ -54,7 +54,9 @@
     "admins": "Administrators",
     "account": "My account",
     "audit": "Audit log",
-    "sign_out": "Sign out"
+    "sign_out": "Sign out",
+    "overview": "Overview",
+    "tenants": "Clinics"
   },
   "signin": {
     "title": "Operator sign-in",
@@ -178,6 +180,115 @@
       "success": "Succeeded",
       "refused": "Refused",
       "failed": "Failed"
+    }
+  },
+  "statuses": {
+    "trialing": "Trial",
+    "active": "Active",
+    "past_due": "Past due",
+    "suspended": "Suspended",
+    "cancelled": "Cancelled"
+  },
+  "types": {
+    "dental_clinic": "Dental clinic",
+    "clinic": "Clinic",
+    "medical_center": "Medical center",
+    "hospital": "Hospital",
+    "group": "Group"
+  },
+  "overview": {
+    "title": "Overview",
+    "clinics": "Clinics",
+    "created_7d": "New in 7 days",
+    "created_30d": "New in 30 days",
+    "messages_today": "Messages today",
+    "errors_last_hour": "Server errors, last hour",
+    "queues": "Background queues",
+    "queue": "Queue",
+    "waiting": "Waiting",
+    "active": "Active",
+    "delayed": "Delayed",
+    "failed": "Failed"
+  },
+  "usage": {
+    "whatsapp": "WhatsApp",
+    "sms": "SMS",
+    "email": "E-mail",
+    "chart_label": "Messages sent per day by channel",
+    "messages_per_day": "Messages per day",
+    "empty": "No usage recorded yet",
+    "date": "Date",
+    "appointments": "Appointments",
+    "messages": "Messages",
+    "documents": "Documents"
+  },
+  "tenants": {
+    "title": "Clinics",
+    "search": "Search",
+    "search_hint": "Name, address name or owner e-mail",
+    "status": "Status",
+    "type": "Type",
+    "country": "Country",
+    "all": "All",
+    "apply": "Apply",
+    "reset": "Clear filters",
+    "export": "Export CSV",
+    "total_one": "{{count}} clinic",
+    "total_other": "{{count}} clinics",
+    "clinic": "Clinic",
+    "branches": "Branches",
+    "active_users": "Active users",
+    "patients": "Patients",
+    "messages_month": "Messages this month",
+    "storage": "Storage",
+    "created": "Created",
+    "last_activity": "Last activity",
+    "never": "—",
+    "empty": "No clinics match these filters"
+  },
+  "tenant": {
+    "back": "Back to clinics",
+    "tabs": {
+      "label": "Clinic sections",
+      "profile": "Profile",
+      "staff": "Staff",
+      "branches": "Branches",
+      "usage": "Usage",
+      "audit": "Audit"
+    },
+    "profile": "Profile",
+    "name_en": "Name (English)",
+    "name_ar": "Name (Arabic)",
+    "email": "E-mail",
+    "phone": "Phone",
+    "currency": "Currency",
+    "timezone": "Time zone",
+    "plan": "Plan",
+    "status_changed": "Status changed",
+    "owners": "Owners",
+    "status_history": "Status history",
+    "when": "When",
+    "change": "Change",
+    "reason": "Reason",
+    "by": "By",
+    "system": "System",
+    "no_history": "No status changes recorded",
+    "roles_column": "Roles",
+    "locked": "Locked",
+    "code": "Code",
+    "main_branch": "Main",
+    "roles": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "doctor": "Doctor",
+      "receptionist": "Receptionist",
+      "assistant": "Assistant",
+      "accountant": "Accountant"
+    },
+    "user_statuses": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "suspended": "Suspended"
     }
   }
 }

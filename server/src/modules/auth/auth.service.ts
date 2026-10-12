@@ -202,6 +202,9 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
 };
 
 /** 026 (R6, D4): ends every session of this user and makes their current access token refused on its next use. */
+/** 027: seconds a user stays locked out after repeated failures (0 = not locked) — the console's staff list shows it. */
+export const lockRemainingSeconds = (userId: string): Promise<number> => authRepository.lockRemainingSeconds(userId);
+
 export const revokeUser = async (userId: string): Promise<void> => {
   await Promise.all([authRepository.revokeAllRefreshTokens(userId), authRepository.markRevokedBefore(userId)]);
 };

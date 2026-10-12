@@ -9,6 +9,7 @@ import { auditQueue, closeAudit, startAuditWorker } from './modules/audit/audit.
 import { closeBilling, startBillingJobs } from './modules/billing/billing.queue';
 import { closeMessages, startMessageWorker } from './modules/message/message.queue';
 import { closeCommunication, startCommunicationJobs } from './modules/communication/communication.queue';
+import { closeUsage, startUsageJobs } from './modules/usage/usage.queue';
 import { closeCampaigns, startCampaignJobs } from './modules/campaign/campaign.queue';
 import { closePatientImportJobs, startPatientImportJobs } from './modules/patient-import/patient-import.queue';
 
@@ -48,7 +49,7 @@ export const gracefulShutdown = async (signal: string, server: http.Server | und
       setTimeout(done, 10_000);
     });
   }
-  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), redisClient.quit()]);
+  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), redisClient.quit()]);
 };
 
 process.on('SIGINT', () => void gracefulShutdown('SIGINT').then(() => process.exit(0)));
@@ -82,6 +83,9 @@ const startServer = async () => {
     // 023 (MVP v1.18 §13 rules 15–16): the automatic messages, evaluated every minute; the daily communication cleanup.
     await startCommunicationJobs();
     logger.info('Communication jobs scheduled');
+    // 027 (MVP v1.22 §25 P29): the daily per-clinic usage rows, with a catch-up for days missed while down.
+    await startUsageJobs();
+    logger.info('Usage jobs scheduled');
 
     // 024 (MVP v1.19 §14 rules 15–16): the campaign runner — start, release inside the marketing window, complete.
     await startCampaignJobs();

@@ -3,6 +3,7 @@ import { requireAllowedAddress } from './middleware/allowed-address.middleware';
 import platformAuthRoutes from './modules/platform-auth/platform-auth.routes';
 import platformAdminRoutes from './modules/platform-admin/platform-admin.routes';
 import platformAuditRoutes from './modules/platform-audit/platform-audit.routes';
+import platformTenantRoutes from './modules/platform-tenant/platform-tenant.routes';
 import { platformAudit } from './middleware/platform-audit.middleware';
 
 /**
@@ -18,5 +19,6 @@ platform.use(platformAudit);
 platform.use('/auth', platformAuthRoutes);
 platform.use('/admins', platformAdminRoutes);
 platform.use('/audit-logs', platformAuditRoutes);
+platform.use('/', platformTenantRoutes);
 
 export default platform;

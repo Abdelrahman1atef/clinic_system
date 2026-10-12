@@ -34,6 +34,16 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'PATCH /admins/:id': { action: 'admin.update', targetType: 'platform_admin', targetParam: 'id', fields: ['role', 'status'] },
   'POST /admins/:id/reset-factor': { action: 'admin.reset_factor', targetType: 'platform_admin', targetParam: 'id' },
 
+  // Clinics (read).
+  'GET /overview': { action: 'overview.read' },
+  'GET /tenants': { action: 'tenant.list', targetType: 'organization' },
+  'GET /tenants/:id': { action: 'tenant.read', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'GET /tenants/:id/staff': { action: 'tenant.staff', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'GET /tenants/:id/branches': { action: 'tenant.branches', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'GET /tenants/:id/usage': { action: 'tenant.usage', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'GET /tenants/:id/status-history': { action: 'tenant.status_history', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'GET /tenants/:id/audit-logs': { action: 'tenant.audit', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+
   // The audit log itself.
   'GET /audit-logs': { action: 'audit.list', targetType: 'platform_audit_log' },
 };

@@ -309,21 +309,21 @@ no patient data in any platform answer.
 
 ### Tests (write first)
 
-- [ ] T055 [P] [US5] `server/tests/platform/tenants-read.test.ts`: overview counts by status / created 7 & 30 d / messages
+- [X] T055 [P] [US5] `server/tests/platform/tenants-read.test.ts`: overview counts by status / created 7 & 30 d / messages
   today; list search (Arabic and English name, slug, Owner e-mail), filters, paging; CSV export with formula guard;
   detail, staff (metadata only), branches, usage range ≤ 366 days, status history.
-- [ ] T056 [P] [US5] `server/tests/platform/no-patient-data.test.ts`: call every platform GET with seeded clinical data and
+- [X] T056 [P] [US5] `server/tests/platform/no-patient-data.test.ts`: call every platform GET with seeded clinical data and
   assert no key or value from a patient / clinical field list (names of patients, national ids, phones of patients,
   notes, diagnoses, document names, message bodies) appears (FR-031, SC-004).
-- [ ] T057 [P] [US5] `server/tests/usage/usage.test.ts`: one row per organisation per date, rerun idempotent, missing day
+- [X] T057 [P] [US5] `server/tests/usage/usage.test.ts`: one row per organisation per date, rerun idempotent, missing day
   filled on start-up (≤ 7 days), storage = `SUM(documents.file_size)`, active users from `last_login_at` ≥ now − 30 d.
 
 ### Server
 
-- [ ] T058 [US5] `server/src/modules/usage/*` (repository with one query per metric family, `INSERT … ON CONFLICT DO
+- [X] T058 [US5] `server/src/modules/usage/*` (repository with one query per metric family, `INSERT … ON CONFLICT DO
   UPDATE`, `usage.queue.ts` scheduler `platform:usage` daily 01:10 UTC + start-up catch-up), started from `server.ts`;
   `server/scripts/usage-tick.ts --date <YYYY-MM-DD>`.
-- [ ] T059 [US5] Errors counter: `middleware/error.middleware.ts` increments Redis `platform:errors:<UTC minute>` (TTL
+- [X] T059 [US5] Errors counter: `middleware/error.middleware.ts` increments Redis `platform:errors:<UTC minute>` (TTL
   2 h) on every 5xx; `server/src/modules/platform-health/errors.ts` `errorsLastHour()` sums 60 keys; test
   `server/tests/platform/errors-counter.test.ts`. Then `server/src/modules/platform-tenant/*` read routes (overview, tenants list + CSV, detail, staff,
   branches, usage, status-history, tenant audit-logs) with LATERAL latest-usage join, 60-s cache under
@@ -331,7 +331,7 @@ no patient data in any platform answer.
 
 ### Admin app
 
-- [ ] T060 [US5] `admin/src/pages/{Overview,Tenants,Tenant}.tsx` + `admin/src/api/tenants.ts` + `admin/src/components/
+- [X] T060 [US5] `admin/src/pages/{Overview,Tenants,Tenant}.tsx` + `admin/src/api/tenants.ts` + `admin/src/components/
   {StatusBadge,UsageChart}.tsx` (kit `BarChart`) per contracts/ui.md: tiles link to filtered list; table columns; tabs
   Profile (status history) · Staff · Branches · Channels (status only until US7) · Usage · Audit; tests
   `admin/src/test/{Overview,Tenants,Tenant}.test.tsx` (≤ 2 clicks to a clinic's status/staff/usage).

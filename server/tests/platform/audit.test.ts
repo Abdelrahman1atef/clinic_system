@@ -53,7 +53,8 @@ describe('every platform route is recorded exactly once', () => {
       user_agent: 'audit-test/1.0',
     });
     expect(fresh[0].ip_address).toBeTruthy();
-    expect(fresh[0].action).toBe(route.path.includes('format=csv') ? 'audit.export' : rule!.action);
+    const exportAction = route.path.startsWith('/audit-logs') ? 'audit.export' : 'tenant.export';
+    expect(fresh[0].action).toBe(route.path.includes('format=csv') ? exportAction : rule!.action);
   });
 });
 

@@ -1,4 +1,4 @@
-import { ScrollText, Users, UserCog, type LucideIcon } from 'lucide-react';
+import { Building2, LayoutDashboard, ScrollText, Users, UserCog, type LucideIcon } from 'lucide-react';
 import type { PlatformPermission } from '../permissions';
 
 export interface NavItem {
@@ -8,6 +8,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** The permission that shows the entry (UI only — the API decides). Absent = every signed-in administrator. */
   permission?: PlatformPermission;
+  /** Match the path exactly (the overview at `/`). */
+  end?: boolean;
 }
 
 /**
@@ -15,6 +17,8 @@ export interface NavItem {
  * Health and Audit log here, each with its permission.
  */
 export const NAV_ITEMS: NavItem[] = [
+  { to: '/', label: 'overview', icon: LayoutDashboard, permission: 'overview:read', end: true },
+  { to: '/tenants', label: 'tenants', icon: Building2, permission: 'tenants:read' },
   { to: '/audit', label: 'audit', icon: ScrollText, permission: 'audit:read' },
   { to: '/admins', label: 'admins', icon: UserCog, permission: 'admins:manage' },
   { to: '/account', label: 'account', icon: Users },

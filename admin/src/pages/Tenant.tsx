@@ -1,0 +1,329 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { ArrowLeft, Lock } from 'lucide-react';
+import {
+  Alert, Badge, Card, DetailCard, DetailRow, PageHeader, Skeleton, TabPanel, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
+  TableRow, Tabs, type TabItem,
+} from '@clinic/ui';
+import * as tenantsApi from '../api/tenants';
+import type { BranchRow, StaffMember, StatusChange, TenantDetail, UsageRow } from '../api/tenants';
+import type { AuditEntry } from '../api/audit';
+import { isApiError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import StatusBadge from '../components/StatusBadge';
+import UsageChart from '../components/UsageChart';
+
+type TabId = 'profile' | 'staff' | 'branches' | 'usage' | 'audit';
+
+/** Runs a loader when its tab is first shown and keeps the result; a failure shows a banner on that tab only. */
+function useTabData<T>(enabled: boolean, load: () => Promise<T>) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { t } = useTranslation();
+  useEffect(() => {
+    if (!enabled || data !== null) return;
+    let cancelled = false;
+    load()
+      .then((result) => {
+        if (!cancelled) setData(result);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(isApiError(err) ? err.message : t('errors.unexpected', { reference: '' }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, data, load, t]);
+  return { data, error };
+}
+
+/**
+ * One clinic (contracts/ui.md): the header (name, status) and tabs — Profile with the status history, Staff, Branches,
+ * Usage and Audit. Status, staff and usage are two clicks from the overview (SC-003). Metadata and counts only.
+ */
+export default function Tenant() {
+  const { id = '' } = useParams();
+  const { t, i18n } = useTranslation();
+  const { can } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const [tenant, setTenant] = useState<TenantDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const requested = params.get('tab') as TabId | null;
+  const tabs: TabItem<TabId>[] = [
+    { id: 'profile', label: t('tenant.tabs.profile') },
+    { id: 'staff', label: t('tenant.tabs.staff') },
+    { id: 'branches', label: t('tenant.tabs.branches') },
+    { id: 'usage', label: t('tenant.tabs.usage') },
+    ...(can('audit:read') ? [{ id: 'audit' as const, label: t('tenant.tabs.audit') }] : []),
+  ];
+  const tab: TabId = tabs.some((item) => item.id === requested) ? (requested as TabId) : 'profile';
+
+  useEffect(() => {
+    let cancelled = false;
+    tenantsApi
+      .detail(id)
+      .then((result) => {
+        if (!cancelled) setTenant(result);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(isApiError(err) ? err.message : t('errors.unexpected', { reference: '' }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, t]);
+
+  const history = useTabData<StatusChange[]>(tab === 'profile', useCallback(() => tenantsApi.statusHistory(id), [id]));
+  const staff = useTabData<{ by_role: Record<string, number>; items: StaffMember[] }>(tab === 'staff', useCallback(() => tenantsApi.staff(id), [id]));
+  const branches = useTabData<BranchRow[]>(tab === 'branches', useCallback(() => tenantsApi.branches(id), [id]));
+  const usage = useTabData<UsageRow[]>(tab === 'usage', useCallback(() => tenantsApi.usage(id), [id]));
+  const audit = useTabData<AuditEntry[]>(tab === 'audit', useCallback(async () => (await tenantsApi.audit(id)).items, [id]));
+
+  const number = new Intl.NumberFormat(i18n.language);
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language) : t('tenants.never'));
+
+  if (error) {
+    return (
+      <>
+        <Alert variant="error">{error}</Alert>
+        <Link to="/tenants" className="mt-ds-4 inline-flex items-center gap-ds-1 text-primary hover:underline">
+          <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+          {t('tenant.back')}
+        </Link>
+      </>
+    );
+  }
+  if (!tenant) return <Skeleton className="h-32 w-full" />;
+
+  const name = i18n.language === 'ar' && tenant.name_ar ? tenant.name_ar : tenant.name;
+  const bytes = (value: number) => (value >= 1_048_576 ? `${number.format(Math.round(value / 1_048_576))} MB` : `${number.format(Math.round(value / 1024))} KB`);
+
+  return (
+    <>
+      <Link to="/tenants" className="mb-ds-3 inline-flex items-center gap-ds-1 text-sm text-primary hover:underline">
+        <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+        {t('tenant.back')}
+      </Link>
+      <PageHeader title={name} subtitle={tenant.slug} actions={<StatusBadge status={tenant.status} />} />
+      <Tabs id="tenant" label={t('tenant.tabs.label')} items={tabs} value={tab} onChange={(next) => setParams({ tab: next }, { replace: true })} className="mb-ds-5" />
+
+      <TabPanel tabsId="tenant" id="profile" active={tab === 'profile'}>
+        <DetailCard title={t('tenant.profile')}>
+          <DetailRow label={t('tenant.name_en')} value={tenant.name} />
+          <DetailRow label={t('tenant.name_ar')} value={tenant.name_ar ?? t('tenants.never')} />
+          <DetailRow label={t('tenants.type')} value={t(`types.${tenant.type}`)} />
+          <DetailRow label={t('tenants.country')} value={tenant.country} />
+          <DetailRow label={t('tenant.email')} value={<span dir="ltr">{tenant.email ?? t('tenants.never')}</span>} />
+          <DetailRow label={t('tenant.phone')} value={<span dir="ltr">{tenant.phone ?? t('tenants.never')}</span>} />
+          <DetailRow label={t('tenant.currency')} value={tenant.currency ?? t('tenants.never')} />
+          <DetailRow label={t('tenant.timezone')} value={<span dir="ltr">{tenant.timezone ?? t('tenants.never')}</span>} />
+          <DetailRow label={t('tenant.plan')} value={tenant.subscription_plan ?? t('tenants.never')} />
+          <DetailRow label={t('tenant.status_changed')} value={when(tenant.status_changed_at)} />
+          <DetailRow
+            label={t('tenant.owners')}
+            full
+            value={
+              tenant.owners.length === 0
+                ? t('tenants.never')
+                : tenant.owners.map((o) => (
+                    <div key={o.email}>
+                      {o.name} <span dir="ltr" className="text-text-secondary">{o.email}</span>
+                    </div>
+                  ))
+            }
+          />
+        </DetailCard>
+        <TableCard title={t('tenant.status_history')} className="mt-ds-5">
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>{t('tenant.when')}</TableHeaderCell>
+                <TableHeaderCell>{t('tenant.change')}</TableHeaderCell>
+                <TableHeaderCell>{t('tenant.reason')}</TableHeaderCell>
+                <TableHeaderCell>{t('tenant.by')}</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {history.data?.length === 0 && <TableEmpty colSpan={4} message={t('tenant.no_history')} />}
+              {history.data?.map((change, index) => (
+                <TableRow key={`${change.created_at}-${index}`}>
+                  <TableCell className="whitespace-nowrap text-text-secondary">{when(change.created_at)}</TableCell>
+                  <TableCell>
+                    {change.from_status ? <StatusBadge status={change.from_status} /> : <span className="text-text-faint">—</span>} →{' '}
+                    <StatusBadge status={change.to_status} />
+                  </TableCell>
+                  <TableCell>{change.reason}</TableCell>
+                  <TableCell>{change.admin?.name ?? t('tenant.system')}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableCard>
+        {history.error && <Alert variant="error" className="mt-ds-4">{history.error}</Alert>}
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="staff" active={tab === 'staff'}>
+        {staff.error && <Alert variant="error" className="mb-ds-4">{staff.error}</Alert>}
+        {staff.data && (
+          <>
+            <Card className="mb-ds-5">
+              <div className="flex flex-wrap gap-ds-3">
+                {Object.entries(staff.data.by_role).map(([slug, count]) => (
+                  <Badge key={slug} variant="secondary">
+                    {t(`tenant.roles.${slug}`, { defaultValue: slug })}: {number.format(count)}
+                  </Badge>
+                ))}
+              </div>
+            </Card>
+            <TableCard title={t('tenant.tabs.staff')}>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>{t('admins.name')}</TableHeaderCell>
+                    <TableHeaderCell>{t('admins.email')}</TableHeaderCell>
+                    <TableHeaderCell>{t('tenant.roles_column')}</TableHeaderCell>
+                    <TableHeaderCell>{t('admins.status')}</TableHeaderCell>
+                    <TableHeaderCell>{t('admins.last_sign_in')}</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {staff.data.items.map((member) => (
+                    <TableRow key={member.id}>
+                      <TableCell>{member.name}</TableCell>
+                      <TableCell>
+                        <span dir="ltr">{member.email}</span>
+                      </TableCell>
+                      <TableCell>{member.roles.map((slug) => t(`tenant.roles.${slug}`, { defaultValue: slug })).join(', ')}</TableCell>
+                      <TableCell>
+                        <span className="inline-flex items-center gap-ds-2">
+                          <Badge variant={member.status === 'active' ? 'success' : 'secondary'}>{t(`tenant.user_statuses.${member.status}`, { defaultValue: member.status })}</Badge>
+                          {member.locked && (
+                            <Badge variant="warning">
+                              <Lock className="me-1 inline h-3 w-3" aria-hidden="true" />
+                              {t('tenant.locked')}
+                            </Badge>
+                          )}
+                        </span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-text-secondary">{when(member.last_login_at)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableCard>
+          </>
+        )}
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="branches" active={tab === 'branches'}>
+        {branches.error && <Alert variant="error" className="mb-ds-4">{branches.error}</Alert>}
+        <TableCard title={t('tenant.tabs.branches')}>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>{t('admins.name')}</TableHeaderCell>
+                <TableHeaderCell>{t('tenant.code')}</TableHeaderCell>
+                <TableHeaderCell>{t('tenants.country')}</TableHeaderCell>
+                <TableHeaderCell>{t('admins.status')}</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {branches.data?.map((branch) => (
+                <TableRow key={branch.id}>
+                  <TableCell>
+                    {i18n.language === 'ar' && branch.name_ar ? branch.name_ar : branch.name}
+                    {branch.is_main && <Badge variant="primary" className="ms-ds-2">{t('tenant.main_branch')}</Badge>}
+                  </TableCell>
+                  <TableCell>
+                    <span dir="ltr">{branch.code}</span>
+                  </TableCell>
+                  <TableCell>{branch.country}</TableCell>
+                  <TableCell>
+                    <Badge variant={branch.status === 'active' ? 'success' : 'secondary'}>{t(`tenant.user_statuses.${branch.status}`, { defaultValue: branch.status })}</Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableCard>
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="usage" active={tab === 'usage'}>
+        {usage.error && <Alert variant="error" className="mb-ds-4">{usage.error}</Alert>}
+        {usage.data && (
+          <>
+            <Card title={t('usage.messages_per_day')} className="mb-ds-5">
+              <UsageChart rows={usage.data} />
+            </Card>
+            <TableCard title={t('tenant.tabs.usage')}>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>{t('usage.date')}</TableHeaderCell>
+                    <TableHeaderCell align="end">{t('tenants.active_users')}</TableHeaderCell>
+                    <TableHeaderCell align="end">{t('tenants.patients')}</TableHeaderCell>
+                    <TableHeaderCell align="end">{t('usage.appointments')}</TableHeaderCell>
+                    <TableHeaderCell align="end">{t('usage.messages')}</TableHeaderCell>
+                    <TableHeaderCell align="end">{t('usage.documents')}</TableHeaderCell>
+                    <TableHeaderCell align="end">{t('tenants.storage')}</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {usage.data.length === 0 && <TableEmpty colSpan={7} message={t('usage.empty')} />}
+                  {[...usage.data].reverse().map((row) => (
+                    <TableRow key={row.date}>
+                      <TableCell>
+                        <span dir="ltr">{row.date}</span>
+                      </TableCell>
+                      <TableCell align="end">{number.format(row.active_users)}</TableCell>
+                      <TableCell align="end">{number.format(row.patients)}</TableCell>
+                      <TableCell align="end">{number.format(row.appointments)}</TableCell>
+                      <TableCell align="end">{number.format(row.messages_whatsapp + row.messages_sms + row.messages_email)}</TableCell>
+                      <TableCell align="end">{number.format(row.documents)}</TableCell>
+                      <TableCell align="end">
+                        <span dir="ltr">{bytes(row.storage_bytes)}</span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableCard>
+          </>
+        )}
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="audit" active={tab === 'audit'}>
+        {audit.error && <Alert variant="error" className="mb-ds-4">{audit.error}</Alert>}
+        <TableCard title={t('tenant.tabs.audit')}>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>{t('audit.time')}</TableHeaderCell>
+                <TableHeaderCell>{t('audit.operator')}</TableHeaderCell>
+                <TableHeaderCell>{t('audit.action')}</TableHeaderCell>
+                <TableHeaderCell>{t('audit.reason')}</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {audit.data?.length === 0 && <TableEmpty colSpan={4} message={t('audit.empty')} />}
+              {audit.data?.map((entry) => (
+                <TableRow key={entry.id}>
+                  <TableCell className="whitespace-nowrap text-text-secondary">{when(entry.created_at)}</TableCell>
+                  <TableCell>{entry.admin?.name ?? t('audit.nobody')}</TableCell>
+                  <TableCell>
+                    <span dir="ltr" className="font-data text-sm">
+                      {entry.action}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-sm text-text-secondary">{entry.reason ?? t('audit.none')}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableCard>
+      </TabPanel>
+    </>
+  );
+}

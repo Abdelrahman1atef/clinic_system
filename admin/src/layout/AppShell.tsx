@@ -49,6 +49,7 @@ export default function AppShell() {
             <NavLink
               key={item.to}
               to={item.to}
+              end={item.end}
               className={({ isActive }) =>
                 cn(
                   'flex items-center gap-ds-3 whitespace-nowrap rounded-md px-ds-4 py-ds-3 text-md font-medium transition',

@@ -54,7 +54,9 @@
     "admins": "المسؤولون",
     "account": "حسابي",
     "audit": "سجل التدقيق",
-    "sign_out": "تسجيل الخروج"
+    "sign_out": "تسجيل الخروج",
+    "overview": "نظرة عامة",
+    "tenants": "العيادات"
   },
   "signin": {
     "title": "تسجيل دخول المشغّل",
@@ -186,6 +188,119 @@
       "success": "نجحت",
       "refused": "مرفوضة",
       "failed": "فشلت"
+    }
+  },
+  "statuses": {
+    "trialing": "تجريبية",
+    "active": "نشطة",
+    "past_due": "متأخرة السداد",
+    "suspended": "موقوفة",
+    "cancelled": "ملغاة"
+  },
+  "types": {
+    "dental_clinic": "عيادة أسنان",
+    "clinic": "عيادة",
+    "medical_center": "مركز طبي",
+    "hospital": "مستشفى",
+    "group": "مجموعة"
+  },
+  "overview": {
+    "title": "نظرة عامة",
+    "clinics": "العيادات",
+    "created_7d": "جديدة خلال 7 أيام",
+    "created_30d": "جديدة خلال 30 يومًا",
+    "messages_today": "رسائل اليوم",
+    "errors_last_hour": "أخطاء الخادم في آخر ساعة",
+    "queues": "قوائم المهام الخلفية",
+    "queue": "القائمة",
+    "waiting": "في الانتظار",
+    "active": "قيد التنفيذ",
+    "delayed": "مؤجلة",
+    "failed": "فاشلة"
+  },
+  "usage": {
+    "whatsapp": "واتساب",
+    "sms": "رسائل نصية",
+    "email": "بريد إلكتروني",
+    "chart_label": "الرسائل المرسلة يوميًا حسب القناة",
+    "messages_per_day": "الرسائل يوميًا",
+    "empty": "لم يُسجَّل أي استخدام بعد",
+    "date": "التاريخ",
+    "appointments": "المواعيد",
+    "messages": "الرسائل",
+    "documents": "المستندات"
+  },
+  "tenants": {
+    "title": "العيادات",
+    "search": "بحث",
+    "search_hint": "الاسم أو اسم العنوان أو بريد المالك",
+    "status": "الحالة",
+    "type": "النوع",
+    "country": "الدولة",
+    "all": "الكل",
+    "apply": "تطبيق",
+    "reset": "مسح عوامل التصفية",
+    "export": "تصدير CSV",
+    "total_zero": "لا عيادات",
+    "total_one": "عيادة واحدة",
+    "total_two": "عيادتان",
+    "total_few": "{{count}} عيادات",
+    "total_many": "{{count}} عيادة",
+    "total_other": "{{count}} عيادة",
+    "clinic": "العيادة",
+    "branches": "الفروع",
+    "active_users": "المستخدمون النشطون",
+    "patients": "المرضى",
+    "messages_month": "رسائل هذا الشهر",
+    "storage": "التخزين",
+    "created": "تاريخ الإنشاء",
+    "last_activity": "آخر نشاط",
+    "never": "—",
+    "empty": "لا توجد عيادات تطابق عوامل التصفية"
+  },
+  "tenant": {
+    "back": "العودة إلى العيادات",
+    "tabs": {
+      "label": "أقسام العيادة",
+      "profile": "الملف",
+      "staff": "الموظفون",
+      "branches": "الفروع",
+      "usage": "الاستخدام",
+      "audit": "التدقيق"
+    },
+    "profile": "الملف",
+    "name_en": "الاسم (بالإنجليزية)",
+    "name_ar": "الاسم (بالعربية)",
+    "email": "البريد الإلكتروني",
+    "phone": "الهاتف",
+    "currency": "العملة",
+    "timezone": "المنطقة الزمنية",
+    "plan": "الخطة",
+    "status_changed": "آخر تغيير للحالة",
+    "owners": "المالكون",
+    "status_history": "سجل الحالة",
+    "when": "الوقت",
+    "change": "التغيير",
+    "reason": "السبب",
+    "by": "بواسطة",
+    "system": "النظام",
+    "no_history": "لا توجد تغييرات مسجّلة للحالة",
+    "roles_column": "الأدوار",
+    "locked": "مقفل",
+    "code": "الرمز",
+    "main_branch": "رئيسي",
+    "roles": {
+      "owner": "مالك",
+      "admin": "مسؤول",
+      "doctor": "طبيب",
+      "receptionist": "موظف استقبال",
+      "assistant": "مساعد",
+      "accountant": "محاسب"
+    },
+    "user_statuses": {
+      "active": "نشط",
+      "inactive": "غير نشط",
+      "suspended": "موقوف"
     }
   }
 }

@@ -1,0 +1,68 @@
+import type { Request, Response } from 'express';
+import { Readable } from 'stream';
+import { matchedData } from 'express-validator';
+import * as service from './platform-tenant.service';
+import * as usageService from '../usage/usage.service';
+import { fileResponse, successResponse } from '../../utils/response';
+import { validationError } from '../../shared/errors';
+import { setAuditContext } from '../platform-audit/platform-audit.service';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const overview = async (_req: Request, res: Response) => successResponse(res, await service.overview());
+
+/** `GET /tenants`: the JSON page, or `format=csv` (the permission `tenants:export` is checked by the route). */
+export const listTenants = async (req: Request, res: Response) => {
+  const q = matchedData(req, { locations: ['query'] }) as service.ListQuery & { format?: string };
+  if (q.format === 'csv') {
+    setAuditContext(res, { action: 'tenant.export', changes: { format: 'csv' } });
+    const buffer = await service.exportCsv(q);
+    return fileResponse(res, { stream: Readable.from(buffer), size: buffer.length, mimeType: 'text/csv; charset=utf-8', fileName: 'clinics.csv' });
+  }
+  return successResponse(res, await service.list(q));
+};
+
+export const getTenant = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  return successResponse(res, await service.detail(id));
+};
+
+export const getStaff = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  return successResponse(res, await service.staff(id));
+};
+
+export const getBranches = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  return successResponse(res, await service.branches(id));
+};
+
+export const getUsage = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const q = matchedData(req, { locations: ['query'] }) as { from?: string; to?: string };
+  const today = usageService.utcDay(new Date());
+  const to = q.to ? usageService.parseDay(q.to) : today;
+  const from = q.from ? usageService.parseDay(q.from) : to ? new Date(to.getTime() - 29 * DAY_MS) : null;
+  if (!from) throw validationError([{ field: 'from', key: 'validation.invalid_value' }]);
+  if (!to) throw validationError([{ field: 'to', key: 'validation.invalid_value' }]);
+  if (from > to) throw validationError([{ field: 'from', key: 'validation.invalid_value' }]);
+  if ((to.getTime() - from.getTime()) / DAY_MS >= usageService.MAX_RANGE_DAYS) throw validationError([{ field: 'to', key: 'validation.invalid_value' }]);
+  setAuditContext(res, { organization_id: id });
+  return successResponse(res, await service.usage(id, from, to));
+};
+
+export const getStatusHistory = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  return successResponse(res, await service.statusHistory(id));
+};
+
+export const getAuditLogs = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const q = matchedData(req, { locations: ['query'] }) as { page?: number };
+  setAuditContext(res, { organization_id: id });
+  return successResponse(res, await service.auditLogs(id, q.page));
+};

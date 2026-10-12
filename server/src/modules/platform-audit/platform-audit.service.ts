@@ -24,6 +24,17 @@ const clip = (value: string | null | undefined, max: number): string | null => (
 
 /** Writes the entry; the caller awaits it only where the entry is the point (CLI), elsewhere failures are logged. */
 export const record = async (entry: PlatformAuditEntry): Promise<void> => {
+  try {
+    await write(entry);
+  } catch (err) {
+    // A request about a clinic that does not exist (a mistyped id) still deserves its entry: keep it, with the id as
+    // the target but no organisation link (the foreign key would refuse an unknown organisation).
+    if (entry.organization_id && (err as { code?: string }).code === 'P2003') await write({ ...entry, organization_id: null });
+    else throw err;
+  }
+};
+
+const write = async (entry: PlatformAuditEntry): Promise<void> => {
   await repo.create({
     platform_admin_id: entry.platform_admin_id ?? null,
     role: entry.role ?? null,

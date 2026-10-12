@@ -11,6 +11,7 @@ import platformRouter from '../../src/platform.router';
 import platformAuthRoutes from '../../src/modules/platform-auth/platform-auth.routes';
 import platformAdminRoutes from '../../src/modules/platform-admin/platform-admin.routes';
 import platformAuditRoutes from '../../src/modules/platform-audit/platform-audit.routes';
+import platformTenantRoutes from '../../src/modules/platform-tenant/platform-tenant.routes';
 
 /**
  * 027 T036 (FR-023, contracts/platform-matrix.md, MVP v1.22 §25): the platform permission matrix replayed against
@@ -20,7 +21,7 @@ import platformAuditRoutes from '../../src/modules/platform-audit/platform-audit
  */
 
 /** Routers mounted under the platform router, by prefix — a router missing here fails the completeness test. */
-const ROUTERS: Record<string, Router> = { '/auth': platformAuthRoutes, '/admins': platformAdminRoutes, '/audit-logs': platformAuditRoutes };
+const ROUTERS: Record<string, Router> = { '/auth': platformAuthRoutes, '/admins': platformAdminRoutes, '/audit-logs': platformAuditRoutes, '': platformTenantRoutes };
 
 /** The routes with a platform token that each router declares (the sign-in ones, with no token, are exempt). */
 const SIGN_IN_ROUTES = new Set(['POST /auth/login', 'POST /auth/factor/setup', 'POST /auth/factor/confirm', 'POST /auth/factor/verify', 'POST /auth/refresh', 'POST /auth/logout', 'POST /auth/accept-invite']);

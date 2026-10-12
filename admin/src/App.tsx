@@ -10,11 +10,14 @@ import AcceptInvite from './pages/AcceptInvite';
 import MyAccount from './pages/MyAccount';
 import Admins from './pages/Admins';
 import AuditLog from './pages/AuditLog';
+import Overview from './pages/Overview';
+import Tenants from './pages/Tenants';
+import Tenant from './pages/Tenant';
 
-/** The landing page after sign-in: the first screen the role may open. */
+/** The landing page after sign-in: the overview (every role may read it). */
 function Home() {
   const { can } = useAuth();
-  return <Navigate to={can('admins:manage') ? '/admins' : can('audit:read') ? '/audit' : '/account'} replace />;
+  return can('overview:read') ? <Overview /> : <Navigate to="/account" replace />;
 }
 
 export function AppRoutes() {
@@ -31,6 +34,22 @@ export function AppRoutes() {
         }
       >
         <Route index element={<Home />} />
+        <Route
+          path="/tenants"
+          element={
+            <RequireAuth permission="tenants:read">
+              <Tenants />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/tenants/:id"
+          element={
+            <RequireAuth permission="tenants:read">
+              <Tenant />
+            </RequireAuth>
+          }
+        />
         <Route
           path="/admins"
           element={
