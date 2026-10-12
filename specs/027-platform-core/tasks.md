@@ -517,12 +517,12 @@ and STOP routed per organisation; no secret anywhere.
 
 - [X] T096 [P] `server/src/cli/rewrap-secrets.ts` (re-wrap data keys under `PLATFORM_MASTER_KEY_ID`) + start-up
   `assertKeysResolvable` over stored `kid`s (production refuses) + test `server/tests/cli/rewrap-secrets.test.ts`.
-- [ ] T097 [P] `e2e/console.spec.ts`: bootstrap via CLI helper, sign in with a generated TOTP code at
+- [X] T097 [P] `e2e/console.spec.ts`: bootstrap via CLI helper, sign in with a generated TOTP code at
   `https://admin.localhost`, create a clinic, suspend it, see the clinic app's banner and a refused save, reactivate;
   `e2e/global-setup.ts` health checks on `127.0.0.1`; `deploy/compose.e2e.yaml` admin host.
-- [ ] T098 [P] Performance check with `server/scripts/perf-timing.ts`: platform list/detail p95 < 300 ms at 50
+- [X] T098 [P] Performance check with `server/scripts/perf-timing.ts`: platform list/detail p95 < 300 ms at 50
   organisations; tenant-status overhead < 2 ms p95 on clinic routes; record in quickstart.md.
-- [ ] T099 [P] Docs: `docs/operations/deployment.md` (platform bootstrap, allowed-address lock-out recovery, master-key
+- [X] T099 [P] Docs: `docs/operations/deployment.md` (platform bootstrap, allowed-address lock-out recovery, master-key
   file and rotation, `ADMIN_ADDRESS` DNS), `docs/operations/go-live-checklist.md` (Meta Tech Provider, hosting region D3
   still blocks a second real tenant), `docs/operations/incident-response.md` (suspend a tenant, revoke platform
   sessions).
@@ -534,6 +534,11 @@ and STOP routed per organisation; no secret anywhere.
   models / enums / migrations); `docs/saas-docs/CURRENT_STATE.md` (F3, F6, F7, F8, F12 fixed; D-1/D-2 fixed;
   numbering note); `specs/README.md` 027 row ✅; root `README.md` phase table and quick start (`npm ci` at the root,
   `admin` dev server).
+- [X] T103 UI test and improvement pass of the super admin dashboard (`admin/`): walk every page (Overview, Clinics, Clinic with
+  all tabs, Create clinic, Audit log, Admins, My account, Staff search, Health, Sign-in / factor setup) in en and ar at
+  desktop and phone width with the Claude-in-Chrome tools; check RTL mirroring, overflow, empty / loading / error states,
+  wording, focus, tokens, click counts (<= 3 for support actions), kit consistency; fix, add tests, record in
+  `docs/status-report.md`. Before T100's final verification.
 - [ ] T102 Commit, merge `027-platform-core` into `master` with `--no-ff` once CI is green, push both (CLAUDE.md finish
   rule) — **only when the owner starts `/speckit-implement`**.
 

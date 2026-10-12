@@ -136,7 +136,15 @@ function verifyOwnerExists(email: string) {
   }
 }
 
+/** 027: the master key the API refuses to boot without in production — a fresh one per run, in the mounted secrets folder. */
+function writeMasterKeyFile() {
+  const dir = path.join(deployDir, 'secrets');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'platform-master-key.json'), JSON.stringify({ keys: { k1: crypto.randomBytes(32).toString('base64') } }), 'utf8');
+}
+
 export default async function globalSetup() {
+  writeMasterKeyFile();
   const postgresPassword = randomSecret(24);
   const redisPassword = randomSecret(24);
 
@@ -183,6 +191,14 @@ export default async function globalSetup() {
     CORS_ORIGINS: 'http://localhost',
     TRUST_PROXY: '1',
     COOKIE_SECURE: 'true',
+
+    // 027: the operator console on plain HTTP at admin.localhost (Chromium resolves *.localhost to the loopback).
+    ADMIN_ADDRESS: 'http://admin.localhost',
+    ADMIN_URL: 'http://admin.localhost',
+    PLATFORM_JWT_SECRET: randomSecret(48),
+    PLATFORM_ALLOWED_IPS: '0.0.0.0/0 ::/0',
+    PLATFORM_MASTER_KEY_FILE: '/run/secrets/platform-master-key.json',
+    PLATFORM_MASTER_KEY_ID: 'k1',
     MAX_JSON_BODY: '1mb',
     RATE_LIMIT_SIGNIN: '100000',
     RATE_LIMIT_FORGOT: '100000',

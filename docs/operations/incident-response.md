@@ -127,6 +127,19 @@ mechanics.
 - Record the incident (even a short one) so it feeds the post-mortem below and, during the pilot week, the
   Critical/High-defect count `docs/operations/pilot-exit.md` tracks.
 
+## Operator console actions during an incident (feature 027)
+
+- **Stop a clinic's activity at once**: console → Clinics → the clinic → *Suspend* (reason required, fresh authenticator code).
+  The clinic turns read-only, no patient messages leave, queued messages are skipped and a banner tells its staff. *Reactivate*
+  restores everything. *Cancel clinic* additionally ends every non-Owner session and cancels running campaigns.
+- **A compromised clinic user**: Staff search → the person → *End sessions* (and *Send reset link* once safe). Both write an entry
+  in the clinic's own audit log naming the administrator.
+- **A compromised operator account**: another owner deactivates it in Administrators (sessions end at once); if the only owner is
+  affected, use `platform-reset-factor` / `platform-bootstrap` from the server shell. Review the platform audit log for what it did.
+- **Failed background jobs**: Health → the queue → *Retry failed* (up to 500 jobs). The webhook problems list shows reports for
+  numbers no clinic owns.
+- **A channel misbehaving for one clinic**: Clinic → Channels → *Disable* (nothing is sent on it, never through another sender).
+
 ## Post-mortem template
 
 Fill this in for every Critical or High incident (optional but recommended for Medium), within a day or two while

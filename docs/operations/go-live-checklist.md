@@ -86,6 +86,17 @@ Because direct pushes bypass check #2, the actual gate for this team's workflow 
 workspaces) and confirming the feature branch's own CI run was green. Treat a red run that appears on `master`
 after a push as an immediate fix-or-revert, not something to leave open.
 
+## G. Multiple clinics and the operator console (feature 027)
+
+- [ ] `admin.<domain>` resolves, `PLATFORM_ALLOWED_IPS` lists only your office / VPN, and a request from elsewhere gets a plain 404.
+- [ ] `deploy/secrets/platform-master-key.json` exists, is backed up **separately** from the database, and the API started in production.
+- [ ] The first platform owner signed in, saved the recovery codes, and a second owner exists (so one lost device never locks everyone out).
+- [ ] **WhatsApp for clinics**: becoming a Meta *Tech Provider* (app review, business verification) is a lead-time item — start it
+  early. Until Embedded Signup is approved, support connects each clinic's number by hand (Channels tab → credentials → Verify).
+- [ ] **Hosting region (decision D3) still blocks a second real clinic**: do not onboard another real organisation until the
+  region question for patient data is settled (see section 1 of `deployment.md`).
+- [ ] The platform's own shared sender (`platform_default`) is used only for pilots: each production clinic has its own number.
+
 ## Owner sign-off
 
 Once every box above is ticked:
