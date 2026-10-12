@@ -295,6 +295,18 @@ server/src/
                                      #   publish (image build) — direct pushes to master (no PRs), so this is a local-before-push gate, not a merge block.
                                      #   docs/operations/{deployment,go-live-checklist,first-day-setup,support,incident-response,backup-restore,
                                      #   release-rollback,pilot-exit}.md (NEW) + docs/audits/2026-10-security-review.md (NEW, D20).
+  # 027 (platform core, MVP v1.22 §25 — see specs/027-platform-core/tasks.md): organisation required in every clinic-data look-up (isolation
+                                     #   tests under tests/isolation, tenancy), tenant status (shared/tenant-status.ts statusOf/canWrite/JOB_STATUSES; middleware/
+                                     #   tenant-status.middleware.ts inside authenticate: suspended = read-only, cancelled = Owner read-only; jobs skip non-active clinics),
+                                     #   platform realm (modules/platform-{auth,admin,audit,tenant,support,health}, src/platform.router.ts mounted at /api/v1/platform
+                                     #   before the clinic routers; own JWT secret/audience/cookie `clinic_prt`, TOTP second factor, step-up for risky actions, allowed-address
+                                     #   list, config/platform-permissions.ts, tests/platform/{routes.fixture,matrix,audit}.test.ts must list every new route),
+                                     #   per-clinic channels (modules/channel: sealed credentials via shared/secret-box.ts, channel.driver.ts driverForOrganization,
+                                     #   Embedded Signup in channel.service.ts + channel.graph.ts, webhooks per endpoint token, message.fairness.ts send-queue priority),
+                                     #   clinic creation from the console (platform-tenant.service provisionTenant, all-or-nothing by purge), usage (modules/usage, daily rows),
+                                     #   cli/{platform-bootstrap,platform-reset-factor,rewrap-secrets}.ts. Workspaces: root package.json (client, admin, packages/*),
+                                     #   `admin/` = operator console (port 5174, pages SignIn/FactorSetup/Overview/Tenants/Tenant/TenantCreate/StaffSearch/Health/AuditLog/
+                                     #   Admins/MyAccount), `packages/ui` = @clinic/ui kit shared with client/; deploy/Caddyfile has two sites (app host + admin host).
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

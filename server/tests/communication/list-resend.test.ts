@@ -190,7 +190,7 @@ describe('messages — branch log and resend', () => {
         });
         // The original is never moved.
         expect(await prisma.message.findUniqueOrThrow({ where: { id: original } })).toMatchObject({ status: 'failed', recipient: '+966501234567' });
-        expect((await messagesQueue().getJob(id))?.data).toEqual({ id });
+        expect((await messagesQueue().getJob(id))?.data).toMatchObject({ id });
 
         const entry = await waitForAudit({ entity_type: 'message', entity_id: id, action: 'create' });
         expect(entry.user_id).toBe(receptionistId);

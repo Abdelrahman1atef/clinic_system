@@ -43,6 +43,7 @@ const NOT_AUTHENTICATED = new Set([
   'POST /api/v1/auth/forgot-password',
   'POST /api/v1/auth/reset-password',
   'POST /api/v1/webhooks/whatsapp',
+  'POST /api/v1/webhooks/whatsapp/:endpointToken',
 ]);
 
 const concrete = (p: string) => p.replace(/:\w+/g, '00000000-0000-4000-8000-000000000000');

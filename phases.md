@@ -157,21 +157,20 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 7 — Multi-tenant core (milestone M2)
 
-> **Feature 027 `platform-core`** (MVP v1.22) — specified, clarified (P1–P10 verified online), planned (102 tasks) and
-> analysed clean on 2026-10-12, branch `027-platform-core`; implementation is started by the owner (`/speckit-implement`). Exit: two clinics in production without collision or cross-reads; the operator console
+> **Feature 027 `platform-core`** (MVP v1.22) — implemented on branch `027-platform-core` (2026-10-12; tasks T001–T103 done except the merge, T102 — it waits for the owner and the owner's walks). Exit: two clinics in production without collision or cross-reads; the operator console
 > live read-only with lifecycle actions; the platform audit log live.
 
 - [x] Per-organisation numbering — patient, appointment, visit and plan numbers unique per organisation, migration `20261008120000_tenant_numbering` (`bugfix/tenant-isolation`, 2026-10-08)
-- [ ] Tenant isolation hardening — ⚠️ partial: client-supplied branch ids scoped to the caller's organisation (`bugfix/tenant-isolation`), organisation-prefixed cache keys (026); remaining in 027: organisation required in every clinic-data look-up (architecture test), every client-supplied id checked, jobs iterate organisations, two-tenant suite
-- [ ] Separate front-end apps and shared kit — root npm workspaces, `packages/ui` (kit, tokens, Cairo), the `admin/` console app; clinic app unchanged (027)
-- [ ] Platform admin realm — platform administrators outside every organisation, own secret and audience, mandatory second factor, allowed addresses, step-up for risky actions, four roles with a replayed matrix, first owner by a server command (027)
-- [ ] Platform audit log — every platform request (reads included), immutable; `audit_logs.impersonator_id` ready for 028 (027)
-- [ ] Tenants console — overview tiles, clinics list with audited CSV export, clinic page (profile, status history, staff metadata, branches, channels, usage, audit); never patient data (027)
-- [ ] Tenant lifecycle — statuses trialing / active / past_due / suspended / cancelled enforced at sign-in, refresh, every request and every job; suspend / reactivate / cancel from the console; status and plan leave the clinic's own settings; clinic creation moves to the platform through one provisioning routine (027)
-- [ ] Usage metering — daily per-organisation usage (users, providers, branches, patients, appointments, messages per channel, documents, storage) (027)
-- [ ] Support tools — find staff by e-mail across clinics, send the reset link, unlock, revoke sessions (027)
-- [ ] Platform health — readiness of API / database / cache / storage, queues with retry, webhook errors, failed messages per clinic (027)
-- [ ] Per-tenant messaging channels — encrypted WhatsApp / SMS / e-mail credentials per organisation, platform default only when switched on, webhook routed by phone number id, SSRF guard, fair send queue (027)
+- [x] Tenant isolation hardening — ⚠️ partial: client-supplied branch ids scoped to the caller's organisation (`bugfix/tenant-isolation`), organisation-prefixed cache keys (026); remaining in 027: organisation required in every clinic-data look-up (architecture test), every client-supplied id checked, jobs iterate organisations, two-tenant suite
+- [x] Separate front-end apps and shared kit — root npm workspaces, `packages/ui` (kit, tokens, Cairo), the `admin/` console app; clinic app unchanged (027)
+- [x] Platform admin realm — platform administrators outside every organisation, own secret and audience, mandatory second factor, allowed addresses, step-up for risky actions, four roles with a replayed matrix, first owner by a server command (027)
+- [x] Platform audit log — every platform request (reads included), immutable; `audit_logs.impersonator_id` ready for 028 (027)
+- [x] Tenants console — overview tiles, clinics list with audited CSV export, clinic page (profile, status history, staff metadata, branches, channels, usage, audit); never patient data (027)
+- [x] Tenant lifecycle — statuses trialing / active / past_due / suspended / cancelled enforced at sign-in, refresh, every request and every job; suspend / reactivate / cancel from the console; status and plan leave the clinic's own settings; clinic creation moves to the platform through one provisioning routine (027)
+- [x] Usage metering — daily per-organisation usage (users, providers, branches, patients, appointments, messages per channel, documents, storage) (027)
+- [x] Support tools — find staff by e-mail across clinics, send the reset link, unlock, revoke sessions (027)
+- [x] Platform health — readiness of API / database / cache / storage, queues with retry, webhook errors, failed messages per clinic (027)
+- [x] Per-tenant messaging channels — encrypted WhatsApp / SMS / e-mail credentials per organisation, platform default only when switched on, webhook routed by phone number id, SSRF guard, fair send queue (027)
 
 ## Phase 8 — Commercial controls and growth (milestone M3)
 
