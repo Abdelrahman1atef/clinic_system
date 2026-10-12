@@ -18,8 +18,8 @@ services:
   # API cannot be reached (deploy/Caddyfile).
   web:
     build:
-      context: ../client
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: deploy/web.Dockerfile
     image: ghcr.io/${GHCR_OWNER:-clinic}/clinic-web:${IMAGE_TAG:-latest}
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}

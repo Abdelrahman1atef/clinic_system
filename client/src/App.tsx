@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Skeleton, ToastProvider } from './components/ui';
+import KitPreferences from './components/KitPreferences';
 import AppShell from './layout/AppShell';
 import Login from './pages/Login';
 import ForgotPassword from './pages/ForgotPassword';
@@ -180,9 +181,11 @@ const router = createBrowserRouter([{ path: '*', element: <AppRoutes />, errorEl
 function App() {
   return (
     <AuthProvider>
-      <ToastProvider>
-        <RouterProvider router={router} />
-      </ToastProvider>
+      <KitPreferences>
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </KitPreferences>
     </AuthProvider>
   );
 }

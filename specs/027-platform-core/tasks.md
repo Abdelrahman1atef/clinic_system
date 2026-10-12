@@ -156,43 +156,43 @@ ids → not found everywhere; an optional organisation parameter fails the build
 
 ### Tests (write first)
 
-- [ ] T024 [P] [US2] `packages/ui/test-kit/arch-checks.ts`: `checkNoRawTags(root)`, `checkTokensOnly(root)`,
+- [X] T024 [P] [US2] `packages/ui/test-kit/arch-checks.ts`: `checkNoRawTags(root)`, `checkTokensOnly(root)`,
   `checkAxiosOnlyInApiClient(root, apiClientPath)`, `checkLocaleParity(localesDir)`, `checkKitKeys(localesDir)` (keys from
   `packages/ui/src/i18n-keys.ts`) — extracted from `client/src/test/{design-system,tokens,architecture,locales}.test.ts`;
   the client tests call them with the client root.
 
 ### Package
 
-- [ ] T025 [US2] Create `packages/ui/` (`package.json` name `@clinic/ui`, `"type": "module"`, `"exports"` for `.`,
+- [X] T025 [US2] Create `packages/ui/` (`package.json` name `@clinic/ui`, `"type": "module"`, `"exports"` for `.`,
   `./arabic`, `./styles/index.css`, `./test-kit`; peerDependencies `react`, `react-dom`, `react-i18next`, `lucide-react`;
   `tsconfig.json`; `vitest.config.ts` jsdom); `git mv` every file of `client/src/components/ui/` to `packages/ui/src/`,
   `client/src/styles/{tokens,fonts,base,effects}.css` to `packages/ui/styles/`, `client/public/fonts/cairo/*` to
   `packages/ui/fonts/cairo/`, `client/src/utils/arabic.ts` to `packages/ui/src/arabic.ts`.
-- [ ] T026 [US2] Cut the two outward imports: `packages/ui/src/UiPreferencesProvider.tsx` (context `{ timeFormat:
+- [X] T026 [US2] Cut the two outward imports: `packages/ui/src/UiPreferencesProvider.tsx` (context `{ timeFormat:
   '12h' | '24h' }`, default `12h`) used by `TimeField.tsx` instead of `usePreference`; `ChipListInput.tsx` imports
   `./arabic`; `client/src/utils/arabic.ts` re-exports from `@clinic/ui/arabic`; the client wraps `App` in
   `UiPreferencesProvider` fed by `usePreference('time_format')` (`client/src/App.tsx`).
-- [ ] T027 [US2] `packages/ui/src/i18n-keys.ts` listing the kit's keys (`common.close`, `common.dismiss`,
+- [X] T027 [US2] `packages/ui/src/i18n-keys.ts` listing the kit's keys (`common.close`, `common.dismiss`,
   `common.first_page`, `common.last_page`, `common.next`, `common.previous`, `common.page_of`, `common.hour`,
   `common.minute`, `common.period`, `common.am`, `common.pm`, `common.required_field`, `chip_list.*`, `combobox.*`,
   `stepbar.completed`, `ui.bar_chart.empty`, `ui.file_picker.*`).
-- [ ] T028 [US2] `packages/ui/styles/index.css` (`@import "tailwindcss"; @source "../src";` + the four style files);
+- [X] T028 [US2] `packages/ui/styles/index.css` (`@import "tailwindcss"; @source "../src";` + the four style files);
   `packages/ui/scripts/copy-ui-assets.mjs <app-public-dir>` copying `fonts/cairo/*` (idempotent).
-- [ ] T029 [US2] Shim: `client/src/components/ui/index.ts` → `export * from '@clinic/ui'`; one-line re-export files for
+- [X] T029 [US2] Shim: `client/src/components/ui/index.ts` → `export * from '@clinic/ui'`; one-line re-export files for
   Toast, Modal, Toggle, TimeField, Table, StatCard, Select, popoverPosition, Pagination, Input, FilePicker, Button,
   Badge, Avatar, Card; `client/src/index.css` imports `@clinic/ui/styles/index.css` and adds
   `@source "../../packages/ui/src";`; `client/vite.config.ts` `optimizeDeps.exclude: ['@clinic/ui']`;
   `client/package.json` depends on `"@clinic/ui": "*"` and runs `copy-ui-assets` in `predev` / `prebuild`;
   `client/.gitignore` ignores the copied `public/fonts/cairo/`.
-- [ ] T030 [US2] Move the 22 kit tests `client/src/test/ui/*` and the tokens / fonts / gallery-export checks to
+- [X] T030 [US2] Move the 22 kit tests `client/src/test/ui/*` and the tokens / fonts / gallery-export checks to
   `packages/ui/test/`; repoint the client's design-system and architecture tests at the shim (exclusions for
   `components/ui/` stay valid); `client/src/test/setup.ts` unchanged.
-- [ ] T031 [US2] CI and images: `.github/workflows/ci.yml` — every client job runs `npm ci` at the root with
+- [X] T031 [US2] CI and images: `.github/workflows/ci.yml` — every client job runs `npm ci` at the root with
   `cache-dependency-path: package-lock.json`, `npm test -w packages/ui`, `npm run lint:web`; a `single-react` step
   (`npm ls react --all` fails on two versions); `deploy/web.Dockerfile` (root context, `npm ci`, `npm run build -w client`,
   Caddy runtime with `/srv/app`); `deploy/compose.yaml` and `deploy/compose.e2e.yaml` `web.build` → `context: ..`, `dockerfile: deploy/web.Dockerfile`;
   delete `client/Dockerfile`; `client/scripts/check-bundle-size.mjs` unchanged.
-- [ ] T032 [US2] Verify: client full suite (4 shards), `npm run build:check -w client` within 267 kB, `npm test -w
+- [X] T032 [US2] Verify: client full suite (4 shards), `npm run build:check -w client` within 267 kB, `npm test -w
   packages/ui`, `npm ls react --all` → one copy; screenshots of the gallery in en/ar unchanged.
 
 **Checkpoint**: clinic app identical; kit lives in `packages/ui`.

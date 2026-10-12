@@ -1,0 +1,171 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { KIT_I18N_KEYS } from '../src/i18n-keys';
+
+/**
+ * 027 (FR-040, FR-041, T024): the design-system and architecture checks every front-end app runs against itself —
+ * extracted from the clinic app's tests so the operator console (and the public site, 029) are held to the same rules.
+ * Each check takes the app's source root and RETURNS the offenders (empty = clean); the app's own test asserts it.
+ */
+
+const walk = (dir: string, extensions: RegExp, skip: (name: string) => boolean = () => false): string[] =>
+  fs.existsSync(dir)
+    ? fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) return skip(entry.name) ? [] : walk(full, extensions, skip);
+        return extensions.test(entry.name) ? [full] : [];
+      })
+    : [];
+
+const relativeTo = (root: string, file: string): string => path.relative(root, file).replace(/\\/g, '/');
+const read = (file: string): string => fs.readFileSync(file, 'utf8');
+
+// ---- raw tags (constitution IV) ----------------------------------------------------------------------------------
+
+const RAW_TAGS = /<(input|select|textarea|button)[\s>]/g;
+
+/**
+ * Raw form controls and buttons are forbidden in the app's pages, layout and components — only the shared kit may
+ * render them. `scanned` lets a test assert the check really looked at files.
+ */
+export const checkNoRawTags = (srcRoot: string, folders: readonly string[] = ['pages', 'layout', 'components']) => {
+  const files = folders
+    .flatMap((folder) => walk(path.join(srcRoot, folder), /\.tsx$/))
+    // components/ui/ in an app is only the re-export shim of the kit.
+    .filter((file) => !relativeTo(srcRoot, file).startsWith('components/ui/'));
+  const offenders = files
+    .map((file) => ({ file: relativeTo(srcRoot, file), hits: read(file).match(RAW_TAGS) ?? [] }))
+    .filter((entry) => entry.hits.length > 0)
+    .map((entry) => `${entry.file}: ${entry.hits.join(', ')}`);
+  return { scanned: files.length, offenders };
+};
+
+// ---- tokens only (SC-003) -----------------------------------------------------------------------------------------
+
+const PALETTE =
+  /\b(bg|text|border|ring|from|to|via|fill|stroke|outline|divide|placeholder|accent|caret|decoration|shadow)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g;
+
+const TOKEN_RULES: Array<{ name: string; re: RegExp }> = [
+  { name: 'raw hex colour', re: /#[0-9a-fA-F]{3,8}\b/g },
+  { name: 'rgb()/rgba()', re: /\brgba?\(/g },
+  { name: 'arbitrary colour value', re: /\b(bg|text|border|ring|shadow|outline|fill|stroke|from|to|via)-\[[^\]]*(#|rgb|hsl)[^\]]*\]/g },
+  { name: 'arbitrary radius/shadow (use tokens)', re: /\b(rounded(-[a-z]+)?|shadow)-\[[^\]]+\]/g },
+  { name: 'default palette class', re: PALETTE },
+  { name: 'non-token surface colour (use bg-surface/bg-bg)', re: /\bbg-(white|black)\b/g },
+  { name: 'bare shadow (use shadow-xs…xl)', re: /(?<=[\s"'`])shadow(?=[\s"'`])/g },
+];
+
+/** Colours, radii and shadows must be tokens (arbitrary *sizes* such as w-[46px] are allowed). */
+export const checkTokensOnly = (srcRoot: string, folders: readonly string[] = ['components', 'layout', 'pages']) => {
+  const files = folders.flatMap((folder) => walk(path.join(srcRoot, folder), /\.tsx?$/));
+  const offenders: string[] = [];
+  for (const file of files) {
+    const content = read(file);
+    for (const rule of TOKEN_RULES) {
+      for (const match of content.matchAll(rule.re)) offenders.push(`${relativeTo(srcRoot, file)}: ${rule.name} → ${match[0]}`);
+    }
+  }
+  return { scanned: files.length, offenders };
+};
+
+// ---- one API client (FR-015, FR-016) ------------------------------------------------------------------------------
+
+export interface ApiClientOptions {
+  /** The one file allowed to import axios, relative to the source root (default `api/client.ts`). */
+  apiClient?: string;
+  /** Extra backend-address patterns to forbid outside the client (default: localhost:5000 and /api/v1). */
+  addressPattern?: RegExp;
+  /** Folders to skip (default: `test`). */
+  skip?: readonly string[];
+}
+
+export const checkAxiosOnlyInApiClient = (srcRoot: string, options: ApiClientOptions = {}) => {
+  const { apiClient = 'api/client.ts', addressPattern = /localhost:5000|\/api\/v1/, skip = ['test'] } = options;
+  const files = walk(srcRoot, /\.tsx?$/, (name) => skip.includes(name)).filter((file) => relativeTo(srcRoot, file) !== apiClient);
+  return {
+    scanned: files.length,
+    axiosImports: files.filter((file) => /from ['"]axios['"]/.test(read(file))).map((file) => relativeTo(srcRoot, file)),
+    hardCodedAddresses: files.filter((file) => addressPattern.test(read(file))).map((file) => relativeTo(srcRoot, file)),
+    axiosDefaultsMutations: files.filter((file) => /axios\.defaults/.test(read(file))).map((file) => relativeTo(srcRoot, file)),
+  };
+};
+
+// ---- locales (FR-042) ---------------------------------------------------------------------------------------------
+
+const flatten = (obj: Record<string, unknown>, prefix = ''): string[] =>
+  Object.entries(obj).flatMap(([key, value]) =>
+    value && typeof value === 'object' ? flatten(value as Record<string, unknown>, `${prefix}${key}.`) : [`${prefix}${key}`]
+  );
+
+const valueAt = (obj: unknown, dotted: string): unknown =>
+  dotted.split('.').reduce<unknown>((acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined), obj);
+
+const PLURAL = /^(.*)_(zero|one|two|few|many|other)$/;
+
+/** Plural families (`key_one`, `key_other`) are compared by family, since English and Arabic need different forms. */
+const catalogueOf = (keys: string[]) => {
+  const all = new Set(keys);
+  const families = new Map<string, Set<string>>();
+  const plain = new Set<string>();
+  for (const key of keys) {
+    const match = PLURAL.exec(key);
+    if (match && all.has(`${match[1]}_other`)) {
+      if (!families.has(match[1])) families.set(match[1], new Set());
+      families.get(match[1])!.add(match[2]);
+    } else plain.add(key);
+  }
+  return { plain, families };
+};
+
+const loadNamespaces = (localesDir: string) => {
+  const names = fs.readdirSync(path.join(localesDir, 'en')).filter((file) => file.endsWith('.json')).map((file) => file.replace(/\.json$/, ''));
+  return names.map((name) => ({
+    name,
+    en: JSON.parse(read(path.join(localesDir, 'en', `${name}.json`))) as Record<string, unknown>,
+    ar: JSON.parse(read(path.join(localesDir, 'ar', `${name}.json`))) as Record<string, unknown>,
+  }));
+};
+
+/**
+ * Every namespace file under `<localesDir>/{en,ar}/` has the same keys in both languages (plural families compared by
+ * family), each language has every plural form it needs, and no value is empty.
+ */
+export const checkLocaleParity = (localesDir: string) => {
+  const issues: string[] = [];
+  for (const { name, en, ar } of loadNamespaces(localesDir)) {
+    const enKeys = flatten(en);
+    const arKeys = flatten(ar);
+    const enCatalogue = catalogueOf(enKeys);
+    const arCatalogue = catalogueOf(arKeys);
+    for (const key of enCatalogue.plain) if (!arCatalogue.plain.has(key)) issues.push(`${name}: "${key}" missing in ar`);
+    for (const key of arCatalogue.plain) if (!enCatalogue.plain.has(key)) issues.push(`${name}: "${key}" missing in en`);
+    for (const key of enCatalogue.families.keys()) if (!arCatalogue.families.has(key)) issues.push(`${name}: plural "${key}" missing in ar`);
+    for (const key of arCatalogue.families.keys()) if (!enCatalogue.families.has(key)) issues.push(`${name}: plural "${key}" missing in en`);
+    for (const [language, families] of [['en', enCatalogue.families], ['ar', arCatalogue.families]] as const) {
+      for (const [base, forms] of families) {
+        const needed = new Intl.PluralRules(language, { type: base.endsWith('_ordinal') ? 'ordinal' : 'cardinal' }).resolvedOptions().pluralCategories;
+        for (const form of needed) if (!forms.has(form)) issues.push(`${name}: ${language} "${base}_${form}" missing`);
+      }
+    }
+    for (const [language, catalogue, keys] of [['en', en, enKeys], ['ar', ar, arKeys]] as const) {
+      for (const key of keys) {
+        const value = valueAt(catalogue, key);
+        if (typeof value !== 'string' || !value.trim()) issues.push(`${name}: ${language} "${key}" is empty`);
+      }
+    }
+  }
+  return issues;
+};
+
+/** Every key the kit reads (`KIT_I18N_KEYS`) exists in both languages of the app's `translation` namespace. */
+export const checkKitKeys = (localesDir: string): string[] => {
+  const missing: string[] = [];
+  for (const language of ['en', 'ar'] as const) {
+    const catalogue = JSON.parse(read(path.join(localesDir, language, 'translation.json'))) as Record<string, unknown>;
+    for (const key of KIT_I18N_KEYS) {
+      const value = valueAt(catalogue, key);
+      if (typeof value !== 'string' || !value.trim()) missing.push(`${language}: ${key}`);
+    }
+  }
+  return missing;
+};

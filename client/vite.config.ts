@@ -16,6 +16,8 @@ export default defineConfig({
     // 026 (US6, R27, T062): scripts/check-bundle-size.mjs reads this to total the first download's gzip size.
     manifest: true,
   },
+  // 027: the shared kit is TypeScript source in a workspace package — let Vite transform it, never pre-bundle it.
+  optimizeDeps: { exclude: ['@clinic/ui'] },
   server: {
     // 026 (R1): same-origin in development so the `clinic_rt` cookie is sent — a cross-origin dev server would
     // need SameSite=None, widening exposure for no benefit (D1: one address in production too).

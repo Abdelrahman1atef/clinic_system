@@ -39,7 +39,7 @@ handle @api {
 
 # Everything else: the built single-page app, with the SPA fallback for client-side routes.
 handle {
-	root * /srv
+	root * /srv/app
 	try_files {path} /index.html
 	file_server
 }

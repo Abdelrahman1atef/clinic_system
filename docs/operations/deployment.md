@@ -1,7 +1,7 @@
 # Deployment
 
 How to put the clinic system on a real server, using the images and files Phase 5 (US3) built:
-`server/Dockerfile`, `client/Dockerfile`, `deploy/Caddyfile`, `deploy/compose.yaml`, `deploy/env.production.example`
+`server/Dockerfile`, `deploy/web.Dockerfile`, `deploy/Caddyfile`, `deploy/compose.yaml`, `deploy/env.production.example`
 and `deploy/scripts/{deploy.sh,rollback.sh}`. See also `docs/operations/go-live-checklist.md` (the tick-list this
 procedure feeds), `docs/operations/release-rollback.md` (later releases) and `specs/026-pilot-readiness/contracts/
 operations.md` (the full command/file reference).
@@ -26,7 +26,7 @@ CI's `publish` job (`.github/workflows/ci.yml`) pushes `ghcr.io/<owner>/clinic-a
 `ghcr.io/<owner>/clinic-web:<sha>` for every commit that lands on `master` with every other job green. For the
 first deploy, pick the `<sha>` of the commit you want (usually the latest on `master`) — that is the `<tag>` every
 command below uses. You can also build the images yourself on the server from `server/Dockerfile` /
-`client/Dockerfile` if you are not using GHCR.
+`deploy/web.Dockerfile` if you are not using GHCR.
 
 ## 3. Lay down the deployment files
 

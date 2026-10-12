@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkNoRawTags } from '@clinic/ui/test-kit';
 
 const srcDir = path.resolve(__dirname, '..');
 
@@ -15,19 +16,13 @@ const rel = (f: string) => path.relative(srcDir, f).replace(/\\/g, '/');
 /**
  * Constitution IV / FR-017: page, layout and shared components must use the
  * design-system controls — raw form controls and buttons are forbidden outside
- * components/ui/.
+ * the kit (027: `@clinic/ui`; `components/ui/` here is only its re-export shim).
  */
 describe('design-system compliance (SC-006)', () => {
   it('has no raw <input>, <select>, <textarea> or <button> outside components/ui', () => {
-    const scanned = walk(srcDir).filter((f) => {
-      const r = rel(f);
-      return (r.startsWith('pages/') || r.startsWith('layout/') || r.startsWith('components/')) && !r.startsWith('components/ui/');
-    });
-    expect(scanned.length).toBeGreaterThan(0);
-    const offenders = scanned
-      .map((f) => ({ file: rel(f), hits: fs.readFileSync(f, 'utf8').match(/<(input|select|textarea|button)[\s>]/g) ?? [] }))
-      .filter((x) => x.hits.length > 0)
-      .map((x) => `${x.file}: ${x.hits.join(', ')}`);
+    // 027: the check lives in @clinic/ui/test-kit (the operator console runs the same one); the kit is scanned there.
+    const { scanned, offenders } = checkNoRawTags(srcDir);
+    expect(scanned).toBeGreaterThan(0);
     expect(offenders).toEqual([]);
   });
 

@@ -1,0 +1,40 @@
+{
+  "name": "@clinic/ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Shared design-system kit, tokens and Cairo font for the clinic app, the operator console and the public site (feature 027).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./arabic": "./src/arabic.ts",
+    "./i18n-keys": "./src/i18n-keys.ts",
+    "./styles/index.css": "./styles/index.css",
+    "./test-kit": "./test-kit/arch-checks.ts",
+    "./scripts/copy-ui-assets.mjs": "./scripts/copy-ui-assets.mjs"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "lint": "oxlint src",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "lucide-react": "^1.47.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-i18next": "^17.0.14"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.0",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.0",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "i18next": "^26.4.2",
+    "jsdom": "^26.1.0",
+    "oxlint": "^1.81.0",
+    "typescript": "~6.0.2",
+    "vitest": "^3.2.0"
+  }
+}
