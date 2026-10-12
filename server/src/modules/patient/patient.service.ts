@@ -360,7 +360,7 @@ registerTimelineSource({
       title_key: `timeline.audit_${e.action}`,
       status: e.action,
       description: e.changes ? Object.keys(e.changes as Record<string, unknown>).join(', ') : null,
-      actor: { id: e.user.id, name: `${e.user.first_name} ${e.user.last_name}` },
+      actor: e.user ? { id: e.user.id, name: `${e.user.first_name} ${e.user.last_name}` } : null,
       ref: { entity_type: 'audit_log', id: e.id },
     }));
   },

@@ -50,7 +50,7 @@ MVP **v1.22** (`4d48980`), constitution **1.3.1** (analysis PATCH).
 
 ## Phase 2: Foundational (blocks every story)
 
-- [ ] T005 Prisma schema `server/prisma/schema.prisma`: `OrganizationStatus` gains `trialing`, `past_due`, `cancelled`;
+- [X] T005 Prisma schema `server/prisma/schema.prisma`: `OrganizationStatus` gains `trialing`, `past_due`, `cancelled`;
   new enums `OrganizationType` (`dental_clinic`, `clinic`, `medical_center`, `hospital`, `group`), `PlatformRole`
   (`platform_owner`, `platform_support`, `platform_finance`, `platform_viewer`), `PlatformAdminStatus` (`invited`,
   `pending_factor`, `active`, `deactivated`), `ChannelStatus` (`not_connected`, `connected`, `error`, `disabled`,
@@ -60,9 +60,9 @@ MVP **v1.22** (`4d48980`), constitution **1.3.1** (analysis PATCH).
   `TenantUsageDaily` exactly as in data-model.md (e.g. `reason` VarChar(500) required; `whatsapp_phone_number_id`
   VarChar(40) unique where not null; `endpoint_token` VarChar(64) unique; `TenantUsageDaily` unique
   `(organization_id, date)`); `AuditLog.user_id` nullable + `impersonator_id` UUID? FK → `platform_admins`.
-- [ ] T006 Migration `<ts>_platform_core_enum`: the three `ALTER TYPE "OrganizationStatus" ADD VALUE` statements with a
+- [X] T006 Migration `<ts>_platform_core_enum`: the three `ALTER TYPE "OrganizationStatus" ADD VALUE` statements with a
   `-- rollback-safe: enum values added, none removed` comment (research R16).
-- [ ] T007 Migration `<ts>_platform_core`: tables, indexes of MVP §19 v1.22, data step — slug from `name`
+- [X] T007 Migration `<ts>_platform_core`: tables, indexes of MVP §19 v1.22, data step — slug from `name`
   (lower-case, non-alphanumerics → `-`, trimmed, deduplicated `-2`, `-3`…, then NOT NULL + unique), `country` from the
   main branch (default `SA`), `type` default; `platform_audit_logs_immutable()` trigger copied from
   `20260921150000_audit_logs`; `audit_logs` `CHECK (user_id IS NOT NULL OR impersonator_id IS NOT NULL)` and partial index

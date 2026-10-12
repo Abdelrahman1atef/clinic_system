@@ -3,6 +3,10 @@ import path from 'path';
 import { prisma, disconnectDb } from '../setup/db';
 
 /** FR-012 / spec App. A: database tables are snake_case plural; the 003 migration renamed the ten originals in place. */
+/** 027: the one table whose spec name (MVP v1.22 §19, `tenant_usage_daily`: "usage, daily") is not a plural noun. */
+const PLURAL_EXCEPTIONS = ['tenant_usage_daily'];
+const isSnakePlural = (name: string): boolean => PLURAL_EXCEPTIONS.includes(name) || /^[a-z][a-z0-9_]*s$/.test(name);
+
 describe('database naming (spec App. A)', () => {
   afterAll(disconnectDb);
 
@@ -13,7 +17,7 @@ describe('database naming (spec App. A)', () => {
     const names = rows.map((r) => r.tablename).sort();
     expect(names.length).toBeGreaterThanOrEqual(13);
     for (const name of names) {
-      expect(name).toMatch(/^[a-z][a-z0-9_]*s$/);
+      expect(isSnakePlural(name)).toBe(true);
     }
     expect(names).toEqual(expect.arrayContaining(['organizations', 'branches', 'users', 'roles', 'patients', 'permissions', 'role_permissions', 'user_roles']));
   });
@@ -34,7 +38,7 @@ describe('database naming (spec App. A)', () => {
     for (const [, name, body] of models) {
       const map = /@@map\("([a-z_]+)"\)/.exec(body);
       expect(map).not.toBeNull();
-      expect(map![1]).toMatch(/^[a-z][a-z0-9_]*s$/);
+      expect(isSnakePlural(map![1])).toBe(true);
       expect(name).toMatch(/^[A-Z]/);
     }
   });
