@@ -32,7 +32,15 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 | 10 | Module 6 — Dental (odontogram) | 22 | Acceptance criteria |
 | 11 | Module 7 — Treatment Plans | 23 | Out of scope (post-MVP) |
 | 12 | Module 8 — Billing & Payments | 24 | Phased execution plan |
+| 25 | Platform (SaaS) Administration (v1.22, 027) | 26 | Public site, specialty registry & growth (reserved: 028, 029) |
 | App. A | Naming conventions | App. B | Environment variables |
+
+**SaaS track (Phases 7–11, features 027–033)**: `docs/saas-docs/` holds the roadmap, architecture and decision
+register (below the MVP spec — it authorises nothing until the spec is amended). Owner decisions 2026-10-12: the
+operator console is a separate app `admin/` (Vite + React, `admin.<domain>`), the public site is `landing/` (Astro +
+React islands, 029), both on a shared `packages/ui` under root npm workspaces (`server/` and `e2e/` stay standalone);
+constitution 1.3.0 adds the platform realm and isolation-by-construction rules. Feature numbers in `docs/saas-docs`
+are one lower than ours from 028 on (see the 2026-10-12 note in `specs/README.md`).
 
 ## Spec Kit workflow (Claude Code skills, invoked with a hyphen)
 

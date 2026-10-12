@@ -8,9 +8,10 @@ Three documents sit under this constitution and are referenced throughout:
 
 | Document | Role |
 |---|---|
-| `docs/mvp-specification-v1.md` | **Authoritative product specification** (modules §5–§17, workflows §18, data §19, permissions §20, edge cases §21, acceptance §22, roadmap §24) |
+| `docs/mvp-specification-v1.md` | **Authoritative product specification** (modules §5–§17, workflows §18, data §19, permissions §20, edge cases §21, acceptance §22, roadmap §24; *1.3.0*: platform administration §25, public site and growth §26) |
 | `docs/rules.md` | Detailed coding standards and conventions |
-| `phases.md` | Roadmap checklist — the single record of what is done and what is next |
+| `phases.md` | Roadmap checklist — the single record of what is done and what is next (*1.3.0*: Phases 0–6 the MVP, Phases 7–11 the SaaS platform) |
+| `docs/saas-docs/` | *1.3.0*: the SaaS roadmap, architecture and decision register — **below** the MVP spec: it guides what to specify next but authorises nothing until the MVP spec is amended |
 
 ## Core Principles
 
@@ -118,7 +119,21 @@ Patient data is sensitive; security is not a later phase (`docs/rules.md` §8; s
   including the "(a) own records only" and "(b) limited view" qualifiers.
 - Every write operation (POST/PUT/PATCH/DELETE), login/logout and sensitive reads MUST produce an
   audit log entry per spec §17; password fields MUST never appear in audit `changes`.
-- Secrets MUST come from environment variables; no fallback secrets in code.
+- Secrets MUST come from environment variables or mounted secret files; no fallback secrets in code.
+  *1.3.0*: the envelope-encryption master key MUST come from a mounted secret file in production.
+- *1.3.0* — **Two realms.** Platform administrators (MVP v1.22 §25) are outside every organisation and
+  have their own signing secret, token audience `platform`, host-only cookie on the console's address
+  and session store. Every `/api/v1/platform/*` route MUST run, in order: allowed-address check →
+  platform token → platform permission matrix → validator → controller → platform audit. A clinic
+  token MUST be refused on platform routes and a platform token on clinic routes. Platform sign-in
+  MUST require a mandatory authenticator-app code (each code accepted once), recovery codes stored
+  hashed, a shared attempt limit, step-up for destructive and security actions and a 15-minute idle
+  timeout. The allowed-address list MUST be checked by the proxy **and** the API and is required in
+  production. Platform screens and answers MUST NOT contain patient data, and every platform request
+  (reads included) MUST be written to the immutable platform audit log.
+- *1.3.0* — Feature 029 adds public routes under `/api/public/*` and invitation acceptance; each MUST
+  be rate-limited per client address and per contact, CAPTCHA-protected on writes, validated, and
+  MUST never echo submitted data.
 - Passwords MUST be hashed with bcrypt; tokens follow the spec's 15-minute access / 7-day refresh
   model with refresh tokens stored in Redis — *1.2.0*: only as hashes, delivered to the browser only
   in an `HttpOnly` cookie and never written to page storage (MVP v1.21, §6 rules 14–16).
@@ -136,6 +151,19 @@ Every table is built for the network-scale future described in spec §1 and §19
 - Prices and other snapshot values (procedure `unit_price`, invoice items) MUST be copied at the
   time of the event, never joined live from the catalogue.
 - Indexes listed in spec §19 MUST be created in the migration that introduces the table.
+- *1.3.0* — **Isolation by construction.** Every repository function that reads or writes clinic data
+  MUST take `organization_id` as a required argument (an architecture test fails on an optional one);
+  every client-supplied id MUST be resolved together with the caller's organisation before use, in
+  reads and writes, and a foreign id MUST answer 404 without revealing it exists; background jobs MUST
+  iterate organisations explicitly; cache keys MUST start with the organisation (1.2.0). No
+  organisation context MAY outlive one transaction on a pooled connection (prerequisite for the
+  row-level security of feature 028).
+- *1.3.0* — **Tenant lifecycle.** An organisation's status (*trialing, active, past_due, suspended,
+  cancelled*) and plan are platform-owned and MUST be enforced at sign-in, refresh, every request and
+  every job (MVP v1.22 §25 rule P11).
+- *1.3.0* — Per-tenant secrets (channel credentials, business tokens, second-factor secrets) MUST use
+  envelope encryption with the organisation (or administrator), channel and field bound to the
+  ciphertext, and MUST never be returned by any answer, log or export.
 
 ### IX. Test What the Spec Promises
 
@@ -146,6 +174,9 @@ Every table is built for the network-scale future described in spec §1 and §19
 - Server tests use Jest + Supertest against a test database; client tests use Vitest + React
   Testing Library. The first feature that needs a harness MUST set it up for the whole workspace.
 - Business rules in spec §21 (edge cases) MUST each have at least one test.
+- *1.3.0*: every clinic route a feature touches MUST have a two-organisation isolation test; the
+  platform permission matrix (§25) MUST be replayed by tests like the §20 matrix; realm separation
+  (clinic token on platform routes and the reverse) and each organisation status MUST be tested.
 
 ## Technology Constraints
 
@@ -169,6 +200,12 @@ illustrative `.js` file names):
 | Deployment | *1.2.0*: container images (API; web application served by the Caddy reverse proxy) and a single-server Compose topology in `deploy/` (MVP v1.21 §3 O1) | Provider-agnostic; managed database/Redis/storage optional |
 | File storage | `FileStorage` port: local disk or S3-compatible bucket (*1.2.0*, MVP v1.21 §16 rule 16) | Files only through authorised endpoints |
 | CI | *1.2.0*: GitHub Actions (`.github/workflows/`) — the checks of MVP v1.21 §3 O10 | `master` receives only green commits |
+| Workspaces | *1.3.0*: root npm workspaces `["client", "admin", "landing", "packages/*"]` with one root lockfile; `server/` and `e2e/` stay standalone with their own lockfiles | Web images build from the repository root |
+| Shared UI | *1.3.0*: `packages/ui` — the design-system kit (`components/ui`), design tokens, base styles and the self-hosted Cairo font, shipped as ESM TypeScript source; React is a **peer** dependency and CI checks a single React copy | Principle IV applies to it; `client/`, `admin/`, `landing/` consume it |
+| Operator console | *1.3.0*: `admin/` — Vite + React (the `client/` stack), its own address `admin.<domain>` (MVP v1.22 §25) | Same kit, i18n, API envelope and one axios instance as `client/` |
+| Public site | *1.3.0*: `landing/` — Astro with React islands, static-first, Arabic at `/`, English at `/en/` (feature 029) | Same tokens and font through `packages/ui` |
+| Front-end checks | *1.3.0*: the design-token, raw-tag, i18n-parity and axios-only-in-`api/client` architecture checks run on **every** front-end workspace | |
+| Web hosting | *1.3.0*: one Caddy reverse proxy serving three hosts from one web image — `app.` (clinic app), `admin.` (console, allowed addresses, only `/api/v1/platform/*` proxied), apex/`www` (public site, only `/api/public/*` proxied); host-only cookies per host | Refines the 1.2.0 deployment row |
 
 Adding a runtime dependency MUST be justified in the feature plan's *Complexity Tracking* table.
 Runtime dependencies belong in `dependencies`, tooling in `devDependencies`.
@@ -235,6 +272,11 @@ Spec-Driven Development with GitHub Spec Kit (v1.x, Claude Code skills):
 - [ ] New runtime dependencies justified in Complexity Tracking
 - [ ] *1.2.0*: migrations compatible with the previous release (or marked `rollback-safe` with a
       reason); new public or expensive routes rate-limited; nothing sensitive logged
+- [ ] *1.3.0*: organisation required in every clinic repository function touched; client-supplied ids
+      resolved with the organisation; two-organisation tests; organisation status respected; platform
+      routes behind the platform chain and matrix, never reachable with a clinic token; no patient
+      data on platform answers; secrets envelope-encrypted and never returned; front-end code only
+      from `packages/ui`
 
 Branch naming: spec-driven features `NNN-short-name`; hotfixes `bugfix/<slug>`. Small, frequent
 commits. Backend and frontend changes for one behaviour ship in the same feature.
@@ -254,7 +296,16 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.2.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-09
+**Version**: 1.3.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-12
+
+*1.3.0 (2026-10-12, feature 027 platform core, MVP v1.22)*: reference documents — `docs/saas-docs/` below
+the MVP spec, `phases.md` Phases 7–11; VII — secrets may come from mounted files, the platform realm
+(own secret, audience and cookie, allowed addresses on proxy and API, mandatory authenticator code,
+step-up, idle timeout, its own route chain, no patient data, platform audit) and the future
+`/api/public/*` rules; VIII — isolation by construction, platform-owned tenant lifecycle, envelope-
+encrypted per-tenant secrets; IX — two-organisation, platform-matrix, realm and status tests;
+Technology Constraints — workspaces, `packages/ui`, `admin/`, `landing/`, front-end checks on every
+workspace, three-host web hosting; a 1.3.0 Constitution Check gate.
 
 *1.2.0 (2026-10-09, feature 026 pilot readiness, MVP v1.21)*: VII — cookie-authenticated `refresh` /
 `logout` and `GET /health/ready` join the public routes; per-address limits, allowed origins, security
