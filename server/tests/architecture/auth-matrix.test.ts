@@ -327,7 +327,9 @@ const concrete = (path: string) => path.replace(/:\w+/g, '00000000-0000-4000-800
 
 describe('authentication matrix (SC-002, SC-003)', () => {
   const router = (app as any).router ?? (app as any)._router;
-  const discovered = walk(router.stack);
+  // 027: the platform realm has its own tokens, error and matrix (tests/platform/{realms,matrix}.test.ts); the clinic walk
+  // below is about clinic tokens and the 401 `errors.unauthorized` envelope.
+  const discovered = walk(router.stack).filter((r) => !r.path.startsWith('/api/v1/platform'));
   const discoveredKeys = new Set(discovered.map(key));
 
   afterAll(disconnectDb);

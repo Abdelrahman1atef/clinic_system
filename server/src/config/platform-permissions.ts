@@ -1,0 +1,45 @@
+import type { PlatformRole } from '@prisma/client';
+
+/**
+ * 027 (MVP v1.22 §25, contracts/platform-matrix.md): the fixed platform roles and what each may do. Replayed against
+ * every platform route by `tests/platform/matrix.test.ts`. Roles are fixed (no editor); the console hides what a role
+ * lacks, but the API decides.
+ */
+export const PLATFORM_ROLES: readonly PlatformRole[] = ['platform_owner', 'platform_support', 'platform_finance', 'platform_viewer'];
+
+export const PLATFORM_PERMISSION_KEYS = [
+  'overview:read',
+  'tenants:read',
+  'tenants:export',
+  'tenants:create',
+  'tenants:update',
+  'tenants:plan',
+  'tenants:suspend',
+  'tenants:cancel',
+  'channels:write',
+  'channels:verify',
+  'support:act',
+  'health:read',
+  'queues:retry',
+  'audit:read',
+  'audit:export',
+  'admins:manage',
+] as const;
+
+export type PlatformPermission = (typeof PLATFORM_PERMISSION_KEYS)[number];
+
+export const PLATFORM_PERMISSION_MATRIX: Record<PlatformRole, readonly PlatformPermission[]> = {
+  platform_owner: [...PLATFORM_PERMISSION_KEYS],
+  platform_support: [
+    'overview:read', 'tenants:read', 'tenants:export', 'tenants:create', 'tenants:update', 'tenants:suspend', 'channels:verify',
+    'support:act', 'health:read', 'queues:retry', 'audit:read',
+  ],
+  platform_finance: ['overview:read', 'tenants:read', 'tenants:export', 'tenants:plan', 'tenants:suspend', 'health:read'],
+  platform_viewer: ['overview:read', 'tenants:read', 'health:read'],
+};
+
+export const platformCan = (role: PlatformRole, permission: PlatformPermission): boolean =>
+  PLATFORM_PERMISSION_MATRIX[role].includes(permission);
+
+/** `audit:read` is narrower for support: tenant entries and their own (MVP §25). */
+export const PLATFORM_AUDIT_READ_ALL: readonly PlatformRole[] = ['platform_owner'];

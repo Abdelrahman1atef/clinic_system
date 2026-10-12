@@ -1,0 +1,357 @@
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import type { Prisma } from '@prisma/client';
+import { env } from '../../config/env';
+import { logger } from '../../config/logger';
+import { AppError } from '../../shared/errors';
+import { sendMail } from '../../shared/mailer';
+import { isWeakPassword } from '../../shared/weak-passwords';
+import { open, seal, isSecretBox, type SecretBox } from '../../shared/secret-box';
+import * as totp from '../../shared/totp';
+import * as adminRepository from '../platform-admin/platform-admin.repository';
+import * as repo from './platform-auth.repository';
+import {
+  ACCESS_TOKEN_TTL_SECONDS, MAX_FAILURES, PLATFORM_AUDIENCE, PLATFORM_ISSUER, RECOVERY_CODE_COUNT, RECOVERY_CODE_LENGTH, STEP_UP_TTL_SECONDS,
+  opaqueToken, platformSecret, totpAad, type PlatformSession,
+} from './platform-auth.constants';
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+type Admin = adminRepository.PlatformAdminRow;
+
+export interface PlatformContext {
+  user_agent: string | null;
+  ip_address: string | null;
+}
+
+/** What the console shows about the signed-in administrator (never a hash, secret or code). */
+export interface PublicAdmin {
+  id: string;
+  name: string;
+  email: string;
+  role: Admin['role'];
+  status: Admin['status'];
+}
+
+export const publicAdmin = (admin: Admin): PublicAdmin => ({ id: admin.id, name: admin.name, email: admin.email, role: admin.role, status: admin.status });
+
+export interface PlatformTokenClaims {
+  sub: string;
+  role: Admin['role'];
+  sid: string;
+  iat_ms: number;
+}
+
+// ---- recovery codes (scrypt, per-code salt) -------------------------------------------------------------------------
+
+interface StoredRecoveryCode {
+  hash: string;
+  salt: string;
+  used_at: string | null;
+}
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const newRecoveryCode = (): string => {
+  const bytes = crypto.randomBytes(RECOVERY_CODE_LENGTH);
+  let out = '';
+  for (let i = 0; i < RECOVERY_CODE_LENGTH; i += 1) out += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  return out;
+};
+
+const normaliseRecoveryCode = (code: string): string => code.replace(/[\s-]/g, '').toUpperCase();
+
+const scryptHash = (code: string, salt: Buffer): string => crypto.scryptSync(code, salt, 32).toString('hex');
+
+/** Ten fresh codes: the plain values (shown once, as `XXXXX-XXXXX`) and the stored set. */
+export const generateRecoveryCodes = (): { plain: string[]; stored: StoredRecoveryCode[] } => {
+  const plain: string[] = [];
+  const stored: StoredRecoveryCode[] = [];
+  for (let i = 0; i < RECOVERY_CODE_COUNT; i += 1) {
+    const code = newRecoveryCode();
+    const salt = crypto.randomBytes(16);
+    plain.push(`${code.slice(0, 5)}-${code.slice(5)}`);
+    stored.push({ hash: scryptHash(code, salt), salt: salt.toString('hex'), used_at: null });
+  }
+  return { plain, stored };
+};
+
+const storedCodes = (admin: Admin): StoredRecoveryCode[] => (Array.isArray(admin.recovery_codes) ? (admin.recovery_codes as unknown as StoredRecoveryCode[]) : []);
+
+export const recoveryCodesLeft = (admin: Admin): number => storedCodes(admin).filter((c) => !c.used_at).length;
+
+const matchRecoveryCode = (admin: Admin, input: string): number => {
+  const code = normaliseRecoveryCode(input);
+  const codes = storedCodes(admin);
+  let found = -1;
+  codes.forEach((entry, index) => {
+    // Compare every entry (no early exit) so timing does not reveal which slot matched.
+    const candidate = Buffer.from(scryptHash(code, Buffer.from(entry.salt, 'hex')), 'hex');
+    const expected = Buffer.from(entry.hash, 'hex');
+    if (!entry.used_at && candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected) && found === -1) found = index;
+  });
+  return found;
+};
+
+// ---- tokens and sessions --------------------------------------------------------------------------------------------
+
+const signAccessToken = (admin: Admin, sid: string): string =>
+  jwt.sign({ role: admin.role, sid, iat_ms: Date.now() }, platformSecret(), {
+    algorithm: 'HS256',
+    audience: PLATFORM_AUDIENCE,
+    issuer: PLATFORM_ISSUER,
+    subject: admin.id,
+    expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+  });
+
+/** Verifies a platform access token; null for anything wrong (audience, issuer, signature, expiry). */
+export const verifyAccessToken = (token: string): PlatformTokenClaims | null => {
+  try {
+    const claims = jwt.verify(token, platformSecret(), { algorithms: ['HS256'], audience: PLATFORM_AUDIENCE, issuer: PLATFORM_ISSUER }) as jwt.JwtPayload;
+    if (typeof claims.sub !== 'string' || typeof claims.sid !== 'string' || typeof claims.role !== 'string') return null;
+    return { sub: claims.sub, role: claims.role as Admin['role'], sid: claims.sid, iat_ms: Number(claims.iat_ms ?? 0) };
+  } catch {
+    return null;
+  }
+};
+
+const startSession = async (admin: Admin, ctx: PlatformContext, sid: string = crypto.randomUUID()) => {
+  const refreshToken = opaqueToken();
+  const session: PlatformSession = { admin_id: admin.id, sid, issued_at: new Date().toISOString(), user_agent: ctx.user_agent };
+  try {
+    await repo.saveSession(refreshToken, session);
+  } catch (err) {
+    logger.error('Cannot persist a platform session', { error: (err as Error).message });
+    throw new AppError(503, 'errors.service_unavailable');
+  }
+  return { access_token: signAccessToken(admin, sid), refreshToken, expires_in: ACCESS_TOKEN_TTL_SECONDS, admin: publicAdmin(admin) };
+};
+
+// ---- attempts --------------------------------------------------------------------------------------------------------
+
+const assertNotLocked = async (adminId: string): Promise<void> => {
+  const seconds = await repo.lockRemainingSeconds(adminId);
+  if (seconds > 0) throw new AppError(423, 'errors.account_locked', { retry_after_seconds: seconds }, { minutes: Math.max(1, Math.ceil(seconds / 60)) });
+};
+
+/** One shared counter for password, code and recovery code; the failing call answers with the right error. */
+const failAttempt = async (adminId: string, key: string): Promise<never> => {
+  const result = await repo.recordFailure(adminId, MAX_FAILURES);
+  if (result.lockedForSeconds > 0) {
+    logger.warn('Platform administrator locked after repeated failures', { admin_id: adminId, seconds: result.lockedForSeconds });
+  }
+  throw new AppError(401, key);
+};
+
+// ---- sign-in ----------------------------------------------------------------------------------------------------------
+
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-platform-password', 10);
+
+export interface LoginResult {
+  challenge: 'code' | 'factor_setup';
+  challenge_token: string;
+}
+
+export const login = async (email: string, password: string, _ctx: PlatformContext): Promise<LoginResult> => {
+  const admin = await adminRepository.findByEmail(email);
+  if (!admin || !admin.password_hash || admin.status === 'deactivated' || admin.status === 'invited') {
+    // Same work and same answer as a wrong password: no enumeration of administrators.
+    await bcrypt.compare(password, admin?.password_hash ?? DUMMY_HASH);
+    throw new AppError(401, 'errors.invalid_credentials');
+  }
+  await assertNotLocked(admin.id);
+  if (!(await bcrypt.compare(password, admin.password_hash))) return failAttempt(admin.id, 'errors.invalid_credentials');
+
+  const purpose = admin.status === 'pending_factor' ? 'factor_setup' : 'code';
+  const token = opaqueToken(32);
+  await repo.saveChallenge(token, { admin_id: admin.id, purpose });
+  return { challenge: purpose, challenge_token: token };
+};
+
+const challengeOf = async (token: string, purpose: 'code' | 'factor_setup') => {
+  const challenge = await repo.findChallenge(token);
+  if (!challenge || challenge.purpose !== purpose) throw new AppError(401, 'errors.platform_unauthorized');
+  const admin = await adminRepository.findById(challenge.admin_id);
+  if (!admin || admin.status === 'deactivated' || admin.status === 'invited') throw new AppError(401, 'errors.platform_unauthorized');
+  return { challenge, admin };
+};
+
+/** `POST /auth/factor/setup`: the secret and its `otpauth://` URI — generated once per challenge, held until confirmed. */
+export const startFactorSetup = async (challengeToken: string) => {
+  const { challenge, admin } = await challengeOf(challengeToken, 'factor_setup');
+  await assertNotLocked(admin.id);
+  const secret = challenge.pending_secret ?? totp.generateSecret();
+  if (!challenge.pending_secret) await repo.updateChallenge(challengeToken, { ...challenge, pending_secret: secret });
+  return { otpauth_uri: totp.otpauthUri(admin.email, secret), secret };
+};
+
+const factorMail = async (admin: Admin, t: Translate, kind: 'factor_changed' | 'recovery_used' | 'password_changed', left?: number) => {
+  const subject = t(`platform_mail.${kind}_subject`);
+  const text = t(`platform_mail.${kind}_body`, { left });
+  await sendMail({ to: admin.email, subject, text }).catch((err: unknown) =>
+    logger.warn('Could not send a platform security e-mail', { kind, error: (err as Error).message })
+  );
+};
+
+/** `POST /auth/factor/confirm`: the first valid code activates the factor and returns the recovery codes (shown once). */
+export const confirmFactor = async (challengeToken: string, code: string, ctx: PlatformContext, t: Translate) => {
+  const { challenge, admin } = await challengeOf(challengeToken, 'factor_setup');
+  await assertNotLocked(admin.id);
+  if (!challenge.pending_secret) throw new AppError(409, 'errors.code_invalid');
+  const step = totp.verify(challenge.pending_secret, code, null);
+  if (step === null) return failAttempt(admin.id, 'errors.code_invalid');
+
+  const { plain, stored } = generateRecoveryCodes();
+  const reEnrolment = admin.factor_enrolled_at !== null;
+  const sealed = seal(challenge.pending_secret, totpAad(admin.id));
+  await adminRepository.update(admin.id, {
+    totp_secret: sealed as unknown as Prisma.InputJsonValue,
+    totp_last_step: BigInt(step),
+    recovery_codes: stored as unknown as Prisma.InputJsonValue,
+    status: 'active',
+    factor_enrolled_at: new Date(),
+    last_login_at: new Date(),
+  });
+  await repo.deleteChallenge(challengeToken);
+  await repo.clearFailures(admin.id);
+  const fresh = (await adminRepository.findById(admin.id)) as Admin;
+  if (reEnrolment) await factorMail(fresh, t, 'factor_changed');
+  const session = await startSession(fresh, ctx);
+  return { ...session, recovery_codes: plain };
+};
+
+/** `POST /auth/factor/verify`: a code or a recovery code completes the sign-in. */
+export const verifyFactor = async (challengeToken: string, input: { code?: string; recovery_code?: string }, ctx: PlatformContext, t: Translate) => {
+  const { admin } = await challengeOf(challengeToken, 'code');
+  await assertNotLocked(admin.id);
+
+  if (input.recovery_code) {
+    const index = matchRecoveryCode(admin, input.recovery_code);
+    if (index === -1) return failAttempt(admin.id, 'errors.code_invalid');
+    const codes = storedCodes(admin);
+    const next = codes.map((c, i) => (i === index ? { ...c, used_at: new Date().toISOString() } : c));
+    const swapped = await adminRepository.swapRecoveryCodes(admin.id, codes as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue);
+    if (!swapped) return failAttempt(admin.id, 'errors.code_invalid');
+    await repo.deleteChallenge(challengeToken);
+    await repo.clearFailures(admin.id);
+    await adminRepository.touchLogin(admin.id);
+    const fresh = (await adminRepository.findById(admin.id)) as Admin;
+    await factorMail(fresh, t, 'recovery_used', recoveryCodesLeft(fresh));
+    return { ...(await startSession(fresh, ctx)), recovery_codes_left: recoveryCodesLeft(fresh) };
+  }
+
+  await checkCode(admin, input.code ?? '');
+  await repo.deleteChallenge(challengeToken);
+  await repo.clearFailures(admin.id);
+  await adminRepository.touchLogin(admin.id);
+  return { ...(await startSession(admin, ctx)), recovery_codes_left: recoveryCodesLeft(admin) };
+};
+
+/** A current code for an enrolled factor: wrong → `code_invalid`; right but already used → `code_already_used`. */
+const checkCode = async (admin: Admin, code: string): Promise<void> => {
+  if (!isSecretBox(admin.totp_secret)) throw new AppError(409, 'errors.code_invalid');
+  const secret = open(admin.totp_secret as unknown as SecretBox, totpAad(admin.id));
+  const last = admin.totp_last_step === null ? null : Number(admin.totp_last_step);
+  const fresh = totp.verify(secret, code, last);
+  if (fresh === null) {
+    const anyStep = totp.verify(secret, code, null);
+    if (anyStep !== null) throw new AppError(401, 'errors.code_already_used');
+    return failAttempt(admin.id, 'errors.code_invalid');
+  }
+  if (!(await adminRepository.claimTotpStep(admin.id, fresh))) throw new AppError(401, 'errors.code_already_used');
+};
+
+// ---- refresh, logout, step-up, me ------------------------------------------------------------------------------------
+
+export const refresh = async (refreshToken: string, ctx: PlatformContext) => {
+  const session = await repo.consumeSession(refreshToken);
+  if (!session) throw new AppError(401, 'errors.invalid_refresh_token');
+  if (!(await repo.hasIdle(session.sid))) {
+    await repo.endSession(session.sid);
+    throw new AppError(401, 'errors.platform_session_idle');
+  }
+  const admin = await adminRepository.findById(session.admin_id);
+  if (!admin || admin.status !== 'active') {
+    await repo.endSession(session.sid);
+    throw new AppError(401, 'errors.invalid_refresh_token');
+  }
+  return startSession(admin, ctx, session.sid);
+};
+
+export const logout = async (refreshToken: string | undefined): Promise<void> => {
+  if (!refreshToken) return;
+  const session = await repo.consumeSession(refreshToken);
+  if (session) await repo.endSession(session.sid);
+};
+
+/** `POST /auth/step-up`: a fresh code opens a five-minute window for the session's sensitive actions. */
+export const stepUp = async (adminId: string, sid: string, code: string) => {
+  const admin = await adminRepository.findById(adminId);
+  if (!admin || admin.status !== 'active') throw new AppError(401, 'errors.platform_unauthorized');
+  await assertNotLocked(admin.id);
+  await checkCode(admin, code);
+  await repo.clearFailures(admin.id);
+  await repo.grantStepUp(sid);
+  return { valid_until: new Date(Date.now() + STEP_UP_TTL_SECONDS * 1000).toISOString() };
+};
+
+export const me = async (adminId: string) => {
+  const admin = await adminRepository.findById(adminId);
+  if (!admin) throw new AppError(401, 'errors.platform_unauthorized');
+  return { admin: publicAdmin(admin), recovery_codes_left: recoveryCodesLeft(admin) };
+};
+
+// ---- own account ---------------------------------------------------------------------------------------------------------
+
+export const changePassword = async (adminId: string, sid: string, current: string, next: string, t: Translate) => {
+  const admin = await adminRepository.findById(adminId);
+  if (!admin || !admin.password_hash) throw new AppError(401, 'errors.platform_unauthorized');
+  if (!(await bcrypt.compare(current, admin.password_hash))) throw new AppError(401, 'errors.invalid_credentials');
+  if (await bcrypt.compare(next, admin.password_hash)) throw new AppError(422, 'errors.password_same_as_current');
+  if (isWeakPassword(next)) throw new AppError(422, 'validation.password_weak', [{ field: 'new_password', key: 'validation.password_weak' }]);
+  await adminRepository.update(admin.id, { password_hash: await bcrypt.hash(next, 12) });
+  await repo.revokeAdminSessions(admin.id, sid);
+  await factorMail(admin, t, 'password_changed');
+};
+
+export const regenerateRecoveryCodes = async (adminId: string, t: Translate) => {
+  const admin = await adminRepository.findById(adminId);
+  if (!admin) throw new AppError(401, 'errors.platform_unauthorized');
+  const { plain, stored } = generateRecoveryCodes();
+  await adminRepository.update(admin.id, { recovery_codes: stored as unknown as Prisma.InputJsonValue });
+  await factorMail(admin, t, 'factor_changed');
+  return { recovery_codes: plain };
+};
+
+// ---- invitations -----------------------------------------------------------------------------------------------------------
+
+/** Creates the invitation token for an administrator and e-mails the link. */
+export const sendInvitation = async (admin: Admin, t: Translate): Promise<void> => {
+  const token = opaqueToken(32);
+  await repo.saveInvite(token, admin.id);
+  const link = `${env.ADMIN_URL.replace(/\/$/, '')}/accept-invite?token=${token}`;
+  const text = [t('platform_mail.invite_body', { role: admin.role.replace('platform_', ''), minutes: 60 }), link].join('\n');
+  await sendMail({ to: admin.email, subject: t('platform_mail.invite_subject'), text });
+};
+
+export const acceptInvite = async (token: string, password: string): Promise<LoginResult> => {
+  const adminId = await repo.consumeInvite(token);
+  const admin = adminId ? await adminRepository.findById(adminId) : null;
+  if (!admin || admin.status !== 'invited') throw new AppError(401, 'errors.invalid_invitation');
+  if (isWeakPassword(password)) throw new AppError(422, 'validation.password_weak', [{ field: 'password', key: 'validation.password_weak' }]);
+  await adminRepository.update(admin.id, { password_hash: await bcrypt.hash(password, 12), status: 'pending_factor' });
+  const challenge = opaqueToken(32);
+  await repo.saveChallenge(challenge, { admin_id: admin.id, purpose: 'factor_setup' });
+  return { challenge: 'factor_setup', challenge_token: challenge };
+};
+
+/** Ends every session of an administrator at once (deactivation, factor reset). */
+export const revokeAllSessions = async (adminId: string): Promise<void> => {
+  await repo.markRevokedBefore(adminId);
+  await repo.revokeAdminSessions(adminId);
+};
+
+export const touchSession = (sid: string) => repo.touchIdle(sid);
+export const accessRevokedBefore = (adminId: string) => repo.revokedBefore(adminId);
+export const hasStepUp = (sid: string) => repo.hasStepUp(sid);
+export const peekRefresh = (token: string) => repo.peekSession(token);

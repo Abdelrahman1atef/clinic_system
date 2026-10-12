@@ -169,7 +169,9 @@
     "channel_url_not_allowed": "يجب أن يكون عنوان البوابة عنوان https عامًا.",
     "channel_verify_failed": "لم يقبل المزوّد بيانات الاعتماد هذه.",
     "phone_number_id_taken": "رقم واتساب هذا مرتبط بعيادة أخرى.",
-    "channel_connect_failed": "تعذّر ربط القناة. حاول مرة أخرى أو تواصل مع الدعم."
+    "channel_connect_failed": "تعذّر ربط القناة. حاول مرة أخرى أو تواصل مع الدعم.",
+    "password_same_as_current": "يجب أن تختلف كلمة المرور الجديدة عن الحالية",
+    "invalid_invitation": "رابط الدعوة غير صالح أو انتهت صلاحيته"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -295,7 +297,11 @@
     "communication_settings_saved": "تم حفظ إعدادات التواصل",
     "consent_saved": "تم حفظ تفضيلات التواصل",
     "segment_saved": "تم حفظ الشريحة",
-    "segment_deleted": "تم حذف الشريحة"
+    "segment_deleted": "تم حذف الشريحة",
+    "platform_challenge": "تابع برمز تطبيق المصادقة",
+    "platform_admin_invited": "تم إرسال الدعوة",
+    "platform_admin_updated": "تم تحديث المسؤول",
+    "platform_factor_reset": "تمت إعادة ضبط تطبيق المصادقة"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

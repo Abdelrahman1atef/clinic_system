@@ -1,0 +1,18 @@
+import { Router } from 'express';
+import { requireAllowedAddress } from './middleware/allowed-address.middleware';
+import platformAuthRoutes from './modules/platform-auth/platform-auth.routes';
+import platformAdminRoutes from './modules/platform-admin/platform-admin.routes';
+
+/**
+ * 027 (MVP v1.22 §25, constitution 1.3.0/1.3.1): the platform realm's router, mounted at `/api/v1/platform` before the
+ * clinic routers. The allowed-address gate covers every route (a refused address gets a plain 404); each route then
+ * runs its own chain — sign-in routes: per-address limit -> validator -> controller; the rest: platform token ->
+ * platform permission -> (step-up) -> validators -> controller. Later features add their routers here.
+ */
+const platform = Router();
+
+platform.use(requireAllowedAddress);
+platform.use('/auth', platformAuthRoutes);
+platform.use('/admins', platformAdminRoutes);
+
+export default platform;

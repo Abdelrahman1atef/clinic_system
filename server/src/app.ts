@@ -58,6 +58,7 @@ import webhookRoutes, { webhookRawBody } from './modules/webhook/webhook.routes'
 import clientErrorRoutes from './modules/client-error/client-error.routes';
 import patientImportRoutes from './modules/patient-import/patient-import.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
+import platformRouter from './platform.router';
 
 const app = express();
 
@@ -102,6 +103,9 @@ app.get('/health/ready', async (_req, res) => {
   if (failing.length === 0) return successResponse(res, { status: 'ready' });
   return errorResponse(res, 503, 'errors.not_ready', { status: 'not_ready', failing });
 });
+
+// 027: the platform realm (operator console API) — its own chain, mounted before the clinic routers.
+app.use('/api/v1/platform', platformRouter);
 
 // Module routes
 app.use('/api/v1/auth', authRoutes);

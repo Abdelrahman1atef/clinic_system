@@ -47,6 +47,19 @@ export const requireSameSiteRequest = (req: Request, res: Response, next: NextFu
   return next();
 };
 
+/** 027 (R5): the platform realm's cross-site guard — the console's own origin and its own marker header. */
+export const PLATFORM_SAME_SITE_HEADER_VALUE = 'clinic-admin';
+
+export const requirePlatformSameSite = (req: Request, res: Response, next: NextFunction) => {
+  const origin = req.get('origin') || req.get('referer');
+  const adminOrigin = originOf(env.ADMIN_URL);
+  const originOk = !!origin && !!adminOrigin && originOf(origin) === adminOrigin;
+  if (!originOk || req.get(SAME_SITE_HEADER) !== PLATFORM_SAME_SITE_HEADER_VALUE) {
+    return errorResponse(res, 403, 'errors.cross_site_request');
+  }
+  return next();
+};
+
 // ---- US2 (R11, R12, FR-010–FR-012): the hardened front door every request passes through -------------------------
 
 /**

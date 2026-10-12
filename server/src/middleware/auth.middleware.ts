@@ -40,6 +40,8 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
   } catch {
     return errorResponse(res, 401, 'errors.unauthorized');
   }
+  // 027: a platform token never opens a clinic route, even if the two secrets were ever configured alike.
+  if ((user as AuthUser & { aud?: unknown }).aud === 'platform') return errorResponse(res, 401, 'errors.unauthorized');
 
   try {
     const revokedAt = await revokedBefore(user.id);

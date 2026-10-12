@@ -206,42 +206,42 @@ cross-realm calls refused; allowed addresses enforced.
 
 ### Tests (write first)
 
-- [ ] T033 [P] [US3] `server/tests/platform/auth.test.ts`: password → challenge; factor set-up (QR, 10 recovery codes);
+- [X] T033 [P] [US3] `server/tests/platform/auth.test.ts`: password → challenge; factor set-up (QR, 10 recovery codes);
   verify; replay refused (`code_already_used`); ±1 step accepted; recovery code single use + e-mail; shared failure
   counter → lock 15 min then doubling; idle refresh refused after 15 min (fake clock); step-up valid 5 min; cookie
   `clinic_prt` host-only `Path=/api/v1/platform/auth`.
-- [ ] T034 [P] [US3] `server/tests/platform/realms.test.ts`: clinic token on every platform route → 401; platform token on
+- [X] T034 [P] [US3] `server/tests/platform/realms.test.ts`: clinic token on every platform route → 401; platform token on
   a sample of clinic routes → 401; `aud` checks both ways.
-- [ ] T035 [P] [US3] `server/tests/platform/allowed-address.test.ts`: request from an address outside the list → plain 404
+- [X] T035 [P] [US3] `server/tests/platform/allowed-address.test.ts`: request from an address outside the list → plain 404
   and a log line; list required in production (`env` test).
-- [ ] T036 [P] [US3] `server/tests/platform/matrix.test.ts`: `PLATFORM_ROUTES` × 4 roles replayed against
+- [X] T036 [P] [US3] `server/tests/platform/matrix.test.ts`: `PLATFORM_ROUTES` × 4 roles replayed against
   `contracts/platform-matrix.md` (`403 errors.platform_forbidden`).
-- [ ] T037 [P] [US3] `server/tests/cli/platform-bootstrap.test.ts`: password from file only (argv refused), weak password
+- [X] T037 [P] [US3] `server/tests/cli/platform-bootstrap.test.ts`: password from file only (argv refused), weak password
   refused, second run refused when any `platform_owner` exists, account `pending_factor`, platform audit entry
   `auth.bootstrap`.
-- [ ] T038 [P] [US3] `server/tests/platform/admins.test.ts`: invite → accept-invite → factor set-up; role change;
+- [X] T038 [P] [US3] `server/tests/platform/admins.test.ts`: invite → accept-invite → factor set-up; role change;
   deactivate; last active owner protected (409 `errors.last_platform_owner`); reset-factor by another owner only (409
   `errors.cannot_reset_own_factor`); `PlatformAdminStatus` transitions of data-model.md.
 
 ### Server
 
-- [ ] T039 [US3] `server/src/config/platform-permissions.ts` `PLATFORM_PERMISSION_MATRIX` (contracts/platform-matrix.md).
-- [ ] T040 [US3] Middleware: `allowed-address.middleware.ts` (`requireAllowedAddress`, uses `clientIp` from the trusted
+- [X] T039 [US3] `server/src/config/platform-permissions.ts` `PLATFORM_PERMISSION_MATRIX` (contracts/platform-matrix.md).
+- [X] T040 [US3] Middleware: `allowed-address.middleware.ts` (`requireAllowedAddress`, uses `clientIp` from the trusted
   proxy), `platform-auth.middleware.ts` (`authenticatePlatform`: HS256 `PLATFORM_JWT_SECRET`, `aud === 'platform'`,
   revoked/idle checks), `platform-role.middleware.ts` (`requirePlatformPermission`), `step-up.middleware.ts`
   (`requireStepUp`, Redis `platform:stepup:<sid>` TTL 300); clinic `auth.middleware.ts` refuses tokens whose `aud` is
   `platform`.
-- [ ] T041 [US3] `server/src/modules/platform-auth/*` (routes, controller, service, repository, validator, constants):
+- [X] T041 [US3] `server/src/modules/platform-auth/*` (routes, controller, service, repository, validator, constants):
   login, factor setup/confirm/verify, refresh (rotated opaque token in Redis `platform:refresh:<hash>`, 8 h; idle key
   15 min), logout, step-up, me, change-password, recovery-codes, accept-invite; recovery codes scrypt-hashed; TOTP secret
   sealed with AAD `platform-admin:<id>:totp:secret`; atomic `totp_last_step` update; same-site check with `ADMIN_URL` and
   `X-Requested-With: clinic-admin`; e-mails through `shared/mailer.ts`.
-- [ ] T042 [US3] `server/src/modules/platform-admin/*`: list, invite (single-use 60-min token), update role/status with the
+- [X] T042 [US3] `server/src/modules/platform-admin/*`: list, invite (single-use 60-min token), update role/status with the
   last-owner guard, reset-factor (another owner; clears `totp_secret`, `totp_last_step`, recovery codes → `pending_factor`).
-- [ ] T043 [US3] Mount `/api/v1/platform` in `server/src/app.ts` before the clinic routers: `requireAllowedAddress` on the
+- [X] T043 [US3] Mount `/api/v1/platform` in `server/src/app.ts` before the clinic routers: `requireAllowedAddress` on the
   whole router; per-route chain `authenticatePlatform → requirePlatformPermission → validators → controller`; webhooks
   and the clinic chain unchanged.
-- [ ] T044 [US3] CLIs `server/src/cli/platform-bootstrap.ts` and `server/src/cli/platform-reset-factor.ts` (mirror
+- [X] T044 [US3] CLIs `server/src/cli/platform-bootstrap.ts` and `server/src/cli/platform-reset-factor.ts` (mirror
   `cli/bootstrap.ts`: `PLATFORM_OWNER_PASSWORD_FILE` or hidden TTY prompt, `isWeakPassword`, refuse when any owner
   exists, platform audit entry with OS user and host); `scripts/` tsx wrappers.
 
