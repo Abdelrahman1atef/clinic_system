@@ -20,6 +20,7 @@ const PRISMA_ALLOWED = [
   /^modules\/[^/]+\/[^/]+\.constants\.ts$/, // enum value arrays
   /^middleware\/error\.middleware\.ts$/, // Prisma error classes
   /^shared\/sequence\.ts$/, // shared numbering helper (spec §7/§9) — a thin repository-shaped wrapper
+  /^shared\/tenant-tx\.ts$/, // 027 (FR-044): the transaction-local organisation setting for 028's row-level security — one $transaction wrapper
   /^shared\/health\.ts$/, // 026 (FR-017): calls config/db.ts's `pingDatabase()` only — never a Prisma value itself
   /^cli\/(communication|campaign)-tick\.ts$/, // 026 (R21): standalone CLI entry points — $disconnect() on exit, same as server.ts
   /^cli\/bootstrap\.ts$/, // 026 (R10): standalone CLI entry point — $disconnect() on exit, same as server.ts

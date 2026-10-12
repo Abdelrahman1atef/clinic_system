@@ -20,19 +20,31 @@ export const readCookie = (req: Request, name: string): string | undefined => {
   return undefined;
 };
 
-const sessionCookieAttributes = (maxAgeSeconds?: number): string => {
-  const parts = ['HttpOnly', 'SameSite=Strict', `Path=${COOKIE_PATH}`];
+/** 027: the platform realm's own cookie — host-only (no Domain), scoped to the platform auth routes. */
+export const PLATFORM_COOKIE = { name: 'clinic_prt', path: '/api/v1/platform/auth' } as const;
+
+export interface CookieTarget {
+  name?: string;
+  path?: string;
+  /** Overrides the clinic refresh-token lifetime (the platform session is 8 hours). */
+  maxAgeSeconds?: number;
+}
+
+const sessionCookieAttributes = (path: string, maxAgeSeconds?: number): string => {
+  const parts = ['HttpOnly', 'SameSite=Strict', `Path=${path}`];
   if (env.COOKIE_SECURE) parts.push('Secure');
   if (maxAgeSeconds !== undefined) parts.push(`Max-Age=${maxAgeSeconds}`);
   return parts.join('; ');
 };
 
-/** Sets the refresh-token cookie (login, rotation, reset, change-password, dev quick login — 026 R1). */
-export const setSessionCookie = (res: Response, token: string): void => {
-  res.append('Set-Cookie', `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; ${sessionCookieAttributes(REFRESH_TOKEN_TTL_SECONDS)}`);
+/** Sets the refresh-token cookie (login, rotation, reset, change-password, dev quick login — 026 R1). Defaults: the clinic cookie. */
+export const setSessionCookie = (res: Response, token: string, target: CookieTarget = {}): void => {
+  const { name = SESSION_COOKIE_NAME, path = COOKIE_PATH, maxAgeSeconds = REFRESH_TOKEN_TTL_SECONDS } = target;
+  res.append('Set-Cookie', `${name}=${encodeURIComponent(token)}; ${sessionCookieAttributes(path, maxAgeSeconds)}`);
 };
 
 /** Clears the cookie (logout, a refused refresh) — same attributes, `Max-Age=0`. */
-export const clearSessionCookie = (res: Response): void => {
-  res.append('Set-Cookie', `${SESSION_COOKIE_NAME}=; ${sessionCookieAttributes(0)}`);
+export const clearSessionCookie = (res: Response, target: CookieTarget = {}): void => {
+  const { name = SESSION_COOKIE_NAME, path = COOKIE_PATH } = target;
+  res.append('Set-Cookie', `${name}=; ${sessionCookieAttributes(path, 0)}`);
 };

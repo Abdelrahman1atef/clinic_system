@@ -1,0 +1,144 @@
+import dns from 'dns';
+import https from 'https';
+import net from 'net';
+import type { IncomingMessage, RequestOptions } from 'http';
+
+/**
+ * 027 (research R7, D-6): the only way the server calls an address an operator or a clinic typed in (channel API URLs,
+ * Graph API). HTTPS only, no redirects, every resolved address vetted (no loopback / private / link-local / CGNAT /
+ * multicast / reserved ranges), a timeout and a response-size cap.
+ */
+export class UnsafeRequestError extends Error {
+  constructor(public readonly reason: 'protocol' | 'address' | 'redirect' | 'size' | 'timeout' | 'network', message: string) {
+    super(message);
+    this.name = 'UnsafeRequestError';
+  }
+}
+
+const blocked = new net.BlockList();
+for (const [net4, prefix] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
+  ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
+] as const) blocked.addSubnet(net4, prefix, 'ipv4');
+for (const [net6, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['2001:db8::', 32], ['64:ff9b::', 96]] as const) {
+  blocked.addSubnet(net6, prefix, 'ipv6');
+}
+
+/** True for any address the guard refuses; IPv4-mapped IPv6 (`::ffff:a.b.c.d`) is judged by its IPv4 part. */
+export const isBlockedAddress = (address: string): boolean => {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return isBlockedAddress(mapped[1]);
+  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(address);
+  if (mappedHex) {
+    const hi = parseInt(mappedHex[1], 16);
+    const lo = parseInt(mappedHex[2], 16);
+    return isBlockedAddress(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  }
+  const family = net.isIP(address);
+  if (family === 0) return true;
+  return blocked.check(address, family === 4 ? 'ipv4' : 'ipv6');
+};
+
+export interface SafeRequestOptions {
+  url: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  headers?: Record<string, string>;
+  body?: string | Buffer;
+  timeoutMs?: number;
+  maxBytes?: number;
+}
+
+export interface SafeResponse {
+  status: number;
+  headers: IncomingMessage['headers'];
+  body: string;
+}
+
+/** Seams for tests only: a fake transport and a fake resolver. */
+export interface SafeRequestInternals {
+  request?: typeof https.request;
+  lookup?: (hostname: string) => Promise<string[]>;
+}
+
+const resolveAll = async (hostname: string): Promise<string[]> =>
+  (await dns.promises.lookup(hostname, { all: true })).map((a) => a.address);
+
+/** Resolves once, refuses if ANY address is blocked, and pins the connection to a vetted address. */
+const vettedLookup = (resolver: (hostname: string) => Promise<string[]>) =>
+  ((hostname: string, options: unknown, callback: (...args: unknown[]) => void) => {
+    const cb = (typeof options === 'function' ? options : callback) as (...args: unknown[]) => void;
+    const wantsAll = typeof options === 'object' && options !== null && (options as { all?: boolean }).all === true;
+    resolver(hostname)
+      .then((addresses) => {
+        if (addresses.length === 0) return cb(new UnsafeRequestError('network', `No address for ${hostname}`));
+        const bad = addresses.find(isBlockedAddress);
+        if (bad) return cb(new UnsafeRequestError('address', `Address ${bad} is not allowed`));
+        if (wantsAll) return cb(null, addresses.map((address) => ({ address, family: net.isIP(address) })));
+        return cb(null, addresses[0], net.isIP(addresses[0]));
+      })
+      .catch((err) => cb(err));
+  }) as unknown as RequestOptions['lookup'];
+
+export const safeRequest = async (opts: SafeRequestOptions, internals: SafeRequestInternals = {}): Promise<SafeResponse> => {
+  const { method = 'GET', headers = {}, body, timeoutMs = 10_000, maxBytes = 262_144 } = opts;
+  let url: URL;
+  try {
+    url = new URL(opts.url);
+  } catch {
+    throw new UnsafeRequestError('protocol', 'Invalid URL');
+  }
+  if (url.protocol !== 'https:') throw new UnsafeRequestError('protocol', 'Only https: URLs are allowed');
+  if (url.username || url.password) throw new UnsafeRequestError('protocol', 'Credentials in the URL are not allowed');
+
+  const hostname = url.hostname.replace(/^\[|\]$/g, '');
+  const resolver = internals.lookup ?? resolveAll;
+  // An IP literal skips DNS; vet it directly.
+  if (net.isIP(hostname) && isBlockedAddress(hostname)) throw new UnsafeRequestError('address', `Address ${hostname} is not allowed`);
+
+  const send = internals.request ?? https.request;
+  return new Promise<SafeResponse>((resolve, reject) => {
+    let settled = false;
+    const done = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
+    const payload = body === undefined ? undefined : Buffer.isBuffer(body) ? body : Buffer.from(body);
+    const req = send(
+      url,
+      {
+        method,
+        headers: { ...headers, ...(payload ? { 'Content-Length': String(payload.length) } : {}) },
+        lookup: vettedLookup(resolver),
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        if (status >= 300 && status < 400) {
+          res.resume();
+          return done(() => reject(new UnsafeRequestError('redirect', 'Redirects are not followed')));
+        }
+        const chunks: Buffer[] = [];
+        let size = 0;
+        res.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > maxBytes) {
+            req.destroy();
+            return done(() => reject(new UnsafeRequestError('size', `Response larger than ${maxBytes} bytes`)));
+          }
+          chunks.push(chunk);
+        });
+        res.on('end', () => done(() => resolve({ status, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') })));
+        res.on('error', (err) => done(() => reject(err)));
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy();
+      done(() => reject(new UnsafeRequestError('timeout', `No response within ${timeoutMs} ms`)));
+    });
+    req.on('error', (err) => done(() => reject(err instanceof UnsafeRequestError ? err : new UnsafeRequestError('network', err.message))));
+    if (payload) req.write(payload);
+    req.end();
+  });
+};

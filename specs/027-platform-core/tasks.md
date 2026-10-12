@@ -69,35 +69,35 @@ MVP **v1.22** (`4d48980`), constitution **1.3.1** (analysis PATCH).
   `(impersonator_id)`; per organisation one `tenant_channel_settings` row per channel with `status = 'not_connected'`
   (whether the env provider is configured is not knowable in SQL — T008 promotes at boot); test replay in `server/tests/migrations/platform-core.test.ts` (slugs unique, countries filled,
   trigger refuses UPDATE/DELETE, CHECK enforced).
-- [ ] T008 Boot step in `server/src/modules/channel/channel.service.ts` `promoteEnvChannels()` called from
+- [X] T008 Boot step in `server/src/modules/channel/channel.service.ts` `promoteEnvChannels()` called from
   `provisionAllOrganizations`: for organisations whose setting is `not_connected` with `updated_by IS NULL` (never changed), set
   `platform_default` when the env provider for that channel is not `none` — so today's clinic keeps sending exactly as
   before; insert-only semantics; test in `server/tests/channels/promote.test.ts`.
-- [ ] T009 [P] `server/src/shared/secret-box.ts`: `seal(plaintext, aad)` / `open(box, aad)` with AES-256-GCM, random
+- [X] T009 [P] `server/src/shared/secret-box.ts`: `seal(plaintext, aad)` / `open(box, aad)` with AES-256-GCM, random
   32-byte data key wrapped by the master key (`{ v:1, kid, wdk, wiv, wtag, iv, tag, ct }`), keys loaded once from
   `PLATFORM_MASTER_KEY_FILE` (JSON `{ "keys": { "<kid>": "<base64 32 bytes>" } }`), development fallback key with a
   warning, `assertKeysResolvable(kids)`; tests `server/tests/shared/secret-box.test.ts` (round trip, wrong AAD fails,
   unknown kid fails, tamper fails, rotation re-wrap) (research R8).
-- [ ] T010 [P] `server/src/shared/http-guard.ts` `safeRequest({ url, method, headers, body, timeoutMs = 10_000,
+- [X] T010 [P] `server/src/shared/http-guard.ts` `safeRequest({ url, method, headers, body, timeoutMs = 10_000,
   maxBytes = 262_144 })` on `node:https.request` with a vetted `lookup` (refuse loopback, private, CGNAT, link-local,
   0/8, multicast, `::1`, `fc00::/7`, `fe80::/10`, IPv4-mapped), `https:` only, no redirects, size cap; tests
   `server/tests/shared/http-guard.test.ts` (each refused range, redirect not followed, oversize body) (research R7).
-- [ ] T011 [P] `server/src/shared/ip-allowlist.ts`: parse `PLATFORM_ALLOWED_IPS` (space-separated — the same value feeds
+- [X] T011 [P] `server/src/shared/ip-allowlist.ts`: parse `PLATFORM_ALLOWED_IPS` (space-separated — the same value feeds
   Caddy `client_ip`; commas also accepted) into `net.BlockList` (IPv4/IPv6 addresses and CIDR; `/0` and `/1` refused at
   start-up); `isAllowed(ip)`; tests `server/tests/shared/ip-allowlist.test.ts`.
-- [ ] T012 [P] `server/src/shared/totp.ts`: RFC 6238 (HMAC-SHA1, 6 digits, 30 s, ±1 step), base32 secret (20 bytes),
+- [X] T012 [P] `server/src/shared/totp.ts`: RFC 6238 (HMAC-SHA1, 6 digits, 30 s, ±1 step), base32 secret (20 bytes),
   `otpauthUri(email, secret)`, `verify(secret, code, lastStep) → step | null`; tests against RFC 6238 Appendix B vectors
   in `server/tests/shared/totp.test.ts` (research R5).
-- [ ] T013 [P] `server/src/shared/tenant-status.ts`: `statusOf(orgId)` via `remember(cacheKey(orgId, 'status'), 60s)`,
+- [X] T013 [P] `server/src/shared/tenant-status.ts`: `statusOf(orgId)` via `remember(cacheKey(orgId, 'status'), 60s)`,
   `bustStatus(orgId)`, pure `canSignIn(status, isOwner)`, `canWrite(status)`, `canRunJobs(status)` (`trialing | active |
   past_due`), `bannerOf(status, isOwner)`, `JOB_STATUSES`; table test `server/tests/tenant-status/policy.test.ts` covering
   every status × owner/non-owner (MVP §25 P11).
-- [ ] T014 [P] `server/src/shared/tenant-tx.ts` `withOrganization(orgId, fn)` (one `$transaction`, prepared for
+- [X] T014 [P] `server/src/shared/tenant-tx.ts` `withOrganization(orgId, fn)` (one `$transaction`, prepared for
   `set_config('app.organization_id', $1, true)`); test `server/tests/tenancy/tenant-tx.test.ts` proving a
   transaction-local setting is gone after commit on the same connection (FR-044).
-- [ ] T015 [P] Parameterise `server/src/shared/cookies.ts` (`setSessionCookie({ name, path })`, defaults unchanged for
+- [X] T015 [P] Parameterise `server/src/shared/cookies.ts` (`setSessionCookie({ name, path })`, defaults unchanged for
   `clinic_rt` / `/api/v1/auth`); existing cookie tests stay green.
-- [ ] T016 Server locales `server/src/config/locales/{en,ar}/translation.json`: every error key of
+- [X] T016 Server locales `server/src/config/locales/{en,ar}/translation.json`: every error key of
   `contracts/platform-api.md` and `contracts/clinic-api-changes.md` (`errors.organization_read_only`,
   `errors.organization_cancelled`, `errors.platform_unauthorized`, `errors.platform_forbidden`, `errors.step_up_required`,
   `errors.code_invalid`, `errors.code_already_used`, `errors.account_locked`, `errors.platform_session_idle`,
