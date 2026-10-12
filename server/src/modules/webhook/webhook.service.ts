@@ -4,6 +4,7 @@ import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { forbidden, notFound } from '../../shared/errors';
 import { errorText } from '../../shared/channels';
+import { recordWebhookError } from '../../shared/platform-errors';
 import { canMove } from '../../shared/message-status';
 import { emitMessageFailure } from '../../shared/message-events';
 import { personRef } from '../../shared/person';
@@ -33,6 +34,15 @@ import {
 /** 404 (as an unknown route) unless `WHATSAPP_PROVIDER=meta` — read at call time, so a test may switch it. */
 export const assertEnabled = (): void => {
   if (env.WHATSAPP_PROVIDER !== 'meta') throw notFound('errors.route_not_found');
+};
+
+/** The handshake of a manually connected number: its endpoint token is also its verify token. */
+export const verifyTenant = async (endpointToken: string, v: Verification): Promise<string> => {
+  const setting = await channelService.settingByEndpointToken(endpointToken);
+  const echo = typeof v.challenge === 'string' && v.challenge.length > 0 && v.challenge.length <= CHALLENGE_MAX;
+  if (!setting) throw notFound('errors.route_not_found');
+  if (v.mode !== VERIFY_MODE || !sameSecret(v.token, endpointToken) || !echo) throw forbidden('webhook.verification_failed');
+  return v.challenge as string;
 };
 
 const sameSecret = (given: unknown, expected: string | undefined): boolean => {
@@ -248,13 +258,14 @@ const changesOf = (payload: unknown): Array<{ phoneNumberId: string | null; chan
  * and a stop applied inside that organisation only; on the platform's shared number a stop belongs to the organisation
  * that last messaged the sender; a number nobody owns is skipped.
  */
-export const receive = async (payload: unknown, now: Date = new Date()): Promise<{ processed: number; opted_out: number }> => {
+export const receive = async (payload: unknown, now: Date = new Date(), onlyOrganizationId?: string): Promise<{ processed: number; opted_out: number }> => {
   let processed = 0;
   let opted_out = 0;
   for (const { phoneNumberId, change } of changesOf(payload)) {
     const owner = await channelService.ownerOfNumber(phoneNumberId);
-    if (!owner) {
+    if (!owner || (onlyOrganizationId && !owner.organizationIds.includes(onlyOrganizationId))) {
       logger.warn('WhatsApp webhook entry for an unknown number skipped', { phone_number_id: phoneNumberId });
+      recordWebhookError(phoneNumberId);
       continue;
     }
     const part = { entry: [{ changes: [change] }] };

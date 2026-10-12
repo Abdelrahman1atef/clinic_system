@@ -110,3 +110,24 @@ describe('security architecture rule 6 — jwt.verify always pins algorithms (FR
     expect(offenders).toEqual([]);
   });
 });
+
+/** 027 US7 (research R6): Meta's Embedded Signup needs third-party sources on the clinic app host — and never on the console. */
+describe('security architecture rule — Content-Security-Policy per host (027)', () => {
+  const caddyfile = fs.readFileSync(path.resolve(__dirname, '../../../deploy/Caddyfile'), 'utf8');
+  const policies = [...caddyfile.matchAll(/Content-Security-Policy "([^"]+)"/g)].map((m) => m[1]);
+  const [app, admin] = policies;
+
+  it('has one policy per host: the clinic app, then the operator console', () => {
+    expect(policies).toHaveLength(2);
+  });
+
+  it('lets only the clinic app host load Meta\'s script and frame', () => {
+    expect(app).toContain('script-src \'self\' https://connect.facebook.net');
+    expect(app).toContain('frame-src \'self\' blob: https://www.facebook.com https://web.facebook.com');
+    expect(app).toContain('connect-src \'self\' https://www.facebook.com https://graph.facebook.com');
+  });
+
+  it('keeps the console\'s policy free of any third-party source', () => {
+    expect(admin).not.toMatch(/https?:\/\//);
+  });
+});

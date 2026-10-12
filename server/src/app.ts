@@ -48,6 +48,7 @@ import clinicalExchangeRoutes, {
 import { perioExamSurfaceAreaRoutes, researchAnalyticsRoutes } from './modules/research/research.routes';
 import { patientMicrobiologyRoutes, microbiologyRoutes } from './modules/microbiology/microbiology.routes';
 import messageTemplateRoutes from './modules/message-template/message-template.routes';
+import channelRoutes from './modules/channel/channel.routes';
 import communicationSettingsRoutes from './modules/communication/communication.routes';
 import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
 import { patientConsentRoutes } from './modules/consent/consent.routes';
@@ -181,6 +182,7 @@ app.use('/api/v1/report-events', clinicalExchangeRoutes);
 // 023 (MVP v1.18 §13 rules 10 and 14): message templates and the automation settings.
 app.use('/api/v1/message-templates', messageTemplateRoutes);
 app.use('/api/v1/communication-settings', communicationSettingsRoutes);
+app.use('/api/v1/communication/channels', channelRoutes);
 // 023 (MVP v1.18 §13 rules 11–19): preview and manual send.
 app.use('/api/v1/messages', messageRoutes);
 // 023 (MVP v1.18 §13 rule 23): the caller's stored notifications (self-service).

@@ -406,58 +406,58 @@ and STOP routed per organisation; no secret anywhere.
 
 ### Tests (write first)
 
-- [ ] T073 [P] [US7] `server/tests/channels/resolution.test.ts`: send through a `connected` per-tenant config (memory
+- [X] T073 [P] [US7] `server/tests/channels/resolution.test.ts`: send through a `connected` per-tenant config (memory
   driver records the config used); `platform_default` uses the env driver; `not_connected` / `disabled` / `error` →
   `message.fail.channel_not_connected`, never another identity; decryption failure → channel `error`.
-- [ ] T074 [P] [US7] `server/tests/channels/settings.test.ts`: operator PUT (write-only credentials; `http` URL must be HTTPS
+- [X] T074 [P] [US7] `server/tests/channels/settings.test.ts`: operator PUT (write-only credentials; `http` URL must be HTTPS
   and pass the SSRF guard → else 422 `errors.channel_url_not_allowed`), verify, disable, platform default; duplicate
   phone number id → 409 `errors.phone_number_id_taken`; `ChannelStatus` transitions of data-model.md; Owner
   `GET /communication/channels` shows status + sender only.
-- [ ] T075 [P] [US7] `server/tests/webhooks/signature-routing.test.ts`: platform route verified with `META_APP_SECRET` /
+- [X] T075 [P] [US7] `server/tests/webhooks/signature-routing.test.ts`: platform route verified with `META_APP_SECRET` /
   `WHATSAPP_APP_SECRET` over the raw body before parsing; `/:endpointToken` route with the setting's app secret; one call
   with entries for two organisations routed separately; unknown number skipped and logged to `platform:webhook-errors`;
   shared platform number → STOP opts out only the organisation that last messaged the phone.
-- [ ] T076 [P] [US7] `server/tests/channels/embedded-signup.test.ts` (Graph API faked through `safeRequest` stub): code
+- [X] T076 [P] [US7] `server/tests/channels/embedded-signup.test.ts` (Graph API faked through `safeRequest` stub): code
   exchange, subscribe app, register number, setting `connected` with ids and display number; failure →
   `errors.channel_connect_failed`; refused under suspended; requires Message Templates Write.
-- [ ] T077 [P] [US7] `server/tests/security/no-secrets.test.ts`: every channel / platform answer, log line captured during
+- [X] T077 [P] [US7] `server/tests/security/no-secrets.test.ts`: every channel / platform answer, log line captured during
   the suite and CSV export contains no credential value (only `credentials_hint`) (SC-005).
 
 ### Server
 
-- [ ] T078 [US7] `server/src/modules/channel/*` (repository, service, validator, routes): settings CRUD for the platform
+- [X] T078 [US7] `server/src/modules/channel/*` (repository, service, validator, routes): settings CRUD for the platform
   (`PUT /platform/tenants/:id/channels/:channel`, `verify`, `disable`, `platform-default`, `GET …/channels`), clinic
   `GET /communication/channels` and `POST /communication/channels/whatsapp/connect` (Message Templates Write; add to
   `CONTRACT`, `ROUTES`, `PLATFORM_ROUTES`); credentials sealed with AAD `organization:<org>:<channel>:credentials`;
   `credentials_hint` last 4; `endpoint_token` random 32 bytes hex for manual WhatsApp.
-- [ ] T079 [US7] `shared/channels/index.ts` `driverFor(channel, organizationId)` (async, per-tenant config → injected
+- [X] T079 [US7] `shared/channels/index.ts` `driverFor(channel, organizationId)` (async, per-tenant config → injected
   `MetaWhatsAppConfig` / `HttpSmsConfig` / SMTP with `fromName` + `replyTo`); `post-json.ts` uses `safeRequest`;
   `mailer.ts` `Mail` gains `fromName`, `replyTo`; `message.queue.processMessage` passes `row.branch.organization_id`;
   `isChannelAvailable(orgId, channel)` used by `communication.triggers` and `GET /communication-settings`.
-- [ ] T080 [US7] Embedded Signup service `server/src/modules/channel/embedded-signup.ts`: Graph calls through
+- [X] T080 [US7] Embedded Signup service `server/src/modules/channel/embedded-signup.ts`: Graph calls through
   `safeRequest` (`/oauth/access_token`, `/<waba>/subscribed_apps`, `/<phone>/register` with a generated sealed PIN,
   phone number read); token failure later → status `error`.
-- [ ] T081 [US7] Webhooks: `webhook.routes.ts` adds `POST|GET /whatsapp/:endpointToken`; `webhook.validator`
+- [X] T081 [US7] Webhooks: `webhook.routes.ts` adds `POST|GET /whatsapp/:endpointToken`; `webhook.validator`
   verifies with the platform secrets or the setting's app secret before parsing; `webhook.service` loops every entry,
   routes by `metadata.phone_number_id` → organisation (shared platform number → per-message organisation), passes
   `organizationIds` to receipt matching and opt-out (replacing T022's temporary resolution); errors pushed to
   `platform:webhook-errors` (capped 100).
-- [ ] T082 [US7] Fair send queue: `message.queue` enqueues with `priority` from `messages:inflight:<org>` (incr on queue,
+- [X] T082 [US7] Fair send queue: `message.queue` enqueues with `priority` from `messages:inflight:<org>` (incr on queue,
   decr on finish, priority = min(inflight, 1000)); test `server/tests/channels/fairness.test.ts` (a 500-message campaign
   of A does not delay B's reminder beyond the first batch).
 
 ### Client and admin
 
-- [ ] T083 [US7] `client/src/api/communication.ts` `channels()` / `connectWhatsApp()`;
+- [X] T083 [US7] `client/src/api/communication.ts` `channels()` / `connectWhatsApp()`;
   `client/src/components/messages/ConnectWhatsAppButton.tsx` (loads Meta SDK on demand with app id / config id from the
   API, `FB.login` with `config_id`, `response_type: 'code'`, listens for `WA_EMBEDDED_SIGNUP`, posts the result; hidden
   when `embedded_signup` is null → "Ask support to connect"); `pages/AdminCommunication.tsx` channel card uses
   `channels()` statuses (`components/messages/channels.ts` `MODE_VARIANTS` + `connected`, `not_connected`, `error`,
   `disabled`, `platform_default`); en/ar keys; tests `client/src/test/components/messages/ConnectWhatsApp.test.tsx`.
-- [ ] T084 [US7] `deploy/Caddyfile` app-host CSP adds `script-src https://connect.facebook.net`, `frame-src
+- [X] T084 [US7] `deploy/Caddyfile` app-host CSP adds `script-src https://connect.facebook.net`, `frame-src
   https://www.facebook.com https://web.facebook.com`, `connect-src https://www.facebook.com https://graph.facebook.com`
   (app host only); `server/tests/architecture/security.test.ts` asserts the admin host CSP has no third-party source.
-- [ ] T085 [US7] `admin/src/pages/Tenant.tsx` Channels tab: status, sender, hint, last error; *Enter credentials* form per
+- [X] T085 [US7] `admin/src/pages/Tenant.tsx` Channels tab: status, sender, hint, last error; *Enter credentials* form per
   provider (write-only fields), *Verify*, *Disable*, *Use platform default* (reason + step-up); test
   `admin/src/test/TenantChannels.test.tsx`.
 

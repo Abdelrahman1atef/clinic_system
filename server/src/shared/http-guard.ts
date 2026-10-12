@@ -80,6 +80,32 @@ const vettedLookup = (resolver: (hostname: string) => Promise<string[]>) =>
       .catch((err) => cb(err));
   }) as unknown as RequestOptions['lookup'];
 
+/**
+ * Checks, when an address is SAVED, that it is an `https:` URL without credentials whose host resolves only to public
+ * addresses (the same rules `safeRequest` enforces when it is CALLED — the DNS answer may change, so both checks exist).
+ * Throws an UnsafeRequestError; resolves quietly otherwise.
+ */
+export const assertPublicHttpsUrl = async (value: string, internals: Pick<SafeRequestInternals, 'lookup'> = {}): Promise<void> => {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new UnsafeRequestError('protocol', 'Invalid URL');
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) throw new UnsafeRequestError('protocol', 'Only plain https: URLs are allowed');
+  const hostname = url.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(hostname)) {
+    if (isBlockedAddress(hostname)) throw new UnsafeRequestError('address', `Address ${hostname} is not allowed`);
+    return;
+  }
+  const addresses = await (internals.lookup ?? resolveAll)(hostname).catch(() => {
+    throw new UnsafeRequestError('network', `Cannot resolve ${hostname}`);
+  });
+  if (addresses.length === 0) throw new UnsafeRequestError('network', `Cannot resolve ${hostname}`);
+  const bad = addresses.find(isBlockedAddress);
+  if (bad) throw new UnsafeRequestError('address', `Address ${bad} is not allowed`);
+};
+
 export const safeRequest = async (opts: SafeRequestOptions, internals: SafeRequestInternals = {}): Promise<SafeResponse> => {
   const { method = 'GET', headers = {}, body, timeoutMs = 10_000, maxBytes = 262_144 } = opts;
   let url: URL;

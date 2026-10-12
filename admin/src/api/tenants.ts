@@ -129,3 +129,46 @@ export type LifecycleAction = 'suspend' | 'reactivate' | 'cancel';
 /** Suspend, reactivate or cancel a clinic; the reason is required and a fresh authenticator code is asked for first. */
 export const changeStatus = async (id: string, action: LifecycleAction, reason: string): Promise<TenantDetail> =>
   (await api.post<{ tenant: TenantDetail }>(`/tenants/${id}/${action}`, { reason })).data.tenant;
+
+
+export type ChannelName = 'whatsapp' | 'sms' | 'email';
+export type ChannelStatus = 'not_connected' | 'connected' | 'error' | 'disabled' | 'platform_default';
+
+/** A clinic's channel as the console sees it — a hint at most, never a credential (write-only). */
+export interface ChannelSetting {
+  channel: ChannelName;
+  provider: string;
+  connection: 'embedded_signup' | 'manual' | null;
+  status: ChannelStatus;
+  sender: string | null;
+  reply_to: string | null;
+  whatsapp_phone_number_id: string | null;
+  whatsapp_business_account_id: string | null;
+  credentials_hint: string | null;
+  verified_at: string | null;
+  last_error: string | null;
+  last_error_at: string | null;
+}
+
+export interface ChannelCredentialsInput {
+  provider: 'meta' | 'http' | 'smtp';
+  sender?: string | null;
+  reply_to?: string | null;
+  whatsapp_business_account_id?: string | null;
+  whatsapp_phone_number_id?: string | null;
+  credentials: Record<string, string | number>;
+}
+
+export const channels = async (id: string): Promise<ChannelSetting[]> => (await api.get<{ items: ChannelSetting[] }>(`/tenants/${id}/channels`)).data.items;
+
+export const saveChannel = async (id: string, channel: ChannelName, input: ChannelCredentialsInput): Promise<ChannelSetting> =>
+  (await api.put<ChannelSetting>(`/tenants/${id}/channels/${channel}`, input)).data;
+
+export const verifyChannel = async (id: string, channel: ChannelName): Promise<ChannelSetting> =>
+  (await api.post<ChannelSetting>(`/tenants/${id}/channels/${channel}/verify`, {})).data;
+
+export const disableChannel = async (id: string, channel: ChannelName, reason: string): Promise<ChannelSetting> =>
+  (await api.post<ChannelSetting>(`/tenants/${id}/channels/${channel}/disable`, { reason })).data;
+
+export const platformDefault = async (id: string, channel: ChannelName, enabled: boolean, reason: string): Promise<ChannelSetting> =>
+  (await api.post<ChannelSetting>(`/tenants/${id}/channels/${channel}/platform-default`, { enabled, reason })).data;

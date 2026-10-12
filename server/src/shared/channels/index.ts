@@ -7,7 +7,7 @@ import { smtpEmailDriver } from './smtp-email';
 import { PermanentChannelError, type Channel, type ChannelDriver } from './types';
 
 export * from './types';
-export { sentMessages, resetChannels, failNext } from './memory';
+export { sentMessages, sentIdentity, resetChannels, failNext } from './memory';
 export { CHANNEL_TIMEOUT_MS } from './post-json';
 
 /** The fail reason a message gets on a channel that is not set up (data-model *Failure keys*). */

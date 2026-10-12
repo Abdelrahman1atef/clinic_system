@@ -32,3 +32,28 @@ export const errorsLastHour = async (now: Date = new Date()): Promise<number> =>
     return 0;
   }
 };
+
+const WEBHOOK_ERRORS_KEY = 'platform:webhook-errors';
+const WEBHOOK_ERRORS_CAP = 100;
+
+/**
+ * 027 (P23): a webhook entry that no organisation owns (an unknown number) — kept as a short note (no payload, no
+ * patient data) in a capped list for the console's health view. Never fails the webhook.
+ */
+export const recordWebhookError = (phone_number_id: string | null, at: Date = new Date()): void => {
+  const note = JSON.stringify({ at: at.toISOString(), reason: 'unknown_number', phone_number_id });
+  redis
+    .multi()
+    .lpush(WEBHOOK_ERRORS_KEY, note)
+    .ltrim(WEBHOOK_ERRORS_KEY, 0, WEBHOOK_ERRORS_CAP - 1)
+    .exec()
+    .catch((err: unknown) => logger.warn('Could not record a webhook error', { error: (err as Error).message }));
+};
+
+export const recentWebhookErrors = async (): Promise<Array<{ at: string; reason: string; phone_number_id: string | null }>> => {
+  try {
+    return (await redis.lrange(WEBHOOK_ERRORS_KEY, 0, WEBHOOK_ERRORS_CAP - 1)).map((n) => JSON.parse(n));
+  } catch {
+    return [];
+  }
+};

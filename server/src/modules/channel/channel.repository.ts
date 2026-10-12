@@ -1,14 +1,14 @@
-import type { MessageChannel } from '@prisma/client';
+import { Prisma, type ChannelConnection, type ChannelStatus, type MessageChannel } from '@prisma/client';
 import prisma from '../../config/db';
 
 /** The provider each channel's setting row starts with (the env drivers of App. B keep these names). */
 export const DEFAULT_PROVIDER: Record<MessageChannel, string> = { whatsapp: 'meta', sms: 'http', email: 'smtp' };
 
 /** 027 (data-model.md *TenantChannelSetting*): one row per organisation and channel — insert-only, never overwrites. */
-export const ensureSettings = async (organization_id: string): Promise<number> => {
+export const ensureSettings = async (organization_id: string, updated_by: string | null = null): Promise<number> => {
   const channels = Object.keys(DEFAULT_PROVIDER) as MessageChannel[];
   const result = await prisma.tenantChannelSetting.createMany({
-    data: channels.map((channel) => ({ organization_id, channel, provider: DEFAULT_PROVIDER[channel] })),
+    data: channels.map((channel) => ({ organization_id, channel, provider: DEFAULT_PROVIDER[channel], updated_by })),
     skipDuplicates: true,
   });
   return result.count;
@@ -36,3 +36,55 @@ export const findPlatformDefaultOrganizationIds = async (channel: MessageChannel
   (await prisma.tenantChannelSetting.findMany({ where: { channel, status: 'platform_default' }, select: { organization_id: true } })).map(
     (r) => r.organization_id
   );
+
+// ---- reading and writing one organisation's settings ---------------------------------------------------------------
+
+export type SettingRow = NonNullable<Awaited<ReturnType<typeof findSetting>>>;
+
+export const findSetting = (organization_id: string, channel: MessageChannel) =>
+  prisma.tenantChannelSetting.findUnique({ where: { organization_id_channel: { organization_id, channel } } });
+
+export const findSettings = (organization_id: string) =>
+  prisma.tenantChannelSetting.findMany({ where: { organization_id }, orderBy: { channel: 'asc' } });
+
+/** A manually connected number's webhook: the random token in the URL selects the setting (and its app secret). */
+export const findByEndpointToken = (endpoint_token: string) => prisma.tenantChannelSetting.findUnique({ where: { endpoint_token } });
+
+export interface SettingWrite {
+  provider?: string;
+  connection?: ChannelConnection | null;
+  status?: ChannelStatus;
+  sender?: string | null;
+  reply_to?: string | null;
+  whatsapp_business_account_id?: string | null;
+  whatsapp_phone_number_id?: string | null;
+  endpoint_token?: string | null;
+  credentials?: Prisma.InputJsonValue | typeof Prisma.DbNull;
+  credentials_hint?: string | null;
+  verified_at?: Date | null;
+  last_error?: string | null;
+  last_error_at?: Date | null;
+  updated_by?: string | null;
+}
+
+/** Creates the row if it is missing, otherwise changes only the fields given. */
+export const saveSetting = (organization_id: string, channel: MessageChannel, data: SettingWrite) =>
+  prisma.tenantChannelSetting.upsert({
+    where: { organization_id_channel: { organization_id, channel } },
+    update: data,
+    create: { organization_id, channel, provider: data.provider ?? DEFAULT_PROVIDER[channel], ...data },
+  });
+
+/** Records a failure on a connected channel (a rejected token, a failed verification) without touching anything else. */
+export const markError = (organization_id: string, channel: MessageChannel, message: string) =>
+  prisma.tenantChannelSetting.updateMany({
+    where: { organization_id, channel, status: { in: ['connected', 'error'] } },
+    data: { status: 'error', last_error: message.slice(0, 300), last_error_at: new Date() },
+  });
+
+export const phoneNumberIdTakenBy = async (phone_number_id: string, except_organization_id: string): Promise<boolean> =>
+  (await prisma.tenantChannelSetting.count({ where: { whatsapp_phone_number_id: phone_number_id, NOT: { organization_id: except_organization_id } } })) > 0;
+
+/** The clinic's display name — the "from" name on e-mail sent through the platform's own sender. */
+export const organizationName = async (organization_id: string): Promise<string | null> =>
+  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { name: true } }))?.name ?? null;

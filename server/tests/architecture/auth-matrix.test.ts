@@ -25,6 +25,9 @@ const PUBLIC: Route[] = [
   // delivery reports — no JWT; the verify token / the HMAC signature is the check (404 unless the provider is Meta's).
   { method: 'get', path: '/api/v1/webhooks/whatsapp' },
   { method: 'post', path: '/api/v1/webhooks/whatsapp' },
+  // 027 US7: a manually connected number's own address — the random token selects the setting, its app secret signs.
+  { method: 'get', path: '/api/v1/webhooks/whatsapp/:endpointToken' },
+  { method: 'post', path: '/api/v1/webhooks/whatsapp/:endpointToken' },
 ];
 
 /** Routes promised by contracts/endpoints.md — the walk must find every one of them. */
@@ -257,6 +260,9 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/message-templates/:id' },
   { method: 'get', path: '/api/v1/communication-settings' },
   { method: 'put', path: '/api/v1/communication-settings' },
+  // 027 US7 — the clinic's own channels and WhatsApp Embedded Signup.
+  { method: 'get', path: '/api/v1/communication/channels' },
+  { method: 'post', path: '/api/v1/communication/channels/whatsapp/connect' },
   // 023 US1 / US5 — MVP v1.18 §13 rules 11–13 and 20: preview and manual send, the patient's history and consent.
   { method: 'post', path: '/api/v1/messages/preview' },
   { method: 'post', path: '/api/v1/messages/send' },

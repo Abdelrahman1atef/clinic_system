@@ -49,6 +49,13 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'POST /tenants/:id/reactivate': { action: 'tenant.reactivate', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'POST /tenants/:id/cancel': { action: 'tenant.cancel', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
 
+  // Channels — credentials never reach the audit entry (the middleware records only what the controller names).
+  'GET /tenants/:id/channels': { action: 'channel.list', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'PUT /tenants/:id/channels/:channel': { action: 'channel.save', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'POST /tenants/:id/channels/:channel/verify': { action: 'channel.verify', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'POST /tenants/:id/channels/:channel/disable': { action: 'channel.disable', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'POST /tenants/:id/channels/:channel/platform-default': { action: 'channel.platform_default', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+
   // The audit log itself.
   'GET /audit-logs': { action: 'audit.list', targetType: 'platform_audit_log' },
 };

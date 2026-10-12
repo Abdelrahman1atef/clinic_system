@@ -16,5 +16,16 @@ export const verifyWhatsApp = (req: Request, res: Response) => {
   return textResponse(res, challenge);
 };
 
+/** The handshake for a manually connected number (`/whatsapp/:endpointToken`) — no platform provider needed. */
+export const verifyTenantWhatsApp = async (req: Request, res: Response) => {
+  const query = req.query as Record<string, unknown>;
+  const challenge = await webhookService.verifyTenant(String(req.params.endpointToken), { mode: query[VERIFY_QUERY.mode], token: query[VERIFY_QUERY.token], challenge: query[VERIFY_QUERY.challenge] });
+  return textResponse(res, challenge);
+};
+
+/** A signed report for one manually connected number: only its own organisation's messages are touched. */
+export const receiveTenantWhatsApp = async (req: Request, res: Response) =>
+  successResponse(res, await webhookService.receive(req.body, new Date(), res.locals.webhookOrganizationId as string));
+
 /** A signed status report (verified and parsed by the validator). */
 export const receiveWhatsApp = async (req: Request, res: Response) => successResponse(res, await webhookService.receive(req.body));

@@ -14,8 +14,9 @@ import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
 import UsageChart from '../components/UsageChart';
 import ReasonDialog from '../components/ReasonDialog';
+import TenantChannels from '../components/TenantChannels';
 
-type TabId = 'profile' | 'staff' | 'branches' | 'usage' | 'audit';
+type TabId = 'profile' | 'staff' | 'branches' | 'usage' | 'channels' | 'audit';
 
 /**
  * Runs a loader when its tab is first shown and keeps the result; a new loader (the reload key changed) fetches again. A
@@ -65,6 +66,7 @@ export default function Tenant() {
     { id: 'staff', label: t('tenant.tabs.staff') },
     { id: 'branches', label: t('tenant.tabs.branches') },
     { id: 'usage', label: t('tenant.tabs.usage') },
+    { id: 'channels', label: t('tenant.tabs.channels') },
     ...(can('audit:read') ? [{ id: 'audit' as const, label: t('tenant.tabs.audit') }] : []),
   ];
   const tab: TabId = tabs.some((item) => item.id === requested) ? (requested as TabId) : 'profile';
@@ -293,6 +295,10 @@ export default function Tenant() {
             </TableBody>
           </Table>
         </TableCard>
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="channels" active={tab === 'channels'}>
+        {tab === 'channels' && <TenantChannels tenantId={id} canWrite={can('channels:write')} canVerify={can('channels:verify')} />}
       </TabPanel>
 
       <TabPanel tabsId="tenant" id="usage" active={tab === 'usage'}>

@@ -64,6 +64,11 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'post', path: `/tenants/${UNKNOWN}/suspend`, key: 'tenants:suspend', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'post', path: `/tenants/${UNKNOWN}/reactivate`, key: 'tenants:suspend', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'post', path: `/tenants/${UNKNOWN}/cancel`, key: 'tenants:cancel', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'get', path: `/tenants/${UNKNOWN}/channels`, key: 'tenants:read' },
+  { method: 'put', path: `/tenants/${UNKNOWN}/channels/whatsapp`, key: 'channels:write', stepUp: true, body: { provider: 'meta', credentials: { access_token: 'probe-token' }, whatsapp_phone_number_id: '1' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/channels/whatsapp/verify`, key: 'channels:verify' },
+  { method: 'post', path: `/tenants/${UNKNOWN}/channels/whatsapp/disable`, key: 'channels:write', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/channels/whatsapp/platform-default`, key: 'channels:write', stepUp: true, body: { enabled: true, reason: 'matrix probe' } },
   { method: 'get', path: '/audit-logs', key: 'audit:read' },
   { method: 'get', path: '/audit-logs?format=csv', key: 'audit:export', stepUp: true },
 ];

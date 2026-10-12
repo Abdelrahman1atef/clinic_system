@@ -16,7 +16,8 @@
     "app_name": "لوحة المشغّل",
     "language": "اللغة",
     "cancel": "إلغاء",
-    "confirm": "تأكيد"
+    "confirm": "تأكيد",
+    "save": "حفظ"
   },
   "chip_list": {
     "add": "إضافة \"{{text}}\"",
@@ -266,7 +267,8 @@
       "staff": "الموظفون",
       "branches": "الفروع",
       "usage": "الاستخدام",
-      "audit": "التدقيق"
+      "audit": "التدقيق",
+      "channels": "القنوات"
     },
     "profile": "الملف",
     "name_en": "الاسم (بالإنجليزية)",
@@ -319,5 +321,62 @@
     "label": "السبب",
     "hint": "مطلوب، بحد أقصى {{max}} حرف. يُحفظ في السجل وفي سجل التدقيق.",
     "required": "يرجى كتابة السبب"
+  },
+  "channels": {
+    "title": "قنوات الإرسال",
+    "channel": "القناة",
+    "sender": "المرسِل (رقم أو اسم)",
+    "sender_email": "عنوان المرسِل",
+    "credentials": "السر المخزَّن",
+    "last_error": "آخر خطأ",
+    "set_credentials": "تعيين بيانات الاعتماد",
+    "verify": "تحقّق",
+    "disable": "تعطيل",
+    "platform_on": "استخدام مرسِل المنصة",
+    "platform_off": "إيقاف مرسِل المنصة",
+    "verified": "تم ربط القناة",
+    "saved": "تم الحفظ — تحقّق من القناة لربطها",
+    "updated": "تم تحديث القناة",
+    "names": {
+      "whatsapp": "واتساب",
+      "sms": "رسائل نصية",
+      "email": "البريد الإلكتروني"
+    },
+    "statuses": {
+      "not_connected": "غير مربوطة",
+      "connected": "مربوطة",
+      "error": "تحتاج إلى انتباه",
+      "disabled": "معطّلة",
+      "platform_default": "مرسِل المنصة"
+    },
+    "connections": {
+      "embedded_signup": "من العيادة",
+      "manual": "من الدعم"
+    },
+    "credentials_title": "بيانات الاعتماد — {{channel}}",
+    "credentials_explain": "بيانات الاعتماد للكتابة فقط: تُخزَّن مشفّرة ولا تُعرض مرة أخرى. يستبدل الحفظ المخزَّن؛ تحقّق للربط.",
+    "stored_hint": "المخزَّن: {{hint}}. اتركه فارغًا فقط عند حفظ قيمة جديدة.",
+    "phone_number_id": "معرّف رقم واتساب",
+    "waba_id": "معرّف حساب واتساب للأعمال",
+    "access_token": "رمز الوصول",
+    "app_secret": "سر التطبيق",
+    "app_secret_hint": "يوقّع خطاف الرقم. مطلوب للرقم الذي يربطه الدعم.",
+    "api_url": "عنوان البوابة",
+    "api_url_hint": "يجب أن يكون عنوان https عامًا.",
+    "api_key": "مفتاح API",
+    "smtp_host": "خادم SMTP",
+    "smtp_port": "منفذ SMTP",
+    "smtp_user": "مستخدم SMTP",
+    "smtp_password": "كلمة مرور SMTP",
+    "reply_to": "عنوان الرد",
+    "disable_title": "تعطيل {{channel}}",
+    "disable_explain": "لا يُرسَل شيء عبر هذه القناة للعيادة — ولا عبر أي مرسِل آخر — حتى يُعاد إعدادها.",
+    "disable_confirm": "تعطيل",
+    "platform_on_title": "استخدام مرسِل المنصة لـ{{channel}}",
+    "platform_on_explain": "تخرج الرسائل من مرسِل المنصة المشترك بدل مرسِل العيادة.",
+    "platform_on_confirm": "استخدام مرسِل المنصة",
+    "platform_off_title": "إيقاف مرسِل المنصة لـ{{channel}}",
+    "platform_off_explain": "تعود القناة إلى غير مربوطة: لا يُرسَل شيء حتى يُعدّ مرسِل العيادة.",
+    "platform_off_confirm": "إيقاف"
   }
 }

@@ -3,9 +3,11 @@ import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
 import { runWithContext } from '../../shared/request-context';
 import { reportError } from '../../shared/error-tracking';
-import { CHANNEL_UNAVAILABLE, driverFor, errorText } from '../../shared/channels';
+import { CHANNEL_UNAVAILABLE, errorText } from '../../shared/channels';
+import { driverForOrganization } from '../channel/channel.driver';
 import { emitMessageFailure } from '../../shared/message-events';
 import { personRef } from '../../shared/person';
+import * as fairness from './message.fairness';
 import * as consentService from '../consent/consent.service';
 import * as messageRepository from './message.repository';
 import { canRunJobs, statusOf } from '../../shared/tenant-status';
@@ -32,6 +34,8 @@ export const SEND_JOB = 'message:send';
 
 export interface SendJobData {
   id: string;
+  /** 027: the organisation, for the fair-share priority and its in-flight count (absent on recovered jobs). */
+  org?: string;
 }
 
 /** Research R4 job options (exported for the tests — SC-005). */
@@ -55,24 +59,27 @@ export const messagesQueue = (): Queue<SendJobData> => {
 };
 
 /** Puts a queued message on the send queue (idempotent: the job id is the message id). */
-export const enqueueMessage = async (id: string): Promise<void> => {
-  const q = messagesQueue();
-  await q.waitUntilReady();
-  await q.add(SEND_JOB, { id }, { ...SEND_JOB_OPTIONS, jobId: id });
-};
+export const enqueueMessage = (id: string, organization_id?: string): Promise<void> => enqueueMessages([id], organization_id);
 
 /** Several at once (the scheduler); idempotent per id. */
-export const enqueueMessages = async (ids: readonly string[]): Promise<void> => {
+export const enqueueMessages = async (ids: readonly string[], organization_id?: string): Promise<void> => {
   if (ids.length === 0) return;
   const q = messagesQueue();
   await q.waitUntilReady();
-  await q.addBulk(ids.map((id) => ({ name: SEND_JOB, data: { id }, opts: { ...SEND_JOB_OPTIONS, jobId: id } })));
+  const base = organization_id ? await fairness.reserve(organization_id, ids.length) : null;
+  await q.addBulk(
+    ids.map((id, i) => ({
+      name: SEND_JOB,
+      data: { id, ...(organization_id ? { org: organization_id } : {}) },
+      opts: { ...SEND_JOB_OPTIONS, jobId: id, ...(base === null ? {} : { priority: fairness.priorityFor(base, i) }) },
+    }))
+  );
 };
 
 /** Enqueues and never throws: the row is the truth — a message that could not be enqueued is picked up by the recovery. */
-export const enqueueQuietly = async (ids: readonly string[]): Promise<void> => {
+export const enqueueQuietly = async (ids: readonly string[], organization_id?: string): Promise<void> => {
   try {
-    await enqueueMessages(ids);
+    await enqueueMessages(ids, organization_id);
   } catch (err) {
     logger.warn('Messages queue unavailable — the messages stay queued until the next recovery', { count: ids.length, error: (err as Error).message });
   }
@@ -168,7 +175,7 @@ export const processMessage = async (id: string, now: Date = new Date()): Promis
 
   try {
     const template = approvedTemplateName(row);
-    const result = await driverFor(row.channel).send({
+    const result = await (await driverForOrganization(row.branch.organization_id, row.channel)).send({
       id: row.id,
       channel: row.channel,
       recipient: row.recipient,
@@ -203,11 +210,15 @@ const run = (job: Job<SendJobData>) => runWithContext({ requestId: job.id ?? 'me
 export const startMessageWorker = async (): Promise<Worker<SendJobData>> => {
   if (!worker) {
     worker = new Worker<SendJobData>(MESSAGES_QUEUE, run, { connection: queueConnection(), concurrency: WORKER_CONCURRENCY, limiter: { ...WORKER_LIMITER } });
+    worker.on('completed', (job) => {
+      if (job.data.org) void fairness.release(job.data.org);
+    });
     worker.on('failed', (job, err) => {
       logger.warn('Message send attempt failed', { jobId: job?.id, attempts: job?.attemptsMade, error: err.message });
       // Only the final attempt (no retries left) is forwarded — every earlier retry is expected noise.
       const maxAttempts = job?.opts?.attempts ?? 1;
-      if ((job?.attemptsMade ?? 0) >= maxAttempts) {
+      if ((job?.attemptsMade ?? 0) >= maxAttempts || err instanceof UnrecoverableError) {
+        if (job?.data.org) void fairness.release(job.data.org);
         void reportError(err, { extra: { queue: 'message', jobId: job?.id } });
       }
     });

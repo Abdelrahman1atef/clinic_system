@@ -20,7 +20,8 @@ header {
 	Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	X-Content-Type-Options "nosniff"
 	Referrer-Policy "no-referrer"
-	Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	# 027: Meta's Embedded Signup (WhatsApp) loads its script and frames its login — the clinic app host ONLY; the console never does.
+	Content-Security-Policy "default-src 'self'; script-src 'self' https://connect.facebook.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.facebook.com https://graph.facebook.com; worker-src 'self' blob:; frame-src 'self' blob: https://www.facebook.com https://web.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 }
 
 # Hashed filenames (Vite's content hash in the name) never change contents under the same URL.

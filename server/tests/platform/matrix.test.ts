@@ -11,6 +11,7 @@ import platformRouter from '../../src/platform.router';
 import platformAuthRoutes from '../../src/modules/platform-auth/platform-auth.routes';
 import platformAdminRoutes from '../../src/modules/platform-admin/platform-admin.routes';
 import platformAuditRoutes from '../../src/modules/platform-audit/platform-audit.routes';
+import { platformChannelRoutes } from '../../src/modules/channel/channel.routes';
 import platformTenantRoutes from '../../src/modules/platform-tenant/platform-tenant.routes';
 
 /**
@@ -21,7 +22,7 @@ import platformTenantRoutes from '../../src/modules/platform-tenant/platform-ten
  */
 
 /** Routers mounted under the platform router, by prefix — a router missing here fails the completeness test. */
-const ROUTERS: Record<string, Router> = { '/auth': platformAuthRoutes, '/admins': platformAdminRoutes, '/audit-logs': platformAuditRoutes, '': platformTenantRoutes };
+const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformTenantRoutes]];
 
 /** The routes with a platform token that each router declares (the sign-in ones, with no token, are exempt). */
 const SIGN_IN_ROUTES = new Set(['POST /auth/login', 'POST /auth/factor/setup', 'POST /auth/factor/confirm', 'POST /auth/factor/verify', 'POST /auth/refresh', 'POST /auth/logout', 'POST /auth/accept-invite']);
@@ -35,7 +36,8 @@ const routesOf = (prefix: string, router: Router): string[] =>
         .map((m) => `${m.toUpperCase()} ${prefix}${layer.route!.path === '/' ? '' : layer.route!.path}`)
     );
 
-const normalise = (route: string): string => route.replace(UNKNOWN, ':id').replace(/\?.*$/, '');
+const normalise = (route: string): string =>
+  route.replace(UNKNOWN, ':id').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel');
 
 describe('platform permission matrix', () => {
   const sessions = {} as Record<PlatformRole, PlatformSessionInfo>;
@@ -60,7 +62,7 @@ describe('platform permission matrix', () => {
   });
 
   it('lists every route of every platform router', () => {
-    const declared = Object.entries(ROUTERS).flatMap(([prefix, router]) => routesOf(prefix, router));
+    const declared = ROUTERS.flatMap(([prefix, router]) => routesOf(prefix, router));
     const listed = new Set(PLATFORM_ROUTES.map((r) => `${r.method.toUpperCase()} ${normalise(r.path)}`));
     const missing = declared.filter((route) => !SIGN_IN_ROUTES.has(route) && !listed.has(route));
     expect(missing).toEqual([]);
@@ -70,7 +72,7 @@ describe('platform permission matrix', () => {
   it('mounts exactly the routers listed here', () => {
     // Two layers for the allowed-address gate and the platform audit, then one per router.
     const layers = (platformRouter as unknown as { stack: unknown[] }).stack.length;
-    expect(layers).toBe(2 + Object.keys(ROUTERS).length);
+    expect(layers).toBe(2 + ROUTERS.length);
   });
 
   describe.each(ALL)('%s', (role) => {

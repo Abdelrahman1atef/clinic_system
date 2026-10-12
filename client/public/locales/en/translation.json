@@ -660,6 +660,7 @@
       "invalid_recipient": "The number or e-mail address is not valid",
       "provider": "The provider did not accept the message",
       "channel_unavailable": "This channel is not set up on the server",
+      "channel_not_connected": "This clinic has not connected this channel",
       "marketing_opted_out": "The patient no longer agrees to marketing messages",
       "campaign_cancelled": "The campaign was cancelled before this message was sent"
     },
@@ -4023,7 +4024,24 @@
     "marketing_window_order": "The marketing window must start before it ends",
     "type_marketing": "Marketing — used by campaigns",
     "marketing_hint": "Campaigns only: the common placeholders, and an opt-out line is added to every message.",
-    "marketing_whatsapp_hint": "Use an approved MARKETING template with the Stop promotions button."
+    "marketing_whatsapp_hint": "Use an approved MARKETING template with the Stop promotions button.",
+    "channels": {
+      "title": "Sending channels",
+      "hint": "Messages to your patients leave from your own number or address. Credentials are never shown here.",
+      "statuses": {
+        "not_connected": "Not connected",
+        "connected": "Connected",
+        "error": "Needs attention",
+        "disabled": "Disabled",
+        "platform_default": "Shared sender"
+      },
+      "connect_whatsapp": "Connect WhatsApp",
+      "connecting": "Connecting…",
+      "connected_toast": "WhatsApp connected",
+      "connect_failed": "Could not connect WhatsApp. Try again or contact support.",
+      "ask_support": "To connect your own WhatsApp number, contact support.",
+      "load_failed": "Could not load the sending channels"
+    }
   },
   "consent": {
     "title": "Communication preferences",

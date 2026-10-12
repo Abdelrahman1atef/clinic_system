@@ -1,6 +1,6 @@
 import type { MessageRelatedType, MessageTrigger } from '@prisma/client';
 import { logger } from '../../config/logger';
-import { isChannelAvailable } from '../../shared/channels';
+import { isChannelAvailable } from '../channel/channel.driver';
 import { fromCents, toCents } from '../../shared/billing-math';
 import { remember } from '../../shared/cache';
 import { addDays, dateInZone, isoDate, parseDate, startOfDayInZone, toMinutes, zonedDateTime } from '../../shared/time';
@@ -257,7 +257,10 @@ const tickOrganization = async (org: TickOrganization, now: Date, result: TickRe
     for (const trigger of TRIGGERS) {
       const automation = org.automations.get(trigger);
       // Off, or none of its channels set up on this server (rule 14) — nothing could be created.
-      if (!automation || !automation.channels.some((channel) => isChannelAvailable(channel))) continue;
+      if (!automation) continue;
+      let anyChannel = false;
+      for (const channel of automation.channels) if (await isChannelAvailable(org.id, channel)) { anyChannel = true; break; }
+      if (!anyChannel) continue;
       try {
         await deliver(org, trigger, automation, await candidatesOf(trigger, org, automation, now, upcoming), now, result, ids);
       } catch (err) {
@@ -265,7 +268,7 @@ const tickOrganization = async (org: TickOrganization, now: Date, result: TickRe
       }
     }
   } finally {
-    await enqueueQuietly(ids);
+    await enqueueQuietly(ids, org.id);
   }
 };
 

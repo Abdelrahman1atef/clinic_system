@@ -1,6 +1,6 @@
 import type { MessageChannel, MessageTrigger } from '@prisma/client';
 import { AppError, notFound } from '../../shared/errors';
-import { channelModes } from '../../shared/channels';
+import { channelModes } from '../channel/channel.driver';
 import * as auditService from '../audit/audit.service';
 import * as templateService from '../message-template/message-template.service';
 import * as communicationRepository from './communication.repository';
@@ -87,7 +87,7 @@ export const getSettings = async (organization_id: string) => {
     ...window,
     ...marketing,
     automations: automations.map((a) => ({ ...a, template_status: templateStatus(defaults, a.trigger) })),
-    channels: channelModes(),
+    channels: await channelModes(organization_id),
   };
 };
 

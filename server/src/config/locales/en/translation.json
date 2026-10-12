@@ -304,7 +304,12 @@
     "platform_factor_reset": "Authenticator reset",
     "tenant_suspend": "Clinic suspended",
     "tenant_reactivate": "Clinic reactivated",
-    "tenant_cancel": "Clinic cancelled"
+    "tenant_cancel": "Clinic cancelled",
+    "channel_saved": "Channel saved — verify it to connect",
+    "channel_verified": "Channel connected",
+    "channel_disabled": "Channel disabled",
+    "channel_updated": "Channel updated",
+    "channel_connected": "WhatsApp connected"
   },
   "validation": {
     "required": "{{field}} is required",

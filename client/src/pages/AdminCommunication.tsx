@@ -6,6 +6,7 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import * as templatesApi from '../api/message-templates';
 import * as communicationApi from '../api/communication';
 import { isApiError } from '../api/client';
+import ChannelsCard from '../components/messages/ChannelsCard';
 import MessageTemplateDialog from '../components/messages/MessageTemplateDialog';
 import { CHANNELS, CHANNEL_ICONS, MODE_VARIANTS, channelLabelKey, modeLabelKey } from '../components/messages/channels';
 import type { MessageChannelName } from '../components/messages/placeholders';
@@ -223,6 +224,8 @@ export default function AdminCommunication() {
               })}
             </div>
           </Card>
+
+          <ChannelsCard onChanged={() => void refreshStatus()} />
 
           <section aria-labelledby="templates-title">
             <h2 id="templates-title" className="mb-ds-3 text-lg font-semibold text-text">{t('communication.templates')}</h2>

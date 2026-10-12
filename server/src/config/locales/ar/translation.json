@@ -304,7 +304,12 @@
     "platform_factor_reset": "تمت إعادة ضبط تطبيق المصادقة",
     "tenant_suspend": "تم إيقاف العيادة",
     "tenant_reactivate": "تمت إعادة تفعيل العيادة",
-    "tenant_cancel": "تم إلغاء العيادة"
+    "tenant_cancel": "تم إلغاء العيادة",
+    "channel_saved": "تم حفظ القناة — تحقق منها لربطها",
+    "channel_verified": "تم ربط القناة",
+    "channel_disabled": "تم تعطيل القناة",
+    "channel_updated": "تم تحديث القناة",
+    "channel_connected": "تم ربط واتساب"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

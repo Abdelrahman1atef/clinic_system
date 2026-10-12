@@ -8,6 +8,8 @@ export interface HttpSmsConfig {
   sender?: string;
   /** 024 (App. B `SMS_MARKETING_SENDER`): the promotional sender name for campaign messages ("-AD" in Saudi Arabia). */
   marketingSender?: string;
+  /** 027: a clinic's own gateway address goes through the SSRF-safe client; the platform's env address does not. */
+  guard?: boolean;
 }
 
 const configFromEnv = (): HttpSmsConfig => ({
@@ -31,7 +33,7 @@ export const httpSmsDriver = (config: HttpSmsConfig = configFromEnv()): ChannelD
   mode: 'http',
   async send(message) {
     const payload = { to: message.recipient, message: message.body, sender: senderFor(config, message.marketing), reference: message.id };
-    const reply = await postJson(config.apiUrl, payload, { Authorization: `Bearer ${config.apiKey}` });
+    const reply = await postJson(config.apiUrl, payload, { Authorization: `Bearer ${config.apiKey}` }, { guard: config.guard });
     const body = (reply.body ?? {}) as { id?: string | number; message_id?: string | number; error?: string; message?: string };
     if (reply.ok) {
       const id = body.id ?? body.message_id;
