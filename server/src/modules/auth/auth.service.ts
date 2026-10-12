@@ -13,6 +13,7 @@ import { ACCESS_TOKEN_TTL_SECONDS, OPAQUE_TOKEN_BYTES, type RefreshSession } fro
 import * as auditService from '../audit/audit.service';
 import { cleanPreferences } from '../user/user.constants';
 import { imageUrl } from '../../shared/images';
+import { bannerOf, canSignIn, statusOf } from '../../shared/tenant-status';
 
 const HASH_ROUNDS = 10;
 
@@ -82,11 +83,14 @@ export const openSession = async (user: SessionUser, ctx: SessionContext) => {
   const effective = (await permissionService.effectivePermissions(user.id)) ?? [];
   const permissions = permissionService.permissionKeys(effective);
   const scopes = permissionService.permissionScopes(effective);
-  const [pair, organization, default_room] = await Promise.all([
+  const [pair, organizationBrief, default_room, tenantStatus] = await Promise.all([
     issuePair(user, roles, ctx),
     authRepository.findOrganizationBrief(user.organization_id),
     user.default_room_id ? authRepository.findRoomBrief(user.default_room_id) : Promise.resolve(null),
+    statusOf(user.organization_id),
   ]);
+  // 027 (MVP v1.22 §25 P11): the clinic's lifecycle status and the banner this user should see (null = none).
+  const organization = organizationBrief ? { ...organizationBrief, status: tenantStatus, banner: bannerOf(tenantStatus, roles.includes('owner')) } : organizationBrief;
 
   const { password_hash: _omitted, ...safeUser } = user;
   // MVP v1.6 §6 rule 9: the user's own interface preferences travel with the session (known keys only).
@@ -144,10 +148,22 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
  * clear, `last_login_at` moves and the session opens. Shared by `loginUser` and the development-only quick login
  * (modules/dev), so both hand out exactly the same session.
  */
+/**
+ * 027 (MVP v1.22 §25 P11): a cancelled organisation lets only its Owners sign in (everyone else: 403
+ * `errors.organization_cancelled`); every other status lets everyone in (a suspended clinic is read-only, not locked).
+ */
+const assertTenantAllowsSignIn = async (user: { id: string; organization_id: string }): Promise<void> => {
+  const status = await statusOf(user.organization_id);
+  if (status !== 'cancelled') return;
+  const roles = await permissionService.rolesOfUser(user.id);
+  if (!canSignIn(status, roles.includes('owner'))) throw new AppError(403, 'errors.organization_cancelled');
+};
+
 export const completeLogin = async (user: SessionUser, ctx: SessionContext) => {
   if (user.status !== 'active') {
     throw new AppError(403, 'errors.account_inactive');
   }
+  await assertTenantAllowsSignIn(user);
 
   await Promise.all([authRepository.clearLoginFailures(user.id), authRepository.updateLastLogin(user.id)]);
 
@@ -177,8 +193,7 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
   if (consumed) {
     const user = await authRepository.findUserById(consumed.user_id);
     if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
-    const roles = await permissionService.rolesOfUser(user.id);
-    void roles; // openSession resolves roles itself from the database — kept here only for clarity of intent.
+    await assertTenantAllowsSignIn(user);
     const session = await openSession(user, ctx);
     await authRepository.markRotated(refreshToken, consumed.user_id);
     return { session, rotated: true };
@@ -188,6 +203,7 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
   if (grace) {
     const user = await authRepository.findUserById(grace.user_id);
     if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
+    await assertTenantAllowsSignIn(user);
     const session = await openSession(user, ctx);
     return { session, rotated: false };
   }
@@ -204,6 +220,13 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
 /** 026 (R6, D4): ends every session of this user and makes their current access token refused on its next use. */
 /** 027: seconds a user stays locked out after repeated failures (0 = not locked) — the console's staff list shows it. */
 export const lockRemainingSeconds = (userId: string): Promise<number> => authRepository.lockRemainingSeconds(userId);
+
+/** 027 (T067): `GET /auth/status` — the organisation's status and this user's banner, for the clinic app to re-read cheaply. */
+export const tenantStatusFor = async (user: { id: string; organization_id: string }) => {
+  const status = await statusOf(user.organization_id);
+  const roles = await permissionService.rolesOfUser(user.id);
+  return { organization: { id: user.organization_id, status, banner: bannerOf(status, roles.includes('owner')) } };
+};
 
 export const revokeUser = async (userId: string): Promise<void> => {
   await Promise.all([authRepository.revokeAllRefreshTokens(userId), authRepository.markRevokedBefore(userId)]);
@@ -227,12 +250,20 @@ export const logout = async (refreshToken: string | undefined, all: boolean): Pr
 export const forgotPassword = async (email: string, t: Translate) => {
   const user = await authRepository.findUserByEmail(email);
   if (!user || user.status !== 'active') return;
+  // 027: a link is sent only to someone who could sign in (a cancelled clinic's non-Owners get the same neutral answer).
+  if (!(await maySignIn(user))) return;
   const token = opaqueToken();
   await authRepository.saveResetToken(token, user.id);
   const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
   const name = `${user.first_name} ${user.last_name}`;
   const text = [t('mail.reset_greeting', { name }), '', t('mail.reset_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link, '', t('mail.reset_ignore')].join('\n');
   await sendMail({ to: user.email, subject: t('mail.reset_subject'), text });
+};
+
+const maySignIn = async (user: { id: string; organization_id: string }): Promise<boolean> => {
+  const status = await statusOf(user.organization_id);
+  if (status !== 'cancelled') return true;
+  return canSignIn(status, (await permissionService.rolesOfUser(user.id)).includes('owner'));
 };
 
 export interface ResetMeta {
@@ -244,6 +275,8 @@ export interface ResetMeta {
 export const resetPassword = async (token: string, newPassword: string, ctx: SessionContext, meta: ResetMeta) => {
   const userId = await authRepository.consumeResetToken(token);
   if (!userId) throw new AppError(400, 'errors.invalid_reset_token');
+  const resetUser = await authRepository.findUserById(userId);
+  if (!resetUser || !(await maySignIn(resetUser))) throw new AppError(400, 'errors.invalid_reset_token');
   const password_hash = await bcrypt.hash(newPassword, HASH_ROUNDS);
   await authRepository.updatePasswordById(userId, password_hash);
   // A password change signs every device out (FR-006/FR-005) and lifts any lockout.

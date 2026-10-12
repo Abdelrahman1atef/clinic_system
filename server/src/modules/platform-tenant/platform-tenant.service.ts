@@ -1,12 +1,16 @@
 import crypto from 'crypto';
-import type { OrganizationStatus, OrganizationType } from '@prisma/client';
-import { notFound } from '../../shared/errors';
+import type { OrganizationStatus, OrganizationType, PlatformRole } from '@prisma/client';
+import { AppError, forbidden, notFound } from '../../shared/errors';
+import { platformCan } from '../../config/platform-permissions';
+import { bustStatus } from '../../shared/tenant-status';
 import { invalidatePrefix, platformKey, platformPrefix, remember } from '../../shared/cache';
 import { toCsv } from '../../shared/csv';
 import { errorsLastHour } from '../../shared/platform-errors';
 import { queueCounts } from '../../shared/queue';
 import * as repo from './platform-tenant.repository';
 import * as authService from '../auth/auth.service';
+import * as messageService from '../message/message.service';
+import * as campaignService from '../campaign/campaign.service';
 import * as usageService from '../usage/usage.service';
 import * as platformAuditService from '../platform-audit/platform-audit.service';
 
@@ -178,4 +182,48 @@ export const statusHistory = async (id: string) => {
 export const auditLogs = async (id: string, page = 1) => {
   await requireTenant(id);
   return platformAuditService.forOrganization(id, page);
+};
+
+// ---- the lifecycle: suspend, reactivate, cancel (MVP v1.22 §25 P10–P14) ------------------------------------------------
+
+export type LifecycleAction = 'suspend' | 'reactivate' | 'cancel';
+
+/** Statuses an action may start from. Repeating the current target status is a no-op, not an error. */
+const FROM: Record<LifecycleAction, readonly OrganizationStatus[]> = {
+  suspend: ['trialing', 'active', 'past_due'],
+  reactivate: ['suspended', 'cancelled'],
+  cancel: ['trialing', 'active', 'past_due', 'suspended'],
+};
+const TARGET: Record<LifecycleAction, OrganizationStatus> = { suspend: 'suspended', reactivate: 'active', cancel: 'cancelled' };
+
+export interface LifecycleActor {
+  id: string;
+  role: PlatformRole;
+}
+
+/**
+ * `POST /tenants/:id/{suspend|reactivate|cancel}`: one transition with a required reason. The change and its history row
+ * are one transaction; afterwards the status cache is cleared (open sessions follow within the next request), queued
+ * messages are skipped, and a cancellation also ends every non-Owner session and cancels running campaigns. Reactivating
+ * a cancelled clinic needs `tenants:cancel` (owners); reactivating a suspended one `tenants:suspend`.
+ */
+export const changeStatus = async (id: string, action: LifecycleAction, reason: string, actor: LifecycleActor) => {
+  const current = await repo.findStatusOf(id);
+  if (!current) throw notFound('errors.organization_not_found');
+  const target = TARGET[action];
+  if (current === target) return detail(id); // repeating the current status changes nothing
+
+  if (!FROM[action].includes(current)) throw new AppError(409, 'errors.status_transition_invalid');
+  if (action === 'reactivate' && current === 'cancelled' && !platformCan(actor.role, 'tenants:cancel')) throw forbidden('errors.platform_forbidden');
+
+  if (!(await repo.applyStatusChange(id, current, target, reason, actor.id))) throw new AppError(409, 'errors.status_transition_invalid');
+
+  await bustStatus(id);
+  await invalidateReads();
+  if (target === 'suspended' || target === 'cancelled') await messageService.skipQueuedForOrganization(id);
+  if (target === 'cancelled') {
+    await campaignService.cancelAllForOrganization(id);
+    for (const userId of await repo.findNonOwnerUserIds(id)) await authService.revokeUser(userId);
+  }
+  return detail(id);
 };

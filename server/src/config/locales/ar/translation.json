@@ -301,7 +301,10 @@
     "platform_challenge": "تابع برمز تطبيق المصادقة",
     "platform_admin_invited": "تم إرسال الدعوة",
     "platform_admin_updated": "تم تحديث المسؤول",
-    "platform_factor_reset": "تمت إعادة ضبط تطبيق المصادقة"
+    "platform_factor_reset": "تمت إعادة ضبط تطبيق المصادقة",
+    "tenant_suspend": "تم إيقاف العيادة",
+    "tenant_reactivate": "تمت إعادة تفعيل العيادة",
+    "tenant_cancel": "تم إلغاء العيادة"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

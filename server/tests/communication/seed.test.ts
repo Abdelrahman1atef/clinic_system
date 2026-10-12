@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { createOrganization } from '../../src/modules/organization/organization.service';
 import { seedOrgBranchAdmin, bearer, loginAs, type SeededContext } from '../setup/auth';
 import { seedOrganization } from '../../src/modules/communication/communication.service';
 import { provisionAllOrganizations } from '../../src/modules/permission/permission.service';
@@ -146,13 +147,11 @@ describe('communication seeding', () => {
     expect(await seedOrganization(ctx.organizationId)).toEqual({ templates: 0, automations: 0 });
   });
 
-  it('runs when an organisation is created through the API', async () => {
-    const owner = await loginAs(app);
-    const res = await request(app).post('/api/v1/organizations').set(bearer(owner)).send({ name: 'Seeded Clinic' });
-    expect(res.status).toBe(201);
-    const templates = await templatesOf(res.body.data.id);
+  it('runs when an organisation is created (organizationService.createOrganization)', async () => {
+    const created = await createOrganization({ name: 'Seeded Clinic' });
+    const templates = await templatesOf(created.id);
     expect(templates.map((t) => t.seed_key)).toEqual(SEED_KEYS);
-    expect(await automationsOf(res.body.data.id)).toHaveLength(6);
+    expect(await automationsOf(created.id)).toHaveLength(6);
   });
 
   it('runs for every existing organisation at boot (provisionAllOrganizations)', async () => {

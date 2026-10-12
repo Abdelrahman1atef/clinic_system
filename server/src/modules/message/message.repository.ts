@@ -232,6 +232,10 @@ const finish = async (id: string, status: MessageStatus, data: Prisma.MessageUpd
 export const markSent = (id: string, now: Date, provider_message_id: string | null) =>
   finish(id, 'sent', { sent_at: now, provider_message_id, error_message: null });
 
+/** 027 (P11): a suspended or cancelled clinic sends nothing — everything still queued for it is skipped at once. */
+export const skipQueuedForOrganization = async (organization_id: string, reason: string): Promise<number> =>
+  (await prisma.message.updateMany({ where: { status: 'queued', branch: { organization_id } }, data: { status: 'skipped', error_message: reason } })).count;
+
 export const markSkipped = (id: string, reason: string) => finish(id, 'skipped', { error_message: reason });
 
 export const markFailed = (id: string, now: Date, error_message: string, countAttempt = false) =>

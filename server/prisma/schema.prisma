@@ -2423,6 +2423,8 @@ enum CampaignCancelReason {
   audience_too_large
   no_eligible_recipients
   channel_unavailable
+  /// 027 (MVP v1.22 §25 P11): the platform cancelled the clinic.
+  organization_cancelled
 }
 
 /// §14 rules 19–20: `patient_reply` only from the WhatsApp webhook.

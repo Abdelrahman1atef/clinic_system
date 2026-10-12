@@ -3,7 +3,7 @@ import { AppError, notFound } from '../../shared/errors';
 import { isImageKey, readImage, removeImage, storeImage } from '../../shared/images';
 import { pick } from '../../shared/validation';
 import * as organizationRepository from './organization.repository';
-import { ORGANIZATION_CREATE_FIELDS, ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
+import { ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
@@ -28,7 +28,7 @@ const refuseFreeTextLogo = (body: Record<string, unknown>) => {
  */
 export const createOrganization = async (body: Record<string, unknown>) => {
   refuseFreeTextLogo(body);
-  const data = pick(body, ORGANIZATION_CREATE_FIELDS) as Prisma.OrganizationCreateInput;
+  const data = pick(body, ORGANIZATION_UPDATABLE_FIELDS) as Prisma.OrganizationCreateInput;
   const organization = await organizationRepository.create(data);
   await permissionService.provisionDefaultRoles(organization.id);
   await clinicalCatalogService.seedOrganization(organization.id);

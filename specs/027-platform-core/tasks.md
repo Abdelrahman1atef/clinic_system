@@ -347,40 +347,40 @@ no patient data in any platform answer.
 
 ### Tests (write first)
 
-- [ ] T061 [P] [US6] `server/tests/tenant-status/enforcement.test.ts`: for each status × Owner/non-Owner: sign-in,
+- [X] T061 [P] [US6] `server/tests/tenant-status/enforcement.test.ts`: for each status × Owner/non-Owner: sign-in,
   refresh, GET, a POST/PUT/DELETE (403 `organization_read_only`), every `READ_LIKE_WRITES` route allowed, forgot/reset
   allowed only when sign-in is; status change visible within the cache TTL (fake clock) and immediately after
   `bustStatus`; cancel revokes non-Owner sessions at once.
-- [ ] T062 [P] [US6] `server/tests/tenant-status/routes-inventory.test.ts`: enumerate every mounted clinic route
+- [X] T062 [P] [US6] `server/tests/tenant-status/routes-inventory.test.ts`: enumerate every mounted clinic route
   (Express stack walk) — each non-GET is either refused under `suspended` or listed in `READ_LIKE_WRITES`.
-- [ ] T063 [P] [US6] `server/tests/tenant-status/jobs.test.ts`: communication tick, campaign tick, billing overdue skip
+- [X] T063 [P] [US6] `server/tests/tenant-status/jobs.test.ts`: communication tick, campaign tick, billing overdue skip
   suspended/cancelled organisations; queued messages of a suspended organisation are marked
   `message.skip.organization_suspended` by the worker; campaigns pause on suspend and resume on reactivate; cancel cancels
   them; incoming receipts and STOP still processed.
-- [ ] T064 [P] [US6] `server/tests/platform/lifecycle.test.ts`: suspend / reactivate / cancel with reason and step-up;
+- [X] T064 [P] [US6] `server/tests/platform/lifecycle.test.ts`: suspend / reactivate / cancel with reason and step-up;
   transitions of §25 P10 (invalid → 409 `errors.status_transition_invalid`); repeat = no-op; history row + platform audit;
   role rules (finance may suspend, only owner cancels / reactivates from cancelled).
-- [ ] T065 [P] [US6] `server/tests/organizations/platform-owned.test.ts`: `PUT /organizations/:id` with `status` /
+- [X] T065 [P] [US6] `server/tests/organizations/platform-owned.test.ts`: `PUT /organizations/:id` with `status` /
   `subscription_plan` leaves them unchanged; `POST /organizations` → 404 (removed) (D-4, D-5).
 
 ### Server
 
-- [ ] T066 [US6] `server/src/config/tenant-status.ts` `READ_LIKE_WRITES` (`POST /patients/search`, `POST /segments/preview`,
+- [X] T066 [US6] `server/src/config/tenant-status.ts` `READ_LIKE_WRITES` (`POST /patients/search`, `POST /segments/preview`,
   `POST /segments/:id/export`, `POST /clinical-exports/cohort`, `POST /client-errors`, `POST /auth/logout`);
   `middleware/tenant-status.middleware.ts`
   `enforceTenantStatus` invoked inside `authenticate` after `setContextActor`.
-- [ ] T067 [US6] `auth.service`: `completeLogin` and `refreshSession` check `canSignIn`; login/refresh payload gains
+- [X] T067 [US6] `auth.service`: `completeLogin` and `refreshSession` check `canSignIn`; login/refresh payload gains
   `organization: { id, status, banner }`; new `GET /auth/status` (authenticated, no grant) in `auth.routes.ts`;
   `forgotPassword`/`resetPassword` neutral when `canSignIn` is false; add to `CONTRACT`.
-- [ ] T068 [US6] Remove `status`, `subscription_plan` from `ORGANIZATION_UPDATABLE_FIELDS`; delete
+- [X] T068 [US6] Remove `status`, `subscription_plan` from `ORGANIZATION_UPDATABLE_FIELDS`; delete
   `ORGANIZATION_CREATE_FIELDS`, `POST /organizations` and `organizationService.createOrganization` callers move to
   `provisionTenant` (US8 — keep `cli/bootstrap.ts` working through the existing seeders until T088); update `CONTRACT` /
   `ROUTES`.
-- [ ] T069 [US6] Jobs: replace `status: 'active'` with `status: { in: JOB_STATUSES }` in
+- [X] T069 [US6] Jobs: replace `status: 'active'` with `status: { in: JOB_STATUSES }` in
   `communication.repository.findAutomatedOrganizations`, `findActiveOrganizations`,
   `campaign.repository.findOrganizationsWithWork`; message worker re-checks `canRunJobs` at send time
   (`message.queue.processMessage`) and skips with `message.skip.organization_suspended`.
-- [ ] T070 [US6] `server/src/modules/platform-tenant` lifecycle routes (suspend, reactivate, cancel) with `requireStepUp`,
+- [X] T070 [US6] `server/src/modules/platform-tenant` lifecycle routes (suspend, reactivate, cancel) with `requireStepUp`,
   reason validator (1–500), transition check, `OrganizationStatusChange` row, `status_changed_at`, `bustStatus`; cancel:
   revoke non-Owner sessions (`authService.revokeUser`), cancel running campaigns (`campaignService.cancel`, reason
   `organization_cancelled`), mark queued messages skipped.

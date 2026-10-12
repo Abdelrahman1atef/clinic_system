@@ -257,6 +257,10 @@ const consentByChannel = (flags: consentService.ConsentFlags) =>
  * consent, recipient and availability of every channel (the dialog disables the others), unfilled placeholders,
  * length and limit. Nothing is stored, nothing is refused for consent or placeholders (the send refuses them).
  */
+/** 027 (MVP v1.22 §25 P11): marks every queued message of a suspended or cancelled clinic as skipped. */
+export const skipQueuedForOrganization = (organization_id: string): Promise<number> =>
+  messageRepository.skipQueuedForOrganization(organization_id, SKIP.organization_suspended);
+
 export const preview = async (input: ComposeInput, actor: Actor, now: Date = new Date()) => {
   const c = await compose(input, actor.organization_id, now);
   const consent = consentByChannel(c.consent);

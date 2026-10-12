@@ -137,3 +137,29 @@ export const countMessagesSinceForPlatform = async (since: Date): Promise<Record
   const groups = await prisma.message.groupBy({ by: ['channel'], where: { created_at: { gte: since } }, _count: { _all: true } });
   return Object.fromEntries(groups.map((g) => [g.channel, g._count._all]));
 };
+
+// ---- the lifecycle (MVP v1.22 §25 P10–P14) ------------------------------------------------------------------------------
+
+export const findStatusOf = async (id: string): Promise<OrganizationStatus | null> =>
+  (await prisma.organization.findUnique({ where: { id }, select: { status: true } }))?.status ?? null;
+
+/**
+ * Moves the organisation to `to` and writes the history row in one transaction. The update is conditional on the status
+ * the caller read (`from`), so two operators acting at once cannot both win. Returns false when the status moved first.
+ */
+export const applyStatusChange = (id: string, from: OrganizationStatus, to: OrganizationStatus, reason: string, platform_admin_id: string): Promise<boolean> =>
+  prisma.$transaction(async (tx) => {
+    const moved = await tx.organization.updateMany({ where: { id, status: from }, data: { status: to, status_changed_at: new Date() } });
+    if (moved.count !== 1) return false;
+    await tx.organizationStatusChange.create({ data: { organization_id: id, from_status: from, to_status: to, reason, platform_admin_id } });
+    return true;
+  });
+
+/** Active clinic users who are not Owners — the sessions that end at once when the clinic is cancelled. */
+export const findNonOwnerUserIds = async (organization_id: string): Promise<string[]> =>
+  (
+    await prisma.user.findMany({
+      where: { organization_id, NOT: { user_roles: { some: { role: { slug: 'owner' } } } } },
+      select: { id: true },
+    })
+  ).map((u) => u.id);

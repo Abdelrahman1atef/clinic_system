@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { createOrganization } from '../../src/modules/organization/organization.service';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { msg, msgWith, field } from '../setup/i18n';
 
@@ -15,25 +16,30 @@ describe('organization module (FR-010, FR-011, contracts/endpoints.md)', () => {
   });
   afterAll(disconnectDb);
 
-  it('refuses anonymous organisation creation with 401', async () => {
-    const res = await request(app).post('/api/v1/organizations').send({ name: 'X' });
-    expect(res.status).toBe(401);
-    expect(res.body).toMatchObject({ status: 'error', message: msg('errors.unauthorized') });
+  // 027 (MVP v1.22 §5 rules 11–13, defect D-4/D-5): creating an organisation is a platform action — a clinic's Owner can
+  // no longer do it, and cannot change the platform-owned status or plan of their own.
+  it('has no clinic-side organisation creation: an Owner gets 404, anonymous gets 401', async () => {
+    expect((await request(app).post('/api/v1/organizations').set(bearer(token)).send({ name: 'Second Clinic' })).status).toBe(404);
+    expect((await request(app).post('/api/v1/organizations').send({ name: 'X' })).status).toBe(401);
   });
 
-  it('lets an owner create an organisation, born with the six system roles (spec §6 rule 1)', async () => {
-    const res = await request(app).post('/api/v1/organizations').set(bearer(token)).send({ name: 'Second Clinic' });
-    expect(res.status).toBe(201);
-    expect(res.body.message).toBe(msg('messages.organization_created'));
-    const roles = await prisma.role.findMany({ where: { organization_id: res.body.data.id }, select: { slug: true, is_system: true } });
+  it('born from the service with the six system roles (spec §6 rule 1)', async () => {
+    const created = await createOrganization({ name: 'Second Clinic' });
+    const roles = await prisma.role.findMany({ where: { organization_id: created.id }, select: { slug: true, is_system: true } });
     expect(roles.map((r) => r.slug).sort()).toEqual(['accountant', 'admin', 'assistant', 'doctor', 'owner', 'receptionist']);
     expect(roles.every((r) => r.is_system)).toBe(true);
   });
 
-  it('validates organisation creation', async () => {
-    const res = await request(app).post('/api/v1/organizations').set(bearer(token)).send({ name: '' });
-    expect(res.status).toBe(400);
-    expect((res.body.error as { field: string }[]).map((e) => e.field)).toEqual(['name']);
+  it('ignores status and subscription_plan in an update: the platform owns them', async () => {
+    const res = await request(app)
+      .put(`/api/v1/organizations/${ctx.organizationId}`)
+      .set(bearer(token))
+      .send({ name: 'Renamed Clinic', status: 'suspended', subscription_plan: 'enterprise' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.name).toBe('Renamed Clinic');
+    const stored = await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } });
+    expect(stored.status).toBe('active');
+    expect(stored.subscription_plan).toBeNull();
   });
 
   it('hides other organisations (tenant isolation)', async () => {
@@ -60,15 +66,6 @@ describe('organization module (FR-010, FR-011, contracts/endpoints.md)', () => {
     const res = await request(app).get('/api/v1/organizations/00000000-0000-4000-8000-000000000000').set(bearer(token));
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({ status: 'error', message: msg('errors.organization_not_found') });
-  });
-
-  it('rejects an invalid status value on update', async () => {
-    const res = await request(app)
-      .put(`/api/v1/organizations/${ctx.organizationId}`)
-      .set(bearer(token))
-      .send({ status: 'bogus' });
-    expect(res.status).toBe(400);
-    expect((res.body.error as { field: string }[]).map((e) => e.field)).toEqual(['status']);
   });
 
   it('updates allow-listed fields only and ignores unknown ones', async () => {

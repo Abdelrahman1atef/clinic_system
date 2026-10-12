@@ -8,6 +8,7 @@ import { emitMessageFailure } from '../../shared/message-events';
 import { personRef } from '../../shared/person';
 import * as consentService from '../consent/consent.service';
 import * as messageRepository from './message.repository';
+import { canRunJobs, statusOf } from '../../shared/tenant-status';
 import { isUsableRecipient } from './message.recipient';
 import {
   BACKOFF_DELAY_MS, FAIL, MAX_ATTEMPTS, RECOVERY_AGE_MS, SKIP, WORKER_CONCURRENCY, WORKER_LIMITER,
@@ -139,6 +140,10 @@ export const processMessage = async (id: string, now: Date = new Date()): Promis
   const row = await messageRepository.findForSending(id);
   if (!row || row.status !== 'queued') return 'noop';
 
+  // 027 (MVP v1.22 §25 P11): a suspended or cancelled clinic sends nothing — what was queued before is marked skipped.
+  if (!canRunJobs(await statusOf(row.branch.organization_id))) {
+    return (await messageRepository.markSkipped(id, SKIP.organization_suspended)) ? 'skipped' : 'noop';
+  }
   if (row.patient.status !== 'active') {
     return (await messageRepository.markSkipped(id, SKIP.patient_inactive)) ? 'skipped' : 'noop';
   }

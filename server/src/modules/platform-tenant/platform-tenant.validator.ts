@@ -1,5 +1,5 @@
 import { query } from 'express-validator';
-import { msg, uuidParam } from '../../shared/validation';
+import { msg, reasonText, uuidParam } from '../../shared/validation';
 
 const STATUSES = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
 const TYPES = ['dental_clinic', 'clinic', 'medical_center', 'hospital', 'group'];
@@ -23,3 +23,6 @@ export const validateUsageRange = [
 ];
 
 export const validateAuditPage = [uuidParam('id'), query('page').optional().isInt({ min: 1 }).withMessage(msg('validation.invalid_value', 'page')).toInt()];
+
+/** Suspend, reactivate and cancel: a reason of 1–500 characters is required (MVP v1.22 §25 P10). */
+export const validateLifecycle = [uuidParam('id'), reasonText('reason', 1, 500)];

@@ -1,6 +1,7 @@
 import type { CampaignCancelReason, CampaignExclusion, CampaignRecipientStatus, CampaignStatus, MessageChannel, MessageStatus, Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
+import { JOB_STATUSES } from '../../shared/tenant-status';
 
 /**
  * 024 (MVP v1.19 §14 rules 12–18, data-model.md *campaigns*, *campaign_recipients*): campaign rows and their recipients.
@@ -119,12 +120,25 @@ export const cancelByUser = async (id: string, organization_id: string, user_id:
     })
   ).count === 1;
 
+/**
+ * 027 (MVP v1.22 §25 P11): the platform cancelled the clinic — its scheduled and sending campaigns end, with no user
+ * behind it. Returns how many were cancelled. (A merely suspended clinic's campaigns are untouched: the runner skips
+ * the organisation and they carry on after reactivation.)
+ */
+export const cancelAllForOrganization = async (organization_id: string, now: Date): Promise<number> =>
+  (
+    await prisma.campaign.updateMany({
+      where: { organization_id, status: { in: ['scheduled', 'sending'] } },
+      data: { status: 'cancelled', cancelled_at: now, cancel_reason: 'organization_cancelled' },
+    })
+  ).count;
+
 // ---- the runner (research R9) -------------------------------------------------------------------------------------
 
 /** The active organisations with a campaign due to start (`scheduled_at` reached) or sending — their zone and window. */
 export const findOrganizationsWithWork = (now: Date) =>
   prisma.organization.findMany({
-    where: { status: 'active', campaigns: { some: { OR: [{ status: 'scheduled', scheduled_at: { lte: now } }, { status: 'sending' }] } } },
+    where: { status: { in: [...JOB_STATUSES] }, campaigns: { some: { OR: [{ status: 'scheduled', scheduled_at: { lte: now } }, { status: 'sending' }] } } },
     select: { id: true, timezone: true, marketing_window_start: true, marketing_window_end: true },
     orderBy: { created_at: 'asc' },
   });

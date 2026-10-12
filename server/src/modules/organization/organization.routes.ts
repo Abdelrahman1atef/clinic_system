@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { createOrganization, getLogo, getOrganization, updateOrganization, uploadLogo } from './organization.controller';
-import { validateOrganizationId, validateCreateOrganization, validateLogoUpload, validateUpdateOrganization } from './organization.validator';
+import { getLogo, getOrganization, updateOrganization, uploadLogo } from './organization.controller';
+import { validateOrganizationId, validateLogoUpload, validateUpdateOrganization } from './organization.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
@@ -10,8 +10,8 @@ const router = Router();
 
 router.use(authenticate);
 
-// Spec §20: Organization write is Owner-only; read is Owner/Admin. Creation provisions the system roles (§6 rule 1).
-router.post('/', requirePermission('organization', 'write'), validateCreateOrganization, validateRequest, createOrganization);
+// Spec §20: Organization write is Owner-only; read is Owner/Admin. 027: creating an organisation is a platform action
+// (the operator console provisions it), so there is no `POST /` here.
 router.get('/:id', requirePermission('organization', 'read'), validateOrganizationId, validateRequest, getOrganization);
 router.put('/:id', requirePermission('organization', 'write'), validateUpdateOrganization, validateRequest, updateOrganization);
 // 021 US17 (MVP v1.16 §5, §20 v1.16 note): the logo — uploaded with Organization Write, shown in every member's top bar.

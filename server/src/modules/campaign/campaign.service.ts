@@ -481,6 +481,10 @@ export const listRecipients = async (id: string, organization_id: string, query:
  * released — the runner releases only for sending campaigns) and its queued messages are skipped by the worker (§21 #9).
  * Recorded by the audit middleware (registry `campaigns`, an update with the diff).
  */
+/** 027: the platform cancelled the clinic — every scheduled or sending campaign of the organisation ends. */
+export const cancelAllForOrganization = (organization_id: string, now: Date = new Date()): Promise<number> =>
+  campaignRepository.cancelAllForOrganization(organization_id, now);
+
 export const cancelCampaign = async (id: string, actor: Actor, now: Date = new Date()): Promise<CampaignSummary> => {
   const row = await campaignRepository.findById(id, actor.organization_id);
   if (!row) throw notFound();

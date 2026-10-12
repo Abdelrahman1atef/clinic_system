@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { errorResponse } from '../utils/response';
 import { setContextActor } from '../shared/request-context';
 import { revokedBefore } from '../modules/auth/auth.repository';
+import { tenantRefusal } from './tenant-status.middleware';
 
 export interface AuthUser {
   id: string;
@@ -54,6 +55,14 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
 
   req.user = user;
   setContextActor(user.organization_id, user.id);
+
+  // 027 (MVP v1.22 §25 P11): the organisation's lifecycle status, checked on every authenticated clinic request.
+  try {
+    const refusal = await tenantRefusal(req, user);
+    if (refusal) return errorResponse(res, refusal.status, refusal.key, { code: refusal.code });
+  } catch {
+    return errorResponse(res, 503, 'errors.service_unavailable');
+  }
   return next();
 };
 

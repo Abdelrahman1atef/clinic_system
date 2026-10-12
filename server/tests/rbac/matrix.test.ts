@@ -79,7 +79,7 @@ const readsOutstandingReport = (slug: SystemRoleSlug) => ['owner', 'admin', 'acc
 const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:read' },
   { method: 'put', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:write', body: () => ({ phone: '+966500000009' }) },
-  { method: 'post', path: () => '/api/v1/organizations', permission: 'organization:write', body: () => ({ name: 'Probe Org' }) },
+  // 027: `POST /organizations` is gone — creating a clinic is a platform action (tests/modules/organization.test.ts).
   // 021 US17 (MVP v1.16 §5, §20 v1.16 note): the logo — Organization Write uploads (the probe sends no file: 400), every member reads (404 without one)
   { method: 'post', path: (c) => `/api/v1/organizations/${c.organizationId}/logo`, permission: 'organization:write' },
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}/logo`, permission: [] },

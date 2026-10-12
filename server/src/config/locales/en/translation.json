@@ -301,7 +301,10 @@
     "platform_challenge": "Continue with your authenticator code",
     "platform_admin_invited": "Invitation sent",
     "platform_admin_updated": "Administrator updated",
-    "platform_factor_reset": "Authenticator reset"
+    "platform_factor_reset": "Authenticator reset",
+    "tenant_suspend": "Clinic suspended",
+    "tenant_reactivate": "Clinic reactivated",
+    "tenant_cancel": "Clinic cancelled"
   },
   "validation": {
     "required": "{{field}} is required",

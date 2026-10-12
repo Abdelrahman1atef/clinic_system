@@ -1,13 +1,8 @@
 import { Request, Response } from 'express';
 import * as organizationService from './organization.service';
-import { successResponse, createdResponse, fileResponse } from '../../utils/response';
+import { successResponse, fileResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { IMAGE_CACHE_CONTROL } from '../../shared/images';
-
-export const createOrganization = async (req: Request, res: Response) => {
-  const organization = await organizationService.createOrganization(req.body);
-  return createdResponse(res, organization, 'messages.organization_created');
-};
 
 export const getOrganization = async (req: Request, res: Response) => {
   const organization = await organizationService.getOrganization(req.params.id as string, currentUser(req).organization_id);

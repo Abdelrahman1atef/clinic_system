@@ -6,6 +6,7 @@ import * as usageService from '../usage/usage.service';
 import { fileResponse, successResponse } from '../../utils/response';
 import { validationError } from '../../shared/errors';
 import { setAuditContext } from '../platform-audit/platform-audit.service';
+import { currentAdmin } from '../../middleware/platform-auth.middleware';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -65,4 +66,13 @@ export const getAuditLogs = async (req: Request, res: Response) => {
   const q = matchedData(req, { locations: ['query'] }) as { page?: number };
   setAuditContext(res, { organization_id: id });
   return successResponse(res, await service.auditLogs(id, q.page));
+};
+
+/** `POST /tenants/:id/{suspend|reactivate|cancel}`: one controller, the action named by the route. */
+export const lifecycle = (action: service.LifecycleAction) => async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const admin = currentAdmin(req);
+  setAuditContext(res, { organization_id: id });
+  const result = await service.changeStatus(id, action, String(req.body.reason).trim(), { id: admin.id, role: admin.role });
+  return successResponse(res, result, `messages.tenant_${action}`);
 };

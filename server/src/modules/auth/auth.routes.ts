@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import { login, refresh, logout, forgotPassword, resetPassword, changePassword } from './auth.controller';
+import { login, refresh, logout, forgotPassword, resetPassword, changePassword, tenantStatus } from './auth.controller';
 import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword } from './auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -32,6 +32,7 @@ router.post('/refresh', refreshLimit, requireSameSiteRequest, validateRefresh, v
 router.post('/logout', requireSameSiteRequest, validateLogout, validateRequest, logout);
 router.post('/forgot-password', forgotIpLimit, forgotEmailLimit, validateForgotPassword, validateRequest, forgotPassword);
 router.post('/reset-password', resetLimit, validateResetPassword, validateRequest, resetPassword);
+router.get('/status', authenticate, tenantStatus);
 router.post('/change-password', authenticate, validateChangePassword, validateRequest, changePassword);
 
 export default router;

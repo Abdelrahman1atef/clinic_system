@@ -61,6 +61,9 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'get', path: `/tenants/${UNKNOWN}/usage`, key: 'tenants:read' },
   { method: 'get', path: `/tenants/${UNKNOWN}/status-history`, key: 'tenants:read' },
   { method: 'get', path: `/tenants/${UNKNOWN}/audit-logs`, key: 'audit:read' },
+  { method: 'post', path: `/tenants/${UNKNOWN}/suspend`, key: 'tenants:suspend', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/reactivate`, key: 'tenants:suspend', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/cancel`, key: 'tenants:cancel', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'get', path: '/audit-logs', key: 'audit:read' },
   { method: 'get', path: '/audit-logs?format=csv', key: 'audit:export', stepUp: true },
 ];

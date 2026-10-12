@@ -32,9 +32,10 @@ const CONTRACT: Route[] = [
   ...PUBLIC,
   // 026 (FR-005a): the signed-in user's own password change — still behind a JWT.
   { method: 'post', path: '/api/v1/auth/change-password' },
+  // 027 (MVP v1.22 §25 P12): the organisation's status and banner for the signed-in user.
+  { method: 'get', path: '/api/v1/auth/status' },
   // 026 (D7, FR-020): the client's own crash reports — still behind a JWT (20/min/user, never audited).
   { method: 'post', path: '/api/v1/client-errors' },
-  { method: 'post', path: '/api/v1/organizations' },
   { method: 'get', path: '/api/v1/organizations/:id' },
   { method: 'put', path: '/api/v1/organizations/:id' },
   // 021 US17 (MVP v1.16 §5): the uploaded logo — Organization Write to upload, any signed-in member to read
