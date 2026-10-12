@@ -8,6 +8,10 @@ address → **404** plain (the console's existence is not revealed). Step-up rou
 
 ## Auth (`modules/platform-auth`)
 
+Sign-in routes (`login`, `factor/setup`, `factor/confirm`, `factor/verify`, `refresh`, `logout`, `accept-invite`) run
+allowed address → per-address limit → validator → controller → platform audit, without a platform token (constitution
+1.3.1); they are authenticated by the challenge token, the invitation token or the `clinic_prt` cookie.
+
 | Method & path | Body | Answer | Notes |
 |---|---|---|---|
 | POST `/auth/login` | `{ email, password }` | 200 `{ challenge: 'code' \| 'factor_setup', challenge_token }` | Per-address limit `platform-signin`; shared failure counter; 401 `errors.invalid_credentials`; 423 `errors.account_locked` `{ retry_after_seconds }` |

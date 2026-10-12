@@ -401,6 +401,7 @@ erDiagram
 | type               | Enum      | dental_clinic / clinic / medical_center / hospital / group, default dental_clinic | *v1.22* — kind of organisation (§25) |
 | slug               | String    | Required, unique, lowercase a–z 0–9 and `-`, 3–40 | *v1.22* — URL-safe name; existing rows generated from the English name; reserved for life (also after cancel) |
 | country            | String    | Required, ISO 3166-1 alpha-2 | *v1.22* — existing rows take the main branch's country |
+| status_changed_at  | Timestamp | Optional             | *v1.22* — last status change (§25 P10; starts 031's retention clock on cancel) |
 | voice_dictation_enabled | Boolean | Default: false    | *v1.16* — allows browser voice dictation in periodontal exams (§10 rule P17); changed by the Owner only (Organization Write) |
 | follow_up_window_days | SmallInt | Default: 14, 1–365 | *v1.16* — the follow-up window of §9 rule 23 (Organization Write) |
 | created_at         | Timestamp | Auto                 | Creation timestamp                 |
@@ -3428,8 +3429,8 @@ GET    /api/v1/patients/:id/documents/tooth-counts   # v1.7 — per-tooth counts
 | id                 | UUID      | PK                   |                                    |
 | organization_id    | UUID      | FK → Organization    |                                    |
 | branch_id          | UUID      | FK → Branch (opt.)   |                                    |
-| user_id            | UUID      | FK → User            | Who performed the action           |
-| impersonator_id    | UUID      | FK → PlatformAdmin (opt.) | *v1.22* — the platform administrator acting for the clinic; empty until 028's support sessions |
+| user_id            | UUID      | FK → User (*v1.22*: optional when `impersonator_id` is set) | Who performed the action |
+| impersonator_id    | UUID      | FK → PlatformAdmin (opt.) | *v1.22* — the platform administrator acting for the clinic (support actions, §17 rule 8; 028's support sessions); at least one of `user_id` / `impersonator_id` is set (CHECK) |
 | action             | Enum      | create/read/update/delete/login/logout/export/print |      |
 | entity_type        | String    | Required             | e.g., "patient", "appointment"     |
 | entity_id          | UUID      | Required             | ID of affected entity              |
@@ -4451,15 +4452,18 @@ Even though these are excluded from MVP, the architecture must support future ad
 | id | UUID | PK | |
 | name | String | Required, max 120 | |
 | email | String | Required, unique among platform administrators (case-insensitive) | May equal a clinic user's e-mail (§6 rule 21) |
-| password_hash | String | Required | bcrypt, §6 rule 7 strength |
+| password_hash | String | Optional until an invited administrator sets it | bcrypt, §6 rule 7 strength |
 | role | Enum | platform_owner / platform_support / platform_finance / platform_viewer | Fixed roles (rule P5) |
-| status | Enum | pending_factor / active / deactivated | `pending_factor` until the second factor is set up |
+| status | Enum | invited / pending_factor / active / deactivated | `invited` until the password is set (rule P7); `pending_factor` until the second factor is set up |
 | totp_secret | Encrypted | Optional until set-up | Envelope-encrypted (rule P24) |
 | totp_last_step | BigInt | Optional | Last accepted 30-second step (replay protection) |
 | recovery_codes | JSONB | Hashed, single use | Ten per set |
-| failed_attempts, locked_until | Int, Timestamp | | Shared by password, code and recovery code (rule P3) |
-| last_login_at, created_by | Timestamp, UUID | | |
+| factor_enrolled_at, last_login_at, created_by | Timestamp, Timestamp, UUID | Optional | |
 | created_at, updated_at | Timestamp | Auto | |
+
+Failed-attempt counters and locks (rule P3), sessions, step-up and idle markers are kept in Redis, not in the table.
+Transitions: `invited → pending_factor` (password set) → `active` (factor set up); `active → pending_factor` (factor
+reset); `invited | pending_factor | active → deactivated`; `deactivated → pending_factor` (reactivated).
 
 #### PlatformAuditLog *(immutable)*
 
@@ -4490,16 +4494,19 @@ clinic's status history.
 | provider | String | e.g. `meta`, `http`, `smtp` |
 | connection | Enum | embedded_signup / manual |
 | status | Enum | not_connected / connected / error / disabled / platform_default |
-| sender | String | Display number, sender name or display name + reply-to |
+| sender | String | Display number, SMS sender name or e-mail display name |
+| reply_to | String (opt.) | E-mail only |
 | whatsapp_business_account_id, whatsapp_phone_number_id | String (opt.) | Phone number id unique across organisations |
+| endpoint_token | String (opt.) | Random, unique — the webhook path of a manually connected number (rule P23) |
 | credentials | Encrypted JSONB | Envelope-encrypted (rule P24): master-key id, wrapped data key, parameters, ciphertext |
-| verified_at, last_error, last_error_at | | |
+| credentials_hint | String (opt.) | Last four characters, the only part ever shown |
+| verified_at, last_error, last_error_at, updated_by | | `updated_by`: the platform administrator (manual) or the clinic user (Embedded Signup) |
 
 #### TenantUsageDaily
 
 `organization_id`, `date`, `users`, `active_users` (signed in within 30 days), `providers`, `branches`, `patients`,
-`appointments`, `messages_whatsapp`, `messages_sms`, `messages_email`, `documents`, `storage_bytes` — unique per
-organisation and date.
+`appointments`, `messages_whatsapp`, `messages_sms`, `messages_email`, `documents`, `storage_bytes`, `computed_at` —
+unique per organisation and date.
 
 ### Business Rules
 
@@ -4619,7 +4626,8 @@ organisation and date.
   on the next run).
 - **P27** — *Health*: readiness of API, database, Redis and storage (§3), each queue's waiting / active / delayed /
   failed counts, recent webhook errors, failed messages per clinic; platform owners and support retry a queue's failed
-  jobs.
+  jobs. "Errors in the last hour" (overview, P18) is the number of 5xx answers of the API in the last 60 minutes,
+  counted per minute in Redis by the error handler (no request data kept).
 - **P28** — Support finds staff by e-mail across clinics (metadata), sends the reset link (§6 rule 10), unlocks an
   account (clears rule 8's lockout) and revokes every session of a user (§6 rule 16), always with a reason; the platform
   never sets, shows or receives a clinic password. Each action is recorded in both audit logs (§17 rule 8).
@@ -4651,13 +4659,17 @@ organisation and date.
 
 ```
 # Platform realm — every route: allowed address → platform token (aud=platform) → platform matrix → validator → platform audit
-POST   /api/v1/platform/auth/login                     # e-mail + password → factor challenge (or factor set-up)
-POST   /api/v1/platform/auth/factor/setup              # pending_factor only: secret (QR) → confirm with a code → recovery codes
+# Sign-in routes: allowed address → per-address limit → validator (no platform token; constitution 1.3.1)
+POST   /api/v1/platform/auth/login                     # e-mail + password → challenge: code or factor set-up
+POST   /api/v1/platform/auth/factor/setup              # pending_factor only: secret + otpauth URI (QR)
+POST   /api/v1/platform/auth/factor/confirm            # first code → status active, ten recovery codes (shown once), session
 POST   /api/v1/platform/auth/factor/verify             # code or recovery code → session (cookie + access token)
+POST   /api/v1/platform/auth/refresh | /logout         # cookie; same-site check as §6 rule 14 (ADMIN_URL, X-Requested-With: clinic-admin)
+POST   /api/v1/platform/auth/accept-invite             # set-password link of rule P7 → factor set-up
+# Signed in
+GET    /api/v1/platform/auth/me
 POST   /api/v1/platform/auth/step-up                   # fresh code → step-up valid 5 minutes
-POST   /api/v1/platform/auth/refresh | /logout         # cookie; same-site check as §6 rule 14
-POST   /api/v1/platform/auth/change-password | /recovery-codes | /factor/reset-self   # step-up
-POST   /api/v1/platform/auth/accept-invite             # set-password link of rule P7
+POST   /api/v1/platform/auth/change-password | /recovery-codes   # step-up
 
 GET    /api/v1/platform/overview
 GET    /api/v1/platform/tenants                        # ?q&status&type&country&page&page_size (&format=csv)
@@ -4672,8 +4684,8 @@ PUT    /api/v1/platform/tenants/:id/channels/:channel  # manual credentials — 
 POST   /api/v1/platform/tenants/:id/channels/:channel/verify | /disable | /platform-default
 GET    /api/v1/platform/staff                          # ?email
 POST   /api/v1/platform/tenants/:id/users/:userId/reset-link | /unlock | /revoke-sessions   # { reason }
-GET    /api/v1/platform/health
-GET    /api/v1/platform/queues ; POST /api/v1/platform/queues/:name/retry-failed
+GET    /api/v1/platform/health                         # readiness, queue counts, webhook errors, failed messages per clinic
+POST   /api/v1/platform/queues/:name/retry-failed
 GET    /api/v1/platform/audit-logs                     # ?admin&organization&action&from&to&page (&format=csv, step-up)
 GET    /api/v1/platform/admins ; POST /api/v1/platform/admins ; PATCH /api/v1/platform/admins/:id
 POST   /api/v1/platform/admins/:id/reset-factor        # step-up, another platform owner
@@ -4681,6 +4693,10 @@ POST   /api/v1/platform/admins/:id/reset-factor        # step-up, another platfo
 # Clinic realm (Message Templates Write)
 GET    /api/v1/communication/channels                  # status + sender per channel, no secrets
 POST   /api/v1/communication/channels/whatsapp/connect # Embedded Signup: { code, waba_id, phone_number_id } → connected
+# Clinic realm (any signed-in user, allowed under every status)
+GET    /api/v1/auth/status                             # { organization: { id, status, banner } } (§6 rule 20)
+# Webhooks (§13 rule 22, rule P23)
+POST   /api/v1/webhooks/whatsapp/:endpointToken        # manually connected number with its own Meta app (GET: verification)
 
 # Removed: POST /api/v1/organizations (§5 rule 12)
 ```
@@ -4803,7 +4819,7 @@ BACKUP_HEARTBEAT_URL=           # pinged after each successful backup
 # Platform (SaaS) administration (v1.22, §25)
 ADMIN_URL=https://admin.clinic.example.com   # the operator console's address (invitation links, cross-site check)
 PLATFORM_JWT_SECRET=            # platform realm signing secret — different from JWT_SECRET; required in production
-PLATFORM_ALLOWED_IPS=           # comma-separated IPv4/IPv6 addresses and CIDR ranges; required in production (rule P4)
+PLATFORM_ALLOWED_IPS=           # space-separated IPv4/IPv6 addresses and CIDR ranges (the same value feeds Caddy's client_ip matcher; the API also accepts commas); required in production (rule P4)
 PLATFORM_MASTER_KEY_FILE=/run/secrets/platform_master_key   # envelope-encryption master key(s) (rule P24); required in production
 PLATFORM_MASTER_KEY_ID=         # id of the key used for new values (rotation: older ids stay in the key file)
 PLATFORM_OWNER_PASSWORD_FILE=   # bootstrap only (rule P6); never pass the password as an argument

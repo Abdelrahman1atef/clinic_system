@@ -502,8 +502,9 @@ One page shows whether the system parts are up, how the job queues are doing, an
 - **FR-016**: Incoming WhatsApp webhook calls MUST be verified over the raw request body with the signing secret of the
   Meta app the number is connected through (the platform's own app for Embedded Signup, the stored app secret for a
   manually connected number) before anything is parsed; every entry of a call MUST be routed separately to the
-  organisation owning its account id and phone number id before any message is matched; unknown numbers MUST be
-  rejected and logged; a phone number id MUST belong to at most one organisation.
+  organisation owning its account id and phone number id before any message is matched; entries for unknown numbers
+  MUST be ignored and logged (the call is still acknowledged so the provider does not retry it, and the other entries
+  are processed); a phone number id MUST belong to at most one organisation.
 - **FR-017**: Any outbound address an operator or clinic can configure MUST use HTTPS, MUST be refused when it resolves
   to a private, loopback, link-local or metadata address (checked when saved and when connecting), MUST NOT follow
   redirects, and MUST use short time-outs and a response size cap.
@@ -521,8 +522,8 @@ One page shows whether the system parts are up, how the job queues are doing, an
   a new administrator MUST set up the second factor and receive recovery codes before anything else. The factor MUST be
   a time-based code from an authenticator app, mandatory for every role, with ten single-use recovery codes. Each code
   MUST be accepted only once (the last accepted time step is stored per administrator); a clock drift of one step either
-  way MUST be tolerated; code and recovery-code failures MUST share one attempt counter with lockout and backoff (at most
-  10 failures); the factor secret MUST be stored encrypted (FR-014); recovery codes MUST be stored hashed, each usable
+  way MUST be tolerated; code and recovery-code failures MUST share one attempt counter: 5 failures lock the account for 15
+  minutes, doubling on each further lock; the factor secret MUST be stored encrypted (FR-014); recovery codes MUST be stored hashed, each usable
   once, regenerating a set MUST invalidate the previous one, and the console MUST show how many remain. Using a recovery
   code and any change or reset of the factor MUST e-mail the administrator; a reset MUST clear the stored state and
   force a new set-up.
@@ -536,7 +537,8 @@ One page shows whether the system parts are up, how the job queues are doing, an
   using only the trusted proxy's forwarded address (never a client-supplied forwarding header); the API MUST be
   reachable only through that proxy. Refused requests MUST get a plain "not found" that does not reveal the console and
   MUST be logged.
-- **FR-024**: Destructive and security actions (suspend, reactivate, cancel, create clinic, change channel credentials,
+- **FR-024**: Destructive and security actions (suspend, reactivate, cancel, create clinic, edit a clinic's profile or
+  plan, change channel credentials,
   manage platform administrators, reset a second factor, change one's own password, factor or recovery codes, export the
   platform audit log) MUST require a second-factor confirmation no older than 5 minutes.
 - **FR-025**: The roles *platform owner, support, finance, viewer* MUST grant exactly the platform permission matrix of
@@ -618,8 +620,8 @@ One page shows whether the system parts are up, how the job queues are doing, an
   label; status changes are kept as a history.
 - **Organization status change**: organisation, previous and new status, reason, operator, time.
 - **Platform administrator**: name, e-mail (unique among administrators), password, second-factor secret (encrypted),
-  last accepted code step, recovery codes (hashed, single use), failed-attempt count, role, status (pending second
-  factor, active, deactivated), last sign-in; belongs to no organisation.
+  last accepted code step, recovery codes (hashed, single use), role, status (invited, pending second factor, active,
+  deactivated), last sign-in; belongs to no organisation. (Failed-attempt counters live in the session store.)
 - **Platform audit entry**: operator, role, action, target type and id, organisation, reason, address, browser, changes,
   time; immutable.
 - **Tenant channel setting**: organisation, channel, provider, how it was connected (Embedded Signup or manual), sender

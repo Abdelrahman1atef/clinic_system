@@ -113,7 +113,7 @@ and platform calls error-prone); RLS now (moved to 028 by P1).
   `authenticate` right after `setContextActor` (line ~51) so every clinic route gets it: for `suspended` /
   `cancelled`, any method other than GET/HEAD is refused with 403 `errors.organization_read_only` unless the route is in
   `READ_LIKE_WRITES` (`config/tenant-status.ts`: `POST /patients/search`, `POST /segments/preview`,
-  `POST /segments/:id/export`, `POST /clinical-exports/cohort`, `POST /auth/logout`; changing one's own password is a
+  `POST /segments/:id/export`, `POST /clinical-exports/cohort`, `POST /client-errors`, `POST /auth/logout`; changing one's own password is a
   change and is refused) — a routing test enumerates every POST/PUT/PATCH/DELETE route and asserts it is either refused
   or listed, so a new read-like POST cannot be forgotten. Forgot / reset password routes are public (no `authenticate`) and
   check `canSignIn` instead.
@@ -293,7 +293,8 @@ organisation (LATERAL join) plus live counts of statuses; cached 60 s (`cacheKey
 `shared/health.ts checkReadiness`; queues via BullMQ `Queue.getJobCounts()` for every registered queue name
 (`queueName()` list in `shared/queue.ts`); retry = `queue.getJobs(['failed'])` → `job.retry()` (capped 500 per call);
 failed messages per clinic = `messages` with status `failed` in the last 24 h grouped by organisation; webhook errors
-from R6's list. CSV export of the clinics list through `shared/csv.ts toCsv` (formula guard).
+from R6's list; errors in the last hour = sum of Redis `platform:errors:<UTC minute>` counters that the error handler
+increments on every 5xx (TTL 2 h, no request data). CSV export of the clinics list through `shared/csv.ts toCsv` (formula guard).
 
 ## R13 — Support tools
 
@@ -344,7 +345,8 @@ The migration-safety check (026 `check-migration-safety.mjs`) passes: no drop, n
 ## R17 — Environment and configuration
 
 `config/env.ts` adds `ADMIN_URL`, `PLATFORM_JWT_SECRET` (≥ 32 chars, ≠ `JWT_SECRET`), `PLATFORM_ALLOWED_IPS` (parsed
-with `net.BlockList`; `/0`, `/1` refused; required in production), `PLATFORM_MASTER_KEY_FILE`, `PLATFORM_MASTER_KEY_ID`,
+with `net.BlockList`; space-separated so the same value feeds Caddy `client_ip`, commas accepted; `/0`, `/1` refused;
+required in production), `PLATFORM_MASTER_KEY_FILE`, `PLATFORM_MASTER_KEY_ID`,
 `META_APP_ID`, `META_APP_SECRET`, `META_EMBEDDED_SIGNUP_CONFIG_ID`, `META_GRAPH_VERSION` (default `v21.0`);
 `assertProductionSecretsAreSafe` refuses production without the platform secret, allowed addresses and master key.
 `deploy/env.production.example` and `deploy/compose.yaml` (secret file mount, `ADMIN_ADDRESS`) are updated; the

@@ -6,7 +6,7 @@ description: "Task list for 027 platform core"
 
 **Input**: `specs/027-platform-core/` — plan.md, spec.md (decisions P1–P10 verified 2026-10-12), research.md (R1–R20,
 defects D-1…D-6), data-model.md, contracts/{platform-api,platform-matrix,clinic-api-changes,ui}.md, quickstart.md.
-MVP **v1.22** (`4d48980`), constitution **1.3.0** (`46e91cd`).
+MVP **v1.22** (`4d48980`), constitution **1.3.1** (analysis PATCH).
 
 **Tests**: required (constitution IX, 1.3.0); write each story's tests first and see them fail.
 
@@ -70,7 +70,7 @@ MVP **v1.22** (`4d48980`), constitution **1.3.0** (`46e91cd`).
   (whether the env provider is configured is not knowable in SQL — T008 promotes at boot); test replay in `server/tests/migrations/platform-core.test.ts` (slugs unique, countries filled,
   trigger refuses UPDATE/DELETE, CHECK enforced).
 - [ ] T008 Boot step in `server/src/modules/channel/channel.service.ts` `promoteEnvChannels()` called from
-  `provisionAllOrganizations`: for organisations whose setting is `not_connected` and never changed, set
+  `provisionAllOrganizations`: for organisations whose setting is `not_connected` with `updated_by IS NULL` (never changed), set
   `platform_default` when the env provider for that channel is not `none` — so today's clinic keeps sending exactly as
   before; insert-only semantics; test in `server/tests/channels/promote.test.ts`.
 - [ ] T009 [P] `server/src/shared/secret-box.ts`: `seal(plaintext, aad)` / `open(box, aad)` with AES-256-GCM, random
@@ -82,8 +82,9 @@ MVP **v1.22** (`4d48980`), constitution **1.3.0** (`46e91cd`).
   maxBytes = 262_144 })` on `node:https.request` with a vetted `lookup` (refuse loopback, private, CGNAT, link-local,
   0/8, multicast, `::1`, `fc00::/7`, `fe80::/10`, IPv4-mapped), `https:` only, no redirects, size cap; tests
   `server/tests/shared/http-guard.test.ts` (each refused range, redirect not followed, oversize body) (research R7).
-- [ ] T011 [P] `server/src/shared/ip-allowlist.ts`: parse `PLATFORM_ALLOWED_IPS` into `net.BlockList` (IPv4/IPv6
-  addresses and CIDR; `/0` and `/1` refused at start-up); `isAllowed(ip)`; tests `server/tests/shared/ip-allowlist.test.ts`.
+- [ ] T011 [P] `server/src/shared/ip-allowlist.ts`: parse `PLATFORM_ALLOWED_IPS` (space-separated — the same value feeds
+  Caddy `client_ip`; commas also accepted) into `net.BlockList` (IPv4/IPv6 addresses and CIDR; `/0` and `/1` refused at
+  start-up); `isAllowed(ip)`; tests `server/tests/shared/ip-allowlist.test.ts`.
 - [ ] T012 [P] `server/src/shared/totp.ts`: RFC 6238 (HMAC-SHA1, 6 digits, 30 s, ±1 step), base32 secret (20 bytes),
   `otpauthUri(email, secret)`, `verify(secret, code, lastStep) → step | null`; tests against RFC 6238 Appendix B vectors
   in `server/tests/shared/totp.test.ts` (research R5).
@@ -189,7 +190,7 @@ ids → not found everywhere; an optional organisation parameter fails the build
 - [ ] T031 [US2] CI and images: `.github/workflows/ci.yml` — every client job runs `npm ci` at the root with
   `cache-dependency-path: package-lock.json`, `npm test -w packages/ui`, `npm run lint:web`; a `single-react` step
   (`npm ls react --all` fails on two versions); `deploy/web.Dockerfile` (root context, `npm ci`, `npm run build -w client`,
-  Caddy runtime with `/srv/app`); `deploy/compose.yaml` `web.build` → `context: ..`, `dockerfile: deploy/web.Dockerfile`;
+  Caddy runtime with `/srv/app`); `deploy/compose.yaml` and `deploy/compose.e2e.yaml` `web.build` → `context: ..`, `dockerfile: deploy/web.Dockerfile`;
   delete `client/Dockerfile`; `client/scripts/check-bundle-size.mjs` unchanged.
 - [ ] T032 [US2] Verify: client full suite (4 shards), `npm run build:check -w client` within 267 kB, `npm test -w
   packages/ui`, `npm ls react --all` → one copy; screenshots of the gallery in en/ar unchanged.
@@ -322,7 +323,9 @@ no patient data in any platform answer.
 - [ ] T058 [US5] `server/src/modules/usage/*` (repository with one query per metric family, `INSERT … ON CONFLICT DO
   UPDATE`, `usage.queue.ts` scheduler `platform:usage` daily 01:10 UTC + start-up catch-up), started from `server.ts`;
   `server/scripts/usage-tick.ts --date <YYYY-MM-DD>`.
-- [ ] T059 [US5] `server/src/modules/platform-tenant/*` read routes (overview, tenants list + CSV, detail, staff,
+- [ ] T059 [US5] Errors counter: `middleware/error.middleware.ts` increments Redis `platform:errors:<UTC minute>` (TTL
+  2 h) on every 5xx; `server/src/modules/platform-health/errors.ts` `errorsLastHour()` sums 60 keys; test
+  `server/tests/platform/errors-counter.test.ts`. Then `server/src/modules/platform-tenant/*` read routes (overview, tenants list + CSV, detail, staff,
   branches, usage, status-history, tenant audit-logs) with LATERAL latest-usage join, 60-s cache under
   `cacheKey('platform', …)`, `...ForPlatform` repository functions listed in the tenant-scope allow-list.
 
@@ -363,7 +366,8 @@ no patient data in any platform answer.
 ### Server
 
 - [ ] T066 [US6] `server/src/config/tenant-status.ts` `READ_LIKE_WRITES` (`POST /patients/search`, `POST /segments/preview`,
-  `POST /segments/:id/export`, `POST /clinical-exports/cohort`, `POST /auth/logout`); `middleware/tenant-status.middleware.ts`
+  `POST /segments/:id/export`, `POST /clinical-exports/cohort`, `POST /client-errors`, `POST /auth/logout`);
+  `middleware/tenant-status.middleware.ts`
   `enforceTenantStatus` invoked inside `authenticate` after `setContextActor`.
 - [ ] T067 [US6] `auth.service`: `completeLogin` and `refreshSession` check `canSignIn`; login/refresh payload gains
   `organization: { id, status, banner }`; new `GET /auth/status` (authenticated, no grant) in `auth.routes.ts`;
@@ -385,7 +389,8 @@ no patient data in any platform answer.
 
 - [ ] T071 [US6] `client/src/layout/TenantStatusBanner.tsx` in `AppShell.tsx` (past due: Owners; suspended: everyone,
   "changes and patient reminders are paused"; cancelled: Owners); `api/client.ts` on 403 `organization_read_only` →
-  toast + `GET /auth/status` refetch; 60-s polling while a banner shows; keep unsaved form values; en/ar keys; tests
+  toast + `GET /auth/status` refetch (no toast for background calls: preference saves in `preferences/store.ts`,
+  notification read-marks); 60-s polling while a banner shows; keep unsaved form values; en/ar keys; tests
   `client/src/test/layout/TenantStatusBanner.test.tsx`.
 - [ ] T072 [US6] `admin/src/pages/Tenant.tsx` header actions *Suspend* / *Reactivate* / *Cancel* by role with
   `admin/src/components/ReasonDialog.tsx` + step-up; history refresh; test `admin/src/test/TenantLifecycle.test.tsx`.
