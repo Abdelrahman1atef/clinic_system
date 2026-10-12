@@ -60,7 +60,8 @@ rate limits, same-site request check, structured logs, CI and the deploy topolog
 - **Feature 028**: plans, limits and their enforcement, the module registry and entitlements, feature flags, trials and
   trial extension, organisation specialties and the specialty / body-region registry, leads, specialty and demo
   requests, demand and funnel views, impersonation sessions (only the audit column is added now), announcements,
-  multi-factor sign-in for clinic staff.
+  multi-factor sign-in for clinic staff, passkeys for operators (P5), database row-level security on clinical and
+  personal tables (P1).
 - **Feature 029+**: the public site (`landing/`), self-service sign-up, staff invitations, subscription billing and
   dunning, whole-tenant export and deletion, tenant subdomains and custom domains, identity memberships, a second
   specialty.
@@ -69,8 +70,45 @@ rate limits, same-site request check, structured logs, CI and the deploy topolog
 
 ## Clarifications
 
-*(Filled by `/speckit-clarify`. The owner asked for every open decision to be put to them one by one there; until then
-the items under "Proposed defaults" below are proposals, not decisions.)*
+The owner asked for every open decision to be put to them one by one; after question 3 they asked for the recommended
+option to be selected automatically **once it had been checked online against current best practice and its edge
+cases** (questions 4 onward are "auto-selected after research"; the three answered questions were re-checked the same
+way). Sources are listed under each decision in "Decisions" below.
+
+### Session 2026-10-12
+
+- Q: What should a clinic's staff still be able to do when the operator suspends or cancels that clinic? → A: Option A —
+  suspended: everyone signs in, reads and exports, nothing can be changed, no messages; cancelled: only Owners sign in,
+  to read and export; past due: everything works plus a banner for Owners. Re-checked: confirmed; edge cases added
+  (password reset stays available, queued messages skipped, campaigns paused, non-Owner sessions ended at once on
+  cancel). (P2)
+- Q: Whose account should a clinic's WhatsApp, SMS and e-mail messages be sent from, and who types in that account's
+  secret keys? → A: Option A — each clinic sends from its own account; the platform's shared sender only when the
+  operator switches it on; the clinic Owner never sees the secrets. Re-checked: adjusted for WhatsApp — Meta's model for
+  platforms is Embedded Signup, where the clinic connects its own WhatsApp Business account in a Meta window and no key
+  is typed by anyone; SMS and e-mail credentials (and WhatsApp numbers from a business solution provider) are entered by
+  the operator in the console. (P3, P4)
+- Q: How should platform staff prove who they are when signing in to the operator console, and what happens if one
+  loses their phone? → A: Option A — password plus an authenticator-app code, mandatory, ten single-use recovery codes,
+  a lost factor reset by a second platform owner (or the server command when only one owner exists). Re-checked:
+  confirmed as the baseline; edge cases added (each code accepted once, shared attempt limit, e-mail on factor and
+  recovery-code use); passkeys as an additional, phishing-resistant factor are recommended by NIST SP 800-63B-4 and are
+  scheduled for 028. (P5)
+- Q: Should the operator console only be reachable from a fixed list of network addresses, and is that list mandatory
+  in production? → A: Option A (auto-selected after research) — mandatory in production, checked by the console's web
+  server and by the API, as defence in depth on top of password, code and roles. (P6)
+- Q: Should clinic isolation rely on application checks now and add database row-level security later? → A: Yes
+  (auto-selected after research), with row-level security on the clinical and personal tables brought forward to 028,
+  before a second paying clinic, and 027's data access shaped so each request can later run inside one
+  clinic-scoped transaction. (P1)
+- Q: How should channel credentials be encrypted? → A: Envelope encryption (auto-selected after research) — a random data
+  key per secret, wrapped by a master key read from a mounted secret file (not an environment variable), each secret
+  bound to its clinic and channel. (P7)
+- Q: How is the first platform owner created? → A: The one-off server command (auto-selected after research), with the
+  password read from a file or the terminal, never from the command line. (P8)
+- Q: Can the operator cancel a clinic in this feature? → A: Yes (auto-selected after research) — platform owner only,
+  with a fresh code; export and deletion stay in 031. (P9)
+- Q: Where is health data hosted? → A: Not decided here (owner and counsel); the spec records the current facts. (P10)
 
 ## Owner decisions already taken (2026-10-12)
 
@@ -85,38 +123,66 @@ the items under "Proposed defaults" below are proposals, not decisions.)*
 - **O4 — Split of the roadmap's 027.** Tenancy, the platform realm and a read-only console with lifecycle actions and
   support tools ship here (milestone M2); commerce, registry, growth, impersonation and announcements ship in 028.
 
-## Proposed defaults — to confirm in `/speckit-clarify`
+## Decisions (verified 2026-10-12)
 
-Each takes the recommendation of `docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md` §6 unless noted.
-
-- **P1 (D1) — Tenancy model.** Shared database and schema with application-level isolation, now made structural:
+- **P1 (D1) — Tenancy model.** Shared database and schema with application-level isolation, made structural in 027:
   required organisation arguments, ownership checks on every client-supplied id, architecture tests, a two-tenant suite.
-  Row-level security later.
+  AWS's guidance calls database row-level security *required* for a pooled PostgreSQL model, so it is **brought
+  forward to 028** for the clinical and personal tables — before a second paying clinic — and 027 shapes data access so
+  each request can later run inside one transaction that carries its clinic (the transaction-local setting, never a
+  session-wide one, because pooled connections are reused). Jobs, migrations and the platform realm will need an
+  explicit, audited bypass. Sources: AWS prescriptive guidance — PostgreSQL pool model and RLS recommendations; AWS
+  database blog "Multi-tenant data isolation with PostgreSQL row level security".
 - **P2 (D16) — What a status allows.** *trialing / active*: everything. *past_due*: everything plus a banner for the
-  Owner. *suspended*: staff can sign in and read and export, nothing can be changed, no automatic or manual message
-  leaves, background jobs skip the clinic; a banner explains. *cancelled*: only Owners can sign in, to read and export;
-  everyone else is refused with a bilingual reason.
-- **P3 (D6 in part) — Messaging identity.** A clinic sends from its own channel credentials once the operator has entered
-  and verified them. The platform's own (shared) identity is used for a clinic only when the operator switches that
-  clinic to "platform default"; nothing ever falls back to the shared identity silently.
-- **P4 — Who enters channel credentials.** The operator, in the console (verification, provider onboarding and the
-  secrets stay on the operator's side). The clinic Owner sees each channel's status (connected / not connected / error,
-  sender name) on the existing communication settings page, read-only.
+  Owner. *suspended*: staff sign in, read and export; nothing can be changed; no message is created or sent; background
+  jobs skip the clinic; a banner explains that changes and patient reminders are paused. *cancelled*: only Owners sign
+  in, to read and export; everyone else is refused with a bilingual reason. Matches Microsoft's tenant life-cycle
+  guidance (deactivation is temporary; offboarding needs a retention decision — 031).
+- **P3 (D6 in part) — Messaging identity.** Each clinic sends from its own connected account. The platform's shared
+  identity is used for a clinic only when the operator switches that clinic to "platform default"; nothing ever falls
+  back to the shared identity silently.
+- **P4 — How a channel is connected.** **WhatsApp:** through Meta's *Embedded Signup* (the platform is registered with
+  Meta as a Tech Provider): the clinic Owner clicks *Connect WhatsApp* in the clinic app's communication settings,
+  signs in to their own Meta business account in Meta's window and picks the number; the server receives the account
+  and number ids and a one-time code, exchanges it for the clinic's business token, registers the number and subscribes
+  to its events. Nobody types or sees a WhatsApp secret. Until Meta approves the platform as a Tech Provider (an owner
+  task: business verification and app review), and for numbers that come from a business solution provider, the
+  operator enters the WhatsApp credentials in the console instead. **SMS and e-mail:** the operator enters the
+  provider credentials in the console. The clinic Owner sees each channel's status and sender name and can start or
+  repeat *Connect WhatsApp*; they never see a secret. Sources: Meta developer docs "Onboarding customers as a Tech
+  Provider" (Embedded Signup) and "Access tokens".
 - **P5 — Operator second factor.** Time-based one-time codes from an authenticator app, mandatory for every operator,
-  set up at first sign-in, with ten single-use recovery codes. Resetting an operator's second factor needs a second
-  platform owner; when only one platform owner exists, the reset is done with the one-off server command.
-- **P6 — Where the console can be reached from.** A configured list of allowed addresses, checked by the console's web
-  server and again by the API for every platform request; required in production (the server refuses to start without
-  it), optional in development.
-- **P7 — Credential encryption key.** One encryption key supplied as a secret in the environment, with a key identifier
-  stored next to each encrypted value so the key can be rotated without downtime. A managed key service can replace it
-  later without changing the stored format.
-- **P8 — First operator.** Created by a one-off server command (like 026's first-Owner bootstrap), which refuses a weak
-  password and refuses to run when a platform owner already exists.
-- **P9 — Cancel in this feature.** The operator can *cancel* a clinic (platform owner only, with re-authentication);
-  scheduling its export and deletion is feature 031. A cancelled clinic can be reactivated by a platform owner.
-- **P10 (D3, owner and counsel) — Hosting region.** Not decided by this feature; the go-live checklist keeps blocking a
-  second real tenant until it is recorded.
+  set up at first sign-in, with ten single-use recovery codes; a lost factor is reset by a second platform owner, or by
+  the one-off server command when only one platform owner exists. NIST SP 800-63B-4 (2025) treats typed codes as not
+  phishing-resistant and expects a phishing-resistant option to be offered, so **passkeys (WebAuthn) are added in 028**
+  as an additional, preferred operator factor. Sources: NIST SP 800-63B-4; OWASP Multifactor Authentication Cheat Sheet;
+  CISA "Implementing phishing-resistant MFA".
+- **P6 — Where the console can be reached from.** A list of allowed IPv4 / IPv6 addresses and ranges, checked by the
+  console's web server and again by the API on every platform request, required in production and optional in
+  development. It is defence in depth, never a substitute for password, code and roles (zero-trust: the network grants
+  nothing). The list lives in the server configuration, not the database, so a locked-out operator team recovers with
+  server access and a restart (documented in the runbook); remote staff use a VPN with a fixed exit address. Sources:
+  NCSC zero trust architecture; Express "behind proxies"; advisory GHSA-jqcg-44mw-7w3h.
+- **P7 — Credential encryption.** Envelope encryption: each secret is encrypted with its own random data key
+  (authenticated encryption), the data key is wrapped by a master key, and the record stores the master-key id, the
+  wrapped data key and the encryption parameters. The master key is read from a mounted secret file in production (not
+  an environment variable — OWASP); a managed key service can replace it later without changing the stored format. Each
+  secret is bound to its organisation, channel and field so a copied value cannot be decrypted for another clinic.
+  Sources: OWASP Cryptographic Storage and Secrets Management cheat sheets.
+- **P8 — First operator.** A one-off server command (like 026's first-Owner bootstrap) creates the first platform
+  owner, reading the password from a file or the terminal (never the command line, which other users of the server can
+  see — CWE-214), refusing a weak password, and refusing when any platform-owner account exists (active or not). The
+  account can do nothing until the second factor is set up at first sign-in; the command is recorded in the platform
+  audit log.
+- **P9 — Cancel in this feature.** The operator can *cancel* a clinic (platform owner only, with a fresh code); a
+  cancelled clinic can be reactivated by a platform owner. Scheduling its export and deletion is feature 031; the
+  cancellation time starts 031's retention clock.
+- **P10 (D3, owner and counsel) — Hosting region.** Not decided by this feature, and nothing in it depends on the
+  choice (the deployment is provider-agnostic). Current facts for the owner and counsel: hosting inside the Kingdom is
+  the preferred default — several cloud regions and local providers are live there; hosting abroad needs counsel's
+  sign-off, a lawful transfer basis under the PDPL transfer regulation (amended, in force since 1 September 2024) and a
+  transfer risk assessment for health data. The go-live checklist keeps blocking a second real clinic until the choice
+  is recorded.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -248,8 +314,8 @@ Reactivate. Saving works.
 
 ### User Story 7 - Each clinic sends messages from its own identity (Priority: P1)
 
-Each clinic sends WhatsApp, SMS and e-mail from its own account. The operator enters the account details once. They
-are stored encrypted and never shown again.
+Each clinic sends WhatsApp, SMS and e-mail from its own account. The clinic connects WhatsApp itself in Meta's window;
+the operator enters SMS and e-mail details. Secrets are stored encrypted and never shown to anyone.
 
 **Why this priority**: today all clinics would share one sender, which is a spam risk and blocks a second clinic.
 
@@ -257,15 +323,19 @@ are stored encrypted and never shown again.
 
 **Acceptance Scenarios**:
 
-1. **Given** a clinic page, **When** the operator saves and verifies a channel, **Then** it shows "connected".
-2. **Given** a connected clinic, **When** it sends a message, **Then** it leaves from that clinic's account.
-3. **Given** a clinic with no connected channel, **When** it sends, **Then** the message is marked "not sent" and
+1. **Given** the clinic's communication settings, **When** the Owner clicks *Connect WhatsApp* and finishes Meta's
+   window, **Then** WhatsApp shows "connected" with the clinic's number.
+2. **Given** a clinic page in the console, **When** the operator saves and verifies SMS or e-mail details, **Then** that
+   channel shows "connected".
+3. **Given** a connected clinic, **When** it sends a message, **Then** it leaves from that clinic's account.
+4. **Given** a clinic with no connected channel, **When** it sends, **Then** the message is marked "not sent" and
    never leaves from another account.
-4. **Given** a WhatsApp receipt or reply, **When** it arrives, **Then** it reaches only the clinic that owns that
+5. **Given** a WhatsApp receipt or reply, **When** it arrives, **Then** it reaches only the clinic that owns that
    number.
-5. **Given** saved credentials, **When** any screen, file or log shows the channel, **Then** the secret never appears.
-6. **Given** an SMS gateway address, **When** it points to a private or non-HTTPS address, **Then** it is refused.
-7. **Given** a clinic Owner, **When** they open communication settings, **Then** they see the channel status only.
+6. **Given** saved credentials, **When** any screen, file or log shows the channel, **Then** the secret never appears.
+7. **Given** an SMS gateway address, **When** it points to a private or non-HTTPS address, **Then** it is refused.
+8. **Given** a clinic Owner, **When** they open communication settings, **Then** they see each channel's status and
+   sender, never a secret.
 
 ---
 
@@ -335,8 +405,20 @@ One page shows whether the system parts are up, how the job queues are doing, an
 - Two clinics claim the same WhatsApp phone number id: the second save is refused.
 - Stored credentials cannot be decrypted (wrong or rotated key): the channel shows "error", messages are recorded as not
   sent with a reason, the health page lists it — nothing falls back to another identity.
-- The encryption key or the allowed-address list is missing in production: the server refuses to start with a clear
-  message.
+- A clinic's WhatsApp business token is revoked or stops working: the channel shows "error" with *Reconnect* for the
+  Owner, messages are recorded as not sent, nothing falls back.
+- A WhatsApp number connected through Embedded Signup has no payment method on the clinic's Meta account: Meta refuses
+  the send; the message is recorded as not sent with the provider's reason and the channel shows the error.
+- One WhatsApp webhook call carries events for several clinics: each event is routed to its own clinic; one unknown
+  number does not block the others.
+- The master-key file, a referenced master-key id or the allowed-address list is missing in production, or the list
+  allows everything: the server refuses to start with a clear message.
+- The operator team is locked out by the allowed-address list (new office address): a server administrator edits the
+  configuration and restarts; the runbook describes it.
+- An operator types the same authenticator code twice within its 30 seconds: the second use is refused.
+- An operator uses a recovery code: it stops working, the count of remaining codes drops, and they receive an e-mail.
+- A clinic is suspended and its Owner has forgotten the password: the reset link still works, and they sign in read-only.
+- A campaign is running when the clinic is suspended: it pauses, and resumes on reactivation; on cancel it is cancelled.
 - An operator loses their authenticator: they use a recovery code; with none left, a second platform owner resets the
   factor (or the server command when only one owner exists).
 - A platform administrator's e-mail equals a clinic user's e-mail: allowed — the realms are separate.
@@ -375,12 +457,17 @@ One page shows whether the system parts are up, how the job queues are doing, an
 - **FR-007**: The organisation's status MUST be checked at sign-in, at session refresh and on every clinic request; a
   change MUST reach every open session of the clinic within 60 seconds.
 - **FR-008**: The status MUST allow: *trialing, active* — everything; *past_due* — everything, with a banner for Owners;
-  *suspended* — sign-in, reads and exports, a banner for everyone, every other change refused, no message created or
-  sent, background jobs skipped except processing incoming receipts and opt-outs; *cancelled* — sign-in and reads and
-  exports for Owners only, everyone else refused at sign-in. Refusals MUST carry a bilingual reason. (Final semantics: P2 in clarify.)
+  *suspended* — sign-in, reads and exports, a banner for everyone (saying changes and patient reminders are paused),
+  every other change refused, no message created or sent, messages already queued marked *skipped — clinic suspended*
+  (never silently dropped), running campaigns paused (not cancelled), background jobs skipped except processing
+  incoming receipts and opt-outs; *cancelled* — sign-in and reads and exports for Owners only, everyone else refused at
+  sign-in. Forgot-password and reset MUST stay available to anyone who may sign in under the status (every user when
+  suspended, Owners only when cancelled). Reads under every status stay audited. Refusals MUST carry a bilingual reason.
 - **FR-009**: The operator MUST be able to suspend, reactivate (to *active*) and cancel a clinic from its page, each
   with a required reason and a fresh second-factor confirmation; cancel and reactivating a cancelled clinic MUST be
-  platform-owner only.
+  platform-owner only. Repeating the same action MUST change nothing. Cancelling MUST end every non-Owner session at
+  once (not within the 60-second window), cancel running campaigns and skip queued messages; the clinic's slug and
+  Owner e-mail stay reserved; usage keeps being recorded. Reactivating MUST restore every staff member's access.
 - **FR-010**: The operator MUST be able to create a clinic with its organisation details, main branch and Owner; one
   provisioning routine MUST create the organisation, main branch, Owner, system roles, clinical catalogue, message
   templates and automations, service catalogue and billing defaults, and MUST be the same routine used by the seed and
@@ -397,14 +484,26 @@ One page shows whether the system parts are up, how the job queues are doing, an
 - **FR-013**: Messages MUST be sent with the organisation's own verified channel or, only when the operator switched the
   organisation to it, the platform default identity; otherwise the message MUST be recorded as not sent with a bilingual
   reason. Nothing MUST fall back to another identity silently.
-- **FR-014**: Credentials MUST be encrypted at rest with a key identifier stored for rotation, MUST never be returned in
-  full by any answer, log, error report or export (a masked hint at most), and MUST be write-only in the console.
-- **FR-015**: The operator MUST be able to enter, verify (a test call to the provider), disable and switch a channel to
-  the platform default; the clinic Owner MUST see each channel's status and sender name, read-only. (Who edits: P4 in
-  clarify.)
-- **FR-016**: Incoming WhatsApp events MUST be resolved to the organisation owning the receiving phone number id, and
-  verified with that organisation's signing secret, before any message is matched; unknown numbers MUST be rejected and
-  logged; a phone number id MUST belong to at most one organisation.
+- **FR-014**: Credentials (including WhatsApp business tokens) MUST be stored with envelope encryption: a random data
+  key per secret using authenticated encryption, wrapped by a master key read from a mounted secret file, the
+  master-key id and encryption parameters stored with the record, and the organisation, channel and field bound into
+  the encryption so a value copied to another clinic fails to decrypt. Rotation MUST work by encrypting new values with
+  the new master key and re-wrapping existing data keys in a background run, keeping the old key until that run and the
+  backups that need it are done. In production the server MUST refuse to start when any master-key id referenced by a
+  stored secret cannot be resolved. Secrets MUST never be returned in full by any answer, log, error report or export (a
+  masked hint at most) and MUST be write-only in the console.
+- **FR-015**: WhatsApp MUST be connectable through Meta's Embedded Signup: the clinic Owner starts *Connect WhatsApp*
+  from the clinic app, completes Meta's window, and the server exchanges the one-time code for the clinic's business
+  token, registers the number and subscribes to its events, recording the account id, phone number id and display
+  number; *Reconnect* MUST be offered when the token stops working. The operator MUST be able to enter credentials for
+  SMS, e-mail and manually connected WhatsApp numbers, verify any channel (a test call to the provider), disable it and
+  switch it to the platform default. The clinic Owner MUST see each channel's status and sender name and MUST NOT be
+  able to see or edit any secret.
+- **FR-016**: Incoming WhatsApp webhook calls MUST be verified over the raw request body with the signing secret of the
+  Meta app the number is connected through (the platform's own app for Embedded Signup, the stored app secret for a
+  manually connected number) before anything is parsed; every entry of a call MUST be routed separately to the
+  organisation owning its account id and phone number id before any message is matched; unknown numbers MUST be
+  rejected and logged; a phone number id MUST belong to at most one organisation.
 - **FR-017**: Any outbound address an operator or clinic can configure MUST use HTTPS, MUST be refused when it resolves
   to a private, loopback, link-local or metadata address (checked when saved and when connecting), MUST NOT follow
   redirects, and MUST use short time-outs and a response size cap.
@@ -419,18 +518,34 @@ One page shows whether the system parts are up, how the job queues are doing, an
   signing secret and token audience; a clinic session MUST be refused on every platform route and a platform session on
   every clinic route.
 - **FR-021**: Platform sign-in MUST require a password and a valid second-factor code (or a single-use recovery code);
-  a new administrator MUST set up the second factor and receive recovery codes before anything else. (Factor type: P5.)
-- **FR-022**: Platform sessions MUST be short-lived (access 10 minutes, refresh 8 hours unless clarified), carried as on
-  the clinic side (refresh in an `HttpOnly` cookie scoped to the platform auth path on the console's address, access
-  token in memory), revocable, with sign-in rate limits and lockout as on the clinic side.
-- **FR-023**: Platform requests MUST come from an allowed address (P6); the list MUST be required in production.
-- **FR-024**: Destructive platform actions (suspend, reactivate, cancel, create clinic, change channel credentials,
-  manage platform administrators, reset a second factor, export the platform audit log) MUST require a second-factor
-  confirmation no older than 5 minutes.
+  a new administrator MUST set up the second factor and receive recovery codes before anything else. The factor MUST be
+  a time-based code from an authenticator app, mandatory for every role, with ten single-use recovery codes. Each code
+  MUST be accepted only once (the last accepted time step is stored per administrator); a clock drift of one step either
+  way MUST be tolerated; code and recovery-code failures MUST share one attempt counter with lockout and backoff (at most
+  10 failures); the factor secret MUST be stored encrypted (FR-014); recovery codes MUST be stored hashed, each usable
+  once, regenerating a set MUST invalidate the previous one, and the console MUST show how many remain. Using a recovery
+  code and any change or reset of the factor MUST e-mail the administrator; a reset MUST clear the stored state and
+  force a new set-up.
+- **FR-022**: Platform sessions MUST be short-lived — access 10 minutes, refresh 8 hours, and refused after 15 minutes
+  without activity — carried as on the clinic side (refresh in a host-only `HttpOnly` cookie scoped to the platform auth
+  path on the console's address, access token in memory), revocable, with sign-in rate limits and lockout as on the
+  clinic side.
+- **FR-023**: Platform requests MUST come from an allowed address: a list of IPv4 / IPv6 addresses and ranges from the
+  server configuration, validated at start-up (ranges that allow everything, such as `0.0.0.0/0` or `::/0`, refused),
+  required in production and optional in development. The console's web server and the API MUST both check it, each
+  using only the trusted proxy's forwarded address (never a client-supplied forwarding header); the API MUST be
+  reachable only through that proxy. Refused requests MUST get a plain "not found" that does not reveal the console and
+  MUST be logged.
+- **FR-024**: Destructive and security actions (suspend, reactivate, cancel, create clinic, change channel credentials,
+  manage platform administrators, reset a second factor, change one's own password, factor or recovery codes, export the
+  platform audit log) MUST require a second-factor confirmation no older than 5 minutes.
 - **FR-025**: The roles *platform owner, support, finance, viewer* MUST grant exactly the platform permission matrix of
   §20 (amended), replayed by automated tests; roles are fixed (no custom platform roles).
-- **FR-026**: A one-off server command MUST create the first platform owner, refusing a weak password and refusing to
-  run when a platform owner exists; platform owners MUST be able to invite, change the role of and deactivate other
+- **FR-026**: A one-off server command MUST create the first platform owner, reading the password from a file or the
+  terminal (never a command-line argument), refusing a weak password, refusing to run when any platform-owner account
+  exists (active or not), leaving the account unable to do anything until its second factor is set up, and recording
+  itself in the platform audit log; a second audited command MUST reset a factor when only one owner exists. Platform
+  owners MUST be able to invite, change the role of and deactivate other
   administrators; the last active platform owner MUST NOT be deactivated or demoted; resetting an administrator's
   second factor MUST need a second platform owner (or the server command).
 
@@ -490,8 +605,12 @@ One page shows whether the system parts are up, how the job queues are doing, an
 
 - **FR-042**: Every new clinic-facing and console-facing message MUST be translated (English and Arabic); refusals
   MUST NOT reveal anything about another organisation.
-- **FR-043**: New environment settings (platform signing secret, encryption key, allowed addresses, console address)
-  MUST be validated at start-up and documented in App. B; production MUST refuse to start without them.
+- **FR-043**: New settings (platform signing secret, master-key file, allowed addresses, console address, Meta app id
+  and secret for Embedded Signup) MUST be validated at start-up and documented in App. B; production MUST refuse to
+  start without them.
+- **FR-044**: Clinic data access MUST be shaped so that each request can later run inside one transaction carrying its
+  organisation (the prerequisite for 028's row-level security, P1); no organisation context may be set in a way that
+  outlives one transaction on a pooled connection.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -499,11 +618,13 @@ One page shows whether the system parts are up, how the job queues are doing, an
   label; status changes are kept as a history.
 - **Organization status change**: organisation, previous and new status, reason, operator, time.
 - **Platform administrator**: name, e-mail (unique among administrators), password, second-factor secret (encrypted),
-  recovery codes (hashed), role, status, last sign-in; belongs to no organisation.
+  last accepted code step, recovery codes (hashed, single use), failed-attempt count, role, status (pending second
+  factor, active, deactivated), last sign-in; belongs to no organisation.
 - **Platform audit entry**: operator, role, action, target type and id, organisation, reason, address, browser, changes,
   time; immutable.
-- **Tenant channel setting**: organisation, channel, provider, sender identity, encrypted credentials with key identifier,
-  status, verified at, last error; WhatsApp phone number id unique across organisations.
+- **Tenant channel setting**: organisation, channel, provider, how it was connected (Embedded Signup or manual), sender
+  identity, WhatsApp business account id and phone number id, envelope-encrypted credentials (master-key id, wrapped
+  data key, parameters), status, verified at, last error; WhatsApp phone number id unique across organisations.
 - **Tenant daily usage**: organisation, day, users, active users, providers, branches, patients, appointments, messages
   per channel, documents, storage bytes; unique per organisation and day.
 - **Audit log entry** (changed): optional acting-operator reference.
@@ -541,8 +662,9 @@ One page shows whether the system parts are up, how the job queues are doing, an
   its own host-only cookies; the deploy topology for three front-ends is worked out in the plan's research.
 - Plans and limits do not exist yet: `subscription_plan` stays a free label editable by platform owners and finance only,
   until 028 replaces it.
-- Provider onboarding (WhatsApp business accounts, SMS sender registration) is done by the operator outside the system;
-  this feature stores and uses the result.
+- Registering the platform with Meta as a WhatsApp Tech Provider (business verification, app review) and SMS sender
+  registration are owner activities outside the system; until Meta approves the platform, WhatsApp numbers are
+  connected manually by the operator. Each clinic pays Meta for its own WhatsApp conversations.
 - The platform's own default channel credentials stay in the environment (as today) and are used only for clinics
   switched to "platform default".
 - The health and queue numbers come from the 026 readiness checks and the existing queues; no new monitoring service is

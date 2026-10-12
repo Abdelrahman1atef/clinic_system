@@ -188,6 +188,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [ ] Support sessions (impersonation) — read-only with a reason and a time box; full only with the clinic Owner's in-app approval; banner and both audit logs (028)
 - [ ] Announcements — bilingual operator announcements in the clinic bell, by audience and window (028)
 - [ ] MFA for clinic Owners and Admins — optional for all staff, required for Owners and Admins on paid plans (028)
+- [ ] Passkeys for operators — WebAuthn as an additional, phishing-resistant console factor (NIST SP 800-63B-4; 027 clarify P5) (028)
+- [ ] Database row-level security — on clinical and personal tables, transaction-scoped clinic setting, audited bypass for jobs / migrations / platform; before a second paying clinic (027 clarify P1, AWS pooled-model guidance) (028)
 - [ ] Public API — `/api/public/*` with per-address and per-contact limits, CAPTCHA on writes, no data echo (029-A)
 - [ ] Public site — Arabic-first static site in `landing/` (Astro + React islands): "Hi, Doc" specialty journey, body explorer and specialty list, honest statuses, guided tours, specialty and demo request forms, static specialty pages, pricing, FAQ, legal pages, privacy-first analytics; Lighthouse ≥ 90 in both languages (029-A)
 
@@ -227,7 +229,6 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Later (not scheduled)
 
-- [ ] Database row-level security as a second isolation layer (decision D1)
 - [ ] Dedicated database per tenant for an Enterprise contract (D1)
 - [ ] Branch switcher and per-user branch access — the multi-branch tier (R10)
 - [ ] Separate worker containers, load balancing and a reporting read replica (growth topology)
