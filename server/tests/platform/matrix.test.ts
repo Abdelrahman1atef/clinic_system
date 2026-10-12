@@ -12,6 +12,8 @@ import platformAuthRoutes from '../../src/modules/platform-auth/platform-auth.ro
 import platformAdminRoutes from '../../src/modules/platform-admin/platform-admin.routes';
 import platformAuditRoutes from '../../src/modules/platform-audit/platform-audit.routes';
 import { platformChannelRoutes } from '../../src/modules/channel/channel.routes';
+import platformSupportRoutes from '../../src/modules/platform-support/platform-support.routes';
+import platformHealthRoutes from '../../src/modules/platform-health/platform-health.routes';
 import platformTenantRoutes from '../../src/modules/platform-tenant/platform-tenant.routes';
 
 /**
@@ -22,7 +24,7 @@ import platformTenantRoutes from '../../src/modules/platform-tenant/platform-ten
  */
 
 /** Routers mounted under the platform router, by prefix — a router missing here fails the completeness test. */
-const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformTenantRoutes]];
+const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', platformHealthRoutes], ['', platformTenantRoutes]];
 
 /** The routes with a platform token that each router declares (the sign-in ones, with no token, are exempt). */
 const SIGN_IN_ROUTES = new Set(['POST /auth/login', 'POST /auth/factor/setup', 'POST /auth/factor/confirm', 'POST /auth/factor/verify', 'POST /auth/refresh', 'POST /auth/logout', 'POST /auth/accept-invite']);
@@ -37,7 +39,7 @@ const routesOf = (prefix: string, router: Router): string[] =>
     );
 
 const normalise = (route: string): string =>
-  route.replace(UNKNOWN, ':id').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel');
+  route.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel');
 
 describe('platform permission matrix', () => {
   const sessions = {} as Record<PlatformRole, PlatformSessionInfo>;

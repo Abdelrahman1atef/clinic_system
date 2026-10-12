@@ -260,6 +260,18 @@ export const forgotPassword = async (email: string, t: Translate) => {
   await sendMail({ to: user.email, subject: t('mail.reset_subject'), text });
 };
 
+/** 027 (P28): a reset link sent on a support administrator's request. No per-address limit; it goes only to the user's own e-mail. */
+export const sendResetLink = async (user: { id: string; email: string; first_name: string; last_name: string }, t: Translate) => {
+  const token = opaqueToken();
+  await authRepository.saveResetToken(token, user.id);
+  const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
+  const text = [t('mail.reset_greeting', { name: `${user.first_name} ${user.last_name}` }), '', t('mail.reset_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link, '', t('mail.reset_ignore')].join('\n');
+  await sendMail({ to: user.email, subject: t('mail.reset_subject'), text });
+};
+
+/** 027 (P28): lifts a sign-in lock and the failure count. */
+export const unlock = (userId: string): Promise<unknown> => authRepository.clearLoginFailures(userId);
+
 /**
  * 027 (MVP v1.22 §25 P15): the welcome mail of a clinic created from the console — a single-use set-password link in the
  * clinic's language. No password travels anywhere; the same reset-token flow signs the Owner in afterwards.

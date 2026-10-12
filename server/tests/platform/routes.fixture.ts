@@ -70,6 +70,12 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'post', path: `/tenants/${UNKNOWN}/channels/whatsapp/verify`, key: 'channels:verify' },
   { method: 'post', path: `/tenants/${UNKNOWN}/channels/whatsapp/disable`, key: 'channels:write', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'post', path: `/tenants/${UNKNOWN}/channels/whatsapp/platform-default`, key: 'channels:write', stepUp: true, body: { enabled: true, reason: 'matrix probe' } },
+  { method: 'get', path: '/staff?q=abc', key: 'support:act' },
+  { method: 'post', path: `/staff/${UNKNOWN}/reset-link`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/staff/${UNKNOWN}/unlock`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/staff/${UNKNOWN}/revoke-sessions`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'get', path: '/health', key: 'health:read' },
+  { method: 'post', path: '/queues/messages/retry-failed', key: 'queues:retry' },
   { method: 'get', path: '/audit-logs', key: 'audit:read' },
   { method: 'get', path: '/audit-logs?format=csv', key: 'audit:export', stepUp: true },
 ];

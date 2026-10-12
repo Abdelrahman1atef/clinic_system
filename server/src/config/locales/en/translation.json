@@ -310,7 +310,11 @@
     "channel_disabled": "Channel disabled",
     "channel_updated": "Channel updated",
     "channel_connected": "WhatsApp connected",
-    "tenant_created": "Clinic created"
+    "tenant_created": "Clinic created",
+    "support_reset_link": "Reset link sent",
+    "support_unlock": "Account unlocked",
+    "support_revoke_sessions": "Sessions ended",
+    "queue_retried": "Failed jobs retried"
   },
   "validation": {
     "required": "{{field}} is required",

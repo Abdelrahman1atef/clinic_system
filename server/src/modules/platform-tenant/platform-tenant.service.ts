@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import i18next from 'i18next';
 import type { OrganizationStatus, OrganizationType, PlatformRole } from '@prisma/client';
-import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
+import { AppError, forbidden, notFound } from '../../shared/errors';
 import { platformCan } from '../../config/platform-permissions';
 import { bustStatus } from '../../shared/tenant-status';
 import { invalidatePrefix, platformKey, platformPrefix, remember } from '../../shared/cache';

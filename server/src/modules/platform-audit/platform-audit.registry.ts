@@ -58,6 +58,16 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'POST /tenants/:id/channels/:channel/disable': { action: 'channel.disable', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'POST /tenants/:id/channels/:channel/platform-default': { action: 'channel.platform_default', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
 
+  // Support: the reason is recorded from the body; the clinic audit log gets its own entry naming the administrator.
+  'GET /staff': { action: 'support.search', targetType: 'user' },
+  'POST /staff/:userId/reset-link': { action: 'support.reset_link', targetType: 'user', targetParam: 'userId' },
+  'POST /staff/:userId/unlock': { action: 'support.unlock', targetType: 'user', targetParam: 'userId' },
+  'POST /staff/:userId/revoke-sessions': { action: 'support.revoke_sessions', targetType: 'user', targetParam: 'userId' },
+
+  // Health and queues.
+  'GET /health': { action: 'health.read' },
+  'POST /queues/:name/retry-failed': { action: 'queue.retry_failed', targetType: 'queue', targetParam: 'name' },
+
   // The audit log itself.
   'GET /audit-logs': { action: 'audit.list', targetType: 'platform_audit_log' },
 };

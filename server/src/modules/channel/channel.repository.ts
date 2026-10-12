@@ -88,3 +88,8 @@ export const phoneNumberIdTakenBy = async (phone_number_id: string, except_organ
 /** The clinic's display name — the "from" name on e-mail sent through the platform's own sender. */
 export const organizationName = async (organization_id: string): Promise<string | null> =>
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { name: true } }))?.name ?? null;
+
+/** Every stored credential box (key rotation and the start-up key check only). */
+export const findAllSealed = () => prisma.tenantChannelSetting.findMany({ where: { credentials: { not: Prisma.DbNull } }, select: { id: true, credentials: true } });
+
+export const saveSealed = (id: string, credentials: Prisma.InputJsonValue) => prisma.tenantChannelSetting.update({ where: { id }, data: { credentials } });

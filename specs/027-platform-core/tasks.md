@@ -490,13 +490,13 @@ and STOP routed per organisation; no secret anywhere.
 
 **Goal**: FR-033–FR-034, §25 P28. **Independent test**: unlock + reset link from the console; both logs record it.
 
-- [ ] T090 [P] [US9] `server/tests/platform/support.test.ts`: staff search by e-mail (≤ 20, metadata only, across
+- [X] T090 [P] [US9] `server/tests/platform/support.test.ts`: staff search by e-mail (≤ 20, metadata only, across
   organisations); reset link (no password ever in request or answer), unlock clears `login:fail` / `login:lock`, revoke
   sessions; reason required; clinic audit entry with `impersonator_id` + platform audit entry; role rules.
-- [ ] T091 [US9] `server/src/modules/platform-support/*` (`GET /platform/staff`, `POST …/users/:userId/reset-link | unlock |
+- [X] T091 [US9] `server/src/modules/platform-support/*` (`GET /platform/staff`, `POST …/users/:userId/reset-link | unlock |
   revoke-sessions`); `authService.sendResetLink(user, { bypassRateLimit: true })` extracted from `forgotPassword`;
   `authService.unlock(userId)`.
-- [ ] T092 [US9] `admin/src/pages/StaffSearch.tsx` (search, rows with actions + `ReasonDialog`) + test
+- [X] T092 [US9] `admin/src/pages/StaffSearch.tsx` (search, rows with actions + `ReasonDialog`) + test
   `admin/src/test/StaffSearch.test.tsx` (≤ 3 clicks: search → *Unlock* → confirm).
 
 ---
@@ -505,17 +505,17 @@ and STOP routed per organisation; no secret anywhere.
 
 **Goal**: FR-032, §25 P27. **Independent test**: failing part shown; failed jobs retried.
 
-- [ ] T093 [P] [US10] `server/tests/platform/health.test.ts`: readiness parts, queue counts for every registered queue,
+- [X] T093 [P] [US10] `server/tests/platform/health.test.ts`: readiness parts, queue counts for every registered queue,
   retry-failed (≤ 500, audited), webhook errors list, failed messages per organisation in the last 24 h.
-- [ ] T094 [US10] `server/src/modules/platform-health/*` (`GET /platform/health`, `POST /platform/queues/:name/retry-failed`)
+- [X] T094 [US10] `server/src/modules/platform-health/*` (`GET /platform/health`, `POST /platform/queues/:name/retry-failed`)
   reusing `shared/health.ts checkReadiness` and a `registeredQueues()` list exported from `shared/queue.ts`.
-- [ ] T095 [US10] `admin/src/pages/Health.tsx` + test `admin/src/test/Health.test.tsx`.
+- [X] T095 [US10] `admin/src/pages/Health.tsx` + test `admin/src/test/Health.test.tsx`.
 
 ---
 
 ## Phase 13: Polish & cross-cutting
 
-- [ ] T096 [P] `server/src/cli/rewrap-secrets.ts` (re-wrap data keys under `PLATFORM_MASTER_KEY_ID`) + start-up
+- [X] T096 [P] `server/src/cli/rewrap-secrets.ts` (re-wrap data keys under `PLATFORM_MASTER_KEY_ID`) + start-up
   `assertKeysResolvable` over stored `kid`s (production refuses) + test `server/tests/cli/rewrap-secrets.test.ts`.
 - [ ] T097 [P] `e2e/console.spec.ts`: bootstrap via CLI helper, sign in with a generated TOTP code at
   `https://admin.localhost`, create a clinic, suspend it, see the clinic app's banner and a refused save, reactivate;

@@ -310,7 +310,11 @@
     "channel_disabled": "تم تعطيل القناة",
     "channel_updated": "تم تحديث القناة",
     "channel_connected": "تم ربط واتساب",
-    "tenant_created": "تم إنشاء العيادة"
+    "tenant_created": "تم إنشاء العيادة",
+    "support_reset_link": "تم إرسال رابط إعادة التعيين",
+    "support_unlock": "تم فتح الحساب",
+    "support_revoke_sessions": "تم إنهاء الجلسات",
+    "queue_retried": "أُعيدت محاولة المهام الفاشلة"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

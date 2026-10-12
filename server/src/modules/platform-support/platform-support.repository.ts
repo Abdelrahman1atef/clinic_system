@@ -1,0 +1,18 @@
+import prisma from '../../config/db';
+
+const SELECT = {
+  id: true, organization_id: true, branch_id: true, first_name: true, last_name: true, email: true, status: true, last_login_at: true,
+  organization: { select: { id: true, name: true, name_ar: true, locale: true, status: true } },
+  user_roles: { select: { role: { select: { slug: true } } } },
+} as const;
+
+/** Staff across organisations by e-mail or name — metadata only, at most 20 rows. */
+export const searchStaff = (q: string) =>
+  prisma.user.findMany({
+    where: { OR: [{ email: { contains: q, mode: 'insensitive' } }, { first_name: { contains: q, mode: 'insensitive' } }, { last_name: { contains: q, mode: 'insensitive' } }] },
+    select: SELECT,
+    orderBy: [{ email: 'asc' }],
+    take: 20,
+  });
+
+export const findStaffMember = (id: string) => prisma.user.findUnique({ where: { id }, select: SELECT });

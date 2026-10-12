@@ -57,7 +57,9 @@
     "audit": "سجل التدقيق",
     "sign_out": "تسجيل الخروج",
     "overview": "نظرة عامة",
-    "tenants": "العيادات"
+    "tenants": "العيادات",
+    "staff": "البحث عن موظف",
+    "health": "صحة النظام"
   },
   "signin": {
     "title": "تسجيل دخول المشغّل",
@@ -405,5 +407,71 @@
     "email": "البريد الإلكتروني",
     "submit": "إنشاء العيادة",
     "done": "تم إنشاء العيادة — أُرسل إلى المالك رابط بالبريد"
+  },
+  "staff": {
+    "title": "البحث عن موظف",
+    "subtitle": "ابحث عن شخص في كل العيادات وساعده على تسجيل الدخول. الاسم والبريد فقط.",
+    "search": "البريد الإلكتروني أو الاسم",
+    "search_hint": "3 أحرف على الأقل",
+    "search_button": "بحث",
+    "min_chars": "اكتب 3 أحرف على الأقل",
+    "results": "النتائج",
+    "clinic": "العيادة",
+    "empty": "لا يوجد من يطابق",
+    "actions": {
+      "unlock": "فتح الحساب",
+      "reset-link": "إرسال رابط إعادة التعيين",
+      "revoke-sessions": "إنهاء الجلسات",
+      "unlock_title": "فتح حساب {{name}}",
+      "unlock_explain": "يزيل قفل تسجيل الدخول ليتمكن من المحاولة الآن.",
+      "unlock_done": "تم فتح الحساب",
+      "reset-link_title": "إرسال رابط إعادة تعيين إلى {{name}}",
+      "reset-link_explain": "يصل رابط للاستخدام مرة واحدة إلى {{email}} فقط. لا تُعيَّن كلمة مرور ولا تُعرض.",
+      "reset-link_done": "تم إرسال الرابط",
+      "revoke-sessions_title": "إنهاء جلسات {{name}}",
+      "revoke-sessions_explain": "يُسجَّل خروجه من كل الأجهزة الآن.",
+      "revoke-sessions_done": "تم إنهاء الجلسات"
+    }
+  },
+  "health": {
+    "title": "صحة النظام",
+    "checked": "آخر فحص {{time}}",
+    "refresh": "تحديث",
+    "readiness": "الجاهزية",
+    "ok": "سليم",
+    "down": "متوقف",
+    "all_ready": "كل شيء جاهز.",
+    "failing": "غير جاهز: {{parts}}",
+    "errors_hour": "أخطاء الخادم في الساعة الأخيرة: {{count}}",
+    "parts": {
+      "database": "قاعدة البيانات",
+      "redis": "Redis",
+      "storage": "تخزين الملفات"
+    },
+    "queues": "طوابير الخلفية",
+    "queue": "الطابور",
+    "waiting": "منتظر",
+    "active": "نشط",
+    "delayed": "مؤجَّل",
+    "failed": "فاشل",
+    "retry": "إعادة محاولة الفاشل",
+    "retried": "أُعيدت محاولة {{count}} مهمة",
+    "queue_names": {
+      "audit": "التدقيق",
+      "billing": "الفوترة",
+      "campaigns": "الحملات",
+      "communication": "التواصل",
+      "messages": "الرسائل",
+      "patient-imports": "استيراد المرضى",
+      "usage": "الاستخدام"
+    },
+    "failed_messages": "الرسائل الفاشلة، آخر 24 ساعة",
+    "webhook_errors": "مشكلات الخطافات",
+    "reason": "السبب",
+    "number": "الرقم",
+    "none": "لا شيء للعرض",
+    "reasons": {
+      "unknown_number": "تقرير لرقم لا تملكه أي عيادة"
+    }
   }
 }

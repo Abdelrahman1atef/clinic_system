@@ -57,7 +57,9 @@
     "audit": "Audit log",
     "sign_out": "Sign out",
     "overview": "Overview",
-    "tenants": "Clinics"
+    "tenants": "Clinics",
+    "staff": "Staff search",
+    "health": "Health"
   },
   "signin": {
     "title": "Operator sign-in",
@@ -393,5 +395,71 @@
     "email": "E-mail",
     "submit": "Create clinic",
     "done": "Clinic created — the Owner was e-mailed a link"
+  },
+  "staff": {
+    "title": "Staff search",
+    "subtitle": "Find a person across clinics and help them sign in. Names and e-mail only.",
+    "search": "E-mail or name",
+    "search_hint": "At least 3 characters",
+    "search_button": "Search",
+    "min_chars": "Type at least 3 characters",
+    "results": "Results",
+    "clinic": "Clinic",
+    "empty": "Nobody matches",
+    "actions": {
+      "unlock": "Unlock",
+      "reset-link": "Send reset link",
+      "revoke-sessions": "End sessions",
+      "unlock_title": "Unlock {{name}}",
+      "unlock_explain": "Clears the sign-in lock so they can try again now.",
+      "unlock_done": "Account unlocked",
+      "reset-link_title": "Send a reset link to {{name}}",
+      "reset-link_explain": "A single-use link goes to {{email}} only. No password is set or shown.",
+      "reset-link_done": "Reset link sent",
+      "revoke-sessions_title": "End the sessions of {{name}}",
+      "revoke-sessions_explain": "Signs them out on every device now.",
+      "revoke-sessions_done": "Sessions ended"
+    }
+  },
+  "health": {
+    "title": "System health",
+    "checked": "Checked at {{time}}",
+    "refresh": "Refresh",
+    "readiness": "Readiness",
+    "ok": "OK",
+    "down": "Down",
+    "all_ready": "Everything is ready.",
+    "failing": "Not ready: {{parts}}",
+    "errors_hour": "Server errors in the last hour: {{count}}",
+    "parts": {
+      "database": "Database",
+      "redis": "Redis",
+      "storage": "File storage"
+    },
+    "queues": "Background queues",
+    "queue": "Queue",
+    "waiting": "Waiting",
+    "active": "Active",
+    "delayed": "Delayed",
+    "failed": "Failed",
+    "retry": "Retry failed",
+    "retried": "{{count}} jobs retried",
+    "queue_names": {
+      "audit": "Audit",
+      "billing": "Billing",
+      "campaigns": "Campaigns",
+      "communication": "Communication",
+      "messages": "Messages",
+      "patient-imports": "Patient imports",
+      "usage": "Usage"
+    },
+    "failed_messages": "Failed messages, last 24 hours",
+    "webhook_errors": "Webhook problems",
+    "reason": "Reason",
+    "number": "Number",
+    "none": "Nothing to show",
+    "reasons": {
+      "unknown_number": "A report for a number no clinic owns"
+    }
   }
 }

@@ -5,6 +5,8 @@ import platformAdminRoutes from './modules/platform-admin/platform-admin.routes'
 import platformAuditRoutes from './modules/platform-audit/platform-audit.routes';
 import platformTenantRoutes from './modules/platform-tenant/platform-tenant.routes';
 import { platformChannelRoutes } from './modules/channel/channel.routes';
+import platformSupportRoutes from './modules/platform-support/platform-support.routes';
+import platformHealthRoutes from './modules/platform-health/platform-health.routes';
 import { platformAudit } from './middleware/platform-audit.middleware';
 
 /**
@@ -21,6 +23,8 @@ platform.use('/auth', platformAuthRoutes);
 platform.use('/admins', platformAdminRoutes);
 platform.use('/audit-logs', platformAuditRoutes);
 platform.use('/', platformChannelRoutes);
+platform.use('/', platformSupportRoutes);
+platform.use('/', platformHealthRoutes);
 platform.use('/', platformTenantRoutes);
 
 export default platform;

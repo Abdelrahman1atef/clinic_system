@@ -1,5 +1,6 @@
+import { assertStoredKeysResolvable } from './cli/rewrap-secrets';
 import type http from 'http';
-import { env } from './config/env';
+import { env, isProduction } from './config/env';
 import { logger } from './config/logger';
 import app from './app';
 import prisma from './config/db';
@@ -83,6 +84,9 @@ const startServer = async () => {
     // 023 (MVP v1.18 §13 rules 15–16): the automatic messages, evaluated every minute; the daily communication cleanup.
     await startCommunicationJobs();
     logger.info('Communication jobs scheduled');
+    // 027 (FR-043): every stored secret must open with a key this server holds - production refuses to start otherwise.
+    if (isProduction) await assertStoredKeysResolvable();
+
     // 027 (MVP v1.22 §25 P29): the daily per-clinic usage rows, with a catch-up for days missed while down.
     await startUsageJobs();
     logger.info('Usage jobs scheduled');

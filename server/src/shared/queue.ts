@@ -43,3 +43,27 @@ export const queueCounts = async (): Promise<Record<string, QueueCounts>> => {
   }
   return out;
 };
+
+/** 027: the names of every queue the console may inspect or retry. */
+export const registeredQueues = (): readonly string[] => REGISTERED_QUEUES;
+
+/** Moves up to `limit` failed jobs of a registered queue back to waiting; returns how many were retried. */
+export const retryFailedJobs = async (base: string, limit = 500): Promise<number> => {
+  if (!(REGISTERED_QUEUES as readonly string[]).includes(base)) return -1;
+  const queue = new Queue(queueName(base), { connection: queueConnection() });
+  try {
+    const jobs = await queue.getFailed(0, limit - 1);
+    let retried = 0;
+    for (const job of jobs) {
+      try {
+        await job.retry('failed');
+        retried += 1;
+      } catch {
+        /* a job removed meanwhile */
+      }
+    }
+    return retried;
+  } finally {
+    await queue.close().catch(() => undefined);
+  }
+};

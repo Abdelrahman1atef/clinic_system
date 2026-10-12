@@ -49,3 +49,8 @@ export const resetFactor = (id: string, status: PlatformAdminStatus) =>
   });
 
 export const touchLogin = (id: string) => prisma.platformAdmin.update({ where: { id }, data: { last_login_at: new Date() } });
+
+/** Every stored authenticator secret box (key rotation and the start-up key check only). */
+export const findAllSealed = () => prisma.platformAdmin.findMany({ where: { totp_secret: { not: Prisma.DbNull } }, select: { id: true, totp_secret: true } });
+
+export const saveSealed = (id: string, totp_secret: Prisma.InputJsonValue) => prisma.platformAdmin.update({ where: { id }, data: { totp_secret } });

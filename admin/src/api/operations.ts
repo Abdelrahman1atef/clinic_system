@@ -1,0 +1,42 @@
+import api from './client';
+
+/** 027 US9: staff found by the support search — metadata only. */
+export interface StaffHit {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
+  roles: string[];
+  last_login_at: string | null;
+  locked: boolean;
+  organization: { id: string; name: string; name_ar: string | null; status: string };
+}
+
+export type SupportAction = 'reset-link' | 'unlock' | 'revoke-sessions';
+
+export const searchStaff = async (q: string): Promise<StaffHit[]> => (await api.get<{ items: StaffHit[] }>('/staff', { params: { q } })).data.items;
+
+export const supportAction = async (userId: string, action: SupportAction, reason: string): Promise<StaffHit> =>
+  (await api.post<{ user: StaffHit }>(`/staff/${userId}/${action}`, { reason })).data.user;
+
+/** 027 US10: readiness parts, queue depths, webhook notes and failed messages per clinic. */
+export interface QueueCounts {
+  waiting: number;
+  active: number;
+  delayed: number;
+  failed: number;
+}
+
+export interface HealthData {
+  checked_at: string;
+  parts: { database: boolean; redis: boolean; storage: boolean };
+  queues: Record<string, QueueCounts>;
+  webhook_errors: Array<{ at: string; reason: string; phone_number_id: string | null }>;
+  failed_messages: Array<{ organization_id: string; name: string; failed: number }>;
+  errors_last_hour: number;
+}
+
+export const health = async (): Promise<HealthData> => (await api.get<HealthData>('/health')).data;
+
+export const retryFailed = async (queue: string): Promise<{ queue: string; retried: number }> =>
+  (await api.post<{ queue: string; retried: number }>(`/queues/${queue}/retry-failed`, {})).data;

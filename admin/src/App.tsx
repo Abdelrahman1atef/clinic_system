@@ -14,6 +14,8 @@ import Overview from './pages/Overview';
 import Tenants from './pages/Tenants';
 import Tenant from './pages/Tenant';
 import TenantCreate from './pages/TenantCreate';
+import StaffSearch from './pages/StaffSearch';
+import Health from './pages/Health';
 
 /** The landing page after sign-in: the overview (every role may read it). */
 function Home() {
@@ -56,6 +58,22 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="tenants:read">
               <Tenant />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/staff"
+          element={
+            <RequireAuth permission="support:act">
+              <StaffSearch />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/health"
+          element={
+            <RequireAuth permission="health:read">
+              <Health />
             </RequireAuth>
           }
         />
