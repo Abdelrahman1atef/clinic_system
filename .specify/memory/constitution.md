@@ -63,11 +63,11 @@ The product is Arabic-first with full English support (`docs/rules.md` §2).
 
 UI consistency is enforced through shared primitives (`docs/rules.md` §3).
 
-- Form inputs MUST use `<Input>` and buttons MUST use `<Button>` from
-  `client/src/components/ui/`. Raw `<input>`, `<select>`, `<textarea>` or `<button>` tags are
+- Form inputs MUST use `<Input>` and buttons MUST use `<Button>` from the kit — *1.3.1*: `packages/ui`
+  (`@clinic/ui`), re-exported in the clinic app at `client/src/components/ui/`. Raw `<input>`, `<select>`, `<textarea>` or `<button>` tags are
   forbidden in page and layout components.
-- A missing primitive (Modal, Select, Table, Badge, Card, DatePicker, …) MUST be added to
-  `client/src/components/ui/` first, then consumed — never inlined in a page.
+- A missing primitive (Modal, Select, Table, Badge, Card, DatePicker, …) MUST be added to the kit
+  (`packages/ui`) first, then consumed — never inlined in a page.
 - Styling MUST use Tailwind CSS utility classes; no ad-hoc CSS files per page.
 
 ### V. One API Envelope
@@ -124,7 +124,10 @@ Patient data is sensitive; security is not a later phase (`docs/rules.md` §8; s
 - *1.3.0* — **Two realms.** Platform administrators (MVP v1.22 §25) are outside every organisation and
   have their own signing secret, token audience `platform`, host-only cookie on the console's address
   and session store. Every `/api/v1/platform/*` route MUST run, in order: allowed-address check →
-  platform token → platform permission matrix → validator → controller → platform audit. A clinic
+  platform token → platform permission matrix → validator → controller → platform audit — *1.3.1*: except
+  the sign-in routes (login, factor set-up / confirm / verify, refresh, logout, accept-invite), which run
+  allowed-address check → per-address limit → validator → controller → platform audit and are
+  authenticated by their short-lived challenge token, invitation token or the platform session cookie. A clinic
   token MUST be refused on platform routes and a platform token on clinic routes. Platform sign-in
   MUST require a mandatory authenticator-app code (each code accepted once), recovery codes stored
   hashed, a shared attempt limit, step-up for destructive and security actions and a 15-minute idle
@@ -296,7 +299,11 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.3.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-12
+**Version**: 1.3.1 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-12
+
+*1.3.1 (2026-10-12, 027 analysis)*: clarifications only — VII names the platform sign-in routes that run without a
+platform token (authenticated by their challenge / invitation token or session cookie); IV points at the kit in
+`packages/ui`.
 
 *1.3.0 (2026-10-12, feature 027 platform core, MVP v1.22)*: reference documents — `docs/saas-docs/` below
 the MVP spec, `phases.md` Phases 7–11; VII — secrets may come from mounted files, the platform realm
