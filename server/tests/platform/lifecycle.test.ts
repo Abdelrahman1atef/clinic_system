@@ -21,8 +21,8 @@ let viewer: PlatformSessionInfo;
 let clinicToken: string;
 let doctor: { userId: string; email: string; token: string };
 
-const act = (session: PlatformSessionInfo, action: string, reason: string | undefined = 'Unpaid invoices', id: string = ctx.organizationId) =>
-  request(app).post(`${PLATFORM_API}/tenants/${id}/${action}`).set(platformBearer(session.token)).send(reason === undefined ? {} : { reason });
+const act = (session: PlatformSessionInfo, action: string, reason: string | null = 'Unpaid invoices', id: string = ctx.organizationId) =>
+  request(app).post(`${PLATFORM_API}/tenants/${id}/${action}`).set(platformBearer(session.token)).send(reason === null ? {} : { reason });
 const statusOf = async () => (await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } })).status;
 const setStatus = (status: OrganizationStatus) => prisma.organization.update({ where: { id: ctx.organizationId }, data: { status } });
 const history = () => prisma.organizationStatusChange.findMany({ where: { organization_id: ctx.organizationId }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
@@ -90,7 +90,7 @@ describe('suspend', () => {
   });
 
   it('needs a reason of 1–500 characters', async () => {
-    expect((await act(support, 'suspend', undefined)).status).toBe(400);
+    expect((await act(support, 'suspend', null)).status).toBe(400);
     expect((await act(support, 'suspend', '')).status).toBe(400);
     expect((await act(support, 'suspend', 'x'.repeat(501))).status).toBe(400);
     expect((await act(support, 'suspend', 'x'.repeat(500))).status).toBe(200);
@@ -180,7 +180,7 @@ describe('cancel', () => {
     const segment = await prisma.savedSegment.create({ data: { organization_id: ctx.organizationId, name: 'S', filters, created_by: ctx.userId } });
     const part = { template_id: null, template_name: null, subject: null, body: 'x', variables: [], whatsapp_template_name: null, custom_message: null };
     const sending = await prisma.campaign.create({
-      data: { organization_id: ctx.organizationId, segment_id: segment.id, name: 'C1', filters, channel: 'sms', content: { ar: part, en: part }, status: 'sending', created_by: ctx.userId },
+      data: { organization_id: ctx.organizationId, segment_id: segment.id, name: 'C1', filters, channel: 'sms', content: { ar: part, en: part }, status: 'sending', scheduled_at: new Date(), started_at: new Date(), created_by: ctx.userId },
     });
     const scheduled = await prisma.campaign.create({
       data: { organization_id: ctx.organizationId, segment_id: segment.id, name: 'C2', filters, channel: 'sms', content: { ar: part, en: part }, status: 'scheduled', scheduled_at: new Date(Date.now() + 3_600_000), created_by: ctx.userId },
