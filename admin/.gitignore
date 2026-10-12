@@ -1,0 +1,7 @@
+node_modules
+dist
+dist-ssr
+*.local
+.DS_Store
+# copied from packages/ui by scripts/copy-ui-assets.mjs (predev/prebuild)
+public/fonts/

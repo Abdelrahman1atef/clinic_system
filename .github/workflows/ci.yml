@@ -41,6 +41,7 @@ jobs:
       - run: npm run typecheck
         working-directory: server
       - run: npm run typecheck -w client
+      - run: npm run typecheck -w admin
       - run: npm run typecheck -w packages/ui
 
   server-test:
@@ -137,6 +138,21 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm test -w packages/ui
+
+  # 027: the operator console (admin/) — its own tests, build and download budget.
+  admin-test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm test -w admin
+      - run: npm run build:check -w admin
 
   migrations:
     if: github.event_name != 'schedule'

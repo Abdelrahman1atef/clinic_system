@@ -9,16 +9,21 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY client/package.json client/package.json
+COPY admin/package.json admin/package.json
 COPY packages/ui/package.json packages/ui/package.json
 RUN npm ci
 COPY client client
+COPY admin admin
 COPY packages packages
 # The API is always reached through the same origin's reverse proxy in every deployed environment (D1).
 ENV VITE_API_URL=/api/v1
 RUN npm run build -w client
+RUN npm run build -w admin
 
 ### ---- runtime --------------------------------------------------------------------------------------------------
 FROM caddy:2-alpine AS runtime
 COPY --from=build /app/client/dist /srv/app
+# 027: the operator console, served on its own host by deploy/Caddyfile.
+COPY --from=build /app/admin/dist /srv/admin
 
 EXPOSE 80 443

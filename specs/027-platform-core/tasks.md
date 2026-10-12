@@ -247,23 +247,23 @@ cross-realm calls refused; allowed addresses enforced.
 
 ### Admin app (scaffold + sign-in)
 
-- [ ] T045 [US3] Create `admin/` (Vite 8, React 19, React Router 7, Tailwind 4, i18next, axios, `qrcode-generator`,
+- [X] T045 [US3] Create `admin/` (Vite 8, React 19, React Router 7, Tailwind 4, i18next, axios, `qrcode-generator`,
   `@clinic/ui`): `package.json` (port 5174, `predev`/`prebuild` copy-ui-assets, `build:check`), `vite.config.ts` (proxy
   `/api` → `:5000`, `optimizeDeps.exclude`), `index.html` (Cairo preloads), `src/main.tsx`, `src/index.css` (`@import
   "@clinic/ui/styles/index.css"; @source "../../packages/ui/src";`), `src/i18n.ts`, `public/locales/{en,ar}/translation.json`
   (with the kit keys), `vitest.config.ts`, `tsconfig*.json`, `.oxlintrc` like the client.
-- [ ] T046 [US3] `admin/src/test/architecture.test.ts` calling `@clinic/ui/test-kit` checks (raw tags, tokens only, axios
+- [X] T046 [US3] `admin/src/test/architecture.test.ts` calling `@clinic/ui/test-kit` checks (raw tags, tokens only, axios
   only in `src/api/client.ts`, locale parity, kit keys present).
-- [ ] T047 [US3] `admin/src/api/client.ts` (copy of the clinic client with platform values: `VITE_API_URL=/api/v1/platform`,
+- [X] T047 [US3] `admin/src/api/client.ts` (copy of the clinic client with platform values: `VITE_API_URL=/api/v1/platform`,
   channel `clinic-platform-auth`, lock `clinic-platform-refresh`, `X-Requested-With: clinic-admin`, refresh `/auth/refresh`,
   403 `step_up_required` → step-up service), `admin/src/api/auth.ts`, `admin/src/context/AuthContext.tsx` (signed-out →
   code / factor set-up → signed-in; silent refresh on load), `admin/src/components/StepUpDialog.tsx` (one code field,
   resumes the action).
-- [ ] T048 [US3] Pages `admin/src/pages/{SignIn,FactorSetup,AcceptInvite,MyAccount,Admins}.tsx` and the shell
+- [X] T048 [US3] Pages `admin/src/pages/{SignIn,FactorSetup,AcceptInvite,MyAccount,Admins}.tsx` and the shell
   `admin/src/layout/{AppShell,Sidebar,TopHeader}.tsx` (navigation filtered by role, language toggle, sign out) per
   contracts/ui.md; QR via lazy `qrcode-generator`; recovery codes copy/download; tests
   `admin/src/test/{SignIn,FactorSetup,Admins}.test.tsx`.
-- [ ] T049 [US3] Deploy: `deploy/web.Dockerfile` also builds `admin` into `/srv/admin`; `deploy/Caddyfile` adds the
+- [X] T049 [US3] Deploy: `deploy/web.Dockerfile` also builds `admin` into `/srv/admin`; `deploy/Caddyfile` adds the
   `{$ADMIN_ADDRESS}` site (`@denied not client_ip {$PLATFORM_ALLOWED_IPS}` → `respond 404`; proxy only
   `/api/v1/platform/*` and `/health/ready`; CSP without third-party sources) and `respond /api/v1/platform/* 404` on the
   app host; `deploy/compose.yaml` passes `ADMIN_ADDRESS`, `PLATFORM_ALLOWED_IPS` and mounts the master-key secret file;

@@ -1,0 +1,155 @@
+{
+  "common": {
+    "close": "Close",
+    "dismiss": "Dismiss",
+    "first_page": "First page",
+    "last_page": "Last page",
+    "next": "Next",
+    "previous": "Previous",
+    "page_of": "Page {{page}} of {{pageCount}}",
+    "hour": "Hour",
+    "minute": "Minute",
+    "period": "AM/PM",
+    "am": "AM",
+    "pm": "PM",
+    "required_field": "Please fill out this field.",
+    "app_name": "Operator Console",
+    "language": "Language",
+    "cancel": "Cancel",
+    "confirm": "Confirm"
+  },
+  "chip_list": {
+    "add": "Add \"{{text}}\"",
+    "remove": "Remove {{text}}"
+  },
+  "combobox": {
+    "loading": "Loading…",
+    "no_results": "No results",
+    "results": "{{count}} results available"
+  },
+  "stepbar": {
+    "completed": "Completed"
+  },
+  "ui": {
+    "bar_chart": {
+      "empty": "No data for this period"
+    },
+    "file_picker": {
+      "choose": "Choose files",
+      "drop_here": "or drop files here"
+    }
+  },
+  "errors": {
+    "unexpected": "Something went wrong. {{reference}}",
+    "network": "Cannot reach the server. Check your connection and try again."
+  },
+  "roles": {
+    "platform_owner": "Owner",
+    "platform_support": "Support",
+    "platform_finance": "Finance",
+    "platform_viewer": "Viewer"
+  },
+  "nav": {
+    "menu": "Main menu",
+    "admins": "Administrators",
+    "account": "My account",
+    "sign_out": "Sign out"
+  },
+  "signin": {
+    "title": "Operator sign-in",
+    "email": "E-mail",
+    "password": "Password",
+    "continue": "Continue",
+    "code_title": "Enter your code",
+    "code": "Authenticator code",
+    "code_hint": "The 6-digit code from your authenticator app",
+    "recovery_code": "Recovery code",
+    "recovery_hint": "One of the recovery codes you saved. Each works once.",
+    "verify": "Sign in",
+    "use_recovery": "Use a recovery code",
+    "use_code": "Use the authenticator code",
+    "session_expired": "Your session ended. Please sign in again."
+  },
+  "factor": {
+    "title": "Set up your authenticator",
+    "explain": "Scan the code with an authenticator app (such as Google Authenticator, Microsoft Authenticator or 1Password), then enter the 6-digit code it shows.",
+    "qr_label": "QR code for your authenticator app",
+    "or_type": "Or type this key:",
+    "confirm_hint": "Enter the current code to finish",
+    "confirm": "Confirm and continue"
+  },
+  "recovery": {
+    "title": "Recovery codes",
+    "warning": "Save these codes somewhere safe. Each works once if you lose your authenticator. They are shown only now.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "download": "Download",
+    "saved": "I saved these codes",
+    "continue": "Continue to the console",
+    "done": "Done"
+  },
+  "invite": {
+    "title": "Accept your invitation",
+    "explain": "Choose a password for the operator console. You will set up your authenticator next.",
+    "missing": "This invitation link is incomplete. Ask an owner to send a new one.",
+    "password": "Password",
+    "password_hint": "At least 8 characters with upper case, lower case and a number",
+    "confirm": "Repeat the password",
+    "mismatch": "The passwords do not match",
+    "continue": "Continue"
+  },
+  "stepup": {
+    "title": "Confirm with your code",
+    "explain": "This action needs a fresh authenticator code. If you just signed in, wait for the next code.",
+    "confirm": "Confirm"
+  },
+  "account": {
+    "title": "My account",
+    "profile": "Profile",
+    "name": "Name",
+    "email": "E-mail",
+    "role": "Role",
+    "password": "Password",
+    "current_password": "Current password",
+    "new_password": "New password",
+    "change_password": "Change password",
+    "password_changed": "Password changed",
+    "codes_left_one": "You have 1 recovery code left.",
+    "codes_left_other": "You have {{count}} recovery codes left.",
+    "regenerate": "Generate new recovery codes"
+  },
+  "admins": {
+    "title": "Administrators",
+    "invite": "Invite administrator",
+    "send_invitation": "Send invitation",
+    "invited": "Invitation sent",
+    "updated": "Administrator updated",
+    "factor_reset": "Authenticator reset",
+    "name": "Name",
+    "email": "E-mail",
+    "role": "Role",
+    "role_of": "Role of {{name}}",
+    "status": "Status",
+    "last_sign_in": "Last sign-in",
+    "actions": "Actions",
+    "never": "Never",
+    "empty": "No administrators yet",
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate",
+    "reset_factor": "Reset authenticator",
+    "statuses": {
+      "active": "Active",
+      "invited": "Invited",
+      "pending_factor": "Setting up authenticator",
+      "deactivated": "Deactivated"
+    },
+    "confirm": {
+      "deactivate_title": "Deactivate administrator",
+      "deactivate_body": "{{name}} will be signed out now and will not be able to sign in.",
+      "reactivate_title": "Reactivate administrator",
+      "reactivate_body": "{{name}} will be able to sign in again after setting up a new authenticator.",
+      "reset_title": "Reset authenticator",
+      "reset_body": "{{name}} will be signed out and must set up a new authenticator at the next sign-in."
+    }
+  }
+}

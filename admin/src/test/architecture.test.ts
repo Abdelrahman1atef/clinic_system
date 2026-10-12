@@ -1,0 +1,51 @@
+import { describe, it, expect } from 'vitest';
+import path from 'node:path';
+import { checkAxiosOnlyInApiClient, checkKitKeys, checkLocaleParity, checkNoRawTags, checkTokensOnly } from '@clinic/ui/test-kit';
+
+/**
+ * 027 T046 (FR-040, FR-041, FR-042): the operator console is held to the same design-system and architecture rules as
+ * the clinic app — the shared checks from `@clinic/ui/test-kit` run against this app's source and catalogues.
+ */
+const srcDir = path.resolve(__dirname, '..');
+const localesDir = path.resolve(__dirname, '../../public/locales');
+
+describe('operator console architecture', () => {
+  it('uses no raw <input>, <select>, <textarea> or <button> (the kit renders them)', () => {
+    const { scanned, offenders } = checkNoRawTags(srcDir);
+    expect(scanned).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+  });
+
+  it('styles through design tokens only', () => {
+    const { scanned, offenders } = checkTokensOnly(srcDir);
+    expect(scanned).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+  });
+
+  it('imports axios only inside api/client.ts, with no hard-coded backend address elsewhere', () => {
+    const checked = checkAxiosOnlyInApiClient(srcDir, { addressPattern: /localhost:5000|\/api\/v1/ });
+    expect(checked.scanned).toBeGreaterThan(0);
+    expect(checked.axiosImports).toEqual([]);
+    expect(checked.hardCodedAddresses).toEqual([]);
+    expect(checked.axiosDefaultsMutations).toEqual([]);
+  });
+
+  it('has en/ar parity (keys, plural forms, no empty strings)', () => {
+    expect(checkLocaleParity(localesDir)).toEqual([]);
+  });
+
+  it('defines every key the shared kit reads, in both languages', () => {
+    expect(checkKitKeys(localesDir)).toEqual([]);
+  });
+
+  it('never stores a token or session in browser storage', async () => {
+    const { default: fs } = await import('node:fs');
+    const offenders: string[] = [];
+    const walk = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'test' ? [] : walk(path.join(dir, e.name))) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : []));
+    for (const file of walk(srcDir)) {
+      if (/\b(localStorage|sessionStorage|indexedDB)\b/.test(fs.readFileSync(file, 'utf8'))) offenders.push(path.relative(srcDir, file));
+    }
+    expect(offenders).toEqual([]);
+  });
+});

@@ -11,5 +11,6 @@ export const requireStepUp = async (req: PlatformRequest, res: Response, next: N
   } catch {
     return errorResponse(res, 503, 'errors.service_unavailable');
   }
-  return errorResponse(res, 403, 'errors.step_up_required');
+  // `error.code` lets the console recognise the prompt without comparing translated text.
+  return errorResponse(res, 403, 'errors.step_up_required', { code: 'step_up_required' });
 };
