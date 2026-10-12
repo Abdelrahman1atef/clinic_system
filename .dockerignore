@@ -1,0 +1,10 @@
+server/
+e2e/
+**/node_modules
+**/dist
+.git
+specs/
+docs/
+ClinicHub-Front/
+dental-chart/
+Fonts/

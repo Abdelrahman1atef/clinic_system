@@ -31,15 +31,15 @@ MVP **v1.22** (`4d48980`), constitution **1.3.1** (analysis PATCH).
 
 ## Phase 1: Setup
 
-- [ ] T001 Record the baseline: run the full server suite, the client suite (4 shards), both lints and builds on
+- [X] T001 Record the baseline: run the full server suite, the client suite (4 shards), both lints and builds on
   `027-platform-core` before any change; note counts in the scratchpad (expected green as at the 026 merge).
-- [ ] T002 Create the root `package.json` (`"private": true`, `"workspaces": ["client", "admin", "packages/*"]`,
+- [X] T002 Create the root `package.json` (`"private": true`, `"workspaces": ["client", "admin", "packages/*"]`,
   `"engines": { "node": ">=24 <25" }`, scripts `test:ui`, `test:client`, `test:admin`, `lint:web`), run `npm install` at
   the root to produce `package-lock.json`, delete `client/package-lock.json`; `server/` and `e2e/` keep their own
   lockfiles (research R1).
-- [ ] T003 [P] Add root `.dockerignore` excluding `server/`, `e2e/`, `**/node_modules`, `**/dist`, `.git`, `specs/`,
+- [X] T003 [P] Add root `.dockerignore` excluding `server/`, `e2e/`, `**/node_modules`, `**/dist`, `.git`, `specs/`,
   `docs/`, `ClinicHub-Front/`, `dental-chart/`, `Fonts/` (research R2).
-- [ ] T004 [P] Add env variables to `server/src/config/env.ts`: `ADMIN_URL` (required in production), `PLATFORM_JWT_SECRET`
+- [X] T004 [P] Add env variables to `server/src/config/env.ts`: `ADMIN_URL` (required in production), `PLATFORM_JWT_SECRET`
   (≥ 32 chars, ≠ `JWT_SECRET`), `PLATFORM_ALLOWED_IPS` (parsed later by `shared/ip-allowlist.ts`), `PLATFORM_MASTER_KEY_FILE`,
   `PLATFORM_MASTER_KEY_ID`, `PLATFORM_OWNER_PASSWORD_FILE`, `META_APP_ID`, `META_APP_SECRET`,
   `META_EMBEDDED_SIGNUP_CONFIG_ID`, `META_GRAPH_VERSION` (default `v21.0`), `APP_ADDRESS`/`ADMIN_ADDRESS` (deploy only);

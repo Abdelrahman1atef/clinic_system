@@ -11,11 +11,15 @@ const BASE = {
   COOKIE_SECURE: 'true',
   REDIS_PASSWORD: 'a-strong-redis-password',
   CORS_ORIGINS: 'https://clinic.example.com',
+  PLATFORM_JWT_SECRET: 'p'.repeat(40),
+  ADMIN_URL: 'https://admin.clinic.example.com',
+  PLATFORM_ALLOWED_IPS: '203.0.113.7',
+  PLATFORM_MASTER_KEY_FILE: '/run/secrets/platform-master-key',
 };
 
 const NAMES = [
   'NODE_ENV', 'APP_ENV', 'DATABASE_URL', 'JWT_SECRET', 'CLIENT_URL', 'COOKIE_SECURE', 'REDIS_PASSWORD', 'CORS_ORIGINS',
-  'STORAGE_DRIVER',
+  'STORAGE_DRIVER', 'PLATFORM_JWT_SECRET', 'ADMIN_URL', 'PLATFORM_ALLOWED_IPS', 'PLATFORM_MASTER_KEY_FILE',
 ];
 
 const saved: Record<string, string | undefined> = {};
@@ -86,5 +90,23 @@ describe('production environment refusals (FR-034)', () => {
   it('accepts the same looser values under APP_ENV=staging', () => {
     const error = load({ APP_ENV: 'staging', COOKIE_SECURE: 'false', REDIS_PASSWORD: '', JWT_SECRET: 'short' });
     expect(error).toBeUndefined();
+  });
+});
+
+describe('027 platform realm refusals (FR-043)', () => {
+  it.each(['PLATFORM_JWT_SECRET', 'ADMIN_URL', 'PLATFORM_ALLOWED_IPS', 'PLATFORM_MASTER_KEY_FILE'])(
+    'refuses production without %s',
+    (name) => {
+      expect((load({ [name]: undefined }) as Error)?.message).toMatch(new RegExp(name));
+    },
+  );
+
+  it('refuses a PLATFORM_JWT_SECRET equal to JWT_SECRET', () => {
+    const same = 'q'.repeat(40);
+    expect((load({ JWT_SECRET: same, PLATFORM_JWT_SECRET: same }) as Error)?.message).toMatch(/PLATFORM_JWT_SECRET/);
+  });
+
+  it('refuses a PLATFORM_JWT_SECRET shorter than 32 characters', () => {
+    expect((load({ PLATFORM_JWT_SECRET: 'short' }) as Error)?.message).toMatch(/PLATFORM_JWT_SECRET/);
   });
 });

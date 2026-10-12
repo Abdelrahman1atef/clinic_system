@@ -1,0 +1,17 @@
+{
+  "name": "clinic-system",
+  "private": true,
+  "version": "0.0.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "workspaces": [
+    "client",
+    "packages/*"
+  ],
+  "scripts": {
+    "test:ui": "npm test -w packages/ui",
+    "test:client": "npm test -w client",
+    "lint:web": "npm run lint -w client"
+  }
+}

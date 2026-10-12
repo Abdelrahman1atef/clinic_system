@@ -169,7 +169,35 @@ export const env = {
   CACHE_BYPASS: flag('CACHE_BYPASS', false),
   /** Test only: a MinIO endpoint that makes the S3 storage integration tests run instead of skip. */
   S3_TEST_ENDPOINT: process.env.S3_TEST_ENDPOINT || undefined,
+
+  // ---- 027 (MVP v1.22 §25, App. B): platform core ----------------------------------------------------------------
+  /** Where the operator console is served (admin.<domain>); its origin is the only one allowed for platform cookies. */
+  ADMIN_URL: optional('ADMIN_URL', 'http://localhost:5174'),
+  /** Signs platform tokens (audience `platform`); must differ from JWT_SECRET so neither realm accepts the other's tokens. */
+  PLATFORM_JWT_SECRET: process.env.PLATFORM_JWT_SECRET || undefined,
+  /** Addresses/CIDRs allowed to reach the platform routes (space- or comma-separated; same value feeds Caddy). */
+  PLATFORM_ALLOWED_IPS: optional('PLATFORM_ALLOWED_IPS', ''),
+  /** File holding the key-encryption keys for stored channel credentials and TOTP secrets (never an env value). */
+  PLATFORM_MASTER_KEY_FILE: process.env.PLATFORM_MASTER_KEY_FILE || undefined,
+  PLATFORM_MASTER_KEY_ID: optional('PLATFORM_MASTER_KEY_ID', 'k1'),
+  /** Bootstrap CLI: file holding the first platform owner's password. */
+  PLATFORM_OWNER_PASSWORD_FILE: process.env.PLATFORM_OWNER_PASSWORD_FILE || undefined,
+  /** Meta app used by WhatsApp Embedded Signup and the platform webhook route. */
+  META_APP_ID: process.env.META_APP_ID || undefined,
+  META_APP_SECRET: process.env.META_APP_SECRET || undefined,
+  META_EMBEDDED_SIGNUP_CONFIG_ID: process.env.META_EMBEDDED_SIGNUP_CONFIG_ID || undefined,
+  META_GRAPH_VERSION: optional('META_GRAPH_VERSION', 'v21.0'),
+  /** Deploy only (read by deploy/Caddyfile and compose): the public hosts of the clinic app and the console. */
+  APP_ADDRESS: process.env.APP_ADDRESS || undefined,
+  ADMIN_ADDRESS: process.env.ADMIN_ADDRESS || undefined,
 } as const;
+
+if (env.PLATFORM_JWT_SECRET !== undefined && env.PLATFORM_JWT_SECRET.length < 32) {
+  throw new Error('PLATFORM_JWT_SECRET must be at least 32 characters');
+}
+if (env.PLATFORM_JWT_SECRET !== undefined && env.PLATFORM_JWT_SECRET === env.JWT_SECRET) {
+  throw new Error('PLATFORM_JWT_SECRET must differ from JWT_SECRET');
+}
 
 if (env.STORAGE_DRIVER !== 'local' && env.STORAGE_DRIVER !== 's3') {
   throw new Error(`Unsupported STORAGE_DRIVER: ${env.STORAGE_DRIVER} (only 'local' and 's3' are implemented)`);
@@ -224,6 +252,18 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   if (!vars.CORS_ORIGINS.trim() && !process.env.CLIENT_URL?.trim()) {
     throw new Error('CORS_ORIGINS is required in production (no allowed origin would be configured)');
+  }
+  if (!vars.PLATFORM_JWT_SECRET || isKnownExampleSecret(vars.PLATFORM_JWT_SECRET)) {
+    throw new Error('PLATFORM_JWT_SECRET is required in production (a strong secret, different from JWT_SECRET)');
+  }
+  if (!process.env.ADMIN_URL?.trim()) {
+    throw new Error('ADMIN_URL is required in production');
+  }
+  if (!vars.PLATFORM_ALLOWED_IPS.trim()) {
+    throw new Error('PLATFORM_ALLOWED_IPS is required in production (the console must not be open to the internet)');
+  }
+  if (!vars.PLATFORM_MASTER_KEY_FILE) {
+    throw new Error('PLATFORM_MASTER_KEY_FILE is required in production');
   }
 };
 
