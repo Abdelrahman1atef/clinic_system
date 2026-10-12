@@ -99,7 +99,8 @@ type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
  * not a new organisation id; `ensureOrganizationAndStaff` reuses what `--reset` leaves standing.
  */
 const resetDemoContent = async (organizationId: string, branchId: string): Promise<void> => {
-  await prisma.$transaction(async (tx: Tx) => {
+  await prisma.$transaction(
+    async (tx: Tx) => {
     const org = { organization_id: organizationId };
     await tx.campaignRecipient.deleteMany({ where: { campaign: org } });
     await tx.message.deleteMany({ where: { patient: org } });
@@ -127,7 +128,9 @@ const resetDemoContent = async (organizationId: string, branchId: string): Promi
     await tx.room.deleteMany({ where: { branch_id: branchId } });
     await tx.workingHours.deleteMany({ where: { branch_id: branchId } });
     await tx.holiday.deleteMany({ where: { branch_id: branchId } });
-  });
+    },
+    { timeout: 60_000 } // a full-size demo org has 300 patients' worth of rows to delete — the 5s Prisma default isn't enough.
+  );
 };
 
 // ---- staff ----------------------------------------------------------------------------------------------------
@@ -365,19 +368,35 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
   const futureCount = 2;
   const pastCount = total - futureCount;
 
+  // Rule 19 / D10: manual messages are capped at 30/minute per sender. runPatientStory sends one per patient, so at
+  // `full` size (300) the loop must pace itself under that cap instead of bursting past it and failing outright.
+  const MESSAGE_SENDS_PER_WINDOW = 25;
+  let sendsInWindow = 0;
+  const pauseForNextRateWindow = async () => {
+    const msIntoMinute = Date.now() % 60_000;
+    const msUntilNextMinute = 60_000 - msIntoMinute + 1_000; // +1s margin past the window boundary
+    await new Promise((resolve) => setTimeout(resolve, msUntilNextMinute));
+    sendsInWindow = 0;
+  };
+
   for (let i = 0; i < pastCount; i += 1) {
     const name = nameOf(i);
     const patient = await patientService.createPatient(
       {
         branch_id: branchId, first_name: name.first, last_name: name.last, first_name_ar: name.first_ar, last_name_ar: name.last_ar,
-        date_of_birth: `${1960 + (i % 50)}-0${1 + (i % 9)}-1${i % 2}T00:00:00.000Z`, gender: i % 2 ? 'female' : 'male', phone: demoPhone(i), tags: ['demo'],
+        // 1960..1999 only (not the original `% 50`, which reached 2009 at `full` size's 300 patients and made some
+        // of them a minor as of "today" — `assertEmergencyContactForMinor` then refuses the create since this seed
+        // never supplies one). Capped at 1999 so every demo patient stays an adult indefinitely into the future.
+        date_of_birth: `${1960 + (i % 40)}-0${1 + (i % 9)}-1${i % 2}T00:00:00.000Z`, gender: i % 2 ? 'female' : 'male', phone: demoPhone(i), tags: ['demo'],
       },
       staff.reception.id,
       organizationId
     );
     // Marketing consent (D18: a segment and a campaign need at least one eligible recipient — FR-056/§14 rule 19).
     await consentService.updateConsent(patient.id, { marketing_opt_in: true, marketing_method: 'in_person' }, ownerActor, { ip_address: null, user_agent: null });
+    if (sendsInWindow >= MESSAGE_SENDS_PER_WINDOW) await pauseForNextRateWindow();
     await runPatientStory(ctx, i, patient.id);
+    sendsInWindow += 1;
   }
   for (let i = 0; i < futureCount; i += 1) {
     const idx = pastCount + i;
