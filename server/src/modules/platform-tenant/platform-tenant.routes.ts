@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { NextFunction, Response } from 'express';
 import * as controller from './platform-tenant.controller';
-import { validateAuditPage, validateLifecycle, validateListTenants, validateTenantId, validateUsageRange } from './platform-tenant.validator';
+import { validateCreateTenant, validateAuditPage, validateLifecycle, validateListTenants, validateTenantId, validateUsageRange } from './platform-tenant.validator';
 import { requireStepUp } from '../../middleware/step-up.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticatePlatform, type PlatformRequest } from '../../middleware/platform-auth.middleware';
@@ -30,6 +30,8 @@ router.get('/tenants/:id/branches', authenticatePlatform, requirePlatformPermiss
 router.get('/tenants/:id/usage', authenticatePlatform, requirePlatformPermission('tenants:read'), validateUsageRange, validateRequest, controller.getUsage);
 router.get('/tenants/:id/status-history', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getStatusHistory);
 router.get('/tenants/:id/audit-logs', authenticatePlatform, requirePlatformPermission('audit:read'), validateAuditPage, validateRequest, controller.getAuditLogs);
+
+router.post('/tenants', authenticatePlatform, requirePlatformPermission('tenants:create'), requireStepUp, validateCreateTenant, validateRequest, controller.create);
 
 // The lifecycle (MVP v1.22 §25 P10–P14): each needs a fresh code (step-up) and a reason. Reactivating a cancelled clinic
 // additionally needs `tenants:cancel` — checked by the service, since the route cannot know the current status.

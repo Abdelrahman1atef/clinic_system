@@ -44,6 +44,8 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'GET /tenants/:id/status-history': { action: 'tenant.status_history', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'GET /tenants/:id/audit-logs': { action: 'tenant.audit', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
 
+  'POST /tenants': { action: 'tenant.create', targetType: 'organization' },
+
   // Clinics (lifecycle) — the reason is recorded from the request body by the middleware.
   'POST /tenants/:id/suspend': { action: 'tenant.suspend', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'POST /tenants/:id/reactivate': { action: 'tenant.reactivate', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },

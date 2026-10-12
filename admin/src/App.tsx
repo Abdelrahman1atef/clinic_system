@@ -13,6 +13,7 @@ import AuditLog from './pages/AuditLog';
 import Overview from './pages/Overview';
 import Tenants from './pages/Tenants';
 import Tenant from './pages/Tenant';
+import TenantCreate from './pages/TenantCreate';
 
 /** The landing page after sign-in: the overview (every role may read it). */
 function Home() {
@@ -39,6 +40,14 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="tenants:read">
               <Tenants />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/tenants/new"
+          element={
+            <RequireAuth permission="tenants:create">
+              <TenantCreate />
             </RequireAuth>
           }
         />

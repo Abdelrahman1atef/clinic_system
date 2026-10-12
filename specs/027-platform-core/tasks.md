@@ -469,19 +469,19 @@ and STOP routed per organisation; no secret anywhere.
 
 **Goal**: FR-010–FR-011, §25 P15. **Independent test**: create clinic B; Owner sets a password and finds defaults.
 
-- [ ] T086 [P] [US8] `server/tests/platform/provision.test.ts`: all-or-nothing (fault injected in the last seeder → nothing
+- [X] T086 [P] [US8] `server/tests/platform/provision.test.ts`: all-or-nothing (fault injected in the last seeder → nothing
   persists), slug pattern `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$` and uniqueness (409 `errors.slug_taken`), Owner e-mail
   taken (409 `errors.owner_email_taken`), roles / catalogue / templates / automations / services / billing defaults
   present, set-password e-mail in the organisation language, platform audit entry, history row `null → active`.
-- [ ] T087 [US8] Seeders accept a transaction client (`db = prisma`): `permission.service.provisionDefaultRoles`,
+- [X] T087 [US8] Seeders accept a transaction client (`db = prisma`): `permission.service.provisionDefaultRoles`,
   `clinical-catalog seedOrganization`, `communicationService.seedOrganization`, `seedBranchServices`;
   `server/src/modules/tenant/tenant.service.ts` `provisionTenant({ organization, branch, owner }, actor)` in one
   `$transaction`; `authService.sendSetPasswordLink(user)` (reset-token flow without the per-address limit) after commit.
-- [ ] T088 [US8] `POST /platform/tenants` (step-up, validator per data-model rules: names EN ≤ 255 required, AR ≤ 255, slug,
+- [X] T088 [US8] `POST /platform/tenants` (step-up, validator per data-model rules: names EN ≤ 255 required, AR ≤ 255, slug,
   ISO-2 country, `OrganizationType`, ISO 4217 currency, IANA time zone, `ar|en`, branch name / code / country, Owner first /
   last name + e-mail); `scripts/seed.ts` and `cli/bootstrap.ts` call the same seeders / `provisionTenant`;
   `provisionAllOrganizations` stays insert-only.
-- [ ] T089 [US8] `admin/src/pages/TenantCreate.tsx` (one form, slug pre-filled from the English name with `slugify`,
+- [X] T089 [US8] `admin/src/pages/TenantCreate.tsx` (one form, slug pre-filled from the English name with `slugify`,
   editable; step-up; on success open the clinic page) + test `admin/src/test/TenantCreate.test.tsx`.
 
 ---

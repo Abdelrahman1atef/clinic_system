@@ -309,7 +309,8 @@
     "channel_verified": "تم ربط القناة",
     "channel_disabled": "تم تعطيل القناة",
     "channel_updated": "تم تحديث القناة",
-    "channel_connected": "تم ربط واتساب"
+    "channel_connected": "تم ربط واتساب",
+    "tenant_created": "تم إنشاء العيادة"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -567,7 +568,10 @@
     "reset_subject": "إعادة تعيين كلمة المرور",
     "reset_greeting": "مرحبًا {{name}}،",
     "reset_body": "تم طلب إعادة تعيين كلمة المرور لحسابك. الرابط أدناه صالح لمدة {{minutes}} دقيقة:",
-    "reset_ignore": "إذا لم تطلب ذلك يمكنك تجاهل هذه الرسالة بأمان."
+    "reset_ignore": "إذا لم تطلب ذلك يمكنك تجاهل هذه الرسالة بأمان.",
+    "welcome_subject": "عيادتك جاهزة",
+    "welcome_greeting": "مرحبًا {{name}}،",
+    "welcome_body": "تم إنشاء حساب عيادتك. عيّن كلمة المرور من الرابط أدناه؛ وهو صالح لمدة {{minutes}} دقيقة:"
   },
   "appointment": {
     "visit_open": "الزيارة {{number}} ما زالت قيد التنفيذ — يكتمل الموعد عند إكمال الزيارة",

@@ -3,7 +3,7 @@ import { Readable } from 'stream';
 import { matchedData } from 'express-validator';
 import * as service from './platform-tenant.service';
 import * as usageService from '../usage/usage.service';
-import { fileResponse, successResponse } from '../../utils/response';
+import { createdResponse, fileResponse, successResponse } from '../../utils/response';
 import { validationError } from '../../shared/errors';
 import { setAuditContext } from '../platform-audit/platform-audit.service';
 import { currentAdmin } from '../../middleware/platform-auth.middleware';
@@ -75,4 +75,12 @@ export const lifecycle = (action: service.LifecycleAction) => async (req: Reques
   setAuditContext(res, { organization_id: id });
   const result = await service.changeStatus(id, action, String(req.body.reason).trim(), { id: admin.id, role: admin.role });
   return successResponse(res, result, `messages.tenant_${action}`);
+};
+
+/** `POST /tenants`: creates the clinic complete and e-mails its Owner a set-password link. */
+export const create = async (req: Request, res: Response) => {
+  const admin = currentAdmin(req);
+  const result = await service.provisionTenant(req.body, { id: admin.id, role: admin.role });
+  setAuditContext(res, { organization_id: result.tenant.tenant.id, target_id: result.tenant.tenant.id });
+  return createdResponse(res, result, 'messages.tenant_created');
 };

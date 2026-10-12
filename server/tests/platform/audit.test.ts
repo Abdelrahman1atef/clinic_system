@@ -39,7 +39,7 @@ describe('every platform route is recorded exactly once', () => {
     await settle();
     const after = await rows();
     const fresh = after.slice(before);
-    const rule = ruleFor(route.method, route.path.replace(UNKNOWN, ':id').replace(/\?.*$/, ''));
+    const rule = ruleFor(route.method, route.path.replace(UNKNOWN, ':id').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel'));
     expect(rule).toBeDefined();
     if (rule?.skip) {
       expect(fresh).toHaveLength(0);

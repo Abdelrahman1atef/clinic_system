@@ -245,7 +245,8 @@
     "created": "Created",
     "last_activity": "Last activity",
     "never": "—",
-    "empty": "No clinics match these filters"
+    "empty": "No clinics match these filters",
+    "new": "New clinic"
   },
   "tenant": {
     "back": "Back to clinics",
@@ -366,5 +367,31 @@
     "platform_off_title": "Stop using the platform sender for {{channel}}",
     "platform_off_explain": "The channel returns to not connected: nothing is sent until the clinic's own sender is set up.",
     "platform_off_confirm": "Stop using"
+  },
+  "tenant_create": {
+    "title": "New clinic",
+    "subtitle": "Creates the clinic with its roles, catalogue, templates, services and an Owner.",
+    "clinic": "Clinic",
+    "name": "Name (English)",
+    "name_ar": "Name (Arabic)",
+    "slug": "Address name",
+    "slug_hint": "Lowercase letters, digits and dashes, 3–40 characters. Never reused.",
+    "currency": "Currency",
+    "timezone": "Time zone",
+    "locale": "Language",
+    "locales": {
+      "ar": "Arabic",
+      "en": "English"
+    },
+    "branch": "First branch",
+    "branch_name": "Branch name",
+    "branch_code": "Branch code",
+    "owner": "Owner",
+    "owner_explain": "The Owner receives an e-mail with a link to set their own password. No password is chosen here.",
+    "first_name": "First name",
+    "last_name": "Last name",
+    "email": "E-mail",
+    "submit": "Create clinic",
+    "done": "Clinic created — the Owner was e-mailed a link"
   }
 }

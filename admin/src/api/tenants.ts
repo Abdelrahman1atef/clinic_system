@@ -172,3 +172,15 @@ export const disableChannel = async (id: string, channel: ChannelName, reason: s
 
 export const platformDefault = async (id: string, channel: ChannelName, enabled: boolean, reason: string): Promise<ChannelSetting> =>
   (await api.post<ChannelSetting>(`/tenants/${id}/channels/${channel}/platform-default`, { enabled, reason })).data;
+
+export interface CreateTenantInput {
+  organization: { name: string; name_ar: string | null; slug: string; type: TenantType; country: string; currency: string; timezone: string; locale: 'ar' | 'en' };
+  branch: { name: string; code: string; country: string };
+  owner: { first_name: string; last_name: string; email: string };
+}
+
+/** Creates a clinic complete; its Owner gets a set-password link by e-mail. A fresh authenticator code is required. */
+export const create = async (input: CreateTenantInput): Promise<{ tenant: TenantDetail; owner: { id: string; email: string } }> => {
+  const data = (await api.post<{ tenant: { tenant: TenantDetail }; owner: { id: string; email: string } }>('/tenants', input)).data;
+  return { tenant: data.tenant.tenant, owner: data.owner };
+};

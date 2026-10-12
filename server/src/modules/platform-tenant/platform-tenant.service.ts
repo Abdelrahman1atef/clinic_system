@@ -1,6 +1,8 @@
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
+import i18next from 'i18next';
 import type { OrganizationStatus, OrganizationType, PlatformRole } from '@prisma/client';
-import { AppError, forbidden, notFound } from '../../shared/errors';
+import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { platformCan } from '../../config/platform-permissions';
 import { bustStatus } from '../../shared/tenant-status';
 import { invalidatePrefix, platformKey, platformPrefix, remember } from '../../shared/cache';
@@ -8,6 +10,14 @@ import { toCsv } from '../../shared/csv';
 import { errorsLastHour } from '../../shared/platform-errors';
 import { queueCounts } from '../../shared/queue';
 import * as repo from './platform-tenant.repository';
+import * as permissionService from '../permission/permission.service';
+import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
+import * as communicationService from '../communication/communication.service';
+import * as channelRepository from '../channel/channel.repository';
+import * as branchService from '../branch/branch.service';
+import * as serviceService from '../service/service.service';
+import * as roleRepository from '../role/role.repository';
+import * as userRepository from '../user/user.repository';
 import * as authService from '../auth/auth.service';
 import * as messageService from '../message/message.service';
 import * as campaignService from '../campaign/campaign.service';
@@ -226,4 +236,74 @@ export const changeStatus = async (id: string, action: LifecycleAction, reason: 
     for (const userId of await repo.findNonOwnerUserIds(id)) await authService.revokeUser(userId);
   }
   return detail(id);
+};
+
+// ---- creating a clinic (MVP v1.22 §25 P15, FR-010–FR-011) ----------------------------------------------------------------
+
+export interface ProvisionInput {
+  organization: {
+    name: string; name_ar?: string | null; slug: string; type: OrganizationType; country: string; currency: string; timezone: string; locale: 'ar' | 'en';
+  };
+  branch: { name: string; code: string; country: string };
+  owner: { first_name: string; last_name: string; email: string };
+}
+
+/**
+ * Creates a clinic complete: organisation (`active`, history `null -> active`), main branch, the system roles and §20
+ * grants, the clinical catalogue, message templates and automations, the branch's default services, three channels that
+ * start `not_connected` (so the boot step never puts a new clinic on the shared sender), and an Owner who gets a
+ * set-password link in the clinic's language — no password is ever chosen or sent. All or nothing: if any step fails,
+ * everything created so far is removed and the error is rethrown.
+ */
+export const provisionTenant = async (input: ProvisionInput, actor: { id: string; role: PlatformRole }) => {
+  const email = input.owner.email.trim().toLowerCase();
+  if (await repo.slugTaken(input.organization.slug)) throw new AppError(409, 'errors.slug_taken', [{ field: 'organization.slug', key: 'errors.slug_taken' }]);
+  if (await repo.ownerEmailTaken(email)) throw new AppError(409, 'errors.owner_email_taken', [{ field: 'owner.email', key: 'errors.owner_email_taken' }]);
+
+  const organization = await repo.createOrganizationRow({
+    name: input.organization.name.trim(),
+    name_ar: input.organization.name_ar?.trim() || null,
+    slug: input.organization.slug,
+    type: input.organization.type,
+    country: input.organization.country.toUpperCase(),
+    currency: input.organization.currency.toUpperCase(),
+    timezone: input.organization.timezone,
+    locale: input.organization.locale,
+    status_changed_at: new Date(),
+  });
+  try {
+    await repo.recordCreated(organization.id, 'Created from the operator console', actor.id);
+    await permissionService.provisionDefaultRoles(organization.id);
+    await clinicalCatalogService.seedOrganization(organization.id);
+    await communicationService.seedOrganization(organization.id);
+    await channelRepository.ensureSettings(organization.id, actor.id);
+    const branch = await branchService.createBranch({ ...input.branch, country: input.branch.country.toUpperCase() }, organization.id);
+    await serviceService.seedBranchServices(branch.id, organization.id);
+    const ownerRole = await roleRepository.findBySlug(organization.id, 'owner');
+    if (!ownerRole) throw new Error('The owner role was not provisioned');
+    const owner = await userRepository.create(
+      {
+        organization_id: organization.id,
+        branch_id: branch.id,
+        email,
+        first_name: input.owner.first_name.trim(),
+        last_name: input.owner.last_name.trim(),
+        // Unusable until the Owner follows the set-password link (a random value nobody holds).
+        password_hash: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10),
+      },
+      [ownerRole.id]
+    );
+    await invalidateReads();
+    await sendOwnerLink(owner, organization.locale);
+    return { tenant: await detail(organization.id), owner: { id: owner.id, email: owner.email } };
+  } catch (err) {
+    await repo.purgeOrganization(organization.id).catch(() => undefined);
+    await invalidateReads();
+    throw err;
+  }
+};
+
+const sendOwnerLink = async (owner: { id: string; email: string; first_name: string; last_name: string }, locale: string) => {
+  const t = i18next.getFixedT(locale === 'en' ? 'en' : 'ar') as unknown as (key: string, options?: Record<string, unknown>) => string;
+  await authService.sendSetPasswordLink(owner, t);
 };

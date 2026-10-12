@@ -163,3 +163,36 @@ export const findNonOwnerUserIds = async (organization_id: string): Promise<stri
       select: { id: true },
     })
   ).map((u) => u.id);
+
+// ---- creating a clinic (MVP v1.22 §25 P15) -------------------------------------------------------------------------------
+
+export const slugTaken = async (slug: string): Promise<boolean> => (await prisma.organization.count({ where: { slug } })) > 0;
+
+export const ownerEmailTaken = async (email: string): Promise<boolean> => (await prisma.user.count({ where: { email } })) > 0;
+
+export const createOrganizationRow = (data: Prisma.OrganizationCreateInput) => prisma.organization.create({ data });
+
+/** The first history row of a new clinic: `null -> active`, with the creating operator. */
+export const recordCreated = (organization_id: string, reason: string, platform_admin_id: string) =>
+  prisma.organizationStatusChange.create({ data: { organization_id, from_status: null, to_status: 'active', reason, platform_admin_id } });
+
+/**
+ * Undoes a half-made clinic (the all-or-nothing rule): deletes every row that carries the organisation id, in as many
+ * passes as foreign keys need, then the organisation itself. Used only on a clinic created seconds ago by the same call.
+ */
+export const purgeOrganization = async (organization_id: string): Promise<void> => {
+  const models = Prisma.dmmf.datamodel.models.filter((m) => m.name !== 'Organization' && m.fields.some((f) => f.name === 'organization_id' && f.kind === 'scalar'));
+  let pending = models.map((m) => m.name.charAt(0).toLowerCase() + m.name.slice(1));
+  for (let pass = 0; pass < 6 && pending.length > 0; pass += 1) {
+    const failed: string[] = [];
+    for (const delegate of pending) {
+      try {
+        await (prisma as unknown as Record<string, { deleteMany: (a: unknown) => Promise<unknown> }>)[delegate].deleteMany({ where: { organization_id } });
+      } catch {
+        failed.push(delegate);
+      }
+    }
+    pending = failed;
+  }
+  await prisma.organization.delete({ where: { id: organization_id } });
+};

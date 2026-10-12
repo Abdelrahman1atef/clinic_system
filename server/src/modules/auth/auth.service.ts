@@ -260,6 +260,18 @@ export const forgotPassword = async (email: string, t: Translate) => {
   await sendMail({ to: user.email, subject: t('mail.reset_subject'), text });
 };
 
+/**
+ * 027 (MVP v1.22 §25 P15): the welcome mail of a clinic created from the console — a single-use set-password link in the
+ * clinic's language. No password travels anywhere; the same reset-token flow signs the Owner in afterwards.
+ */
+export const sendSetPasswordLink = async (user: { id: string; email: string; first_name: string; last_name: string }, t: Translate) => {
+  const token = opaqueToken();
+  await authRepository.saveResetToken(token, user.id);
+  const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
+  const text = [t('mail.welcome_greeting', { name: `${user.first_name} ${user.last_name}` }), '', t('mail.welcome_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link].join('\n');
+  await sendMail({ to: user.email, subject: t('mail.welcome_subject'), text });
+};
+
 const maySignIn = async (user: { id: string; organization_id: string }): Promise<boolean> => {
   const status = await statusOf(user.organization_id);
   if (status !== 'cancelled') return true;

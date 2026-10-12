@@ -1,4 +1,4 @@
-import { query } from 'express-validator';
+import { body, query } from 'express-validator';
 import { msg, reasonText, uuidParam } from '../../shared/validation';
 
 const STATUSES = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
@@ -26,3 +26,39 @@ export const validateAuditPage = [uuidParam('id'), query('page').optional().isIn
 
 /** Suspend, reactivate and cancel: a reason of 1–500 characters is required (MVP v1.22 §25 P10). */
 export const validateLifecycle = [uuidParam('id'), reasonText('reason', 1, 500)];
+
+const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
+const text = (field: string, max: number, required: boolean) => {
+  const chain = body(field);
+  return (required ? chain.isString().trim().notEmpty().withMessage(msg('validation.required', field)) : chain.optional({ values: 'null' }).isString())
+    .isLength({ max })
+    .withMessage(msg('validation.max_length', field, { max }));
+};
+
+/** Creating a clinic (MVP v1.22 §25 P15): names, slug, kind, country, currency, time zone, language, first branch and Owner. */
+export const validateCreateTenant = [
+  text('organization.name', 255, true),
+  text('organization.name_ar', 255, false),
+  body('organization.slug').isString().matches(SLUG).withMessage(msg('validation.invalid_value', 'organization.slug')),
+  body('organization.type').isIn(TYPES).withMessage(msg('validation.invalid_value', 'organization.type')),
+  body('organization.country').isString().matches(/^[A-Za-z]{2}$/).withMessage(msg('validation.invalid_value', 'organization.country')),
+  body('organization.currency').isString().matches(/^[A-Za-z]{3}$/).withMessage(msg('validation.invalid_value', 'organization.currency')),
+  body('organization.timezone')
+    .isString()
+    .custom((value: string) => {
+      try {
+        new Intl.DateTimeFormat('en', { timeZone: value });
+        return true;
+      } catch {
+        return false;
+      }
+    })
+    .withMessage(msg('validation.invalid_value', 'organization.timezone')),
+  body('organization.locale').isIn(['ar', 'en']).withMessage(msg('validation.invalid_value', 'organization.locale')),
+  text('branch.name', 255, true),
+  body('branch.code').isString().trim().isLength({ min: 1, max: 20 }).withMessage(msg('validation.invalid_value', 'branch.code')),
+  body('branch.country').isString().matches(/^[A-Za-z]{2}$/).withMessage(msg('validation.invalid_value', 'branch.country')),
+  text('owner.first_name', 100, true),
+  text('owner.last_name', 100, true),
+  body('owner.email').isEmail().withMessage(msg('validation.invalid_email', 'owner.email')).isLength({ max: 255 }),
+];

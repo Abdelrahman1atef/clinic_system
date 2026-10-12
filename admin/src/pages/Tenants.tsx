@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Download, Inbox } from 'lucide-react';
+import { Download, Inbox, Plus } from 'lucide-react';
 import {
   Alert, Button, Input, PageHeader, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
 } from '@clinic/ui';
@@ -94,12 +94,22 @@ export default function Tenants() {
       <PageHeader
         title={t('tenants.title')}
         actions={
-          can('tenants:export') && (
-            <Button variant="secondary" onClick={() => void exportFile()} isLoading={exporting}>
-              <Download className="h-4 w-4" aria-hidden="true" />
-              {t('tenants.export')}
-            </Button>
-          )
+          <>
+            {can('tenants:export') && (
+              <Button variant="secondary" onClick={() => void exportFile()} isLoading={exporting}>
+                <Download className="h-4 w-4" aria-hidden="true" />
+                {t('tenants.export')}
+              </Button>
+            )}
+            {can('tenants:create') && (
+              <Link to="/tenants/new" className="inline-flex">
+                <Button type="button">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  {t('tenants.new')}
+                </Button>
+              </Link>
+            )}
+          </>
         }
       />
       <form onSubmit={apply} className="mb-ds-5 grid gap-ds-4 sm:grid-cols-2 lg:grid-cols-5" noValidate>
