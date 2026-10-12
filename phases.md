@@ -157,8 +157,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 7 — Multi-tenant core (milestone M2)
 
-> **Feature 027 `platform-core`** (MVP v1.22) — specified 2026-10-12 on branch `027-platform-core`; clarify, plan,
-> tasks and analyze next. Exit: two clinics in production without collision or cross-reads; the operator console
+> **Feature 027 `platform-core`** (MVP v1.22) — specified, clarified (P1–P10 verified online), planned (102 tasks) and
+> analysed clean on 2026-10-12, branch `027-platform-core`; implementation is started by the owner (`/speckit-implement`). Exit: two clinics in production without collision or cross-reads; the operator console
 > live read-only with lifecycle actions; the platform audit log live.
 
 - [x] Per-organisation numbering — patient, appointment, visit and plan numbers unique per organisation, migration `20261008120000_tenant_numbering` (`bugfix/tenant-isolation`, 2026-10-08)

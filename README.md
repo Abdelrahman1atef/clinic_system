@@ -93,7 +93,7 @@ unique per organisation, fonts tracked), `bugfix/no-charge-visits`, `bugfix/nest
 | 4 — Finance | 12/12 | 022 |
 | 5 — Communication & reports | 13/13 | 023–025 |
 | 6 — Polish & pilot | 9/11 | Open: UI/UX polish (owner walks) and the real clinic pilot week |
-| 7 — Multi-tenant core | 1/11 | 027 (specifying) |
+| 7 — Multi-tenant core | 1/11 | 027 (ready to implement) |
 | 8 — Commercial controls and growth | 0/13 | 028, 029-A |
 | 9 — Self-service and revenue | 0/8 | 029-B, 030 |
 | 10 — Lifecycle and scale | 0/4 | 031, 032 |
@@ -108,7 +108,7 @@ app), `admin/` (platform console, Vite + React) and `landing/` (public site, Ast
 
 | # | Feature | Scope | Status |
 |---|---|---|---|
-| 027 | platform-core | Tenancy hardening, tenant lifecycle enforcement, per-tenant messaging channels, platform realm with MFA, read-only operator console, usage metering, support tools, `packages/ui` + `admin/` | Specifying |
+| 027 | platform-core | Tenancy hardening, tenant lifecycle enforcement, per-tenant messaging channels, platform realm with MFA, read-only operator console, usage metering, support tools, `packages/ui` + `admin/` | Ready to implement |
 | 028 | platform-commerce-growth | Plans, limits, entitlements, feature flags, specialty registry, leads and demand, impersonation, announcements | Proposed |
 | 029 | public-site-onboarding | A: Astro public site with the specialty journey and demand capture; B: self-service sign-up, onboarding, invitations | Proposed |
 | 030 | subscription-billing | Subscriptions, KSA payment gateway, dunning, operator e-invoices | Proposed |
