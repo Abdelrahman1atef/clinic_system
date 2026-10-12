@@ -3,6 +3,8 @@ import prisma from '../../config/db';
 import type { AuditedResource } from './audit.registry';
 
 const ACTOR_SELECT = { id: true, first_name: true, last_name: true, email: true } as const;
+/** 027: a platform administrator acting as support, shown beside the entry (never an e-mail or a role detail). */
+const IMPERSONATOR_SELECT = { id: true, name: true } as const;
 
 export interface AuditFilters {
   organization_id: string;
@@ -26,7 +28,8 @@ const whereOf = (f: AuditFilters): Prisma.AuditLogWhereInput => ({
 export interface NewAuditLog {
   organization_id: string;
   branch_id?: string | null;
-  user_id: string;
+  user_id: string | null;
+  impersonator_id?: string | null;
   action: Prisma.AuditLogUncheckedCreateInput['action'];
   entity_type: string;
   entity_id: string;
@@ -43,7 +46,7 @@ export const create = ({ changes, ...data }: NewAuditLog) =>
 export const findMany = (filters: AuditFilters, skip: number, take: number) =>
   prisma.auditLog.findMany({
     where: whereOf(filters),
-    include: { user: { select: ACTOR_SELECT } },
+    include: { user: { select: ACTOR_SELECT }, impersonator: { select: IMPERSONATOR_SELECT } },
     orderBy: { created_at: 'desc' },
     skip,
     take,

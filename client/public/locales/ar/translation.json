@@ -786,7 +786,10 @@
     "entity_history": "السجل",
     "user_history": "سجل المستخدم",
     "history_of": "سجل {{entity}} {{id}}",
-    "show_all": "عرض كل السجلات"
+    "show_all": "عرض كل السجلات",
+    "by_support": "بواسطة {{name}} (الدعم)",
+    "support_role": "دعم المنصة",
+    "unknown_actor": "غير معروف"
   },
   "fields": {
     "phone": "الهاتف",

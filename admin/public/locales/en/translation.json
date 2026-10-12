@@ -53,6 +53,7 @@
     "menu": "Main menu",
     "admins": "Administrators",
     "account": "My account",
+    "audit": "Audit log",
     "sign_out": "Sign out"
   },
   "signin": {
@@ -150,6 +151,33 @@
       "reactivate_body": "{{name}} will be able to sign in again after setting up a new authenticator.",
       "reset_title": "Reset authenticator",
       "reset_body": "{{name}} will be signed out and must set up a new authenticator at the next sign-in."
+    }
+  },
+  "audit": {
+    "title": "Audit log",
+    "action": "Action",
+    "action_hint": "Starts with, e.g. tenant.",
+    "outcome": "Outcome",
+    "all": "All",
+    "from": "From",
+    "to": "To",
+    "apply": "Apply",
+    "reset": "Clear filters",
+    "export": "Export CSV",
+    "time": "Time",
+    "operator": "Operator",
+    "clinic": "Clinic",
+    "reason": "Reason",
+    "address": "Address",
+    "empty": "No audit entries match these filters",
+    "none": "—",
+    "nobody": "Not signed in",
+    "total_one": "{{count}} entry",
+    "total_other": "{{count}} entries",
+    "outcomes": {
+      "success": "Succeeded",
+      "refused": "Refused",
+      "failed": "Failed"
     }
   }
 }

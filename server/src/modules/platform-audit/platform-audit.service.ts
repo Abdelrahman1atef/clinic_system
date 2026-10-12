@@ -1,5 +1,8 @@
 import type { PlatformAuditOutcome, PlatformRole, Prisma } from '@prisma/client';
+import type { Response } from 'express';
 import { logger } from '../../config/logger';
+import { PLATFORM_AUDIT_READ_ALL } from '../../config/platform-permissions';
+import { toCsv } from '../../shared/csv';
 import * as repo from './platform-audit.repository';
 
 /** One platform audit entry (MVP v1.22 §17 rule 8). `changes` never carries a secret, password or code. */
@@ -36,7 +39,120 @@ export const record = async (entry: PlatformAuditEntry): Promise<void> => {
   });
 };
 
+const pending = new Set<Promise<unknown>>();
+
 /** Fire-and-forget form for request paths: an audit failure is logged, never turned into a failed request. */
 export const recordQuietly = (entry: PlatformAuditEntry): void => {
-  record(entry).catch((err: unknown) => logger.error('Could not write a platform audit entry', { action: entry.action, error: (err as Error).message }));
+  const write = record(entry)
+    .catch((err: unknown) => logger.error('Could not write a platform audit entry', { action: entry.action, error: (err as Error).message }))
+    .finally(() => pending.delete(write));
+  pending.add(write);
+};
+
+/** Resolves once every entry written by `recordQuietly` so far has been stored (graceful shutdown and tests). */
+export const settle = async (): Promise<void> => {
+  while (pending.size > 0) await Promise.all([...pending]);
+};
+
+// ---- what a handler tells the audit middleware ---------------------------------------------------------------------------
+
+/** Set by a controller on `res.locals.platformAudit` to name what only the handler knows (the actor of a sign-in, a new id). */
+export interface PlatformAuditContext {
+  /** Overrides the registry's action name (the CSV form of a list is `audit.export`). */
+  action?: string;
+  platform_admin_id?: string | null;
+  role?: PlatformRole | null;
+  target_id?: string | null;
+  target_type?: string | null;
+  organization_id?: string | null;
+  reason?: string | null;
+  changes?: Record<string, unknown> | null;
+}
+
+export const setAuditContext = (res: Response, patch: PlatformAuditContext): void => {
+  res.locals.platformAudit = { ...(res.locals.platformAudit as PlatformAuditContext | undefined), ...patch };
+};
+
+export const auditContextOf = (res: Response): PlatformAuditContext => (res.locals.platformAudit as PlatformAuditContext | undefined) ?? {};
+
+// ---- reading ----------------------------------------------------------------------------------------------------------------
+
+export interface ListQuery {
+  admin?: string;
+  organization?: string;
+  action?: string;
+  outcome?: PlatformAuditOutcome;
+  from?: Date;
+  to?: Date;
+  page?: number;
+  page_size?: number;
+}
+
+const DEFAULT_PAGE_SIZE = 50;
+export const EXPORT_LIMIT = 10_000;
+
+type Row = Awaited<ReturnType<typeof repo.findMany>>[number];
+
+export const present = (row: Row) => ({
+  id: row.id,
+  created_at: row.created_at,
+  admin: row.platform_admin ? { id: row.platform_admin.id, name: row.platform_admin.name } : null,
+  role: row.role,
+  action: row.action,
+  target_type: row.target_type,
+  target_id: row.target_id,
+  organization: row.organization ? { id: row.organization.id, name: row.organization.name, slug: row.organization.slug } : null,
+  reason: row.reason,
+  outcome: row.outcome,
+  changes: row.changes,
+  ip_address: row.ip_address,
+});
+
+/** Owners read everything; support reads the entries about clinics plus their own (contracts/platform-matrix.md). */
+const filtersFor = (viewer: { id: string; role: PlatformRole }, q: ListQuery): repo.AuditFilters => ({
+  admin: q.admin,
+  organization: q.organization,
+  action: q.action,
+  outcome: q.outcome,
+  from: q.from,
+  to: q.to,
+  ...(PLATFORM_AUDIT_READ_ALL.includes(viewer.role) ? {} : { visibleToAdmin: viewer.id }),
+});
+
+export const list = async (viewer: { id: string; role: PlatformRole }, q: ListQuery) => {
+  const page = Math.max(1, q.page ?? 1);
+  const pageSize = Math.min(200, Math.max(1, q.page_size ?? DEFAULT_PAGE_SIZE));
+  const filters = filtersFor(viewer, q);
+  const [rows, total] = await Promise.all([repo.findMany(filters, (page - 1) * pageSize, pageSize), repo.count(filters)]);
+  return { items: rows.map(present), total, page, page_size: pageSize };
+};
+
+export const exportCsv = async (viewer: { id: string; role: PlatformRole }, q: ListQuery): Promise<Buffer> => {
+  const rows = await repo.findMany(filtersFor(viewer, q), 0, EXPORT_LIMIT);
+  const headers = {
+    created_at: 'created_at', admin: 'admin', role: 'role', action: 'action', outcome: 'outcome', organization: 'organization',
+    target_type: 'target_type', target_id: 'target_id', reason: 'reason', ip_address: 'ip_address',
+  };
+  return toCsv(
+    rows.map((row) => ({
+      created_at: row.created_at.toISOString(),
+      admin: row.platform_admin?.name ?? '',
+      role: row.role ?? '',
+      action: row.action,
+      outcome: row.outcome,
+      organization: row.organization?.slug ?? '',
+      target_type: row.target_type ?? '',
+      target_id: row.target_id ?? '',
+      reason: row.reason ?? '',
+      ip_address: row.ip_address ?? '',
+    })),
+    { headers, guardFormulas: true }
+  );
+};
+
+/** The platform-audit entries of one clinic (its page in the console). */
+export const forOrganization = async (organization_id: string, page = 1, pageSize = DEFAULT_PAGE_SIZE) => {
+  const safePage = Math.max(1, page);
+  const [rows, total] = await Promise.all([repo.findForOrganization(organization_id, (safePage - 1) * pageSize, pageSize), repo.countForOrganization(organization_id)]);
+  return { items: rows.map(present), total, page: safePage, page_size: pageSize };
 };

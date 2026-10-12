@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { requireAllowedAddress } from './middleware/allowed-address.middleware';
 import platformAuthRoutes from './modules/platform-auth/platform-auth.routes';
 import platformAdminRoutes from './modules/platform-admin/platform-admin.routes';
+import platformAuditRoutes from './modules/platform-audit/platform-audit.routes';
+import { platformAudit } from './middleware/platform-audit.middleware';
 
 /**
  * 027 (MVP v1.22 §25, constitution 1.3.0/1.3.1): the platform realm's router, mounted at `/api/v1/platform` before the
@@ -12,7 +14,9 @@ import platformAdminRoutes from './modules/platform-admin/platform-admin.routes'
 const platform = Router();
 
 platform.use(requireAllowedAddress);
+platform.use(platformAudit);
 platform.use('/auth', platformAuthRoutes);
 platform.use('/admins', platformAdminRoutes);
+platform.use('/audit-logs', platformAuditRoutes);
 
 export default platform;

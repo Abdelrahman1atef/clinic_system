@@ -9,11 +9,12 @@ import FactorSetup from './pages/FactorSetup';
 import AcceptInvite from './pages/AcceptInvite';
 import MyAccount from './pages/MyAccount';
 import Admins from './pages/Admins';
+import AuditLog from './pages/AuditLog';
 
 /** The landing page after sign-in: the first screen the role may open. */
 function Home() {
   const { can } = useAuth();
-  return <Navigate to={can('admins:manage') ? '/admins' : '/account'} replace />;
+  return <Navigate to={can('admins:manage') ? '/admins' : can('audit:read') ? '/audit' : '/account'} replace />;
 }
 
 export function AppRoutes() {
@@ -35,6 +36,14 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="admins:manage">
               <Admins />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/audit"
+          element={
+            <RequireAuth permission="audit:read">
+              <AuditLog />
             </RequireAuth>
           }
         />

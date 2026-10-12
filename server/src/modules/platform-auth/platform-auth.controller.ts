@@ -6,6 +6,7 @@ import { PLATFORM_COOKIE, clearSessionCookie, readCookie, setSessionCookie } fro
 import { isAppError } from '../../shared/errors';
 import { currentAdmin } from '../../middleware/platform-auth.middleware';
 import { REFRESH_TOKEN_TTL_SECONDS } from './platform-auth.constants';
+import { setAuditContext } from '../platform-audit/platform-audit.service';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -20,8 +21,14 @@ const withoutRefreshToken = <T extends { refreshToken?: string }>(session: T) =>
   return body;
 };
 
+/** Names the administrator of a sign-in step in the audit entry (the request carries no platform token yet). */
+const auditAdmin = (res: Response, admin: { id: string; role: Parameters<typeof setAuditContext>[1]['role'] }) =>
+  setAuditContext(res, { platform_admin_id: admin.id, role: admin.role, target_id: admin.id });
+
 export const login = async (req: Request, res: Response) => {
   const { email, password } = req.body as { email: string; password: string };
+  // The attempted e-mail is recorded (an unknown one has no administrator to name); never the password.
+  setAuditContext(res, { changes: { email: String(email).trim().toLowerCase().slice(0, 255) } });
   return successResponse(res, await service.login(email, password, context(req)), 'messages.platform_challenge');
 };
 
@@ -31,6 +38,7 @@ export const factorSetup = async (req: Request, res: Response) =>
 export const factorConfirm = async (req: Request, res: Response) => {
   const { challenge_token, code } = req.body as { challenge_token: string; code: string };
   const session = await service.confirmFactor(challenge_token, code, context(req), translator(req));
+  auditAdmin(res, session.admin);
   setSessionCookie(res, session.refreshToken, cookieTarget);
   return successResponse(res, withoutRefreshToken(session), 'messages.login_success');
 };
@@ -38,6 +46,8 @@ export const factorConfirm = async (req: Request, res: Response) => {
 export const factorVerify = async (req: Request, res: Response) => {
   const { challenge_token, code, recovery_code } = req.body as { challenge_token: string; code?: string; recovery_code?: string };
   const session = await service.verifyFactor(challenge_token, { code, recovery_code }, context(req), translator(req));
+  auditAdmin(res, session.admin);
+  setAuditContext(res, { changes: { method: recovery_code ? 'recovery_code' : 'code' } });
   setSessionCookie(res, session.refreshToken, cookieTarget);
   return successResponse(res, withoutRefreshToken(session), 'messages.login_success');
 };

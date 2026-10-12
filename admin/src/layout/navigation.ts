@@ -1,4 +1,4 @@
-import { Users, UserCog, type LucideIcon } from 'lucide-react';
+import { ScrollText, Users, UserCog, type LucideIcon } from 'lucide-react';
 import type { PlatformPermission } from '../permissions';
 
 export interface NavItem {
@@ -15,6 +15,7 @@ export interface NavItem {
  * Health and Audit log here, each with its permission.
  */
 export const NAV_ITEMS: NavItem[] = [
+  { to: '/audit', label: 'audit', icon: ScrollText, permission: 'audit:read' },
   { to: '/admins', label: 'admins', icon: UserCog, permission: 'admins:manage' },
   { to: '/account', label: 'account', icon: Users },
 ];

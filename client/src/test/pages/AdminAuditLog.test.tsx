@@ -133,3 +133,41 @@ describe('<AdminAuditLog>', () => {
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ user_id: 'u1' })));
   });
 });
+
+/** 027 (MVP v1.22 §17 rule 8): support actions name the platform administrator beside the entry. */
+describe('<AdminAuditLog> support actions', () => {
+  const supportEntries: auditApi.AuditEntry[] = [
+    {
+      id: 's1', organization_id: 'org1', branch_id: 'br1', user_id: 'u1', action: 'update', entity_type: 'user', entity_id: 'u1',
+      description: 'support reset link', changes: null, ip_address: '10.0.0.9', user_agent: 'jest', created_at: '2026-09-21T11:00:00.000Z',
+      user: actor, impersonator: { id: 'p1', name: 'Sam Support' },
+    },
+    {
+      id: 's2', organization_id: 'org1', branch_id: null, user_id: null, action: 'update', entity_type: 'user', entity_id: 'u1',
+      description: 'support unlock', changes: null, ip_address: '10.0.0.9', user_agent: 'jest', created_at: '2026-09-21T11:30:00.000Z',
+      user: null, impersonator: { id: 'p1', name: 'Sam Support' },
+    },
+  ];
+
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(auditApi.list).mockReset().mockResolvedValue({ ...page, items: supportEntries, total: 2 });
+    vi.mocked(usersApi.list).mockReset().mockResolvedValue([]);
+  });
+
+  it('shows "by <administrator> (support)" under the user, and the administrator alone when there is no clinic user', async () => {
+    renderAudit();
+    expect(await screen.findByText('2 entries')).toBeInTheDocument();
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(within(rows[0]).getByText('Admin User')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('by Sam Support (support)')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Sam Support')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Platform support')).toBeInTheDocument();
+  });
+
+  it('shows the same in Arabic', async () => {
+    await switchLanguage('ar');
+    renderAudit();
+    expect(await screen.findByText('بواسطة Sam Support (الدعم)')).toBeInTheDocument();
+  });
+});

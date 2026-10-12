@@ -188,6 +188,14 @@ api.interceptors.response.use(
     return response;
   },
   async (error: AxiosError<ErrorEnvelope>) => {
+    // A failed blob download (responseType: 'blob') still carries the JSON error envelope, wrapped in a Blob.
+    if (error.response && typeof Blob !== 'undefined' && error.response.data instanceof Blob && error.response.data.type.includes('json')) {
+      try {
+        error.response.data = JSON.parse(await error.response.data.text()) as ErrorEnvelope;
+      } catch {
+        error.response.data = { status: 'error' };
+      }
+    }
     const config = error.config as RetriableConfig | undefined;
     const status = error.response?.status;
 

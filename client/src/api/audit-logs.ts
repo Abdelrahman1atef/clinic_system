@@ -11,7 +11,8 @@ export interface AuditEntry {
   id: string;
   organization_id: string;
   branch_id: string | null;
-  user_id: string;
+  /** Null when only a platform administrator acted (027 support actions). */
+  user_id: string | null;
   action: AuditAction;
   entity_type: string;
   entity_id: string;
@@ -20,7 +21,9 @@ export interface AuditEntry {
   ip_address: string | null;
   user_agent: string | null;
   created_at: string;
-  user: { id: string; first_name: string; last_name: string; email: string };
+  user: { id: string; first_name: string; last_name: string; email: string } | null;
+  /** 027 (MVP v1.22 §17 rule 8): the platform administrator acting as support, when there is one. */
+  impersonator?: { id: string; name: string } | null;
 }
 
 export interface AuditPage {

@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import * as service from './platform-admin.service';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentAdmin } from '../../middleware/platform-auth.middleware';
+import { setAuditContext } from '../platform-audit/platform-audit.service';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 const translator = (req: Request): Translate => (req as Request & { t: Translate }).t;
@@ -10,7 +11,9 @@ export const listAdmins = async (_req: Request, res: Response) => successRespons
 
 export const inviteAdmin = async (req: Request, res: Response) => {
   const { name, email, role } = req.body as service.InviteInput;
-  return createdResponse(res, await service.inviteAdmin({ name, email, role }, currentAdmin(req).id, translator(req)), 'messages.platform_admin_invited');
+  const invited = await service.inviteAdmin({ name, email, role }, currentAdmin(req).id, translator(req));
+  setAuditContext(res, { target_id: invited.id });
+  return createdResponse(res, invited, 'messages.platform_admin_invited');
 };
 
 export const updateAdmin = async (req: Request, res: Response) => {

@@ -1,0 +1,80 @@
+/**
+ * 027 (MVP v1.22 §17 rule 8, FR-037): what each platform route is recorded as. The key is `METHOD /pattern` relative to
+ * `/api/v1/platform`. `fields` is an ALLOW-LIST of request-body fields kept in the entry's `changes` (so a secret, a
+ * password, a code or a credential can never reach the log by accident — anything not listed is dropped); `targetParam`
+ * names the path parameter holding the target's id; `organizationParam` the one holding the organisation's id.
+ * `skip` marks pure session plumbing that is not an operator action (silent refresh, the account read).
+ */
+export interface PlatformAuditRule {
+  action: string;
+  targetType?: string;
+  targetParam?: string;
+  organizationParam?: string;
+  fields?: readonly string[];
+  skip?: boolean;
+}
+
+export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
+  // Sign-in and the administrator's own account.
+  'POST /auth/login': { action: 'auth.login', targetType: 'platform_admin' },
+  'POST /auth/factor/setup': { action: 'auth.factor_setup', targetType: 'platform_admin' },
+  'POST /auth/factor/confirm': { action: 'auth.factor_confirm', targetType: 'platform_admin' },
+  'POST /auth/factor/verify': { action: 'auth.factor_verify', targetType: 'platform_admin' },
+  'POST /auth/accept-invite': { action: 'auth.accept_invite', targetType: 'platform_admin' },
+  'POST /auth/logout': { action: 'auth.logout', targetType: 'platform_admin' },
+  'POST /auth/step-up': { action: 'auth.step_up', targetType: 'platform_admin' },
+  'POST /auth/change-password': { action: 'auth.change_password', targetType: 'platform_admin' },
+  'POST /auth/recovery-codes': { action: 'auth.recovery_codes', targetType: 'platform_admin' },
+  'POST /auth/refresh': { action: 'auth.refresh', skip: true },
+  'GET /auth/me': { action: 'auth.me', skip: true },
+
+  // Administrators.
+  'GET /admins': { action: 'admin.list', targetType: 'platform_admin' },
+  'POST /admins': { action: 'admin.invite', targetType: 'platform_admin', fields: ['name', 'email', 'role'] },
+  'PATCH /admins/:id': { action: 'admin.update', targetType: 'platform_admin', targetParam: 'id', fields: ['role', 'status'] },
+  'POST /admins/:id/reset-factor': { action: 'admin.reset_factor', targetType: 'platform_admin', targetParam: 'id' },
+
+  // The audit log itself.
+  'GET /audit-logs': { action: 'audit.list', targetType: 'platform_audit_log' },
+};
+
+export const ruleFor = (method: string, pattern: string): PlatformAuditRule | undefined => PLATFORM_AUDIT_REGISTRY[`${method.toUpperCase()} ${pattern}`];
+
+interface CompiledRule {
+  method: string;
+  regex: RegExp;
+  names: string[];
+  rule: PlatformAuditRule;
+}
+
+/** Patterns compiled once: `:id` becomes a capture group, so a request is matched by its URL alone. */
+const COMPILED: CompiledRule[] = Object.entries(PLATFORM_AUDIT_REGISTRY).map(([key, rule]) => {
+  const [method, pattern] = key.split(' ');
+  const names: string[] = [];
+  const source = pattern.replace(/:(\w+)/g, (_, name: string) => {
+    names.push(name);
+    return '([^/]+)';
+  });
+  return { method, regex: new RegExp(`^${source}$`), names, rule };
+});
+
+export interface RuleMatch {
+  rule: PlatformAuditRule;
+  params: Record<string, string>;
+}
+
+/**
+ * The rule for a request, found from its method and path (relative to `/api/v1/platform`, no query). Matching on the URL —
+ * not on Express's `req.route` / `req.baseUrl`, which are reset when an error leaves a router — means a refusal or an
+ * error is recorded exactly like a success.
+ */
+export const matchRule = (method: string, path: string): RuleMatch | undefined => {
+  const normalised = path.length > 1 ? path.replace(/\/+$/, '') : path;
+  for (const compiled of COMPILED) {
+    if (compiled.method !== method.toUpperCase()) continue;
+    const found = compiled.regex.exec(normalised);
+    if (!found) continue;
+    return { rule: compiled.rule, params: Object.fromEntries(compiled.names.map((name, i) => [name, decodeURIComponent(found[i + 1])])) };
+  }
+  return undefined;
+};

@@ -778,7 +778,10 @@
     "entity_history": "History",
     "user_history": "User history",
     "history_of": "History of {{entity}} {{id}}",
-    "show_all": "Show all entries"
+    "show_all": "Show all entries",
+    "by_support": "by {{name}} (support)",
+    "support_role": "Platform support",
+    "unknown_actor": "Unknown"
   },
   "fields": {
     "phone": "Phone",

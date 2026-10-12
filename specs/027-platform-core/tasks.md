@@ -280,22 +280,22 @@ DB refuses edits.
 
 ### Tests (write first)
 
-- [ ] T050 [P] [US4] `server/tests/platform/audit.test.ts`: every route in `PLATFORM_ROUTES` (success and refused) writes
+- [X] T050 [P] [US4] `server/tests/platform/audit.test.ts`: every route in `PLATFORM_ROUTES` (success and refused) writes
   exactly one `platform_audit_logs` row with the right action, outcome, organisation, IP, user agent; changes never contain
   secrets or passwords; UPDATE/DELETE refused by the trigger; support entries filter for support role; export recorded.
-- [ ] T051 [P] [US4] `server/tests/audit/impersonator.test.ts`: a clinic audit entry with `impersonator_id` and no
+- [X] T051 [P] [US4] `server/tests/audit/impersonator.test.ts`: a clinic audit entry with `impersonator_id` and no
   `user_id` is accepted; one with neither is refused (CHECK); `GET /audit-logs` returns `impersonator: { id, name }`.
 
 ### Server
 
-- [ ] T052 [US4] `server/src/modules/platform-audit/*` (registry mapping method + route pattern → action name and
+- [X] T052 [US4] `server/src/modules/platform-audit/*` (registry mapping method + route pattern → action name and
   redacted fields, repository, service, routes `GET /platform/audit-logs` with filters and CSV export (step-up));
   `middleware/platform-audit.middleware.ts` on `res.finish` → job `platform` on the existing `audit` queue
   (`audit.queue.ts` worker handles both job names).
-- [ ] T053 [US4] Clinic audit: `audit.service`/`audit.repository` accept `impersonator_id`; `GET /audit-logs*` include
+- [X] T053 [US4] Clinic audit: `audit.service`/`audit.repository` accept `impersonator_id`; `GET /audit-logs*` include
   `impersonator`; `client/src/pages/AdminAuditLog.tsx` shows "by <platform admin> (support)" when present
   (+ en/ar keys); test in `client/src/test/pages/AdminAuditLog.test.tsx`.
-- [ ] T054 [US4] `admin/src/pages/AuditLog.tsx` (filters operator / clinic / action / outcome / dates, table, *Export* for
+- [X] T054 [US4] `admin/src/pages/AuditLog.tsx` (filters operator / clinic / action / outcome / dates, table, *Export* for
   owners) + `admin/src/api/audit.ts`; test `admin/src/test/AuditLog.test.tsx`.
 
 **Checkpoint**: T050–T051 green.
