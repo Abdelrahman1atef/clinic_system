@@ -35,7 +35,7 @@ bcryptjs, winston (server); React 19, React Router 7, Vite 8, Tailwind 4, i18nex
 admin). **New**: `@simplewebauthn/server` (server), `@simplewebauthn/browser` (admin) — exact versions pinned at
 implementation (R7). TOTP, envelope encryption, recovery codes, address allow-list: 027 built-ins reused.
 
-**Storage**: PostgreSQL 15 — 17 new tables, 17 new enums, 6 changed tables, `organization_id` added to 30 child
+**Storage**: PostgreSQL 15 — 18 new tables, 17 new enums, 6 changed tables, `organization_id` added to 30 child
 tables, row-level policies on every clinic table, two new database roles; Redis 7 — entitlement cache, support-session
 cache, hand-off codes, WebAuthn challenges, MFA challenges, limit-notice keys
 

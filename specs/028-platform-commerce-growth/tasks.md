@@ -119,6 +119,10 @@ description: "Task list for 028 platform commerce and growth"
   EN/AR, upgrade-hint texts, notification titles (limit 80 / 100 / stopped, trial notices, support session started /
   requested / ended) and e-mail templates (clinic factor events, support session started, trial notices, progress
   notice with the "reply stop" line, passkey added / removed, factor recovery).
+- [ ] T017a [P] Audit registry `server/src/modules/audit/audit.registry.ts`: entries for every new clinic write route —
+  `/auth/factor/*` and `/users/me/factor*` (self-audited by the MFA service as `update` of the user, no secrets),
+  `/users/:id/factor/reset`, `/announcements/:id/dismiss`, `PUT /support-access`, `/support-access/sessions/:id/*`
+  (self-audited in both logs) — and `server/tests/audit/registry.test.ts` rows (constitution VII).
 - [ ] T017 [P] Route-fixture scaffolding: extend `server/tests/platform/routes.fixture.ts` and
   `server/tests/architecture/auth-matrix.test.ts` helpers so stories add rows with one line each; add the platform
   audit expectation for each new action prefix (contracts/platform-api.md "Audit actions added").
@@ -141,7 +145,7 @@ description: "Task list for 028 platform commerce and growth"
 - [ ] T019 [P] [US1] `server/tests/architecture/rls.test.ts`: from `pg_class` / `pg_policies` / `information_schema`
   — every public table is in the exempt list of research R1 or has `relrowsecurity`, `relforcerowsecurity` and a
   policy; every table with an `organization_id` column is covered; the exempt list contains no table with
-  `organization_id` except `leads` (conversion link).
+  `organization_id` except `leads` (conversion link) and `platform_audit_logs` (platform-owned, nullable).
 - [ ] T020 [P] [US1] `server/tests/architecture/bypass-usage.test.ts` (imports of `config/db-bypass` / `shared/bypass`
   only from the allow-list: `modules/platform-*/**`, `modules/usage/**`, `modules/platform-tenant` provisioning,
   `modules/auth/auth.repository.ts` look-up functions, `modules/webhook/**` routing, `shared/jobs.ts`, `scripts/**`,
@@ -154,7 +158,9 @@ description: "Task list for 028 platform commerce and growth"
   organizations) to the 30 child tables of data-model.md, backfill from the parent (`UPDATE … FROM` in dependency
   order: branch tables, then encounter / patient / chart / plan / exam / invoice / campaign / role children), `SET NOT
   NULL`, `SET DEFAULT NULLIF(current_setting('app.organization_id', true), '')::uuid`, index leading with
-  `organization_id`; in `schema.prisma` the field `organization_id String @default(dbgenerated("NULLIF(current_setting('app.organization_id'::text, true), ''::text)::uuid")) @db.Uuid`
+  `organization_id`; the four tables whose existing `organization_id` is **nullable** (`patients`, `appointments`,
+  `encounters`, `treatment_plans`) are backfilled from their branch, set `NOT NULL` and given the same default; in
+  `schema.prisma` the field `organization_id String @default(dbgenerated("NULLIF(current_setting('app.organization_id'::text, true), ''::text)::uuid")) @db.Uuid`
   with the relation; then for every covered table `ENABLE` + `FORCE ROW LEVEL SECURITY` and policy `tenant_isolation`
   `FOR ALL USING (organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid) WITH CHECK (same)`
   (`organizations`: `id = …`); `-- rollback-safe: additive columns; policies removable with deploy/scripts/rls-off.sql`.
@@ -433,7 +439,8 @@ code.
   `support:handoff:<sha256>` TTL 60 s, end, cache `support-session:<sid>` 5 s, `endAllFor(org | admin | user, reason)`);
   platform routes `GET /platform/support-sessions`, `POST /platform/tenants/:id/support-sessions`,
   `POST /platform/support-sessions/:id/open|end`; route-fixture rows.
-- [ ] T075 [US8] Clinic `POST /auth/support-session` (address in `PLATFORM_ALLOWED_IPS` via `shared/ip-allowlist.ts`,
+- [ ] T075 [US8] Clinic `POST /auth/support-session` (per-address limit `rateLimit({ bucket: 'support-exchange', limit:
+  10, window: 15 min })` (constitution 1.4.1), address in `PLATFORM_ALLOWED_IPS` via `shared/ip-allowlist.ts`,
   `GETDEL` code, JWT `aud: clinic` with `sid`, `imp`, `ro`, `exp` = session end, login payload of the target with
   `support_session`) and `POST /auth/support-session/end`; added to the public-route list with a reason.
 - [ ] T076 [US8] `server/src/middleware/auth.middleware.ts`: tokens with `sid` → session check (Redis then row), admin

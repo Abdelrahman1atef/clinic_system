@@ -139,7 +139,10 @@ Patient data is sensitive; security is not a later phase (`docs/rules.md` §8; s
   MUST never echo submitted data.
 - *1.4.0* — **Second factor for privileged clinic staff.** Users holding the Owner or Admin role MUST sign in with a
   second factor on every plan (MVP v1.23 §6 rule 22); no route, reset link or development shortcut outside development
-  builds MAY open a session without it.
+  builds MAY open a session without it. *1.4.1*: the second sign-in step `POST /auth/factor/verify`, `/auth/factor/setup`
+  and `/auth/factor/confirm` run without a JWT, authenticated by the single-use challenge token of the first step, and
+  are rate-limited like sign-in; `POST /auth/support-session` runs without a JWT, authenticated by the single-use
+  hand-off code, accepted only from an allowed platform address and rate-limited per address.
 - *1.4.0* — **Support sessions.** A platform administrator acts in the clinic app only through a support session (MVP
   v1.23 §25 rules P45–P52): time-boxed (≤ 60 minutes, no refresh), checked against its record on every request,
   governed by the clinic's *Support access* setting, a full session only with an Owner's approval, never able to change
@@ -325,7 +328,11 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.4.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-14
+**Version**: 1.4.1 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-14
+
+*1.4.1 (2026-10-14, 028 analysis)*: clarification — VII names the clinic routes that run without a JWT in 028 (the
+second sign-in step, authenticated by its challenge token; the support-session exchange, authenticated by its hand-off
+code and the platform address list) and their rate limits.
 
 *1.4.0 (2026-10-14, feature 028 platform commerce and growth, MVP v1.23)*: VII — mandatory second factor for clinic
 Owners and Admins, support sessions; VIII — row-level security on every clinic table with an audited bypass, module

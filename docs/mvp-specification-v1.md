@@ -400,6 +400,7 @@ erDiagram
 | plan_id            | UUID      | FK → Plan, required  | *v1.23* — replaces the `subscription_plan` label (§25 rule P34); platform-owned; existing rows get the Enterprise placeholder |
 | trial_ends_at      | Timestamp | Optional             | *v1.23* — end of the trial (§25 rules P41–P43) |
 | status_cause       | Enum      | operator / trial_ended, default operator | *v1.23* — why the current status was set (§25 rule P42) |
+| logo_bytes         | Integer   | Optional             | *v1.23* — stored size of the logo (storage limit, §25 rule P35) |
 | support_access     | Enum      | allowed_with_notice / approval_required / off, default allowed_with_notice | *v1.23* — the Owner's *Support access* setting (§25 rule P46) |
 | mfa_required_for_all | Boolean | Default: false      | *v1.23* — the Owner requires a second factor for every staff member (§6 rule 22) |
 | type               | Enum      | dental_clinic / clinic / medical_center / hospital / group, default dental_clinic | *v1.22* — kind of organisation (§25) |
@@ -561,6 +562,7 @@ DELETE /api/v1/holidays/:id                         # Remove holiday
 | last_name_ar       | String    | Optional             | Arabic last name                   |
 | phone              | String    | Optional             |                                    |
 | avatar             | String    | Optional             | Profile picture URL — *v1.16*: the storage key of an uploaded JPEG/PNG (≤ 2 MB) |
+| avatar_bytes       | Integer   | Optional             | *v1.23* — stored size of the photo (storage limit, §25 rule P35) |
 | employee_number    | String    | Optional, max 30, unique per organisation | *v1.16* — staff number shown on the dashboard card |
 | default_room_id    | UUID      | FK → Room (opt., same branch) | *v1.16* — the provider's usual room, shown on cards |
 | is_provider        | Boolean   | Default: false       | Is this user a clinical provider?  |
@@ -822,6 +824,7 @@ PUT    /api/v1/providers/:id/schedule               # Set provider schedule
 | national_id            | String    | Optional             | National/Iqama ID                  |
 | nationality            | String(2) | Optional, ISO 3166-1 alpha-2 | *v1.16* — shown with its English/Arabic country name |
 | photo_key              | String    | Optional             | *v1.16* — storage key of the patient's photo (JPEG/PNG ≤ 2 MB, rule 12) |
+| photo_bytes            | Integer   | Optional             | *v1.23* — stored size of the photo (storage limit, §25 rule P35) |
 | phone                  | String    | Required             | Primary phone                      |
 | phone_secondary        | String    | Optional             |                                    |
 | whatsapp_number        | String    | Optional             |                                    |
@@ -3044,7 +3047,7 @@ rule 3). Rules 1–6 above stand; a *campaign* is one bulk send of a saved segme
 | Entity | Change |
 |---|---|
 | SavedSegment | `name` ≤ 120, unique per organisation ignoring case among segments not deleted; `description` ≤ 500; `filters` = `{ conditions, logic }` (rule 7); `patient_count` = the last count, + `counted_at` (Timestamp, when it was counted), `updated_by` (FK → User), `deleted_at` (soft delete, rule 9) |
-| Campaign (new) | `id`, `organization_id`, `segment_id` (FK → SavedSegment), `name` (≤ 120), `filters` (JSONB — copy of the segment's filters at creation), `channel` (whatsapp / sms / email), `content` (JSONB — per language `ar` / `en`: `template_id`, `subject`, `body`, `whatsapp_template_name`, `custom_message`, copied at creation), `status` (enum `scheduled` / `sending` / `completed` / `cancelled`), `scheduled_at`, `started_at`, `completed_at`, `cancelled_at`, `cancelled_by` (FK → User, empty when the system cancelled), `cancel_reason` (`user` / `audience_too_large` / `no_eligible_recipients` / `channel_unavailable`), `matched_count`, `eligible_count`, `excluded_counts` (JSONB, per reason), `created_by` (FK → User), `created_at`, `updated_at` |
+| Campaign (new) | `id`, `organization_id`, `segment_id` (FK → SavedSegment), `name` (≤ 120), `filters` (JSONB — copy of the segment's filters at creation), `channel` (whatsapp / sms / email), `content` (JSONB — per language `ar` / `en`: `template_id`, `subject`, `body`, `whatsapp_template_name`, `custom_message`, copied at creation), `status` (enum `scheduled` / `sending` / `completed` / `cancelled`), `scheduled_at`, `started_at`, `completed_at`, `cancelled_at`, `cancelled_by` (FK → User, empty when the system cancelled), `cancel_reason` (`user` / `audience_too_large` / `no_eligible_recipients` / `channel_unavailable`), `matched_count`, `eligible_count`, `excluded_counts` (JSONB, per reason), `created_by` (FK → User), `created_at`, `updated_at`; *v1.23*: `hold_reason` (enum `plan_limit`, opt.) and `held_at` — a campaign held at the monthly message limit (§25 rule P37) |
 | CampaignRecipient (new) | `id`, `campaign_id` (FK → Campaign), `patient_id` (FK → Patient), `status` (enum `pending` / `released` / `excluded`), `exclusion` (enum `no_marketing_consent` / `channel_opted_out` / `no_recipient` / `already_contacted_today` / `patient_inactive`, set when excluded), `message_id` (FK → Message, set when released), `released_at`, `created_at`, `updated_at`; unique (`campaign_id`, `patient_id`) |
 | MessageTemplate (§13) | `type` + `marketing` (rule 13) |
 | Message (§13) | + `campaign_id` (FK → Campaign); a campaign message has `template_type = marketing`, `trigger` empty, `sent_by` = the campaign's creator and `dedup_key` = `mkt:<patient>:<local date>` (rule 16) |
@@ -3473,6 +3476,7 @@ GET    /api/v1/patients/:id/documents/tooth-counts   # v1.7 — per-tooth counts
 | branch_id          | UUID      | FK → Branch (opt.)   |                                    |
 | user_id            | UUID      | FK → User (*v1.22*: optional when `impersonator_id` is set) | Who performed the action |
 | impersonator_id    | UUID      | FK → PlatformAdmin (opt.) | *v1.22* — the platform administrator acting for the clinic (support actions, §17 rule 8; 028's support sessions); at least one of `user_id` / `impersonator_id` is set (CHECK) |
+| support_session_id | UUID      | FK → SupportSession (opt.) | *v1.23* — set on every entry written during a support session (rule 9) |
 | action             | Enum      | create/read/update/delete/login/logout/export/print |      |
 | entity_type        | String    | Required             | e.g., "patient", "appointment"     |
 | entity_id          | UUID      | Required             | ID of affected entity              |
@@ -3751,6 +3755,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | audit_logs      | (impersonator_id) where set                     | B-Tree (*v1.22*) |
 | plans           | (lower(code))                                   | Unique (*v1.23*) |
 | organizations   | (plan_id), (trial_ends_at) where status = trialing | B-Tree (*v1.23*) |
+| organization_plan_changes | (organization_id, created_at)         | B-Tree (*v1.23*) |
 | tenant_limit_overrides | (organization_id, limit_key)             | Unique (*v1.23*) |
 | feature_flags   | (key)                                           | Unique (*v1.23*) |
 | tenant_feature_overrides | (organization_id, key)                 | Unique (*v1.23*) |
@@ -4851,13 +4856,16 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
 **Plans and limits**
 
 - **P34** — Every organisation has a plan. Platform owners create, edit and retire plans; a plan ever assigned cannot be
-  deleted; a retired plan cannot be newly assigned. Changing an organisation's plan (platform owner, finance) needs a
-  reason and step-up and writes an OrganizationStatusChange-style history row (`kind = plan`). The migration seeds
+  deleted (a plan never assigned may be deleted; a retired plan may be un-retired); a retired plan cannot be newly
+  assigned. Changing an organisation's plan (platform owner, finance) needs a reason and step-up and writes an
+  **OrganizationPlanChange** (`organization_id`, `from_plan_id`, `to_plan_id`, `reason`, `note`, `platform_admin_id`,
+  `created_at`), shown with the status history. The migration seeds
   placeholder plans *Starter, Clinic, Multi-branch, Enterprise* (not public) and gives existing organisations
   *Enterprise* (every module, no limits).
 - **P35** — Effective limit = a live override's value, else the plan's. Usage: active users; active users with
   `is_provider`; active branches; messages created this month for sending (the organisation's time zone, all
-  channels, excluding support-session and platform actions); stored bytes of documents and images.
+  channels, excluding messages skipped by the limit and support-session and platform actions); stored bytes of
+  documents and images (`logo_bytes`, `avatar_bytes`, `photo_bytes`).
 - **P36** — Creation beyond a limit answers 403 `errors.plan_limit_reached` with `{ limit, allowed, used,
   upgrade_hint }`; reactivating a user or branch and setting `is_provider` count as creation; the check and the
   creation are atomic (a per-organisation lock or a conditional insert). A lower limit never deactivates or deletes
@@ -4997,7 +5005,9 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
 # Platform realm (027 chain; step-up where marked)
 GET    /api/v1/platform/modules                             # the registry (keys, names, kind, resources)
 GET    /api/v1/platform/plans ; POST /api/v1/platform/plans ; PATCH /api/v1/platform/plans/:id   # write: step-up
-POST   /api/v1/platform/plans/:id/retire                    # step-up
+POST   /api/v1/platform/plans/:id/retire | /unretire        # step-up
+DELETE /api/v1/platform/plans/:id                           # step-up; refused (409) when ever assigned
+GET    /api/v1/platform/overrides/ending                    # ?days=14 — limit and feature overrides ending soon
 PUT    /api/v1/platform/tenants/:id/plan                    # { plan_id, reason } — step-up
 GET    /api/v1/platform/tenants/:id/limits                  # effective limits, usage, overrides
 PUT    /api/v1/platform/tenants/:id/limits/:limit ; DELETE …   # { value|null, reason, ends_at } — step-up
@@ -5018,7 +5028,7 @@ POST   /api/v1/platform/auth/passkey/options | /passkey/verify   # sign-in secon
 GET    /api/v1/platform/settings ; PUT /api/v1/platform/settings   # passkey_required — step-up
 GET    /api/v1/platform/announcements ; POST … ; PATCH /api/v1/platform/announcements/:id ; POST /:id/end
 # Clinic realm
-POST   /api/v1/auth/support-session                         # { code } → support token + payload (allowed platform address only)
+POST   /api/v1/auth/support-session                         # { code } → support token + payload (allowed platform address only; per-address limit)
 POST   /api/v1/auth/support-session/end                     # support token
 GET    /api/v1/support-access                               # Support Access Read: setting + sessions
 PUT    /api/v1/support-access                               # { setting } — Support Access Manage
@@ -5121,6 +5131,7 @@ POST   /api/v1/platform/specialties/:id/status             # { status, note }
 POST   /api/v1/platform/specialties/:id/notify-requesters
 GET    /api/v1/platform/leads                              # ?q&status&source&specialty&assigned&country&page (&format=csv, step-up, owner)
 POST   /api/v1/platform/leads ; GET|PATCH /api/v1/platform/leads/:id
+GET    /api/v1/platform/leads/match                        # ?email&phone&country — duplicate warning for a manual entry
 POST   /api/v1/platform/leads/:id/events | /specialty-requests | /demo-requests
 PATCH  /api/v1/platform/demo-requests/:id
 POST   /api/v1/platform/leads/:id/merge                    # { other_id }

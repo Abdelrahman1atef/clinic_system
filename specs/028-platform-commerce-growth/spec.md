@@ -656,8 +656,9 @@ each user's language, and disappears after.
 **Limits (US4)**
 
 - **FR-018**: Creation MUST be refused when it would exceed the organisation's effective limit for: active staff users,
-  active providers, active branches, messages sent in the current calendar month (organisation time zone, all channels)
-  and stored bytes (documents and photos). Reactivating, restoring or re-flagging counts as creation. The check and the
+  active providers, active branches, messages created for sending in the current calendar month (organisation time
+  zone, all channels; messages skipped by the limit, support-session and platform actions excluded) and stored bytes
+  (documents and photos). Reactivating, restoring or re-flagging counts as creation. The check and the
   creation MUST be atomic (concurrent creations never pass the limit).
 - **FR-019**: A refusal MUST answer 403 `errors.plan_limit_reached` with a bilingual message and the limit, the
   allowed value, the current usage and an upgrade hint (the platform's support contacts; for non-Owners, "ask your

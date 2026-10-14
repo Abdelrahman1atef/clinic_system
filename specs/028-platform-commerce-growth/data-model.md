@@ -34,8 +34,8 @@ allowed_with_notice, `+ mfa_required_for_all` boolean default false, `+ logo_byt
 (copied into `organization_plan_changes.note` first). Index `(plan_id)`, partial `(trial_ends_at) WHERE status =
 'trialing'`.
 
-**organization_status_changes** (RLS): `+ cause` StatusCause default operator; `platform_admin_id` nullable for
-*system* transitions (already nullable? — made nullable if not).
+**organization_status_changes** (RLS): `+ cause` StatusCause default operator; `platform_admin_id` nullable (NULL =
+the *system* trial transitions).
 
 **users** (RLS): `+ totp_secret` jsonb? (sealed box), `+ totp_last_step` bigint?, `+ recovery_codes` jsonb? (array of
 `{ salt, hash, used_at }`), `+ mfa_enrolled_at` timestamptz?, `+ avatar_bytes` int?.
