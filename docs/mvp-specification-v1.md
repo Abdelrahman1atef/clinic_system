@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.22 (1.22 — 2026-10-12, feature 027 (platform core): new §25 *Platform (SaaS) Administration* part 1 — platform realm (platform administrators outside every organisation, own secret and audience, mandatory authenticator code with replay protection and recovery codes, allowed addresses, step-up, 15-minute idle timeout, four fixed roles and the platform matrix), tenant status machine *trialing / active / past_due / suspended / cancelled* and its enforcement at sign-in, refresh, every request and every job, operator console (overview, tenants list and page, health and queues, support tools, platform administrators), one tenant provisioning routine, daily tenant usage, immutable platform audit log, per-tenant messaging channels (WhatsApp through Meta Embedded Signup, envelope-encrypted credentials, webhook verified per Meta app and routed per entry, SSRF guard, fair send queue); §26 reserved for the public site and specialty registry; §5 Organization `type`, `slug`, `country`, status set and platform-owned status and plan, rules 11–13, organisation creation moved to the platform; §6 rules 20–21; §13 rules 21–22 notes; §17 `impersonator_id` and rule 8; §19 tables and indexes; §20 platform matrix note; §23 multi-tenancy in scope; App. B platform variables) (1.21 — 2026-10-09, feature 026 (pilot readiness): §3 *Deployment & Operations Amendment* — pilot topology behind one address, health and readiness, request reference in the error envelope, structured redacted logs, optional error tracking, client error reports, organisation-scoped cache keys, backups and restore, releases and rollback, continuous integration with the §22 journey, performance budgets, demo and performance data; §6 rules 14–19 (session cookie and cross-site protection, rotation grace and reuse, revocation, per-address limits, changing one's own password, no default credentials) and endpoints (`change-password`, cookie-based `refresh` / `logout`); §7 `Patient.previous_file_number` / `import_id`, `PatientImport`, rules 15–19 (import, preview groups, apply, undo, incomplete patients) and endpoints; §15 notes (imported patients are neither registrations nor new patients); §16 rule 16 (storage drivers, no file links); §17 rule 7; §18 Patient Import transitions; §19 `patient_imports` and indexes; §20 *Patients Import* row and notes; §21 *Pilot Readiness* edge cases; §22 *Pilot acceptance*; §24 Phase 6 note; App. B new variables) (1.20 — 2026-10-08, feature 025 (reporting dashboard): §15 Reporting Amendment — metric definitions in the organisation time zone (reschedule moves, settled appointments, billed / credit notes / net billed / collected / collection ratio, provider attribution incl. plan invoices, patient outstanding and age buckets, insurers owe, new vs returning, registrations and conversion, reminded appointments), rules 1–16 (dashboard and *Today at a glance*, finance dashboard, scopes (b) own practice and (c) money only, periods and comparison, revenue / by doctor / by service / by method, appointments, no-shows, patients, outstanding, branch, validation, caching and invalidation, CSV exports and prints, provider income attribution) and endpoints; §12 rule 25 note; §19 indexes; §20 Reports note; §21 Reporting #1–#18) (1.19 — 2026-10-08, feature 024 (segmentation and marketing consent): §14 *Segmentation Amendment* — SavedSegment `counted_at` / `updated_by` / `deleted_at`, name unique per organisation; `Campaign` and `CampaignRecipient`; MarketingConsent `marketing_method` / `marketing_changed_at` / `marketing_changed_by`; Organization marketing window; filter fields `birth_month`, `nationality`, `preferred_language`, `branch_id`, `has_upcoming_appointment`, `has_open_treatment_plan` and operators `between`, `gte`, `lte`, `more_than_days_ago`, `within_days`; rules 7–21 (evaluation, validation, saved segments, preview and known values, CSV export, campaigns with copied filters and content, `marketing` templates campaign-only, eligibility, start, release with the marketing window, rate, one marketing message per patient per day and the opt-out line, sending checks, campaign states and cancel, consent method, WhatsApp stop replies, window) and endpoints; §13 `marketing` template type and Message `campaign_id` note; §17 rule 6; §18 Campaign and Campaign Recipient states; §19 indexes; §20 notes; §21 Segmentation edge cases; §22 note; §23 Advanced Marketing note; App. B `SMS_MARKETING_SENDER`, `CAMPAIGN_RATE_PER_MINUTE`) (1.18 — 2026-10-08, feature 023 (communication center): §13 *Communication Amendment* — MessageTemplate `whatsapp_template_name` / `is_default`; Message `skipped` status, `trigger`, `template_type`, `dedup_key`, `attempts`, `provider_message_id`, `failed_at`, `resend_of_id`, optional `sent_by`; Notification `read_at` / `event_key` / translated keys; `MessageAutomation` per trigger; organisation send window; rules 10–23 (template placeholders per type, rendering, recipient, consent at sending time, automation settings and defaults, the six triggers, send window and deduplication, skipped messages, retries and resend, rate limits, doctors' read scope, channel drivers, WhatsApp delivery receipts, stored notifications) and endpoints (templates, communication settings, preview, send, resend, lists, consent, notifications, WhatsApp webhook); §14 `MarketingConsent` delivered with 023; §6 rule 12 note; §18 Message transitions; §19 indexes; §20 *Message Templates Write* row and notes; §21 Communication #5–#12; App. B channel providers) (1.17 — 2026-10-01, feature 022 (billing and payments): §12 *Billing Amendment* — Service `status` enum, `line_kind`, `vat_exempt`; billing settings (VAT rate, citizen exemption, default consultation and follow-up fees, payment terms) and per-provider fees; invoice coverage snapshot, patient and insurer shares, tax per share; `CreditNote`, `InsurerPayment`, `InsurerPaymentAllocation`; refunds as linked rows; rules 12–26 (automatic draft on encounter completion, consultation line by visit category, shares and tax, expired card as cash, numbering, payments, cancel, credit notes, plan invoices, insurer receivables, overdue, patient balance, cash summary, provider income, bilingual PDFs) and endpoints; §18 invoice transitions; §19 indexes; §20 billing notes; §21 billing edge cases 7–13; revised 2026-10-06 against 021 as implemented: rule 13 — the draft is prepared right after the completion is saved, in its own transaction, and its id is returned; rule 21 — `GET /treatment-plans/:id/invoices`; revised 2026-10-07 (owner decision): preparing and issuing a draft — its lines, header, refresh and *Issue* — need Invoices Create (the front desk issues and collects), cancel / credit notes / insurer payments stay Invoices Update; rule 19 — insurer allocations and credit notes also block a cancel; rule 23 — a part-paid invoice past its due date with a patient balance is overdue; rule 13 — cancelling a reopened encounter cancels its draft; revised 2026-10-08 (owner decision): no empty drafts; no-charge visits; visits to invoice — §9 Encounter `no_charge_reason` / `no_charge_note` / `no_charge_by` / `no_charge_at`; §12 rule 13 amended (no draft when nothing is billable) and rule 27 (billing state of a completed visit, system reasons `free_follow_up` / `covered_by_plan`, re-completion, charging anyway, *Mark no charge* (`waived`, Invoices Update), *Visits to invoice*), endpoints `POST /encounters/:id/no-charge` and `GET /billing/visits-to-invoice`; §17, §19, §20 and §21 Billing #14–#16 notes; credit due — rules 20, 22 and 24 notes: a credit note on a share already paid leaves a negative balance, listed as a credit due to the patient or insurer) (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is feature 020, front-desk intake, whose §9 rules are 17–19): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 20–22 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 23–24; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.15 — 2026-10-01, feature 020 (front-desk intake): §9 `VisitIntake` (vital signs and body measures recorded on the appointment or in the visit; body-mass index derived), rules 17–19 (who records and reads an intake and when; the follow-up list) and their endpoints; §19 `visit_intakes` and the follow-up index; §20 Encounters *Record intake* and Follow-ups *Read*; §21 *Front-Desk Intake*) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
+> **Document Version:** 1.23 (1.23 — 2026-10-14, feature 028 (platform commerce and growth): §25 part 2 — plans, limits and per-clinic limit overrides, the module registry and entitlement resolution (records of a module that is off stay readable), feature switches, trials and trial end, support sessions with the clinic's *Support access* setting and Owner approval, operator passkeys and *passkey required*, announcements, database row-level security with an audited bypass, platform matrix and endpoints; §26 part 1 — body regions, specialties and their lifecycle, organisation specialties, leads with three consents and a lawful basis, lead events, specialty and demo requests, de-duplication, merge, erasure and 24-month anonymisation, specialty demand and its score, funnel; §5 `plan_id` replaces `subscription_plan`, `trial_ends_at`, `support_access`, `mfa_required_for_all`, status cause, rules 14–16; §6 rules 22–24 (second factor for clinic staff — required for Owners and Admins —, entitlements in effective permissions, support sessions) and endpoints; §17 rule 9; §19 tables, indexes and row-level rules; §20 module column note and new rows; App. B trial, lead-retention, passkey and database-role variables) (1.22 — 2026-10-12, feature 027 (platform core): new §25 *Platform (SaaS) Administration* part 1 — platform realm (platform administrators outside every organisation, own secret and audience, mandatory authenticator code with replay protection and recovery codes, allowed addresses, step-up, 15-minute idle timeout, four fixed roles and the platform matrix), tenant status machine *trialing / active / past_due / suspended / cancelled* and its enforcement at sign-in, refresh, every request and every job, operator console (overview, tenants list and page, health and queues, support tools, platform administrators), one tenant provisioning routine, daily tenant usage, immutable platform audit log, per-tenant messaging channels (WhatsApp through Meta Embedded Signup, envelope-encrypted credentials, webhook verified per Meta app and routed per entry, SSRF guard, fair send queue); §26 reserved for the public site and specialty registry; §5 Organization `type`, `slug`, `country`, status set and platform-owned status and plan, rules 11–13, organisation creation moved to the platform; §6 rules 20–21; §13 rules 21–22 notes; §17 `impersonator_id` and rule 8; §19 tables and indexes; §20 platform matrix note; §23 multi-tenancy in scope; App. B platform variables) (1.21 — 2026-10-09, feature 026 (pilot readiness): §3 *Deployment & Operations Amendment* — pilot topology behind one address, health and readiness, request reference in the error envelope, structured redacted logs, optional error tracking, client error reports, organisation-scoped cache keys, backups and restore, releases and rollback, continuous integration with the §22 journey, performance budgets, demo and performance data; §6 rules 14–19 (session cookie and cross-site protection, rotation grace and reuse, revocation, per-address limits, changing one's own password, no default credentials) and endpoints (`change-password`, cookie-based `refresh` / `logout`); §7 `Patient.previous_file_number` / `import_id`, `PatientImport`, rules 15–19 (import, preview groups, apply, undo, incomplete patients) and endpoints; §15 notes (imported patients are neither registrations nor new patients); §16 rule 16 (storage drivers, no file links); §17 rule 7; §18 Patient Import transitions; §19 `patient_imports` and indexes; §20 *Patients Import* row and notes; §21 *Pilot Readiness* edge cases; §22 *Pilot acceptance*; §24 Phase 6 note; App. B new variables) (1.20 — 2026-10-08, feature 025 (reporting dashboard): §15 Reporting Amendment — metric definitions in the organisation time zone (reschedule moves, settled appointments, billed / credit notes / net billed / collected / collection ratio, provider attribution incl. plan invoices, patient outstanding and age buckets, insurers owe, new vs returning, registrations and conversion, reminded appointments), rules 1–16 (dashboard and *Today at a glance*, finance dashboard, scopes (b) own practice and (c) money only, periods and comparison, revenue / by doctor / by service / by method, appointments, no-shows, patients, outstanding, branch, validation, caching and invalidation, CSV exports and prints, provider income attribution) and endpoints; §12 rule 25 note; §19 indexes; §20 Reports note; §21 Reporting #1–#18) (1.19 — 2026-10-08, feature 024 (segmentation and marketing consent): §14 *Segmentation Amendment* — SavedSegment `counted_at` / `updated_by` / `deleted_at`, name unique per organisation; `Campaign` and `CampaignRecipient`; MarketingConsent `marketing_method` / `marketing_changed_at` / `marketing_changed_by`; Organization marketing window; filter fields `birth_month`, `nationality`, `preferred_language`, `branch_id`, `has_upcoming_appointment`, `has_open_treatment_plan` and operators `between`, `gte`, `lte`, `more_than_days_ago`, `within_days`; rules 7–21 (evaluation, validation, saved segments, preview and known values, CSV export, campaigns with copied filters and content, `marketing` templates campaign-only, eligibility, start, release with the marketing window, rate, one marketing message per patient per day and the opt-out line, sending checks, campaign states and cancel, consent method, WhatsApp stop replies, window) and endpoints; §13 `marketing` template type and Message `campaign_id` note; §17 rule 6; §18 Campaign and Campaign Recipient states; §19 indexes; §20 notes; §21 Segmentation edge cases; §22 note; §23 Advanced Marketing note; App. B `SMS_MARKETING_SENDER`, `CAMPAIGN_RATE_PER_MINUTE`) (1.18 — 2026-10-08, feature 023 (communication center): §13 *Communication Amendment* — MessageTemplate `whatsapp_template_name` / `is_default`; Message `skipped` status, `trigger`, `template_type`, `dedup_key`, `attempts`, `provider_message_id`, `failed_at`, `resend_of_id`, optional `sent_by`; Notification `read_at` / `event_key` / translated keys; `MessageAutomation` per trigger; organisation send window; rules 10–23 (template placeholders per type, rendering, recipient, consent at sending time, automation settings and defaults, the six triggers, send window and deduplication, skipped messages, retries and resend, rate limits, doctors' read scope, channel drivers, WhatsApp delivery receipts, stored notifications) and endpoints (templates, communication settings, preview, send, resend, lists, consent, notifications, WhatsApp webhook); §14 `MarketingConsent` delivered with 023; §6 rule 12 note; §18 Message transitions; §19 indexes; §20 *Message Templates Write* row and notes; §21 Communication #5–#12; App. B channel providers) (1.17 — 2026-10-01, feature 022 (billing and payments): §12 *Billing Amendment* — Service `status` enum, `line_kind`, `vat_exempt`; billing settings (VAT rate, citizen exemption, default consultation and follow-up fees, payment terms) and per-provider fees; invoice coverage snapshot, patient and insurer shares, tax per share; `CreditNote`, `InsurerPayment`, `InsurerPaymentAllocation`; refunds as linked rows; rules 12–26 (automatic draft on encounter completion, consultation line by visit category, shares and tax, expired card as cash, numbering, payments, cancel, credit notes, plan invoices, insurer receivables, overdue, patient balance, cash summary, provider income, bilingual PDFs) and endpoints; §18 invoice transitions; §19 indexes; §20 billing notes; §21 billing edge cases 7–13; revised 2026-10-06 against 021 as implemented: rule 13 — the draft is prepared right after the completion is saved, in its own transaction, and its id is returned; rule 21 — `GET /treatment-plans/:id/invoices`; revised 2026-10-07 (owner decision): preparing and issuing a draft — its lines, header, refresh and *Issue* — need Invoices Create (the front desk issues and collects), cancel / credit notes / insurer payments stay Invoices Update; rule 19 — insurer allocations and credit notes also block a cancel; rule 23 — a part-paid invoice past its due date with a patient balance is overdue; rule 13 — cancelling a reopened encounter cancels its draft; revised 2026-10-08 (owner decision): no empty drafts; no-charge visits; visits to invoice — §9 Encounter `no_charge_reason` / `no_charge_note` / `no_charge_by` / `no_charge_at`; §12 rule 13 amended (no draft when nothing is billable) and rule 27 (billing state of a completed visit, system reasons `free_follow_up` / `covered_by_plan`, re-completion, charging anyway, *Mark no charge* (`waived`, Invoices Update), *Visits to invoice*), endpoints `POST /encounters/:id/no-charge` and `GET /billing/visits-to-invoice`; §17, §19, §20 and §21 Billing #14–#16 notes; credit due — rules 20, 22 and 24 notes: a credit note on a share already paid leaves a negative balance, listed as a credit due to the patient or insurer) (1.16 — 2026-10-01, feature 021 (clinical depth and patient hub; v1.15 is feature 020, front-desk intake, whose §9 rules are 17–19): §5 `Organization.voice_dictation_enabled`; §6 rule 9 new interface preferences; §7 *Patient hub* (pinned header, tabs, clinical snapshot, per-tooth history, paged timeline) rules 8–11 and endpoints; §8 `Appointment.rebooked_from`, rules 14–17 (visit link both ways, cancelled visit → Checked-in, open visit blocks *Complete*, walk-in visit appointment, rebooking a past appointment) and the *Today* board; §9 Diagnosis `laterality`, rule 1 amended, rules 20–22 (follow-up after completion, *Next steps*, chart-derived finding suggestions) and endpoints; §10 condition detail, per-surface caries detail, new condition types, materials, new procedure kinds, missing-tooth detail, chart mobility, orthodontic markers, rules 14–22 (allowed combinations, contradiction warnings, peri-implant status, presets, display-only aids), periodontal rules P10–P20 (index rows, recession set, exam type, probing order and entry modes, copy from previous, 2018 staging and grading, recall interval, stability report, voice dictation, graph and history, comparison, microbiology, calibration and research figures) with `PeriodontalAssessment` and `MicrobiologySample`; clinical data exchange and reports (FHIR R4, CSV/Excel, QR, PDF) with `ClinicalImport`; §16 category `report`, rule 15; §18 appointment and assessment transitions; §19 indexes; §20 Clinical Data, Perio Chart *Analyze* and Microbiology rows; §21 Patient Hub, Appointment Cycle, Dental Chart depth, Periodontal depth and Data Exchange edge cases; §23 Advanced Periodontics moved into scope; second pass, the owner's clinic-workspace notes: §5 logo upload and `follow_up_window_days`; §6 `employee_number`, `default_room_id`, photo upload, rules 12–13 (alerts, staff details); §7 `nationality`, `photo_key`, `InsuranceCompany`, `PatientCoverage`, rules 12–14 (photo, coverage, search across every identifier); §8 rules 18–20 (Today board as the waiting list of the clinic dashboard, pre-visit panel, booking type from the visit category); §9 `visit_category`, `case_closed`, rules 23–24; §15 note; §19 indexes; §20 Insurance Companies rows and notes; §21 Clinic Workspace table; §23 coverage recording in scope, dark mode out) (1.15 — 2026-10-01, feature 020 (front-desk intake): §9 `VisitIntake` (vital signs and body measures recorded on the appointment or in the visit; body-mass index derived), rules 17–19 (who records and reads an intake and when; the follow-up list) and their endpoints; §19 `visit_intakes` and the follow-up index; §20 Encounters *Record intake* and Follow-ups *Read*; §21 *Front-Desk Intake*) (1.14 — 2026-09-30, §7 `Patient.gender` required to register a patient (an update may omit it, never blank it)) (1.13 — 2026-09-30, patient registration follow-up to feature 017: §7 `Patient.middle_name` / `middle_name_ar` (optional second name), `date_of_birth` required to register (an update may omit it, never blank it), gender offered as male / female in the interface (the `other` value stays valid in the API for existing records), the profile shows the full age in years, months and days, and the allergy / chronic condition / medication / tag lists are picked from suggestions or typed (stored bilingually as "English / العربية")) (1.12 — 2026-09-29, feature 019 (periodontal charting, was post-MVP): §10 *Periodontal Charting* — `PerioExam`, `PerioToothReading`, `PerioSite`, rules P1–P9 (permanent teeth, skipped teeth, furcation entrances, recession-positive gingival margin and computed attachment level, per-tooth saves, summary, completion, Owner/Admin reopen, compare), endpoints; §18 Periodontal Exam states; §19 indexes; §20 Perio Chart rows; §21 Periodontal Charting edge cases; §23 note) (1.11 — 2026-09-29, feature 018 (guided visit): §9 *Encounter Flow* note and rule 16 — the encounter page presents the flow as steps (Complaint, Findings, Chart, Procedures, Plan, Summary) with completion marks that never block completion, the dental chart inline in the encounter, and a summary with soft warnings and the follow-up; no entity, endpoint, state or permission change) (1.10 — 2026-09-29, feature 017 (clinical findings): §9 `ClinicalCatalogItem` entity (per-organisation bilingual catalogue seeded with ICD-10-CM K00–K14 plus dental symptoms, signs and chronic conditions), Diagnosis `kind` / `certainty` / `catalog_item_id` / `name_ar` / `tooth_numbers`, rules 11–15 (finding kinds, snapshot, chronic condition added to the patient, assistants record symptoms and signs, catalogue search and upkeep), catalogue endpoints; §10 rule 13 (*Add to chart*); §19 catalogue indexes; §20 Clinical Catalog rows and Encounters *Record findings*; §21 Clinical Findings edge cases) (1.9 — 2026-09-29, feature 016 (advanced dental chart): §6 rule 9 — `chart_style` interface preference (basic / advanced, default basic); §10 *Chart styles* — Basic occlusal arch or Advanced side view with roots plus five-surface top view, same data (rule 7), Advanced drawing rules per work kind, condition and status, deciduous teeth aligned with their successors, always drawn with the patient's right on the viewer's left; rule 11 (display-only styles) and rule 12 (*Pick on chart*); §21 Dental chart edge cases) (1.8 — 2026-09-29, side change (time display): §6 rule 9 — `time_format` interface preference, 12-hour with AM/PM by default, 24-hour on request) (1.7 — 2026-09-29, feature 015 (workflow power tools): §5 rules 8–10 and three endpoints — several days' working hours in one change (*Copy to…*, *apply to every day with this range*), a holiday date range (one holiday per day), holidays copied from another branch, hours/holiday changes affect availability at once; §6 rules 10–11 — a password reset signs an active user in, a role may be created from another role's permissions; §8 `Waitlist.appointment_id`, rules 10–13 and two endpoints — next available slot, calendar availability, atomic self-overlap-tolerant reschedule set only by the reschedule action, booking from a waitlist entry; §10 rule 9 extended to tooth status (bulk status endpoint); §11 `TreatmentPlan.acknowledgment_document_id`, rule 3 (signed form filed from acceptance); §16 rule 14 and the per-tooth document counts endpoint; §19 index; §20 notes) (1.6 — 2026-09-27, feature 014 (workflow shortcuts): §6 `User.preferences` — per-user interface preferences (last booking source, dental chart notation, chart work view) read and changed only by the user through `/users/me/preferences`, rule 9; §20 note for the self-service route) (1.5 — 2026-09-27, feature 013 (audit bug fixes): §8 Scheduled → Checked-in (unconfirmed arrivals are checked in directly) in the transition table, diagram and §18; §7 rule 3 phone numbers compared in one canonical international form using the branch country's dialling code; §9 rule 10 unsaved notes kept through other saves and saved with *Complete visit* / *Book follow-up*) (1.4 — 2026-09-25, feature 012: §16 Document `tooth_numbers` (several teeth, X-rays and photos) replaces `tooth_number`, `archived_at` / `archived_by`, `updated_at`; rules 3, 6, 8 clarified and rules 9–13 (edit/archive/restore rights, restore, one document per file, any patient status, content-based type check); `restore` endpoint; §19 documents indexes; §20 Documents note) (1.3 — 2026-09-24, feature 011: §11 TreatmentPlan acknowledgment/cancellation/amendment fields, phase timestamps + soft delete, optional `PlannedProcedure.service_id`, `source_planned_procedure_id`, rules 2–3, 5–6, 8 clarified and rules 12–16 (price lock, encounter link, amendment, correction transition, receptionist read), `amend` + `procedures/bulk` endpoints; §18 correction transitions; §19 treatment-plan indexes) (1.2 — 2026-09-23, dental roadmap: §10 condition types, `DentalProcedureKind` + `ToothProcedure.kind`, extraction/implant status rules, Palmer display, bulk conditions; §11 `PlannedProcedure.dental_kind` + planned overlay; §12 `Service.dental_kind`) (1.1 — 2026-09-23, feature 010: §10 deciduous tooth-number storage, `ToothProcedure.deleted_at`, procedure `dental` fields)
 > **Date:** 2026-09-19
 > **Status:** Draft — Awaiting Review & Approval
 
@@ -32,8 +32,8 @@
 22. [Acceptance Criteria (MVP)](#22-acceptance-criteria-mvp)
 23. [Out of Scope (Post-MVP)](#23-out-of-scope-post-mvp)
 24. [Phased Execution Plan](#24-phased-execution-plan)
-25. [Platform (SaaS) Administration](#25-platform-saas-administration) — *v1.22*
-26. [Public Site, Specialty Registry & Growth](#26-public-site-specialty-registry--growth) — *reserved (028, 029)*
+25. [Platform (SaaS) Administration](#25-platform-saas-administration) — *v1.22, v1.23*
+26. [Public Site, Specialty Registry & Growth](#26-public-site-specialty-registry--growth) — *v1.23 part 1; part 2 reserved (029)*
 
 ---
 
@@ -397,7 +397,11 @@ erDiagram
 | timezone           | String    | Default: "Asia/Riyadh" | Default timezone                |
 | locale             | String    | Default: "ar"        | Default language                   |
 | status             | Enum      | trialing / active / past_due / suspended / cancelled (*v1.22*; existing rows `active`) | Organization status — *v1.22*: **platform-owned**, changed only from the platform (§25 rules P10–P14) |
-| subscription_plan  | String    | Optional             | Plan label — *v1.22*: platform-owned (platform owner / finance); replaced by plans in 028 |
+| plan_id            | UUID      | FK → Plan, required  | *v1.23* — replaces the `subscription_plan` label (§25 rule P34); platform-owned; existing rows get the Enterprise placeholder |
+| trial_ends_at      | Timestamp | Optional             | *v1.23* — end of the trial (§25 rules P41–P43) |
+| status_cause       | Enum      | operator / trial_ended, default operator | *v1.23* — why the current status was set (§25 rule P42) |
+| support_access     | Enum      | allowed_with_notice / approval_required / off, default allowed_with_notice | *v1.23* — the Owner's *Support access* setting (§25 rule P46) |
+| mfa_required_for_all | Boolean | Default: false      | *v1.23* — the Owner requires a second factor for every staff member (§6 rule 22) |
 | type               | Enum      | dental_clinic / clinic / medical_center / hospital / group, default dental_clinic | *v1.22* — kind of organisation (§25) |
 | slug               | String    | Required, unique, lowercase a–z 0–9 and `-`, 3–40 | *v1.22* — URL-safe name; existing rows generated from the English name; reserved for life (also after cancel) |
 | country            | String    | Required, ISO 3166-1 alpha-2 | *v1.22* — existing rows take the main branch's country |
@@ -495,6 +499,13 @@ erDiagram
     removed from the clinic API.
 13. *v1.22*: `type`, `slug` and `country` are set by the platform at creation and changed only from the platform;
     a slug is never reused.
+14. *v1.23*: `plan_id`, `trial_ends_at` and `status_cause` are platform-owned like `status` (rule 11); the clinic's
+    Owners and Admins read their plan, limits and usage at `GET /plan` (§25 rule P40).
+15. *v1.23*: `support_access` and `mfa_required_for_all` are changed by an Owner only (`PUT /support-access`,
+    `PUT /organizations/:id` for the second), each change recorded in the clinic audit log (and, for support access,
+    in the platform audit log).
+16. *v1.23*: an organisation has one or more specialties (§26 rule G7), set from the platform; dental clinics have
+    Dentistry as their primary specialty.
 
 ### API Endpoints
 
@@ -558,6 +569,10 @@ DELETE /api/v1/holidays/:id                         # Remove holiday
 | status             | Enum      | active / inactive / suspended |                           |
 | last_login_at      | Timestamp | Optional             |                                    |
 | preferences        | JSON      | Default: {}          | *v1.6* — per-user interface preferences (rule 9) |
+| totp_secret        | Encrypted | Optional             | *v1.23* — second factor (rule 22), envelope-encrypted (§25 rule P24) |
+| totp_last_step     | BigInt    | Optional             | *v1.23* — last accepted 30-second step (replay protection) |
+| recovery_codes     | JSONB     | Hashed, single use   | *v1.23* — ten per set, ≥ 64 bits of entropy each |
+| mfa_enrolled_at    | Timestamp | Optional             | *v1.23* — set when the factor is confirmed; empty = no factor |
 | created_at         | Timestamp | Auto                 |                                    |
 | updated_at         | Timestamp | Auto                 |                                    |
 
@@ -704,6 +719,26 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
 21. *v1.22* — **Two realms.** Platform administrators (§25) are not users: they have their own table, secret, token
     audience, cookie and address. A clinic token is refused on every `/api/v1/platform/*` route and a platform token on
     every clinic route. A clinic user and a platform administrator may share an e-mail address.
+22. *v1.23* — **Second factor for clinic staff.** Any user may turn on a time-based authenticator code (the code rules
+    of §25 rule P2: 30-second steps, ±1 step, each code accepted once) with ten single-use recovery codes shown once.
+    It is **required** for users holding the Owner or Admin system role (every plan, trials included) and for every
+    user when the Owner set `mfa_required_for_all`; such a user signing in without a factor can only set it up
+    (`challenge: factor_setup`), and cannot turn it off. Sign-in with a factor answers a challenge; the session opens
+    only after a valid code or recovery code. A password reset (rule 10) does not open a session for a user with a
+    factor until a code is given. Code and recovery-code failures count towards rule 8's lock-out; generating a new
+    secret does not reset the counter. No "remember this device". Using a recovery code, regenerating them, turning the
+    factor off, a factor reset and a failed code e-mail the user. An Owner or Admin (Users Write) resets another
+    user's factor; platform owners and support reset it from the console (§25 rule P39), after the support runbook's
+    identity check. The development one-click sign-in skips the factor in development builds only.
+23. *v1.23* — **Entitlements narrow every grant.** An action is allowed only when the role grants it **and** the
+    module of its resource is entitled to the organisation (§25 rules P31–P33); records of a record-holding module
+    that is off stay readable (§25 rule P33). The login payload carries `permissions` and `scopes` already narrowed, plus
+    `modules` (entitled keys), `read_only_modules` and `features`, so menus, tabs and routes hide without new code.
+    Changes reach open sessions within 60 seconds.
+24. *v1.23* — **Support sessions.** A platform administrator may act in the clinic app as a chosen staff member in a
+    time-boxed support session (§25 rules P45–P52); such a session is not a user session: it has no refresh token or
+    cookie, cannot change passwords, users, roles, second factors or channels, export or run campaigns, and every
+    request is recorded with the administrator in `impersonator_id`.
 
 ### Authentication Flow
 
@@ -744,6 +779,13 @@ POST   /api/v1/users/me/avatar                      # v1.16 — upload one's own
 GET    /api/v1/users/:id/avatar                     # v1.16 — the photo (any signed-in member of the organisation)
 GET    /api/v1/users/me/alerts                      # v1.16 — the top bar's derived alerts (rule 12)
 PATCH  /api/v1/users/me/preferences                 # v1.6 — change some of them (known keys only)
+POST   /api/v1/auth/factor/verify                   # v1.23 — challenge token + code or recovery code → session (rule 22)
+POST   /api/v1/auth/factor/setup | /factor/confirm  # v1.23 — set up (challenge or signed in) → recovery codes, session
+GET    /api/v1/users/me/factor                      # v1.23 — enrolled?, required?, recovery codes left
+POST   /api/v1/users/me/factor/recovery-codes       # v1.23 — new set (current code required)
+DELETE /api/v1/users/me/factor                      # v1.23 — turn off (current code; refused when required)
+POST   /api/v1/users/:id/factor/reset               # v1.23 — Users Write
+GET    /api/v1/plan                                 # v1.23 — Plan and usage (Owner, Admin — §25 rule P40)
 
 GET    /api/v1/roles                               # List roles
 POST   /api/v1/roles                               # Create custom role (v1.7: optional copy_from_role_id — rule 11)
@@ -3501,6 +3543,10 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
    except support actions on a clinic's staff (reset link, unlock, revoke sessions), which are recorded in both logs —
    here with the platform administrator in `impersonator_id` and the affected user as the entity. Clinic audit screens
    show the acting platform administrator when present.
+9. *v1.23* (§25 rules P45–P52): during a support session **every** request — reads included — is recorded here with
+   the platform administrator in `impersonator_id`, the staff member acted as in `user_id` and the session id; the
+   session's start, approval, decline and end, a factor reset from the console and changes of the *Support access*
+   setting are recorded too. The Owner's *Support access* page links each session to its entries.
 
 ---
 
@@ -3703,6 +3749,23 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | tenant_channel_settings | (whatsapp_phone_number_id) where set    | Unique (*v1.22*) |
 | tenant_usage_daily | (organization_id, date)                      | Unique (*v1.22*) |
 | audit_logs      | (impersonator_id) where set                     | B-Tree (*v1.22*) |
+| plans           | (lower(code))                                   | Unique (*v1.23*) |
+| organizations   | (plan_id), (trial_ends_at) where status = trialing | B-Tree (*v1.23*) |
+| tenant_limit_overrides | (organization_id, limit_key)             | Unique (*v1.23*) |
+| feature_flags   | (key)                                           | Unique (*v1.23*) |
+| tenant_feature_overrides | (organization_id, key)                 | Unique (*v1.23*) |
+| support_sessions | (organization_id, status), (platform_admin_id, status) | B-Tree (*v1.23*) |
+| platform_passkeys | (credential_id)                               | Unique (*v1.23*) |
+| announcements   | (starts_at, ends_at)                            | B-Tree (*v1.23*) |
+| announcement_dismissals | (announcement_id, user_id)              | Unique (*v1.23*) |
+| body_regions, specialties | (slug)                                | Unique (*v1.23*) |
+| organization_specialties | (organization_id, specialty_id); (organization_id) where is_primary | Unique (*v1.23*) |
+| leads           | (email_normalized) where open and not erased, (phone_e164) where open and not erased | B-Tree (*v1.23*) |
+| leads           | (status, assigned_to), (last_activity_at) where organization_id is null | B-Tree (*v1.23*) |
+| lead_events     | (lead_id, created_at)                           | B-Tree (*v1.23*) |
+| specialty_requests | (lead_id, specialty_id)                      | Unique (*v1.23*) |
+| specialty_requests | (specialty_id, created_at)                   | B-Tree (*v1.23*) |
+| *every table carrying clinic data* | (organization_id, …) leading     | *v1.23* — row-level rules (§25 rules P57–P60); child tables gain `organization_id` (NOT NULL, filled by the migration) |
 
 ### Migrations
 
@@ -3879,6 +3942,13 @@ migrations/
   here. `POST /organizations` is removed (§5 rule 12). The clinic-side channel routes of §25 (`GET
   /communication/channels`, `POST /communication/channels/whatsapp/connect`) need Message Templates Write, like the
   communication settings. Every grant is further narrowed by the organisation's status (§25 rule P11).
+- *v1.23*: every grant is also narrowed by the organisation's **entitlements** (§6 rule 23, §25 rules P31–P33): each
+  resource belongs to a module (§25 *Module registry*); a non-entitled module refuses its routes with 403
+  `errors.module_not_entitled`, except reads of a record-holding module's existing records. New rows: **Support
+  Access** — Read / Manage (setting, approve, decline, end): Owner only; **Plan** — Read: Owner, Admin. One's own
+  second factor (`/users/me/factor`) is self-service like preferences; resetting another user's factor needs Users
+  Write. Existing organisations' system roles receive the defaults once, on upgrade; custom roles receive neither.
+  During a support session the acted-as user's grants are further narrowed by §25 rule P49.
 
 ---
 
@@ -4439,8 +4509,8 @@ Even though these are excluded from MVP, the architecture must support future ad
 
 > *v1.22 — feature 027 (platform core), part 1.* The operator of the service ("the platform") manages organisations
 > ("tenants") from a separate realm and a separate application (the operator console, `admin.<domain>`), without
-> database access and without seeing patient data. Parts reserved for later features: plans, limits, entitlements,
-> feature flags, trials, support sessions (impersonation), announcements, passkeys and row-level security (028);
+> database access and without seeing patient data. *v1.23*: plans, limits, entitlements, feature flags, trials,
+> support sessions, announcements, passkeys and row-level security are part 2 below (feature 028). Reserved:
 > subscriptions and platform invoices (030); tenant export, deletion and domains (031).
 
 ### Entities
@@ -4701,13 +4771,366 @@ POST   /api/v1/webhooks/whatsapp/:endpointToken        # manually connected numb
 # Removed: POST /api/v1/organizations (§5 rule 12)
 ```
 
+### Commerce, Entitlements, Support and Security (*v1.23*, feature 028)
+
+> *v1.23 — feature 028 (platform commerce and growth), part 2.* Prices are **placeholders** until decision D4.
+> Subscriptions, payments and automatic conversion are feature 030.
+
+#### Entities
+
+**Plan** — `id`, `code` (unique, case-insensitive), `name`, `name_ar`, `price_monthly`, `price_yearly` (SAR, 2
+decimals), `currency` (SAR), `limits` JSONB `{ users, providers, branches, messages_per_month, storage_bytes }` (each a
+non-negative integer or `null` = unlimited), `module_keys` text[] (validated against the registry), `is_public`,
+`sort_order`, `status` (*active / retired*), `created_by`, timestamps. Never deleted once assigned; every change is a
+platform audit entry with before / after.
+
+**TenantLimitOverride** — `organization_id`, `limit_key` (users / providers / branches / messages_per_month /
+storage_bytes), `value` (integer or `null` = unlimited), `reason`, `ends_at` (required), `set_by`, timestamps; one per
+organisation and limit.
+
+**FeatureFlag** — `key` (a module key or a sub-feature key), `description`, `description_ar`, `default_enabled`,
+`starts_at` (optional — scheduled), `updated_by`, timestamps. **TenantFeatureOverride** — `organization_id`, `key`,
+`enabled`, `reason`, `ends_at` (required), `set_by`, timestamps; one per organisation and key.
+
+**SupportSession** — `id`, `organization_id`, `platform_admin_id`, `target_user_id`, `mode` (*read_only / full*),
+`ticket_reference`, `reason`, `minutes` (1–60), `status` (*pending / active / ended / declined / expired*),
+`requested_at`, `approved_by_user_id`, `approved_at`, `declined_by_user_id`, `declined_at`, `started_at`,
+`expires_at`, `ended_at`, `ended_by` (*operator / owner / expiry / setting_off / operator_signed_out / operator_changed
+/ target_deactivated*), timestamps.
+
+**PlatformPasskey** — `id`, `platform_admin_id`, `name`, `credential_id` (unique), `public_key`, `sign_count`,
+`backup_eligible`, `backup_state`, `transports`, `last_used_at`, timestamps. **PlatformSetting** — key / value
+(`passkey_required` boolean, default false).
+
+**Announcement** — `id`, `title`, `title_ar`, `body`, `body_ar`, `severity` (*info / warning / critical*), `audience`
+JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `roles` (*everyone / owners_admins*),
+`starts_at`, `ends_at`, `dismissible`, `created_by`, `ended_at`, timestamps. **AnnouncementDismissal** —
+`announcement_id`, `user_id`, `organization_id`, `created_at`.
+
+#### Module registry (code, mirrored in the clinic app)
+
+| Module key | Resources / sub-features | Kind |
+|---|---|---|
+| `core.patients` | patients | essential |
+| `core.scheduling` | appointments (incl. waitlist, Today) | essential |
+| `core.encounters` | encounters, clinical_catalog | essential |
+| `core.admin` | organization, branches, users, roles, audit_logs | essential |
+| `core.intake` | encounters *record_intake*, visit intake | records |
+| `core.followups` | follow_ups | tool |
+| `core.documents` | documents | records |
+| `core.plans` | treatment_plans | records |
+| `core.billing` | services, invoices, payments | records |
+| `core.billing.insurance` | insurance_companies, coverage, insurer payments, receivables | records |
+| `core.communication.manual` | messages, message_templates | records (history readable) |
+| `core.communication.automations.basic` | confirmations, 24 h / 2 h reminders (sub-feature) | tool |
+| `core.communication.automations.all` | invoice issued, overdue, follow-up, failed summary (sub-feature) | tool |
+| `core.segmentation` | segmentation, campaigns | tool |
+| `core.reports` | reports | tool |
+| `dental.chart` | dental_chart | records (Dentistry) |
+| `dental.perio` | perio_chart (read, write, reopen), microbiology | records (Dentistry) |
+| `dental.perio.research` | perio_chart *analyze*, clinical_data *export_cohort*, 3-D view (sub-feature `dental.perio.3d`) | tool (Dentistry) |
+| `clinical.exchange` | clinical_data export / export_anonymised / import (the single-patient export of an access request is always allowed) | tool |
+| `org.multibranch` | a second active branch | tool |
+
+#### Business Rules
+
+**Entitlements**
+
+- **P31** — Every permission resource (and every sub-feature without a permission pair) belongs to exactly one module
+  of the registry; an architecture test fails on a catalogued resource without a module.
+- **P32** — `entitled(m)` = `m` is essential, **or** ( (`m` ∈ plan.module_keys **or** a live override turns it on)
+  **and** no live override turns it off **and** (`m` is core **or** `m` belongs to one of the organisation's
+  specialties) **and** the global flag of `m`, when one exists, is on (and started) ). Essential modules cannot be
+  turned off by a plan, an override or a flag (refused). Resolved per organisation, cached 60 seconds and cleared on
+  any plan, override, flag, specialty or status change.
+- **P33** — Effective permission = role grant ∩ entitled module (§6 rule 23). For a **record-holding** module that is
+  not entitled, *read* actions stay (view, print, the patient's export) and every other action answers 403
+  `errors.module_not_entitled`; a **tool** module that is not entitled is refused entirely and hidden. Nothing is
+  deleted, changed or archived; re-entitling restores editing. Sub-features are guarded by `requireFeature(key)`.
+
+**Plans and limits**
+
+- **P34** — Every organisation has a plan. Platform owners create, edit and retire plans; a plan ever assigned cannot be
+  deleted; a retired plan cannot be newly assigned. Changing an organisation's plan (platform owner, finance) needs a
+  reason and step-up and writes an OrganizationStatusChange-style history row (`kind = plan`). The migration seeds
+  placeholder plans *Starter, Clinic, Multi-branch, Enterprise* (not public) and gives existing organisations
+  *Enterprise* (every module, no limits).
+- **P35** — Effective limit = a live override's value, else the plan's. Usage: active users; active users with
+  `is_provider`; active branches; messages created this month for sending (the organisation's time zone, all
+  channels, excluding support-session and platform actions); stored bytes of documents and images.
+- **P36** — Creation beyond a limit answers 403 `errors.plan_limit_reached` with `{ limit, allowed, used,
+  upgrade_hint }`; reactivating a user or branch and setting `is_provider` count as creation; the check and the
+  creation are atomic (a per-organisation lock or a conditional insert). A lower limit never deactivates or deletes
+  anything.
+- **P37** — **Messages at the monthly limit.** Manual messages, campaigns (a running one pauses with
+  `paused_reason = plan_limit`) and automations other than confirmations and reminders are refused. Appointment
+  confirmations and reminders through the organisation's own connected channel are counted and never blocked; through
+  the platform default identity they continue to 110 %, then are recorded `skipped` with `errors.plan_limit_reached`.
+  Owners are notified once at 80 %, once at 100 % and when reminders stop (re-armed by an upgrade or override); the
+  counter restarts on the first day of the month.
+- **P38** — Limit overrides (platform owner, finance): value or unlimited, reason, end date (required), step-up; an
+  ended override stops applying automatically; overrides ending within 14 days are listed on the overview.
+- **P39** — **Console factor reset** of a clinic user (platform owner, support): reason, step-up, both audit logs, an
+  e-mail to the user; the user sets the factor up again at next sign-in.
+- **P40** — **Plan and usage** (`GET /plan`, Owner and Admin): plan name, included modules, each limit with usage,
+  live overrides with end dates, trial days left, the upgrade hint (026 support contacts).
+
+**Trials**
+
+- **P41** — The operator creates an organisation as *trialing* with a plan (default *Clinic*) and `trial_ends_at` =
+  now + `TRIAL_DAYS` (14). Platform owners, support and finance extend a trial with a reason (a *past_due* trial or a
+  *suspended* organisation whose `status_cause = trial_ended` returns to *trialing*). Platform owners and finance
+  *activate* a trialing, past-due or trial-ended suspended organisation on a plan (→ *active*).
+- **P42** — A daily run: at `trial_ends_at` a trialing organisation becomes *past_due* (`status_cause = trial_ended`);
+  `TRIAL_GRACE_DAYS` (7) later it becomes *suspended* (`status_cause = trial_ended`). An operator suspension
+  (`status_cause = operator`) is lifted only by *reactivate* (rule P10). Nothing cancels or deletes an organisation
+  automatically. Each change writes an OrganizationStatusChange (with cause) and a platform audit entry (actor
+  *system*).
+- **P43** — Owners of a trialing organisation see a banner with the days left; Owners are notified (bell and e-mail)
+  3 days before the end, on the last day and at the end of the grace period, each notice naming the date patient
+  reminders stop. Links in reminders already sent keep working.
+
+**Feature switches**
+
+- **P44** — Platform owners set a flag's global state (with an optional future start) and per-organisation overrides
+  (on / off, reason, end date — required); overrides end automatically; every change is audited with before / after
+  and clears the entitlement cache.
+
+**Support sessions**
+
+- **P45** — Platform owners and support start a **read-only** session (organisation, active staff member, ticket
+  reference, reason, 1–60 minutes, step-up). A **full** session is requested by a platform owner only, never acts as a
+  user holding the Owner role (the console suggests the least-privileged staff member), and starts only after an
+  active Owner approves it in the clinic app; an approval starts exactly one session; an unanswered request expires
+  after 30 minutes; the Owner can decline.
+- **P46** — The organisation's `support_access` (Owner): *allowed_with_notice* (default — read-only sessions start
+  without approval), *approval_required* (every session waits for an Owner's approval), *off* (no session starts;
+  active sessions end at once). Changes are recorded in both audit logs.
+- **P47** — Opening: the console receives a single-use hand-off code (60 seconds) and opens
+  `<CLIENT_URL>/support-session#<code>` in a new tab; the clinic app exchanges it at `POST /auth/support-session`,
+  accepted only from an address allowed by `PLATFORM_ALLOWED_IPS`; the answer is an access token (aud `clinic`, claim
+  `sid`, expiry = the session's end, no refresh token, no cookie) and the acted-as user's login payload with
+  `support_session { id, mode, operator_name, ends_at }`.
+- **P48** — Every request with a support token is checked against the session row (cached ≤ 5 s, cleared on end):
+  *active* and not past `expires_at`; the session ends when the operator ends it, an Owner ends it, it expires, the
+  setting turns *off*, the operator signs out of the console or is deactivated or changes role, or the target user is
+  deactivated.
+- **P49** — A read-only session is refused every write (403 `errors.support_session_read_only`). Every session is
+  refused (403 `errors.support_session_forbidden`): password, user, role and permission changes; second factors;
+  channel connection; *Support access* approval and setting; file and data exports (CSV, FHIR, cohort, segment, report
+  and audit exports, patient import); campaigns.
+- **P50** — Every request of a session — reads included — writes a clinic audit entry (§17 rule 9) and a platform
+  audit entry (`support_session.request`, method and route pattern, no data). Start, approval, decline and end are
+  recorded in both logs.
+- **P51** — The clinic app shows a banner during a session (mode, operator, end time, *End session*). Owners are
+  notified in the bell and by e-mail when a session starts or is requested; the *Support access* page lists the
+  setting and pending, active and past sessions with *Approve*, *Decline*, *End* and a link to the session's audit
+  entries.
+- **P52** — Support-session and platform actions never count towards limits (rule P35) and are never a "last
+  activity" of the clinic.
+
+**Operator passkeys**
+
+- **P53** — An administrator registers passkeys (WebAuthn, user verification required, relying party = the console's
+  host, no attestation) after step-up, names them, removes them after step-up; each registration and removal e-mails
+  them. A passkey assertion is accepted in place of the authenticator code at sign-in and for step-up. A zero
+  signature counter is accepted; a counter regression on a device-bound credential is flagged, never refused.
+- **P54** — The authenticator code stays mandatory at enrolment as the set-up and recovery factor. A platform owner may
+  set `passkey_required` (step-up): an administrator with at least two passkeys may then use the code only as recovery
+  (e-mail, platform audit entry, prompt to register a new passkey). Every code sign-in by an administrator who has
+  passkeys is recorded as `auth.factor_downgrade`.
+
+**Announcements**
+
+- **P55** — Platform owners and support create, edit and end announcements; the window must end in the future; the
+  audience matches an organisation when `all` or its plan, one of its specialties or its id is listed; `roles =
+  owners_admins` limits it to users holding the Owner or Admin role.
+- **P56** — Active, matching, undismissed announcements are an alert source (§6 rule 12) shown in the user's language;
+  `dismissible` ones can be dismissed per user; *critical* ones also show as a banner until `ends_at`.
+
+**Row-level security**
+
+- **P57** — Every table carrying clinic data has row-level rules (`ENABLE` and `FORCE`) with `USING` and `WITH CHECK`
+  `organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid`; tables that reached their
+  organisation through a branch or a parent row gain `organization_id` (NOT NULL, indexed, filled by the migration).
+  Global tables (permissions, plans, flags, registry, leads, platform tables, `_prisma_migrations`) are on an explicit
+  exempt list; an architecture test fails on a table with `organization_id` and no rules, or a table neither covered nor
+  exempt.
+- **P58** — The application connects as a role with `NOSUPERUSER NOBYPASSRLS` that owns no table (`DATABASE_URL`);
+  migrations run as the owner role (`DATABASE_MIGRATION_URL`); the bypass role (`BYPASSRLS`, `DATABASE_BYPASS_URL`) is
+  used only through one helper for console metadata reads, usage counting, webhook routing, provisioning, seeding and
+  start-up provisioning, and each use is recorded (platform audit entry for console requests; one log line per job
+  run with the job and the organisations touched).
+- **P59** — Each clinic request and each per-organisation job step runs its queries with `app.organization_id` set for
+  the transaction (`set_config(…, true)`), never for a session; an empty or missing setting gives no rows and refuses
+  writes.
+- **P60** — Contract tests connect as the application role: an unfiltered query returns only the current
+  organisation's rows; a cross-organisation insert or update is refused; no setting gives no rows and no error; one
+  pooled connection reused across two organisations leaks nothing; the role cannot bypass the rules; the 026
+  performance budgets still hold.
+
+#### Platform Permission Matrix additions (028)
+
+| Resource × action | owner | support | finance | viewer |
+|---|---|---|---|---|
+| plans: read | ✅ | ✅ | ✅ | ✅ |
+| plans: write | ✅ | ❌ | ❌ | ❌ |
+| tenants: change plan, limit overrides, activate | ✅ | ❌ | ✅ | ❌ |
+| tenants: extend trial | ✅ | ✅ | ✅ | ❌ |
+| feature flags and per-tenant switches: write | ✅ | ❌ | ❌ | ❌ |
+| tenants: set specialties | ✅ | ✅ | ❌ | ❌ |
+| registry (body regions, specialties): write | ✅ | ❌ | ❌ | ❌ |
+| registry, demand, funnel: read | ✅ | ✅ | ✅ | ✅ |
+| leads: read | ✅ | ✅ | ✅ | ✅ |
+| leads: write, assign, merge, requests | ✅ | ✅ | ❌ | ❌ |
+| leads: erase, export | ✅ | ❌ | ❌ | ❌ |
+| announcements: write | ✅ | ✅ | ❌ | ❌ |
+| support sessions: read-only | ✅ | ✅ | ❌ | ❌ |
+| support sessions: full (with Owner approval) | ✅ | ❌ | ❌ | ❌ |
+| clinic user factor reset | ✅ | ✅ | ❌ | ❌ |
+| settings (`passkey_required`) | ✅ | ❌ | ❌ | ❌ |
+| own passkeys | ✅ | ✅ | ✅ | ✅ |
+
+#### API Endpoints (028)
+
+```
+# Platform realm (027 chain; step-up where marked)
+GET    /api/v1/platform/modules                             # the registry (keys, names, kind, resources)
+GET    /api/v1/platform/plans ; POST /api/v1/platform/plans ; PATCH /api/v1/platform/plans/:id   # write: step-up
+POST   /api/v1/platform/plans/:id/retire                    # step-up
+PUT    /api/v1/platform/tenants/:id/plan                    # { plan_id, reason } — step-up
+GET    /api/v1/platform/tenants/:id/limits                  # effective limits, usage, overrides
+PUT    /api/v1/platform/tenants/:id/limits/:limit ; DELETE …   # { value|null, reason, ends_at } — step-up
+POST   /api/v1/platform/tenants/:id/extend-trial            # { days | ends_at, reason }
+POST   /api/v1/platform/tenants/:id/activate                # { plan_id, reason } — step-up
+GET    /api/v1/platform/tenants/:id/features                # every module: state + source
+PUT    /api/v1/platform/tenants/:id/features/:key ; DELETE …   # { enabled, reason, ends_at } — step-up
+PUT    /api/v1/platform/tenants/:id/specialties             # { specialties: [{ id, is_primary }] }
+GET    /api/v1/platform/feature-flags ; PUT /api/v1/platform/feature-flags/:key   # step-up
+GET    /api/v1/platform/support-sessions                    # ?organization&status
+POST   /api/v1/platform/tenants/:id/support-sessions        # { user_id, mode, ticket_reference, reason, minutes } — step-up
+POST   /api/v1/platform/support-sessions/:id/open           # → { code } single use, 60 s (active session only)
+POST   /api/v1/platform/support-sessions/:id/end
+POST   /api/v1/platform/tenants/:id/users/:userId/factor-reset   # { reason } — step-up
+GET    /api/v1/platform/auth/passkeys ; POST /api/v1/platform/auth/passkeys/options | /passkeys   # register: step-up
+DELETE /api/v1/platform/auth/passkeys/:id                   # step-up
+POST   /api/v1/platform/auth/passkey/options | /passkey/verify   # sign-in second step and step-up (challenge token)
+GET    /api/v1/platform/settings ; PUT /api/v1/platform/settings   # passkey_required — step-up
+GET    /api/v1/platform/announcements ; POST … ; PATCH /api/v1/platform/announcements/:id ; POST /:id/end
+# Clinic realm
+POST   /api/v1/auth/support-session                         # { code } → support token + payload (allowed platform address only)
+POST   /api/v1/auth/support-session/end                     # support token
+GET    /api/v1/support-access                               # Support Access Read: setting + sessions
+PUT    /api/v1/support-access                               # { setting } — Support Access Manage
+POST   /api/v1/support-access/sessions/:id/approve | /decline | /end   # Support Access Manage
+POST   /api/v1/announcements/:id/dismiss                    # any signed-in user
+```
+
 ---
 
 ## 26. Public Site, Specialty Registry & Growth
 
-> *Reserved.* Written by feature 028 (specialty and body-region registry, organisation specialties, leads, specialty
-> and demo requests, demand and funnel) and feature 029 (public endpoints `/api/public/*`, the public site, sign-up,
-> onboarding checklist, staff invitations). See `docs/saas-docs/LANDING_PAGE_SPEC.md` and `SUPER_ADMIN_SPEC.md`.
+> *v1.23 — feature 028, part 1*: the specialty registry, organisation specialties, leads and demand, used by the
+> operator console. *Part 2 reserved for feature 029*: public endpoints `/api/public/*`, the public site, sign-up,
+> onboarding checklist, staff invitations — they call the services defined here. See
+> `docs/saas-docs/LANDING_PAGE_SPEC.md` and `SUPER_ADMIN_SPEC.md`.
+
+### Entities
+
+**BodyRegion** — `id`, `slug` (unique), `name`, `name_ar`, `parent_id`, `anchor_key` (the public drawing's anchor),
+`sort_order`, timestamps.
+
+**Specialty** — `id`, `slug` (unique), `name`, `name_ar`, `parent_id` (sub-specialty), `body_region_ids` uuid[],
+`status` (*requested / planned / in_development / beta / partial / available / declined*), `module_keys` text[],
+`summary`, `summary_ar`, `coverage` JSONB (items `{ text, text_ar, included: boolean }`), `is_featured`, `sort_order`,
+`notes` (internal), `fit_rating`, `market_rating`, `risk_rating` (0–5, optional), timestamps; **SpecialtyStatusChange**
+— `specialty_id`, `from_status`, `to_status`, `note`, `platform_admin_id`, `created_at`.
+
+**OrganizationSpecialty** — `organization_id`, `specialty_id`, `is_primary` (exactly one per organisation).
+
+**Lead** — `id`, `source` (*demo_request / specialty_request / trial / manual / referral*), `status` (*new / contacted /
+qualified / demo_scheduled / trial / won / lost / nurture*), `lost_reason`, `name`, `clinic_name`, `role`, `email`,
+`email_normalized`, `phone`, `phone_e164`, `country`, `city`, `language`, `specialty_id`, `requested_specialty_text`,
+`plan_interest`, `branches`, `staff_size`, `contact_consent_at`, `marketing_consent_at`, `progress_consent_at`, each
+with `…_withdrawn_at`, `consent_text_version`, `lawful_basis` (*consent / own_request / legitimate_interest*),
+`contact_origin`, `entered_by`, `utm` JSONB, `first_touch` JSONB (landing path, first specialty explored),
+`assigned_to`, `organization_id` (on conversion), `merged_into_id`, `erased_at`, `review_flag`, `last_activity_at`,
+timestamps. **LeadEvent** — `id`, `lead_id`, `kind` (*created / status / note / call / assigned / request / demo /
+merged / converted / consent / erased / anonymised*), `payload` JSONB (no personal data after erasure),
+`platform_admin_id`, `created_at`. **SpecialtyRequest** — `id`, `lead_id`, `specialty_id` (opt.), `free_text`,
+`body_region_id`, `design_partner_interest`, `notify_on_progress`, `created_at` (one per lead and specialty).
+**DemoRequest** — `id`, `lead_id`, `preferred_slot`, `channel` (*call / whatsapp / video*), `status` (*requested /
+scheduled / done / no_show / cancelled*), `scheduled_at`, timestamps.
+
+### Business Rules
+
+- **G1** — Platform owners curate body regions and specialties (bilingual texts, parent, regions, module keys,
+  coverage, featured, order, notes, ratings). A specialty becomes *available* or *partial* only when it lists module
+  keys that all exist in the registry (§25); every status change needs a note and writes a SpecialtyStatusChange. A
+  start-up check flags a specialty whose module key no longer exists (shown as inconsistent; nothing changes by itself).
+- **G2** — Transitions are free among the seven statuses except the rule above; *declined* keeps its history;
+  declining a parent leaves its sub-specialties unchanged.
+- **G3** — When a specialty moves to *beta* or *available*, the operator may notify the requesters with
+  `notify_on_progress` and an unwithdrawn progress consent, by e-mail in their language, with an unsubscribe link that
+  records the withdrawal.
+- **G4** — A starter registry is seeded (head-and-neck regions down to mouth and teeth; Dentistry *available* with
+  `dental.chart`, `dental.perio`; its sub-specialties; a few common specialties *requested*); publishing on the public
+  site waits for the owner's clinical review (D18, feature 029).
+- **G5** — Leads: contact, interest, three consents (contact, marketing, progress) each with time, text version and
+  withdrawal; a manual lead records `lawful_basis`, `contact_origin` and `entered_by`. Status moves: forward through
+  *new → contacted → qualified → demo_scheduled → trial → won* (skipping allowed), *lost* (reason required) and
+  *nurture* from any open status, *nurture → contacted*; *won* is final; each change is a LeadEvent.
+- **G6** — **De-duplication**: e-mail lower-cased and trimmed; phone canonicalised with the lead's country (§7 rule 3,
+  `shared/phone.ts`); a new submission matching an open, unerased lead attaches to it (a `request` event); matching
+  different leads by e-mail and by phone attaches to the e-mail match and sets `review_flag`; a manual entry shows the
+  match first. **Merge** (owner, support): the survivor keeps every request and event and the earliest attribution;
+  the other keeps no personal data and `merged_into_id`.
+- **G7** — Organisation specialties: platform owners and support choose among *available*, *partial* and *beta*
+  specialties, exactly one primary; provisioning gives a dental clinic Dentistry; existing organisations get Dentistry
+  as primary. A change clears the entitlement cache (§25 rule P32). A specialty moved back to *planned* or *declined*
+  stays on its organisations but cannot be newly assigned.
+- **G8** — **Erasure** (platform owner, step-up): personal fields, notes and free texts removed, consents kept as
+  times only, `erased_at` set, an `erased` event without personal data; an erased lead is read-only, never matched,
+  excluded from exports. **Anonymisation**: a daily run applies the same path to leads without `organization_id` and
+  without activity for `LEAD_RETENTION_MONTHS` (24); leads due within 30 days are listed in the console.
+- **G9** — **Conversion**: opens the create-clinic form pre-filled; the created organisation is linked
+  (`organization_id`) and the lead becomes *trial* (created trialing) or *won* (created active, or later activated).
+  Creating a trial organisation without a lead creates one (`source = trial`). The funnel milestones (trial started,
+  first appointment, activated) are read from the linked organisation's usage metadata.
+- **G10** — Specialty requests (one per lead and specialty; a repeat is an event) and demo requests attach to a lead;
+  scheduling a demo moves the lead to *demo_scheduled* when it was earlier in the order.
+- **G11** — **Demand view**: per specialty — status, requests in the last 30 days and in total (distinct leads),
+  qualified (leads at *qualified* or later), design-partner offers, countries, trend (last 30 days vs the 30 before),
+  score; free-text requests listed apart with *Map to specialty*. **Score** = 35 % qualified + 25 % fit + 20 % design
+  partners + 10 % market + 10 % (5 − risk), measured factors scaled to the highest specialty (0–100), rated factors
+  ×20; unrated factors count 0 and are marked.
+- **G12** — **Funnel**: for a period, leads reaching each status and the converted organisations' milestones, the
+  conversion between consecutive steps and the biggest drop, filtered by country, specialty, source, campaign and
+  language. Visitor steps are reserved for 029.
+- **G13** — Lead exports (platform owner, step-up): CSV with the formula guard (§14), erased leads excluded, recorded.
+  Lead screens show a WhatsApp click-to-chat link for the phone. Clinic users never see leads or the registry beyond
+  their own organisation's specialties.
+
+### API Endpoints
+
+```
+GET    /api/v1/platform/body-regions ; POST … ; PATCH /api/v1/platform/body-regions/:id
+GET    /api/v1/platform/specialties ; POST … ; PATCH /api/v1/platform/specialties/:id
+POST   /api/v1/platform/specialties/:id/status             # { status, note }
+POST   /api/v1/platform/specialties/:id/notify-requesters
+GET    /api/v1/platform/leads                              # ?q&status&source&specialty&assigned&country&page (&format=csv, step-up, owner)
+POST   /api/v1/platform/leads ; GET|PATCH /api/v1/platform/leads/:id
+POST   /api/v1/platform/leads/:id/events | /specialty-requests | /demo-requests
+PATCH  /api/v1/platform/demo-requests/:id
+POST   /api/v1/platform/leads/:id/merge                    # { other_id }
+POST   /api/v1/platform/leads/:id/erase                    # step-up, owner
+GET    /api/v1/platform/leads/due-for-anonymisation
+POST   /api/v1/platform/specialty-requests/:id/map         # { specialty_id }
+GET    /api/v1/platform/specialty-demand                   # ?from&to&country
+GET    /api/v1/platform/funnel                             # ?from&to&country&specialty&source&campaign&language
+GET    /api/v1/specialties/mine                            # clinic realm: the organisation's specialties (any signed-in user)
+# Reserved for 029: /api/public/specialties, /api/public/plans, /api/public/specialty-requests, /api/public/demo-requests
+```
 
 ---
 
@@ -4828,6 +5251,14 @@ META_APP_SECRET=                # verifies webhooks of numbers connected through
 META_EMBEDDED_SIGNUP_CONFIG_ID= # the Embedded Signup configuration id
 # The WHATSAPP_* / SMS_* / SMTP_* values above are now the platform's own identity, used only for organisations
 # switched to "platform default" (§13 rule 21).
+
+# Commerce, support and row-level security (v1.23, §25 part 2, §26)
+TRIAL_DAYS=14                   # default trial length (rule P41, decision D5)
+TRIAL_GRACE_DAYS=7              # past-due grace after a trial ends, then suspended (rule P42)
+LEAD_RETENTION_MONTHS=24        # unconverted leads without activity are anonymised (§26 rule G8)
+WEBAUTHN_RP_NAME=               # passkey relying-party display name (the relying-party id is ADMIN_URL's host — rule P53)
+DATABASE_MIGRATION_URL=         # owner role: migrations only (rule P58); DATABASE_URL is the application role (no bypass)
+DATABASE_BYPASS_URL=            # bypass role: the audited cross-organisation helper only (rule P58); required in production
 
 # Development only (never set on a shared or production server)
 # One-click sign-in as any active user from the login screen (GET/POST /api/v1/dev/quick-login, no password).

@@ -177,6 +177,10 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 > **Feature 028 `platform-commerce-growth`** (MVP v1.23) and **feature 029 increment A** (public site, MVP v1.24).
 > Exit: plans, limits, entitlements and lifecycle enforced; the public site live with the specialty journey, demand
 > capture and demo requests.
+>
+> *2026-10-14*: 028 started on branch `028-platform-commerce-growth` — spec, clarify C1–C8 (verified online), MVP
+> v1.23, constitution 1.4.0. Clarify changes to the roadmap wording: the second factor is required for clinic Owners
+> and Admins on **every** plan (not only paid ones); row-level security covers every table carrying clinic data.
 
 - [ ] Plans, limits and entitlements — plans with bilingual names, prices, limits and module keys; limits enforced on creation with an upgrade hint; per-tenant overrides with reason and expiry (028)
 - [ ] Module registry — every capability has a module key; entitlement = plan ∩ overrides ∩ organisation specialties ∩ flags, intersected with role grants; menus follow automatically (028)
