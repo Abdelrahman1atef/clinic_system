@@ -443,6 +443,12 @@ client/public/fonts/cairo/           # Cairo 400/500/600/700 (OFL)
 client/public/locales/{en,ar}/translation.json
 ```
 
+## Browser automation (Claude-in-Chrome)
+
+Always drive the extension in the **Windows browser on this machine** only (`isLocal: true`, `osPlatform: Windows`).
+Call `list_connected_browsers` first; if a macOS or other non-local browser is listed, `select_browser` the local one —
+never use another machine's browser (it cannot reach `localhost`).
+
 ## Conventions that are checked on every plan (see constitution for full text)
 
 - DB `snake_case` plural tables; TS `camelCase`; files `kebab-case`; components `PascalCase`;
