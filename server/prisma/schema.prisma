@@ -451,7 +451,7 @@ model Organization {
   locale                       String             @default("ar")
   status                       OrganizationStatus @default(active)
   /// 028 (MVP v1.23 §25 P34): the plan (replaces the 027 label); NOT NULL after the migration's data step.
-  plan_id                      String             @default("00000000-0000-4000-8000-0000000000e1") @db.Uuid
+  plan_id                      String             @default(dbgenerated("'00000000-0000-4000-8000-0000000000e1'::uuid")) @db.Uuid
   trial_ends_at                DateTime?
   status_cause                 StatusCause        @default(operator)
   support_access               SupportAccess      @default(allowed_with_notice)
@@ -522,6 +522,37 @@ model Organization {
   specialties             OrganizationSpecialty[]
   announcement_dismissals AnnouncementDismissal[]
   leads                   Lead[]
+
+  rooms                         Room[]
+  working_hours                 WorkingHours[]
+  holidays                      Holiday[]
+  provider_schedules            ProviderSchedule[]
+  waitlist_entries              WaitlistEntry[]
+  documents                     Document[]
+  perio_exams                   PerioExam[]
+  perio_assessments             PerioAssessment[]
+  microbiology_samples          MicrobiologySample[]
+  visit_intakes                 VisitIntake[]
+  clinical_imports              ClinicalImport[]
+  messages                      Message[]
+  diagnoses                     Diagnosis[]
+  procedures                    Procedure[]
+  dental_charts                 DentalChart[]
+  marketing_consents            MarketingConsent[]
+  patient_coverages             PatientCoverage[]
+  tooth_records                 ToothRecord[]
+  tooth_conditions              ToothCondition[]
+  tooth_procedures              ToothProcedure[]
+  treatment_phases              TreatmentPhase[]
+  planned_procedures            PlannedProcedure[]
+  perio_tooth_readings          PerioToothReading[]
+  perio_sites                   PerioSite[]
+  invoice_items                 InvoiceItem[]
+  insurer_payment_allocations   InsurerPaymentAllocation[]
+  campaign_recipients           CampaignRecipient[]
+  finding_suggestion_dismissals FindingSuggestionDismissal[]
+  role_permissions              RolePermission[]
+  user_roles                    UserRole[]
 
   @@index([status])
   @@index([plan_id])
@@ -698,83 +729,103 @@ model Permission {
 }
 
 model RolePermission {
-  role_id       String          @db.Uuid
-  permission_id String          @db.Uuid
-  scope         PermissionScope @default(all)
-  created_at    DateTime        @default(now())
+  organization_id String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  role_id         String          @db.Uuid
+  permission_id   String          @db.Uuid
+  scope           PermissionScope @default(all)
+  created_at      DateTime        @default(now())
 
   role       Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
   permission Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@id([role_id, permission_id])
+  @@index([organization_id])
   @@index([permission_id])
   @@map("role_permissions")
 }
 
 model UserRole {
-  user_id    String   @db.Uuid
-  role_id    String   @db.Uuid
-  created_at DateTime @default(now())
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  user_id         String   @db.Uuid
+  role_id         String   @db.Uuid
+  created_at      DateTime @default(now())
 
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
   role Role @relation(fields: [role_id], references: [id], onDelete: Cascade)
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@id([user_id, role_id])
+  @@index([organization_id])
   @@index([role_id])
   @@map("user_roles")
 }
 
 model Room {
-  id         String     @id @default(uuid()) @db.Uuid
-  branch_id  String     @db.Uuid
-  name       String
-  code       String?
-  type       RoomType   @default(general)
-  capacity   Int        @default(1)
-  status     RoomStatus @default(active)
-  notes      String?    @db.Text
-  created_at DateTime   @default(now())
-  updated_at DateTime   @updatedAt
+  id              String     @id @default(uuid()) @db.Uuid
+  organization_id String     @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id       String     @db.Uuid
+  name            String
+  code            String?
+  type            RoomType   @default(general)
+  capacity        Int        @default(1)
+  status          RoomStatus @default(active)
+  notes           String?    @db.Text
+  created_at      DateTime   @default(now())
+  updated_at      DateTime   @updatedAt
 
   branch       Branch        @relation(fields: [branch_id], references: [id])
   appointments Appointment[]
   /// Spec §6 (v1.16): users whose usual room this is.
   default_for  User[]        @relation("UserDefaultRoom")
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@index([organization_id])
   @@map("rooms")
 }
 
 model WorkingHours {
-  id          String   @id @default(uuid()) @db.Uuid
-  branch_id   String   @db.Uuid
-  day_of_week Int // 0-6
-  start_time  String // "09:00"
-  end_time    String // "17:00"
-  is_open     Boolean  @default(true)
-  break_start String?
-  break_end   String?
-  created_at  DateTime @default(now())
-  updated_at  DateTime @default(now()) @updatedAt
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id       String   @db.Uuid
+  day_of_week     Int // 0-6
+  start_time      String // "09:00"
+  end_time        String // "17:00"
+  is_open         Boolean  @default(true)
+  break_start     String?
+  break_end       String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
 
   branch Branch @relation(fields: [branch_id], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([branch_id, day_of_week])
+  @@index([organization_id])
   @@map("working_hours")
 }
 
 model Holiday {
-  id           String   @id @default(uuid()) @db.Uuid
-  branch_id    String   @db.Uuid
-  name         String
-  date         DateTime @db.Date
-  is_recurring Boolean  @default(false)
-  notes        String?  @db.Text
-  created_at   DateTime @default(now())
-  updated_at   DateTime @default(now()) @updatedAt
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id       String   @db.Uuid
+  name            String
+  date            DateTime @db.Date
+  is_recurring    Boolean  @default(false)
+  notes           String?  @db.Text
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
 
   branch Branch @relation(fields: [branch_id], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@unique([branch_id, date])
+  @@index([organization_id])
   @@map("holidays")
 }
 
@@ -817,7 +868,7 @@ model Service {
 model Patient {
   id                         String          @id @default(uuid()) @db.Uuid
   branch_id                  String          @db.Uuid
-  organization_id            String?         @db.Uuid
+  organization_id            String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_number             String
   first_name                 String
   /// 017 follow-up (MVP v1.13): optional second name — first · second · family.
@@ -918,7 +969,7 @@ model Patient {
 model Appointment {
   id                  String              @id @default(uuid()) @db.Uuid
   branch_id           String              @db.Uuid
-  organization_id     String?             @db.Uuid
+  organization_id     String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_id          String              @db.Uuid
   provider_id         String              @db.Uuid
   room_id             String?             @db.Uuid
@@ -975,40 +1026,45 @@ model Appointment {
 
 /// Spec §6 ProviderSchedule — weekly availability of a provider in a branch (must fall inside branch working hours).
 model ProviderSchedule {
-  id            String   @id @default(uuid()) @db.Uuid
-  user_id       String   @db.Uuid
-  branch_id     String   @db.Uuid
-  day_of_week   Int
-  start_time    String
-  end_time      String
-  slot_duration Int      @default(30)
-  is_available  Boolean  @default(true)
-  created_at    DateTime @default(now())
-  updated_at    DateTime @default(now()) @updatedAt
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  user_id         String   @db.Uuid
+  branch_id       String   @db.Uuid
+  day_of_week     Int
+  start_time      String
+  end_time        String
+  slot_duration   Int      @default(30)
+  is_available    Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
 
   user   User   @relation(fields: [user_id], references: [id], onDelete: Cascade)
   branch Branch @relation(fields: [branch_id], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([user_id, branch_id, day_of_week])
+  @@index([organization_id])
   @@map("provider_schedules")
 }
 
 /// Spec §8 Waitlist (basic).
 model WaitlistEntry {
-  id             String                @id @default(uuid()) @db.Uuid
-  branch_id      String                @db.Uuid
-  patient_id     String                @db.Uuid
-  provider_id    String?               @db.Uuid
-  preferred_date DateTime?             @db.Date
-  preferred_time WaitlistPreferredTime @default(any)
-  service_id     String?               @db.Uuid
-  notes          String?               @db.Text
-  status         WaitlistStatus        @default(waiting)
-  priority       Int                   @default(0)
+  id              String                @id @default(uuid()) @db.Uuid
+  organization_id String                @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id       String                @db.Uuid
+  patient_id      String                @db.Uuid
+  provider_id     String?               @db.Uuid
+  preferred_date  DateTime?             @db.Date
+  preferred_time  WaitlistPreferredTime @default(any)
+  service_id      String?               @db.Uuid
+  notes           String?               @db.Text
+  status          WaitlistStatus        @default(waiting)
+  priority        Int                   @default(0)
   /// Spec §8 rule 13 (v1.7): the appointment booked from this entry.
-  appointment_id String?               @unique @db.Uuid
-  created_at     DateTime              @default(now())
-  updated_at     DateTime              @default(now()) @updatedAt
+  appointment_id  String?               @unique @db.Uuid
+  created_at      DateTime              @default(now())
+  updated_at      DateTime              @default(now()) @updatedAt
 
   branch      Branch       @relation(fields: [branch_id], references: [id])
   patient     Patient      @relation(fields: [patient_id], references: [id])
@@ -1016,7 +1072,10 @@ model WaitlistEntry {
   service     Service?     @relation(fields: [service_id], references: [id])
   appointment Appointment? @relation(fields: [appointment_id], references: [id], onDelete: SetNull)
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([branch_id, status])
+  @@index([organization_id])
   @@map("waitlist_entries")
 }
 
@@ -1028,7 +1087,7 @@ model WaitlistEntry {
 model Encounter {
   id                String          @id @default(uuid()) @db.Uuid
   branch_id         String          @db.Uuid
-  organization_id   String?         @db.Uuid
+  organization_id   String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   appointment_id    String?         @db.Uuid
   patient_id        String          @db.Uuid
   provider_id       String          @db.Uuid
@@ -1099,6 +1158,7 @@ model Encounter {
 /// are snapshots of the catalogue entry (or free text); `type` and `certainty` belong to diagnoses only.
 model Diagnosis {
   id              String              @id @default(uuid()) @db.Uuid
+  organization_id String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   encounter_id    String              @db.Uuid
   patient_id      String              @db.Uuid
   kind            ClinicalFindingKind @default(diagnosis)
@@ -1122,7 +1182,10 @@ model Diagnosis {
   patient      Patient              @relation(fields: [patient_id], references: [id])
   catalog_item ClinicalCatalogItem? @relation(fields: [catalog_item_id], references: [id], onDelete: Restrict)
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([encounter_id])
+  @@index([organization_id])
   @@index([patient_id])
   @@index([catalog_item_id, created_at])
   @@map("diagnoses")
@@ -1162,6 +1225,7 @@ model ClinicalCatalogItem {
 /// see clinical-hooks v2); `planned_procedure_id` records the doctor's requested link (history — 011 R3).
 model Procedure {
   id                   String          @id @default(uuid()) @db.Uuid
+  organization_id      String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   encounter_id         String          @db.Uuid
   patient_id           String          @db.Uuid
   service_id           String?         @db.Uuid
@@ -1193,7 +1257,10 @@ model Procedure {
   invoice_items     InvoiceItem[]
   credit_notes      CreditNote[]
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([encounter_id])
+  @@index([organization_id])
   @@index([patient_id])
   @@index([service_id])
   @@index([treatment_plan_id])
@@ -1250,6 +1317,7 @@ model SequenceCounter {
 /// Spec §10 Module 6 — Dental Chart. One per patient. Created on first encounter.
 model DentalChart {
   id              String          @id @default(uuid()) @db.Uuid
+  organization_id String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_id      String          @unique @db.Uuid
   chart_type      DentalChartType @default(adult)
   notes           String?         @db.Text
@@ -1259,12 +1327,16 @@ model DentalChart {
   patient Patient       @relation(fields: [patient_id], references: [id])
   teeth   ToothRecord[]
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@index([organization_id])
   @@map("dental_charts")
 }
 
 /// Spec §10 Tooth record. Part of a dental chart; immutable once linked to a procedure.
 model ToothRecord {
   id                   String              @id @default(uuid()) @db.Uuid
+  organization_id      String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   dental_chart_id      String              @db.Uuid
   tooth_number         Int
   status               ToothStatus         @default(present)
@@ -1288,7 +1360,10 @@ model ToothRecord {
   conditions        ToothCondition[]
   procedures        ToothProcedure[]
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@unique([dental_chart_id, tooth_number])
+  @@index([organization_id])
   @@index([dental_chart_id])
   @@map("tooth_records")
 }
@@ -1296,6 +1371,7 @@ model ToothRecord {
 /// Spec §10 Tooth condition (e.g., caries, fracture). Linked to encounter if diagnosed during that visit.
 model ToothCondition {
   id                 String                 @id @default(uuid()) @db.Uuid
+  organization_id    String                 @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   tooth_record_id    String                 @db.Uuid
   encounter_id       String?                @db.Uuid
   condition          ToothConditionType
@@ -1323,7 +1399,10 @@ model ToothCondition {
   encounter       Encounter?      @relation(fields: [encounter_id], references: [id])
   clinical_import ClinicalImport? @relation(fields: [clinical_import_id], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([tooth_record_id])
+  @@index([organization_id])
   @@index([encounter_id])
   @@map("tooth_conditions")
 }
@@ -1331,6 +1410,7 @@ model ToothCondition {
 /// Spec §10 Tooth procedure history entry. One per tooth-linked procedure. Soft-deleted with deleted_at.
 model ToothProcedure {
   id                 String              @id @default(uuid()) @db.Uuid
+  organization_id    String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   tooth_record_id    String              @db.Uuid
   /// 021 US14 (clinical_exchange): nullable — an imported row may have no linked Procedure row (hand-written
   /// CHECK: procedure_id IS NOT NULL OR clinical_import_id IS NOT NULL).
@@ -1359,7 +1439,10 @@ model ToothProcedure {
   procedure       Procedure?      @relation(fields: [procedure_id], references: [id])
   clinical_import ClinicalImport? @relation(fields: [clinical_import_id], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([tooth_record_id])
+  @@index([organization_id])
   @@map("tooth_procedures")
 }
 
@@ -1369,7 +1452,7 @@ model ToothProcedure {
 model TreatmentPlan {
   id                         String                @id @default(uuid()) @db.Uuid
   branch_id                  String                @db.Uuid
-  organization_id            String?               @db.Uuid
+  organization_id            String                @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_id                 String                @db.Uuid
   provider_id                String                @db.Uuid
   encounter_id               String?               @db.Uuid
@@ -1417,6 +1500,7 @@ model TreatmentPlan {
 /// Spec §11 Module 7 (v1.3) — TreatmentPhase. Status is derived (FR-007), never written by clients.
 model TreatmentPhase {
   id                String               @id @default(uuid()) @db.Uuid
+  organization_id   String               @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   treatment_plan_id String               @db.Uuid
   phase_number      Int
   name              String               @db.VarChar(255)
@@ -1430,7 +1514,10 @@ model TreatmentPhase {
   treatment_plan TreatmentPlan      @relation(fields: [treatment_plan_id], references: [id])
   procedures     PlannedProcedure[]
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([treatment_plan_id, sort_order])
+  @@index([organization_id])
   @@map("treatment_phases")
 }
 
@@ -1438,6 +1525,7 @@ model TreatmentPhase {
 /// "completed by this procedure" (research R3); `source_planned_procedure_id` links amendment copies.
 model PlannedProcedure {
   id                          String                 @id @default(uuid()) @db.Uuid
+  organization_id             String                 @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   treatment_phase_id          String                 @db.Uuid
   service_id                  String?                @db.Uuid
   provider_id                 String?                @db.Uuid
@@ -1468,30 +1556,34 @@ model PlannedProcedure {
   copies          PlannedProcedure[] @relation("PlannedProcedureSource")
   invoice_items   InvoiceItem[]
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([treatment_phase_id, sort_order])
+  @@index([organization_id])
   @@map("planned_procedures")
 }
 
 /// Spec §16 Module 12 (v1.4)
 model Document {
-  id            String           @id @default(uuid()) @db.Uuid
-  branch_id     String           @db.Uuid
-  patient_id    String           @db.Uuid
-  encounter_id  String?          @db.Uuid
-  uploaded_by   String           @db.Uuid
-  file_name     String           @db.VarChar(255)
-  file_path     String           @db.VarChar(500)
-  file_size     Int
-  mime_type     String           @db.VarChar(100)
-  category      DocumentCategory
-  title         String?          @db.VarChar(255)
-  description   String?          @db.Text
-  tooth_numbers Int[]            @default([])
-  is_private    Boolean          @default(false)
-  archived_at   DateTime?
-  archived_by   String?          @db.Uuid
-  created_at    DateTime         @default(now())
-  updated_at    DateTime         @updatedAt
+  id              String           @id @default(uuid()) @db.Uuid
+  organization_id String           @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id       String           @db.Uuid
+  patient_id      String           @db.Uuid
+  encounter_id    String?          @db.Uuid
+  uploaded_by     String           @db.Uuid
+  file_name       String           @db.VarChar(255)
+  file_path       String           @db.VarChar(500)
+  file_size       Int
+  mime_type       String           @db.VarChar(100)
+  category        DocumentCategory
+  title           String?          @db.VarChar(255)
+  description     String?          @db.Text
+  tooth_numbers   Int[]            @default([])
+  is_private      Boolean          @default(false)
+  archived_at     DateTime?
+  archived_by     String?          @db.Uuid
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @updatedAt
 
   branch             Branch          @relation(fields: [branch_id], references: [id])
   patient            Patient         @relation(fields: [patient_id], references: [id])
@@ -1500,7 +1592,10 @@ model Document {
   archiver           User?           @relation("DocumentArchivedBy", fields: [archived_by], references: [id])
   acknowledged_plans TreatmentPlan[] @relation("PlanAcknowledgmentDocument")
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([patient_id, created_at])
+  @@index([organization_id])
   @@index([encounter_id])
   @@map("documents")
 }
@@ -1592,6 +1687,7 @@ enum DiabetesStatus {
 /// Spec §10 (v1.12) Periodontal Charting — one exam of one patient on one date.
 model PerioExam {
   id                 String          @id @default(uuid()) @db.Uuid
+  organization_id    String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   branch_id          String          @db.Uuid
   patient_id         String          @db.Uuid
   encounter_id       String?         @db.Uuid
@@ -1626,51 +1722,59 @@ model PerioExam {
   teeth           PerioToothReading[]
   assessment      PerioAssessment?
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([patient_id, exam_date])
+  @@index([organization_id])
   @@index([encounter_id])
   @@map("perio_exams")
 }
 
 /// Spec §10 (v1.12) - one of the 32 permanent teeth of an exam.
 model PerioToothReading {
-  id             String              @id @default(uuid()) @db.Uuid
-  perio_exam_id  String              @db.Uuid
-  tooth_number   Int                 @db.SmallInt
-  skipped        Boolean             @default(false)
-  implant        Boolean             @default(false)
-  mobility       Int?                @db.SmallInt
-  furcation_b    Int?                @db.SmallInt
-  furcation_l    Int?                @db.SmallInt
-  furcation_m    Int?                @db.SmallInt
-  furcation_d    Int?                @db.SmallInt
+  id              String              @id @default(uuid()) @db.Uuid
+  organization_id String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  perio_exam_id   String              @db.Uuid
+  tooth_number    Int                 @db.SmallInt
+  skipped         Boolean             @default(false)
+  implant         Boolean             @default(false)
+  mobility        Int?                @db.SmallInt
+  furcation_b     Int?                @db.SmallInt
+  furcation_l     Int?                @db.SmallInt
+  furcation_m     Int?                @db.SmallInt
+  furcation_d     Int?                @db.SmallInt
   /// MVP v1.16 rule P13 — implant readings only (checked by the service).
-  implant_status ImplantPerioStatus?
+  implant_status  ImplantPerioStatus?
   /// MVP v1.16 rule P12 — the recession set: phenotype per tooth; keratinised tissue width (0-15 mm), Miller class (1-4),
   /// CEJ visible and cervical step per side (hand-written range CHECKs).
-  phenotype      GingivalPhenotype?
-  ktw_b          Int?                @db.SmallInt
-  ktw_l          Int?                @db.SmallInt
-  miller_b       Int?                @db.SmallInt
-  miller_l       Int?                @db.SmallInt
-  cej_visible_b  Boolean?
-  cej_visible_l  Boolean?
-  step_b         Boolean?
-  step_l         Boolean?
+  phenotype       GingivalPhenotype?
+  ktw_b           Int?                @db.SmallInt
+  ktw_l           Int?                @db.SmallInt
+  miller_b        Int?                @db.SmallInt
+  miller_l        Int?                @db.SmallInt
+  cej_visible_b   Boolean?
+  cej_visible_l   Boolean?
+  step_b          Boolean?
+  step_l          Boolean?
   /// MVP v1.16 rule P18 — layers copied from an earlier exam and not changed since.
-  copied_layers  String[]            @default([])
-  notes          String?             @db.Text
-  updated_at     DateTime            @updatedAt
+  copied_layers   String[]            @default([])
+  notes           String?             @db.Text
+  updated_at      DateTime            @updatedAt
 
   exam  PerioExam   @relation(fields: [perio_exam_id], references: [id], onDelete: Cascade)
   sites PerioSite[]
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@unique([perio_exam_id, tooth_number])
+  @@index([organization_id])
   @@map("perio_tooth_readings")
 }
 
 /// Spec §10 (v1.12) - one probing site of a tooth reading (created on the tooth's first save).
 model PerioSite {
   id               String        @id @default(uuid()) @db.Uuid
+  organization_id  String        @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   tooth_reading_id String        @db.Uuid
   site             PerioSiteCode
   probing_depth    Int?          @db.SmallInt
@@ -1687,7 +1791,10 @@ model PerioSite {
 
   tooth_reading PerioToothReading @relation(fields: [tooth_reading_id], references: [id], onDelete: Cascade)
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@unique([tooth_reading_id, site])
+  @@index([organization_id])
   @@map("perio_sites")
 }
 
@@ -1695,6 +1802,7 @@ model PerioSite {
 /// completion and confirmed by the clinician; §18 suggested -> confirmed -> suggested (reopen).
 model PerioAssessment {
   id                     String                @id @default(uuid()) @db.Uuid
+  organization_id        String                @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   perio_exam_id          String                @unique @db.Uuid
   patient_id             String                @db.Uuid
   branch_id              String                @db.Uuid
@@ -1725,7 +1833,10 @@ model PerioAssessment {
   branch    Branch    @relation(fields: [branch_id], references: [id])
   confirmer User?     @relation("PerioAssessmentConfirmedBy", fields: [confirmed_by], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([branch_id, next_recall_date])
+  @@index([organization_id])
   @@index([patient_id, created_at])
   @@map("perio_assessments")
 }
@@ -1733,25 +1844,29 @@ model PerioAssessment {
 /// MVP v1.16 §10 rule P23 — a periodontal microbiology sample: semi-quantitative counts per panel organism
 /// (0 = not detected, n = 10^n). Soft-deleted.
 model MicrobiologySample {
-  id          String    @id @default(uuid()) @db.Uuid
-  patient_id  String    @db.Uuid
-  branch_id   String    @db.Uuid
-  sample_date DateTime  @db.Date
-  sites       String?   @db.VarChar(200)
-  laboratory  String?   @db.VarChar(120)
+  id              String    @id @default(uuid()) @db.Uuid
+  organization_id String    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  patient_id      String    @db.Uuid
+  branch_id       String    @db.Uuid
+  sample_date     DateTime  @db.Date
+  sites           String?   @db.VarChar(200)
+  laboratory      String?   @db.VarChar(120)
   /// Keys ⊆ aa, pg, tf, td, pi, pm, fn, cr, en, ec, cs, total; integer values 0-9 (checked by the service).
-  counts      Json
-  notes       String?   @db.Text
-  recorded_by String    @db.Uuid
-  deleted_at  DateTime?
-  created_at  DateTime  @default(now())
-  updated_at  DateTime  @updatedAt
+  counts          Json
+  notes           String?   @db.Text
+  recorded_by     String    @db.Uuid
+  deleted_at      DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
 
   patient  Patient @relation(fields: [patient_id], references: [id])
   branch   Branch  @relation(fields: [branch_id], references: [id])
   recorder User    @relation("MicrobiologySampleRecordedBy", fields: [recorded_by], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([patient_id, sample_date])
+  @@index([organization_id])
   @@map("microbiology_samples")
 }
 
@@ -1766,6 +1881,7 @@ enum GlucoseTiming {
 /// Hand-written CHECKs in the migration: a parent is set, diastolic < systolic, timing only with a glucose value.
 model VisitIntake {
   id                String         @id @default(uuid()) @db.Uuid
+  organization_id   String         @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   branch_id         String         @db.Uuid
   patient_id        String         @db.Uuid
   appointment_id    String?        @unique @db.Uuid
@@ -1793,24 +1909,31 @@ model VisitIntake {
   recorder    User         @relation("VisitIntakeRecordedBy", fields: [recorded_by], references: [id])
   updater     User?        @relation("VisitIntakeUpdatedBy", fields: [updated_by], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([patient_id, created_at])
+  @@index([organization_id])
   @@map("visit_intakes")
 }
 
 /// Spec §9 rule 22 (v1.16): a chart-derived finding suggestion dismissed for one encounter. Rows are never deleted.
 model FindingSuggestionDismissal {
-  id           String   @id @default(uuid()) @db.Uuid
-  encounter_id String   @db.Uuid
-  rule_key     String   @db.VarChar(40)
-  tooth_number Int      @db.SmallInt
-  dismissed_by String   @db.Uuid
-  created_at   DateTime @default(now())
-  updated_at   DateTime @updatedAt
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  encounter_id    String   @db.Uuid
+  rule_key        String   @db.VarChar(40)
+  tooth_number    Int      @db.SmallInt
+  dismissed_by    String   @db.Uuid
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
 
   encounter Encounter @relation(fields: [encounter_id], references: [id])
   dismisser User      @relation("FindingSuggestionDismissedBy", fields: [dismissed_by], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@unique([encounter_id, rule_key, tooth_number])
+  @@index([organization_id])
   @@map("finding_suggestion_dismissals")
 }
 
@@ -1845,6 +1968,7 @@ model InsuranceCompany {
 /// CHECKs: discount needs `discount_pct`, insurance needs a company and `card_expiry`, percentages 0–100.
 model PatientCoverage {
   id                   String    @id @default(uuid()) @db.Uuid
+  organization_id      String    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_id           String    @db.Uuid
   file_type            FileType
   discount_pct         Decimal?  @db.Decimal(5, 2)
@@ -1867,7 +1991,10 @@ model PatientCoverage {
   insurance_company InsuranceCompany? @relation(fields: [insurance_company_id], references: [id], onDelete: Restrict)
   recorder          User              @relation("PatientCoverageRecordedBy", fields: [recorded_by], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([patient_id, is_current])
+  @@index([organization_id])
   @@index([insurance_company_id])
   @@map("patient_coverages")
 }
@@ -1890,6 +2017,7 @@ enum ClinicalImportFormat {
 /// not a hand-written CHECK).
 model ClinicalImport {
   id               String               @id @default(uuid()) @db.Uuid
+  organization_id  String               @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_id       String               @db.Uuid
   branch_id        String               @db.Uuid
   imported_by      String               @db.Uuid
@@ -1909,7 +2037,10 @@ model ClinicalImport {
   tooth_procedures ToothProcedure[]
   perio_exams      PerioExam[]
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([patient_id, created_at])
+  @@index([organization_id])
   @@map("clinical_imports")
 }
 
@@ -2071,6 +2202,7 @@ model Invoice {
 
 model InvoiceItem {
   id                   String   @id @default(uuid()) @db.Uuid
+  organization_id      String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   invoice_id           String   @db.Uuid
   service_id           String?  @db.Uuid
   procedure_id         String?  @db.Uuid
@@ -2095,7 +2227,10 @@ model InvoiceItem {
   procedure         Procedure?        @relation(fields: [procedure_id], references: [id])
   planned_procedure PlannedProcedure? @relation(fields: [planned_procedure_id], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([invoice_id])
+  @@index([organization_id])
   @@index([procedure_id])
   @@index([planned_procedure_id])
   @@map("invoice_items")
@@ -2190,6 +2325,7 @@ model InsurerPayment {
 
 model InsurerPaymentAllocation {
   id                 String   @id @default(uuid()) @db.Uuid
+  organization_id    String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   insurer_payment_id String   @db.Uuid
   invoice_id         String   @db.Uuid
   amount             Decimal  @db.Decimal(12, 2)
@@ -2199,7 +2335,10 @@ model InsurerPaymentAllocation {
   insurer_payment InsurerPayment @relation(fields: [insurer_payment_id], references: [id], onDelete: Cascade)
   invoice         Invoice        @relation(fields: [invoice_id], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([invoice_id])
+  @@index([organization_id])
   @@index([insurer_payment_id])
   @@map("insurer_payment_allocations")
 }
@@ -2296,6 +2435,7 @@ model MessageTemplate {
 /// partial UNIQUE `messages_dedup_key_key`. `error_message` holds the last error or the skip reason key.
 model Message {
   id                  String              @id @default(uuid()) @db.Uuid
+  organization_id     String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   branch_id           String              @db.Uuid
   patient_id          String              @db.Uuid
   template_id         String?             @db.Uuid
@@ -2338,7 +2478,10 @@ model Message {
   campaign            Campaign?           @relation(fields: [campaign_id], references: [id])
   campaign_recipients CampaignRecipient[]
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@index([patient_id, created_at])
+  @@index([organization_id])
   @@index([branch_id, created_at])
   @@index([status, created_at])
   @@index([provider_message_id])
@@ -2396,6 +2539,7 @@ model MessageAutomation {
 /// e-mail on; marketing off). `consent_date` and `updated_by` are set on every change.
 model MarketingConsent {
   id                   String                  @id @default(uuid()) @db.Uuid
+  organization_id      String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_id           String                  @unique @db.Uuid
   whatsapp_opt_in      Boolean                 @default(true)
   sms_opt_in           Boolean                 @default(true)
@@ -2415,6 +2559,9 @@ model MarketingConsent {
   updater           User?   @relation("MarketingConsentUpdatedBy", fields: [updated_by], references: [id])
   marketing_changer User?   @relation("MarketingConsentChangedBy", fields: [marketing_changed_by], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@index([organization_id])
   @@map("marketing_consents")
 }
 
@@ -2535,21 +2682,25 @@ model Campaign {
 /// §14 CampaignRecipient (v1.19 rules 15–16): one per matched patient (unique per campaign — FR-017). `exclusion` is
 /// set exactly when `excluded` (hand-written CHECK); `message_id` unique when set (hand-written partial UNIQUE).
 model CampaignRecipient {
-  id          String                  @id @default(uuid()) @db.Uuid
-  campaign_id String                  @db.Uuid
-  patient_id  String                  @db.Uuid
-  status      CampaignRecipientStatus @default(pending)
-  exclusion   CampaignExclusion?
-  message_id  String?                 @db.Uuid
-  released_at DateTime?
-  created_at  DateTime                @default(now())
-  updated_at  DateTime                @default(now()) @updatedAt
+  id              String                  @id @default(uuid()) @db.Uuid
+  organization_id String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  campaign_id     String                  @db.Uuid
+  patient_id      String                  @db.Uuid
+  status          CampaignRecipientStatus @default(pending)
+  exclusion       CampaignExclusion?
+  message_id      String?                 @db.Uuid
+  released_at     DateTime?
+  created_at      DateTime                @default(now())
+  updated_at      DateTime                @default(now()) @updatedAt
 
   campaign Campaign @relation(fields: [campaign_id], references: [id])
   patient  Patient  @relation(fields: [patient_id], references: [id])
   message  Message? @relation(fields: [message_id], references: [id])
 
+  organization Organization @relation(fields: [organization_id], references: [id])
+
   @@unique([campaign_id, patient_id])
+  @@index([organization_id])
   @@index([campaign_id, status])
   @@map("campaign_recipients")
 }
