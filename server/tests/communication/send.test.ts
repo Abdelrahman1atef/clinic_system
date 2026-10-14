@@ -264,7 +264,7 @@ describe('messages — preview and manual send', () => {
       expect(row.template_params).toEqual(template.variables.map((v) => VALUES.ar[v]));
 
       const job = await messagesQueue().getJob(id);
-      expect(job?.data).toEqual({ id });
+      expect(job?.data).toMatchObject({ id });
       expect(job?.opts).toMatchObject({ jobId: id, attempts: 4, backoff: { type: 'exponential', delay: 60000 } });
 
       const entry = await waitForAudit({ entity_type: 'message', entity_id: id, action: 'create' });

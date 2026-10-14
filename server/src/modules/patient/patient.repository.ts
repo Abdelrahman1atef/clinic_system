@@ -13,10 +13,10 @@ export const create = (data: Prisma.PatientUncheckedCreateInput) => prisma.patie
 export const findMany = (branch_id: string, skip: number, take: number) =>
   prisma.patient.findMany({ where: { branch_id, status: 'active' }, skip, take, orderBy: { created_at: 'desc' } });
 
-/** Full profile (scoped to the organisation when given) with the five most recent appointments. */
-export const findById = (id: string, organization_id?: string) =>
+/** Full profile, scoped to the organisation, with the five most recent appointments. */
+export const findById = (id: string, organization_id: string) =>
   prisma.patient.findFirst({
-    where: { id, ...(organization_id ? { branch: { organization_id } } : {}) },
+    where: { id, branch: { organization_id } },
     include: { appointments: { take: 5, orderBy: [{ date: 'desc' }, { start_time: 'desc' }], select: APPOINTMENT_SELECT } },
   });
 

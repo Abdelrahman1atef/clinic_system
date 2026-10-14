@@ -7,6 +7,8 @@ built to grow into a multi-tenant healthcare SaaS for multi-specialty clinics. T
 |---|---|
 | `server/` | Express 5 + Prisma 5 + PostgreSQL 15 + Redis 7 / BullMQ API (`/api/v1`) |
 | `client/` | React 19 + Vite + Tailwind 4 clinic app (design-system kit, i18next, RTL) |
+| `admin/` | React 19 + Vite operator console (the super admin dashboard, `admin.<domain>`, feature 027) |
+| `packages/ui` | `@clinic/ui` — the shared design-system kit used by `client/` and `admin/` |
 | `e2e/` | Playwright critical path (MVP §22) against the built images |
 | `deploy/` | Caddy, Docker Compose, backup job, deploy / rollback scripts |
 | `specs/` | Spec Kit features `NNN-short-name/` (spec, plan, research, data model, contracts, tasks) |
@@ -16,8 +18,8 @@ Development is **spec-driven** with GitHub Spec Kit: `/speckit-specify → clari
 
 ## Read first
 
-1. [`docs/mvp-specification-v1.md`](docs/mvp-specification-v1.md): the authoritative product spec (v1.21)
-2. [`.specify/memory/constitution.md`](.specify/memory/constitution.md): the non-negotiable principles (1.2.0)
+1. [`docs/mvp-specification-v1.md`](docs/mvp-specification-v1.md): the authoritative product spec (v1.22)
+2. [`.specify/memory/constitution.md`](.specify/memory/constitution.md): the non-negotiable principles (1.3.1)
 3. [`docs/rules.md`](docs/rules.md): coding standards (i18n, design system, API envelope, layering, git)
 4. [`phases.md`](phases.md): phase checklist, what is done and what is next
 5. [`docs/status-report.md`](docs/status-report.md): session hand-off, verification and pending owner walks
@@ -30,6 +32,8 @@ Development is **spec-driven** with GitHub Spec Kit: `/speckit-specify → clari
 ```powershell
 docker compose up -d                 # postgres:15 (host port 5433) + redis:7 (6379)
 
+npm ci                               # root workspaces: client, admin, packages/ui
+
 cd server
 npm ci
 npm run prisma:deploy                # apply migrations
@@ -37,8 +41,10 @@ npm run seed                         # org, branch, permissions, roles, owner ad
 npm run dev                          # http://localhost:5000  (health: /health, /health/ready)
 
 cd ../client
-npm ci
 npm run dev                          # Vite dev server, /api proxied to :5000
+
+cd ../admin
+npm run dev                          # operator console, http://localhost:5174 (/api proxied to :5000)
 ```
 
 Tests: `npm test` in `server/` (Jest + Supertest on `clinic_system_test`) and `client/` (Vitest + RTL);
@@ -77,7 +83,7 @@ quickstart (click counts) and tasks.
 | 023 | Communication center: templates, automations, WhatsApp/SMS/e-mail, notifications | §13 (v1.18) | Phase 5 | [specs/023](specs/023-communication-center/) |
 | 024 | Segmentation and marketing consent: segments, CSV export, campaigns | §14 (v1.19) | Phase 5 | [specs/024](specs/024-segmentation-consent/) |
 | 025 | Reporting dashboard: revenue, appointments, patients, outstanding | §15 (v1.20) | Phase 5 | [specs/025](specs/025-reporting-dashboard/) |
-| 026 | Pilot readiness: cookie sessions, security baseline, S3, backups, CI + E2E, patient import, help, demo clinic | §2, §3, §6, §7, §15–§22, §24 (v1.21) | Phase 6 | [specs/026](specs/026-pilot-readiness/) |
+| 026 | Pilot readiness: cookie sessions, security baseline, S3, backups, CI + E2E, patient import, help, demo clinic | §2, §3, §6, §7, §15–§22, §24 (v1.22) | Phase 6 | [specs/026](specs/026-pilot-readiness/) |
 
 Hotfixes merged on their own branches: `bugfix/tenant-isolation` (organisation-scoped branch overrides, numbering
 unique per organisation, fonts tracked), `bugfix/no-charge-visits`, `bugfix/nested-modal-escape`.
@@ -93,7 +99,11 @@ unique per organisation, fonts tracked), `bugfix/no-charge-visits`, `bugfix/nest
 | 4 — Finance | 12/12 | 022 |
 | 5 — Communication & reports | 13/13 | 023–025 |
 | 6 — Polish & pilot | 9/11 | Open: UI/UX polish (owner walks) and the real clinic pilot week |
-| 7 — SaaS platform | planned | See below |
+| 7 — Multi-tenant core | 1/11 | 027 (ready to implement) |
+| 8 — Commercial controls and growth | 0/13 | 028, 029-A |
+| 9 — Self-service and revenue | 0/8 | 029-B, 030 |
+| 10 — Lifecycle and scale | 0/4 | 031, 032 |
+| 11 — Second specialty | 0/3 | 033 |
 
 ## Planned: SaaS platform
 
@@ -104,7 +114,7 @@ app), `admin/` (platform console, Vite + React) and `landing/` (public site, Ast
 
 | # | Feature | Scope | Status |
 |---|---|---|---|
-| 027 | platform-core | Tenancy hardening, tenant lifecycle enforcement, per-tenant messaging channels, platform realm with MFA, read-only operator console, usage metering, support tools, `packages/ui` + `admin/` | Specifying |
+| 027 | platform-core | Tenancy hardening, tenant lifecycle enforcement, per-tenant messaging channels, platform realm with MFA, read-only operator console, usage metering, support tools, `packages/ui` + `admin/` | Ready to implement |
 | 028 | platform-commerce-growth | Plans, limits, entitlements, feature flags, specialty registry, leads and demand, impersonation, announcements | Proposed |
 | 029 | public-site-onboarding | A: Astro public site with the specialty journey and demand capture; B: self-service sign-up, onboarding, invitations | Proposed |
 | 030 | subscription-billing | Subscriptions, KSA payment gateway, dunning, operator e-invoices | Proposed |

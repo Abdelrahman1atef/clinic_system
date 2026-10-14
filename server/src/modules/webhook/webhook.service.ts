@@ -1,14 +1,17 @@
 import { timingSafeEqual } from 'crypto';
 import type { MessageStatus } from '@prisma/client';
 import { env } from '../../config/env';
+import { logger } from '../../config/logger';
 import { forbidden, notFound } from '../../shared/errors';
 import { errorText } from '../../shared/channels';
+import { recordWebhookError } from '../../shared/platform-errors';
 import { canMove } from '../../shared/message-status';
 import { emitMessageFailure } from '../../shared/message-events';
 import { personRef } from '../../shared/person';
 import { isStopButton, isStopReply } from '../../shared/marketing';
 import { FAIL } from '../message/message.constants';
 import * as consentService from '../consent/consent.service';
+import * as channelService from '../channel/channel.service';
 import * as webhookRepository from './webhook.repository';
 import {
   CHALLENGE_MAX, INCOMING_TYPES, PROVIDER_ID_MAX, REPORT_STATUSES, VERIFY_MODE, type IncomingType, type ReportStatus,
@@ -31,6 +34,15 @@ import {
 /** 404 (as an unknown route) unless `WHATSAPP_PROVIDER=meta` — read at call time, so a test may switch it. */
 export const assertEnabled = (): void => {
   if (env.WHATSAPP_PROVIDER !== 'meta') throw notFound('errors.route_not_found');
+};
+
+/** The handshake of a manually connected number: its endpoint token is also its verify token. */
+export const verifyTenant = async (endpointToken: string, v: Verification): Promise<string> => {
+  const setting = await channelService.settingByEndpointToken(endpointToken);
+  const echo = typeof v.challenge === 'string' && v.challenge.length > 0 && v.challenge.length <= CHALLENGE_MAX;
+  if (!setting) throw notFound('errors.route_not_found');
+  if (v.mode !== VERIFY_MODE || !sameSecret(v.token, endpointToken) || !echo) throw forbidden('webhook.verification_failed');
+  return v.challenge as string;
 };
 
 const sameSecret = (given: unknown, expected: string | undefined): boolean => {
@@ -225,21 +237,54 @@ export const incomingOf = (payload: unknown): IncomingMessage[] => {
 export const isStop = (message: IncomingMessage): boolean =>
   message.type === 'text' ? isStopReply(message.values[0]) : message.values.some((value) => isStopButton(value) || isStopReply(value));
 
+/** The `(entry, change)` pairs of a payload, each with the phone number id it was received on. */
+const changesOf = (payload: unknown): Array<{ phoneNumberId: string | null; change: unknown }> => {
+  const out: Array<{ phoneNumberId: string | null; change: unknown }> = [];
+  for (const entry of listOf(objectOf(payload)?.entry)) {
+    for (const change of listOf(objectOf(entry)?.changes)) {
+      const id = objectOf(objectOf(objectOf(change)?.value)?.metadata)?.phone_number_id;
+      out.push({ phoneNumberId: typeof id === 'string' && id.length > 0 ? id : null, change });
+    }
+  }
+  return out;
+};
+
 /**
  * `POST /webhooks/whatsapp`: applies every report of the (signed) payload — `processed` = the reports that changed a
  * message — and (024 rule 20) every stop reply: marketing consent off for the patients of that number (`opted_out` = how
  * many). Other incoming messages are ignored.
+ *
+ * 027 (D-1, D-2, P23): each change is routed by the number it was received on to its organisation — a report is matched
+ * and a stop applied inside that organisation only; on the platform's shared number a stop belongs to the organisation
+ * that last messaged the sender; a number nobody owns is skipped.
  */
-export const receive = async (payload: unknown, now: Date = new Date()): Promise<{ processed: number; opted_out: number }> => {
+export const receive = async (payload: unknown, now: Date = new Date(), onlyOrganizationId?: string): Promise<{ processed: number; opted_out: number }> => {
   let processed = 0;
-  for (const report of reportsOf(payload)) {
-    for (const message of await webhookRepository.findReportedMessages(report.id)) {
-      if (await apply(message, report, now)) processed += 1;
-    }
-  }
   let opted_out = 0;
-  for (const message of incomingOf(payload)) {
-    if (isStop(message)) opted_out += await consentService.optOutByWhatsApp(message.from, now);
+  for (const { phoneNumberId, change } of changesOf(payload)) {
+    const owner = await channelService.ownerOfNumber(phoneNumberId);
+    if (!owner || (onlyOrganizationId && !owner.organizationIds.includes(onlyOrganizationId))) {
+      logger.warn('WhatsApp webhook entry for an unknown number skipped', { phone_number_id: phoneNumberId });
+      recordWebhookError(phoneNumberId);
+      continue;
+    }
+    const part = { entry: [{ changes: [change] }] };
+    for (const report of reportsOf(part)) {
+      for (const organizationId of owner.organizationIds) {
+        for (const message of await webhookRepository.findReportedMessages(report.id, organizationId)) {
+          if (await apply(message, report, now)) processed += 1;
+        }
+      }
+    }
+    for (const message of incomingOf(part)) {
+      if (!isStop(message)) continue;
+      let organizationIds = owner.organizationIds;
+      if (owner.shared) {
+        const last = await webhookRepository.lastMessagedBy(message.from, owner.organizationIds);
+        organizationIds = last ? [last] : [];
+      }
+      opted_out += await consentService.optOutByWhatsApp(message.from, organizationIds, now);
+    }
   }
   return { processed, opted_out };
 };

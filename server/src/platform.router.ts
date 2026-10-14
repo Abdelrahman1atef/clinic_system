@@ -1,0 +1,30 @@
+import { Router } from 'express';
+import { requireAllowedAddress } from './middleware/allowed-address.middleware';
+import platformAuthRoutes from './modules/platform-auth/platform-auth.routes';
+import platformAdminRoutes from './modules/platform-admin/platform-admin.routes';
+import platformAuditRoutes from './modules/platform-audit/platform-audit.routes';
+import platformTenantRoutes from './modules/platform-tenant/platform-tenant.routes';
+import { platformChannelRoutes } from './modules/channel/channel.routes';
+import platformSupportRoutes from './modules/platform-support/platform-support.routes';
+import platformHealthRoutes from './modules/platform-health/platform-health.routes';
+import { platformAudit } from './middleware/platform-audit.middleware';
+
+/**
+ * 027 (MVP v1.22 §25, constitution 1.3.0/1.3.1): the platform realm's router, mounted at `/api/v1/platform` before the
+ * clinic routers. The allowed-address gate covers every route (a refused address gets a plain 404); each route then
+ * runs its own chain — sign-in routes: per-address limit -> validator -> controller; the rest: platform token ->
+ * platform permission -> (step-up) -> validators -> controller. Later features add their routers here.
+ */
+const platform = Router();
+
+platform.use(requireAllowedAddress);
+platform.use(platformAudit);
+platform.use('/auth', platformAuthRoutes);
+platform.use('/admins', platformAdminRoutes);
+platform.use('/audit-logs', platformAuditRoutes);
+platform.use('/', platformChannelRoutes);
+platform.use('/', platformSupportRoutes);
+platform.use('/', platformHealthRoutes);
+platform.use('/', platformTenantRoutes);
+
+export default platform;

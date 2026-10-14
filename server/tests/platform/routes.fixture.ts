@@ -1,0 +1,82 @@
+import type { PlatformRole } from '@prisma/client';
+
+/**
+ * 027: the platform routes and the permission contract as data, shared by the matrix replay
+ * (`matrix.test.ts`) and the audit test (`audit.test.ts`). Written out independently of
+ * `config/platform-permissions.ts` — a fixture of contracts/platform-matrix.md and contracts/platform-api.md.
+ * Every task that adds a platform route adds it to PLATFORM_ROUTES in the same commit.
+ */
+export const ALL_ROLES: PlatformRole[] = ['platform_owner', 'platform_support', 'platform_finance', 'platform_viewer'];
+
+/** contracts/platform-matrix.md, row by row. */
+export const CONTRACT: Record<string, PlatformRole[]> = {
+  'overview:read': ALL_ROLES,
+  'tenants:read': ALL_ROLES,
+  'tenants:export': ['platform_owner', 'platform_support', 'platform_finance'],
+  'tenants:create': ['platform_owner', 'platform_support'],
+  'tenants:update': ['platform_owner', 'platform_support'],
+  'tenants:plan': ['platform_owner', 'platform_finance'],
+  'tenants:suspend': ['platform_owner', 'platform_support', 'platform_finance'],
+  'tenants:cancel': ['platform_owner'],
+  'channels:write': ['platform_owner'],
+  'channels:verify': ['platform_owner', 'platform_support'],
+  'support:act': ['platform_owner', 'platform_support'],
+  'health:read': ALL_ROLES,
+  'queues:retry': ['platform_owner', 'platform_support'],
+  'audit:read': ['platform_owner', 'platform_support'],
+  'audit:export': ['platform_owner'],
+  'admins:manage': ['platform_owner'],
+};
+
+export interface PlatformRoute {
+  method: 'get' | 'post' | 'patch' | 'put' | 'delete';
+  /** Path under /api/v1/platform; `:id` is replaced by an unknown UUID. */
+  path: string;
+  /** The permission key, or null for the signed-in administrator's own account (every role). */
+  key: keyof typeof CONTRACT | null;
+  stepUp?: boolean;
+  body?: object;
+  /** Statuses that prove the route was reached (default: anything but 401/403) — the step-up route answers 401 to a wrong code. */
+  reached?: number[];
+}
+
+export const UNKNOWN = '00000000-0000-4000-8000-0000000000aa';
+
+/** Every route of the platform realm that needs a platform token (the sign-in routes have no role to check). */
+export const PLATFORM_ROUTES: PlatformRoute[] = [
+  { method: 'get', path: '/auth/me', key: null },
+  { method: 'post', path: '/auth/step-up', key: null, body: { code: '000000' }, reached: [401] },
+  { method: 'post', path: '/auth/change-password', key: null, stepUp: true, body: {} },
+  { method: 'post', path: '/auth/recovery-codes', key: null, stepUp: true },
+  { method: 'get', path: '/admins', key: 'admins:manage' },
+  { method: 'post', path: '/admins', key: 'admins:manage', stepUp: true, body: {} },
+  { method: 'patch', path: `/admins/${UNKNOWN}`, key: 'admins:manage', stepUp: true, body: { role: 'platform_viewer' } },
+  { method: 'post', path: `/admins/${UNKNOWN}/reset-factor`, key: 'admins:manage', stepUp: true },
+  { method: 'get', path: '/overview', key: 'overview:read' },
+  { method: 'get', path: '/tenants', key: 'tenants:read' },
+  { method: 'get', path: '/tenants?format=csv', key: 'tenants:export' },
+  { method: 'get', path: `/tenants/${UNKNOWN}`, key: 'tenants:read' },
+  { method: 'get', path: `/tenants/${UNKNOWN}/staff`, key: 'tenants:read' },
+  { method: 'get', path: `/tenants/${UNKNOWN}/branches`, key: 'tenants:read' },
+  { method: 'get', path: `/tenants/${UNKNOWN}/usage`, key: 'tenants:read' },
+  { method: 'get', path: `/tenants/${UNKNOWN}/status-history`, key: 'tenants:read' },
+  { method: 'get', path: `/tenants/${UNKNOWN}/audit-logs`, key: 'audit:read' },
+  { method: 'post', path: '/tenants', key: 'tenants:create', stepUp: true, body: { organization: {} } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/suspend`, key: 'tenants:suspend', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/reactivate`, key: 'tenants:suspend', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/cancel`, key: 'tenants:cancel', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'get', path: `/tenants/${UNKNOWN}/channels`, key: 'tenants:read' },
+  { method: 'put', path: `/tenants/${UNKNOWN}/channels/whatsapp`, key: 'channels:write', stepUp: true, body: { provider: 'meta', credentials: { access_token: 'probe-token' }, whatsapp_phone_number_id: '1' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/channels/whatsapp/verify`, key: 'channels:verify' },
+  { method: 'post', path: `/tenants/${UNKNOWN}/channels/whatsapp/disable`, key: 'channels:write', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/channels/whatsapp/platform-default`, key: 'channels:write', stepUp: true, body: { enabled: true, reason: 'matrix probe' } },
+  { method: 'get', path: '/staff?q=abc', key: 'support:act' },
+  { method: 'post', path: `/staff/${UNKNOWN}/reset-link`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/staff/${UNKNOWN}/unlock`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/staff/${UNKNOWN}/revoke-sessions`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'get', path: '/health', key: 'health:read' },
+  { method: 'post', path: '/queues/messages/retry-failed', key: 'queues:retry' },
+  { method: 'get', path: '/audit-logs', key: 'audit:read' },
+  { method: 'get', path: '/audit-logs?format=csv', key: 'audit:export', stepUp: true },
+];
+

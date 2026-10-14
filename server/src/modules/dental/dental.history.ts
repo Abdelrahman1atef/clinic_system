@@ -64,7 +64,7 @@ registerToothHistorySource({
         kind: 'status',
         occurred_at: row.created_at.toISOString(),
         source: causedVisit(row.description) ?? { type: 'tooth', id: row.entity_id },
-        data: { tooth_number: numberOf.get(row.entity_id) ?? toothNumber, changes: kept, by: personRef(row.user) },
+        data: { tooth_number: numberOf.get(row.entity_id) ?? toothNumber, changes: kept, by: row.user ? personRef(row.user) : null },
       });
     }
 

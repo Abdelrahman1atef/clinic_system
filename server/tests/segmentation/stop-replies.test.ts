@@ -3,7 +3,7 @@ import { createHmac } from 'crypto';
 import app from '../../src/app';
 import { env } from '../../src/config/env';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, useSharedWhatsAppNumber, type SeededContext } from '../setup/auth';
 import { startAudit, expectNoAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import { resetChannels, sentMessages } from '../../src/shared/channels';
@@ -121,6 +121,8 @@ describe('WhatsApp stop replies (US7)', () => {
     await startAudit();
     ctx = await seedOrgBranchAdmin();
     staffId = ctx.userId;
+    // 027 (D-1): the shared platform number belongs to the organisations on it; a stop on it is for the one that last messaged the phone.
+    await useSharedWhatsAppNumber(ctx.organizationId);
     byWhatsApp = await newPatient(ctx.branchId, { phone: '+966500009999', phone_normalized: '+966500009999', whatsapp_number: E164, whatsapp_normalized: E164 });
     byPhone = await newPatient(ctx.branchId, { phone: '0500001111', phone_normalized: E164 });
     byPhoneBlank = await newPatient(ctx.branchId, { phone: '0500001111', phone_normalized: E164, whatsapp_number: '' });
@@ -128,6 +130,12 @@ describe('WhatsApp stop replies (US7)', () => {
     noRecord = await newPatient(ctx.branchId, { phone: '+966500008888', phone_normalized: '+966500008888', whatsapp_number: E164, whatsapp_normalized: E164 });
     const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTH' } });
+    await prisma.message.create({
+      data: {
+        branch_id: ctx.branchId, patient_id: byWhatsApp, template_type: 'general', channel: 'whatsapp', recipient: E164, body: 'Hi', status: 'sent',
+        sent_at: new Date('2030-03-17T10:00:00Z'), attempts: 1, provider_message_id: 'wamid.LAST',
+      },
+    });
     foreign = await newPatient(otherBranch.id, { phone: '+966500007777', phone_normalized: '+966500007777', whatsapp_number: E164, whatsapp_normalized: E164 });
 
     const target = env as unknown as Env;
@@ -140,12 +148,14 @@ describe('WhatsApp stop replies (US7)', () => {
     await disconnectDb();
   });
 
-  it('a "STOP" text switches marketing off for every patient on that WhatsApp number (else phone), across the installation', async () => {
+  it('a "STOP" text switches marketing off for every patient on that WhatsApp number (else phone) of the organisation that last messaged the phone', async () => {
     const since = Date.now();
     const res = await post(payloadOf([text('STOP')]));
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ status: 'success', data: { processed: 0, opted_out: 4 } });
-    for (const id of [byWhatsApp, byPhone, byPhoneBlank, foreign]) await expectOptedOut(id, since);
+    expect(res.body).toMatchObject({ status: 'success', data: { processed: 0, opted_out: 3 } });
+    for (const id of [byWhatsApp, byPhone, byPhoneBlank]) await expectOptedOut(id, since);
+    // 027 (D-1): another organisation's patient with the same number is not reached.
+    await expectUnchanged(foreign);
     // Other flags kept (SMS stays off for the first patient, the others' stay on).
     expect(await consentOf(byWhatsApp)).toMatchObject({ sms_opt_in: false, whatsapp_opt_in: true, email_opt_in: true });
     expect(await consentOf(byPhone)).toMatchObject({ sms_opt_in: true, whatsapp_opt_in: true });
@@ -156,19 +166,19 @@ describe('WhatsApp stop replies (US7)', () => {
 
   it.each([' stop ', 'Stop', 'إيقاف', 'ايقاف', ' إيقاف\n'])('the text %j stops too', async (body) => {
     const res = await post(payloadOf([text(body)]));
-    expect(res.body.data).toEqual({ processed: 0, opted_out: 4 });
+    expect(res.body.data).toEqual({ processed: 0, opted_out: 3 });
     expect((await consentOf(byPhone))!.marketing_method).toBe('patient_reply');
   });
 
   it('the Stop promotions quick-reply button of the template stops', async () => {
     const res = await post(payloadOf([button('Stop promotions')]));
-    expect(res.body.data).toEqual({ processed: 0, opted_out: 4 });
+    expect(res.body.data).toEqual({ processed: 0, opted_out: 3 });
     await expectOptedOut(byWhatsApp, Date.now() - 5000);
   });
 
   it('an interactive button reply stops', async () => {
     const res = await post(payloadOf([interactive('STOP', 'Stop promotions')]));
-    expect(res.body.data).toEqual({ processed: 0, opted_out: 4 });
+    expect(res.body.data).toEqual({ processed: 0, opted_out: 3 });
     await expectOptedOut(byPhone, Date.now() - 5000);
   });
 
@@ -182,7 +192,7 @@ describe('WhatsApp stop replies (US7)', () => {
   it('a stop from a number nobody has changes nothing; a second stop finds nobody left to switch off', async () => {
     expect((await post(payloadOf([text('STOP', '966511112222')]))).body.data).toEqual({ processed: 0, opted_out: 0 });
     await expectUnchanged(byWhatsApp);
-    expect((await post(payloadOf([text('STOP')]))).body.data.opted_out).toBe(4);
+    expect((await post(payloadOf([text('STOP')]))).body.data.opted_out).toBe(3);
     const first = (await consentOf(byWhatsApp))!.marketing_changed_at;
     expect((await post(payloadOf([text('STOP')]))).body.data.opted_out).toBe(0);
     expect((await consentOf(byWhatsApp))!.marketing_changed_at).toEqual(first);
@@ -196,7 +206,7 @@ describe('WhatsApp stop replies (US7)', () => {
       },
     });
     const res = await post(payloadOf([text('STOP')], [{ id: 'wamid.STATUS1', status: 'delivered', timestamp: String(TS), recipient_id: NUMBER }]));
-    expect(res.body.data).toEqual({ processed: 1, opted_out: 4 });
+    expect(res.body.data).toEqual({ processed: 1, opted_out: 3 });
     expect((await prisma.message.findUniqueOrThrow({ where: { id: message.id } })).status).toBe('delivered');
   });
 
@@ -211,7 +221,7 @@ describe('WhatsApp stop replies (US7)', () => {
   });
 
   it('records no audit entry (no user — the consent row is the trail)', async () => {
-    expect((await post(payloadOf([text('STOP')]))).body.data.opted_out).toBe(4);
+    expect((await post(payloadOf([text('STOP')]))).body.data.opted_out).toBe(3);
     expect(await expectNoAudit({ entity_type: 'marketing_consent' })).toBe(0);
   });
 
@@ -231,7 +241,7 @@ describe('WhatsApp stop replies (US7)', () => {
         body: 'Offer\n\nTo stop our offers, call +966112345678.', language: 'en', sent_by: ctx.userId, campaign_id: campaign.id,
       },
     });
-    expect((await post(payloadOf([text('إيقاف')]))).body.data.opted_out).toBe(4);
+    expect((await post(payloadOf([text('إيقاف')]))).body.data.opted_out).toBe(3);
     expect(await processMessage(queued.id)).toBe('skipped');
     expect(await prisma.message.findUniqueOrThrow({ where: { id: queued.id } })).toMatchObject({ status: 'skipped', error_message: 'message.skip.marketing_opted_out' });
     expect(sentMessages).toHaveLength(0);

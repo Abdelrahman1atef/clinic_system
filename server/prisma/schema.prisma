@@ -11,6 +11,51 @@ datasource db {
 enum OrganizationStatus {
   active
   suspended
+  /// 027 (MVP v1.22 §25 P10): platform-owned lifecycle.
+  trialing
+  past_due
+  cancelled
+}
+
+enum OrganizationType {
+  dental_clinic
+  clinic
+  medical_center
+  hospital
+  group
+}
+
+enum PlatformRole {
+  platform_owner
+  platform_support
+  platform_finance
+  platform_viewer
+}
+
+enum PlatformAdminStatus {
+  invited
+  pending_factor
+  active
+  deactivated
+}
+
+enum ChannelStatus {
+  not_connected
+  connected
+  error
+  disabled
+  platform_default
+}
+
+enum ChannelConnection {
+  embedded_signup
+  manual
+}
+
+enum PlatformAuditOutcome {
+  success
+  refused
+  failed
 }
 
 enum BranchStatus {
@@ -404,6 +449,11 @@ model Organization {
   locale                       String             @default("ar")
   status                       OrganizationStatus @default(active)
   subscription_plan            String?
+  /// 027 (MVP v1.22 §5): kind of organisation, URL-safe unique slug (never reused), ISO 3166-1 country, last status change.
+  type                         OrganizationType   @default(dental_clinic)
+  slug                         String             @unique @default(dbgenerated("('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @db.VarChar(40)
+  country                      String             @default("SA") @db.VarChar(2)
+  status_changed_at            DateTime?
   /// Spec §7 rule 1: prefix of generated patient numbers (per organisation).
   patient_number_prefix        String             @default("P-") @db.VarChar(6)
   /// Spec §5 (v1.16): browser voice dictation in periodontal exams (§10 rule P17) — Owner only.
@@ -451,7 +501,12 @@ model Organization {
   encounters             Encounter[]
   treatment_plans        TreatmentPlan[]
   patient_imports        PatientImport[]
+  status_changes         OrganizationStatusChange[]
+  channel_settings       TenantChannelSetting[]
+  usage_daily            TenantUsageDaily[]
+  platform_audit_logs    PlatformAuditLog[]
 
+  @@index([status])
   @@map("organizations")
 }
 
@@ -1123,7 +1178,9 @@ model AuditLog {
   id              String      @id @default(uuid()) @db.Uuid
   organization_id String      @db.Uuid
   branch_id       String?     @db.Uuid
-  user_id         String      @db.Uuid
+  user_id         String?     @db.Uuid
+  /// 027 (§17 rule 8): the platform administrator acting as support; user_id may then be null (hand-written CHECK).
+  impersonator_id String?     @db.Uuid
   action          AuditAction
   entity_type     String
   entity_id       String      @db.Uuid
@@ -1133,13 +1190,15 @@ model AuditLog {
   user_agent      String?
   created_at      DateTime    @default(now())
 
-  organization Organization @relation(fields: [organization_id], references: [id])
-  branch       Branch?      @relation(fields: [branch_id], references: [id])
-  user         User         @relation(fields: [user_id], references: [id])
+  organization Organization   @relation(fields: [organization_id], references: [id])
+  branch       Branch?        @relation(fields: [branch_id], references: [id])
+  user         User?          @relation(fields: [user_id], references: [id])
+  impersonator PlatformAdmin? @relation(fields: [impersonator_id], references: [id])
 
   @@index([entity_type, entity_id])
   @@index([user_id, created_at])
   @@index([organization_id, created_at])
+  @@index([impersonator_id])
   @@map("audit_logs")
 }
 
@@ -2364,6 +2423,8 @@ enum CampaignCancelReason {
   audience_too_large
   no_eligible_recipients
   channel_unavailable
+  /// 027 (MVP v1.22 §25 P11): the platform cancelled the clinic.
+  organization_cancelled
 }
 
 /// §14 rules 19–20: `patient_reply` only from the WhatsApp webhook.
@@ -2512,4 +2573,125 @@ model PatientImport {
   @@index([organization_id, created_at])
   @@index([status, expires_at])
   @@map("patient_imports")
+}
+
+// ---- 027 platform core (MVP v1.22 §25) -----------------------------------------------------------------------
+
+/// Append-only history of an organisation's lifecycle status (platform actions).
+model OrganizationStatusChange {
+  id                String              @id @default(uuid()) @db.Uuid
+  organization_id   String              @db.Uuid
+  from_status       OrganizationStatus?
+  to_status         OrganizationStatus
+  reason            String              @db.VarChar(500)
+  platform_admin_id String?             @db.Uuid
+  created_at        DateTime            @default(now())
+
+  organization   Organization   @relation(fields: [organization_id], references: [id])
+  platform_admin PlatformAdmin? @relation(fields: [platform_admin_id], references: [id])
+
+  @@index([organization_id, created_at])
+  @@map("organization_status_changes")
+}
+
+/// An operator of the SaaS platform (separate realm from clinic users). Unique on lower(email) in the migration.
+model PlatformAdmin {
+  id                 String              @id @default(uuid()) @db.Uuid
+  name               String              @db.VarChar(120)
+  email              String              @db.VarChar(255)
+  password_hash      String?
+  role               PlatformRole
+  status             PlatformAdminStatus @default(invited)
+  totp_secret        Json?
+  totp_last_step     BigInt?
+  recovery_codes     Json                @default("[]")
+  factor_enrolled_at DateTime?
+  last_login_at      DateTime?
+  created_by         String?             @db.Uuid
+  created_at         DateTime            @default(now())
+  updated_at         DateTime            @updatedAt
+
+  creator        PlatformAdmin?             @relation("PlatformAdminCreator", fields: [created_by], references: [id])
+  created_admins PlatformAdmin[]            @relation("PlatformAdminCreator")
+  status_changes OrganizationStatusChange[]
+  audit_entries  PlatformAuditLog[]
+  clinic_audits  AuditLog[]
+
+  @@map("platform_admins")
+}
+
+/// Immutable (trigger in the migration): every platform request, with actor, role, target, reason and outcome.
+model PlatformAuditLog {
+  id                String               @id @default(uuid()) @db.Uuid
+  platform_admin_id String?              @db.Uuid
+  role              PlatformRole?
+  action            String               @db.VarChar(80)
+  target_type       String?              @db.VarChar(40)
+  target_id         String?              @db.VarChar(80)
+  organization_id   String?              @db.Uuid
+  reason            String?              @db.VarChar(500)
+  outcome           PlatformAuditOutcome
+  changes           Json?
+  ip_address        String?              @db.VarChar(45)
+  user_agent        String?              @db.VarChar(500)
+  created_at        DateTime             @default(now())
+
+  platform_admin PlatformAdmin? @relation(fields: [platform_admin_id], references: [id])
+  organization   Organization?  @relation(fields: [organization_id], references: [id])
+
+  @@index([organization_id, created_at])
+  @@index([platform_admin_id, created_at])
+  @@index([action, created_at])
+  @@map("platform_audit_logs")
+}
+
+/// Per-organisation sender identity for one patient-message channel; credentials are a sealed box (shared/secret-box).
+model TenantChannelSetting {
+  id                           String             @id @default(uuid()) @db.Uuid
+  organization_id              String             @db.Uuid
+  channel                      MessageChannel
+  provider                     String             @db.VarChar(20)
+  connection                   ChannelConnection?
+  status                       ChannelStatus      @default(not_connected)
+  sender                       String?            @db.VarChar(120)
+  reply_to                     String?            @db.VarChar(255)
+  whatsapp_business_account_id String?            @db.VarChar(40)
+  whatsapp_phone_number_id     String?            @unique @db.VarChar(40)
+  endpoint_token               String?            @unique @db.VarChar(64)
+  credentials                  Json?
+  credentials_hint             String?            @db.VarChar(12)
+  verified_at                  DateTime?
+  last_error_at                DateTime?
+  last_error                   String?            @db.VarChar(300)
+  updated_by                   String?            @db.Uuid
+  created_at                   DateTime           @default(now())
+  updated_at                   DateTime           @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@unique([organization_id, channel])
+  @@map("tenant_channel_settings")
+}
+
+/// One row per organisation per day, computed by the usage job (counts only, no patient data).
+model TenantUsageDaily {
+  organization_id   String   @db.Uuid
+  date              DateTime @db.Date
+  users             Int      @default(0)
+  active_users      Int      @default(0)
+  providers         Int      @default(0)
+  branches          Int      @default(0)
+  patients          Int      @default(0)
+  appointments      Int      @default(0)
+  messages_whatsapp Int      @default(0)
+  messages_sms      Int      @default(0)
+  messages_email    Int      @default(0)
+  documents         Int      @default(0)
+  storage_bytes     BigInt   @default(0)
+  computed_at       DateTime @default(now())
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@id([organization_id, date])
+  @@map("tenant_usage_daily")
 }

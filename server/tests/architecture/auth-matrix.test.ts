@@ -25,6 +25,9 @@ const PUBLIC: Route[] = [
   // delivery reports — no JWT; the verify token / the HMAC signature is the check (404 unless the provider is Meta's).
   { method: 'get', path: '/api/v1/webhooks/whatsapp' },
   { method: 'post', path: '/api/v1/webhooks/whatsapp' },
+  // 027 US7: a manually connected number's own address — the random token selects the setting, its app secret signs.
+  { method: 'get', path: '/api/v1/webhooks/whatsapp/:endpointToken' },
+  { method: 'post', path: '/api/v1/webhooks/whatsapp/:endpointToken' },
 ];
 
 /** Routes promised by contracts/endpoints.md — the walk must find every one of them. */
@@ -32,9 +35,10 @@ const CONTRACT: Route[] = [
   ...PUBLIC,
   // 026 (FR-005a): the signed-in user's own password change — still behind a JWT.
   { method: 'post', path: '/api/v1/auth/change-password' },
+  // 027 (MVP v1.22 §25 P12): the organisation's status and banner for the signed-in user.
+  { method: 'get', path: '/api/v1/auth/status' },
   // 026 (D7, FR-020): the client's own crash reports — still behind a JWT (20/min/user, never audited).
   { method: 'post', path: '/api/v1/client-errors' },
-  { method: 'post', path: '/api/v1/organizations' },
   { method: 'get', path: '/api/v1/organizations/:id' },
   { method: 'put', path: '/api/v1/organizations/:id' },
   // 021 US17 (MVP v1.16 §5): the uploaded logo — Organization Write to upload, any signed-in member to read
@@ -256,6 +260,9 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/message-templates/:id' },
   { method: 'get', path: '/api/v1/communication-settings' },
   { method: 'put', path: '/api/v1/communication-settings' },
+  // 027 US7 — the clinic's own channels and WhatsApp Embedded Signup.
+  { method: 'get', path: '/api/v1/communication/channels' },
+  { method: 'post', path: '/api/v1/communication/channels/whatsapp/connect' },
   // 023 US1 / US5 — MVP v1.18 §13 rules 11–13 and 20: preview and manual send, the patient's history and consent.
   { method: 'post', path: '/api/v1/messages/preview' },
   { method: 'post', path: '/api/v1/messages/send' },
@@ -327,7 +334,9 @@ const concrete = (path: string) => path.replace(/:\w+/g, '00000000-0000-4000-800
 
 describe('authentication matrix (SC-002, SC-003)', () => {
   const router = (app as any).router ?? (app as any)._router;
-  const discovered = walk(router.stack);
+  // 027: the platform realm has its own tokens, error and matrix (tests/platform/{realms,matrix}.test.ts); the clinic walk
+  // below is about clinic tokens and the 401 `errors.unauthorized` envelope.
+  const discovered = walk(router.stack).filter((r) => !r.path.startsWith('/api/v1/platform'));
   const discoveredKeys = new Set(discovered.map(key));
 
   afterAll(disconnectDb);

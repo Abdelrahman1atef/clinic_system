@@ -134,3 +134,14 @@ export const loginWithCookie = async (app: Express, email = ADMIN_EMAIL, passwor
   if (res.status !== 200) throw new Error(`loginWithCookie failed (${res.status}): ${JSON.stringify(res.body)}`);
   return { token: res.body.data.token as string, cookie: sessionCookieOf(res), body: res.body.data };
 };
+
+/**
+ * 027: puts an organisation's WhatsApp channel on the platform's shared number (`platform_default`), so a webhook entry
+ * received on that number is routed to it (MVP v1.22 §25 P23).
+ */
+export const useSharedWhatsAppNumber = (organizationId: string) =>
+  prisma.tenantChannelSetting.upsert({
+    where: { organization_id_channel: { organization_id: organizationId, channel: 'whatsapp' } },
+    update: { status: 'platform_default' },
+    create: { organization_id: organizationId, channel: 'whatsapp', provider: 'meta', status: 'platform_default' },
+  });

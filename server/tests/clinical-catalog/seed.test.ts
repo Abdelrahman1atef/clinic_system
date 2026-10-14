@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { createOrganization } from '../../src/modules/organization/organization.service';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { seedOrganization } from '../../src/modules/clinical-catalog/clinical-catalog.service';
 import { CLINICAL_CATALOG_SEED } from '../../src/modules/clinical-catalog/clinical-catalog.seed';
@@ -45,10 +46,9 @@ describe('clinical catalogue: seeding', () => {
     expect(await prisma.clinicalCatalogItem.count({ where: { organization_id: ctx.organizationId, seed_key: second.seed_key } })).toBe(1);
   });
 
-  it('seeds a new organisation at creation (POST /organizations)', async () => {
-    const created = await request(app).post('/api/v1/organizations').set(bearer(token)).send({ name: 'Second Clinic' });
-    expect(created.status).toBe(201);
-    expect(await count(created.body.data.id)).toBe(CLINICAL_CATALOG_SEED.length);
+  it('seeds a new organisation at creation (organizationService.createOrganization)', async () => {
+    const created = await createOrganization({ name: 'Second Clinic' });
+    expect(await count(created.id)).toBe(CLINICAL_CATALOG_SEED.length);
   });
 
   it('boot provisioning seeds an existing organisation that has no catalogue', async () => {

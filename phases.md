@@ -1,6 +1,8 @@
 # Clinic Management System - Project Phases
 
 This document tracks the progress of the Clinic Management System project based on the MVP Specification v1.
+Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–033, from
+`docs/saas-docs/`).
 
 ## Phase 0 — Product & Domain Design
 - [x] MVP Specification
@@ -143,3 +145,92 @@ This document tracks the progress of the Clinic Management System project based 
 - [x] User documentation / guide — `docs/user-stories-and-workflows.md` (pre-026); 026 adds the in-app, bilingual, task-oriented Help guide per role (receptionist, doctor, assistant, accountant, owner/admin), reachable in one click from the header and two from any screen to that screen's own topic
 - [x] Deployment configuration — container images for the API and the web client, a single-host pilot topology (reverse proxy with TLS, Postgres, Redis, storage, backup job), pinned Node 24, a production environment template, migrations applied on deploy, `deploy.sh`/`rollback.sh`, a bilingual maintenance page during restarts (feature 026)
 - [ ] Real clinic pilot test — prepared by 026 (bootstrap, demo data, runbooks, go-live checklist, restore drill, Help guide); the pilot week itself (one clinic, five working days, `docs/operations/pilot-exit.md`) is the owner's
+
+---
+
+# SaaS Platform (Phases 7–11)
+
+> Source: `docs/saas-docs/` (owner's SaaS roadmap, 2026-10-08), renumbered 2026-10-12 after the owner split the
+> roadmap's 027 in two. Each phase is one roadmap milestone (M2–M6) and ends on its exit criteria. Features are built
+> with Spec Kit in order; each amends the MVP spec (v1.22 onwards, versions indicative). Front-ends: `client/` (clinic
+> app), `admin/` (platform console), `landing/` (public site), all on the shared `packages/ui` design system.
+
+## Phase 7 — Multi-tenant core (milestone M2)
+
+> **Feature 027 `platform-core`** (MVP v1.22) — implemented on branch `027-platform-core` (2026-10-12; tasks T001–T103 done except the merge, T102 — it waits for the owner and the owner's walks). Exit: two clinics in production without collision or cross-reads; the operator console
+> live read-only with lifecycle actions; the platform audit log live.
+
+- [x] Per-organisation numbering — patient, appointment, visit and plan numbers unique per organisation, migration `20261008120000_tenant_numbering` (`bugfix/tenant-isolation`, 2026-10-08)
+- [x] Tenant isolation hardening — ⚠️ partial: client-supplied branch ids scoped to the caller's organisation (`bugfix/tenant-isolation`), organisation-prefixed cache keys (026); remaining in 027: organisation required in every clinic-data look-up (architecture test), every client-supplied id checked, jobs iterate organisations, two-tenant suite
+- [x] Separate front-end apps and shared kit — root npm workspaces, `packages/ui` (kit, tokens, Cairo), the `admin/` console app; clinic app unchanged (027)
+- [x] Platform admin realm — platform administrators outside every organisation, own secret and audience, mandatory second factor, allowed addresses, step-up for risky actions, four roles with a replayed matrix, first owner by a server command (027)
+- [x] Platform audit log — every platform request (reads included), immutable; `audit_logs.impersonator_id` ready for 028 (027)
+- [x] Tenants console — overview tiles, clinics list with audited CSV export, clinic page (profile, status history, staff metadata, branches, channels, usage, audit); never patient data (027)
+- [x] Tenant lifecycle — statuses trialing / active / past_due / suspended / cancelled enforced at sign-in, refresh, every request and every job; suspend / reactivate / cancel from the console; status and plan leave the clinic's own settings; clinic creation moves to the platform through one provisioning routine (027)
+- [x] Usage metering — daily per-organisation usage (users, providers, branches, patients, appointments, messages per channel, documents, storage) (027)
+- [x] Support tools — find staff by e-mail across clinics, send the reset link, unlock, revoke sessions (027)
+- [x] Platform health — readiness of API / database / cache / storage, queues with retry, webhook errors, failed messages per clinic (027)
+- [x] Per-tenant messaging channels — encrypted WhatsApp / SMS / e-mail credentials per organisation, platform default only when switched on, webhook routed by phone number id, SSRF guard, fair send queue (027)
+
+## Phase 8 — Commercial controls and growth (milestone M3)
+
+> **Feature 028 `platform-commerce-growth`** (MVP v1.23) and **feature 029 increment A** (public site, MVP v1.24).
+> Exit: plans, limits, entitlements and lifecycle enforced; the public site live with the specialty journey, demand
+> capture and demo requests.
+
+- [ ] Plans, limits and entitlements — plans with bilingual names, prices, limits and module keys; limits enforced on creation with an upgrade hint; per-tenant overrides with reason and expiry (028)
+- [ ] Module registry — every capability has a module key; entitlement = plan ∩ overrides ∩ organisation specialties ∩ flags, intersected with role grants; menus follow automatically (028)
+- [ ] Feature flags — global and per tenant, with reason and expiry (028)
+- [ ] Trials — trial status, length and extension (028)
+- [ ] Specialty registry — body regions, specialties with lifecycle statuses and bilingual coverage, organisation specialties (028)
+- [ ] Leads and specialty demand — leads with consent and attribution, lead events, specialty and demo requests, demand view, funnel view, erasure on request (028)
+- [ ] Support sessions (impersonation) — read-only with a reason and a time box; full only with the clinic Owner's in-app approval; banner and both audit logs (028)
+- [ ] Announcements — bilingual operator announcements in the clinic bell, by audience and window (028)
+- [ ] MFA for clinic Owners and Admins — optional for all staff, required for Owners and Admins on paid plans (028)
+- [ ] Passkeys for operators — WebAuthn as an additional, phishing-resistant console factor (NIST SP 800-63B-4; 027 clarify P5) (028)
+- [ ] Database row-level security — on clinical and personal tables, transaction-scoped clinic setting, audited bypass for jobs / migrations / platform; before a second paying clinic (027 clarify P1, AWS pooled-model guidance) (028)
+- [ ] Public API — `/api/public/*` with per-address and per-contact limits, CAPTCHA on writes, no data echo (029-A)
+- [ ] Public site — Arabic-first static site in `landing/` (Astro + React islands): "Hi, Doc" specialty journey, body explorer and specialty list, honest statuses, guided tours, specialty and demo request forms, static specialty pages, pricing, FAQ, legal pages, privacy-first analytics; Lighthouse ≥ 90 in both languages (029-A)
+
+## Phase 9 — Self-service and revenue (milestone M4)
+
+> **Feature 029 increment B** (sign-up, MVP v1.24) and **feature 030 `subscription-billing`** (MVP v1.25). Exit: a
+> clinic signs up, configures and books its first appointment in ≤ 15 minutes and converts to paid by card; operator
+> invoices issued as verified ZATCA Phase 2 e-invoices.
+
+- [ ] Self-service sign-up — e-mail and/or SMS verification, specialty pre-filled from the journey, tenant provisioned automatically (029-B)
+- [ ] Onboarding checklist — profile, hours and rooms, specialties and services, staff, billing, messaging, first appointment (029-B)
+- [ ] Staff invitations — single-use links that set a password and sign the user in (029-B)
+- [ ] Subscription billing — subscriptions, plan changes with proration, trial conversion, renewals (030)
+- [ ] Payment gateway — one KSA-capable gateway (mada, Visa, Mastercard, Apple Pay, tokenised renewals); bank-transfer invoices for yearly and enterprise plans; card data never on our servers (030)
+- [ ] Dunning — retries on a schedule, Owner notified, read-only after the grace period (030)
+- [ ] Operator e-invoices — the operator's own tax invoices as ZATCA Phase 2 e-invoices, VAT 15 %, SAR (030)
+- [ ] Revenue metrics — MRR, ARR, net new MRR, churn, ARPA, trial conversion reconciled to invoices (030)
+
+## Phase 10 — Lifecycle and scale (milestone M5)
+
+> **Feature 031 `tenant-data-lifecycle-domains`** (MVP v1.26) and **feature 032 `identity-memberships`** (MVP v1.27).
+> Exit: whole-tenant export and deletion working; clinic subdomains; doctors with memberships in several clinics.
+
+- [ ] Tenant export — whole-tenant JSON/CSV plus files, delivered to the Owner by a short-lived link (031)
+- [ ] Tenant deletion — scheduled after the contractual retention period, Owner confirmation and platform-owner step-up; data-subject requests recorded (031)
+- [ ] Tenant domains — clinic subdomains and verified custom domains with automatic TLS; the host never grants access (031)
+- [ ] Identity memberships — one sign-in for a person, memberships per clinic with roles, a clinic chooser, switching clinics issues a new session (032)
+
+## Phase 11 — Second specialty (milestone M6)
+
+> **Feature 033 `second-specialty`** (MVP v1.28, §27). Exit: the first non-dental organisation live with design-partner
+> clinics.
+
+- [ ] Choose the specialty — scored from the demand view (qualified requests, core fit, design partners, market, risk)
+- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (033)
+- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (033)
+
+## Later (not scheduled)
+
+- [ ] Dedicated database per tenant for an Enterprise contract (D1)
+- [ ] Branch switcher and per-user branch access — the multi-branch tier (R10)
+- [ ] Separate worker containers, load balancing and a reporting read replica (growth topology)
+- [ ] Interactive sandbox demo tenant; optional 3D anatomy on the public site (D19, D20)
+- [ ] Integrations — lab, imaging, pharmacy, NPHIES insurance claims, patient e-invoicing (after tax advice, D15)
+- [ ] Departments, care teams and medical-center workflows; hospital modules stay out of scope

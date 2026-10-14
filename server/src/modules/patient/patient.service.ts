@@ -168,17 +168,17 @@ export const listPatients = async (actor: branchService.BranchActor, requested: 
   return (await patientRepository.findMany(branch_id, skip, take)).map(serialize);
 };
 
-/** 026 (R17): never caches without an organisation (no `'any'` fallback) — bypasses the cache instead. */
-export const getPatientById = async (id: string, organization_id?: string) => {
+/** 026 (R17): every cache key carries the organisation (no `'any'` fallback); 027: the organisation is required. */
+export const getPatientById = async (id: string, organization_id: string) => {
   const load = async () => {
     const patient = await patientRepository.findById(id, organization_id);
     if (!patient) throw notFound('errors.patient_not_found');
     return serialize(patient);
   };
-  return organization_id ? remember(patientProfileKey(organization_id, id), PROFILE_TTL, load) : load();
+  return remember(patientProfileKey(organization_id, id), PROFILE_TTL, load);
 };
 
-export const updatePatient = async (id: string, body: Record<string, unknown>, organization_id?: string) => {
+export const updatePatient = async (id: string, body: Record<string, unknown>, organization_id: string) => {
   const existing = await patientRepository.findById(id, organization_id);
   if (!existing) throw notFound('errors.patient_not_found');
   const data = toDb(pick(body, PATIENT_UPDATABLE_FIELDS)) as Prisma.PatientUncheckedUpdateInput;
@@ -199,7 +199,7 @@ export const updatePatient = async (id: string, body: Record<string, unknown>, o
 };
 
 /** Spec §7 rule 4 / §21 case 4: always a soft delete — records are retained. */
-export const deletePatient = async (id: string, organization_id?: string) => {
+export const deletePatient = async (id: string, organization_id: string) => {
   const existing = await patientRepository.findById(id, organization_id);
   if (!existing) throw notFound('errors.patient_not_found');
   const removed = await patientRepository.softDelete(id);
@@ -360,7 +360,7 @@ registerTimelineSource({
       title_key: `timeline.audit_${e.action}`,
       status: e.action,
       description: e.changes ? Object.keys(e.changes as Record<string, unknown>).join(', ') : null,
-      actor: { id: e.user.id, name: `${e.user.first_name} ${e.user.last_name}` },
+      actor: e.user ? { id: e.user.id, name: `${e.user.first_name} ${e.user.last_name}` } : null,
       ref: { entity_type: 'audit_log', id: e.id },
     }));
   },

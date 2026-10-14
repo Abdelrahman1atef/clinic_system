@@ -232,6 +232,10 @@ const finish = async (id: string, status: MessageStatus, data: Prisma.MessageUpd
 export const markSent = (id: string, now: Date, provider_message_id: string | null) =>
   finish(id, 'sent', { sent_at: now, provider_message_id, error_message: null });
 
+/** 027 (P11): a suspended or cancelled clinic sends nothing — everything still queued for it is skipped at once. */
+export const skipQueuedForOrganization = async (organization_id: string, reason: string): Promise<number> =>
+  (await prisma.message.updateMany({ where: { status: 'queued', branch: { organization_id } }, data: { status: 'skipped', error_message: reason } })).count;
+
 export const markSkipped = (id: string, reason: string) => finish(id, 'skipped', { error_message: reason });
 
 export const markFailed = (id: string, now: Date, error_message: string, countAttempt = false) =>
@@ -277,8 +281,30 @@ const DELIVERY_SELECT = {
 export type DeliveryRow = Prisma.MessageGetPayload<{ select: typeof DELIVERY_SELECT }>;
 
 /** Rule 22: the WhatsApp messages the provider knows by this id (its `wamid`). */
-export const findWhatsAppByProviderId = (provider_message_id: string) =>
-  prisma.message.findMany({ where: { provider_message_id, channel: 'whatsapp' }, select: DELIVERY_SELECT });
+export const findWhatsAppByProviderId = (provider_message_id: string, organization_id: string) =>
+  prisma.message.findMany({
+    where: { provider_message_id, channel: 'whatsapp', branch: { organization_id } },
+    select: DELIVERY_SELECT,
+  });
+
+/**
+ * 027 (D-1, P23): of the candidate organisations, the one whose WhatsApp message most recently went to this number —
+ * the organisation a patient's STOP on the shared platform number is meant for. Null when none ever messaged it.
+ */
+export const findLastWhatsAppOrganizationForPhone = async (e164: string, organizationIds: readonly string[]): Promise<string | null> => {
+  if (organizationIds.length === 0) return null;
+  const row = await prisma.message.findFirst({
+    where: {
+      channel: 'whatsapp',
+      recipient: e164,
+      sent_at: { not: null },
+      branch: { organization_id: { in: [...organizationIds] } },
+    },
+    orderBy: { sent_at: 'desc' },
+    select: { branch: { select: { organization_id: true } } },
+  });
+  return row?.branch.organization_id ?? null;
+};
 
 /**
  * Rule 22: moves a message from `from` to `to` with the report's times — only while it is still `from`, so two reports

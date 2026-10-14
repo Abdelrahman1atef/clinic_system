@@ -45,6 +45,11 @@ export type ChannelMode = 'meta' | 'http' | 'smtp' | 'log' | 'none';
 
 export const modeLabelKey = (mode: ChannelMode) => `communication.modes.${mode}`;
 
+/** 027: a clinic channel's own status (the clinic's *Channels* card and the console's tab). */
+export const CHANNEL_STATUS_VARIANTS: Readonly<Record<'not_connected' | 'connected' | 'error' | 'disabled' | 'platform_default', BadgeVariant>> = {
+  not_connected: 'neutral', connected: 'success', error: 'danger', disabled: 'neutral', platform_default: 'info',
+};
+
 export const MODE_VARIANTS: Readonly<Record<ChannelMode, BadgeVariant>> = { meta: 'success', http: 'success', smtp: 'success', log: 'warning', none: 'neutral' };
 
 /**

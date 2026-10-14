@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../../config/env';
-import { badRequest, unauthorized } from '../../shared/errors';
+import { badRequest, notFound, unauthorized } from '../../shared/errors';
+import * as channelService from '../channel/channel.service';
 import { SIGNATURE_HEADER, SIGNATURE_PREFIX } from './webhook.constants';
 
 /**
@@ -28,10 +29,32 @@ export const signatureMatches = (raw: Buffer, header: string | undefined, secret
 /** The bytes `express.raw()` read (none when the request was not `application/json`). */
 const rawBodyOf = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
 
-/** 401 `webhook.invalid_signature` unless `X-Hub-Signature-256` signs the raw body with `WHATSAPP_APP_SECRET`. */
+/**
+ * 401 `webhook.invalid_signature` unless `X-Hub-Signature-256` signs the raw body with a platform app secret
+ * (`META_APP_SECRET` — Embedded Signup numbers — or the legacy `WHATSAPP_APP_SECRET`).
+ */
 export const verifySignature = (req: Request, _res: Response, next: NextFunction) => {
-  if (!signatureMatches(rawBodyOf(req), req.get(SIGNATURE_HEADER), env.WHATSAPP_APP_SECRET)) return next(unauthorized('webhook.invalid_signature'));
+  const raw = rawBodyOf(req);
+  const header = req.get(SIGNATURE_HEADER);
+  if (!signatureMatches(raw, header, env.META_APP_SECRET) && !signatureMatches(raw, header, env.WHATSAPP_APP_SECRET)) return next(unauthorized('webhook.invalid_signature'));
   return next();
+};
+
+/**
+ * A manually connected number posts to `/whatsapp/:endpointToken`: the token selects the setting, and the signature is
+ * checked against THAT setting's app secret over the raw bytes. An unknown token looks like an unknown route (404).
+ */
+export const verifyTenantSignature = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const setting = await channelService.settingByEndpointToken(String(req.params.endpointToken ?? ''));
+    const credentials = setting ? (channelService.credentialsOf(setting) as { app_secret?: string } | null) : null;
+    if (!setting || setting.status === 'disabled') return next(notFound('errors.route_not_found'));
+    if (!signatureMatches(rawBodyOf(req), req.get(SIGNATURE_HEADER), credentials?.app_secret)) return next(unauthorized('webhook.invalid_signature'));
+    res.locals.webhookOrganizationId = setting.organization_id;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 };
 
 /** The payload guard, after the signature: the raw body parsed as a JSON object (400 `webhook.invalid_payload` otherwise). */
@@ -48,3 +71,4 @@ export const parseReport = (req: Request, _res: Response, next: NextFunction) =>
 };
 
 export const validateReport = [verifySignature, parseReport];
+export const validateTenantReport = [verifyTenantSignature, parseReport];

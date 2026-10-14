@@ -1,0 +1,38 @@
+{
+  "common": {
+    "close": "إغلاق",
+    "dismiss": "تجاهل",
+    "first_page": "الصفحة الأولى",
+    "last_page": "الصفحة الأخيرة",
+    "next": "التالي",
+    "previous": "السابق",
+    "page_of": "صفحة {{page}} من {{pageCount}}",
+    "hour": "الساعة",
+    "minute": "الدقيقة",
+    "period": "ص/م",
+    "am": "ص",
+    "pm": "م",
+    "required_field": "يرجى ملء هذا الحقل."
+  },
+  "chip_list": {
+    "add": "إضافة \"{{text}}\"",
+    "remove": "إزالة {{text}}"
+  },
+  "combobox": {
+    "loading": "جارٍ التحميل…",
+    "no_results": "لا توجد نتائج",
+    "results": "يوجد {{count}} نتيجة"
+  },
+  "stepbar": {
+    "completed": "مكتمل"
+  },
+  "ui": {
+    "bar_chart": {
+      "empty": "لا توجد بيانات لهذه الفترة"
+    },
+    "file_picker": {
+      "choose": "اختر الملفات",
+      "drop_here": "أو أفلت الملفات هنا"
+    }
+  }
+}

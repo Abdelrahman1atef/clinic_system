@@ -1,7 +1,7 @@
 # Deployment
 
 How to put the clinic system on a real server, using the images and files Phase 5 (US3) built:
-`server/Dockerfile`, `client/Dockerfile`, `deploy/Caddyfile`, `deploy/compose.yaml`, `deploy/env.production.example`
+`server/Dockerfile`, `deploy/web.Dockerfile`, `deploy/Caddyfile`, `deploy/compose.yaml`, `deploy/env.production.example`
 and `deploy/scripts/{deploy.sh,rollback.sh}`. See also `docs/operations/go-live-checklist.md` (the tick-list this
 procedure feeds), `docs/operations/release-rollback.md` (later releases) and `specs/026-pilot-readiness/contracts/
 operations.md` (the full command/file reference).
@@ -26,7 +26,7 @@ CI's `publish` job (`.github/workflows/ci.yml`) pushes `ghcr.io/<owner>/clinic-a
 `ghcr.io/<owner>/clinic-web:<sha>` for every commit that lands on `master` with every other job green. For the
 first deploy, pick the `<sha>` of the commit you want (usually the latest on `master`) — that is the `<tag>` every
 command below uses. You can also build the images yourself on the server from `server/Dockerfile` /
-`client/Dockerfile` if you are not using GHCR.
+`deploy/web.Dockerfile` if you are not using GHCR.
 
 ## 3. Lay down the deployment files
 
@@ -138,6 +138,30 @@ rm /tmp/owner-password
 required argument, and running it a second time for an organisation that already has an active Owner. A
 successful run prints `bootstrap complete: org=… branch=… owner=…` and writes an audit entry (*bootstrap*). Sign
 in as that Owner at `https://<SITE_ADDRESS>/` and continue with `docs/operations/first-day-setup.md`.
+
+## 7b. The operator console (feature 027)
+
+The console (`admin/`, the "super admin dashboard") is a separate app served on its own host, `admin.<domain>`, by the same
+`web` container. Nothing about it is reachable from the clinic app's host.
+
+1. **DNS**: point `admin.<domain>` at the same server as the clinic app and set `ADMIN_ADDRESS=admin.<domain>` (and
+   `ADMIN_URL=https://admin.<domain>`) in `deploy/.env`. Caddy gets its certificate the same way as for the app host.
+2. **Allowed addresses (required)**: set `PLATFORM_ALLOWED_IPS` to a space- or comma-separated list of addresses / CIDR ranges
+   (office, VPN). Any other address gets a plain 404 from Caddy *and* from the API — the console's existence is not revealed.
+   *Locked yourself out?* From the server shell edit `PLATFORM_ALLOWED_IPS` in `deploy/.env` and run
+   `docker compose up -d web api`; no data is touched.
+3. **Master key (required in production)**: create `deploy/secrets/platform-master-key.json` containing
+   `{ "keys": { "k1": "<base64 of 32 random bytes>" } }` (for example `openssl rand -base64 32`), mode 600, never committed, and set
+   `PLATFORM_MASTER_KEY_FILE=/run/secrets/platform-master-key.json` and `PLATFORM_MASTER_KEY_ID=k1`. It seals clinic channel
+   credentials and operators' authenticator secrets. The API refuses to start in production without it, or when a stored secret
+   names a key the file lacks. **Back the file up separately from the database backups** — without it those secrets cannot be opened.
+4. **Rotating the key**: add `"k2": "<new key>"` to the file, set `PLATFORM_MASTER_KEY_ID=k2`, restart, then run
+   `docker compose exec api node dist/cli/rewrap-secrets.js` (re-wraps data keys only; ciphertext is untouched). Check with
+   `node dist/cli/rewrap-secrets.js --check` that nothing is left under `k1` before removing it from the file.
+5. **First operator**: `docker compose exec api node dist/cli/platform-bootstrap.js --email <you> --name "<name>"` with
+   `PLATFORM_OWNER_PASSWORD_FILE` pointing at a file holding the password (never on the command line). The first sign-in sets the
+   authenticator up and shows ten recovery codes once. A lost authenticator and codes: `node dist/cli/platform-reset-factor.js --email <you>`.
+6. Also required: `PLATFORM_JWT_SECRET` (different from `JWT_SECRET`).
 
 ## 8. Error tracking (optional)
 

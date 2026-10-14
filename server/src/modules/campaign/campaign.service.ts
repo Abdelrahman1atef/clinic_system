@@ -1,7 +1,7 @@
 import type { CampaignCancelReason, CampaignExclusion, CampaignRecipientStatus, CampaignStatus, MessageChannel, MessageStatus, Prisma } from '@prisma/client';
 import { AppError } from '../../shared/errors';
 import { CANCELLABLE_STATUSES, isCancellable } from '../../shared/campaign-status';
-import { isChannelAvailable } from '../../shared/channels';
+import { isChannelAvailable } from '../channel/channel.driver';
 import { SUBJECT_LIMIT, bodyLimit, extractPlaceholders, invalidPlaceholders } from '../../shared/message-placeholders';
 import { personRef, type PersonRef } from '../../shared/person';
 import { pick } from '../../shared/validation';
@@ -211,7 +211,7 @@ interface Planned {
 const plan = async (segment_id: string, input: CampaignInput, actor: Actor, now: Date): Promise<Planned> => {
   const segment = await segmentService.segmentForCampaign(segment_id, actor.organization_id);
   const channel = input.channel;
-  if (!isChannelAvailable(channel)) throw new AppError(409, 'message.channel_unavailable', undefined, { channel });
+  if (!(await isChannelAvailable(actor.organization_id, channel))) throw new AppError(409, 'message.channel_unavailable', undefined, { channel });
   const content = await contentOf(partsOf(input), channel, actor.organization_id);
   const start = startOf(input.start_at, now);
 
@@ -481,6 +481,10 @@ export const listRecipients = async (id: string, organization_id: string, query:
  * released — the runner releases only for sending campaigns) and its queued messages are skipped by the worker (§21 #9).
  * Recorded by the audit middleware (registry `campaigns`, an update with the diff).
  */
+/** 027: the platform cancelled the clinic — every scheduled or sending campaign of the organisation ends. */
+export const cancelAllForOrganization = (organization_id: string, now: Date = new Date()): Promise<number> =>
+  campaignRepository.cancelAllForOrganization(organization_id, now);
+
 export const cancelCampaign = async (id: string, actor: Actor, now: Date = new Date()): Promise<CampaignSummary> => {
   const row = await campaignRepository.findById(id, actor.organization_id);
   if (!row) throw notFound();

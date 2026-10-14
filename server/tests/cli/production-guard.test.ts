@@ -10,6 +10,10 @@ describe('production guard (R10, FR-009)', () => {
     COOKIE_SECURE: 'true',
     REDIS_PASSWORD: 'a-strong-redis-password',
     CORS_ORIGINS: 'https://clinic.example.com',
+    PLATFORM_JWT_SECRET: 'p'.repeat(40),
+    ADMIN_URL: 'https://admin.clinic.example.com',
+    PLATFORM_ALLOWED_IPS: '203.0.113.7',
+    PLATFORM_MASTER_KEY_FILE: '/run/secrets/platform-master-key',
   };
   const NAMES = ['APP_ENV', ...Object.keys(SAFE_PRODUCTION)];
 

@@ -4,7 +4,8 @@ import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { SUBJECT_LIMIT, bodyLimit, type MessageLanguage, type PlaceholderValues } from '../../shared/message-placeholders';
 import { optOutLineKey } from '../../shared/marketing';
 import { isResendable } from '../../shared/message-status';
-import { CHANNELS, isChannelAvailable } from '../../shared/channels';
+import { CHANNELS } from '../../shared/channels';
+import { isChannelAvailable } from '../channel/channel.driver';
 import { hit } from '../../shared/rate-limit';
 import { personRef, type PersonRef } from '../../shared/person';
 import { addDays, isoDate, parseDate, startOfDayInZone, toMinutes, zonedDateTime } from '../../shared/time';
@@ -257,6 +258,10 @@ const consentByChannel = (flags: consentService.ConsentFlags) =>
  * consent, recipient and availability of every channel (the dialog disables the others), unfilled placeholders,
  * length and limit. Nothing is stored, nothing is refused for consent or placeholders (the send refuses them).
  */
+/** 027 (MVP v1.22 §25 P11): marks every queued message of a suspended or cancelled clinic as skipped. */
+export const skipQueuedForOrganization = (organization_id: string): Promise<number> =>
+  messageRepository.skipQueuedForOrganization(organization_id, SKIP.organization_suspended);
+
 export const preview = async (input: ComposeInput, actor: Actor, now: Date = new Date()) => {
   const c = await compose(input, actor.organization_id, now);
   const consent = consentByChannel(c.consent);
@@ -275,10 +280,12 @@ export const preview = async (input: ComposeInput, actor: Actor, now: Date = new
     template: c.source.template ? { id: c.source.template.id, name: c.source.template.name, type: c.source.template.type, language: c.source.template.language } : null,
     patient_active: c.patient.status === 'active',
     channels: Object.fromEntries(
-      CHANNELS.map((channel) => {
-        const r = recipientFor(channel, c.patient, c.patient.branch.country);
-        return [channel, { recipient: r.recipient, recipient_valid: r.valid, consent: consent[channel], available: isChannelAvailable(channel) }];
-      })
+      await Promise.all(
+        CHANNELS.map(async (channel) => {
+          const r = recipientFor(channel, c.patient, c.patient.branch.country);
+          return [channel, { recipient: r.recipient, recipient_valid: r.valid, consent: consent[channel], available: await isChannelAvailable(actor.organization_id, channel) }];
+        })
+      )
     ),
   };
 };
@@ -332,7 +339,7 @@ export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta,
   const c = await compose(input, actor.organization_id, now);
   const channel = input.channel;
   if (c.patient.status !== 'active') throw conflict('message.patient_inactive');
-  if (!isChannelAvailable(channel)) throw new AppError(409, 'message.channel_unavailable', undefined, { channel });
+  if (!(await isChannelAvailable(actor.organization_id, channel))) throw new AppError(409, 'message.channel_unavailable', undefined, { channel });
   if (!consentService.allowsChannel(c.consent, channel)) throw new AppError(409, 'message.opted_out', undefined, { channel });
   if (!c.recipient.raw) throw refuse(422, 'message.recipient_missing', 'channel', { channel });
   if (!c.recipient.valid) throw refuse(422, 'message.recipient_invalid', 'channel', { channel });
@@ -364,7 +371,7 @@ export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta,
     related_entity_type: c.related?.type ?? null,
     related_entity_id: c.related?.id ?? null,
   });
-  await enqueueQuietly([row.id]);
+  await enqueueQuietly([row.id], actor.organization_id);
   await auditCreate(row, actor, meta);
   return presentMessage(row);
 };
@@ -449,7 +456,7 @@ export const resend = async (id: string, actor: Actor, meta: RequestMeta, now: D
   const patient = await patientOrThrow(original.patient_id, actor.organization_id);
   const channel = original.channel;
   if (patient.status !== 'active') throw conflict('message.patient_inactive');
-  if (!isChannelAvailable(channel)) throw new AppError(409, 'message.channel_unavailable', undefined, { channel });
+  if (!(await isChannelAvailable(actor.organization_id, channel))) throw new AppError(409, 'message.channel_unavailable', undefined, { channel });
   if (!consentService.allowsChannel(await consentService.forPatient(patient.id), channel)) throw new AppError(409, 'message.opted_out', undefined, { channel });
   const recipient = recipientFor(channel, patient, patient.branch.country);
   if (!recipient.raw) throw refuse(422, 'message.recipient_missing', 'channel', { channel });
@@ -480,7 +487,7 @@ export const resend = async (id: string, actor: Actor, meta: RequestMeta, now: D
     related_entity_id: original.related_entity_id,
     resend_of_id: original.id,
   });
-  await enqueueQuietly([row.id]);
+  await enqueueQuietly([row.id], actor.organization_id);
   await auditCreate(row, actor, meta);
   const withhold = row.template_type === 'payment_reminder' && !(await readsFully(actor.id));
   return presentMessage(row, withhold);
@@ -624,7 +631,7 @@ export const queueAutomatic = async (input: AutomaticInput, now: Date = new Date
   const reasons = new Set<string>();
   let firstAvailable: MessageChannel | null = null;
   for (const channel of input.channels) {
-    if (!isChannelAvailable(channel)) continue;
+    if (!(await isChannelAvailable(input.organization_id, channel))) continue;
     firstAvailable ??= channel;
     if (!consentService.allowsChannel(consent, channel)) {
       reasons.add(SKIP.opted_out);
@@ -655,7 +662,7 @@ export const queueAutomatic = async (input: AutomaticInput, now: Date = new Date
       template_params: rendered.params,
     });
     if (!row) return { status: 'duplicate' };
-    if (options.enqueue !== false) await enqueueQuietly([row.id]);
+    if (options.enqueue !== false) await enqueueQuietly([row.id], input.organization_id);
     return { status: 'queued', message_id: row.id, channel };
   }
 

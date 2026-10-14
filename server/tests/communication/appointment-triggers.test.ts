@@ -116,7 +116,7 @@ describe('automatic appointment messages (the tick)', () => {
     expect(message.recipient).toMatch(/^\+9665\d{8}$/);
     expect(message.body).toContain(`is confirmed for ${formatDate('2030-04-03', 'en')} at ${formatTime('10:00', 'en')}`);
     expect(message.body).toContain('Admin User');
-    expect((await messagesQueue().getJob(message.id))?.data).toEqual({ id: message.id });
+    expect((await messagesQueue().getJob(message.id))?.data).toMatchObject({ id: message.id });
     expect(await messagesOf(confirmed, 'appointment_confirmation')).toHaveLength(1);
     for (const patient of [walkIn, soon, before]) expect(await messagesOf(patient)).toHaveLength(0);
 

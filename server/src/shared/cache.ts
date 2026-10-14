@@ -106,5 +106,11 @@ export const invalidateDashboard = async (organizationId: string, branchId: stri
 export const reportKey = (organizationId: string, ...parts: Array<string | number>): string =>
   cacheKey(organizationId, 'rpt', ...parts);
 
+/** 027: a platform read cached across organisations (the console's overview and list) — the "organisation" slot is `platform`. */
+export const platformKey = (...parts: Array<string | number>): string => cacheKey('platform', ...parts);
+
+/** Every platform read cached by `platformKey` — cleared when a clinic's status, profile or plan changes. */
+export const platformPrefix = (): string => cacheKey('platform', '');
+
 export const notificationCountKey = (organizationId: string, userId: string): string =>
   cacheKey(organizationId, 'notif', 'count', userId);

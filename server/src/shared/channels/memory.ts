@@ -17,10 +17,14 @@ export const failNext = (channel: Channel, kind: 'temporary' | 'permanent', mess
 /** Empties the outbox and drops any scripted failure. */
 export const resetChannels = (): void => {
   sentMessages.length = 0;
+  sentIdentity.clear();
   for (const channel of Object.keys(scripted) as Channel[]) scripted[channel].length = 0;
 };
 
-export const memoryDriver = (channel: Channel): ChannelDriver => ({
+/** 027: which identity a test message went out under (message id -> the tenant config the driver was built from; absent = platform). */
+export const sentIdentity = new Map<string, Record<string, unknown>>();
+
+export const memoryDriver = (channel: Channel, identity?: Record<string, unknown>): ChannelDriver => ({
   channel,
   mode: 'memory',
   async send(message) {
@@ -29,6 +33,7 @@ export const memoryDriver = (channel: Channel): ChannelDriver => ({
       throw failure.kind === 'temporary' ? new TemporaryChannelError(failure.message, 'scripted') : new PermanentChannelError(failure.message, 'scripted');
     }
     sentMessages.push(message);
+    if (identity) sentIdentity.set(message.id, identity);
     return { provider_message_id: `mem-${message.id}` };
   },
 });

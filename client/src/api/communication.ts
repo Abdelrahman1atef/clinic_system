@@ -59,3 +59,37 @@ export const getSettings = async (): Promise<CommunicationSettings> => (await ap
 /** Named fields change; switching a trigger on starts it from now (rule 14). */
 export const updateSettings = async (input: CommunicationSettingsInput): Promise<CommunicationSettings> =>
   (await api.put<CommunicationSettings>('/communication-settings', input)).data;
+
+/** 027 (MVP v1.22 §25 P3): a clinic's own sender per channel — status and sender only, never a credential. */
+export type ChannelStatus = 'not_connected' | 'connected' | 'error' | 'disabled' | 'platform_default';
+
+export interface ClinicChannel {
+  channel: MessageChannelName;
+  status: ChannelStatus;
+  sender: string | null;
+  connection: 'embedded_signup' | 'manual' | null;
+  last_error: string | null;
+}
+
+/** Offered only when the platform has Meta's Embedded Signup configured (otherwise `null`: ask support to connect). */
+export interface EmbeddedSignupConfig {
+  app_id: string;
+  config_id: string;
+  graph_version: string;
+}
+
+export interface ClinicChannels {
+  items: ClinicChannel[];
+  embedded_signup: EmbeddedSignupConfig | null;
+}
+
+export interface ConnectWhatsAppInput {
+  code: string;
+  waba_id: string;
+  phone_number_id: string;
+}
+
+export const getChannels = async (): Promise<ClinicChannels> => (await api.get<ClinicChannels>('/communication/channels')).data;
+
+export const connectWhatsApp = async (input: ConnectWhatsAppInput): Promise<ClinicChannel> =>
+  (await api.post<ClinicChannel>('/communication/channels/whatsapp/connect', input)).data;

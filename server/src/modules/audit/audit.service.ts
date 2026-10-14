@@ -8,7 +8,10 @@ import { auditQueue } from './audit.queue';
 export interface AuditEntry {
   organization_id: string;
   branch_id?: string | null;
-  user_id: string;
+  /** The clinic user who acted; null when only a platform administrator did (support actions, 027). */
+  user_id: string | null;
+  /** 027 (MVP v1.22 §17 rule 8): the platform administrator acting as support, when there is one. */
+  impersonator_id?: string | null;
   action: AuditAction;
   entity_type: string;
   entity_id: string;

@@ -3,7 +3,7 @@ import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
 import { runWithContext } from '../../shared/request-context';
 import { reportError } from '../../shared/error-tracking';
-import { markOverdue } from './billing.service';
+import { markOverdueForJob } from './billing.service';
 
 /**
  * 022 US9 (research R7): the first repeatable job of the system. Hourly, because organisations may sit in different time
@@ -34,7 +34,7 @@ export const startBillingJobs = async (): Promise<Worker> => {
       (job) =>
         runWithContext({ requestId: job.id ?? 'billing-job' }, async () => {
           if (job.name === OVERDUE_JOB) {
-            const changed = await markOverdue();
+            const changed = await markOverdueForJob();
             if (changed > 0) logger.info('Invoices marked overdue', { changed });
           }
         }),

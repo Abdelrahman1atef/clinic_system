@@ -1,0 +1,38 @@
+{
+  "common": {
+    "close": "Close",
+    "dismiss": "Dismiss",
+    "first_page": "First page",
+    "last_page": "Last page",
+    "next": "Next",
+    "previous": "Previous",
+    "page_of": "Page {{page}} of {{pageCount}}",
+    "hour": "Hour",
+    "minute": "Minute",
+    "period": "AM/PM",
+    "am": "AM",
+    "pm": "PM",
+    "required_field": "Please fill out this field."
+  },
+  "chip_list": {
+    "add": "Add \"{{text}}\"",
+    "remove": "Remove {{text}}"
+  },
+  "combobox": {
+    "loading": "Loading…",
+    "no_results": "No results",
+    "results": "{{count}} results available"
+  },
+  "stepbar": {
+    "completed": "Completed"
+  },
+  "ui": {
+    "bar_chart": {
+      "empty": "No data for this period"
+    },
+    "file_picker": {
+      "choose": "Choose files",
+      "drop_here": "or drop files here"
+    }
+  }
+}

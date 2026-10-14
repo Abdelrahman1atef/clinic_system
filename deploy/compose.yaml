@@ -18,11 +18,14 @@ services:
   # API cannot be reached (deploy/Caddyfile).
   web:
     build:
-      context: ../client
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: deploy/web.Dockerfile
     image: ghcr.io/${GHCR_OWNER:-clinic}/clinic-web:${IMAGE_TAG:-latest}
     environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      # 027: the clinic app host (APP_ADDRESS, falling back to the pre-027 SITE_ADDRESS) and the console host.
+      SITE_ADDRESS: ${APP_ADDRESS:-${SITE_ADDRESS:-localhost}}
+      ADMIN_ADDRESS: ${ADMIN_ADDRESS:-admin.localhost}
+      PLATFORM_ALLOWED_IPS: ${PLATFORM_ALLOWED_IPS:-127.0.0.1 ::1}
     ports:
       - '80:80'
       - '443:443'
@@ -56,6 +59,9 @@ services:
     env_file: .env
     volumes:
       - uploads:/app/uploads
+      # 027: PLATFORM_MASTER_KEY_FILE points here (e.g. /run/secrets/platform-master-key.json); a missing folder is
+      # created empty, and outside production the API falls back to a development key.
+      - ./secrets:/run/secrets:ro
     depends_on:
       migrate:
         condition: service_completed_successfully

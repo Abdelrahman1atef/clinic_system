@@ -1,7 +1,7 @@
 import type { CampaignCancelReason, CampaignExclusion } from '@prisma/client';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
-import { isChannelAvailable } from '../../shared/channels';
+import { isChannelAvailable } from '../channel/channel.driver';
 import { tryLock, unlock } from '../../shared/lock';
 import { validateFilter } from '../../shared/segment-filters';
 import { toMinutes, zonedDateTime } from '../../shared/time';
@@ -63,7 +63,7 @@ const cancelAtStart = async (
 
 /** Rule 15: one due campaign. Returns what happened to it (`null` when another runner or a user moved it first). */
 const startCampaign = async (campaign: campaignRepository.DueCampaign, org: Organization, now: Date): Promise<'started' | 'cancelled' | null> => {
-  if (!isChannelAvailable(campaign.channel)) {
+  if (!(await isChannelAvailable(org.id, campaign.channel))) {
     return (await cancelAtStart(campaign, org.id, now, 'channel_unavailable', null)) ? 'cancelled' : null;
   }
   const checked = validateFilter(campaign.filters);
@@ -119,7 +119,7 @@ const release = async (org: Organization, now: Date, rate: number, result: Campa
     }
   }
   for (const campaign_id of touched) await campaignRepository.storeExcludedCounts(campaign_id, inOrder(await campaignRepository.countExclusions(campaign_id)));
-  await enqueueQuietly(queued);
+  await enqueueQuietly(queued, org.id);
 };
 
 /** Rule 16: sending campaigns with nothing pending are complete; their creator is told once with the totals. */

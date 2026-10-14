@@ -43,6 +43,8 @@ export const SKIP = {
   marketing_opted_out: 'message.skip.marketing_opted_out',
   /** 024 (§14 rules 17–18): a campaign message whose campaign was cancelled before it was sent. */
   campaign_cancelled: 'message.skip.campaign_cancelled',
+  /** 027 (MVP v1.22 §25 P11): the clinic is suspended or cancelled — nothing is sent for it. */
+  organization_suspended: 'message.skip.organization_suspended',
 } as const;
 export const FAIL = {
   invalid_recipient: 'message.fail.invalid_recipient',

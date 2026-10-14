@@ -65,3 +65,38 @@ describe('cookie session (R1, D2)', () => {
     expect(res.status).toBe(200);
   });
 });
+
+/** 027 T015: the cookie helpers take a target; the platform realm gets its own name and path, nothing else changes. */
+describe('cookie helpers with a target (027)', () => {
+  const { setSessionCookie, clearSessionCookie, PLATFORM_COOKIE, SESSION_COOKIE_NAME } = jest.requireActual('../../src/shared/cookies');
+  const fakeRes = () => {
+    const headers: string[] = [];
+    return { headers, append: (_n: string, v: string) => headers.push(v) } as unknown as import('express').Response & { headers: string[] };
+  };
+
+  it('keeps the clinic defaults', () => {
+    const res = fakeRes();
+    setSessionCookie(res, 'tok');
+    expect(res.headers[0]).toContain(`${SESSION_COOKIE_NAME}=tok`);
+    expect(res.headers[0]).toContain('Path=/api/v1/auth');
+    expect(res.headers[0]).toContain('HttpOnly');
+    expect(res.headers[0]).toContain('SameSite=Strict');
+  });
+
+  it('sets the platform cookie host-only on its own path with its own lifetime', () => {
+    const res = fakeRes();
+    setSessionCookie(res, 'tok', { ...PLATFORM_COOKIE, maxAgeSeconds: 28800 });
+    expect(res.headers[0]).toContain('clinic_prt=tok');
+    expect(res.headers[0]).toContain('Path=/api/v1/platform/auth');
+    expect(res.headers[0]).toContain('Max-Age=28800');
+    expect(res.headers[0]).not.toMatch(/Domain=/i);
+  });
+
+  it('clears the platform cookie on its own path', () => {
+    const res = fakeRes();
+    clearSessionCookie(res, PLATFORM_COOKIE);
+    expect(res.headers[0]).toContain('clinic_prt=;');
+    expect(res.headers[0]).toContain('Path=/api/v1/platform/auth');
+    expect(res.headers[0]).toContain('Max-Age=0');
+  });
+});

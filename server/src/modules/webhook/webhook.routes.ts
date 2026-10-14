@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
-import { receiveWhatsApp, verifyWhatsApp, whatsappEnabled } from './webhook.controller';
-import { validateReport } from './webhook.validator';
+import { receiveTenantWhatsApp, receiveWhatsApp, verifyTenantWhatsApp, verifyWhatsApp, whatsappEnabled } from './webhook.controller';
+import { validateReport, validateTenantReport } from './webhook.validator';
 import { RAW_BODY_LIMIT } from './webhook.constants';
 
 /**
@@ -14,5 +14,8 @@ export const webhookRawBody = express.raw({ type: 'application/json', limit: RAW
 const router = Router();
 router.get('/whatsapp', whatsappEnabled, verifyWhatsApp);
 router.post('/whatsapp', whatsappEnabled, ...validateReport, receiveWhatsApp);
+
+router.get('/whatsapp/:endpointToken', verifyTenantWhatsApp);
+router.post('/whatsapp/:endpointToken', ...validateTenantReport, receiveTenantWhatsApp);
 
 export default router;

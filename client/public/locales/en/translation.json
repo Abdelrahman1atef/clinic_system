@@ -660,6 +660,7 @@
       "invalid_recipient": "The number or e-mail address is not valid",
       "provider": "The provider did not accept the message",
       "channel_unavailable": "This channel is not set up on the server",
+      "channel_not_connected": "This clinic has not connected this channel",
       "marketing_opted_out": "The patient no longer agrees to marketing messages",
       "campaign_cancelled": "The campaign was cancelled before this message was sent"
     },
@@ -778,7 +779,10 @@
     "entity_history": "History",
     "user_history": "User history",
     "history_of": "History of {{entity}} {{id}}",
-    "show_all": "Show all entries"
+    "show_all": "Show all entries",
+    "by_support": "by {{name}} (support)",
+    "support_role": "Platform support",
+    "unknown_actor": "Unknown"
   },
   "fields": {
     "phone": "Phone",
@@ -4020,7 +4024,24 @@
     "marketing_window_order": "The marketing window must start before it ends",
     "type_marketing": "Marketing — used by campaigns",
     "marketing_hint": "Campaigns only: the common placeholders, and an opt-out line is added to every message.",
-    "marketing_whatsapp_hint": "Use an approved MARKETING template with the Stop promotions button."
+    "marketing_whatsapp_hint": "Use an approved MARKETING template with the Stop promotions button.",
+    "channels": {
+      "title": "Sending channels",
+      "hint": "Messages to your patients leave from your own number or address. Credentials are never shown here.",
+      "statuses": {
+        "not_connected": "Not connected",
+        "connected": "Connected",
+        "error": "Needs attention",
+        "disabled": "Disabled",
+        "platform_default": "Shared sender"
+      },
+      "connect_whatsapp": "Connect WhatsApp",
+      "connecting": "Connecting…",
+      "connected_toast": "WhatsApp connected",
+      "connect_failed": "Could not connect WhatsApp. Try again or contact support.",
+      "ask_support": "To connect your own WhatsApp number, contact support.",
+      "load_failed": "Could not load the sending channels"
+    }
   },
   "consent": {
     "title": "Communication preferences",
@@ -4388,5 +4409,11 @@
       "empty": "No recipient in this view",
       "empty_scheduled": "Recipients are recorded when the campaign starts."
     }
+  },
+  "tenant_banner": {
+    "past_due": "This account is past due. Please settle it to avoid interruption.",
+    "suspended": "This clinic is read-only for now: changes and patient reminders are paused. You can still view and export your data.",
+    "cancelled": "This clinic account has been cancelled. You can still view and export your data.",
+    "read_only_toast": "This clinic is read-only right now — the change was not saved."
   }
 }

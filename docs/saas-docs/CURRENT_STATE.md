@@ -73,16 +73,16 @@ pilot · **Medium** = needed before selling · **Low** = hygiene.
 |---|---|---|---|---|
 | F1 | Patient list / quick search / advanced search accept a `branch_id` without checking it belongs to the caller's organisation → a user who knows another tenant's branch UUID can list its patients | `patient.controller.ts` `getPatients`, `searchPatients`, `advancedSearch` → `patient.service` | **Critical** (G1) | R1 |
 | F2 | `waitlist.service.listWaitlist` expires entries of the requested branch before its organisation-scoped read (cross-tenant **write**) | `waitlist.service.ts` | **Critical** (G1) | R1 |
-| F3 | Repository helpers take the organisation as an optional parameter (`patient.repository.findById(id, organization_id?)`) — isolation depends on every caller | `patient.repository.ts` and similar | High (G1) | R1 |
+| F3 | Repository helpers take the organisation as an optional parameter (`patient.repository.findById(id, organization_id?)`) — isolation depends on every caller | `patient.repository.ts` and similar | High (G1) | R1 | ✅ fixed in 027 (2026-10-12) |
 | F4 | `patient_number`, `encounter_number`, `plan_number` are globally unique but counted per organisation → the second tenant's first patient fails to save | `schema.prisma`, `shared/sequence.ts` | **High** (G2) | R2 |
 | F5 | `appointment_number` from one global sequence → tenants infer each other's volume | `appointment.repository.nextAppointmentNumber` | Medium (G2) | R2 |
-| F6 | `status` and `subscription_plan` are tenant-writable through `PUT /organizations/:id`; `suspended` is enforced nowhere | `organization.constants.ts` `ORGANIZATION_UPDATABLE_FIELDS` | High (G4) | R3 |
-| F7 | `POST /organizations` open to any Owner and creates orphans | `organization.service.createOrganization` | Medium (G3/G4) | R3 |
-| F8 | WhatsApp / SMS / e-mail credentials, sender ids and `EMAIL_FROM` are global env vars; webhook matches by `provider_message_id` across tenants | `config/env.ts`, `shared/channels/*`, `modules/webhook/*` | **High** before selling WhatsApp (G9) | R5 |
+| F6 | `status` and `subscription_plan` are tenant-writable through `PUT /organizations/:id`; `suspended` is enforced nowhere | `organization.constants.ts` `ORGANIZATION_UPDATABLE_FIELDS` | High (G4) | R3 | ✅ fixed in 027 (2026-10-12) |
+| F7 | `POST /organizations` open to any Owner and creates orphans | `organization.service.createOrganization` | Medium (G3/G4) | R3 | ✅ fixed in 027 (2026-10-12) |
+| F8 | WhatsApp / SMS / e-mail credentials, sender ids and `EMAIL_FROM` are global env vars; webhook matches by `provider_message_id` across tenants | `config/env.ts`, `shared/channels/*`, `modules/webhook/*` | **High** before selling WhatsApp (G9) | R5 | ✅ fixed in 027 (2026-10-12) |
 | F9 | ~~`cors()` allows every origin; no security headers; no IP rate limit on `/auth/*`; `/health` checks nothing; stdout-only logs~~ — **fixed 2026-10-11 (026)**: `CORS_ORIGINS` allowlist, helmet security headers incl. CSP, per-bucket IP rate limits (sign-in/forgot/reset/refresh + a general API ceiling), `/health/ready` checks database/Redis/storage, structured JSON logs with a request id and redaction | `app.ts`, `middleware/{security,rate-limit}.middleware.ts`, `config/logger.ts` | Fixed (was High, G17, G18) | R8 |
 | F10 | ~~Local-disk storage only; no backups configured~~ — **fixed 2026-10-11 (026)**: S3-compatible driver (`STORAGE_DRIVER=s3`, private bucket, no public/long-lived URLs — downloads still stream through the authorised endpoint) alongside local, plus scheduled encrypted off-site database dumps with a documented, rehearsed restore drill | `shared/storage.ts` (+ S3 driver), `deploy/backup/*` | Fixed (was High, G13, G14) | R6 |
 | F11 | Cairo font files are git-ignored (`Fonts/` matches `client/public/fonts/` on Windows) → fresh clones and CI ship without the font | `.gitignore` | Medium | R9 |
-| F12 | `audit_logs.user_id` is a required FK to a clinic user → an operator's or impersonator's action cannot be recorded truthfully | `schema.prisma` | Medium (G11) | R7 |
+| F12 | `audit_logs.user_id` is a required FK to a clinic user → an operator's or impersonator's action cannot be recorded truthfully | `schema.prisma` | Medium (G11) | R7 | ✅ fixed in 027 (2026-10-12) |
 | F13 | ~~Redis read-through cache keys (patient profile, search, day lists, slots) — tenant component in the key **not verified**~~ — **fixed 2026-10-11 (026)**: every cache key goes through `cacheKey(orgId, ...)` → `org:<org>:…`; a two-organisation test proves no cached read crosses tenants | `shared/cache.ts` | Fixed (was Uncertain) | R12 |
 | F14 | Documentation drift: `CLAUDE.md` says 46 models/69 enums (now 51/76); status report backlog numbering and merge flags out of date | `CLAUDE.md`, `docs/status-report.md` | Low | doc fix |
 
@@ -129,3 +129,6 @@ Full table with evidence: `Project_overview.txt` §6.6. Grouped by when they blo
 | How the client stores the refresh token | XSS impact; cookie vs header model for subdomains | Read `client/src/api/client.ts` and auth context |
 | File download path | Whether files are served only through authorised endpoints | Read document download controller; test cross-tenant 404 |
 | Optional `organization_id` parameters | Full list for R1 | `grep -rn "organization_id?" server/src/modules` |
+
+
+> **2026-10-12 (feature 027 platform-core):** F3, F6, F7, F8 and F12 and the webhook defects D-1 / D-2 are fixed on branch `027-platform-core`. Numbering: the roadmap's 028–032 read 029–033 (see `specs/README.md`).

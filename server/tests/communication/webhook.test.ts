@@ -3,7 +3,7 @@ import { createHmac } from 'crypto';
 import app from '../../src/app';
 import { env } from '../../src/config/env';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, useSharedWhatsAppNumber, type SeededContext } from '../setup/auth';
 import { startAudit, expectNoAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import { reportsOf } from '../../src/modules/webhook/webhook.service';
@@ -69,6 +69,8 @@ describe('WhatsApp delivery receipts webhook', () => {
   beforeAll(async () => {
     await resetDb();
     ctx = await seedOrgBranchAdmin();
+    // 027: receipts on the platform's shared number belong to the organisations on it.
+    await useSharedWhatsAppNumber(ctx.organizationId);
     await startAudit();
     senderId = (await createUserWithRoles(app, ctx, ['receptionist'])).userId;
     patientId = (

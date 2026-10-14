@@ -6,9 +6,11 @@
 # Mounted by deploy/compose.yaml:
 #   ./deploy/Caddyfile      -> /etc/caddy/Caddyfile  (this file)
 #   ./deploy/maintenance    -> /srv/maintenance       (deploy/maintenance/index.html)
+#
+# 027: two hosts. {$SITE_ADDRESS} (the clinic app, app.<domain>; compose fills it from APP_ADDRESS) and
+# {$ADMIN_ADDRESS} (the operator console, admin.<domain>) — see the second site block at the end of this file.
 
-{$SITE_ADDRESS}
-
+{$SITE_ADDRESS} {
 encode zstd gzip
 
 # R11: the web application's CSP (no inline scripts — client/vite.config.ts build.modulePreload.polyfill = false;
@@ -18,7 +20,8 @@ header {
 	Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	X-Content-Type-Options "nosniff"
 	Referrer-Policy "no-referrer"
-	Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	# 027: Meta's Embedded Signup (WhatsApp) loads its script and frames its login — the clinic app host ONLY; the console never does.
+	Content-Security-Policy "default-src 'self'; script-src 'self' https://connect.facebook.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.facebook.com https://graph.facebook.com; worker-src 'self' blob:; frame-src 'self' blob: https://www.facebook.com https://web.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 }
 
 # Hashed filenames (Vite's content hash in the name) never change contents under the same URL.
@@ -37,9 +40,15 @@ handle @api {
 	}
 }
 
+# 027: the platform API is never reachable on the clinic host — it lives on the console host only.
+@platform path /api/v1/platform /api/v1/platform/*
+handle @platform {
+	respond 404
+}
+
 # Everything else: the built single-page app, with the SPA fallback for client-side routes.
 handle {
-	root * /srv
+	root * /srv/app
 	try_files {path} /index.html
 	file_server
 }
@@ -60,5 +69,57 @@ handle_errors 502 503 504 {
 	handle {
 		header Content-Type "application/json; charset=utf-8"
 		respond "{\"status\":\"error\",\"message\":\"Service temporarily unavailable\",\"error\":{\"status\":\"not_ready\"}}" 503
+	}
+}
+}
+
+# ---- 027: the operator console ------------------------------------------------------------------------------------
+# admin.<domain>: reachable only from the allowed addresses (anything else gets a plain 404 — the console's
+# existence is not revealed; the API checks the same list again), serving the console SPA and proxying only the
+# platform API and readiness. Its CSP has no third-party source at all (the Meta SDK is loaded by the clinic app only).
+{$ADMIN_ADDRESS:admin.localhost} {
+	encode zstd gzip
+
+	@denied not client_ip {$PLATFORM_ALLOWED_IPS:127.0.0.1 ::1}
+	handle @denied {
+		respond 404
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	}
+
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	@platformApi path /api/v1/platform/* /health/ready
+	handle @platformApi {
+		reverse_proxy api:5000 {
+			health_uri /health/ready
+			health_interval 5s
+			health_timeout 2s
+		}
+	}
+
+	handle {
+		root * /srv/admin
+		try_files {path} /index.html
+		file_server
+	}
+
+	handle_errors 502 503 504 {
+		@html header Accept *text/html*
+		handle @html {
+			root * /srv/maintenance
+			rewrite * /index.html
+			file_server
+		}
+		handle {
+			header Content-Type "application/json; charset=utf-8"
+			respond "{\"status\":\"error\",\"message\":\"Service temporarily unavailable\",\"error\":{\"status\":\"not_ready\"}}" 503
+		}
 	}
 }

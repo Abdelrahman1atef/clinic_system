@@ -77,6 +77,13 @@ export const eraseLegacySessionKeys = () => {
 };
 eraseLegacySessionKeys();
 
+/** 027: dispatched on window when the API refuses a change because the clinic is read-only (`TenantStatusBanner` listens). */
+export const TENANT_READ_ONLY_EVENT = 'tenant:read-only';
+
+/** Saves the user did not ask for: a refusal of these must not pop a toast on top of whatever they are doing. */
+const BACKGROUND_CALLS = [/\/users\/me\/preferences/, /\/notifications\/[^/]+\/read/, /\/notifications\/read-all/, /\/client-errors/];
+const isBackgroundCall = (url?: string, method?: string): boolean => (method ?? 'get').toLowerCase() !== 'get' && BACKGROUND_CALLS.some((re) => re.test(url ?? ''));
+
 /** Dispatched on window when a refresh fails and the session was cleared (AuthContext listens). */
 export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
 
@@ -330,6 +337,11 @@ api.interceptors.response.use(
             route: typeof window === 'undefined' ? config?.url ?? '' : window.location.pathname,
           })
         );
+      }
+      // 027 (MVP v1.22 §25 P11): a suspended or cancelled clinic refuses changes — tell the banner (it explains and
+      // re-reads the status). Background saves (preferences, read-marks, crash reports) do not get a toast of their own.
+      if (status === 403 && (detailsRecord?.code === 'organization_read_only' || detailsRecord?.code === 'organization_cancelled')) {
+        window.dispatchEvent(new CustomEvent(TENANT_READ_ONLY_EVENT, { detail: { background: isBackgroundCall(config?.url, config?.method) } }));
       }
       return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds));
     }

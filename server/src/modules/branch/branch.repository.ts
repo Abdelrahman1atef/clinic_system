@@ -3,11 +3,9 @@ import prisma from '../../config/db';
 
 export const create = (data: Prisma.BranchUncheckedCreateInput) => prisma.branch.create({ data });
 
-export const findMany = (organization_id?: string) =>
-  prisma.branch.findMany({ where: organization_id ? { organization_id } : undefined, orderBy: { created_at: 'asc' } });
+export const findMany = (organization_id: string) => prisma.branch.findMany({ where: { organization_id }, orderBy: { created_at: 'asc' } });
 
-export const findById = (id: string, organization_id?: string) =>
-  prisma.branch.findFirst({ where: { id, ...(organization_id ? { organization_id } : {}) } });
+export const findById = (id: string, organization_id: string) => prisma.branch.findFirst({ where: { id, organization_id } });
 
 export const findByOrgAndCode = (organization_id: string, code: string) =>
   prisma.branch.findFirst({ where: { organization_id, code } });

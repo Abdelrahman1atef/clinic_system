@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { OrganizationStatus, Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
 import { parseDate } from '../../shared/time';
@@ -6,8 +6,13 @@ import { attributedTo } from '../../shared/attribution';
 
 /** 022 US9-US10 (MVP v1.17 §12 rule 23): the overdue sweep and the two read-only money reports. */
 
-export const organizations = (organization_id?: string) =>
-  prisma.organization.findMany({ where: organization_id ? { id: organization_id } : {}, select: { id: true, timezone: true } });
+/** 027 (P13): the job iteration — organisations whose status lets jobs run, one at a time; never a client-reachable list. */
+export const organizationsForJob = (statuses: readonly OrganizationStatus[]) =>
+  prisma.organization.findMany({ where: { status: { in: [...statuses] } }, select: { id: true, timezone: true } });
+
+/** 027: one organisation's timezone for a single-organisation run (a required id — there is no "all" form). */
+export const organizationTimezone = (organization_id: string) =>
+  prisma.organization.findUnique({ where: { id: organization_id }, select: { id: true, timezone: true } });
 
 /**
  * Rule 23: issued and partially paid invoices past their due date that still carry a patient balance become overdue (what was

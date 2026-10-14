@@ -150,7 +150,9 @@ export default function AdminAuditLog() {
 
   const reset = () => setParams({}, { replace: true });
   const showEntityHistory = (entry: auditApi.AuditEntry) => setParams({ entity_type: entry.entity_type, entity_id: entry.entity_id });
-  const showUserHistory = (entry: auditApi.AuditEntry) => setParams({ user_id: entry.user_id });
+  const showUserHistory = (entry: auditApi.AuditEntry) => {
+    if (entry.user_id) setParams({ user_id: entry.user_id });
+  };
 
   const entityLabel = (type: string) => t(`audit.entities.${type}`, { defaultValue: type });
   const actionLabel = (action: string) => t(`audit.actions.${action}`, { defaultValue: t(`actions.${action}`, { defaultValue: action }) });
@@ -266,7 +268,14 @@ export default function AdminAuditLog() {
                       {formatTime(entry.created_at)}
                     </TableCell>
                     <TableCell>
-                      <AvatarCell name={`${entry.user.first_name} ${entry.user.last_name}`} sub={entry.user.email} />
+                      {entry.user ? (
+                        <AvatarCell
+                          name={`${entry.user.first_name} ${entry.user.last_name}`}
+                          sub={entry.impersonator ? t('audit.by_support', { name: entry.impersonator.name }) : entry.user.email}
+                        />
+                      ) : (
+                        <AvatarCell name={entry.impersonator?.name ?? t('audit.unknown_actor')} sub={t('audit.support_role')} />
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant={ACTION_BADGE[entry.action] ?? 'neutral'}>{actionLabel(entry.action)}</Badge>
@@ -293,7 +302,7 @@ export default function AdminAuditLog() {
                             {t('audit.entity_history')}
                           </Button>
                         )}
-                        <Button variant="ghost" size="sm" onClick={() => showUserHistory(entry)}>
+                        <Button variant="ghost" size="sm" disabled={!entry.user_id} onClick={() => showUserHistory(entry)}>
                           <UserIcon className="h-4 w-4" aria-hidden="true" />
                           {t('audit.user_history')}
                         </Button>

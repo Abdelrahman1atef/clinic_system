@@ -152,7 +152,26 @@
     "microbiology_sample_not_found": "Microbiology sample not found",
     "microbiology_sample_date_required": "The sample date is required",
     "microbiology_sample_date_future": "The sample date cannot be in the future",
-    "microbiology_counts_invalid": "Counts must use the panel codes only, with integer values from 0 to 9"
+    "microbiology_counts_invalid": "Counts must use the panel codes only, with integer values from 0 to 9",
+    "organization_read_only": "This clinic is read-only right now. Contact support to restore changes.",
+    "organization_cancelled": "This clinic account has been cancelled.",
+    "platform_unauthorized": "Sign in to the operator console to continue.",
+    "platform_forbidden": "Your role does not allow this action.",
+    "step_up_required": "Enter a fresh authenticator code to continue.",
+    "code_invalid": "The code is not valid.",
+    "code_already_used": "This code was already used. Wait for the next one.",
+    "platform_session_idle": "Your session expired after inactivity. Sign in again.",
+    "last_platform_owner": "The last active platform owner cannot be removed or demoted.",
+    "cannot_reset_own_factor": "You cannot reset your own authenticator. Ask another owner.",
+    "slug_taken": "This address name is already used by another clinic.",
+    "owner_email_taken": "This e-mail is already used by another user.",
+    "status_transition_invalid": "This status change is not allowed from the current status.",
+    "channel_url_not_allowed": "The gateway address must be a public https address.",
+    "channel_verify_failed": "The provider did not accept these credentials.",
+    "phone_number_id_taken": "This WhatsApp number is already connected to another clinic.",
+    "channel_connect_failed": "Could not connect the channel. Try again or contact support.",
+    "password_same_as_current": "The new password must be different from the current one",
+    "invalid_invitation": "The invitation link is invalid or has expired"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -278,7 +297,24 @@
     "communication_settings_saved": "Communication settings saved",
     "consent_saved": "Communication preferences saved",
     "segment_saved": "Segment saved",
-    "segment_deleted": "Segment deleted"
+    "segment_deleted": "Segment deleted",
+    "platform_challenge": "Continue with your authenticator code",
+    "platform_admin_invited": "Invitation sent",
+    "platform_admin_updated": "Administrator updated",
+    "platform_factor_reset": "Authenticator reset",
+    "tenant_suspend": "Clinic suspended",
+    "tenant_reactivate": "Clinic reactivated",
+    "tenant_cancel": "Clinic cancelled",
+    "channel_saved": "Channel saved — verify it to connect",
+    "channel_verified": "Channel connected",
+    "channel_disabled": "Channel disabled",
+    "channel_updated": "Channel updated",
+    "channel_connected": "WhatsApp connected",
+    "tenant_created": "Clinic created",
+    "support_reset_link": "Reset link sent",
+    "support_unlock": "Account unlocked",
+    "support_revoke_sessions": "Sessions ended",
+    "queue_retried": "Failed jobs retried"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -536,7 +572,10 @@
     "reset_subject": "Reset your password",
     "reset_greeting": "Hello {{name}},",
     "reset_body": "A password reset was requested for your account. The link below is valid for {{minutes}} minutes:",
-    "reset_ignore": "If you did not request this, you can safely ignore this email."
+    "reset_ignore": "If you did not request this, you can safely ignore this email.",
+    "welcome_subject": "Your clinic is ready",
+    "welcome_greeting": "Hello {{name}},",
+    "welcome_body": "Your clinic account was created. Set your password with the link below; it is valid for {{minutes}} minutes:"
   },
   "appointment": {
     "visit_open": "Visit {{number}} is still in progress — the appointment completes when the visit is completed",
@@ -741,12 +780,14 @@
       "no_template": "No active default template in either language",
       "patient_inactive": "The patient is inactive or deceased",
       "marketing_opted_out": "The patient no longer agrees to marketing messages",
-      "campaign_cancelled": "The campaign was cancelled before this message was sent"
+      "campaign_cancelled": "The campaign was cancelled before this message was sent",
+      "organization_suspended": "The clinic is suspended"
     },
     "fail": {
       "invalid_recipient": "The number or e-mail address is not valid",
       "provider": "The provider did not accept the message",
-      "channel_unavailable": "This channel is not set up on the server"
+      "channel_unavailable": "This channel is not set up on the server",
+      "channel_not_connected": "This clinic has not connected this channel"
     },
     "marketing_campaign_only": "Marketing templates are sent only in campaigns; choose another template",
     "campaign_not_resendable": "A campaign message cannot be sent again; send a new campaign instead"
@@ -1025,5 +1066,19 @@
       "period": "Period",
       "imported": "Imported"
     }
+  },
+  "platform_mail": {
+    "invite_subject": "You are invited to the operator console",
+    "invite_body": "You were invited as {{role}}. Set your password with the link below; it is valid for {{minutes}} minutes:",
+    "recovery_used_subject": "A recovery code was used on your account",
+    "recovery_used_body": "A one-time recovery code was just used to sign in. {{left}} codes remain. If this was not you, contact another owner now.",
+    "factor_changed_subject": "Your authenticator was changed",
+    "factor_changed_body": "The authenticator on your account was set up again. If this was not you, contact another owner now.",
+    "factor_reset_subject": "Your authenticator was reset",
+    "factor_reset_body": "An owner reset your authenticator. Sign in with your password to set up a new one.",
+    "password_changed_subject": "Your password was changed",
+    "password_changed_body": "The password of your operator account was changed. If this was not you, contact another owner now.",
+    "owner_set_password_subject": "Set your password for {{clinic}}",
+    "owner_set_password_body": "Your clinic account was created. Set your password with the link below; it is valid for {{minutes}} minutes:"
   }
 }

@@ -1,0 +1,51 @@
+{
+  "name": "admin",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "predev": "node ../packages/ui/scripts/copy-ui-assets.mjs public",
+    "dev": "vite",
+    "prebuild": "node ../packages/ui/scripts/copy-ui-assets.mjs public",
+    "build": "tsc -b && vite build",
+    "build:check": "vite build && node scripts/check-bundle-size.mjs && node scripts/check-no-dev-login.mjs",
+    "pretest": "node ../packages/ui/scripts/copy-ui-assets.mjs public",
+    "test": "vitest run",
+    "lint": "oxlint",
+    "typecheck": "tsc -b",
+    "preview": "vite preview --port 5174"
+  },
+  "bundleSizeBudgetKb": 200,
+  "dependencies": {
+    "@clinic/ui": "*",
+    "axios": "^1.20.0",
+    "i18next": "^26.4.2",
+    "i18next-browser-languagedetector": "^8.2.1",
+    "i18next-http-backend": "^4.0.2",
+    "lucide-react": "^1.47.0",
+    "qrcode-generator": "^1.4.4",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-i18next": "^17.0.14",
+    "react-router-dom": "^7.18.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/jest-dom": "^6.6.0",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.0",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "jsdom": "^26.1.0",
+    "oxlint": "^1.81.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "~6.0.2",
+    "vite": "^8.3.0",
+    "vitest": "^3.2.0"
+  }
+}

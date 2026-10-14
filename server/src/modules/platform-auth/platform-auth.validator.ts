@@ -1,0 +1,58 @@
+import { body } from 'express-validator';
+import { msg, requiredEmail, strongPassword } from '../../shared/validation';
+
+const challengeToken = body('challenge_token')
+  .isString()
+  .withMessage(msg('validation.required', 'challenge_token'))
+  .bail()
+  .trim()
+  .notEmpty()
+  .withMessage(msg('validation.required', 'challenge_token'))
+  .isLength({ max: 200 })
+  .withMessage(msg('validation.max_length', 'challenge_token', { max: 200 }));
+
+/** A 6-digit authenticator code; spaces are tolerated (authenticator apps group the digits). */
+const codeField = (field: string, optional = false) => {
+  const chain = optional ? body(field).optional({ values: 'falsy' }) : body(field);
+  return chain
+    .isString()
+    .withMessage(msg('validation.required', field))
+    .bail()
+    .customSanitizer((value: string) => value.replace(/\s/g, ''))
+    .matches(/^\d{6}$/)
+    .withMessage(msg('errors.code_invalid', field));
+};
+
+export const validatePlatformLogin = [requiredEmail('email'), body('password').isString().notEmpty().withMessage(msg('validation.required', 'password'))];
+
+export const validateFactorSetup = [challengeToken];
+
+export const validateFactorConfirm = [challengeToken, codeField('code')];
+
+export const validateFactorVerify = [
+  challengeToken,
+  codeField('code', true),
+  body('recovery_code')
+    .optional({ values: 'falsy' })
+    .isString()
+    .withMessage(msg('validation.required', 'recovery_code'))
+    .bail()
+    .isLength({ min: 8, max: 20 })
+    .withMessage(msg('errors.code_invalid', 'recovery_code')),
+  body().custom((value: { code?: string; recovery_code?: string }) => !!(value?.code || value?.recovery_code)).withMessage(msg('validation.required', 'code')),
+];
+
+export const validateStepUp = [codeField('code')];
+
+export const validatePlatformChangePassword = [
+  body('current_password').isString().notEmpty().withMessage(msg('validation.required', 'current_password')),
+  strongPassword('new_password'),
+];
+
+export const validateAcceptInvite = [
+  body('token').isString().trim().notEmpty().withMessage(msg('validation.required', 'token')),
+  strongPassword('password'),
+];
+
+/** The refresh token travels only in the cookie — nothing to validate. */
+export const validatePlatformRefresh = [];

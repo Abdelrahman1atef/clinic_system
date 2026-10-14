@@ -68,6 +68,7 @@ describe('<AdminCommunication>', () => {
     vi.mocked(templatesApi.create).mockReset();
     vi.mocked(communicationApi.getSettings).mockReset().mockResolvedValue(settings());
     vi.mocked(communicationApi.updateSettings).mockReset().mockImplementation(async () => settings());
+    vi.mocked(communicationApi.getChannels).mockReset().mockResolvedValue({ items: [], embedded_signup: null });
   });
 
   it('lists every template (inactive too) with its type, channel, language, default and state', async () => {

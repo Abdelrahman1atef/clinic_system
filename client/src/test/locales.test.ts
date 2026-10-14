@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import en from '../../public/locales/en/translation.json';
 import ar from '../../public/locales/ar/translation.json';
+import { checkKitKeys, checkLocaleParity } from '@clinic/ui/test-kit';
 
 // 026 (R29, T074): every namespace file under `public/locales/{en,ar}/` — not just `translation.json` — is
 // checked for parity below (same keys; an array's length is just another key, `steps.0`..`steps.3`, so a
@@ -176,6 +177,17 @@ describe('client locale catalogues (FR-019, FR-021)', () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+});
+
+// 027 (FR-040, FR-042): the shared checks — also run by the operator console against its own catalogues.
+describe('shared locale checks (@clinic/ui/test-kit)', () => {
+  it('has en/ar parity, every plural form and no empty string in every namespace', () => {
+    expect(checkLocaleParity(localesRoot)).toEqual([]);
+  });
+
+  it('defines every key the shared kit reads, in both languages', () => {
+    expect(checkKitKeys(localesRoot)).toEqual([]);
   });
 });
 

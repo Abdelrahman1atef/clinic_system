@@ -139,8 +139,9 @@ export const updateConsent = async (
  * worker reads the flags before each send, so a queued campaign message is skipped from now on (SC-007). Returns how
  * many patients were switched off.
  */
-export const optOutByWhatsApp = async (e164: string, now: Date = new Date()): Promise<number> => {
-  const patients = await consentRepository.findPatientsByWhatsApp(e164);
+export const optOutByWhatsApp = async (e164: string, organizationIds: readonly string[], now: Date = new Date()): Promise<number> => {
+  if (organizationIds.length === 0) return 0;
+  const patients = await consentRepository.findPatientsByWhatsApp(e164, organizationIds);
   return patients.length ? consentRepository.optOutMarketing(patients.map((p) => p.id), now) : 0;
 };
 

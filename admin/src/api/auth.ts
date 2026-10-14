@@ -1,0 +1,73 @@
+import api, { applySession, clearSession, refreshAccessToken } from './client';
+
+export type PlatformRole = 'platform_owner' | 'platform_support' | 'platform_finance' | 'platform_viewer';
+
+export interface PlatformAdmin {
+  id: string;
+  name: string;
+  email: string;
+  role: PlatformRole;
+  status: 'invited' | 'pending_factor' | 'active' | 'deactivated';
+}
+
+export interface Challenge {
+  challenge: 'code' | 'factor_setup';
+  challenge_token: string;
+}
+
+export interface SessionResult {
+  access_token: string;
+  expires_in: number;
+  admin: PlatformAdmin;
+  recovery_codes?: string[];
+  recovery_codes_left?: number;
+}
+
+const open = (session: SessionResult): SessionResult => {
+  applySession(session.access_token, session.expires_in);
+  return session;
+};
+
+export const login = async (email: string, password: string): Promise<Challenge> => (await api.post<Challenge>('/auth/login', { email, password })).data;
+
+export const factorSetup = async (challenge_token: string): Promise<{ otpauth_uri: string; secret: string }> =>
+  (await api.post<{ otpauth_uri: string; secret: string }>('/auth/factor/setup', { challenge_token })).data;
+
+export const factorConfirm = async (challenge_token: string, code: string): Promise<SessionResult> =>
+  open((await api.post<SessionResult>('/auth/factor/confirm', { challenge_token, code })).data);
+
+export const factorVerify = async (challenge_token: string, input: { code?: string; recovery_code?: string }): Promise<SessionResult> =>
+  open((await api.post<SessionResult>('/auth/factor/verify', { challenge_token, ...input })).data);
+
+export const acceptInvite = async (token: string, password: string): Promise<Challenge> =>
+  (await api.post<Challenge>('/auth/accept-invite', { token, password })).data;
+
+export const me = async (): Promise<{ admin: PlatformAdmin; recovery_codes_left: number }> =>
+  (await api.get<{ admin: PlatformAdmin; recovery_codes_left: number }>('/auth/me')).data;
+
+/** Restores a session from the cookie on load: one silent refresh, then the account. Null when there is no session. */
+export const restore = async (): Promise<{ admin: PlatformAdmin; recovery_codes_left: number } | null> => {
+  try {
+    await refreshAccessToken();
+    return await me();
+  } catch {
+    clearSession({ broadcast: false });
+    return null;
+  }
+};
+
+export const logout = async (): Promise<void> => {
+  try {
+    await api.post('/auth/logout', undefined, { headers: { 'X-Requested-With': 'clinic-admin' } });
+  } finally {
+    clearSession();
+  }
+};
+
+export const stepUp = async (code: string): Promise<{ valid_until: string }> => (await api.post<{ valid_until: string }>('/auth/step-up', { code })).data;
+
+export const changePassword = async (current_password: string, new_password: string): Promise<void> => {
+  await api.post('/auth/change-password', { current_password, new_password });
+};
+
+export const regenerateRecoveryCodes = async (): Promise<string[]> => (await api.post<{ recovery_codes: string[] }>('/auth/recovery-codes')).data.recovery_codes;

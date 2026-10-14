@@ -25,8 +25,8 @@ export const create = async (data: Prisma.UserUncheckedCreateInput, role_ids: st
 export const findMany = async (organization_id: string) =>
   (await prisma.user.findMany({ where: { organization_id }, select: USER_PUBLIC_SELECT, orderBy: { created_at: 'asc' } })).map(toPublic);
 
-export const findById = async (id: string, organization_id?: string) => {
-  const user = await prisma.user.findFirst({ where: { id, ...(organization_id ? { organization_id } : {}) }, select: USER_PUBLIC_SELECT });
+export const findById = async (id: string, organization_id: string) => {
+  const user = await prisma.user.findFirst({ where: { id, organization_id }, select: USER_PUBLIC_SELECT });
   return user ? toPublic(user) : null;
 };
 

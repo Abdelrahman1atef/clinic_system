@@ -32,7 +32,15 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 | 10 | Module 6 — Dental (odontogram) | 22 | Acceptance criteria |
 | 11 | Module 7 — Treatment Plans | 23 | Out of scope (post-MVP) |
 | 12 | Module 8 — Billing & Payments | 24 | Phased execution plan |
+| 25 | Platform (SaaS) Administration (v1.22, 027) | 26 | Public site, specialty registry & growth (reserved: 028, 029) |
 | App. A | Naming conventions | App. B | Environment variables |
+
+**SaaS track (Phases 7–11, features 027–033)**: `docs/saas-docs/` holds the roadmap, architecture and decision
+register (below the MVP spec — it authorises nothing until the spec is amended). Owner decisions 2026-10-12: the
+operator console is a separate app `admin/` (Vite + React, `admin.<domain>`), the public site is `landing/` (Astro +
+React islands, 029), both on a shared `packages/ui` under root npm workspaces (`server/` and `e2e/` stay standalone);
+constitution 1.3.0 adds the platform realm and isolation-by-construction rules. Feature numbers in `docs/saas-docs`
+are one lower than ours from 028 on (see the 2026-10-12 note in `specs/README.md`).
 
 ## Spec Kit workflow (Claude Code skills, invoked with a hyphen)
 
@@ -71,6 +79,8 @@ npm run prisma:deploy                # apply recorded migrations (fresh env / CI
 npm run prisma:baseline              # adopt a pre-existing db-push database (marks 0_init applied)
 npm run seed                         # idempotent: org/branch/permissions/system roles/owner (admin@clinic.com)
 # DEV_QUICK_LOGIN=true (server/.env)  → one-click per-user sign-in on the login page; server mounts it only with NODE_ENV=development, client only in Vite dev builds
+                                      #   027: the same flag also gives the operator console (admin/, port 5174) a *Dev sign-in* button for the oldest active platform owner
+                                      #   (`POST /api/v1/dev/platform-quick-login`; create that owner first with `node dist/cli/platform-bootstrap.js` / `npx tsx src/cli/platform-bootstrap.ts`)
 npm run typecheck                    # tsc --noEmit (src + tests)
 node dist/cli/bootstrap.js --org-name <name> --owner-email <email> [--branch-name <name>] [OWNER_PASSWORD_FILE=<path>]
                                       # production org + branch + Owner, refuses a weak/well-known password and a second run (026)
@@ -287,6 +297,18 @@ server/src/
                                      #   publish (image build) — direct pushes to master (no PRs), so this is a local-before-push gate, not a merge block.
                                      #   docs/operations/{deployment,go-live-checklist,first-day-setup,support,incident-response,backup-restore,
                                      #   release-rollback,pilot-exit}.md (NEW) + docs/audits/2026-10-security-review.md (NEW, D20).
+  # 027 (platform core, MVP v1.22 §25 — see specs/027-platform-core/tasks.md): organisation required in every clinic-data look-up (isolation
+                                     #   tests under tests/isolation, tenancy), tenant status (shared/tenant-status.ts statusOf/canWrite/JOB_STATUSES; middleware/
+                                     #   tenant-status.middleware.ts inside authenticate: suspended = read-only, cancelled = Owner read-only; jobs skip non-active clinics),
+                                     #   platform realm (modules/platform-{auth,admin,audit,tenant,support,health}, src/platform.router.ts mounted at /api/v1/platform
+                                     #   before the clinic routers; own JWT secret/audience/cookie `clinic_prt`, TOTP second factor, step-up for risky actions, allowed-address
+                                     #   list, config/platform-permissions.ts, tests/platform/{routes.fixture,matrix,audit}.test.ts must list every new route),
+                                     #   per-clinic channels (modules/channel: sealed credentials via shared/secret-box.ts, channel.driver.ts driverForOrganization,
+                                     #   Embedded Signup in channel.service.ts + channel.graph.ts, webhooks per endpoint token, message.fairness.ts send-queue priority),
+                                     #   clinic creation from the console (platform-tenant.service provisionTenant, all-or-nothing by purge), usage (modules/usage, daily rows),
+                                     #   cli/{platform-bootstrap,platform-reset-factor,rewrap-secrets}.ts. Workspaces: root package.json (client, admin, packages/*),
+                                     #   `admin/` = operator console (port 5174, pages SignIn/FactorSetup/Overview/Tenants/Tenant/TenantCreate/StaffSearch/Health/AuditLog/
+                                     #   Admins/MyAccount), `packages/ui` = @clinic/ui kit shared with client/; deploy/Caddyfile has two sites (app host + admin host).
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -448,5 +470,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/026-pilot-readiness/plan.md
+at specs/027-platform-core/plan.md
 <!-- SPECKIT END -->

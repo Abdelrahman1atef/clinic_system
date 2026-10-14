@@ -1,4 +1,4 @@
-import { sendMail } from '../mailer';
+import { sendMail, type TenantSmtp } from '../mailer';
 import { PermanentChannelError, TemporaryChannelError, errorText, type ChannelDriver } from './types';
 
 interface SmtpError {
@@ -17,12 +17,18 @@ const PERMANENT_CODES = new Set(['EENVELOPE', 'EAUTH', 'EMESSAGE']);
  * settings of App. B). An SMTP 5xx reply or a refused envelope is permanent; connection problems and 4xx replies are
  * temporary.
  */
-export const smtpEmailDriver = (): ChannelDriver => ({
+export interface SmtpDriverOptions {
+  tenant?: TenantSmtp;
+  fromName?: string;
+  replyTo?: string;
+}
+
+export const smtpEmailDriver = (options: SmtpDriverOptions = {}): ChannelDriver => ({
   channel: 'email',
   mode: 'smtp',
   async send(message) {
     try {
-      const id = await sendMail({ to: message.recipient, subject: message.subject ?? '', text: message.body });
+      const id = await sendMail({ to: message.recipient, subject: message.subject ?? '', text: message.body, fromName: options.fromName, replyTo: options.replyTo }, options.tenant);
       return id ? { provider_message_id: id } : {};
     } catch (err) {
       const e = err as SmtpError;

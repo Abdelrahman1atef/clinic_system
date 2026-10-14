@@ -1,6 +1,6 @@
 import { body } from 'express-validator';
-import { enumIn, msg, optionalEmail, optionalString, requiredString, uuidParam } from '../../shared/validation';
-import { FOLLOW_UP_WINDOW_DAYS, ORGANIZATION_STATUSES } from './organization.constants';
+import { enumIn, msg, optionalEmail, optionalString, uuidParam } from '../../shared/validation';
+import { FOLLOW_UP_WINDOW_DAYS } from './organization.constants';
 
 export const validateOrganizationId = [uuidParam('id')];
 
@@ -15,8 +15,7 @@ const OPTIONAL_FIELDS = [
   body('currency').optional().trim().isLength({ min: 3, max: 3 }).isAlpha().withMessage(msg('validation.invalid_value', 'currency')),
   optionalString('timezone', 64),
   enumIn('locale', ['en', 'ar']),
-  enumIn('status', ORGANIZATION_STATUSES),
-  optionalString('subscription_plan', 50),
+  // 027: `status` and `subscription_plan` are platform-owned and no longer accepted here.
   body('patient_number_prefix').optional({ values: 'null' }).matches(/^[A-Z0-9]{1,5}-$/).withMessage(msg('validation.invalid_value', 'patient_number_prefix')),
   // 021 (MVP v1.16 §5, FR-122): a whole number of days, 1–365 — null is refused too (the column is NOT NULL).
   body('follow_up_window_days')
@@ -30,8 +29,6 @@ const OPTIONAL_FIELDS = [
   // 021 (MVP v1.16, FR-070): off by default; turning it off hides voice dictation for every user.
   body('voice_dictation_enabled').optional().isBoolean().withMessage(msg('validation.invalid_value', 'voice_dictation_enabled')).toBoolean(),
 ];
-
-export const validateCreateOrganization = [requiredString('name', 255), ...OPTIONAL_FIELDS];
 
 export const validateUpdateOrganization = [
   uuidParam('id'),

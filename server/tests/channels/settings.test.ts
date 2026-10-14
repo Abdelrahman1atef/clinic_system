@@ -1,0 +1,175 @@
+import request from 'supertest';
+import app from '../../src/app';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
+import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
+import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, stepUp, type PlatformSessionInfo } from '../setup/platform';
+import * as channelService from '../../src/modules/channel/channel.service';
+
+/**
+ * 027 T074 (MVP v1.22 §25 P3–P4): the operator's channel settings — write-only credentials (sealed, only a hint comes
+ * back), a verification before a channel connects, a phone number owned by one clinic, an SMS address that must be public
+ * https, disable / platform default with a reason, and a clinic that sees status and sender but never a credential.
+ */
+let ctx: SeededContext;
+let owner: PlatformSessionInfo;
+let support: PlatformSessionInfo;
+let clinicToken: string;
+
+const url = (channel: string, rest = '') => `${PLATFORM_API}/tenants/${ctx.organizationId}/channels/${channel}${rest}`;
+const put = (channel: string, body: Record<string, unknown>, session = owner) => request(app).put(url(channel)).set(platformBearer(session.token)).send(body);
+const post = (channel: string, rest: string, body: Record<string, unknown> = {}, session = owner) => request(app).post(url(channel, rest)).set(platformBearer(session.token)).send(body);
+const row = (channel: string) => prisma.tenantChannelSetting.findUniqueOrThrow({ where: { organization_id_channel: { organization_id: ctx.organizationId, channel: channel as 'whatsapp' } } });
+
+const TOKEN = 'EAAG-super-secret-token-7f3a';
+const meta = (phone = '1000001') => ({ provider: 'meta', sender: 'Al Noor', whatsapp_business_account_id: 'waba-1', whatsapp_phone_number_id: phone, credentials: { access_token: TOKEN } });
+
+const originals = { ...channelService.verifiers };
+
+beforeAll(async () => {
+  setLimitOverride('platform-signin', 10_000);
+  await resetDb();
+  ctx = await seedOrgBranchAdmin();
+  clinicToken = await loginAs(app);
+  owner = await platformSignIn(app, await createAdmin({ role: 'platform_owner' }));
+  await stepUp(app, owner);
+  support = await platformSignIn(app, await createAdmin({ role: 'platform_support' }));
+  await stepUp(app, support);
+});
+beforeEach(async () => {
+  await prisma.tenantChannelSetting.deleteMany({ where: { organization_id: ctx.organizationId } });
+  Object.assign(channelService.verifiers, originals);
+});
+afterAll(async () => {
+  setLimitOverride('platform-signin', undefined);
+  await disconnectDb();
+});
+
+describe('saving credentials', () => {
+  it('stores them sealed, answers with a hint only, and waits for a verification', async () => {
+    const res = await put('whatsapp', meta());
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ channel: 'whatsapp', status: 'not_connected', connection: 'manual', credentials_hint: '…7f3a' });
+    expect(JSON.stringify(res.body)).not.toContain(TOKEN);
+    const stored = await row('whatsapp');
+    expect(JSON.stringify(stored.credentials)).not.toContain(TOKEN);
+    expect(stored.endpoint_token).toMatch(/^[0-9a-f]{64}$/);
+    expect(channelService.credentialsOf(stored)).toEqual({ access_token: TOKEN });
+  });
+
+  it('keeps the webhook token when the credentials are replaced', async () => {
+    await put('whatsapp', meta());
+    const first = (await row('whatsapp')).endpoint_token;
+    await put('whatsapp', { ...meta(), credentials: { access_token: 'another-token-1234' } });
+    expect((await row('whatsapp')).endpoint_token).toBe(first);
+  });
+
+  it('refuses a phone number that belongs to another clinic', async () => {
+    const other = await prisma.organization.create({ data: { name: 'Other' } });
+    await prisma.tenantChannelSetting.create({ data: { organization_id: other.id, channel: 'whatsapp', provider: 'meta', whatsapp_phone_number_id: '5550001' } });
+    const res = await put('whatsapp', meta('5550001'));
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe('This WhatsApp number is already connected to another clinic.');
+  });
+
+  it.each(['http://sms.example.com/send', 'https://127.0.0.1/send', 'https://10.0.0.5/send', 'https://user:pw@8.8.8.8/send', 'not a url'])(
+    'refuses the SMS gateway address %s',
+    async (api_url) => {
+      const res = await put('sms', { provider: 'http', sender: 'Clinic', credentials: { api_url, api_key: 'key-12345678' } });
+      expect([400, 422]).toContain(res.status);
+      expect(await prisma.tenantChannelSetting.count({ where: { organization_id: ctx.organizationId, channel: 'sms', credentials: { not: undefined } } })).toBe(0);
+    }
+  );
+
+  it('accepts a public https gateway address', async () => {
+    const res = await put('sms', { provider: 'http', sender: 'Clinic', credentials: { api_url: 'https://8.8.8.8/send', api_key: 'key-12345678' } });
+    expect(res.status).toBe(200);
+    expect(res.body.data.credentials_hint).toBe('…5678');
+  });
+
+  it('refuses a provider that does not belong to the channel, and a missing field', async () => {
+    expect((await put('whatsapp', { ...meta(), provider: 'smtp' })).status).toBe(400);
+    expect((await put('whatsapp', { ...meta(), credentials: {} })).status).toBe(400);
+    expect((await put('email', { provider: 'smtp', credentials: { host: 'smtp.example.com', port: 70000 } })).status).toBe(400);
+  });
+
+  it('needs the channels:write permission and a fresh code', async () => {
+    expect((await put('whatsapp', meta(), support)).status).toBe(403);
+    const fresh = await platformSignIn(app, await createAdmin({ role: 'platform_owner' }));
+    const res = await put('whatsapp', meta(), fresh);
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('step_up_required');
+  });
+});
+
+describe('verifying', () => {
+  it('connects the channel and records the sender the provider reports', async () => {
+    await put('whatsapp', meta());
+    channelService.verifiers.meta = async () => '+966 50 000 0001';
+    const res = await post('whatsapp', '/verify', {}, support);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ status: 'connected', sender: '+966 50 000 0001', last_error: null });
+    expect((await row('whatsapp')).verified_at).not.toBeNull();
+  });
+
+  it('keeps the provider\'s words and does not connect when it refuses', async () => {
+    await put('whatsapp', meta());
+    channelService.verifiers.meta = async () => {
+      throw new Error('Invalid OAuth access token');
+    };
+    const res = await post('whatsapp', '/verify');
+    expect(res.status).toBe(422);
+    const stored = await row('whatsapp');
+    expect(stored.status).toBe('not_connected');
+    expect(stored.last_error).toBe('Invalid OAuth access token');
+  });
+
+  it('moves a connected channel to error when a later verification fails', async () => {
+    await put('whatsapp', meta());
+    channelService.verifiers.meta = async () => '+966 50 000 0001';
+    await post('whatsapp', '/verify');
+    channelService.verifiers.meta = async () => {
+      throw new Error('Token expired');
+    };
+    expect((await post('whatsapp', '/verify')).status).toBe(422);
+    expect((await row('whatsapp')).status).toBe('error');
+  });
+
+  it('refuses a channel with nothing saved', async () => {
+    expect((await post('sms', '/verify')).status).toBe(409);
+  });
+});
+
+describe('disable and platform default', () => {
+  it('disables a channel with a reason', async () => {
+    expect((await post('sms', '/disable', {})).status).toBe(400);
+    const res = await post('sms', '/disable', { reason: 'Abuse reports' });
+    expect(res.status).toBe(200);
+    expect((await row('sms')).status).toBe('disabled');
+  });
+
+  it('puts a clinic on the platform sender and back', async () => {
+    expect((await post('whatsapp', '/platform-default', { enabled: true, reason: 'Pilot' })).body.data.status).toBe('platform_default');
+    expect((await post('whatsapp', '/platform-default', { enabled: false, reason: 'Own number now' })).body.data.status).toBe('not_connected');
+  });
+
+  it('lists the three channels, a missing row reading as the legacy platform default', async () => {
+    const res = await request(app).get(`${PLATFORM_API}/tenants/${ctx.organizationId}/channels`).set(platformBearer(support.token));
+    expect(res.status).toBe(200);
+    expect(res.body.data.items.map((i: { channel: string }) => i.channel).sort()).toEqual(['email', 'sms', 'whatsapp']);
+  });
+});
+
+describe('the clinic\'s own view', () => {
+  it('shows status, sender and last error, never a credential, and never the Embedded Signup secrets', async () => {
+    await put('whatsapp', meta());
+    channelService.verifiers.meta = async () => '+966 50 000 0001';
+    await post('whatsapp', '/verify');
+    const res = await request(app).get('/api/v1/communication/channels').set(bearer(clinicToken));
+    expect(res.status).toBe(200);
+    const whatsapp = res.body.data.items.find((i: { channel: string }) => i.channel === 'whatsapp');
+    expect(whatsapp).toEqual({ channel: 'whatsapp', status: 'connected', sender: '+966 50 000 0001', connection: 'manual', last_error: null });
+    const text = JSON.stringify(res.body);
+    for (const secret of [TOKEN, '7f3a', 'endpoint_token', 'credentials']) expect(text).not.toContain(secret);
+  });
+});
