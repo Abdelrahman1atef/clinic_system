@@ -26,6 +26,26 @@ export const CONTRACT: Record<string, PlatformRole[]> = {
   'audit:read': ['platform_owner', 'platform_support'],
   'audit:export': ['platform_owner'],
   'admins:manage': ['platform_owner'],
+  // 028 (contracts/platform-matrix.md)
+  'plans:read': ALL_ROLES,
+  'plans:write': ['platform_owner'],
+  'tenants:limits': ['platform_owner', 'platform_finance'],
+  'tenants:activate': ['platform_owner', 'platform_finance'],
+  'tenants:trial': ['platform_owner', 'platform_support', 'platform_finance'],
+  'features:write': ['platform_owner'],
+  'tenants:specialties': ['platform_owner', 'platform_support'],
+  'registry:read': ALL_ROLES,
+  'registry:write': ['platform_owner'],
+  'leads:read': ALL_ROLES,
+  'leads:write': ['platform_owner', 'platform_support'],
+  'leads:erase': ['platform_owner'],
+  'leads:export': ['platform_owner'],
+  'demand:read': ALL_ROLES,
+  'announcements:write': ['platform_owner', 'platform_support'],
+  'support:read_only': ['platform_owner', 'platform_support'],
+  'support:full': ['platform_owner'],
+  'staff:factor_reset': ['platform_owner', 'platform_support'],
+  'settings:write': ['platform_owner'],
 };
 
 export interface PlatformRoute {
@@ -80,3 +100,12 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'get', path: '/audit-logs?format=csv', key: 'audit:export', stepUp: true },
 ];
 
+
+/**
+ * 028 (contracts/platform-api.md "Audit actions added"): the action prefixes the platform registry may use for the new
+ * routes. A story that adds a platform route adds its PLATFORM_ROUTES row here-above, its registry rule in
+ * `platform-audit.registry.ts`, and — only if it introduces a new action family — the prefix below.
+ */
+export const ACTION_FAMILIES_028 = [
+  'plan', 'tenant', 'flag', 'support_session', 'staff', 'auth', 'settings', 'announcement', 'registry', 'lead', 'trial', 'bypass',
+] as const;

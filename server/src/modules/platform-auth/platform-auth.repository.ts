@@ -1,6 +1,9 @@
 import redis from '../../config/redis';
 import {
-  BASE_LOCK_SECONDS, CHALLENGE_KEY, CHALLENGE_TTL_SECONDS, FAIL_KEY, IDLE_KEY, IDLE_TTL_SECONDS, INVITE_KEY, INVITE_TTL_SECONDS, LOCK_KEY,
+  deleteChallenge as sharedDelete, findChallenge as sharedFind, storeChallenge, updateChallenge as sharedUpdate,
+} from '../../shared/challenge';
+import {
+  BASE_LOCK_SECONDS, CHALLENGE_TTL_SECONDS, FAIL_KEY, IDLE_KEY, IDLE_TTL_SECONDS, INVITE_KEY, INVITE_TTL_SECONDS, LOCK_KEY,
   LOCK_LEVEL_KEY, MAX_LOCK_SECONDS, REFRESH_ADMIN_KEY, REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REVOKED_BEFORE_KEY, STEP_UP_KEY,
   STEP_UP_TTL_SECONDS, ACCESS_TOKEN_TTL_SECONDS, hashToken, type Challenge, type PlatformSession,
 } from './platform-auth.constants';
@@ -11,23 +14,19 @@ import {
  */
 
 // ---- challenges (between the password and the code) --------------------------------------------------------------
+// 028: the store itself lives in `shared/challenge.ts` (the clinic sign-in uses it too); the platform keeps its
+// namespace, so the Redis keys are unchanged.
 
-export const saveChallenge = (token: string, challenge: Challenge) =>
-  redis.set(CHALLENGE_KEY(hashToken(token)), JSON.stringify(challenge), 'EX', CHALLENGE_TTL_SECONDS);
+const NAMESPACE = 'platform';
 
-export const findChallenge = async (token: string): Promise<Challenge | null> => {
-  const raw = await redis.get(CHALLENGE_KEY(hashToken(token)));
-  return raw ? (JSON.parse(raw) as Challenge) : null;
-};
+export const saveChallenge = (token: string, challenge: Challenge) => storeChallenge(NAMESPACE, token, challenge, CHALLENGE_TTL_SECONDS);
+
+export const findChallenge = (token: string): Promise<Challenge | null> => sharedFind<Challenge>(NAMESPACE, token);
 
 /** Keeps the remaining lifetime when the challenge is updated (e.g. the generated secret is stored on it). */
-export const updateChallenge = async (token: string, challenge: Challenge): Promise<void> => {
-  const key = CHALLENGE_KEY(hashToken(token));
-  const ttl = await redis.ttl(key);
-  if (ttl > 0) await redis.set(key, JSON.stringify(challenge), 'EX', ttl);
-};
+export const updateChallenge = (token: string, challenge: Challenge): Promise<void> => sharedUpdate(NAMESPACE, token, challenge);
 
-export const deleteChallenge = (token: string) => redis.del(CHALLENGE_KEY(hashToken(token)));
+export const deleteChallenge = (token: string) => sharedDelete(NAMESPACE, token);
 
 // ---- sessions ------------------------------------------------------------------------------------------------------
 

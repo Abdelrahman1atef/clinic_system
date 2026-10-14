@@ -66,7 +66,12 @@ describe('security architecture rule 3 — production guard (R10, FR-009)', () =
  */
 describe('security architecture rule 4 — no unescaped raw SQL (R12, FR-015)', () => {
   /** `{ file, reason }` — a file may appear here only with a one-line reason a reviewer can check against the code. */
-  const ALLOWLIST: { file: string; reason: string }[] = [];
+  const ALLOWLIST: { file: string; reason: string }[] = [
+    {
+      file: 'cli/db-roles.ts',
+      reason: '028: DDL (CREATE / ALTER ROLE, GRANT) cannot be parameterised; every statement is a constant, and the only interpolated values are the two role passwords, escaped as SQL literals by `literal()`',
+    },
+  ];
 
   it('finds no $queryRawUnsafe / $executeRawUnsafe / Prisma.raw( outside the allowlist', () => {
     // An actual call, not a mention inside a comment/docstring (which always has a leading `.` before the Prisma

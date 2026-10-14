@@ -16,14 +16,12 @@ export const REFRESH_TOKEN_TTL_SECONDS = 8 * 60 * 60;
 /** A session idle for longer than this is refused on its next request or refresh. */
 export const IDLE_TTL_SECONDS = 15 * 60;
 export const STEP_UP_TTL_SECONDS = 5 * 60;
-export const CHALLENGE_TTL_SECONDS = 5 * 60;
+export { CHALLENGE_TTL_SECONDS } from '../../shared/challenge';
 export const INVITE_TTL_SECONDS = 60 * 60;
 
 export const MAX_FAILURES = 5;
 export const BASE_LOCK_SECONDS = 15 * 60;
 export const MAX_LOCK_SECONDS = 24 * 60 * 60;
-export const RECOVERY_CODE_COUNT = 10;
-export const RECOVERY_CODE_LENGTH = 10;
 
 export const hashToken = (token: string): string => crypto.createHash('sha256').update(token).digest('hex');
 export const opaqueToken = (bytes = 48): string => crypto.randomBytes(bytes).toString('base64url');
@@ -35,7 +33,6 @@ export const STEP_UP_KEY = (sid: string) => `platform:stepup:${sid}`;
 export const FAIL_KEY = (adminId: string) => `platform:fail:${adminId}`;
 export const LOCK_KEY = (adminId: string) => `platform:lock:${adminId}`;
 export const LOCK_LEVEL_KEY = (adminId: string) => `platform:locklevel:${adminId}`;
-export const CHALLENGE_KEY = (hash: string) => `platform:challenge:${hash}`;
 export const INVITE_KEY = (hash: string) => `platform:invite:${hash}`;
 export const REVOKED_BEFORE_KEY = (adminId: string) => `platform:revoked-before:${adminId}`;
 

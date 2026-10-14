@@ -9,10 +9,11 @@ import { sendMail } from '../../shared/mailer';
 import { isWeakPassword } from '../../shared/weak-passwords';
 import { open, seal, isSecretBox, type SecretBox } from '../../shared/secret-box';
 import * as totp from '../../shared/totp';
+import * as recoveryCodes from '../../shared/recovery-codes';
 import * as adminRepository from '../platform-admin/platform-admin.repository';
 import * as repo from './platform-auth.repository';
 import {
-  ACCESS_TOKEN_TTL_SECONDS, MAX_FAILURES, PLATFORM_AUDIENCE, PLATFORM_ISSUER, RECOVERY_CODE_COUNT, RECOVERY_CODE_LENGTH, STEP_UP_TTL_SECONDS,
+  ACCESS_TOKEN_TTL_SECONDS, MAX_FAILURES, PLATFORM_AUDIENCE, PLATFORM_ISSUER, STEP_UP_TTL_SECONDS,
   opaqueToken, platformSecret, totpAad, type PlatformSession,
 } from './platform-auth.constants';
 
@@ -42,56 +43,11 @@ export interface PlatformTokenClaims {
   iat_ms: number;
 }
 
-// ---- recovery codes (scrypt, per-code salt) -------------------------------------------------------------------------
+// ---- recovery codes (028: shared/recovery-codes.ts — scrypt, per-code salt) ----------------------------------------
 
-interface StoredRecoveryCode {
-  hash: string;
-  salt: string;
-  used_at: string | null;
-}
+export const generateRecoveryCodes = recoveryCodes.generate;
 
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-const newRecoveryCode = (): string => {
-  const bytes = crypto.randomBytes(RECOVERY_CODE_LENGTH);
-  let out = '';
-  for (let i = 0; i < RECOVERY_CODE_LENGTH; i += 1) out += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
-  return out;
-};
-
-const normaliseRecoveryCode = (code: string): string => code.replace(/[\s-]/g, '').toUpperCase();
-
-const scryptHash = (code: string, salt: Buffer): string => crypto.scryptSync(code, salt, 32).toString('hex');
-
-/** Ten fresh codes: the plain values (shown once, as `XXXXX-XXXXX`) and the stored set. */
-export const generateRecoveryCodes = (): { plain: string[]; stored: StoredRecoveryCode[] } => {
-  const plain: string[] = [];
-  const stored: StoredRecoveryCode[] = [];
-  for (let i = 0; i < RECOVERY_CODE_COUNT; i += 1) {
-    const code = newRecoveryCode();
-    const salt = crypto.randomBytes(16);
-    plain.push(`${code.slice(0, 5)}-${code.slice(5)}`);
-    stored.push({ hash: scryptHash(code, salt), salt: salt.toString('hex'), used_at: null });
-  }
-  return { plain, stored };
-};
-
-const storedCodes = (admin: Admin): StoredRecoveryCode[] => (Array.isArray(admin.recovery_codes) ? (admin.recovery_codes as unknown as StoredRecoveryCode[]) : []);
-
-export const recoveryCodesLeft = (admin: Admin): number => storedCodes(admin).filter((c) => !c.used_at).length;
-
-const matchRecoveryCode = (admin: Admin, input: string): number => {
-  const code = normaliseRecoveryCode(input);
-  const codes = storedCodes(admin);
-  let found = -1;
-  codes.forEach((entry, index) => {
-    // Compare every entry (no early exit) so timing does not reveal which slot matched.
-    const candidate = Buffer.from(scryptHash(code, Buffer.from(entry.salt, 'hex')), 'hex');
-    const expected = Buffer.from(entry.hash, 'hex');
-    if (!entry.used_at && candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected) && found === -1) found = index;
-  });
-  return found;
-};
+export const recoveryCodesLeft = (admin: Admin): number => recoveryCodes.remaining(admin.recovery_codes);
 
 // ---- tokens and sessions --------------------------------------------------------------------------------------------
 
@@ -226,10 +182,9 @@ export const verifyFactor = async (challengeToken: string, input: { code?: strin
   await assertNotLocked(admin.id);
 
   if (input.recovery_code) {
-    const index = matchRecoveryCode(admin, input.recovery_code);
-    if (index === -1) return failAttempt(admin.id, 'errors.code_invalid');
-    const codes = storedCodes(admin);
-    const next = codes.map((c, i) => (i === index ? { ...c, used_at: new Date().toISOString() } : c));
+    const next = recoveryCodes.consume(admin.recovery_codes, input.recovery_code);
+    if (!next) return failAttempt(admin.id, 'errors.code_invalid');
+    const codes = recoveryCodes.asStored(admin.recovery_codes);
     const swapped = await adminRepository.swapRecoveryCodes(admin.id, codes as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue);
     if (!swapped) return failAttempt(admin.id, 'errors.code_invalid');
     await repo.deleteChallenge(challengeToken);

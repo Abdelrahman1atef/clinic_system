@@ -118,6 +118,11 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('clinical_data', 'export_anonymised',       true,  true,  'own',      false,     false,     false),
   row('clinical_data', 'export_cohort',            true,  true,  false,      false,     false,     false),
   row('clinical_data', 'import',                   true,  true,  false,      false,     false,     false),
+  // 028 (MVP v1.23 §20, §25 P45-P52): the clinic's support-access setting and the sessions of platform staff — Owner only;
+  // the plan and usage page — Owner and Admin. Existing organisations get these grants from the commerce_growth migration.
+  row('support_access', 'read',                    true,  false, false,      false,     false,     false),
+  row('support_access', 'manage',                  true,  false, false,      false,     false,     false),
+  row('plan', 'read',                              true,  true,  false,      false,     false,     false),
 ];
 
 export interface CataloguePermission {

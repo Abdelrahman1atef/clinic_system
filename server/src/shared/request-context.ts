@@ -44,3 +44,17 @@ export const setContextActor = (organizationId?: string, userId?: string): void 
   if (organizationId) ctx.organizationId = organizationId;
   if (userId) ctx.userId = userId;
 };
+
+/**
+ * 028 (research R1): runs `fn` as one organisation — a new context (or a nested override of the current one, which
+ * keeps its `requestId` and `userId`) whose organisation is `organizationId`. The database client reads it to set the
+ * transaction-local `app.organization_id` that row-level security matches. Jobs, workers and tests call it for each
+ * organisation's unit of work; a request gets it from `authenticate` through `setContextActor`.
+ */
+export const runAsOrganization = <T>(organizationId: string, fn: () => T): T => {
+  const current = storage.getStore();
+  return storage.run({ requestId: current?.requestId ?? newReference(), userId: current?.userId, organizationId }, fn);
+};
+
+/** The organisation the current unit of work runs as, if any. */
+export const currentOrganizationId = (): string | undefined => storage.getStore()?.organizationId;

@@ -89,24 +89,24 @@ description: "Task list for 028 platform commerce and growth"
   default grants of contracts/platform-matrix.md to existing system roles; test replay
   `server/tests/migrations/commerce-growth.test.ts` (every organisation has Enterprise and Dentistry primary; flags and
   plans present; the label preserved).
-- [ ] T011 [P] `server/src/config/modules.ts`: `MODULES` (20 keys of MVP §25 *Module registry*: kind essential /
+- [X] T011 [P] `server/src/config/modules.ts`: `MODULES` (20 keys of MVP §25 *Module registry*: kind essential /
   records / tool, specialty `core` or `dentistry`, resources, sub-features `dental.perio.3d`,
   `core.communication.automations.basic`, `core.communication.automations.all`), `RESOURCE_MODULE`, `moduleOf(resource,
   action)` (`perio_chart:analyze`, `clinical_data:export_cohort` → `dental.perio.research`), `READ_ACTIONS`;
   `server/tests/architecture/modules.test.ts` fails on a `PERMISSION_MATRIX` resource without a module or an unknown key
   in plans / flags / specialties seeds (research R2).
-- [ ] T012 [P] `server/src/config/platform-permissions.ts`: the 19 keys of contracts/platform-matrix.md and the role
+- [X] T012 [P] `server/src/config/platform-permissions.ts`: the 19 keys of contracts/platform-matrix.md and the role
   matrix; `admin/src/permissions.ts` mirror; `server/tests/platform/matrix.test.ts` table updated.
-- [ ] T013 [P] `server/src/config/permissions.ts`: rows `support_access` read / manage (Owner only), `plan` read
+- [X] T013 [P] `server/src/config/permissions.ts`: rows `support_access` read / manage (Owner only), `plan` read
   (Owner, Admin); `RESOURCE_MODULE` maps both to `core.admin`; `client/src/hooks/usePermissions.ts` types unchanged.
-- [ ] T014 [P] Extract `server/src/shared/recovery-codes.ts` (generate 10 × 16 base32 chars = 80 bits, scrypt hash with
+- [X] T014 [P] Extract `server/src/shared/recovery-codes.ts` (generate 10 × 16 base32 chars = 80 bits, scrypt hash with
   per-code salt, `consume(stored, code) → next | null`, `remaining(stored)`) and `server/src/shared/challenge.ts`
   (opaque token, SHA-256 key in Redis, 5-minute TTL, purposes `code | factor_setup | passkey`, single use) from
   `server/src/modules/platform-auth/platform-auth.service.ts:45-94` and `platform-auth.repository.ts:15-30`; platform
   auth uses them; existing platform-auth tests stay green; unit tests `server/tests/shared/{recovery-codes,challenge}.test.ts`.
-- [ ] T015 [P] `server/src/shared/request-context.ts`: `runAsOrganization(orgId, fn)` (new context or nested override,
+- [X] T015 [P] `server/src/shared/request-context.ts`: `runAsOrganization(orgId, fn)` (new context or nested override,
   keeps `requestId`), `currentOrganizationId()`; tests in `server/tests/shared/request-context.test.ts`.
-- [ ] T016 Server locales `server/src/config/locales/{en,ar}/translation.json`: every error key of
+- [X] T016 Server locales `server/src/config/locales/{en,ar}/translation.json`: every error key of
   contracts/platform-api.md and contracts/clinic-api-changes.md (`errors.module_not_entitled`,
   `errors.feature_not_entitled`, `errors.plan_limit_reached`, `errors.plan_code_taken`, `errors.plan_in_use`,
   `errors.plan_retired`, `errors.unknown_module`, `errors.essential_module`, `errors.stale_version`,
@@ -119,11 +119,11 @@ description: "Task list for 028 platform commerce and growth"
   EN/AR, upgrade-hint texts, notification titles (limit 80 / 100 / stopped, trial notices, support session started /
   requested / ended) and e-mail templates (clinic factor events, support session started, trial notices, progress
   notice with the "reply stop" line, passkey added / removed, factor recovery).
-- [ ] T017a [P] Audit registry `server/src/modules/audit/audit.registry.ts`: entries for every new clinic write route —
+- [X] T017a [P] Audit registry `server/src/modules/audit/audit.registry.ts`: entries for every new clinic write route —
   `/auth/factor/*` and `/users/me/factor*` (self-audited by the MFA service as `update` of the user, no secrets),
   `/users/:id/factor/reset`, `/announcements/:id/dismiss`, `PUT /support-access`, `/support-access/sessions/:id/*`
   (self-audited in both logs) — and `server/tests/audit/registry.test.ts` rows (constitution VII).
-- [ ] T017 [P] Route-fixture scaffolding: extend `server/tests/platform/routes.fixture.ts` and
+- [X] T017 [P] Route-fixture scaffolding: extend `server/tests/platform/routes.fixture.ts` and
   `server/tests/architecture/auth-matrix.test.ts` helpers so stories add rows with one line each; add the platform
   audit expectation for each new action prefix (contracts/platform-api.md "Audit actions added").
 
