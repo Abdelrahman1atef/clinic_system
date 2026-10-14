@@ -526,10 +526,10 @@ and STOP routed per organisation; no secret anywhere.
   file and rotation, `ADMIN_ADDRESS` DNS), `docs/operations/go-live-checklist.md` (Meta Tech Provider, hosting region D3
   still blocks a second real tenant), `docs/operations/incident-response.md` (suspend a tenant, revoke platform
   sessions).
-- [ ] T100 Full verification: server full run, client 4 shards, `npm test -w admin`, `npm test -w packages/ui`, lints,
+- [X] T100 Full verification: server full run, client 4 shards, `npm test -w admin`, `npm test -w packages/ui`, lints,
   type-checks, all builds, `npm ls react --all`, migration-safety check, e2e; quickstart scenarios 1–17 walked in en and
   ar; click counts filled in quickstart.md.
-- [ ] T101 Merge-time docs: tick Phase 7 items in `phases.md`; `docs/status-report.md` (feature log, owner walks: console in
+- [X] T101 Merge-time docs: tick Phase 7 items in `phases.md`; `docs/status-report.md` (feature log, owner walks: console in
   en/ar, Embedded Signup with a Meta test app); `CLAUDE.md` (structure: `packages/ui`, `admin/`, platform modules, counts of
   models / enums / migrations); `docs/saas-docs/CURRENT_STATE.md` (F3, F6, F7, F8, F12 fixed; D-1/D-2 fixed;
   numbering note); `specs/README.md` 027 row ✅; root `README.md` phase table and quick start (`npm ci` at the root,
