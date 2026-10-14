@@ -13,7 +13,12 @@ import dotenv from 'dotenv';
  * first thing imported wherever it matters (global-setup.ts imports it before `@prisma/client`, which auto-loads
  * `server/.env` on its own first import and would otherwise be mistaken for a CI-set value).
  */
-const preset = { DATABASE_URL: process.env.DATABASE_URL, REDIS_DB: process.env.REDIS_DB };
+const preset = {
+  // 028: once derived, TEST_DATABASE_URL (the owner / superuser connection) survives into the Jest workers, whose own
+  // DATABASE_URL has by then been pointed at the application role.
+  DATABASE_URL: process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL,
+  REDIS_DB: process.env.REDIS_DB,
+};
 dotenv.config({ path: path.resolve(__dirname, '../../.env.test'), override: true });
 if (preset.DATABASE_URL !== undefined) process.env.DATABASE_URL = preset.DATABASE_URL;
 if (preset.REDIS_DB !== undefined) process.env.REDIS_DB = preset.REDIS_DB;
@@ -40,3 +45,22 @@ export const assertTestDatabase = (url: string | undefined): string => {
 };
 
 export const TEST_DATABASE_URL = assertTestDatabase(process.env.DATABASE_URL);
+
+/**
+ * 028 (research R1): the suite runs as the application role (`clinic_app`, no bypass) so row-level security applies to
+ * every query; the audited bypass client connects as `clinic_bypass`; migrations and the fixtures client
+ * (tests/setup/db.ts — truncation, fixtures) stay on the owner connection above.
+ */
+export const TEST_DB_ROLE_PASSWORD = process.env.TEST_DB_ROLE_PASSWORD ?? 'clinic_test';
+const asRole = (role: string): string => {
+  const url = new URL(TEST_DATABASE_URL);
+  url.username = role;
+  url.password = TEST_DB_ROLE_PASSWORD;
+  return url.toString();
+};
+export const TEST_APP_DATABASE_URL = asRole('clinic_app');
+export const TEST_BYPASS_DATABASE_URL = asRole('clinic_bypass');
+process.env.TEST_DATABASE_URL = TEST_DATABASE_URL;
+process.env.DATABASE_URL = TEST_APP_DATABASE_URL;
+process.env.DATABASE_BYPASS_URL = TEST_BYPASS_DATABASE_URL;
+process.env.DATABASE_MIGRATION_URL = TEST_DATABASE_URL;

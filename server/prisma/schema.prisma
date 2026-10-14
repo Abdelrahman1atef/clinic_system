@@ -3,8 +3,10 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // 028: migrations run as the database owner; the API connects as `clinic_app` (row-level security).
+  directUrl = env("DATABASE_MIGRATION_URL")
 }
 
 // Typed value sets (Spec §5, §6, §7). Room / Service / Appointment enums are added by features 005/006/012.

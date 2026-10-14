@@ -31,30 +31,30 @@ description: "Task list for 028 platform commerce and growth"
 
 ## Phase 1: Setup
 
-- [ ] T001 Record the baseline: run the full server suite, the client suite (4 shards), admin tests, all lints and
+- [X] T001 Record the baseline: run the full server suite, the client suite (4 shards), admin tests, all lints and
   builds on `028-platform-commerce-growth` before any change; note counts in the scratchpad.
-- [ ] T002 [P] Add `@simplewebauthn/server` to `server/package.json` and `@simplewebauthn/browser` to
+- [X] T002 [P] Add `@simplewebauthn/server` to `server/package.json` and `@simplewebauthn/browser` to
   `admin/package.json` — exact versions (latest release at least two weeks old), `npm install` in `server/` and at the
   root; note both in plan Complexity Tracking (already listed) (research R7).
-- [ ] T003 [P] `server/src/config/env.ts`: `DATABASE_BYPASS_URL` (required in production), `DATABASE_MIGRATION_URL`
+- [X] T003 [P] `server/src/config/env.ts`: `DATABASE_BYPASS_URL` (required in production), `DATABASE_MIGRATION_URL`
   (optional at runtime), `TRIAL_DAYS` (int 1–90, default 14), `TRIAL_GRACE_DAYS` (int 0–60, default 7),
   `LEAD_RETENTION_MONTHS` (int 6–60, default 24), `WEBAUTHN_RP_NAME` (default "Clinic platform"); mirror in
   `server/.env.example`, `deploy/env.production.example`; tests in `server/tests/config/env.test.ts`.
-- [ ] T004 `server/prisma/roles.sql` (idempotent `DO $$` blocks): create `clinic_app` (LOGIN NOSUPERUSER NOBYPASSRLS
+- [X] T004 `server/prisma/roles.sql` (idempotent `DO $$` blocks): create `clinic_app` (LOGIN NOSUPERUSER NOBYPASSRLS
   NOCREATEDB NOCREATEROLE) and `clinic_bypass` (LOGIN NOSUPERUSER BYPASSRLS) when missing, passwords from psql
   variables; `GRANT USAGE ON SCHEMA public`, `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES`, `GRANT USAGE,
   SELECT ON ALL SEQUENCES` to both; `ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT … TO
   clinic_app, clinic_bypass`; plus `server/scripts/db-roles.ts` (`npm run db:roles`, reads `DATABASE_MIGRATION_URL`
   or a `--url`, passwords from `DB_APP_PASSWORD` / `DB_BYPASS_PASSWORD`, refuses production without them) (research R1).
-- [ ] T005 Prisma datasource in `server/prisma/schema.prisma`: `directUrl = env("DATABASE_MIGRATION_URL")`; update
+- [X] T005 Prisma datasource in `server/prisma/schema.prisma`: `directUrl = env("DATABASE_MIGRATION_URL")`; update
   `server/package.json` prisma scripts and `docs` so migrations use the owner URL; `server/.env.example` gets the three
   URLs (app, bypass, migration) with development defaults.
-- [ ] T006 Test environment: `server/tests/setup/env.ts` derives `DATABASE_URL` (user `clinic_app`),
+- [X] T006 Test environment: `server/tests/setup/env.ts` derives `DATABASE_URL` (user `clinic_app`),
   `DATABASE_BYPASS_URL` (user `clinic_bypass`) from `TEST_DATABASE_URL` (password `TEST_DB_ROLE_PASSWORD`, default
   `clinic_test`) and sets `DATABASE_MIGRATION_URL = TEST_DATABASE_URL`; `tests/setup/global-setup.ts` runs `roles.sql`
   as the superuser before `migrate deploy` and re-grants after it; `tests/setup/db.ts` fixtures client stays on
   `TEST_DATABASE_URL` (superuser); CI (`.github/workflows/ci.yml`) passes the same variables to every shard.
-- [ ] T007 [P] Deploy: `deploy/compose.yaml` `migrate` service runs `roles.sql` with `DATABASE_MIGRATION_URL` before
+- [X] T007 [P] Deploy: `deploy/compose.yaml` `migrate` service runs `roles.sql` with `DATABASE_MIGRATION_URL` before
   `prisma migrate deploy`; `deploy/scripts/rls-off.sql` (disables policies on every covered table — emergency only);
   `deploy/env.production.example` documents the role URLs.
 

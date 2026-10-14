@@ -42,7 +42,9 @@ services:
   # here, leaving whatever release was already running untouched.
   migrate:
     <<: *api-image
-    command: ['npx', 'prisma', 'migrate', 'deploy']
+    # 028: the application roles of row-level security first (idempotent, as the owner behind DATABASE_MIGRATION_URL),
+    # then the migrations; the roles' grants are repeated by db-roles on the next run for tables a migration added.
+    command: ['sh', '-c', 'node dist/cli/db-roles.js && npx prisma migrate deploy && node dist/cli/db-roles.js']
     env_file: .env
     restart: 'no'
     # 026 (US6, T063 bugfix): with a managed database, `postgres` is not part of the compose project at all

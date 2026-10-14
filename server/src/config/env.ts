@@ -190,6 +190,20 @@ export const env = {
   /** Deploy only (read by deploy/Caddyfile and compose): the public hosts of the clinic app and the console. */
   APP_ADDRESS: process.env.APP_ADDRESS || undefined,
   ADMIN_ADDRESS: process.env.ADMIN_ADDRESS || undefined,
+
+  // ---- 028 (MVP v1.23, App. B): commerce and growth --------------------------------------------------------------
+  /** Audited bypass role (`clinic_bypass`, BYPASSRLS) for cross-organisation work; required in production. */
+  DATABASE_BYPASS_URL: process.env.DATABASE_BYPASS_URL || undefined,
+  /** Owner role used by migrations only (Prisma `directUrl`); optional at runtime. */
+  DATABASE_MIGRATION_URL: process.env.DATABASE_MIGRATION_URL || undefined,
+  /** Trial length in days for a new trial clinic (1–90). */
+  TRIAL_DAYS: intIn('TRIAL_DAYS', 1, 90, 14),
+  /** Days a clinic stays read-only after its trial ends before it is suspended (0–60). */
+  TRIAL_GRACE_DAYS: intIn('TRIAL_GRACE_DAYS', 0, 60, 7),
+  /** Months without activity before an unconverted lead is anonymised (6–60). */
+  LEAD_RETENTION_MONTHS: intIn('LEAD_RETENTION_MONTHS', 6, 60, 24),
+  /** Relying-party display name shown by the passkey prompt. */
+  WEBAUTHN_RP_NAME: optional('WEBAUTHN_RP_NAME', 'Clinic platform'),
 } as const;
 
 if (env.PLATFORM_JWT_SECRET !== undefined && env.PLATFORM_JWT_SECRET.length < 32) {
@@ -264,6 +278,9 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   if (!vars.PLATFORM_MASTER_KEY_FILE) {
     throw new Error('PLATFORM_MASTER_KEY_FILE is required in production');
+  }
+  if (!vars.DATABASE_BYPASS_URL) {
+    throw new Error('DATABASE_BYPASS_URL is required in production (the audited bypass role of row-level security)');
   }
 };
 
