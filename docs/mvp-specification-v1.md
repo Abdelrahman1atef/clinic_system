@@ -5071,8 +5071,9 @@ scheduled / done / no_show / cancelled*), `scheduled_at`, timestamps.
 - **G2** — Transitions are free among the seven statuses except the rule above; *declined* keeps its history;
   declining a parent leaves its sub-specialties unchanged.
 - **G3** — When a specialty moves to *beta* or *available*, the operator may notify the requesters with
-  `notify_on_progress` and an unwithdrawn progress consent, by e-mail in their language, with an unsubscribe link that
-  records the withdrawal.
+  `notify_on_progress` and an unwithdrawn progress consent, by e-mail in their language; each e-mail says how to stop
+  (reply "stop" or contact support) and the operator records the withdrawal (`progress_consent_withdrawn_at`); a
+  one-click unsubscribe link is added with 029's public endpoints.
 - **G4** — A starter registry is seeded (head-and-neck regions down to mouth and teeth; Dentistry *available* with
   `dental.chart`, `dental.perio`; its sub-specialties; a few common specialties *requested*); publishing on the public
   site waits for the owner's clinical review (D18, feature 029).

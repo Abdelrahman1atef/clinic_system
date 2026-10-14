@@ -154,7 +154,8 @@ recommendation was adjusted. Sources are listed under each decision in "Decision
   SP 800-63Bsup1 (syncable authenticators, AAL2); OWASP MFA Cheat Sheet (no fallback to lower assurance); FIDO Alliance
   "Passkeys: the journey to prevent phishing".
 - **C8 — Leads and PDPL.** Contact consent and marketing consent stay separate, each with time and text version;
-  *notify me of progress* is a third, separate consent with an unsubscribe link in each e-mail. A manually entered lead
+  *notify me of progress* is a third, separate consent; each e-mail says how to stop (one-click link with 029's public
+  endpoints). A manually entered lead
   records its lawful basis (*consent*, *own request*, *legitimate interest*), where the contact came from and who
   entered it. Leads that never became a clinic are anonymised automatically after 24 months without activity (the
   erasure path, counts kept); those due within 30 days are listed for the operator. Sources: Clyde & Co on the KSA PDPL
@@ -576,7 +577,7 @@ each user's language, and disappears after.
 - An erased lead's contact sends a new request — it creates a new lead (erased data is not kept to match against).
 - Phone numbers in different formats (`0501234567`, `+966 50 123 4567`) — both match after canonicalisation (013).
 - A lead CSV export contains names starting with `=`, `+`, `-` or `@` — neutralised (024 rule).
-- A lead withdraws marketing consent or progress notices (unsubscribe link) — the withdrawal time is recorded; nothing
+- A lead withdraws marketing consent or progress notices (by reply or request) — the withdrawal time is recorded; nothing
   more of that kind is sent to them; contact consent is unaffected.
 - A lead converted to a clinic is not auto-anonymised; it follows the clinic's account rules.
 - **Demand**: a specialty has no rating for fit, market or risk — the score counts those factors as zero and says "not
@@ -774,7 +775,8 @@ each user's language, and disappears after.
   registry; each status change MUST be recorded with a note.
 - **FR-048**: When a specialty moves to *beta* or *available*, the operator MUST be able to notify, by e-mail in their
   language, the requesters who gave the *notify me of progress* consent, have not withdrawn it and have not been erased;
-  each e-mail MUST carry an unsubscribe link that records the withdrawal.
+  each e-mail MUST say how to stop these notices (reply "stop" or contact support) and the operator MUST be able to
+  record the withdrawal; a one-click unsubscribe link arrives with feature 029's public endpoints (research R11).
 - **FR-049**: Each organisation MUST have one or more specialties (one primary), chosen among *available*, *partial* or
   *beta* specialties by platform owners and support; provisioning MUST set Dentistry for dental clinics; existing
   organisations MUST get Dentistry as primary.
