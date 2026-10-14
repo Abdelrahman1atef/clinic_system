@@ -543,7 +543,7 @@ and STOP routed per organisation; no secret anywhere.
   (mounted only with `NODE_ENV=development` + `DEV_QUICK_LOGIN=true`, loopback only, signs in the oldest active platform owner
   without password or code, step-up granted, platform audit entry); `admin/src/components/DevSignIn.tsx` loaded behind
   `import.meta.env.DEV`; tests: route absent outside development, build check `scripts/check-no-dev-login.mjs` (in `build:check`).
-- [ ] T102 Commit, merge `027-platform-core` into `master` with `--no-ff` once CI is green, push both (CLAUDE.md finish
+- [X] T102 Commit, merge `027-platform-core` into `master` with `--no-ff` once CI is green, push both (CLAUDE.md finish
   rule) — **only when the owner starts `/speckit-implement`**.
 
 ---
