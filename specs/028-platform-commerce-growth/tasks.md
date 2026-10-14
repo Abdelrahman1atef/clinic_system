@@ -62,7 +62,7 @@ description: "Task list for 028 platform commerce and growth"
 
 ## Phase 2: Foundational (blocks every story)
 
-- [ ] T008 Prisma schema `server/prisma/schema.prisma` — enums exactly as data-model.md (`PlanStatus`, `LimitKey`,
+- [X] T008 Prisma schema `server/prisma/schema.prisma` — enums exactly as data-model.md (`PlanStatus`, `LimitKey`,
   `StatusCause`, `SupportAccess`, `SupportSessionMode`, `SupportSessionStatus`, `SupportSessionEndReason`,
   `AnnouncementSeverity`, `AnnouncementRoles`, `SpecialtyStatus`, `LeadSource`, `LeadStatus`, `LawfulBasis`,
   `LeadEventKind`, `DemoChannel`, `DemoStatus`, `CampaignHoldReason`); new models `Plan`, `OrganizationPlanChange`,
@@ -76,8 +76,8 @@ description: "Task list for 028 platform commerce and growth"
   `OrganizationStatusChange` + `cause`; `User` + `totp_secret` Json?, `totp_last_step` BigInt?, `recovery_codes`
   Json?, `mfa_enrolled_at`, `avatar_bytes`; `Patient` + `photo_bytes`; `AuditLog` + `support_session_id`; `Campaign` +
   `hold_reason`, `held_at`.
-- [ ] T009 Migration `20261014100000_commerce_growth_enum`: new enum types (create only) — rollback-safe comment.
-- [ ] T010 Migration `20261014100100_commerce_growth`: tables and §19 v1.23 indexes (`lower(code)` unique,
+- [X] T009 Migration `20261014100000_commerce_growth_enum`: new enum types (create only) — rollback-safe comment.
+- [X] T010 Migration `20261014100100_commerce_growth`: tables and §19 v1.23 indexes (`lower(code)` unique,
   partial uniques for primary specialty and lead e-mail / phone); data steps — insert placeholder plans `starter`,
   `clinic`, `multi_branch`, `enterprise` (EN/AR names, prices 249 / 549 / 1199 / 0, limits and module keys per research
   R3; enterprise = every module, no limits); insert `organization_plan_changes` for every organisation with

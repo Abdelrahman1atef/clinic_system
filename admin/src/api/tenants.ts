@@ -27,7 +27,7 @@ export interface TenantDetail extends TenantRow {
   currency: string | null;
   timezone: string | null;
   locale: string | null;
-  subscription_plan: string | null;
+  plan: { id: string; code: string; name: string; name_ar: string } | null;
   status_changed_at: string | null;
   owners: Array<{ name: string; email: string }>;
 }

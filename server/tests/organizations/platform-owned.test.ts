@@ -27,11 +27,11 @@ describe('platform-owned organisation fields', () => {
     expect((await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } })).status).toBe('active');
   });
 
-  it('PUT with subscription_plan leaves the plan unchanged, while the clinic\'s own fields still change', async () => {
-    const res = await put({ subscription_plan: 'enterprise', phone: '+966500000123' });
+  it('PUT with plan_id leaves the plan unchanged, while the clinic\'s own fields still change', async () => {
+    const res = await put({ plan_id: '00000000-0000-4000-8000-000000000001', phone: '+966500000123' });
     expect(res.status).toBe(200);
     expect(res.body.data.phone).toBe('+966500000123');
-    expect((await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } })).subscription_plan).toBeNull();
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } })).plan_id).toBe('00000000-0000-4000-8000-0000000000e1');
   });
 
   it('has no route to create an organisation, and cannot be tricked into changing the slug or type', async () => {

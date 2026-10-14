@@ -450,7 +450,14 @@ model Organization {
   timezone                     String             @default("Asia/Riyadh")
   locale                       String             @default("ar")
   status                       OrganizationStatus @default(active)
-  subscription_plan            String?
+  /// 028 (MVP v1.23 §25 P34): the plan (replaces the 027 label); NOT NULL after the migration's data step.
+  plan_id                      String             @default("00000000-0000-4000-8000-0000000000e1") @db.Uuid
+  trial_ends_at                DateTime?
+  status_cause                 StatusCause        @default(operator)
+  support_access               SupportAccess      @default(allowed_with_notice)
+  /// 028 (§6 rule 22): Owners and Admins always need the second factor; this requires it of every user.
+  mfa_required_for_all         Boolean            @default(false)
+  logo_bytes                   Int?
   /// 027 (MVP v1.22 §5): kind of organisation, URL-safe unique slug (never reused), ISO 3166-1 country, last status change.
   type                         OrganizationType   @default(dental_clinic)
   slug                         String             @unique @default(dbgenerated("('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @db.VarChar(40)
@@ -479,36 +486,45 @@ model Organization {
   created_at                   DateTime           @default(now())
   updated_at                   DateTime           @updatedAt
 
-  message_templates      MessageTemplate[]
-  message_automations    MessageAutomation[]
-  notifications          Notification[]
-  saved_segments         SavedSegment[]
-  campaigns              Campaign[]
-  services               Service[]
-  service_categories     ServiceCategory[]
-  invoices               Invoice[]
-  payments               Payment[]
-  credit_notes           CreditNote[]
-  insurer_payments       InsurerPayment[]
-  branches               Branch[]
-  users                  User[]
-  roles                  Role[]
-  audit_logs             AuditLog[]
-  sequence_counters      SequenceCounter[]
-  clinical_catalog_items ClinicalCatalogItem[]
-  insurance_companies    InsuranceCompany[]
+  message_templates       MessageTemplate[]
+  message_automations     MessageAutomation[]
+  notifications           Notification[]
+  saved_segments          SavedSegment[]
+  campaigns               Campaign[]
+  services                Service[]
+  service_categories      ServiceCategory[]
+  invoices                Invoice[]
+  payments                Payment[]
+  credit_notes            CreditNote[]
+  insurer_payments        InsurerPayment[]
+  branches                Branch[]
+  users                   User[]
+  roles                   Role[]
+  audit_logs              AuditLog[]
+  sequence_counters       SequenceCounter[]
+  clinical_catalog_items  ClinicalCatalogItem[]
+  insurance_companies     InsuranceCompany[]
   /// Denormalised scopes of the per-organisation numbers (tenant_numbering migration; filled by the database).
-  patients               Patient[]
-  appointments           Appointment[]
-  encounters             Encounter[]
-  treatment_plans        TreatmentPlan[]
-  patient_imports        PatientImport[]
-  status_changes         OrganizationStatusChange[]
-  channel_settings       TenantChannelSetting[]
-  usage_daily            TenantUsageDaily[]
-  platform_audit_logs    PlatformAuditLog[]
+  patients                Patient[]
+  appointments            Appointment[]
+  encounters              Encounter[]
+  treatment_plans         TreatmentPlan[]
+  patient_imports         PatientImport[]
+  status_changes          OrganizationStatusChange[]
+  channel_settings        TenantChannelSetting[]
+  usage_daily             TenantUsageDaily[]
+  platform_audit_logs     PlatformAuditLog[]
+  plan                    Plan                       @relation(fields: [plan_id], references: [id])
+  plan_changes            OrganizationPlanChange[]
+  limit_overrides         TenantLimitOverride[]
+  feature_overrides       TenantFeatureOverride[]
+  support_sessions        SupportSession[]
+  specialties             OrganizationSpecialty[]
+  announcement_dismissals AnnouncementDismissal[]
+  leads                   Lead[]
 
   @@index([status])
+  @@index([plan_id])
   @@map("organizations")
 }
 
@@ -583,6 +599,12 @@ model User {
   last_login_at        DateTime?
   /// MVP v1.6 §6 rule 9 — per-user interface preferences (known keys only, see user.constants.ts)
   preferences          Json       @default("{}")
+  /// 028 (§6 rule 22): the staff second factor — secret sealed by shared/secret-box, recovery codes hashed.
+  totp_secret          Json?
+  totp_last_step       BigInt?
+  recovery_codes       Json?
+  mfa_enrolled_at      DateTime?
+  avatar_bytes         Int?
   created_at           DateTime   @default(now())
   updated_at           DateTime   @updatedAt
 
@@ -613,6 +635,8 @@ model User {
   perio_assessments_confirmed PerioAssessment[]            @relation("PerioAssessmentConfirmedBy")
   microbiology_recorded       MicrobiologySample[]         @relation("MicrobiologySampleRecordedBy")
   clinical_imports_imported   ClinicalImport[]             @relation("ClinicalImportImportedBy")
+  support_sessions_targeted   SupportSession[]             @relation("SupportSessionTarget")
+  announcement_dismissals     AnnouncementDismissal[]
 
   invoices_created          Invoice[]        @relation("InvoiceCreatedBy")
   invoices_issued           Invoice[]        @relation("InvoiceIssuedBy")
@@ -809,6 +833,8 @@ model Patient {
   nationality                String?         @db.Char(2)
   /// Spec §7 rule 12 (v1.16): storage key of the patient's photo.
   photo_key                  String?         @db.VarChar(255)
+  /// 028 (§25 P35): size of the stored photo, counted in the plan's storage limit.
+  photo_bytes                Int?
   phone                      String
   /// MVP v1.5 §7 rule 3 (013): canonical (E.164) form for matching only — maintained by the service, never shown.
   phone_normalized           String?
@@ -1177,25 +1203,28 @@ model Procedure {
 
 /// Spec §17 Module 13 — immutable (DB trigger refuses UPDATE/DELETE, see migration 20260921150000_audit_logs).
 model AuditLog {
-  id              String      @id @default(uuid()) @db.Uuid
-  organization_id String      @db.Uuid
-  branch_id       String?     @db.Uuid
-  user_id         String?     @db.Uuid
+  id                 String      @id @default(uuid()) @db.Uuid
+  organization_id    String      @db.Uuid
+  branch_id          String?     @db.Uuid
+  user_id            String?     @db.Uuid
   /// 027 (§17 rule 8): the platform administrator acting as support; user_id may then be null (hand-written CHECK).
-  impersonator_id String?     @db.Uuid
-  action          AuditAction
-  entity_type     String
-  entity_id       String      @db.Uuid
-  description     String
-  changes         Json?
-  ip_address      String?
-  user_agent      String?
-  created_at      DateTime    @default(now())
+  impersonator_id    String?     @db.Uuid
+  /// 028 (§17 rule 9): the support session this entry was recorded under.
+  support_session_id String?     @db.Uuid
+  action             AuditAction
+  entity_type        String
+  entity_id          String      @db.Uuid
+  description        String
+  changes            Json?
+  ip_address         String?
+  user_agent         String?
+  created_at         DateTime    @default(now())
 
-  organization Organization   @relation(fields: [organization_id], references: [id])
-  branch       Branch?        @relation(fields: [branch_id], references: [id])
-  user         User?          @relation(fields: [user_id], references: [id])
-  impersonator PlatformAdmin? @relation(fields: [impersonator_id], references: [id])
+  organization    Organization    @relation(fields: [organization_id], references: [id])
+  branch          Branch?         @relation(fields: [branch_id], references: [id])
+  user            User?           @relation(fields: [user_id], references: [id])
+  impersonator    PlatformAdmin?  @relation(fields: [impersonator_id], references: [id])
+  support_session SupportSession? @relation(fields: [support_session_id], references: [id])
 
   @@index([entity_type, entity_id])
   @@index([user_id, created_at])
@@ -2480,6 +2509,9 @@ model Campaign {
   cancelled_at    DateTime?
   cancelled_by    String?               @db.Uuid
   cancel_reason   CampaignCancelReason?
+  /// 028 (§25 P37): a campaign at the monthly message limit is held, not cancelled.
+  hold_reason     CampaignHoldReason?
+  held_at         DateTime?
   matched_count   Int                   @default(0)
   eligible_count  Int                   @default(0)
   excluded_counts Json                  @default("{}")
@@ -2586,6 +2618,8 @@ model OrganizationStatusChange {
   from_status       OrganizationStatus?
   to_status         OrganizationStatus
   reason            String              @db.VarChar(500)
+  /// 028: operator (a person) or trial_ended (the daily job — platform_admin_id is then null, actor *system*).
+  cause             StatusCause         @default(operator)
   platform_admin_id String?             @db.Uuid
   created_at        DateTime            @default(now())
 
@@ -2613,11 +2647,14 @@ model PlatformAdmin {
   created_at         DateTime            @default(now())
   updated_at         DateTime            @updatedAt
 
-  creator        PlatformAdmin?             @relation("PlatformAdminCreator", fields: [created_by], references: [id])
-  created_admins PlatformAdmin[]            @relation("PlatformAdminCreator")
-  status_changes OrganizationStatusChange[]
-  audit_entries  PlatformAuditLog[]
-  clinic_audits  AuditLog[]
+  creator          PlatformAdmin?             @relation("PlatformAdminCreator", fields: [created_by], references: [id])
+  created_admins   PlatformAdmin[]            @relation("PlatformAdminCreator")
+  status_changes   OrganizationStatusChange[]
+  audit_entries    PlatformAuditLog[]
+  clinic_audits    AuditLog[]
+  support_sessions SupportSession[]
+  passkeys         PlatformPasskey[]
+  plan_changes     OrganizationPlanChange[]
 
   @@map("platform_admins")
 }
@@ -2696,4 +2733,522 @@ model TenantUsageDaily {
 
   @@id([organization_id, date])
   @@map("tenant_usage_daily")
+}
+
+// ---- 028 (MVP v1.23 §25 part 2, §26 part 1): commerce and growth ---------------------------------------------------
+enum PlanStatus {
+  active
+  retired
+}
+
+enum LimitKey {
+  users
+  providers
+  branches
+  messages_per_month
+  storage_bytes
+}
+
+enum StatusCause {
+  operator
+  trial_ended
+}
+
+enum SupportAccess {
+  allowed_with_notice
+  approval_required
+  off
+}
+
+enum SupportSessionMode {
+  read_only
+  full
+}
+
+enum SupportSessionStatus {
+  pending
+  active
+  ended
+  declined
+  expired
+}
+
+enum SupportSessionEndReason {
+  operator
+  owner
+  expiry
+  setting_off
+  operator_signed_out
+  operator_changed
+  target_deactivated
+}
+
+enum AnnouncementSeverity {
+  info
+  warning
+  critical
+}
+
+enum AnnouncementRoles {
+  everyone
+  owners_admins
+}
+
+enum SpecialtyStatus {
+  requested
+  planned
+  in_development
+  beta
+  partial
+  available
+  declined
+}
+
+enum LeadSource {
+  demo_request
+  specialty_request
+  trial
+  manual
+  referral
+}
+
+enum LeadStatus {
+  new
+  contacted
+  qualified
+  demo_scheduled
+  trial
+  won
+  lost
+  nurture
+}
+
+enum LawfulBasis {
+  consent
+  own_request
+  legitimate_interest
+}
+
+enum LeadEventKind {
+  created
+  status
+  note
+  call
+  assigned
+  request
+  demo
+  merged
+  converted
+  consent
+  erased
+  anonymised
+}
+
+enum DemoChannel {
+  call
+  whatsapp
+  video
+}
+
+enum DemoStatus {
+  requested
+  scheduled
+  done
+  no_show
+  cancelled
+}
+
+enum CampaignHoldReason {
+  plan_limit
+}
+
+// ---- 028 new models ----------------------------------------------------------------------------------------------
+
+/// Global. Limits JSON: { users, providers, branches, messages_per_month, storage_bytes } — integer >= 0 or null (unlimited).
+/// Unique on lower(code) — hand-written in the commerce_growth migration.
+model Plan {
+  id            String     @id @default(uuid()) @db.Uuid
+  code          String     @db.VarChar(40)
+  name          String     @db.VarChar(120)
+  name_ar       String     @db.VarChar(120)
+  price_monthly Decimal    @default(0) @db.Decimal(12, 2)
+  price_yearly  Decimal    @default(0) @db.Decimal(12, 2)
+  currency      String     @default("SAR") @db.VarChar(3)
+  limits        Json       @default("{}")
+  module_keys   String[]
+  is_public     Boolean    @default(false)
+  sort_order    Int        @default(0)
+  status        PlanStatus @default(active)
+  created_by    String?    @db.Uuid
+  created_at    DateTime   @default(now())
+  updated_at    DateTime   @default(now()) @updatedAt
+
+  organizations Organization[]
+  changes_to    OrganizationPlanChange[] @relation("PlanTo")
+  changes_from  OrganizationPlanChange[] @relation("PlanFrom")
+
+  @@map("plans")
+}
+
+model OrganizationPlanChange {
+  id                String   @id @default(uuid()) @db.Uuid
+  organization_id   String   @db.Uuid
+  from_plan_id      String?  @db.Uuid
+  to_plan_id        String   @db.Uuid
+  reason            String   @db.VarChar(500)
+  note              String?  @db.VarChar(500)
+  platform_admin_id String?  @db.Uuid
+  created_at        DateTime @default(now())
+
+  organization   Organization   @relation(fields: [organization_id], references: [id])
+  from_plan      Plan?          @relation("PlanFrom", fields: [from_plan_id], references: [id])
+  to_plan        Plan           @relation("PlanTo", fields: [to_plan_id], references: [id])
+  platform_admin PlatformAdmin? @relation(fields: [platform_admin_id], references: [id])
+
+  @@index([organization_id, created_at])
+  @@map("organization_plan_changes")
+}
+
+model TenantLimitOverride {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  limit_key       LimitKey
+  /// null = unlimited
+  value           BigInt?
+  reason          String   @db.VarChar(500)
+  ends_at         DateTime
+  set_by          String   @db.Uuid
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@unique([organization_id, limit_key])
+  @@map("tenant_limit_overrides")
+}
+
+/// Global.
+model FeatureFlag {
+  id              String    @id @default(uuid()) @db.Uuid
+  key             String    @unique @db.VarChar(80)
+  description     String    @default("") @db.VarChar(300)
+  description_ar  String    @default("") @db.VarChar(300)
+  default_enabled Boolean   @default(true)
+  starts_at       DateTime?
+  updated_by      String?   @db.Uuid
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @default(now()) @updatedAt
+
+  @@map("feature_flags")
+}
+
+model TenantFeatureOverride {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  key             String   @db.VarChar(80)
+  enabled         Boolean
+  reason          String   @db.VarChar(500)
+  ends_at         DateTime
+  set_by          String   @db.Uuid
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@unique([organization_id, key])
+  @@map("tenant_feature_overrides")
+}
+
+model SupportSession {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  organization_id     String                   @db.Uuid
+  platform_admin_id   String                   @db.Uuid
+  target_user_id      String                   @db.Uuid
+  mode                SupportSessionMode
+  ticket_reference    String                   @db.VarChar(60)
+  reason              String                   @db.VarChar(500)
+  /// 1-60 (validator + hand-written CHECK).
+  minutes             Int                      @db.SmallInt
+  status              SupportSessionStatus
+  requested_at        DateTime                 @default(now())
+  approved_by_user_id String?                  @db.Uuid
+  approved_at         DateTime?
+  declined_by_user_id String?                  @db.Uuid
+  declined_at         DateTime?
+  started_at          DateTime?
+  expires_at          DateTime?
+  ended_at            DateTime?
+  ended_by            SupportSessionEndReason?
+  created_at          DateTime                 @default(now())
+  updated_at          DateTime                 @default(now()) @updatedAt
+
+  organization   Organization  @relation(fields: [organization_id], references: [id])
+  platform_admin PlatformAdmin @relation(fields: [platform_admin_id], references: [id])
+  target_user    User          @relation("SupportSessionTarget", fields: [target_user_id], references: [id])
+  audit_logs     AuditLog[]
+
+  @@index([organization_id, status])
+  @@index([platform_admin_id, status])
+  @@map("support_sessions")
+}
+
+/// Global.
+model PlatformPasskey {
+  id                String    @id @default(uuid()) @db.Uuid
+  platform_admin_id String    @db.Uuid
+  name              String    @db.VarChar(60)
+  credential_id     String    @unique
+  public_key        Bytes
+  sign_count        BigInt    @default(0)
+  backup_eligible   Boolean   @default(false)
+  backup_state      Boolean   @default(false)
+  transports        String[]
+  last_used_at      DateTime?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @default(now()) @updatedAt
+
+  platform_admin PlatformAdmin @relation(fields: [platform_admin_id], references: [id])
+
+  @@index([platform_admin_id])
+  @@map("platform_passkeys")
+}
+
+/// Global key / value (passkey_required).
+model PlatformSetting {
+  key        String   @id @db.VarChar(60)
+  value      Json
+  updated_by String?  @db.Uuid
+  updated_at DateTime @default(now()) @updatedAt
+
+  @@map("platform_settings")
+}
+
+/// Global. audience: { all, plan_ids[], specialty_ids[], organization_ids[] }.
+model Announcement {
+  id          String               @id @default(uuid()) @db.Uuid
+  title       String               @db.VarChar(160)
+  title_ar    String               @db.VarChar(160)
+  body        String               @db.VarChar(2000)
+  body_ar     String               @db.VarChar(2000)
+  severity    AnnouncementSeverity @default(info)
+  audience    Json
+  roles       AnnouncementRoles    @default(everyone)
+  starts_at   DateTime
+  ends_at     DateTime
+  dismissible Boolean              @default(true)
+  created_by  String               @db.Uuid
+  ended_at    DateTime?
+  created_at  DateTime             @default(now())
+  updated_at  DateTime             @default(now()) @updatedAt
+
+  dismissals AnnouncementDismissal[]
+
+  @@index([starts_at, ends_at])
+  @@map("announcements")
+}
+
+model AnnouncementDismissal {
+  id              String   @id @default(uuid()) @db.Uuid
+  announcement_id String   @db.Uuid
+  user_id         String   @db.Uuid
+  organization_id String   @db.Uuid
+  created_at      DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcement_id], references: [id])
+  user         User         @relation(fields: [user_id], references: [id])
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@unique([announcement_id, user_id])
+  @@map("announcement_dismissals")
+}
+
+/// Global.
+model BodyRegion {
+  id         String   @id @default(uuid()) @db.Uuid
+  slug       String   @unique @db.VarChar(60)
+  name       String   @db.VarChar(120)
+  name_ar    String   @db.VarChar(120)
+  parent_id  String?  @db.Uuid
+  anchor_key String?  @db.VarChar(60)
+  sort_order Int      @default(0)
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+
+  parent   BodyRegion?  @relation("BodyRegionTree", fields: [parent_id], references: [id])
+  children BodyRegion[] @relation("BodyRegionTree")
+
+  @@map("body_regions")
+}
+
+/// Global. coverage: [{ text, text_ar, included }]; ratings 0-5 (hand-written CHECK).
+model Specialty {
+  id              String          @id @default(uuid()) @db.Uuid
+  slug            String          @unique @db.VarChar(60)
+  name            String          @db.VarChar(120)
+  name_ar         String          @db.VarChar(120)
+  parent_id       String?         @db.Uuid
+  body_region_ids String[]        @db.Uuid
+  status          SpecialtyStatus @default(requested)
+  module_keys     String[]
+  summary         String          @default("") @db.VarChar(500)
+  summary_ar      String          @default("") @db.VarChar(500)
+  coverage        Json            @default("[]")
+  is_featured     Boolean         @default(false)
+  sort_order      Int             @default(0)
+  notes           String?         @db.VarChar(1000)
+  fit_rating      Int?            @db.SmallInt
+  market_rating   Int?            @db.SmallInt
+  risk_rating     Int?            @db.SmallInt
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @default(now()) @updatedAt
+
+  parent         Specialty?              @relation("SpecialtyTree", fields: [parent_id], references: [id])
+  children       Specialty[]             @relation("SpecialtyTree")
+  status_changes SpecialtyStatusChange[]
+  organizations  OrganizationSpecialty[]
+  leads          Lead[]
+  requests       SpecialtyRequest[]
+
+  @@index([status])
+  @@map("specialties")
+}
+
+/// Global.
+model SpecialtyStatusChange {
+  id                String           @id @default(uuid()) @db.Uuid
+  specialty_id      String           @db.Uuid
+  from_status       SpecialtyStatus?
+  to_status         SpecialtyStatus
+  note              String           @db.VarChar(500)
+  platform_admin_id String?          @db.Uuid
+  created_at        DateTime         @default(now())
+
+  specialty Specialty @relation(fields: [specialty_id], references: [id])
+
+  @@index([specialty_id, created_at])
+  @@map("specialty_status_changes")
+}
+
+/// Partial unique (organization_id) WHERE is_primary — hand-written in the commerce_growth migration.
+model OrganizationSpecialty {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  specialty_id    String   @db.Uuid
+  is_primary      Boolean  @default(false)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  specialty    Specialty    @relation(fields: [specialty_id], references: [id])
+
+  @@unique([organization_id, specialty_id])
+  @@map("organization_specialties")
+}
+
+/// Global (organization_id is the conversion link, not a tenancy key). Partial indexes on email_normalized, phone_e164
+/// and last_activity_at are hand-written in the commerce_growth migration.
+model Lead {
+  id                             String      @id @default(uuid()) @db.Uuid
+  source                         LeadSource
+  status                         LeadStatus  @default(new)
+  lost_reason                    String?     @db.VarChar(200)
+  name                           String?     @db.VarChar(160)
+  clinic_name                    String?     @db.VarChar(160)
+  role                           String?     @db.VarChar(80)
+  city                           String?     @db.VarChar(80)
+  email                          String?     @db.VarChar(255)
+  email_normalized               String?     @db.VarChar(255)
+  phone                          String?     @db.VarChar(40)
+  phone_e164                     String?     @db.VarChar(20)
+  country                        String?     @db.VarChar(2)
+  language                       String?     @db.VarChar(2)
+  specialty_id                   String?     @db.Uuid
+  requested_specialty_text       String?     @db.VarChar(200)
+  plan_interest                  String?     @db.VarChar(40)
+  branches                       Int?        @db.SmallInt
+  staff_size                     Int?        @db.SmallInt
+  contact_consent_at             DateTime?
+  marketing_consent_at           DateTime?
+  progress_consent_at            DateTime?
+  contact_consent_withdrawn_at   DateTime?
+  marketing_consent_withdrawn_at DateTime?
+  progress_consent_withdrawn_at  DateTime?
+  consent_text_version           String?     @db.VarChar(40)
+  lawful_basis                   LawfulBasis
+  contact_origin                 String?     @db.VarChar(200)
+  entered_by                     String?     @db.Uuid
+  utm                            Json?
+  first_touch                    Json?
+  assigned_to                    String?     @db.Uuid
+  organization_id                String?     @db.Uuid
+  merged_into_id                 String?     @db.Uuid
+  erased_at                      DateTime?
+  review_flag                    Boolean     @default(false)
+  notes                          String?
+  last_activity_at               DateTime    @default(now())
+  created_at                     DateTime    @default(now())
+  updated_at                     DateTime    @default(now()) @updatedAt
+
+  specialty    Specialty?         @relation(fields: [specialty_id], references: [id])
+  organization Organization?      @relation(fields: [organization_id], references: [id])
+  merged_into  Lead?              @relation("LeadMerge", fields: [merged_into_id], references: [id])
+  merged_from  Lead[]             @relation("LeadMerge")
+  events       LeadEvent[]
+  requests     SpecialtyRequest[]
+  demos        DemoRequest[]
+
+  @@index([status, assigned_to])
+  @@index([specialty_id])
+  @@map("leads")
+}
+
+/// Global.
+model LeadEvent {
+  id                String        @id @default(uuid()) @db.Uuid
+  lead_id           String        @db.Uuid
+  kind              LeadEventKind
+  payload           Json          @default("{}")
+  platform_admin_id String?       @db.Uuid
+  created_at        DateTime      @default(now())
+
+  lead Lead @relation(fields: [lead_id], references: [id])
+
+  @@index([lead_id, created_at])
+  @@map("lead_events")
+}
+
+/// Global.
+model SpecialtyRequest {
+  id                      String   @id @default(uuid()) @db.Uuid
+  lead_id                 String   @db.Uuid
+  specialty_id            String?  @db.Uuid
+  free_text               String?  @db.VarChar(200)
+  body_region_id          String?  @db.Uuid
+  design_partner_interest Boolean  @default(false)
+  notify_on_progress      Boolean  @default(false)
+  created_at              DateTime @default(now())
+
+  lead      Lead       @relation(fields: [lead_id], references: [id])
+  specialty Specialty? @relation(fields: [specialty_id], references: [id])
+
+  @@unique([lead_id, specialty_id])
+  @@index([specialty_id, created_at])
+  @@map("specialty_requests")
+}
+
+/// Global.
+model DemoRequest {
+  id             String      @id @default(uuid()) @db.Uuid
+  lead_id        String      @db.Uuid
+  preferred_slot String?     @db.VarChar(120)
+  channel        DemoChannel
+  status         DemoStatus  @default(requested)
+  scheduled_at   DateTime?
+  created_at     DateTime    @default(now())
+  updated_at     DateTime    @default(now()) @updatedAt
+
+  lead Lead @relation(fields: [lead_id], references: [id])
+
+  @@index([lead_id])
+  @@map("demo_requests")
 }

@@ -86,7 +86,7 @@ export const findRowForPlatform = async (id: string): Promise<TenantRowRecord | 
 export const findProfile = (id: string) =>
   prisma.organization.findUnique({
     where: { id },
-    select: { email: true, phone: true, currency: true, timezone: true, locale: true, subscription_plan: true, status_changed_at: true },
+    select: { email: true, phone: true, currency: true, timezone: true, locale: true, status_changed_at: true, plan: { select: { id: true, code: true, name: true, name_ar: true } } },
   });
 
 /** The Owners of a clinic, by name and e-mail (a clinic's staff metadata, not patient data). */
@@ -170,7 +170,7 @@ export const slugTaken = async (slug: string): Promise<boolean> => (await prisma
 
 export const ownerEmailTaken = async (email: string): Promise<boolean> => (await prisma.user.count({ where: { email } })) > 0;
 
-export const createOrganizationRow = (data: Prisma.OrganizationCreateInput) => prisma.organization.create({ data });
+export const createOrganizationRow = (data: Prisma.OrganizationUncheckedCreateInput) => prisma.organization.create({ data });
 
 /** The first history row of a new clinic: `null -> active`, with the creating operator. */
 export const recordCreated = (organization_id: string, reason: string, platform_admin_id: string) =>

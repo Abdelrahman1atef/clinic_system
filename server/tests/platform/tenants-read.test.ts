@@ -171,12 +171,11 @@ describe('GET /tenants', () => {
 
 describe('one clinic', () => {
   it('shows the profile with the owners and the plan', async () => {
-    await prisma.organization.update({ where: { id: noor.id }, data: { subscription_plan: 'pilot' } });
     const res = await get(viewer, `/tenants/${noor.id}`);
     expect(res.status).toBe(200);
     expect(res.body.data.tenant).toMatchObject({
       id: noor.id, email: 'info@al-noor.test', phone: '+966500000000', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'ar',
-      subscription_plan: 'pilot', owners: [{ name: 'Olga Owner', email: 'owner@al-noor.test' }],
+      plan: { code: 'enterprise', name: 'Enterprise' }, owners: [{ name: 'Olga Owner', email: 'owner@al-noor.test' }],
     });
   });
 

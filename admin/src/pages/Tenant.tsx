@@ -166,7 +166,7 @@ export default function Tenant() {
           <DetailRow label={t('tenant.phone')} value={<span dir="ltr">{tenant.phone ?? t('tenants.never')}</span>} />
           <DetailRow label={t('tenant.currency')} value={tenant.currency ?? t('tenants.never')} />
           <DetailRow label={t('tenant.timezone')} value={<span dir="ltr">{tenant.timezone ?? t('tenants.never')}</span>} />
-          <DetailRow label={t('tenant.plan')} value={tenant.subscription_plan ?? t('tenants.never')} />
+          <DetailRow label={t('tenant.plan')} value={tenant.plan?.name ?? t('tenants.never')} />
           <DetailRow label={t('tenant.status_changed')} value={when(tenant.status_changed_at)} />
           <DetailRow
             label={t('tenant.owners')}

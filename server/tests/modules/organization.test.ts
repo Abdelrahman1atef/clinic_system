@@ -30,16 +30,16 @@ describe('organization module (FR-010, FR-011, contracts/endpoints.md)', () => {
     expect(roles.every((r) => r.is_system)).toBe(true);
   });
 
-  it('ignores status and subscription_plan in an update: the platform owns them', async () => {
+  it('ignores status and plan_id in an update: the platform owns them', async () => {
     const res = await request(app)
       .put(`/api/v1/organizations/${ctx.organizationId}`)
       .set(bearer(token))
-      .send({ name: 'Renamed Clinic', status: 'suspended', subscription_plan: 'enterprise' });
+      .send({ name: 'Renamed Clinic', status: 'suspended', plan_id: '00000000-0000-4000-8000-000000000001' });
     expect(res.status).toBe(200);
     expect(res.body.data.name).toBe('Renamed Clinic');
     const stored = await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } });
     expect(stored.status).toBe('active');
-    expect(stored.subscription_plan).toBeNull();
+    expect(stored.plan_id).toBe('00000000-0000-4000-8000-0000000000e1');
   });
 
   it('hides other organisations (tenant isolation)', async () => {

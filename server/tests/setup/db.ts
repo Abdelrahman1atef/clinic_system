@@ -25,6 +25,21 @@ export const resetDb = async () => {
   if (tables.length === 0) return;
   const list = tables.map((t) => `"${t.tablename}"`).join(', ');
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+  await seedReferenceRows();
+};
+
+/**
+ * 028: organisations point at a plan (default = Enterprise, fixed id) — the truncation above removes the rows the
+ * migration seeded, so the one every directly created organisation needs is put back.
+ */
+export const seedReferenceRows = async () => {
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "plans" ("id", "code", "name", "name_ar", "limits", "module_keys")
+     VALUES ('00000000-0000-4000-8000-0000000000e1', 'enterprise', 'Enterprise', 'المؤسسات',
+       '{"users":null,"providers":null,"branches":null,"messages_per_month":null,"storage_bytes":null}',
+       ARRAY['core.patients','core.scheduling','core.encounters','core.admin','core.intake','core.followups','core.documents','core.plans','core.billing','core.billing.insurance','core.communication.manual','core.communication.automations.basic','core.communication.automations.all','core.segmentation','core.reports','dental.chart','dental.perio','dental.perio.research','clinical.exchange','org.multibranch'])
+     ON CONFLICT DO NOTHING`
+  );
 };
 
 export const disconnectDb = async () => {

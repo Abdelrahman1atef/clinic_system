@@ -1,3 +1,4 @@
+import { ENTERPRISE_PLAN_ID } from '../../shared/plan-defaults';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import i18next from 'i18next';
@@ -138,7 +139,7 @@ export const detail = async (id: string) => {
       currency: profile?.currency ?? null,
       timezone: profile?.timezone ?? null,
       locale: profile?.locale ?? null,
-      subscription_plan: profile?.subscription_plan ?? null,
+      plan: profile?.plan ?? null,
       status_changed_at: profile?.status_changed_at ?? null,
       owners: owners.map((o) => ({ name: `${o.first_name} ${o.last_name}`.trim(), email: o.email })),
     },
@@ -270,6 +271,7 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
     timezone: input.organization.timezone,
     locale: input.organization.locale,
     status_changed_at: new Date(),
+    plan_id: ENTERPRISE_PLAN_ID,
   });
   try {
     await repo.recordCreated(organization.id, 'Created from the operator console', actor.id);
