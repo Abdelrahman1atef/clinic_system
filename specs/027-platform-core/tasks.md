@@ -539,6 +539,10 @@ and STOP routed per organisation; no secret anywhere.
   desktop and phone width with the Claude-in-Chrome tools; check RTL mirroring, overflow, empty / loading / error states,
   wording, focus, tokens, click counts (<= 3 for support actions), kit consistency; fix, add tests, record in
   `docs/status-report.md`. Before T100's final verification.
+- [X] T104 Easy login in the dev environment: one-click *Dev sign-in* on the console's sign-in page — `POST|GET /api/v1/dev/platform-quick-login`
+  (mounted only with `NODE_ENV=development` + `DEV_QUICK_LOGIN=true`, loopback only, signs in the oldest active platform owner
+  without password or code, step-up granted, platform audit entry); `admin/src/components/DevSignIn.tsx` loaded behind
+  `import.meta.env.DEV`; tests: route absent outside development, build check `scripts/check-no-dev-login.mjs` (in `build:check`).
 - [ ] T102 Commit, merge `027-platform-core` into `master` with `--no-ff` once CI is green, push both (CLAUDE.md finish
   rule) — **only when the owner starts `/speckit-implement`**.
 

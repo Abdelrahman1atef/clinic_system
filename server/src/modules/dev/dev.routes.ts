@@ -3,7 +3,7 @@ import { errorResponse } from '../../utils/response';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { validateRequest } from '../../middleware/validate.middleware';
-import { listQuickLoginUsers, quickLogin } from './dev.controller';
+import { listQuickLoginUsers, platformQuickAdmin, platformQuickLogin, quickLogin } from './dev.controller';
 import { validateQuickLogin } from './dev.validator';
 import { DEV_ROUTE_PREFIX, isQuickLoginEnabled, type DevRouteConfig } from './dev.constants';
 
@@ -23,6 +23,9 @@ const buildRouter = () => {
   // No authentication by design — this is the sign-in itself. Never mounted outside development (see below).
   router.get('/quick-login/users', listQuickLoginUsers);
   router.post('/quick-login', validateQuickLogin, validateRequest, quickLogin);
+  // The operator console's own one-click sign-in (027 T104): same gate, same loopback rule.
+  router.get('/platform-quick-login', platformQuickAdmin);
+  router.post('/platform-quick-login', platformQuickLogin);
   return router;
 };
 

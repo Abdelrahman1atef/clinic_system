@@ -11,7 +11,7 @@
     "dev": "vite",
     "prebuild": "node ../packages/ui/scripts/copy-ui-assets.mjs public",
     "build": "tsc -b && vite build",
-    "build:check": "vite build && node scripts/check-bundle-size.mjs",
+    "build:check": "vite build && node scripts/check-bundle-size.mjs && node scripts/check-no-dev-login.mjs",
     "pretest": "node ../packages/ui/scripts/copy-ui-assets.mjs public",
     "test": "vitest run",
     "lint": "oxlint",

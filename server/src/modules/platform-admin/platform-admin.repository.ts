@@ -54,3 +54,7 @@ export const touchLogin = (id: string) => prisma.platformAdmin.update({ where: {
 export const findAllSealed = () => prisma.platformAdmin.findMany({ where: { totp_secret: { not: Prisma.DbNull } }, select: { id: true, totp_secret: true } });
 
 export const saveSealed = (id: string, totp_secret: Prisma.InputJsonValue) => prisma.platformAdmin.update({ where: { id }, data: { totp_secret } });
+
+/** Development quick sign-in only: the oldest active platform owner. */
+export const findFirstActiveOwner = () =>
+  prisma.platformAdmin.findFirst({ where: { role: 'platform_owner', status: 'active' }, orderBy: { created_at: 'asc' } });

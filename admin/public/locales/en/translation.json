@@ -74,7 +74,9 @@
     "verify": "Sign in",
     "use_recovery": "Use a recovery code",
     "use_code": "Use the authenticator code",
-    "session_expired": "Your session ended. Please sign in again."
+    "session_expired": "Your session ended. Please sign in again.",
+    "dev_button": "Dev sign-in",
+    "dev_hint": "Development only — signs in as"
   },
   "factor": {
     "title": "Set up your authenticator",

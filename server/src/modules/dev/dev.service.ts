@@ -3,6 +3,9 @@ import { notFound } from '../../shared/errors';
 import * as authService from '../auth/auth.service';
 import type { SessionContext } from '../auth/auth.service';
 import * as auditService from '../audit/audit.service';
+import * as platformAuthService from '../platform-auth/platform-auth.service';
+import * as platformAuditService from '../platform-audit/platform-audit.service';
+import * as platformAdminRepository from '../platform-admin/platform-admin.repository';
 import * as devRepository from './dev.repository';
 
 /**
@@ -65,6 +68,30 @@ export const quickLogin = async (userId: string, ctx: SessionContext, meta: Requ
     description: `${auditService.describe('login', 'user', user.id)} via development quick login`,
     changes: null,
     ...meta,
+  });
+  return session;
+};
+
+/** The platform owner the console's *Dev sign-in* button would use (null when none exists yet — bootstrap one first). */
+export const platformQuickAdmin = async () => {
+  const admin = await platformAdminRepository.findFirstActiveOwner();
+  return admin ? { name: admin.name, email: admin.email } : null;
+};
+
+/** Signs the oldest active platform owner into the console without a password or code; leaves a platform audit entry. */
+export const platformQuickLogin = async (ctx: RequestMeta, meta: RequestMeta) => {
+  const admin = await platformAdminRepository.findFirstActiveOwner();
+  if (!admin) throw notFound('errors.not_found');
+  const session = await platformAuthService.quickSession(admin, ctx);
+  await platformAuditService.record({
+    platform_admin_id: admin.id,
+    role: admin.role,
+    action: 'auth.dev_quick_login',
+    target_type: 'platform_admin',
+    target_id: admin.id,
+    outcome: 'success',
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
   });
   return session;
 };

@@ -79,6 +79,8 @@ npm run prisma:deploy                # apply recorded migrations (fresh env / CI
 npm run prisma:baseline              # adopt a pre-existing db-push database (marks 0_init applied)
 npm run seed                         # idempotent: org/branch/permissions/system roles/owner (admin@clinic.com)
 # DEV_QUICK_LOGIN=true (server/.env)  → one-click per-user sign-in on the login page; server mounts it only with NODE_ENV=development, client only in Vite dev builds
+                                      #   027: the same flag also gives the operator console (admin/, port 5174) a *Dev sign-in* button for the oldest active platform owner
+                                      #   (`POST /api/v1/dev/platform-quick-login`; create that owner first with `node dist/cli/platform-bootstrap.js` / `npx tsx src/cli/platform-bootstrap.ts`)
 npm run typecheck                    # tsc --noEmit (src + tests)
 node dist/cli/bootstrap.js --org-name <name> --owner-email <email> [--branch-name <name>] [OWNER_PASSWORD_FILE=<path>]
                                       # production org + branch + Owner, refuses a weak/well-known password and a second run (026)

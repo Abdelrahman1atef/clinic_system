@@ -355,3 +355,15 @@ export const touchSession = (sid: string) => repo.touchIdle(sid);
 export const accessRevokedBefore = (adminId: string) => repo.revokedBefore(adminId);
 export const hasStepUp = (sid: string) => repo.hasStepUp(sid);
 export const peekRefresh = (token: string) => repo.peekSession(token);
+
+/**
+ * DEVELOPMENT ONLY (modules/dev, mounted solely with NODE_ENV=development and DEV_QUICK_LOGIN=true): opens a console
+ * session for an administrator without a password or code, with step-up already granted so risky actions need no code.
+ */
+export const quickSession = async (admin: Admin, ctx: PlatformContext) => {
+  const sid = crypto.randomUUID();
+  const session = await startSession(admin, ctx, sid);
+  await repo.grantStepUp(sid);
+  await adminRepository.touchLogin(admin.id);
+  return { ...session, recovery_codes_left: recoveryCodesLeft(admin) };
+};

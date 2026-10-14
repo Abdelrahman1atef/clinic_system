@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Input } from '@clinic/ui';
@@ -6,6 +6,10 @@ import { useAuth } from '../context/AuthContext';
 import * as authApi from '../api/auth';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import AuthLayout from '../layout/AuthLayout';
+
+// DEVELOPMENT ONLY: one-click sign-in of the dev platform owner (server DEV_QUICK_LOGIN). `import.meta.env.DEV` is the
+// literal `false` in a production build, so the component and its requests are removed from the bundle entirely.
+const DevSignIn = import.meta.env.DEV ? lazy(() => import('../components/DevSignIn')) : null;
 
 /**
  * Sign in (contracts/ui.md): e-mail and password, then the authenticator code — or a recovery code. An administrator
@@ -145,6 +149,11 @@ export default function SignIn() {
           {t('signin.continue')}
         </Button>
       </form>
+      {DevSignIn && (
+        <Suspense fallback={null}>
+          <DevSignIn />
+        </Suspense>
+      )}
     </AuthLayout>
   );
 }
