@@ -63,6 +63,104 @@ budgets and support contacts; 027 platform realm (roles, step-up, allowed addres
 - Any change to clinical, billing, messaging content or reporting behaviour beyond hiding what is not entitled, enforcing
   limits, and support-session restrictions.
 
+## Clarifications
+
+Per the owner's standing instruction (027 clarify, 2026-10-12), each open decision was answered with the recommended
+option **after** checking it online against current best practice and its edge cases; where research showed a gap the
+recommendation was adjusted. Sources are listed under each decision in "Decisions" below.
+
+### Session 2026-10-14
+
+- Q: Who decides whether platform support may look inside a clinic, and how is it controlled? → A: Read-only sessions
+  are allowed with notice by default, full sessions only with an Owner's approval (auto-selected after research);
+  adjusted — the clinic Owner chooses the policy (*allowed with notice* default / *approval required for every session*
+  / *off*), a ticket reference is required with the reason, full sessions never act as an Owner, the Owners are also
+  e-mailed, an approval starts one session only. (C1)
+- Q: What happens when a trial ends and nobody activated the clinic? → A: Past due for a 7-day grace, then suspended
+  (read-only and export) — auto-selected after research; adjusted — never cancelled or deleted automatically, the
+  suspension records that it came from the trial so extending or activating lifts it (an operator's suspension is never
+  lifted that way), Owner notices say when patient reminders stop. (C2)
+- Q: What happens to patient reminders when a clinic reaches its monthly message limit? → A: Hard caps with an upgrade
+  hint (auto-selected after research); adjusted — appointment confirmations and reminders through the clinic's own
+  connected channel are counted but never blocked; the 10 % buffer then stop applies only to sends through the
+  platform's default identity; refusals answer 403 `errors.plan_limit_reached` with limit, allowed, used and hint. (C3)
+- Q: When a module is turned off, can the clinic still see the records it created with it? → A: Adjusted after research
+  — yes, read-only: record-holding modules stay viewable, printable and exportable while creating and editing are
+  refused; tools without records of their own are hidden; the single-patient export works under every plan. (C4)
+- Q: Which clinic staff must use a second factor? → A: Adjusted after research — Owners and Admins on **every** plan,
+  trials included (not only paid plans), optional for other staff, and an Owner can require it for everyone. (C5)
+
+## Decisions (verified 2026-10-14)
+
+- **C1 (D8) — Support sessions.** Clinic setting *Support access* (Owner): *allowed with notice* (default, written into
+  the data-processing agreement) — read-only sessions start after the operator's reason, Owners are notified in the
+  bell and by e-mail and can end them; *approval required* — every session, read-only too, waits for an Owner's
+  approval; *off* — no session can start and active ones end at once. Full sessions always need an Owner's approval,
+  never act as an Owner (the console suggests the least-privileged staff member able to reproduce the problem), and an
+  approval starts exactly one session. A session has no refresh: it ends at its hard expiry (≤ 60 minutes); a new
+  session needs a new reason. The reason is a ticket reference plus text (one documented request per session — the
+  "minimum necessary" idea). Every change of the setting is recorded in both audit logs. Sources: WorkOS "Support
+  impersonation & delegated sessions"; Microsoft Purview Customer Lockbox; Frontegg user impersonation; RFC 8693 (actor
+  claim); KSA PDPL implementing regulations (processor acts on the controller's documented instructions).
+- **C2 (D5) — Trial end.** *trialing* → (end, not activated) *past_due* for a 7-day grace (configurable; everything
+  works, Owner banner) → *suspended* with cause *trial ended* (read-only and export, nothing deleted). Nothing in this
+  feature cancels or deletes a clinic automatically — cutting a provider off its own medical records is treated as
+  impermissible by health regulators even in a fee dispute. Extending or activating lifts a *trial ended* suspension;
+  an operator suspension is lifted only by *reactivate*. Owner notices (3 days before, last day, grace end) state that
+  patient reminders stop on the suspension date; links in reminders already sent keep working. Sources: Stripe trial
+  end behaviour (pause / cancel); Condens and Pipedrive trial-expiry policies; HHS/ONC information-blocking guidance on
+  EHR "kill switches" (Frier Levitt; HIPAA Journal).
+- **C3 (D4) — Limits.** Hard caps with an upgrade hint. Thresholds: one notice to Owners at 80 % and one at 100 % per
+  month (reset by an upgrade). Appointment confirmations and reminders through the clinic's own connected channel are
+  counted but never blocked (the clinic pays its own provider; stopping reminders removes the patient's easy way to
+  cancel). Through the platform's default identity they continue to 110 %, then stop with the reason. Manual messages,
+  campaigns and other automations (invoice issued, overdue, follow-up) are hard-capped; a running campaign pauses.
+  Counters reset at the start of the month in the organisation's time zone; support-session and platform actions never
+  count. Refusal: 403 `errors.plan_limit_reached` with `limit`, `allowed`, `used`, `upgrade_hint` (402 is still
+  reserved in RFC 9110; RFC 9457's own "out of credit" example uses 403). Sources: RFC 9110; RFC 9457; Knock usage
+  threshold alerts; NHS NE London ICB SMS reminders notice.
+- **C4 — Records of a module that is off.** Record-holding modules (dental chart, perio, intake, insurance coverage and
+  insurer receivables, invoices and credit notes, documents) become read-only: view, print and include in the patient's
+  export; create and edit refused with "not included in your plan". Tools without records of their own (segment
+  builder and campaigns, automations, perio research analytics, 3-D view, cohort export, clinical import) are hidden.
+  The single-patient export used for access requests works under every plan. Re-enabling restores editing; nothing is
+  migrated. Sources: ONC information-blocking FAQ (contract terms restricting record access); California Healthline on
+  ONC; SaaS downgrade practice (ClickUp).
+- **C5 — Clinic second factor.** Required for Owners and Admins on every plan and trial (OWASP: require MFA for
+  privileged users; HIPAA Security Rule NPRM 2025: MFA for systems with health data; NCA ECC-2:2024 privileged access);
+  optional for other staff; an Owner can require it for everyone. No "remember this device" (NIST SP 800-63B-4).
+  A password reset never bypasses it. Every factor change and every failed second step notifies the user; recovery
+  codes carry at least 64 bits of entropy; generating a new secret does not reset the failed-attempt counter; resetting
+  an Owner's factor from the console follows a documented identity check. The clinic refresh lifetime (7 days, 026) is
+  longer than NIST's AAL2 re-authentication guidance and is recorded as accepted drift, unchanged here. Sources: NIST SP
+  800-63B-4; OWASP Multifactor Authentication Cheat Sheet; HHS HIPAA Security Rule NPRM summary (Hunton); NCA ECC
+  overview (LoginTC).
+- **C6 (027 P1) — Row-level security.** Every table that carries clinic data is covered (clinical and personal tables
+  first, then the rest, all within this feature); global tables (permissions, plans, registry, leads, platform tables)
+  are on an explicit exempt list that an automated check keeps complete — a new clinic table without a rule fails the
+  build. Child tables that reach their clinic only through a branch or a parent row receive their own organisation
+  column (filled by the migration, indexed). Rules allow and check rows only when they match the transaction's
+  organisation, treating an empty setting as no organisation (an empty value left by an earlier transaction on a pooled
+  connection must give no rows, not an error); rules apply to the tables' owner too; the application's database user
+  cannot bypass them and owns no table; migrations and the audited bypass use separate database users. Contract tests
+  connect as the application user. Sources: AWS prescriptive guidance — RLS recommendations and the pool model; Prisma
+  client-extensions RLS example; Supabase RLS performance guidance; Bytebase "Postgres RLS footguns".
+- **C7 (027 P5) — Operator passkeys.** Passkeys with user verification, bound to the console's exact address, no
+  attestation required. The authenticator app stays mandatory at enrolment as the set-up and recovery factor. Once an
+  operator has two passkeys, a platform owner can switch the realm to *passkey required*: the authenticator code is then
+  accepted only as recovery (e-mail, platform audit entry, prompt to register a new passkey). Any authenticator-code
+  sign-in by an operator who has passkeys is logged as a possible downgrade. Synced passkeys report a zero counter: the
+  counter check is skipped when both values are zero and only flagged, never refused. Sources: NIST SP 800-63B-4 and
+  SP 800-63Bsup1 (syncable authenticators, AAL2); OWASP MFA Cheat Sheet (no fallback to lower assurance); FIDO Alliance
+  "Passkeys: the journey to prevent phishing".
+- **C8 — Leads and PDPL.** Contact consent and marketing consent stay separate, each with time and text version;
+  *notify me of progress* is a third, separate consent with an unsubscribe link in each e-mail. A manually entered lead
+  records its lawful basis (*consent*, *own request*, *legitimate interest*), where the contact came from and who
+  entered it. Leads that never became a clinic are anonymised automatically after 24 months without activity (the
+  erasure path, counts kept); those due within 30 days are listed for the operator. Sources: Clyde & Co on the KSA PDPL
+  implementing regulations (2023) and the 2025 consultation; PDPL Article 18 (destruction when the purpose ends); CNIL
+  prospect-data retention (3 years ceiling).
+
 ## User Scenarios & Testing *(mandatory)*
 
 Fourteen small stories, in build order. Each one works and can be tested on its own.
@@ -106,8 +204,10 @@ menu entry; the API refuses perio routes. Clinic B is unchanged.
 3. **Given** a module entitled but not in the user's role, **When** they sign in, **Then** it stays hidden (role grants
    still apply).
 4. **Given** an entitlement change, **When** one minute passes, **Then** every open session follows it.
-5. **Given** a module turned off, **When** it is turned on again, **Then** all earlier records are back, unchanged.
-6. **Given** a clinic page in the console, **When** the operator opens *Features*, **Then** each module shows on/off and
+5. **Given** a module that holds records is turned off, **When** a user opens a patient, **Then** those records can be
+   read and printed but not created or edited.
+6. **Given** a module turned off, **When** it is turned on again, **Then** editing works again on every earlier record.
+7. **Given** a clinic page in the console, **When** the operator opens *Features*, **Then** each module shows on/off and
    why (plan, override, specialty, global switch).
 
 ---
@@ -155,6 +255,8 @@ Raise the limit to 4 until next month. The fourth user saves.
    again.
 5. **Given** a clinic's Owner, **When** they open *Plan and usage*, **Then** they see the plan, each limit and the usage.
 6. **Given** the monthly message limit, **When** usage reaches 80 % and 100 %, **Then** the Owner is notified.
+7. **Given** a clinic at its message limit with its own WhatsApp, **When** tomorrow's reminders run, **Then** they are
+   still sent (counted, never blocked).
 
 ---
 
@@ -205,19 +307,18 @@ plan. The banner disappears.
 
 ### User Story 7 - Clinic Owners and Admins use a second factor (Priority: P1)
 
-Any staff member can turn on two-step sign-in with an authenticator app. On paid plans, Owners and Admins must.
+Any staff member can turn on two-step sign-in with an authenticator app. Owners and Admins must, on every plan.
 
 **Why this priority**: Owners and Admins can read and export every patient; a stolen password must not be enough.
 
-**Independent Test**: put clinic A on a paid plan. Its Owner signs in and must set up the authenticator before
-continuing. Next sign-in asks for a code.
+**Independent Test**: clinic A's Owner signs in and must set up the authenticator before continuing. Next sign-in asks
+for a code.
 
 **Acceptance Scenarios**:
 
 1. **Given** any staff member, **When** they turn on two-step sign-in, **Then** they scan a code, confirm it and get
    recovery codes.
-2. **Given** an Owner or Admin on a paid plan without a factor, **When** they sign in, **Then** they must set one up
-   first.
+2. **Given** an Owner or Admin without a factor, **When** they sign in, **Then** they must set one up first.
 3. **Given** a factor set up, **When** the user signs in, **Then** a code is asked after the password.
 4. **Given** a lost factor, **When** another Owner or Admin resets it, **Then** the user sets it up again at next
    sign-in.
@@ -244,7 +345,9 @@ new tab with a banner. Saving is refused. Clinic A's Owner sees the session and 
 3. **Given** a session, **When** it ends, expires or the Owner ends it, **Then** the next request is refused.
 4. **Given** a session, **When** support opens pages, **Then** each request is in the clinic log with the operator and
    in the platform log.
-5. **Given** a session starting, **When** it starts, **Then** the clinic's Owners get a notification.
+5. **Given** a session starting, **When** it starts, **Then** the clinic's Owners get a notification and an e-mail.
+6. **Given** the Owner set *Support access* to *approval required* or *off*, **When** support starts a session,
+   **Then** it waits for approval or is refused.
 
 ---
 
@@ -287,6 +390,8 @@ with the passkey.
 2. **Given** a passkey, **When** the operator signs in, **Then** the passkey replaces the code.
 3. **Given** a risky action, **When** the operator confirms with a passkey, **Then** it counts as a fresh confirmation.
 4. **Given** a passkey, **When** the operator removes it, **Then** it no longer works and they get an e-mail.
+5. **Given** the realm switched to *passkey required*, **When** an operator with two passkeys signs in with a code,
+   **Then** it counts as recovery: they are e-mailed and asked to add a passkey.
 
 ---
 
@@ -326,7 +431,8 @@ offered. Schedule a demo. Erase the lead: its contact details are gone, its coun
 
 **Acceptance Scenarios**:
 
-1. **Given** the leads screen, **When** support adds a lead with consent, **Then** it is listed as *new*.
+1. **Given** the leads screen, **When** support adds a lead with its lawful basis and source, **Then** it is listed as
+   *new*.
 2. **Given** a new lead whose e-mail or phone matches one, **When** it is saved, **Then** it joins the existing lead.
 3. **Given** a lead, **When** support changes its status, assigns it or adds a note, **Then** the timeline shows it.
 4. **Given** a lead, **When** a specialty or demo request is added, **Then** it appears on the lead and in demand.
@@ -335,6 +441,8 @@ offered. Schedule a demo. Erase the lead: its contact details are gone, its coun
    counts stay.
 7. **Given** a lead, **When** it is converted, **Then** the create-clinic form opens pre-filled and the lead links to
    the clinic.
+8. **Given** an unconverted lead without activity for 24 months, **When** the daily run passes, **Then** it is
+   anonymised like an erasure.
 
 ---
 
@@ -390,8 +498,11 @@ each user's language, and disappears after.
   scope, and still never returns patient data (027 rule P19).
 - **Entitlements**: a module is turned off while a user has its page open — the next action is refused with a
   bilingual "not included in your plan" message and the menu entry disappears within a minute.
-- A module is turned off: existing records it created stay in the database untouched and reappear when it is turned on;
-  patient-level clinical history keeps showing summaries of those records (timeline entries), never deleting them.
+- A module is turned off: existing records it created stay in the database untouched, readable and printable (C4);
+  patient-level clinical history keeps listing them; a patient's own export includes them even when the exchange module
+  is off.
+- A pooled database connection that just served clinic A serves an unscoped query: it returns no rows (an empty
+  setting means no clinic), never an error and never clinic A's rows.
 - Core modules (patients, scheduling, visits, users and roles, audit, settings) cannot be turned off by a plan, an
   override or a switch; trying is refused.
 - A clinic has a specialty whose modules are not in its plan: the modules stay off (entitlement needs both).
@@ -407,17 +518,26 @@ each user's language, and disappears after.
   limit.
 - A clinic on a lower plan has more users than allowed (downgrade): nothing is deactivated; only new additions are
   refused until under the limit.
-- The monthly message limit is reached: manual and campaign messages are refused (a running campaign pauses with the
-  reason); automatic appointment confirmations and reminders keep being sent up to 10 % over the limit, then are
-  recorded as not sent with the reason; the Owner is notified at 80 %, 100 % and when automatic messages stop.
+- The monthly message limit is reached (C3): manual messages, campaigns and the other automations are refused (a
+  running campaign pauses with the reason); appointment confirmations and reminders through the clinic's own channel
+  keep going (counted); through the platform's default identity they continue to 110 % and are then recorded as not
+  sent with the reason; Owners are notified once at 80 %, once at 100 % and when reminders stop.
+- The clinic upgrades mid-month after reminders stopped: they resume at once; the 80 % / 100 % notices are re-armed.
+- The month changes: counters restart at midnight of the first day in the organisation's time zone.
+- Actions taken during a support session or by the platform never count towards a limit.
 - An upload would pass the storage limit: refused before the file is stored, with the limit and the upgrade hint.
 - An override ends while usage is above the plan's limit: nothing is removed; new creations are refused.
 - **Trials**: a trial ends on a weekend or holiday — the same rules apply; the Owner was told 3 days before and on the
   last day.
-- A trial is extended after it already ended (clinic past due): it returns to trialing with the new end date.
+- A trial is extended after it already ended (clinic past due, or suspended with cause *trial ended*): it returns to
+  trialing with the new end date.
 - A trial clinic is suspended by the operator: suspension wins; extending does not lift it.
-- **Clinic second factor**: a plan becomes paid while an Owner is signed in — the session continues; the factor is
-  required at the next sign-in.
+- Reminders stop when a trial-ended clinic is suspended: confirm / cancel links in reminders already sent keep working.
+- Nothing in this feature moves a clinic to *cancelled* or deletes it automatically.
+- **Clinic second factor**: on release, Owners and Admins already signed in keep their session; the factor is required
+  at their next sign-in. A user promoted to Admin is asked at their next sign-in.
+- Generating a new factor secret does not reset the failed-attempt counter; every failed second step and every factor
+  change notifies the user.
 - A staff member types the same code twice within its 30 seconds — the second is refused.
 - Code and recovery-code failures count towards the same lock-out as wrong passwords (§6 rule 8).
 - A password reset link does not bypass the second factor: after setting a new password, a user with a factor is asked
@@ -427,6 +547,12 @@ each user's language, and disappears after.
   Owner.
 - The 026 one-click development sign-in skips the second factor only in development builds.
 - **Support sessions**: the chosen staff member is deactivated during the session — the session ends.
+- The Owner switches *Support access* to *off* during a session — active sessions end at once.
+- The approving Owner is deactivated before the session starts — the approval is void.
+- The operator's role changes or the operator is deactivated during a session — the session ends.
+- A clinic has no active Owner — full sessions (and every session under *approval required*) cannot start.
+- The operator closes the tab — the session still ends only at its expiry or when ended; a new session needs a new
+  reason.
 - The clinic is suspended during a session — the session continues read-only (suspension already forbids changes).
 - Two operators start sessions in the same clinic — both are allowed, each with its own banner and log entries.
 - An operator's console session ends (sign-out, idle) — their support sessions end too.
@@ -436,7 +562,9 @@ each user's language, and disappears after.
   patient messages are allowed.
 - The Owner approves a full-access request after it expired — the approval is refused; support must ask again.
 - **Passkeys**: an operator loses their only passkey — the authenticator code and recovery codes still work (the
-  authenticator stays mandatory).
+  authenticator stays mandatory as the recovery factor); under *passkey required* that sign-in is recorded as recovery.
+- A synced passkey reports a zero signature counter — accepted; a counter that goes backwards on a device-bound passkey
+  is flagged for review, not refused.
 - A passkey created for another address (a phishing site) cannot be used on the console — the browser and the server
   both refuse.
 - **Registry**: a specialty with sub-specialties is declined — its sub-specialties keep their own statuses.
@@ -448,8 +576,9 @@ each user's language, and disappears after.
 - An erased lead's contact sends a new request — it creates a new lead (erased data is not kept to match against).
 - Phone numbers in different formats (`0501234567`, `+966 50 123 4567`) — both match after canonicalisation (013).
 - A lead CSV export contains names starting with `=`, `+`, `-` or `@` — neutralised (024 rule).
-- A lead with marketing consent withdraws it — the withdrawal time is recorded; announcements of specialty progress are
-  no longer sent to them.
+- A lead withdraws marketing consent or progress notices (unsubscribe link) — the withdrawal time is recorded; nothing
+  more of that kind is sent to them; contact consent is unaffected.
+- A lead converted to a clinic is not auto-anonymised; it follows the clinic's account rules.
 - **Demand**: a specialty has no rating for fit, market or risk — the score counts those factors as zero and says "not
   rated".
 - **Announcements**: an announcement's window has already ended when it is saved — refused. A clinic joins the
@@ -462,13 +591,17 @@ each user's language, and disappears after.
 
 **Database row-level security (US1)**
 
-- **FR-001**: Every table holding patient personal data or clinical data, and every table attached to a patient, visit,
-  plan, document, message or invoice, MUST be protected by database row-level rules so that a database session sees and
-  writes only rows of the organisation set for the current transaction.
+- **FR-001**: Every table that carries clinic data MUST be protected by database row-level rules so that a database
+  session sees and writes only rows of the organisation set for the current transaction (C6) — clinical and personal
+  tables first, then the rest, all in this feature. Global tables MUST be on an explicit exempt list; an automated check
+  MUST fail when a table carries clinic data and has neither rules nor an exemption. Tables that reach their clinic only
+  through a branch or a parent row MUST carry their own organisation column, filled by the migration and indexed.
 - **FR-002**: The organisation MUST be set for each transaction from the authenticated request (or, in a job, from the
   organisation being processed) and MUST NOT outlive that transaction on a pooled connection.
-- **FR-003**: With no organisation set, protected tables MUST return no rows and MUST refuse writes (fail closed).
-- **FR-004**: The application MUST connect as a database role that cannot bypass the rules; work that is inherently
+- **FR-003**: With no organisation set — including an empty setting left by an earlier transaction on the same pooled
+  connection — protected tables MUST return no rows without an error and MUST refuse writes (fail closed).
+- **FR-004**: The application MUST connect as a database role that cannot bypass the rules and owns no table, and the
+  rules MUST also apply to the tables' owner; migrations MUST run as a separate role; work that is inherently
   cross-organisation (console metadata reads, usage counting, webhook routing, provisioning, migrations, seeding,
   start-up provisioning) MUST use a separate bypass path, and each use MUST be recorded (platform audit log for the
   console; a run entry naming the job and the organisations touched for jobs).
@@ -494,8 +627,13 @@ each user's language, and disappears after.
   by a feature check on their routes and hidden in the app.
 - **FR-011**: Entitlements MUST be cached per organisation for at most 60 seconds and cleared on any plan, switch,
   override or specialty change; every open session MUST follow within 60 seconds.
-- **FR-012**: Turning a module off MUST NOT delete, change or archive any record; turning it on again MUST show
-  everything as before. Patient-level history (timeline) MUST keep listing records of modules that are off.
+- **FR-012**: Turning a module off MUST NOT delete, change or archive any record (C4). Records of a record-holding
+  module (dental chart, perio, intake, insurance coverage and insurer receivables, invoices and credit notes, documents)
+  MUST stay readable and printable and included in the patient's export, with creating and editing refused ("not
+  included in your plan"); tools without records of their own (segment builder and campaigns, automations, perio
+  research analytics, 3-D view, cohort export, clinical import) MUST be hidden and refused. The single-patient export
+  MUST work under every plan. Patient-level history (timeline) MUST keep listing these records; turning the module on
+  again MUST restore editing.
 - **FR-013**: The console's clinic page MUST show a *Features* tab listing every module with its state and its source
   (plan, per-clinic switch with reason and end date, specialty, global switch).
 
@@ -520,12 +658,16 @@ each user's language, and disappears after.
   active providers, active branches, messages sent in the current calendar month (organisation time zone, all channels)
   and stored bytes (documents and photos). Reactivating, restoring or re-flagging counts as creation. The check and the
   creation MUST be atomic (concurrent creations never pass the limit).
-- **FR-019**: A refusal MUST carry a bilingual message stating the limit, the current usage and an upgrade hint (the
-  platform's support contacts; for non-Owners, "ask your clinic Owner").
-- **FR-020**: Messages at the monthly limit: manual and campaign messages MUST be refused (a running campaign pauses with
-  the reason and resumes when allowed); automatic confirmations and reminders MUST continue up to 10 % over the limit,
-  then be recorded as not sent with the reason; Owners MUST be notified at 80 %, at 100 % and when automatic messages
-  stop.
+- **FR-019**: A refusal MUST answer 403 `errors.plan_limit_reached` with a bilingual message and the limit, the
+  allowed value, the current usage and an upgrade hint (the platform's support contacts; for non-Owners, "ask your
+  clinic Owner").
+- **FR-020**: Messages at the monthly limit (C3): manual messages, campaigns and automations other than appointment
+  confirmations and reminders MUST be refused (a running campaign pauses with the reason and resumes when allowed);
+  appointment confirmations and reminders through the organisation's own connected channel MUST be counted but never
+  blocked; through the platform's default identity they MUST continue up to 110 % of the limit, then be recorded as not
+  sent with the reason. Owners MUST be notified once at 80 %, once at 100 % (per month, re-armed by an upgrade) and when
+  reminders stop. Counters MUST restart on the first day of the month in the organisation's time zone; actions in a
+  support session or by the platform MUST NOT count.
 - **FR-021**: A lower limit (downgrade, override end) MUST NOT deactivate or delete anything; only new creations are
   refused.
 - **FR-022**: Platform owners and finance MUST be able to set a per-organisation limit override (new value or unlimited)
@@ -548,44 +690,54 @@ each user's language, and disappears after.
   placeholder) and an end date (default length 14 days, from configuration — decision D5); a trial needs no payment
   details.
 - **FR-027**: Platform owners, support and finance MUST be able to extend a trial with a reason (a trial that already
-  ended returns to *trialing*); each extension MUST be recorded in the status history.
+  ended — *past_due*, or *suspended* with cause *trial ended* — returns to *trialing*); each extension MUST be recorded
+  in the status history.
 - **FR-028**: Owners of a trialing organisation MUST see a banner with the days left; a daily run MUST notify Owners 3
-  days before and on the last day.
+  days before, on the last day and at the end of the grace period, each notice stating the date patient reminders stop.
 - **FR-029**: When a trial ends without activation, the organisation MUST become *past_due* (everything works, Owners see
   "your trial has ended — contact us"); after a grace period (default 7 days, from configuration) it MUST become
-  *suspended* (read-only and export, 027 rule P11). Each automatic change MUST be recorded in the status history.
-- **FR-030**: Platform owners and finance MUST be able to activate a trialing or past-due organisation on a plan, with a
-  reason, making it *active* (sales-led conversion until 030).
+  *suspended* with cause *trial ended* (read-only and export, 027 rule P11). Each status change MUST record its cause
+  (*operator, trial ended*); each automatic change MUST be recorded in the status history. Nothing MUST cancel or
+  delete an organisation automatically.
+- **FR-030**: Platform owners and finance MUST be able to activate a trialing, past-due or *trial ended* suspended
+  organisation on a plan, with a reason, making it *active* (sales-led conversion until 030); an operator suspension
+  MUST be lifted only by *reactivate* (027).
 
 **Second factor for clinic staff (US7)**
 
 - **FR-031**: Any clinic staff member MUST be able to turn on two-step sign-in with an authenticator app (same code
   rules as 027 rule P2: 30-second steps, ±1 step, each code accepted once), receiving ten single-use recovery codes
-  shown once; the factor secret MUST be stored encrypted (027 envelope encryption) and recovery codes hashed.
-- **FR-032**: Owners and Admins of an organisation on a paid plan (a plan with a non-zero price, including during a
-  trial of a paid plan) MUST set up the factor before they can do anything else after sign-in; an Owner MUST be able to
-  require it for every staff member of their organisation.
-- **FR-033**: Code and recovery-code failures MUST count towards the account lock-out of §6 rule 8; a password reset
-  MUST NOT open a session for a user with a factor until a code is given.
-- **FR-034**: Using a recovery code, regenerating them, turning the factor off, and a factor reset MUST e-mail the
-  user; staff on whom the factor is required MUST NOT be able to turn it off.
+  (each at least 64 bits of entropy) shown once; the factor secret MUST be stored encrypted (027 envelope encryption)
+  and recovery codes hashed. No "remember this device" option.
+- **FR-032**: Owners and Admins MUST set up the factor before they can do anything else after sign-in, on every plan
+  and during trials (C5); an Owner MUST be able to require it for every staff member of their organisation.
+- **FR-033**: Code and recovery-code failures MUST count towards the account lock-out of §6 rule 8 and generating a new
+  secret MUST NOT reset that counter; a password reset MUST NOT open a session for a user with a factor until a code is
+  given.
+- **FR-034**: Using a recovery code, regenerating them, turning the factor off, a factor reset and a failed second step
+  MUST notify the user by e-mail; staff on whom the factor is required MUST NOT be able to turn it off.
 - **FR-035**: An Owner or Admin (users write) MUST be able to reset another staff member's factor; platform owners and
   support MUST be able to reset a clinic user's factor from the console with a reason and a fresh confirmation, recorded
-  in both audit logs.
+  in both audit logs, after the documented identity check of the support runbook.
 
 **Support sessions (US8, US9)**
 
 - **FR-036**: Platform owners and support MUST be able to start a *read-only* support session for an organisation as a
-  chosen active staff member, with a required reason and a duration of at most 60 minutes, after a fresh confirmation.
-- **FR-037**: A *full* support session MUST be requestable by platform owners only and MUST start only after an active
-  Owner of the organisation approves it in the clinic app; an unanswered request MUST expire after 30 minutes; the Owner
-  MUST be able to decline it.
+  chosen active staff member, with a required ticket reference and reason and a duration of at most 60 minutes, after a
+  fresh confirmation. A session MUST have no refresh: it ends at its hard expiry; a new session needs a new reason.
+- **FR-037**: A *full* support session MUST be requestable by platform owners only, MUST NOT act as an Owner (the
+  console suggests the least-privileged staff member), and MUST start only after an active Owner of the organisation
+  approves it in the clinic app; an approval MUST start exactly one session; an unanswered request MUST expire after 30
+  minutes; the Owner MUST be able to decline it.
+- **FR-037a**: Each organisation MUST have a *Support access* setting, changed only by an Owner and recorded in both
+  audit logs (C1): *allowed with notice* (default — read-only sessions start without approval), *approval required*
+  (every session waits for an Owner's approval) or *off* (no session starts; active sessions end at once).
 - **FR-038**: The clinic app MUST open from the console in a new tab through a single-use hand-off valid for 60 seconds,
   accepted only from an allowed platform address (027 rule P4); the session MUST NOT use or create the staff member's
   own sessions or cookies.
 - **FR-039**: Every request of a support session MUST be checked against the session record (active, not expired, not
-  ended); ending (by the operator, the Owner, expiry, the operator's console sign-out, or the staff member's
-  deactivation) MUST refuse the next request.
+  ended); ending (by the operator, the Owner, expiry, the operator's console sign-out, deactivation or role change of
+  the operator, deactivation of the staff member, or *Support access* switched off) MUST refuse the next request.
 - **FR-040**: A read-only session MUST be refused every change. Any support session MUST be refused: changing
   passwords, users, roles and permissions, second factors and channel connections; approving support access; file and
   data exports; campaigns. Refusals MUST carry a bilingual reason.
@@ -593,15 +745,22 @@ each user's language, and disappears after.
   the acting-operator field, and a platform audit entry naming the session; session start, approval, decline and end
   MUST be recorded in both logs.
 - **FR-042**: The clinic app MUST show a banner during a support session (mode, operator name, end time, *End session*
-  for the operator). The organisation's Owners MUST be notified when a session starts and MUST see a *Support access*
-  page listing pending, active and past sessions with *End* and *Approve / Decline*.
+  for the operator). The organisation's Owners MUST be notified in the bell and by e-mail when a session starts and MUST
+  see a *Support access* page with the setting and the pending, active and past sessions (*End*, *Approve / Decline*,
+  and a link to each session's entries in the clinic audit log).
 
 **Passkeys for operators (US10)**
 
 - **FR-043**: Platform administrators MUST be able to register one or more named passkeys (WebAuthn) bound to the
   console's address, after a fresh confirmation, and remove them; registration and removal MUST e-mail them.
-- **FR-044**: At sign-in and for fresh confirmations, a passkey with user verification MUST be accepted in place of the
-  authenticator code; the authenticator remains mandatory as the fallback factor.
+- **FR-044**: At sign-in and for fresh confirmations, a passkey with user verification, bound to the console's exact
+  address, MUST be accepted in place of the authenticator code; no attestation is required; a zero signature counter is
+  accepted and a regression only flagged. The authenticator remains mandatory at enrolment as the set-up and recovery
+  factor (C7).
+- **FR-044a**: A platform owner MUST be able to switch the realm to *passkey required*: an operator with at least two
+  passkeys may then use the authenticator code only as recovery (e-mail, platform audit entry, prompt to register a
+  new passkey). Every authenticator-code sign-in by an operator who has passkeys MUST be recorded as a possible
+  downgrade.
 
 **Specialty registry and organisation specialties (US11)**
 
@@ -614,7 +773,8 @@ each user's language, and disappears after.
 - **FR-047**: A specialty MUST become *available* or *partial* only when it lists module keys and each exists in the
   registry; each status change MUST be recorded with a note.
 - **FR-048**: When a specialty moves to *beta* or *available*, the operator MUST be able to notify, by e-mail in their
-  language, the requesters who asked to be told and have not been erased.
+  language, the requesters who gave the *notify me of progress* consent, have not withdrawn it and have not been erased;
+  each e-mail MUST carry an unsubscribe link that records the withdrawal.
 - **FR-049**: Each organisation MUST have one or more specialties (one primary), chosen among *available*, *partial* or
   *beta* specialties by platform owners and support; provisioning MUST set Dentistry for dental clinics; existing
   organisations MUST get Dentistry as primary.
@@ -626,8 +786,10 @@ each user's language, and disappears after.
 
 - **FR-051**: A lead MUST record source (*demo_request, specialty_request, trial, manual, referral*), contact (name,
   clinic name, role, city, country, phone, e-mail, preferred language), interest (specialty or free text, plan interest,
-  branches, staff size), contact consent and marketing consent each with time and consent-text version, attribution
-  (campaign source / medium / name, landing path, first specialty explored), assigned operator and status.
+  branches, staff size), three separate consents — contact, marketing, notify of progress — each with time, consent-text
+  version and withdrawal time (C8), the lawful basis (*consent, own request, legitimate interest*) with where the
+  contact came from and who entered it, attribution (campaign source / medium / name, landing path, first specialty
+  explored), assigned operator, status and last activity time.
 - **FR-052**: Lead status MUST follow *new → contacted → qualified → demo_scheduled → trial → won*, with *lost* (reason
   required) and *nurture* reachable from any open status and *nurture → contacted*; *won* is final. Every change, note,
   call, assignment, request and conversion MUST be a timeline event with operator and time.
@@ -644,6 +806,8 @@ each user's language, and disappears after.
 - **FR-056**: Platform owners MUST be able to erase a lead on request, with a fresh confirmation: name, contact details,
   notes and free text removed; source, specialty, country, dates and status kept for counts; an erasure event without
   personal data recorded; an erased lead cannot be edited and is never matched again.
+- **FR-056a**: A daily run MUST anonymise, through the same path, every lead that never became a clinic and has had no
+  activity for 24 months; leads due within 30 days MUST be listed in the console so an operator can act first.
 - **FR-057**: Converting a lead MUST open the create-clinic form pre-filled with its details and link the lead to the
   created organisation (status *trial* when created as a trial, *won* when created or later activated as active).
   Creating a trial clinic without a lead MUST create a lead with source *trial*.
@@ -687,9 +851,11 @@ each user's language, and disappears after.
   (owner, support); own passkeys (all roles).
 - **FR-066**: Every new platform route MUST pass the 027 chain (allowed address, platform session, matrix, validation)
   and write a platform audit entry; plan change, limit override, switch change, trial activation, support session start,
-  clinic factor reset, lead erasure and lead export MUST need a fresh confirmation (027 rule P5).
+  clinic factor reset, lead erasure, lead export, passkey registration and removal, and the *passkey required* switch
+  MUST need a fresh confirmation (027 rule P5).
 - **FR-067**: New clinic permissions MUST be added to the §20 matrix and replayed: *support access* (Owner: read,
-  approve, end); *plan and usage* (Owner, Admin: read); one's own second factor (every signed-in user).
+  change the setting, approve, end); *plan and usage* (Owner, Admin: read); one's own second factor (every signed-in
+  user).
 - **FR-068**: A two-organisation suite MUST cover every clinic route added or changed by this feature; entitlement
   hiding MUST be tested in the clinic app (menus, tabs, routes) as well as on the server.
 - **FR-069**: No lead data, plan data or registry data MUST be visible to clinic users except their own plan, limits,
@@ -702,17 +868,18 @@ each user's language, and disappears after.
 
 - **Plan**: code, names EN/AR, monthly and yearly price (SAR), limits, module keys, public flag, sort order, status;
   history of changes.
-- **Organization** (changed): plan reference (replacing the free label), trial end date, specialties; status history
-  gains trial, extension and activation entries.
+- **Organization** (changed): plan reference (replacing the free label), trial end date, specialties, *Support access*
+  setting, "second factor required for everyone" setting; status history gains a cause (*operator, trial ended*) and
+  trial, extension and activation entries.
 - **Limit override**: organisation, limit, value or unlimited, reason, end date, operator.
 - **Module** (registry in code): key, names EN/AR, permission resources, specialty or core, essential flag.
 - **Feature switch**: key, description EN/AR, global state, scheduled start; **per-organisation switch**: organisation,
   key, on / off, reason, end date, operator.
-- **Clinic user second factor** (on the user): encrypted secret, last accepted step, hashed recovery codes, enrolled at;
-  organisation setting "required for everyone".
-- **Support session**: operator, organisation, staff member acted as, mode (read-only / full), reason, requested at,
-  approved or declined by and at, started, expires, ended at and by whom.
-- **Operator passkey**: administrator, name, credential id and public key, sign counter, created and last used.
+- **Clinic user second factor** (on the user): encrypted secret, last accepted step, hashed recovery codes, enrolled at.
+- **Support session**: operator, organisation, staff member acted as, mode (read-only / full), ticket reference,
+  reason, requested at, approved or declined by and at, started, expires, ended at, by whom and why.
+- **Operator passkey**: administrator, name, credential id and public key, sign counter, backup flags, created and last
+  used; realm setting *passkey required*.
 - **Body region**: slug, names EN/AR, parent, anchor key, sort order.
 - **Specialty**: slug, names EN/AR, parent, body regions, status and status history, module keys, summary and coverage
   EN/AR, featured, sort order, notes, ratings.
@@ -734,7 +901,7 @@ each user's language, and disappears after.
   under concurrent attempts; 0 records are deleted or deactivated by a downgrade.
 - **SC-004**: An operator creates a trial clinic, extends it and activates it in at most 3 clicks each from the clinic
   page.
-- **SC-005**: 100 % of Owner and Admin sign-ins on paid plans require a second factor.
+- **SC-005**: 100 % of Owner and Admin sign-ins require a second factor, on every plan.
 - **SC-006**: 100 % of support-session requests appear in both audit logs with the operator; 0 changes succeed in a
   read-only session; 0 full sessions start without an Owner's approval.
 - **SC-007**: A clinic Owner sees that support is inside their clinic within one minute of the session starting.
@@ -749,7 +916,8 @@ each user's language, and disappears after.
 
 - Prices and limits of the seeded plans are placeholders (decision D4 open); the trial length (14 days) and trial
   content (Clinic-tier, no card) follow the roadmap's D5 recommendation and are configuration, not code.
-- "Paid plan" means a plan with a non-zero monthly or yearly price; the Enterprise placeholder counts as paid.
+- The second factor becomes mandatory for the pilot clinic's Owners and Admins at their first sign-in after release
+  (C5); the release notes and the first-day guide say so.
 - Existing organisations (the pilot clinic and demo organisations) move to the Enterprise placeholder plan (every
   module, no limits) with Dentistry as their primary specialty, so nothing they use today disappears.
 - Leads in this feature are entered by operators or by the sales-led trial flow; the public forms that create them
@@ -758,6 +926,5 @@ each user's language, and disappears after.
 - The upgrade hint points to the platform's support contacts from 026 (`SUPPORT_PHONE`, `SUPPORT_WHATSAPP`,
   `SUPPORT_EMAIL`) until self-service plan changes arrive with 030.
 - Out-of-band identity checks before resetting an Owner's factor are a support procedure (runbook), not software.
-- Row-level security covers clinical and personal tables first; configuration and catalogue tables keep
-  application-level isolation only, recorded in the constitution's known-drift list if any remain.
+- Row-level security covers every table carrying clinic data (C6); only global tables are exempt, listed explicitly.
 - Passkeys need a browser with WebAuthn support; every supported console browser has it.
