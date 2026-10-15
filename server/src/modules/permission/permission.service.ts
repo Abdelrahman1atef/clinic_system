@@ -1,3 +1,4 @@
+import { runAsOrganization } from '../../shared/request-context';
 import { seedOrganization } from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
 import * as channelService from '../channel/channel.service';
@@ -83,9 +84,12 @@ export const provisionDefaultRoles = async (organization_id: string) => {
 export const provisionAllOrganizations = async () => {
   await syncCatalogue();
   for (const id of await permissionRepository.findOrganizationIds()) {
-    await provisionDefaultRoles(id);
-    await seedOrganization(id);
-    await communicationService.seedOrganization(id);
-    await channelService.promoteEnvChannels(id);
+    // 028: each organisation's roles, catalogue and templates are written under its own policies.
+    await runAsOrganization(id, async () => {
+      await provisionDefaultRoles(id);
+      await seedOrganization(id);
+      await communicationService.seedOrganization(id);
+      await channelService.promoteEnvChannels(id);
+    });
   }
 };

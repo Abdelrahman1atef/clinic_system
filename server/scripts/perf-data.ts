@@ -6,7 +6,9 @@ dotenv.config();
 import { randomUUID } from 'crypto';
 import bcrypt from 'bcryptjs';
 import type { $Enums } from '@prisma/client';
-import prisma from '../src/config/db';
+// 028: dev data tools span organisations — the audited bypass client (scripts are allow-listed); service calls run as the organisation.
+import prisma from '../src/config/db-bypass';
+import { runAsOrganization } from '../src/shared/request-context';
 import redis from '../src/config/redis';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
 import { seedOrganization as seedClinicalCatalog } from '../src/modules/clinical-catalog/clinical-catalog.service';
@@ -289,10 +291,12 @@ async function main() {
   const branch =
     (await prisma.branch.findFirst({ where: { organization_id: org.id } })) ??
     (await prisma.branch.create({ data: { organization_id: org.id, name: 'Main', code: 'PLT-01', is_main: true, country: 'SA' } }));
-  await syncCatalogue();
-  await provisionDefaultRoles(org.id);
-  await seedClinicalCatalog(org.id);
-  await seedCommunication(org.id);
+  await runAsOrganization(org.id, async () => {
+    await syncCatalogue();
+    await provisionDefaultRoles(org.id);
+    await seedClinicalCatalog(org.id);
+    await seedCommunication(org.id);
+  });
   const roles = await roleIds(org.id);
   const base = { organization_id: org.id, branch_id: branch.id };
   const ownerId = await upsertUser(base, roles, { email: 'pilot.owner@clinic.com', first: 'Pilot', last: 'Owner', slug: 'owner' });

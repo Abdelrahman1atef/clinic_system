@@ -1,5 +1,6 @@
 import type { Prisma, PlatformAuditOutcome } from '@prisma/client';
-import prisma from '../../config/db';
+// 028: cross-organisation by design — the audited bypass client (tests/architecture/bypass-usage.test.ts).
+import prisma from '../../config/db-bypass';
 
 /**
  * 027 (data-model.md *PlatformAuditLog*): the immutable platform audit trail — the table's trigger refuses UPDATE and

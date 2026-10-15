@@ -25,7 +25,9 @@ export const auditQueue = (): Queue<AuditEntry> => {
 };
 
 const persist = (job: Job<AuditEntry>) =>
-  runWithContext({ requestId: job.id ?? 'audit-job', organizationId: job.data.organization_id }, () => auditRepository.create(job.data));
+  runWithContext({ requestId: job.id ?? 'audit-job', organizationId: job.data.organization_id }, async () => {
+      await auditRepository.create(job.data);
+    });
 
 /** Starts the in-process worker (spec §17: writes are queued so they never delay the response). */
 export const startAuditWorker = (): Worker<AuditEntry> => {

@@ -1,4 +1,5 @@
-import prisma from '../../config/db';
+// 028: cross-organisation by design — the audited bypass client (tests/architecture/bypass-usage.test.ts).
+import prisma from '../../config/db-bypass';
 
 export interface FailedMessagesRow {
   organization_id: string;

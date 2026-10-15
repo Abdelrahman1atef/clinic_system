@@ -6,7 +6,9 @@ dotenv.config();
 import { randomUUID } from 'crypto';
 import bcrypt from 'bcryptjs';
 import type { $Enums } from '@prisma/client';
-import prisma from '../src/config/db';
+// 028: dev data tools span organisations — the audited bypass client (scripts are allow-listed); service calls run as the organisation.
+import prisma from '../src/config/db-bypass';
+import { runAsOrganization } from '../src/shared/request-context';
 import redis from '../src/config/redis';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
 import { addDays, nowInZone, parseDate } from '../src/shared/time';
@@ -421,7 +423,7 @@ const timeVolume = async (ctx: Ctx) => {
   const results: { label: string; ms: number }[] = [];
   const run = async (label: string, call: (fresh: boolean) => Promise<unknown>) => {
     for (const fresh of [true, false]) {
-      const { ms } = await timed(label, () => call(fresh));
+      const { ms } = await timed(label, () => runAsOrganization(ctx.organization_id, () => call(fresh)));
       results.push({ label: `${label} ${fresh ? 'computed (fresh)' : 'cached'}`, ms });
     }
   };
@@ -457,8 +459,10 @@ const volume = async (dryRun: boolean) => {
   } else {
     const org = await prisma.organization.create({ data: { name: VOLUME_ORG, email: 'volume@clinic.test', phone: '+966500025025', vat_rate: VAT_PCT } });
     const branch = await prisma.branch.create({ data: { organization_id: org.id, name: 'Volume branch', code: 'VOL-01', is_main: true, country: 'SA' } });
-    await syncCatalogue();
-    await provisionDefaultRoles(org.id);
+    await runAsOrganization(org.id, async () => {
+      await syncCatalogue();
+      await provisionDefaultRoles(org.id);
+    });
     const roles = await roleIds(org.id);
     const base = { organization_id: org.id, branch_id: branch.id };
     const ownerId = await upsertUser(base, roles, { email: 'volume.owner@clinic.com', first: 'Volume', last: 'Owner', slug: 'owner' });

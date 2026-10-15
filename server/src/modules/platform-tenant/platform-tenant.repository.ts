@@ -1,5 +1,6 @@
 import { Prisma, type OrganizationStatus, type OrganizationType } from '@prisma/client';
-import prisma from '../../config/db';
+// 028: cross-organisation by design — the audited bypass client (tests/architecture/bypass-usage.test.ts).
+import prisma from '../../config/db-bypass';
 
 /**
  * 027 (contracts/platform-api.md *Operate*, MVP v1.22 §25 P1, FR-027–FR-031): what the operator console reads about

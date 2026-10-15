@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { MessageChannel, MessageStatus, MessageTemplateType } from '@prisma/client';
 import prisma from '../../config/db';
+import { runAsOrganization } from '../../shared/request-context';
 import { PERSON_SELECT } from '../../shared/person';
 import { UPCOMING_APPOINTMENT_STATUSES } from './message.constants';
 
@@ -292,18 +293,19 @@ export const findWhatsAppByProviderId = (provider_message_id: string, organizati
  * the organisation a patient's STOP on the shared platform number is meant for. Null when none ever messaged it.
  */
 export const findLastWhatsAppOrganizationForPhone = async (e164: string, organizationIds: readonly string[]): Promise<string | null> => {
-  if (organizationIds.length === 0) return null;
-  const row = await prisma.message.findFirst({
-    where: {
-      channel: 'whatsapp',
-      recipient: e164,
-      sent_at: { not: null },
-      branch: { organization_id: { in: [...organizationIds] } },
-    },
-    orderBy: { sent_at: 'desc' },
-    select: { branch: { select: { organization_id: true } } },
-  });
-  return row?.branch.organization_id ?? null;
+  // 028: each candidate organisation is asked as itself (row-level security) and the most recent send wins.
+  let latest: { organizationId: string; sentAt: Date } | null = null;
+  for (const organizationId of organizationIds) {
+    const row = await runAsOrganization(organizationId, () =>
+      prisma.message.findFirst({
+        where: { channel: 'whatsapp', recipient: e164, sent_at: { not: null }, branch: { organization_id: organizationId } },
+        orderBy: { sent_at: 'desc' },
+        select: { sent_at: true },
+      })
+    );
+    if (row?.sent_at && (!latest || row.sent_at > latest.sentAt)) latest = { organizationId, sentAt: row.sent_at };
+  }
+  return latest?.organizationId ?? null;
 };
 
 /**

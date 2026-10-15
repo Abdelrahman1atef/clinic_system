@@ -1,6 +1,7 @@
 import type { AppointmentStatus, InvoiceStatus, MessageChannel, MessageTrigger, Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { JOB_STATUSES } from '../../shared/tenant-status';
+import { organizationsForJob } from '../../shared/jobs';
 
 const WINDOW_SELECT = { message_window_start: true, message_window_end: true } as const;
 const AUTOMATION_SELECT = { trigger: true, is_enabled: true, channels: true, offset_minutes: true, enabled_at: true } as const;
@@ -58,7 +59,7 @@ export const createAutomations = (data: Prisma.MessageAutomationCreateManyInput[
 
 /** Rule 15: the active organisations with at least one trigger on — their time zone, send window and enabled triggers. */
 export const findAutomatedOrganizations = () =>
-  prisma.organization.findMany({
+  organizationsForJob({
     where: { status: { in: [...JOB_STATUSES] }, message_automations: { some: { is_enabled: true } } },
     select: { id: true, timezone: true, ...WINDOW_SELECT, message_automations: { where: { is_enabled: true }, select: AUTOMATION_SELECT } },
     orderBy: { created_at: 'asc' },
@@ -68,7 +69,7 @@ export type AutomatedOrganization = Awaited<ReturnType<typeof findAutomatedOrgan
 
 /** Rule 23 (c): every active organisation with its time zone and send window — the daily summary runs for each. */
 export const findActiveOrganizations = () =>
-  prisma.organization.findMany({ where: { status: { in: [...JOB_STATUSES] } }, select: { id: true, timezone: true, ...WINDOW_SELECT }, orderBy: { created_at: 'asc' } });
+  organizationsForJob({ where: { status: { in: [...JOB_STATUSES] } }, select: { id: true, timezone: true, ...WINDOW_SELECT }, orderBy: { created_at: 'asc' } });
 
 export type ActiveOrganization = Awaited<ReturnType<typeof findActiveOrganizations>>[number];
 

@@ -1,6 +1,7 @@
 import type { OrganizationStatus } from '@prisma/client';
 import { cacheKey, remember } from './cache';
 import redis from '../config/redis';
+import { runAsOrganization } from './request-context';
 import { logger } from '../config/logger';
 import * as organizationRepository from '../modules/organization/organization.repository';
 
@@ -36,7 +37,7 @@ const statusKey = (organizationId: string): string => cacheKey(organizationId, '
 
 /** The organisation's status, cached for at most 60 seconds (P12). A missing organisation reads as `cancelled`. */
 export const statusOf = (organizationId: string): Promise<OrganizationStatus> =>
-  remember(statusKey(organizationId), STATUS_TTL_SECONDS, async () => (await organizationRepository.findStatus(organizationId)) ?? 'cancelled');
+  remember(statusKey(organizationId), STATUS_TTL_SECONDS, () => runAsOrganization(organizationId, async () => (await organizationRepository.findStatus(organizationId)) ?? 'cancelled'));
 
 /** Clears the cached status; called on every lifecycle change so open sessions follow within the next request. */
 export const bustStatus = async (organizationId: string): Promise<void> => {

@@ -51,9 +51,11 @@ export const setContextActor = (organizationId?: string, userId?: string): void 
  * transaction-local `app.organization_id` that row-level security matches. Jobs, workers and tests call it for each
  * organisation's unit of work; a request gets it from `authenticate` through `setContextActor`.
  */
-export const runAsOrganization = <T>(organizationId: string, fn: () => T): T => {
+export const runAsOrganization = <T>(organizationId: string, fn: () => T | PromiseLike<T>): Promise<T> => {
   const current = storage.getStore();
-  return storage.run({ requestId: current?.requestId ?? newReference(), userId: current?.userId, organizationId }, fn);
+  // `await` inside the scope matters: a Prisma query is a lazy thenable that only runs when awaited, so returning it
+  // from `fn` would execute it after the scope has ended — without the organisation.
+  return storage.run({ requestId: current?.requestId ?? newReference(), userId: current?.userId, organizationId }, async () => await fn());
 };
 
 /** The organisation the current unit of work runs as, if any. */

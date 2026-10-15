@@ -1,3 +1,4 @@
+import { runAsOrganization } from '../../shared/request-context';
 import { ENTERPRISE_PLAN_ID } from '../../shared/plan-defaults';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
@@ -274,30 +275,33 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
     plan_id: ENTERPRISE_PLAN_ID,
   });
   try {
-    await repo.recordCreated(organization.id, 'Created from the operator console', actor.id);
-    await permissionService.provisionDefaultRoles(organization.id);
-    await clinicalCatalogService.seedOrganization(organization.id);
-    await communicationService.seedOrganization(organization.id);
-    await channelRepository.ensureSettings(organization.id, actor.id);
-    const branch = await branchService.createBranch({ ...input.branch, country: input.branch.country.toUpperCase() }, organization.id);
-    await serviceService.seedBranchServices(branch.id, organization.id);
-    const ownerRole = await roleRepository.findBySlug(organization.id, 'owner');
-    if (!ownerRole) throw new Error('The owner role was not provisioned');
-    const owner = await userRepository.create(
-      {
-        organization_id: organization.id,
-        branch_id: branch.id,
-        email,
-        first_name: input.owner.first_name.trim(),
-        last_name: input.owner.last_name.trim(),
-        // Unusable until the Owner follows the set-password link (a random value nobody holds).
-        password_hash: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10),
-      },
-      [ownerRole.id]
-    );
-    await invalidateReads();
-    await sendOwnerLink(owner, organization.locale);
-    return { tenant: await detail(organization.id), owner: { id: owner.id, email: owner.email } };
+    // 028: everything after the organisation row is that organisation's own data — written under its policies.
+    return await runAsOrganization(organization.id, async () => {
+      await repo.recordCreated(organization.id, 'Created from the operator console', actor.id);
+      await permissionService.provisionDefaultRoles(organization.id);
+      await clinicalCatalogService.seedOrganization(organization.id);
+      await communicationService.seedOrganization(organization.id);
+      await channelRepository.ensureSettings(organization.id, actor.id);
+      const branch = await branchService.createBranch({ ...input.branch, country: input.branch.country.toUpperCase() }, organization.id);
+      await serviceService.seedBranchServices(branch.id, organization.id);
+      const ownerRole = await roleRepository.findBySlug(organization.id, 'owner');
+      if (!ownerRole) throw new Error('The owner role was not provisioned');
+      const owner = await userRepository.create(
+        {
+          organization_id: organization.id,
+          branch_id: branch.id,
+          email,
+          first_name: input.owner.first_name.trim(),
+          last_name: input.owner.last_name.trim(),
+          // Unusable until the Owner follows the set-password link (a random value nobody holds).
+          password_hash: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10),
+        },
+        [ownerRole.id]
+      );
+      await invalidateReads();
+      await sendOwnerLink(owner, organization.locale);
+      return { tenant: await detail(organization.id), owner: { id: owner.id, email: owner.email } };
+    });
   } catch (err) {
     await repo.purgeOrganization(organization.id).catch(() => undefined);
     await invalidateReads();

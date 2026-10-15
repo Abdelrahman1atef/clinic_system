@@ -10,6 +10,7 @@ import * as messageService from '../message/message.service';
 import * as notificationService from '../notification/notification.service';
 import * as permissionService from '../permission/permission.service';
 import { enqueueQuietly, recoverQueued } from '../message/message.queue';
+import { asOrganization, organizationsForJob } from '../../shared/jobs';
 import * as communicationRepository from './communication.repository';
 import {
   CONFIRMATION_LOOKBACK_MINUTES, CONFIRMATION_UNTIL_MINUTES, ISSUED_SENDING_MINUTES, MINUTES_PER_DAY, REMINDED_STATUSES, REMINDER_DAYS_AHEAD,
@@ -328,10 +329,12 @@ export const runFailedSummaries = async (now: Date = new Date()): Promise<number
     if (!insideWindow({ minutes, window_start: org.message_window_start, window_end: org.message_window_end })) continue;
     const day = addDays(date, -1);
     try {
-      await remember(summaryMarkKey(org.id, day), SUMMARY_MARK_SECONDS, async () => {
-        created += await summarise(org, day);
-        return true;
-      });
+      await asOrganization(org.id, () =>
+        remember(summaryMarkKey(org.id, day), SUMMARY_MARK_SECONDS, async () => {
+          created += await summarise(org, day);
+          return true;
+        })
+      );
     } catch (err) {
       logger.error('Failed-messages summary could not be created', { organization_id: org.id, day, error: (err as Error).message });
     }
@@ -355,7 +358,7 @@ export const runTick = async (now: Date = new Date()): Promise<TickResult> => {
   for (const row of await communicationRepository.findAutomatedOrganizations()) {
     const org = tickOrganizationOf(row, now);
     try {
-      await tickOrganization(org, now, result);
+      await asOrganization(org.id, () => tickOrganization(org, now, result));
     } catch (err) {
       logger.error('Communication tick failed for an organisation', { organization_id: org.id, error: (err as Error).message });
     }
@@ -377,4 +380,11 @@ export interface CleanupResult {
  * The daily `communication:cleanup` job (research R4). Messages are never deleted (they are part of the patient's file);
  * read notifications created more than 90 days ago are (rule 23, FR-033 — not medical records); unread ones are kept.
  */
-export const runCleanup = async (now: Date = new Date()): Promise<CleanupResult> => ({ notifications: await notificationService.deleteExpired(now) });
+export const runCleanup = async (now: Date = new Date()): Promise<CleanupResult> => {
+  // 028: the cleanup is per organisation (row-level security), listed through the bypass client.
+  let notifications = 0;
+  for (const org of await organizationsForJob({ select: { id: true } })) {
+    notifications += await asOrganization(org.id, () => notificationService.deleteExpired(now));
+  }
+  return { notifications };
+};

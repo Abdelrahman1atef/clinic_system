@@ -8,6 +8,7 @@ import {
   CATALOG_CREATE_FIELDS, CATALOG_SYSTEM_EDITABLE, CATALOG_UPDATE_FIELDS, MOST_USED_DAYS, SEED_CHUNK,
 } from './clinical-catalog.constants';
 import type { CatalogStatus } from './clinical-catalog.constants';
+import { runAsOrganization } from '../../shared/request-context';
 
 export interface SearchQuery {
   q?: string;
@@ -146,7 +147,7 @@ export const setActive = async (id: string, is_active: boolean, organization_id:
  * added with `is_system = true`; existing rows are never updated, so clinic edits survive later releases.
  * Returns how many rows were added.
  */
-export const seedOrganization = async (organization_id: string): Promise<number> => {
+const seedOrganizationIn = async (organization_id: string): Promise<number> => {
   const have = await catalogRepository.existingSeedKeys(organization_id);
   const missing = CLINICAL_CATALOG_SEED.filter((e) => !have.has(e.seed_key));
   for (let i = 0; i < missing.length; i += SEED_CHUNK) {
@@ -169,3 +170,7 @@ export const seedOrganization = async (organization_id: string): Promise<number>
   }
   return missing.length;
 };
+
+/** 028: seeds one organisation's catalogue as that organisation (row-level security). */
+export const seedOrganization = (organization_id: string): Promise<number> =>
+  runAsOrganization(organization_id, () => seedOrganizationIn(organization_id));

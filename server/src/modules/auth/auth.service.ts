@@ -14,6 +14,7 @@ import * as auditService from '../audit/audit.service';
 import { cleanPreferences } from '../user/user.constants';
 import { imageUrl } from '../../shared/images';
 import { bannerOf, canSignIn, statusOf } from '../../shared/tenant-status';
+import { runAsOrganization } from '../../shared/request-context';
 
 const HASH_ROUNDS = 10;
 
@@ -76,7 +77,11 @@ type SessionUser = NonNullable<Awaited<ReturnType<typeof authRepository.findUser
  * support contact (D19). `refreshToken` is for the *controller* to set as the session cookie (026 R1) — it is
  * never part of the object a caller sends to the client.
  */
-export const openSession = async (user: SessionUser, ctx: SessionContext) => {
+export const openSession = (user: SessionUser, ctx: SessionContext) =>
+  // 028: everything the payload reads (roles, grants, organisation, room) is the user's own organisation's.
+  runAsOrganization(user.organization_id, () => buildSession(user, ctx));
+
+const buildSession = async (user: SessionUser, ctx: SessionContext) => {
   // Spec §6: role slugs travel in the token; the effective permissions let the client shape its UI
   // without a second request (the API re-resolves grants on every call — 003 research R1).
   const roles = await permissionService.rolesOfUser(user.id);
@@ -152,12 +157,13 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
  * 027 (MVP v1.22 §25 P11): a cancelled organisation lets only its Owners sign in (everyone else: 403
  * `errors.organization_cancelled`); every other status lets everyone in (a suspended clinic is read-only, not locked).
  */
-const assertTenantAllowsSignIn = async (user: { id: string; organization_id: string }): Promise<void> => {
-  const status = await statusOf(user.organization_id);
-  if (status !== 'cancelled') return;
-  const roles = await permissionService.rolesOfUser(user.id);
-  if (!canSignIn(status, roles.includes('owner'))) throw new AppError(403, 'errors.organization_cancelled');
-};
+const assertTenantAllowsSignIn = (user: { id: string; organization_id: string }): Promise<void> =>
+  runAsOrganization(user.organization_id, async () => {
+    const status = await statusOf(user.organization_id);
+    if (status !== 'cancelled') return;
+    const roles = await permissionService.rolesOfUser(user.id);
+    if (!canSignIn(status, roles.includes('owner'))) throw new AppError(403, 'errors.organization_cancelled');
+  });
 
 export const completeLogin = async (user: SessionUser, ctx: SessionContext) => {
   if (user.status !== 'active') {
@@ -284,11 +290,12 @@ export const sendSetPasswordLink = async (user: { id: string; email: string; fir
   await sendMail({ to: user.email, subject: t('mail.welcome_subject'), text });
 };
 
-const maySignIn = async (user: { id: string; organization_id: string }): Promise<boolean> => {
-  const status = await statusOf(user.organization_id);
-  if (status !== 'cancelled') return true;
-  return canSignIn(status, (await permissionService.rolesOfUser(user.id)).includes('owner'));
-};
+const maySignIn = (user: { id: string; organization_id: string }): Promise<boolean> =>
+  runAsOrganization(user.organization_id, async () => {
+    const status = await statusOf(user.organization_id);
+    if (status !== 'cancelled') return true;
+    return canSignIn(status, (await permissionService.rolesOfUser(user.id)).includes('owner'));
+  });
 
 export interface ResetMeta {
   ip_address: string | null;

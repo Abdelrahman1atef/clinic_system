@@ -2,6 +2,7 @@ import type { CampaignCancelReason, CampaignExclusion, CampaignRecipientStatus, 
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
 import { JOB_STATUSES } from '../../shared/tenant-status';
+import { organizationsForJob } from '../../shared/jobs';
 
 /**
  * 024 (MVP v1.19 §14 rules 12–18, data-model.md *campaigns*, *campaign_recipients*): campaign rows and their recipients.
@@ -137,7 +138,7 @@ export const cancelAllForOrganization = async (organization_id: string, now: Dat
 
 /** The active organisations with a campaign due to start (`scheduled_at` reached) or sending — their zone and window. */
 export const findOrganizationsWithWork = (now: Date) =>
-  prisma.organization.findMany({
+  organizationsForJob({
     where: { status: { in: [...JOB_STATUSES] }, campaigns: { some: { OR: [{ status: 'scheduled', scheduled_at: { lte: now } }, { status: 'sending' }] } } },
     select: { id: true, timezone: true, marketing_window_start: true, marketing_window_end: true },
     orderBy: { created_at: 'asc' },

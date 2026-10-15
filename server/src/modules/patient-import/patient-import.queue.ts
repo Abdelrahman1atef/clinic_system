@@ -2,7 +2,9 @@ import { Queue, Worker, type Job } from 'bullmq';
 import type { Prisma } from '@prisma/client';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
-import { runWithContext } from '../../shared/request-context';
+import { runAsOrganization, runWithContext } from '../../shared/request-context';
+import { withBypass } from '../../shared/bypass';
+import { organizationsForJob } from '../../shared/jobs';
 import { reportError } from '../../shared/error-tracking';
 import { invalidateDashboard, invalidatePrefix, patientSearchPrefix } from '../../shared/cache';
 import * as auditService from '../audit/audit.service';
@@ -94,6 +96,13 @@ const patientDataFrom = (row: StoredRow, branch: BranchInfo, patient_number: str
 
 /** Processes one `apply` job (exported so tests can call it directly, without a worker). */
 export const processApply = async (importId: string): Promise<void> => {
+  // 028: the job knows only the import id — its organisation is read through the bypass client, then the work runs as it.
+  const owner = await withBypass('patient-import-owner', (client) => client.patientImport.findUnique({ where: { id: importId }, select: { organization_id: true } }));
+  if (!owner) return;
+  await runAsOrganization(owner.organization_id, () => applyImport(importId));
+};
+
+const applyImport = async (importId: string): Promise<void> => {
   const imp = await repo.findRaw(importId);
   if (!imp || imp.status !== 'applying') return;
   const branchDetails = await repo.findBranchDetails(imp.branch_id);
@@ -165,10 +174,17 @@ export const processApply = async (importId: string): Promise<void> => {
 
 /** The hourly cleanup (FR-050): previews whose `expires_at` has passed are discarded. */
 export const runCleanup = async (now: Date = new Date()): Promise<{ discarded: number }> => {
-  const expired = await repo.findExpiredPreviews(now);
-  if (expired.length === 0) return { discarded: 0 };
-  await repo.discardExpired(expired.map((e) => e.id));
-  return { discarded: expired.length };
+  let discarded = 0;
+  // 028: per organisation (row-level security), listed through the bypass client.
+  for (const { id: organizationId } of await organizationsForJob({ select: { id: true } })) {
+    discarded += await runAsOrganization(organizationId, async () => {
+      const expired = await repo.findExpiredPreviews(now);
+      if (expired.length === 0) return 0;
+      await repo.discardExpired(expired.map((e) => e.id));
+      return expired.length;
+    });
+  }
+  return { discarded };
 };
 
 const run = (job: Job) =>
@@ -186,7 +202,10 @@ export const onFailed = async (job: Job | undefined, err: Error) => {
   logger.error('Patient-import job failed', { jobId: job?.id, name: job?.name, error: err.message });
   const maxAttempts = job?.opts?.attempts ?? 1;
   if (job?.name === APPLY_JOB && (job?.attemptsMade ?? 0) >= maxAttempts) {
-    await repo.markApplyingFailed(job.data.id as string).catch(() => undefined);
+    const importId = job.data.id as string;
+    await withBypass('patient-import-owner', (client) => client.patientImport.findUnique({ where: { id: importId }, select: { organization_id: true } }))
+      .then((owner) => (owner ? runAsOrganization(owner.organization_id, () => repo.markApplyingFailed(importId)) : undefined))
+      .catch(() => undefined);
     void reportError(err, { extra: { queue: 'patient-import', jobId: job?.id } });
   }
 };

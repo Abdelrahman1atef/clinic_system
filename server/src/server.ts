@@ -3,7 +3,8 @@ import type http from 'http';
 import { env, isProduction } from './config/env';
 import { logger } from './config/logger';
 import app from './app';
-import prisma from './config/db';
+import prisma, { assertApplicationRoleIsSafe } from './config/db';
+import { bypassDb } from './config/db-bypass';
 import redisClient from './config/redis';
 import { provisionAllOrganizations } from './modules/permission/permission.service';
 import { auditQueue, closeAudit, startAuditWorker } from './modules/audit/audit.queue';
@@ -50,7 +51,7 @@ export const gracefulShutdown = async (signal: string, server: http.Server | und
       setTimeout(done, 10_000);
     });
   }
-  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), redisClient.quit()]);
+  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), bypassDb.$disconnect(), redisClient.quit()]);
 };
 
 process.on('SIGINT', () => void gracefulShutdown('SIGINT').then(() => process.exit(0)));
@@ -60,6 +61,8 @@ const startServer = async () => {
   try {
     await prisma.$connect();
     logger.info('Database connected');
+    // 028 (research R1): the API role must be subject to row-level security — production refuses to start otherwise.
+    await assertApplicationRoleIsSafe({ production: isProduction, warn: (message) => logger.warn(message) });
 
     // Spec §6 rule 1 / §20: the permission catalogue and the six system roles exist for every organization.
     await provisionAllOrganizations();

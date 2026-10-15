@@ -1,13 +1,27 @@
 import { Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
 import { AuthRequest } from './auth.middleware';
 import { resolveRoute } from '../modules/audit/audit.constants';
 import * as auditService from '../modules/audit/audit.service';
 import { clientIp, userAgent } from '../shared/request-meta';
+import { runAsOrganization } from '../shared/request-context';
+import { env } from '../config/env';
 
 type Envelope = { status?: string; data?: unknown };
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+
+/** The organisation a bearer token claims — only used to scope the audit snapshot; `authenticate` still decides access. */
+const organizationOfToken = (header: string | undefined): string | undefined => {
+  if (!header?.startsWith('Bearer ')) return undefined;
+  try {
+    const claims = jwt.verify(header.slice('Bearer '.length).trim(), env.JWT_SECRET, { algorithms: ['HS256'] }) as { organization_id?: unknown };
+    return typeof claims.organization_id === 'string' ? claims.organization_id : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * Spec §17 audit middleware. Runs before routing:
@@ -21,7 +35,12 @@ export const auditLog = (req: AuthRequest, res: Response, next: NextFunction) =>
   const plan = resolveRoute(req.method, req.originalUrl);
   if (!plan) return next();
 
-  const before = plan.needsBefore && plan.resource && plan.id ? auditService.snapshot(plan.resource, plan.id).catch(() => null) : Promise.resolve(null);
+  // 028: this runs before `authenticate`, so the request has no organisation yet — the snapshot reads as the token's own.
+  const snapshotOrganization = plan.needsBefore ? organizationOfToken(req.headers.authorization) : undefined;
+  const before =
+    plan.needsBefore && plan.resource && plan.id && snapshotOrganization
+      ? runAsOrganization(snapshotOrganization, () => auditService.snapshot(plan.resource!, plan.id!)).catch(() => null)
+      : Promise.resolve(null);
 
   let envelope: Envelope | undefined;
   const originalJson = res.json.bind(res);

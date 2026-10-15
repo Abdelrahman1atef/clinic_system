@@ -9,6 +9,7 @@ import * as messageService from '../message/message.service';
 import { enqueueQuietly } from '../message/message.queue';
 import * as notificationService from '../notification/notification.service';
 import * as segmentService from '../segment/segment.service';
+import { asOrganization } from '../../shared/jobs';
 import * as campaignRepository from './campaign.repository';
 import { CAMPAIGN_LIMITS, EXCLUSION_ORDER, RUNNER_LOCK_TTL_MS, runnerLockKey } from './campaign.constants';
 
@@ -160,7 +161,7 @@ export const runCampaignTick = async (now: Date = new Date(), options: { rate?: 
     }
     result.organizations += 1;
     try {
-      await runOrganization(org, now, rate, result);
+      await asOrganization(org.id, () => runOrganization(org, now, rate, result));
     } catch (err) {
       logger.error('Campaign tick failed for an organisation', { organization_id: org.id, error: (err as Error).message });
     } finally {

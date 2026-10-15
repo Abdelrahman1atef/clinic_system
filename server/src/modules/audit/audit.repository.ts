@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { runAsOrganization } from '../../shared/request-context';
 import type { AuditedResource } from './audit.registry';
 
 const ACTOR_SELECT = { id: true, first_name: true, last_name: true, email: true } as const;
@@ -41,7 +42,10 @@ export interface NewAuditLog {
 
 /** Append-only write (the table has an immutability trigger — no update/delete exists here on purpose). */
 export const create = ({ changes, ...data }: NewAuditLog) =>
-  prisma.auditLog.create({ data: { ...data, changes: changes == null ? Prisma.JsonNull : (changes as Prisma.InputJsonValue) } });
+  // 028: an entry always names its organisation — it is written as that organisation (row-level security).
+  runAsOrganization(data.organization_id, () =>
+    prisma.auditLog.create({ data: { ...data, changes: changes == null ? Prisma.JsonNull : (changes as Prisma.InputJsonValue) } })
+  );
 
 export const findMany = (filters: AuditFilters, skip: number, take: number) =>
   prisma.auditLog.findMany({

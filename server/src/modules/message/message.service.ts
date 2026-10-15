@@ -22,6 +22,7 @@ import {
   DEFAULT_TAKE, MESSAGE_ENTITY_TYPE, PATIENT_RATE_LIMIT, PATIENT_RATE_WINDOW_SECONDS, SKIP, USER_RATE_LIMIT, USER_RATE_WINDOW_SECONDS,
   patientRateKey, userRateKey,
 } from './message.constants';
+import { runAsOrganization } from '../../shared/request-context';
 
 /**
  * 023 US1 / US3 (MVP v1.18 §13 rules 11–13, 18–20, research R2/R7/R10/R12): messages to a patient — preview and manual
@@ -609,7 +610,7 @@ const insertAutomatic = async (data: Parameters<typeof messageRepository.create>
  * row with the reason (so staff see why the patient got nothing). The `dedup_key` makes a second call a `duplicate`.
  * An inactive patient, or a server without any of the channels set up, gets no row (`ignored`). Not audited (R14).
  */
-export const queueAutomatic = async (input: AutomaticInput, now: Date = new Date(), options: { enqueue?: boolean } = {}): Promise<AutomaticResult> => {
+const queueAutomaticIn = async (input: AutomaticInput, now: Date = new Date(), options: { enqueue?: boolean } = {}): Promise<AutomaticResult> => {
   const patient = await messageRepository.findPatient(input.patient_id, input.organization_id);
   if (!patient) return { status: 'ignored', reason: 'patient_not_found' };
   if (patient.status !== 'active') return { status: 'ignored', reason: 'patient_inactive' };
@@ -818,7 +819,7 @@ export type CampaignMessageResult = { status: 'queued'; message_id: string } | {
  * the patient had another marketing message today (`already_contacted_today`). Not enqueued (the runner enqueues its
  * batch), not rate-limited (rule 16 — the manual limits are for one-patient sends), not audited (R18).
  */
-export const queueCampaignMessage = async (input: CampaignMessageInput, now: Date = new Date()): Promise<CampaignMessageResult> => {
+const queueCampaignMessageIn = async (input: CampaignMessageInput, now: Date = new Date()): Promise<CampaignMessageResult> => {
   const excluded = (exclusion: CampaignExclusion): CampaignMessageResult => ({ status: 'excluded', exclusion });
   const patient = await messageRepository.findPatient(input.patient_id, input.organization_id);
   if (!patient || patient.status !== 'active') return excluded('patient_inactive');
@@ -859,3 +860,11 @@ export const queueCampaignMessage = async (input: CampaignMessageInput, now: Dat
     return excluded('already_contacted_today');
   }
 };
+
+/** 028: an automatic message is created as the organisation it names (row-level security). */
+export const queueAutomatic = (input: AutomaticInput, now: Date = new Date(), options: { enqueue?: boolean } = {}): Promise<AutomaticResult> =>
+  runAsOrganization(input.organization_id, () => queueAutomaticIn(input, now, options));
+
+/** 028: a campaign message is created as the organisation it names (row-level security). */
+export const queueCampaignMessage = (input: CampaignMessageInput, now: Date = new Date()): Promise<CampaignMessageResult> =>
+  runAsOrganization(input.organization_id, () => queueCampaignMessageIn(input, now));

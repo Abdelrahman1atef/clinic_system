@@ -1,4 +1,5 @@
-import prisma from '../../config/db';
+// 028: cross-organisation by design — the audited bypass client (tests/architecture/bypass-usage.test.ts).
+import prisma from '../../config/db-bypass';
 
 /**
  * 027 (data-model.md *TenantUsageDaily*, MVP v1.22 §25 P29): the counts behind one organisation's daily usage row —
