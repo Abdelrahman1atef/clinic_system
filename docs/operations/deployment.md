@@ -83,6 +83,29 @@ exists only to exercise `STORAGE_DRIVER=s3` locally/in CI without a real bucket.
 
 `local-s3` (MinIO) is for staging/E2E/CI only — see §5.
 
+## 4b. Database roles and row-level security (feature 028)
+
+One database, three connections, three roles — the database itself keeps clinics apart, so the API must not be able to
+skip the policies:
+
+| Variable | Role | Used by |
+|---|---|---|
+| `DATABASE_URL` | `clinic_app` — no superuser, no `BYPASSRLS`, owns nothing | the API: every clinic query carries the organisation |
+| `DATABASE_BYPASS_URL` | `clinic_bypass` — `BYPASSRLS` | the audited cross-organisation client (console, jobs, sign-in look-ups) |
+| `DATABASE_MIGRATION_URL` | the database owner | `prisma migrate deploy` and the role script only |
+
+- **Bundled Postgres** (`local-services`): the `migrate` service creates/refreshes both roles before every deploy
+  (`node dist/cli/db-roles.js`, from `DB_APP_PASSWORD` / `DB_BYPASS_PASSWORD`), runs the migrations, then grants again.
+- **Managed Postgres**: create the roles once as the owner (the provider's console, or `psql "$DATABASE_MIGRATION_URL" -v
+  app_password="'…'" -v bypass_password="'…'" -f server/prisma/roles.sql`), then deploy as usual. The script is
+  idempotent — re-run it after a restore to a new instance.
+- **Verify** after the first deploy and after every restore: `docker compose … run --rm api node dist/cli/rls-check.js`
+  prints the covered and the global tables and the application role's flags; it exits 1 when a clinic table has no
+  forced policy or the role can bypass. The API refuses to start in production when `DATABASE_URL` connects as a superuser
+  or a `BYPASSRLS` role, or when `DATABASE_BYPASS_URL` is missing.
+- **Development**: `npm run db:roles` (needs `DATABASE_MIGRATION_URL`), then point `DATABASE_URL` at `clinic_app`
+  (`server/.env.example`). A superuser `DATABASE_URL` still works but logs a warning and gives no isolation.
+
 ## 5. Choose document storage
 
 Documents, photos and logos default to the local disk (`STORAGE_DRIVER=local`, the `uploads` named volume mounted

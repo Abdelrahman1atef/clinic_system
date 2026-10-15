@@ -138,15 +138,15 @@ description: "Task list for 028 platform commerce and growth"
 
 ### Tests (write first)
 
-- [ ] T018 [P] [US1] `server/tests/rls/contract.test.ts` (connects with `DATABASE_URL` = `clinic_app`): unfiltered
+- [X] T018 [P] [US1] `server/tests/rls/contract.test.ts` (connects with `DATABASE_URL` = `clinic_app`): unfiltered
   `patients` / `messages` / `perio_sites` reads in B's context return only B; insert / update with A's
   `organization_id` refused (SQLSTATE 42501); no setting → 0 rows, no error; one connection reused A → (no setting) → B
   leaks nothing (the `''` setting case); `pg_roles.rolbypassrls = false` for the app role; bypass client sees both.
-- [ ] T019 [P] [US1] `server/tests/architecture/rls.test.ts`: from `pg_class` / `pg_policies` / `information_schema`
+- [X] T019 [P] [US1] `server/tests/architecture/rls.test.ts`: from `pg_class` / `pg_policies` / `information_schema`
   — every public table is in the exempt list of research R1 or has `relrowsecurity`, `relforcerowsecurity` and a
   policy; every table with an `organization_id` column is covered; the exempt list contains no table with
   `organization_id` except `leads` (conversion link) and `platform_audit_logs` (platform-owned, nullable).
-- [ ] T020 [P] [US1] `server/tests/architecture/bypass-usage.test.ts` (imports of `config/db-bypass` / `shared/bypass`
+- [X] T020 [P] [US1] `server/tests/architecture/bypass-usage.test.ts` (imports of `config/db-bypass` / `shared/bypass`
   only from the allow-list: `modules/platform-*/**`, `modules/usage/**`, `modules/platform-tenant` provisioning,
   `modules/auth/auth.repository.ts` look-up functions, `modules/webhook/**` routing, `shared/jobs.ts`, `scripts/**`,
   `src/cli/**`, `modules/lead/**`, `modules/specialty/**`, `modules/plan/**`, `modules/announcement/**` platform side)
@@ -195,7 +195,7 @@ description: "Task list for 028 platform commerce and growth"
 - [ ] T027 [US1] Performance: run `npx tsx scripts/perf-data.ts` + `scripts/perf-timing.ts` with RLS on; record p50 /
   p95 per endpoint vs D14 budgets in `quickstart.md` "Recorded results"; if a budget fails, wrap that endpoint's reads
   in one `withOrganization` transaction (research R1 fallback) and re-measure.
-- [ ] T028 [P] [US1] Docs: `docs/operations/deployment.md` (creating the roles on a managed database, the three URLs,
+- [X] T028 [P] [US1] Docs: `docs/operations/deployment.md` (creating the roles on a managed database, the three URLs,
   verifying with `rls-check`), `docs/operations/incident-response.md` (`rls-off.sql` as a platform-owner emergency
   step); `server/src/cli/rls-check.ts` (prints covered / exempt tables and the app role's bypass flags).
 

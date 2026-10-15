@@ -140,6 +140,15 @@ mechanics.
   numbers no clinic owns.
 - **A channel misbehaving for one clinic**: Clinic → Channels → *Disable* (nothing is sent on it, never through another sender).
 
+## Emergency: switching row-level security off (feature 028)
+
+Only if a policy defect locks every clinic out and cannot be fixed quickly — **a platform-owner decision, recorded in the
+post-mortem**. While it is off the database no longer keeps clinics apart; only the application code does.
+
+1. As the database owner: `psql "$DATABASE_MIGRATION_URL" -f deploy/scripts/rls-off.sql` (disables RLS on every table that has a policy; the policies stay).
+2. Fix the defect (a migration or a role flag — `rls-check` shows what is wrong).
+3. Switch it back on: `psql "$DATABASE_MIGRATION_URL" -f deploy/scripts/rls-on.sql`, then `node dist/cli/rls-check.js` must exit 0.
+
 ## Post-mortem template
 
 Fill this in for every Critical or High incident (optional but recommended for Medium), within a day or two while
