@@ -154,7 +154,7 @@ description: "Task list for 028 platform commerce and growth"
 
 ### Server
 
-- [ ] T021 [US1] Migration `20261014100200_row_level_security` and schema: add `organization_id` (uuid, FK →
+- [X] T021 [US1] Migration `20261014100200_row_level_security` and schema: add `organization_id` (uuid, FK →
   organizations) to the 30 child tables of data-model.md, backfill from the parent (`UPDATE … FROM` in dependency
   order: branch tables, then encounter / patient / chart / plan / exam / invoice / campaign / role children), `SET NOT
   NULL`, `SET DEFAULT NULLIF(current_setting('app.organization_id', true), '')::uuid`, index leading with
@@ -164,35 +164,35 @@ description: "Task list for 028 platform commerce and growth"
   with the relation; then for every covered table `ENABLE` + `FORCE ROW LEVEL SECURITY` and policy `tenant_isolation`
   `FOR ALL USING (organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid) WITH CHECK (same)`
   (`organizations`: `id = …`); `-- rollback-safe: additive columns; policies removable with deploy/scripts/rls-off.sql`.
-- [ ] T022 [US1] `server/src/config/db.ts`: base `PrismaClient` + `$extends({ query: { $allOperations } })` that, with
+- [X] T022 [US1] `server/src/config/db.ts`: base `PrismaClient` + `$extends({ query: { $allOperations } })` that, with
   `currentOrganizationId()`, runs `base.$transaction([base.$executeRaw\`SELECT set_config('app.organization_id',
   ${org}, true)\`, query(args)])`, else `query(args)`; export a `Proxy` whose `$transaction(fn, opts)` runs
   `base.$transaction(async (tx) => { set_config(org); return fn(tx) }, opts)` and throws on the array form; keep
   `pingDatabase`, `tableRowCounts`, `appliedMigrationNames`, `storageKeysInUse` working (they move to the bypass client
   where they read across organisations); unit tests `server/tests/config/db-rls.test.ts` (setting present inside a
   callback; global client call inside a callback still scoped; no context → no setting).
-- [ ] T023 [US1] `server/src/config/db-bypass.ts` (`bypassDb` on `DATABASE_BYPASS_URL`) and
+- [X] T023 [US1] `server/src/config/db-bypass.ts` (`bypassDb` on `DATABASE_BYPASS_URL`) and
   `server/src/shared/bypass.ts` `withBypass(purpose, fn, { organizationId? })` (sets the setting when given so column
   defaults fill; logs `bypass.job` lines for job purposes); start-up check in `server/src/server.ts` /
   `config/env.ts`: production refuses to start when the `DATABASE_URL` role is superuser or `rolbypassrls`, or the
   bypass URL is missing; development logs a warning (test in `server/tests/config/db-roles.test.ts`).
-- [ ] T024 [US1] Move cross-organisation reads and writes to the bypass client: `modules/auth/auth.repository.ts`
+- [X] T024 [US1] Move cross-organisation reads and writes to the bypass client: `modules/auth/auth.repository.ts`
   (find user by e-mail, by id for refresh / reset / quick-login, organisation status for sign-in), every
   `modules/platform-*/*.repository.ts`, `modules/usage/usage.repository.ts`, provisioning
   (`platform-tenant.service.provisionTenant` with `withBypass('provision', …, { organizationId })`),
   `modules/webhook` routing look-ups (phone number id → organisation, endpoint token), `shared/jobs` organisation
   listing (`forEachJobOrganization`), `scripts/seed.ts`, `scripts/seed-report-demo.ts`, `src/cli/*` (bootstrap, demo
   clinic, storage-copy, verify-restore, platform-bootstrap, rewrap-secrets); T020 passes.
-- [ ] T025 [US1] Run every per-organisation unit of work inside `runAsOrganization`: `forEachJobOrganization`
+- [X] T025 [US1] Run every per-organisation unit of work inside `runAsOrganization`: `forEachJobOrganization`
   iterations; BullMQ processors of `audit.queue.ts` (entry's organisation), `message.queue.ts` (message's
   organisation, resolved by the bypass when missing from job data), `patient-import.queue.ts`, `campaign.queue.ts`,
   `communication.queue.ts`, `usage.queue.ts` (bypass), webhook handlers after routing, notification listeners (inherit
   the request context — verify), `shared/tenant-tx.ts withOrganization` rewritten on the base client (keeps its 027
   test).
-- [ ] T026 [US1] Make the whole server suite green as `clinic_app`: wrap direct service / repository calls in tests
+- [X] T026 [US1] Make the whole server suite green as `clinic_app`: wrap direct service / repository calls in tests
   that run outside a request in `runAsOrganization(orgId, …)` (helper `asOrg` in `server/tests/setup/auth.ts`), never
   weakening an assertion; record every changed suite in the scratchpad; T018–T020 pass.
-- [ ] T027 [US1] Performance: run `npx tsx scripts/perf-data.ts` + `scripts/perf-timing.ts` with RLS on; record p50 /
+- [X] T027 [US1] Performance: run `npx tsx scripts/perf-data.ts` + `scripts/perf-timing.ts` with RLS on; record p50 /
   p95 per endpoint vs D14 budgets in `quickstart.md` "Recorded results"; if a budget fails, wrap that endpoint's reads
   in one `withOrganization` transaction (research R1 fallback) and re-measure.
 - [X] T028 [P] [US1] Docs: `docs/operations/deployment.md` (creating the roles on a managed database, the three URLs,

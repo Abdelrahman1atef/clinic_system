@@ -65,3 +65,24 @@ cd ../server; npx tsx scripts/perf-timing.ts --base-url http://localhost:5000   
 | perf-timing p95 per endpoint vs D14 budgets (RLS on / off) | |
 | Client bundle budget | |
 | E2E | |
+
+## Recorded results
+
+### US1 row-level security — performance (T027, 2026-10-15)
+
+`scripts/perf-data.ts` pilot-plus dataset (20 000 patients, 60 000 appointments, 45 000 invoices, 1 000 000 audit rows) on a
+throwaway database, API built (`dist/server.js`) with `CACHE_BYPASS=true`, 50 calls per endpoint (`scripts/perf-timing.ts`).
+"RLS on" = API connected as `clinic_app`; "RLS off" = same API as the superuser (policies bypassed) for comparison.
+
+| Endpoint | RLS on p50 / p95 (ms) | RLS off p50 / p95 (ms) | Budget (ms) |
+|---|---|---|---|
+| patients/search | 30 / 40 | 23 / 28 | 500 |
+| appointments (calendar day) | 96 / 162 | 83 / 101 | 500 |
+| appointments/today | 111 / 165 | 87 / 125 | 500 |
+| patients/:id/summary | 66 / 99 | 47 / 75 | 500 |
+| invoices | 147 / 230 | 88 / 112 | 500 |
+| audit-logs | 182 / 288 | 133 / 157 | 500 |
+| reports/dashboard | 109 / 148 | 88 / 125 | 1000 |
+
+Every read is within its D14 budget with RLS on; the overhead is the extra `set_config` round trip per query. The R1
+fallback (one interactive transaction per hot read) was not needed.
