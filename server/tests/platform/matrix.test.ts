@@ -72,9 +72,9 @@ describe('platform permission matrix', () => {
   });
 
   it('mounts exactly the routers listed here', () => {
-    // Two layers for the allowed-address gate and the platform audit, then one per router.
+    // Three layers for the allowed-address gate, the platform audit and the per-clinic scope (028), then one per router.
     const layers = (platformRouter as unknown as { stack: unknown[] }).stack.length;
-    expect(layers).toBe(2 + ROUTERS.length);
+    expect(layers).toBe(3 + ROUTERS.length);
   });
 
   describe.each(ALL)('%s', (role) => {

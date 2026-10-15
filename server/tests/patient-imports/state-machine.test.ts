@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
-import * as service from '../../src/modules/patient-import/patient-import.service';
+import { seedOrgBranchAdmin, type SeededContext, inOrg } from '../setup/auth';
+import * as realService from '../../src/modules/patient-import/patient-import.service';
 import { closePatientImportJobs } from '../../src/modules/patient-import/patient-import.queue';
 
 /**
@@ -11,6 +11,8 @@ import { closePatientImportJobs } from '../../src/modules/patient-import/patient
  */
 describe('patient-import state machine', () => {
   let ctx: SeededContext;
+  // 028: the suite runs as clinic_app - this module is called outside a request, so it runs as the seeded organisation.
+  const service = inOrg(() => ctx.organizationId, realService);
 
   beforeAll(async () => {
     await resetDb();

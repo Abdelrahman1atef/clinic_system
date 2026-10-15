@@ -1,0 +1,58 @@
+import fs from 'fs';
+import path from 'path';
+
+/**
+ * 028 US1 (research R1, constitution 1.4.0): the bypass client (`config/db-bypass`, `shared/bypass`) skips row-level
+ * security, so only an allow-list of callers may import it — platform realm, usage, provisioning and sign-in look-ups,
+ * webhook routing, job fan-out, the queues' owner look-ups, and scripts / CLIs. A new importer fails here and must be
+ * reviewed. A second rule forbids the array form of `$transaction` (its statements could not carry the organisation).
+ */
+const srcDir = path.resolve(__dirname, '../../src');
+
+const ALLOWED: RegExp[] = [
+  /^modules\/platform-[^/]+\//,
+  /^modules\/usage\//,
+  /^modules\/lead\//,
+  /^modules\/specialty\//,
+  /^modules\/plan\//,
+  /^modules\/announcement\//,
+  /^modules\/feature-flag\//,
+  /^modules\/entitlement\//,
+  /^modules\/trial\//,
+  /^modules\/support-session\//,
+  /^modules\/limit\//,
+  /^modules\/auth\/auth\.repository\.ts$/,
+  /^modules\/channel\/channel\.repository\.ts$/,
+  /^modules\/[^/]+\/[^/]+\.queue\.ts$/,
+  /^shared\/(jobs|bypass)\.ts$/,
+  /^config\//,
+  /^cli\//,
+  /^server\.ts$/,
+];
+
+const sourceFiles = (dir: string): string[] =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    return entry.isDirectory() ? sourceFiles(full) : entry.name.endsWith('.ts') ? [full] : [];
+  });
+
+const relative = (file: string): string => path.relative(srcDir, file).split(path.sep).join('/');
+
+describe('bypass client usage (constitution 1.4.0)', () => {
+  it('is imported only from the allow-list', () => {
+    const offenders = sourceFiles(srcDir)
+      .filter((file) => /from\s+['"][^'"]*(config\/db-bypass|shared\/bypass)['"]/.test(fs.readFileSync(file, 'utf8')))
+      .map(relative)
+      .filter((file) => !ALLOWED.some((rule) => rule.test(file)));
+    expect(offenders).toEqual([]);
+  });
+
+  it('never uses the array form of $transaction in src/', () => {
+    const offenders = sourceFiles(srcDir)
+      .filter((file) => /\$transaction\(\s*(\[|[\w.]+\.map\()/.test(fs.readFileSync(file, 'utf8')))
+      .map(relative)
+      // config/db.ts runs Prisma's own [set_config, query] batch inside the extension — the one sanctioned use.
+      .filter((file) => file !== 'config/db.ts');
+    expect(offenders).toEqual([]);
+  });
+});

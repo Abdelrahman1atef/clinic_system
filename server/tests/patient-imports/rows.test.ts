@@ -9,8 +9,8 @@ const binary = (res: request.Response, callback: (err: Error | null, body: Buffe
   stream.on('end', () => callback(null, Buffer.concat(chunks)));
 };
 import { resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, bearer, loginAs, type SeededContext } from '../setup/auth';
-import * as service from '../../src/modules/patient-import/patient-import.service';
+import { seedOrgBranchAdmin, bearer, loginAs, type SeededContext, inOrg } from '../setup/auth';
+import * as realService from '../../src/modules/patient-import/patient-import.service';
 import { closePatientImportJobs, processApply } from '../../src/modules/patient-import/patient-import.queue';
 
 const HEADER = ['First Name', 'Last Name', 'Phone'];
@@ -18,6 +18,8 @@ const HEADER = ['First Name', 'Last Name', 'Phone'];
 /** 026 US5 (T048, contracts/endpoints.md): paging the preview's rows by group, and the refused-rows CSV. */
 describe('patient-import rows', () => {
   let ctx: SeededContext;
+  // 028: the suite runs as clinic_app - this module is called outside a request, so it runs as the seeded organisation.
+  const service = inOrg(() => ctx.organizationId, realService);
   let token: string;
   const actor = () => ({ id: ctx.userId, organization_id: ctx.organizationId });
 

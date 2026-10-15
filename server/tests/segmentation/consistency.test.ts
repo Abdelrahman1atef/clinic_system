@@ -1,11 +1,11 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, bearer, loginAs, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, bearer, loginAs, type SeededContext, inOrg } from '../setup/auth';
 import { addDays, nowInZone, parseDate } from '../../src/shared/time';
 import { validateFilter } from '../../src/shared/segment-filters';
 import { seedOrganization } from '../../src/modules/communication/communication.service';
-import * as segmentService from '../../src/modules/segment/segment.service';
+import * as realSegmentService from '../../src/modules/segment/segment.service';
 import { runCampaignTick } from '../../src/modules/campaign/campaign.runner';
 
 /**
@@ -77,6 +77,8 @@ type Channel = 'whatsapp' | 'sms' | 'email';
 
 describe('one filter, one moment: preview = segment = export = campaign (SC-008)', () => {
   let ctx: SeededContext;
+  // 028: the suite runs as clinic_app - this module is called outside a request, so it runs as the seeded organisation.
+  const segmentService = inOrg(() => ctx.organizationId, realSegmentService);
   let owner: string;
   let segmentId: string;
   let counter = 0;

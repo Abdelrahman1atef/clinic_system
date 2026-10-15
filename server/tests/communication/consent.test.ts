@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, bearer, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, bearer, type SeededContext, asOrg } from '../setup/auth';
 import { startAudit, waitForAudit, expectNoAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import { DEFAULT_CONSENT, forPatient, forPatients } from '../../src/modules/consent/consent.service';
@@ -140,12 +140,12 @@ describe('patient communication preferences (consent)', () => {
 
   it('gives the send path and the scheduler the flags (defaults for patients without a record)', async () => {
     const other = await newPatient('P-CONSENT-2');
-    expect(await forPatient(other)).toEqual(DEFAULT_CONSENT);
-    expect(await forPatient(patientId)).toEqual({ whatsapp_opt_in: false, sms_opt_in: true, email_opt_in: true, marketing_opt_in: true });
-    const many = await forPatients([patientId, other, patientId]);
+    expect(await asOrg(ctx.organizationId, () => forPatient(other))).toEqual(DEFAULT_CONSENT);
+    expect(await asOrg(ctx.organizationId, () => forPatient(patientId))).toEqual({ whatsapp_opt_in: false, sms_opt_in: true, email_opt_in: true, marketing_opt_in: true });
+    const many = await asOrg(ctx.organizationId, () => forPatients([patientId, other, patientId]));
     expect(many.size).toBe(2);
     expect(many.get(patientId)?.whatsapp_opt_in).toBe(false);
     expect(many.get(other)).toEqual(DEFAULT_CONSENT);
-    expect((await forPatients([])).size).toBe(0);
+    expect((await asOrg(ctx.organizationId, () => forPatients([]))).size).toBe(0);
   });
 });

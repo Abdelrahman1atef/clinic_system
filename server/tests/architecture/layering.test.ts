@@ -14,7 +14,7 @@ const rel = (file: string) => path.relative(srcDir, file).replace(/\\/g, '/');
 
 /** Files allowed to touch Prisma directly (constitution VI, FR-012/FR-013). */
 const PRISMA_ALLOWED = [
-  /^config\/db\.ts$/,
+  /^config\/db(-bypass)?\.ts$/, // 028: the application client and the audited bypass client
   /^server\.ts$/, // bootstrap: $connect()
   /^modules\/[^/]+\/[^/]+\.repository\.ts$/,
   /^modules\/[^/]+\/[^/]+\.constants\.ts$/, // enum value arrays
@@ -24,7 +24,7 @@ const PRISMA_ALLOWED = [
   /^shared\/health\.ts$/, // 026 (FR-017): calls config/db.ts's `pingDatabase()` only — never a Prisma value itself
   /^cli\/(communication|campaign)-tick\.ts$/, // 026 (R21): standalone CLI entry points — $disconnect() on exit, same as server.ts
   /^cli\/(platform-(bootstrap|reset-factor)|rewrap-secrets)\.ts$/, // 027 (R5): standalone CLI entry points — $disconnect() on exit, same as bootstrap.ts
-  /^cli\/db-roles\.ts$/, // 028 (R1): creates the application roles through the owner connection (its own PrismaClient) — a standalone CLI entry point
+  /^cli\/(db-roles|rls-check)\.ts$/, // 028 (R1): creates the application roles through the owner connection (its own PrismaClient) — a standalone CLI entry point
   /^cli\/bootstrap\.ts$/, // 026 (R10): standalone CLI entry point — $disconnect() on exit, same as server.ts
   /^cli\/verify-restore\.ts$/, // 026 (R20): the restore-drill CLI reads table counts and storage keys through config/db.ts's repository-free helpers
   /^cli\/demo-clinic\.ts$/, // 026 (R30): standalone CLI entry point — builds through the real services, but `--reset`'s cross-module cascade

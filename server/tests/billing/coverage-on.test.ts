@@ -1,11 +1,13 @@
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
-import * as coverageService from '../../src/modules/patient/patient.coverage.service';
+import { seedOrgBranchAdmin, type SeededContext, inOrg } from '../setup/auth';
+import * as realCoverageService from '../../src/modules/patient/patient.coverage.service';
 import { parseDate } from '../../src/shared/time';
 
 /** 022 research R5: `coverageOn(patientId, organizationId, day)` — half-open `valid_from <= day < valid_to`, newest first. */
 describe('billing: coverage on a date', () => {
   let ctx: SeededContext;
+  // 028: the suite runs as clinic_app - this module is called outside a request, so it runs as the seeded organisation.
+  const coverageService = inOrg(() => ctx.organizationId, realCoverageService);
   let patientId: string;
   let companyId: string;
 

@@ -4,6 +4,7 @@ import type { Express } from 'express';
 import { prisma } from './db';
 import { PERMISSION_CATALOGUE, DEFAULT_ROLE_GRANTS, SYSTEM_ROLES } from '../../src/config/permissions';
 import type { SystemRoleSlug } from '../../src/config/permissions';
+import { runAsOrganization } from '../../src/shared/request-context';
 
 export const ADMIN_EMAIL = 'admin@test.clinic';
 export const ADMIN_PASSWORD = 'Password123';
@@ -144,4 +145,22 @@ export const useSharedWhatsAppNumber = (organizationId: string) =>
     where: { organization_id_channel: { organization_id: organizationId, channel: 'whatsapp' } },
     update: { status: 'platform_default' },
     create: { organization_id: organizationId, channel: 'whatsapp', provider: 'meta', status: 'platform_default' },
+  });
+
+// ---- 028 (research R1): the suite runs as `clinic_app`, so row-level security applies to everything a test calls -------
+
+/** Runs `fn` as one organisation — what a request (through `authenticate`) or a job (through `runAsOrganization`) does. */
+export const asOrg = <T>(organizationId: string, fn: () => T | PromiseLike<T>): Promise<T> => runAsOrganization(organizationId, fn);
+
+/**
+ * Wraps a service (or repository) module so every exported function runs as the organisation `organizationId()` returns
+ * at call time — for suites that call services directly instead of through the API.
+ */
+export const inOrg = <T extends object>(organizationId: () => string, module: T): T =>
+  new Proxy(module, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => runAsOrganization(organizationId(), () => (value as (...a: unknown[]) => unknown).apply(target, args));
+    },
   });
