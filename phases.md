@@ -196,6 +196,20 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [ ] Public API — `/api/public/*` with per-address and per-contact limits, CAPTCHA on writes, no data echo (029-A)
 - [ ] Public site — Arabic-first static site in `landing/` (Astro + React islands): "Hi, Doc" specialty journey, body explorer and specialty list, honest statuses, guided tours, specialty and demo request forms, static specialty pages, pricing, FAQ, legal pages, privacy-first analytics; Lighthouse ≥ 90 in both languages (029-A)
 
+## Phase 8b — Production observability (interleaved, runs after 028)
+
+> **Next feature after 028**, before the public site (029-A) brings real traffic. Source: `docs/production_logging_playbook_extracted.md`
+> (structured extraction of "The Production Logging Playbook"). 026 already built the base (JSON logs, `request_id`
+> on every line, access log, redaction, error tracking, immutable audit log); this phase closes the gaps and adds the
+> central store. Gap audit first (playbook Step 0), then only what is missing. The feature number is taken by
+> `/speckit-specify` (029 at the time of writing); the later SaaS numbers shift by one then, as on 2026-10-12.
+
+- [ ] Logging gap audit — current logging compared with the playbook's readiness checklist; findings recorded in the spec's research (observability)
+- [ ] Log schema completion — `LOG_LEVEL` from the environment, `service` / `env` / `version` (git SHA) on every line, stable `event` names, `user_id` / `organization_id` bound after authentication, logs of background jobs, outbound calls (WhatsApp, SMTP, S3) and security events (observability)
+- [ ] Central log stack — Loki + Grafana + a collector (Alloy or Vector) as a compose profile next to `deploy/compose.yaml`, TLS shipping, disk buffer, low-cardinality labels only (observability)
+- [ ] Alerts, retention, dashboard — error-rate spike, 5xx ratio, failed-login bursts, logs stopped; 30-day hot retention configurable; dashboard and saved searches by request id (observability)
+- [ ] Logging safety test — redaction list verified (passwords, tokens, cookies, national ids, patient health data never logged), log-injection test, and the acceptance test: find any request by its id in under 60 seconds (observability)
+
 ## Phase 9 — Self-service and revenue (milestone M4)
 
 > **Feature 029 increment B** (sign-up, MVP v1.24) and **feature 030 `subscription-billing`** (MVP v1.25). Exit: a
